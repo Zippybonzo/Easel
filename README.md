@@ -45,7 +45,6 @@ npx wrangler d1 create easel
 npx wrangler r2 bucket create easel-files
 npx wrangler kv namespace create SESSIONS
 npx wrangler kv namespace create CACHE
-npx wrangler kv namespace create NEXT_INC_CACHE_KV
 npx wrangler queues create easel-jobs
 npx wrangler queues create easel-jobs-dlq
 ```

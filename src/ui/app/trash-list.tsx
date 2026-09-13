@@ -5,6 +5,7 @@ import { relativeTime } from "@/lib/time";
 import { RotateCcw, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../button";
+import { EmptyState } from "../empty-state";
 import { Input } from "../inputs";
 import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
@@ -35,7 +36,7 @@ export function TrashList({ pages }: { pages: any[] }) {
         filtered.map((page) => (
           <div
             key={page.id}
-            className="group flex items-center gap-2 rounded-[4px] px-2 py-2 hover:bg-[var(--bg-hover)]"
+            className="easel-hover group flex items-center gap-2.5 rounded-[6px] px-2 py-2 hover:bg-[var(--bg-hover)]"
           >
             <PageIcon
               icon={page.icon_json ? JSON.parse(page.icon_json) : null}
@@ -49,6 +50,7 @@ export function TrashList({ pages }: { pages: any[] }) {
             <Button
               size="iconSm"
               variant="subtle"
+              className="opacity-0 group-hover:opacity-100"
               aria-label="Restore"
               onClick={async () => {
                 await apiPost(`/api/pages/${page.id}/restore`);
@@ -62,6 +64,7 @@ export function TrashList({ pages }: { pages: any[] }) {
             <Button
               size="iconSm"
               variant="subtle"
+              className="opacity-0 group-hover:opacity-100"
               aria-label="Delete permanently"
               onClick={async () => {
                 if (!confirm("Delete this page permanently? This cannot be undone.")) return;
@@ -75,9 +78,13 @@ export function TrashList({ pages }: { pages: any[] }) {
           </div>
         ))
       ) : (
-        <p className="py-12 text-center text-[14px] text-[var(--text-tertiary)]">
-          Nothing in Trash
-        </p>
+        <EmptyState
+          icon={<Trash2 size={18} />}
+          title={query.trim() ? `Nothing in Trash matches “${query}”` : "Trash is empty"}
+          description={
+            query.trim() ? undefined : "Pages you move to Trash stay here until you delete them."
+          }
+        />
       )}
     </div>
   );

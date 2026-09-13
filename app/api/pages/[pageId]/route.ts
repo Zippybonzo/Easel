@@ -10,6 +10,7 @@ import { z } from "zod";
 
 const patchBody = z.object({
   title: z.string().max(2000).optional(),
+  description: z.string().max(2000).optional(),
   icon: zPageIcon.nullable().optional(),
   cover: zPageCover.nullable().optional(),
   fullWidth: z.boolean().optional(),

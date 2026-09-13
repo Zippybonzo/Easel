@@ -127,6 +127,7 @@ export async function createPage(input: CreatePageInput): Promise<PageRow> {
 
 export type UpdatePageInput = Partial<{
   title: string;
+  description: string;
   icon: any;
   cover: any;
   fullWidth: boolean;
@@ -144,6 +145,7 @@ export async function updatePage(
   const now = nowIso();
   const set: Record<string, unknown> = { updatedAt: now, lastEditedAt: now, lastEditedBy: actorId };
   if (patch.title !== undefined) set.title = patch.title;
+  if (patch.description !== undefined) set.description = patch.description;
   if (patch.icon !== undefined) set.iconJson = patch.icon;
   if (patch.cover !== undefined) set.coverJson = patch.cover;
   if (patch.fullWidth !== undefined) set.fullWidth = patch.fullWidth ? 1 : 0;

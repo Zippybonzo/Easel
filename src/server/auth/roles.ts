@@ -9,7 +9,7 @@ import {
   teamspaceMembers,
   users,
 } from "../db/schema";
-import { bumpVersion } from "../kv";
+import { bumpPermissionVersion } from "../permissions/resolve";
 import { fetchGuildMemberAsBot } from "./discord";
 import { invalidateSessionCache } from "./session";
 
@@ -77,7 +77,7 @@ export async function syncUserFromDiscord(userId: string): Promise<"ok" | "left"
     .where(eq(users.id, userId));
   await syncTeamspaceMembershipFromRoles(userId, member.roles);
   await invalidateSessionCache(userId);
-  await bumpVersion(`perm:${userId}`);
+  await bumpPermissionVersion(userId);
   return "ok";
 }
 

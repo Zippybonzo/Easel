@@ -6,8 +6,8 @@ import {
   BlockTypeSelect,
   ColorStyleButton,
   CreateLinkButton,
-  type DefaultReactSuggestionItem,
   FileCaptionButton,
+  FilePanelController,
   FileReplaceButton,
   FormattingToolbar,
   FormattingToolbarController,
@@ -15,7 +15,6 @@ import {
   SuggestionMenuController,
   TextAlignButton,
   UnnestBlockButton,
-  getDefaultReactSlashMenuItems,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { Copy, Scissors, SquareSlash, Trash2, WifiOff } from "lucide-react";
@@ -36,8 +35,11 @@ import {
 } from "@/ui/context-menu";
 import { type ConnectionStatus, EaselProvider } from "./collab/provider";
 import { EaselThreadStore } from "./comments-store";
+import { createFilePanel } from "./file-panel";
+import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
 import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
-import { buildSlashItems, filterSlashItems } from "./slash-menu";
+import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
+import { type MentionItem, MentionMenu, SlashMenu } from "./suggestion-menu";
 
 function sanitizeBlocks(input: unknown): any[] | undefined {
   if (!Array.isArray(input) || !input.length) return undefined;
@@ -56,16 +58,7 @@ export type EditorUser = {
   avatarUrl?: string | null;
 };
 
-export function PageEditor({
-  pageId,
-  user,
-  initialContent,
-  editable,
-  font = "default",
-  smallText = false,
-  teamspaceId = null,
-  onReady,
-}: {
+type PageEditorProps = {
   pageId: string;
   user: EditorUser;
   initialContent?: any[];
@@ -74,13 +67,35 @@ export function PageEditor({
   smallText?: boolean;
   teamspaceId?: string | null;
   onReady?: (editor: any) => void;
-}) {
+};
+
+function EditorSkeleton({
+  font,
+  smallText,
+}: { font: "default" | "serif" | "mono"; smallText: boolean }) {
+  return (
+    <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
+      <div className="flex flex-col gap-3 pt-2">
+        <div className="easel-skeleton h-[20px] w-full" />
+        <div className="easel-skeleton h-[20px] w-[92%]" />
+        <div className="easel-skeleton h-[20px] w-[70%]" />
+      </div>
+    </div>
+  );
+}
+
+export function PageEditor(props: PageEditorProps) {
+  const { pageId, user, font = "default", smallText = false, initialContent } = props;
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [readOnlyReason, setReadOnlyReason] = useState<string | null>(null);
+  const [synced, setSynced] = useState(false);
 
   const provider = useMemo(() => new EaselProvider(pageId), [pageId]);
-  const threadStore = useMemo(() => new EaselThreadStore(pageId, user.id), [pageId, user.id]);
-  const fragment = useMemo(() => provider.doc.getXmlFragment("document"), [provider]);
+
+  useEffect(() => {
+    setSynced(false);
+    setStatus("connecting");
+  }, [pageId]);
 
   useEffect(() => {
     provider.setUser({
@@ -93,18 +108,66 @@ export function PageEditor({
       setStatus(s);
       if (s === "readonly") setReadOnlyReason(reason ?? "You have view-only access");
     });
+    const offSynced = provider.onSynced(() => setSynced(true));
     const offCustom = provider.onCustom((event) => {
       if (event === "comments_changed") window.dispatchEvent(new Event("easel:comments-changed"));
       if (event === "document_replaced") location.reload();
     });
     return () => {
       off();
+      offSynced();
       offCustom();
       try {
         provider.destroy();
       } catch {}
     };
   }, [provider, user.avatarUrl, user.color, user.id, user.name]);
+
+  if (!synced) {
+    if (status === "disconnected")
+      return (
+        <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
+          <div
+            className="mb-3 flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
+            role="status"
+          >
+            <WifiOff size={14} />
+            Reconnecting — showing the last saved version
+          </div>
+          <ReadOnlyEditor content={initialContent ?? []} font={font} smallText={smallText} />
+        </div>
+      );
+    return <EditorSkeleton font={font} smallText={smallText} />;
+  }
+
+  return (
+    <CollaborativeEditor
+      {...props}
+      provider={provider}
+      status={status}
+      readOnlyReason={readOnlyReason}
+    />
+  );
+}
+
+function CollaborativeEditor({
+  pageId,
+  user,
+  editable,
+  font = "default",
+  smallText = false,
+  teamspaceId = null,
+  onReady,
+  provider,
+  status,
+  readOnlyReason,
+}: PageEditorProps & {
+  provider: EaselProvider;
+  status: ConnectionStatus;
+  readOnlyReason: string | null;
+}) {
+  const threadStore = useMemo(() => new EaselThreadStore(pageId, user.id), [pageId, user.id]);
+  const fragment = useMemo(() => provider.doc.getXmlFragment("document"), [provider]);
 
   const resolveUsers = useCallback(async (userIds: string[]) => {
     if (!userIds.length) return [];
@@ -118,20 +181,10 @@ export function PageEditor({
     }));
   }, []);
 
-  const effectiveInitialContent = useMemo(() => {
-    try {
-      if (fragment.length !== 0) return undefined;
-      return sanitizeBlocks(initialContent);
-    } catch {
-      return sanitizeBlocks(initialContent);
-    }
-  }, [fragment, initialContent]);
-
   const editor = useCreateBlockNote(
     {
       schema: easelSchemaWithColumns,
       dropCursor: multiColumnDropCursor,
-      initialContent: effectiveInitialContent,
       collaboration: {
         provider: provider as any,
         fragment,
@@ -144,18 +197,17 @@ export function PageEditor({
         const fileId = await uploadFile(file, { teamspaceId });
         return `/api/files/${fileId}`;
       },
+      pasteHandler: ({ event, editor: ed, defaultPasteHandler }) => {
+        if (!shouldPasteAsFiles(event)) return defaultPasteHandler();
+        event.preventDefault();
+        void pasteFiles(ed, Array.from(event.clipboardData?.files ?? []), { teamspaceId });
+        return true;
+      },
       trailingBlock: true,
       animations: false,
     },
     [pageId],
   );
-
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(false);
-    const raf = requestAnimationFrame(() => setMounted(true));
-    return () => cancelAnimationFrame(raf);
-  }, [pageId]);
 
   useEffect(() => {
     if (editor) onReady?.(editor);
@@ -166,19 +218,11 @@ export function PageEditor({
     [editor, pageId, teamspaceId],
   );
 
+  const FilePanel = useMemo(() => createFilePanel({ teamspaceId }), [teamspaceId]);
+
   const readOnly = !editable || status === "readonly";
 
-  if (!editor || !mounted) {
-    return (
-      <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
-        <div className="flex flex-col gap-3 pt-2">
-          <div className="easel-skeleton h-[20px] w-full" />
-          <div className="easel-skeleton h-[20px] w-[92%]" />
-          <div className="easel-skeleton h-[20px] w-[70%]" />
-        </div>
-      </div>
-    );
-  }
+  if (!editor) return <EditorSkeleton font={font} smallText={smallText} />;
 
   const getTargetBlocks = (): any[] => {
     const sel = editor.getSelection() as any;
@@ -227,7 +271,7 @@ export function PageEditor({
   };
 
   return (
-    <EditorBoundary pageId={pageId} initialContent={initialContent}>
+    <EditorBoundary pageId={pageId}>
       <div
         key={pageId}
         className="easel-editor relative"
@@ -236,7 +280,7 @@ export function PageEditor({
       >
         {status === "disconnected" ? (
           <div
-            className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#2f3437] px-3 py-1.5 text-[13px] text-white/90 easel-fade-up"
+            className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[var(--bg-tooltip)] px-3 py-1.5 text-[13px] text-white/90 easel-fade-up"
             role="status"
           >
             <WifiOff size={14} />
@@ -258,36 +302,33 @@ export function PageEditor({
                 theme={undefined}
                 slashMenu={false}
                 formattingToolbar={false}
+                filePanel={false}
                 className="easel-blocknote"
               >
-                <SuggestionMenuController
+                <FilePanelController filePanel={FilePanel} />
+                <SuggestionMenuController<(query: string) => Promise<SlashItem[]>>
                   triggerCharacter="/"
-                  getItems={async (query): Promise<DefaultReactSuggestionItem[]> => {
+                  suggestionMenuComponent={SlashMenu}
+                  getItems={async (query): Promise<SlashItem[]> => {
                     try {
-                      const defaults = getDefaultReactSlashMenuItems(editor);
-                      return filterSlashItems(
-                        [
-                          ...slashItems,
-                          ...defaults.map((item) => ({
-                            ...item,
-                            group: item.group ?? "Basic blocks",
-                          })),
-                        ] as any,
-                        query,
-                      ) as unknown as DefaultReactSuggestionItem[];
+                      return filterSlashItems(slashItems, query);
                     } catch {
                       return [];
                     }
                   }}
                 />
-                <SuggestionMenuController
+                <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
                   triggerCharacter="@"
-                  getItems={async (query): Promise<DefaultReactSuggestionItem[]> => {
+                  suggestionMenuComponent={MentionMenu}
+                  getItems={async (query): Promise<MentionItem[]> => {
                     const res = await apiGet<{
                       users: { id: string; name: string; avatarUrl: string | null }[];
                     }>(`/api/members?q=${encodeURIComponent(query)}`);
                     return res.users.map((u) => ({
                       title: u.name,
+                      kind: "user" as const,
+                      userId: u.id,
+                      avatarUrl: u.avatarUrl,
                       onItemClick: () => {
                         editor.insertInlineContent([
                           {
@@ -306,15 +347,17 @@ export function PageEditor({
                     }));
                   }}
                 />
-                <SuggestionMenuController
+                <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
                   triggerCharacter="["
-                  getItems={async (query): Promise<DefaultReactSuggestionItem[]> => {
+                  suggestionMenuComponent={MentionMenu}
+                  getItems={async (query): Promise<MentionItem[]> => {
                     if (!query) return [];
                     const res = await apiGet<{ hits: { pageId: string; title: string }[] }>(
                       `/api/search?q=${encodeURIComponent(query)}&limit=10&titleOnly=1`,
                     );
                     return res.hits.map((hit) => ({
                       title: hit.title,
+                      kind: "page" as const,
                       onItemClick: () => {
                         editor.insertInlineContent([
                           {
@@ -424,7 +467,7 @@ export function PageEditor({
 }
 
 class EditorBoundary extends Component<
-  { children: React.ReactNode; pageId: string; initialContent?: any[] },
+  { children: React.ReactNode; pageId: string },
   { crashed: boolean }
 > {
   state = { crashed: false };
@@ -480,7 +523,7 @@ export function ReadOnlyEditor({
     );
   }
   return (
-    <EditorBoundary pageId="readonly" initialContent={safeContent}>
+    <EditorBoundary pageId="readonly">
       <div className="easel-editor" data-font={font} data-small-text={smallText}>
         <BlockNoteView editor={editor} editable={false} slashMenu={false} />
       </div>

@@ -243,6 +243,9 @@ importers:
       wrangler:
         specifier: ^4.7.0
         version: 4.131.1(@cloudflare/workers-types@4.20260702.1)(@types/node@22.20.2)
+      y-prosemirror:
+        specifier: 1.3.7
+        version: 1.3.7(prosemirror-model@1.25.11)(prosemirror-state@1.4.4)(prosemirror-view@1.42.3)(y-protocols@1.0.7(yjs@13.6.32))(yjs@13.6.32)
 
 packages:
 

@@ -1,13 +1,21 @@
 import { propertyType } from "@/database/properties/registry";
 import type { PropertyDTO } from "@/database/types";
+import {
+  type Conditional,
+  evaluateConditional as evaluateConditionalRules,
+  parseJsonProp,
+  questionIdsIn,
+  splitSections,
+  visitedSections,
+} from "@/forms/sections";
 import { badRequest, notFound } from "@/lib/errors";
 import { hmacHex } from "@/lib/hash";
 import { newId, shortToken } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
 import { env } from "../../cf";
-import { rateLimit } from "../../kv";
 import { enqueue } from "../../queue/producer";
+import { rateLimit } from "../../rate-limit";
 import { all, db } from "../client";
 import { type FormSettings, formSubmissions, forms, pages, views } from "../schema";
 import { recordActivity } from "./activity";
@@ -22,10 +30,7 @@ export type FormQuestion = {
   required: boolean;
   placeholder?: string;
   inputOverride?: Record<string, any>;
-  conditional?: {
-    rules: { questionId: string; operator: string; value: any }[];
-    match: "all" | "any";
-  } | null;
+  conditional?: Conditional;
 };
 
 export type FormDTO = {
@@ -85,16 +90,11 @@ export function extractQuestions(document: any[]): FormQuestion[] {
           description: block.props.description,
           required: !!block.props.required,
           placeholder: block.props.placeholder,
-          inputOverride: block.props.inputOverride
-            ? typeof block.props.inputOverride === "string"
-              ? JSON.parse(block.props.inputOverride)
-              : block.props.inputOverride
-            : undefined,
-          conditional: block.props.conditional
-            ? typeof block.props.conditional === "string"
-              ? JSON.parse(block.props.conditional)
-              : block.props.conditional
-            : null,
+          inputOverride: parseJsonProp<Record<string, any> | undefined>(
+            block.props.inputOverride,
+            undefined,
+          ),
+          conditional: parseJsonProp<Conditional>(block.props.conditional, null),
         });
       if (block.children?.length) walk(block.children);
     }
@@ -108,37 +108,7 @@ export function evaluateConditional(
   answers: Record<string, unknown>,
   questions: FormQuestion[],
 ): boolean {
-  if (!question.conditional?.rules?.length) return true;
-  const results = question.conditional.rules.map((rule) => {
-    const source = questions.find((q) => q.id === rule.questionId);
-    if (!source) return true;
-    const value = answers[source.propertyId];
-    switch (rule.operator) {
-      case "is":
-        return Array.isArray(value) ? value.includes(rule.value) : value === rule.value;
-      case "is_not":
-        return Array.isArray(value) ? !value.includes(rule.value) : value !== rule.value;
-      case "is_empty":
-        return (
-          value === null ||
-          value === undefined ||
-          value === "" ||
-          (Array.isArray(value) && !value.length)
-        );
-      case "is_not_empty":
-        return !(
-          value === null ||
-          value === undefined ||
-          value === "" ||
-          (Array.isArray(value) && !value.length)
-        );
-      case "contains":
-        return String(value ?? "").includes(String(rule.value ?? ""));
-      default:
-        return true;
-    }
-  });
-  return question.conditional.match === "any" ? results.some(Boolean) : results.every(Boolean);
+  return evaluateConditionalRules(question.conditional, answers, questions);
 }
 
 export async function submitForm(input: {
@@ -177,7 +147,7 @@ export async function submitForm(input: {
   }
 
   if (!input.userId) {
-    const limited = await rateLimit(`form:${input.ip ?? "unknown"}`, 10, 60);
+    const limited = await rateLimit(`form:${input.ip ?? "unknown"}`, 10, 60, { durable: true });
     if (!limited.ok) throw badRequest("Too many submissions — please wait a minute");
     const secret = env().TURNSTILE_SECRET_KEY;
     if (secret) {
@@ -187,12 +157,15 @@ export async function submitForm(input: {
   }
 
   const questions = extractQuestions(form.document);
+  const sections = splitSections(form.document);
+  const reached = questionIdsIn(sections, visitedSections(sections, input.answers, questions));
   const byPropertyId = new Map(form.properties.map((p) => [p.id, p]));
   const values: Record<string, unknown> = {};
 
   for (const question of questions) {
     const prop = byPropertyId.get(question.propertyId);
     if (!prop) continue;
+    if (!reached.has(question.id)) continue;
     if (!evaluateConditional(question, input.answers, questions)) continue;
     const core = propertyType(prop.type);
     const raw = input.answers[question.propertyId];

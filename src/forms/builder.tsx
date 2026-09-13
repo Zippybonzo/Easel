@@ -2,22 +2,36 @@
 
 import type { DatabaseStore } from "@/database/store";
 import type { PropertyDTO } from "@/database/types";
+import { createFilePanel } from "@/editor/file-panel";
+import { pasteFiles, shouldPasteAsFiles } from "@/editor/paste-files";
+import { type SlashItem, filterSlashItems } from "@/editor/slash-menu";
+import { SlashMenu } from "@/editor/suggestion-menu";
 import { debounce } from "@/lib/debounce";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
 import { Input, Select, Switch, Textarea } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from "@blocknote/core";
-import { useCreateBlockNote } from "@blocknote/react";
+import {
+  FilePanelController,
+  SuggestionMenuController,
+  useCreateBlockNote,
+} from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
-import { BarChart3, Copy, Eye, Loader2, Plus, Settings2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { QuestionBlock } from "./question-block";
+import { AlignLeft, Copy, Plus, Settings2, SplitSquareVertical } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { QuestionBlock, newQuestionBlock, prefersLongAnswer } from "./question-block";
 import { FormResponses } from "./responses";
 import { FormRuntime } from "./runtime";
-import { FormSchemaProvider } from "./schema-context";
+import { type FormQuestionRef, FormSchemaProvider } from "./schema-context";
+import { SectionBlock, ensureOpeningSection, newSectionBlock } from "./section-block";
+import { splitSections } from "./sections";
+import { QUESTION_PROPERTY_TYPES, buildFormSlashItems } from "./slash-menu";
+
+const formFilePanel = createFilePanel({ teamspaceId: null });
 
 const builderSchema = BlockNoteSchema.create({
   blockSpecs: {
@@ -27,6 +41,7 @@ const builderSchema = BlockNoteSchema.create({
     numberedListItem: defaultBlockSpecs.numberedListItem,
     image: defaultBlockSpecs.image,
     question: QuestionBlock(),
+    section: SectionBlock(),
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs },
 });
@@ -43,11 +58,15 @@ type FormDTO = {
 export function FormBuilder({ viewId, store }: { viewId: string; store: DatabaseStore }) {
   const { toast } = useToast();
   const [form, setForm] = useState<FormDTO | null>(null);
+  const [doc, setDoc] = useState<any[]>([]);
   const [tab, setTab] = useState<"build" | "preview" | "responses">("build");
 
   useEffect(() => {
     apiGet<FormDTO>(`/api/forms/${viewId}`)
-      .then(setForm)
+      .then((loaded) => {
+        setForm(loaded);
+        setDoc(loaded.document ?? []);
+      })
       .catch(() => setForm(null));
   }, [viewId]);
 
@@ -58,6 +77,11 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
       }, 800),
     [viewId],
   );
+
+  const onDocumentChange = (document: any[]) => {
+    setDoc(document);
+    save(document);
+  };
 
   if (!form) return <Skeleton className="h-64 w-full" />;
 
@@ -109,10 +133,10 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
       </div>
 
       {tab === "build" ? (
-        <BuilderCanvas form={form} store={store} onDocumentChange={save} />
+        <BuilderCanvas form={form} doc={doc} store={store} onDocumentChange={onDocumentChange} />
       ) : tab === "preview" ? (
         <div className="rounded-[8px] border border-[var(--border)] p-6">
-          <FormRuntime form={form} preview />
+          <FormRuntime form={{ ...form, document: doc }} preview />
         </div>
       ) : (
         <FormResponses viewId={viewId} />
@@ -123,60 +147,135 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
 
 function BuilderCanvas({
   form,
+  doc,
   store,
   onDocumentChange,
 }: {
   form: FormDTO;
+  doc: any[];
   store: DatabaseStore;
   onDocumentChange: (doc: any[]) => void;
 }) {
+  const { toast } = useToast();
   const editor = useCreateBlockNote(
     {
       schema: builderSchema,
       initialContent: form.document?.length
         ? form.document
         : [{ type: "heading", props: { level: 1 }, content: form.settings.title ?? "Form" }],
+      uploadFile: async (file: File) => `/api/files/${await uploadFile(file)}`,
+      pasteHandler: ({ event, editor: ed, defaultPasteHandler }) => {
+        if (!shouldPasteAsFiles(event)) return defaultPasteHandler();
+        event.preventDefault();
+        void pasteFiles(ed, Array.from(event.clipboardData?.files ?? []));
+        return true;
+      },
     },
     [form.viewId],
   );
 
-  const questions = useMemo(
+  const sections = useMemo(() => splitSections(doc), [doc]);
+
+  const sectionRefs = useMemo(
     () =>
-      (form.document ?? [])
-        .filter((b: any) => b.type === "question")
-        .map((b: any) => ({
-          id: b.id,
-          label: (b.content ?? []).map((c: any) => c.text ?? "").join("") || "Question",
-        })),
-    [form.document],
+      sections.map((section, index) => ({
+        id: section.id,
+        title: section.title,
+        index,
+      })),
+    [sections],
   );
 
-  const addQuestion = async (propertyId?: string) => {
-    let targetId = propertyId;
-    if (!targetId) {
+  const questions = useMemo(() => {
+    const out: FormQuestionRef[] = [];
+    sections.forEach((section, sectionIndex) => {
+      const walk = (blocks: any[]) => {
+        for (const block of blocks ?? []) {
+          if (block?.type === "question")
+            out.push({
+              id: block.id,
+              label:
+                (block.content ?? []).map((c: any) => c.text ?? "").join("") || "Untitled question",
+              propertyId: block.props?.propertyId ?? "",
+              sectionIndex,
+            });
+          if (block?.children?.length) walk(block.children);
+        }
+      };
+      walk(section.blocks);
+    });
+    return out;
+  }, [sections]);
+
+  const createQuestionProperty = async (long?: boolean): Promise<string | null> => {
+    try {
       const created = await apiPost<{ property: PropertyDTO }>(
         `/api/databases/${form.databaseId}/properties`,
-        { name: "Question", type: "text" },
+        {
+          name: long ? "Long answer" : "Question",
+          type: "text",
+          config: long ? { multiline: true } : {},
+        },
       );
-      targetId = created.property.id;
       store.refresh();
+      return created.property.id;
+    } catch (e) {
+      toast((e as Error).message || "Could not add the question", { tone: "error" });
+      return null;
     }
-    const last = editor.document[editor.document.length - 1];
-    editor.insertBlocks(
-      [{ type: "question", props: { propertyId: targetId, required: false }, content: [] } as any],
-      last,
-      "after",
-    );
   };
 
+  const appendBlock = (block: any) => {
+    const last = editor.document[editor.document.length - 1];
+    editor.insertBlocks([block], last, "after");
+    onDocumentChange(editor.document as any[]);
+  };
+
+  const addQuestion = async (property?: PropertyDTO, long?: boolean) => {
+    const targetId = property?.id ?? (await createQuestionProperty(long));
+    if (!targetId) return;
+    appendBlock(newQuestionBlock(targetId, property ? prefersLongAnswer(property) : long));
+  };
+
+  const addSection = () => {
+    ensureOpeningSection(editor);
+    appendBlock(newSectionBlock(`Section ${sections.length + 1}`));
+  };
+
+  const slashItems = useMemo(
+    () =>
+      editor
+        ? buildFormSlashItems(editor, {
+            properties: form.properties,
+            onCreateQuestion: createQuestionProperty,
+            sectionCount: sections.length,
+          })
+        : [],
+    [editor, form.properties, form.databaseId, sections.length],
+  );
+
   return (
-    <FormSchemaProvider value={{ properties: form.properties, questions }}>
+    <FormSchemaProvider value={{ properties: form.properties, questions, sections: sectionRefs }}>
       <div className="easel-editor rounded-[8px] border border-[var(--border)] p-4">
         <BlockNoteView
           editor={editor}
           onChange={() => onDocumentChange(editor.document as any[])}
           slashMenu={false}
-        />
+          filePanel={false}
+        >
+          <FilePanelController filePanel={formFilePanel} />
+          <SuggestionMenuController<(query: string) => Promise<SlashItem[]>>
+            triggerCharacter="/"
+            suggestionMenuComponent={SlashMenu}
+            getItems={async (query): Promise<SlashItem[]> => {
+              try {
+                return filterSlashItems(slashItems, query);
+              } catch {
+                return [];
+              }
+            }}
+          />
+        </BlockNoteView>
         <div className="mt-3 flex items-center gap-2">
           <Popover>
             <PopoverTrigger asChild>
@@ -190,38 +289,37 @@ function BuilderCanvas({
                 className="flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
                 onClick={() => addQuestion()}
               >
-                <Plus size={14} /> New property
+                <Plus size={14} /> Short answer
+              </button>
+              <button
+                type="button"
+                className="flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+                onClick={() => addQuestion(undefined, true)}
+              >
+                <AlignLeft size={14} /> Long answer
               </button>
               {form.properties
-                .filter((p) =>
-                  [
-                    "title",
-                    "text",
-                    "number",
-                    "select",
-                    "multi_select",
-                    "status",
-                    "date",
-                    "person",
-                    "files",
-                    "checkbox",
-                    "url",
-                    "email",
-                    "phone",
-                  ].includes(p.type),
-                )
+                .filter((p) => QUESTION_PROPERTY_TYPES.includes(p.type))
                 .map((p) => (
                   <button
                     type="button"
                     key={p.id}
                     className="flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
-                    onClick={() => addQuestion(p.id)}
+                    onClick={() => addQuestion(p)}
                   >
                     {p.name}
                   </button>
                 ))}
             </PopoverContent>
           </Popover>
+          <Button size="sm" variant="outline" onClick={addSection}>
+            <SplitSquareVertical size={14} /> Add a section
+          </Button>
+          {sections.length > 1 ? (
+            <span className="text-[12px] text-[var(--text-tertiary)]">
+              {sections.length} sections — respondents answer one at a time
+            </span>
+          ) : null}
         </div>
       </div>
     </FormSchemaProvider>

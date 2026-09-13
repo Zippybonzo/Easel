@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
+import { useIsMobile } from "@/lib/use-media-query";
 import { Button } from "@/ui/button";
 import { Dialog, DialogContent } from "@/ui/dialog";
 import { PageIcon } from "@/ui/page-icon";
@@ -28,19 +29,23 @@ export function RowPeek({
   pageId,
   mode,
   onClose,
+  onNavigate,
   currentUser,
 }: {
   store: DatabaseStore;
   pageId: string;
   mode: "side" | "center";
   onClose: () => void;
+  onNavigate: (pageId: string) => void;
   currentUser: { id: string; name: string; color: string; avatarUrl: string | null };
 }) {
   const router = useRouter();
+  const isMobile = useIsMobile();
   const { rows } = store;
   const index = rows.findIndex((r) => r.id === pageId);
   const [document, setDocument] = useState<any[] | null>(null);
   const [canEdit, setCanEdit] = useState(false);
+  const [detached, setDetached] = useState<{ title: string; icon: any } | null>(null);
 
   useEffect(() => {
     setDocument(null);
@@ -52,11 +57,22 @@ export function RowPeek({
       .catch(() => setDocument([]));
   }, [pageId]);
 
+  useEffect(() => {
+    if (index >= 0) return setDetached(null);
+    setDetached(null);
+    apiGet<{ title: string; icon: any }>(`/api/pages/${pageId}?summary=1`)
+      .then((r) => setDetached({ title: r.title, icon: r.icon }))
+      .catch(() => setDetached({ title: "Untitled", icon: null }));
+  }, [pageId, index]);
+
   const row = rows[index];
+  const title = row?.title ?? detached?.title ?? "";
+  const icon = row?.icon ?? detached?.icon ?? null;
+  const isTemplate = index < 0;
 
   const body = (
     <div className="flex h-full flex-col">
-      <div className="flex h-[45px] shrink-0 items-center gap-1 border-b border-[var(--border)] px-3">
+      <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-1 border-b border-[var(--border)] px-2 sm:px-3">
         <Button size="icon" variant="subtle" onClick={onClose} aria-label="Close">
           <X size={16} />
         </Button>
@@ -64,7 +80,10 @@ export function RowPeek({
           size="icon"
           variant="subtle"
           disabled={index <= 0}
-          onClick={() => rows[index - 1] && store.setViewId === undefined}
+          onClick={() => {
+            const previous = rows[index - 1];
+            if (previous) onNavigate(previous.id);
+          }}
           aria-label="Previous row"
         >
           <ChevronUp size={16} />
@@ -72,25 +91,38 @@ export function RowPeek({
         <Button
           size="icon"
           variant="subtle"
-          disabled={index >= rows.length - 1}
+          disabled={index < 0 || index >= rows.length - 1}
+          onClick={() => {
+            const next = rows[index + 1];
+            if (next) onNavigate(next.id);
+          }}
           aria-label="Next row"
         >
           <ChevronDown size={16} />
         </Button>
+        {isTemplate ? (
+          <span className="ml-2 rounded-[4px] bg-[var(--bg-hover)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+            Template
+          </span>
+        ) : null}
         <Button
           size="sm"
           variant="subtle"
           className="ml-auto"
           onClick={() => router.push(`/${pageId}`)}
         >
-          <Maximize2 size={14} /> Open as full page
+          <Maximize2 size={14} />
+          <span className="hidden sm:inline">Open as full page</span>
+          <span className="sr-only sm:hidden">Open as full page</span>
         </Button>
       </div>
 
-      <div className="flex-1 overflow-y-auto easel-scroll px-10 py-8">
+      <div className="easel-touch-scroll flex-1 overflow-y-auto easel-scroll px-5 py-6 sm:px-10 sm:py-8">
         <div className="mb-4 flex items-center gap-2">
-          <PageIcon icon={row?.icon} size={40} />
-          <h1 className="text-[32px] font-bold leading-tight">{row?.title || "Untitled"}</h1>
+          <PageIcon icon={icon} size={isMobile ? 32 : 40} />
+          <h1 className="text-[24px] font-bold leading-tight sm:text-[32px]">
+            {title || (isTemplate ? "Untitled template" : "Untitled")}
+          </h1>
         </div>
         {row ? <PropertiesStrip store={store} row={row} /> : null}
         <div className="mt-6 border-t border-[var(--border)] pt-4">
@@ -106,10 +138,17 @@ export function RowPeek({
     </div>
   );
 
-  if (mode === "center")
+  // On a phone there is no room beside the rows, so both peek modes take over
+  // the screen. `fullScreenOnMobile` keeps the editor at a usable height.
+  if (mode === "center" || isMobile)
     return (
       <Dialog open onOpenChange={(open) => !open && onClose()}>
-        <DialogContent maxWidth={960} className="h-[85vh]" hideClose>
+        <DialogContent
+          maxWidth={960}
+          className={isMobile ? undefined : "h-[85vh]"}
+          fullScreenOnMobile
+          hideClose
+        >
           {body}
         </DialogContent>
       </Dialog>
@@ -117,7 +156,7 @@ export function RowPeek({
 
   return (
     <aside
-      className="fixed right-0 top-0 z-40 h-screen w-[min(720px,50vw)] border-l border-[var(--border)] bg-[var(--bg-primary)] easel-slide-in"
+      className="easel-slide-in fixed right-0 top-0 z-40 h-dvh w-[min(720px,50vw)] border-l border-[var(--border)] bg-[var(--bg-primary)]"
       style={{ boxShadow: "var(--shadow-popover)" }}
     >
       {body}

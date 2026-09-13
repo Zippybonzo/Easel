@@ -23,9 +23,16 @@ export function errorResponse(error: unknown): Response {
       { error: { code: "bad_request", message: "Invalid request", details: error.flatten() } },
       { status: 400 },
     );
-  console.error("api error", error);
+  const detail = error instanceof Error ? error.message : String(error);
+  const cause =
+    error instanceof Error && error.cause
+      ? error.cause instanceof Error
+        ? error.cause.message
+        : String(error.cause)
+      : null;
+  console.error("api error", detail, cause ?? "", error);
   return Response.json(
-    { error: { code: "internal", message: "Something went wrong" } },
+    { error: { code: "internal", message: "Something went wrong", details: cause ?? detail } },
     { status: 500 },
   );
 }

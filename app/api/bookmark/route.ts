@@ -1,8 +1,8 @@
 import { badRequest, rateLimited } from "@/lib/errors";
 import { json, requireAuthContext, route } from "@/server/api/handler";
-import { env } from "@/server/cf";
-import { rateLimit } from "@/server/kv";
+import { edgeGetJson, edgePutJson } from "@/server/cache/edge";
 import { enqueue } from "@/server/queue/producer";
+import { rateLimit } from "@/server/rate-limit";
 
 export const GET = route(async (request) => {
   const { user } = await requireAuthContext();
@@ -11,7 +11,7 @@ export const GET = route(async (request) => {
   const limit = await rateLimit(`bookmark:${user.id}`, 60, 60);
   if (!limit.ok) throw rateLimited();
 
-  const cached = (await env().CACHE.get(`og:${url}`, "json")) as Record<string, string> | null;
+  const cached = await edgeGetJson<Record<string, string>>(`og:${url}`);
   if (cached) return json(cached);
 
   try {
@@ -30,7 +30,7 @@ export const GET = route(async (request) => {
       imageUrl: meta("og:image") ?? "",
       favicon: new URL("/favicon.ico", url).toString(),
     };
-    await env().CACHE.put(`og:${url}`, JSON.stringify(payload), { expirationTtl: 86400 });
+    await edgePutJson(`og:${url}`, payload, 86400);
     return json(payload);
   } catch {
     return json({ title: url, description: "", imageUrl: "", favicon: "" });

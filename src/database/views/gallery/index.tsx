@@ -2,8 +2,9 @@
 
 import { cn } from "@/lib/cn";
 import { fileSrc } from "@/lib/upload";
+import { EmptyState } from "@/ui/empty-state";
 import { PageIcon } from "@/ui/page-icon";
-import { Plus } from "lucide-react";
+import { LayoutGrid, Plus } from "lucide-react";
 import { useMemo } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
@@ -28,8 +29,8 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
 
   const renderCards = (list: RowDTO[]) => (
     <div
-      className="grid gap-4"
-      style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}
+      className="grid gap-3 sm:gap-4"
+      style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))" }}
     >
       {list.map((row) => {
         const fileId =
@@ -43,7 +44,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
             type="button"
             key={row.id}
             onClick={() => openRow(row.id)}
-            className="overflow-hidden rounded-[6px] border border-[var(--border)] text-left transition-shadow duration-100 hover:shadow-[var(--shadow-card-hover)]"
+            className="overflow-hidden rounded-[8px] bg-[var(--bg-primary)] text-left transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)]"
             style={{ boxShadow: "var(--shadow-card)" }}
           >
             {preview !== "none" ? (
@@ -69,7 +70,9 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
             <div className="p-3">
               <div className="flex items-start gap-1.5">
                 <PageIcon icon={row.icon} size={16} fallback={false} />
-                <span className="text-[14px] font-medium">{row.title || "Untitled"}</span>
+                <span className="min-w-0 break-words text-[14px] font-medium">
+                  {row.title || "Untitled"}
+                </span>
               </div>
               <div className="mt-2 flex flex-col gap-1">
                 {cardProps.map((property) => (
@@ -92,7 +95,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
       {!readOnly ? (
         <button
           type="button"
-          className="flex min-h-[120px] items-center justify-center gap-1.5 rounded-[6px] border border-dashed border-[var(--border-strong)] text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex min-h-[120px] items-center justify-center gap-1.5 rounded-[8px] border border-dashed border-[var(--border-strong)] text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
           onClick={() => createRow()}
         >
           <Plus size={15} /> New
@@ -108,7 +111,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
           <div key={group.key}>
             <div className="mb-2 flex items-center gap-2">
               <span
-                className="rounded-[3px] px-1.5 text-[13px] font-medium"
+                className="rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
                 style={{
                   background: group.color ? `var(--chip-${group.color})` : "var(--bg-hover)",
                 }}
@@ -122,6 +125,9 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
         ))}
       </div>
     );
+
+  if (!rows.length && readOnly)
+    return <EmptyState compact icon={<LayoutGrid size={18} />} title="No cards yet" />;
 
   return renderCards(rows);
 }

@@ -1,7 +1,7 @@
 import { rateLimited } from "@/lib/errors";
 import { json, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
-import { rateLimit } from "@/server/kv";
+import { rateLimit } from "@/server/rate-limit";
 import { searchPages } from "@/server/search";
 
 export const GET = route(async (request) => {

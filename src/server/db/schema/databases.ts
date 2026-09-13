@@ -76,7 +76,7 @@ export const selectOptions = sqliteTable(
     name: text("name").notNull(),
     color: text("color").notNull().default("default"),
     sortIndex: real("sort_index").notNull().default(0),
-    group: text("group").$type<"todo" | "in_progress" | "complete" | null>(),
+    group: text("group"),
     ...timestamps,
   },
   (t) => [index("select_options_prop_idx").on(t.propertyId, t.sortIndex)],

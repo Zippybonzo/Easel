@@ -12,6 +12,7 @@ import katex from "katex";
 import { Loader2, RefreshCw, Sigma } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { usePageRef } from "./page-blocks";
 
 function renderKatex(latex: string, displayMode: boolean): string {
   try {
@@ -86,6 +87,19 @@ export const InlineEquation = createReactInlineContentSpec(
   },
 );
 
+function PageMention({ id, label }: { id: string; label: string }) {
+  const page = usePageRef(id);
+  return (
+    <a
+      href={`/${id}`}
+      className="inline-flex items-center gap-1 rounded-[3px] px-0.5 font-medium underline decoration-[var(--text-quaternary)] underline-offset-2 hover:bg-[var(--bg-hover)]"
+    >
+      <PageIcon icon={page?.icon} size={14} kind={page?.kind ?? "page"} />
+      {page?.title || label || "Untitled"}
+    </a>
+  );
+}
+
 export const Mention = createReactInlineContentSpec(
   {
     type: "mention",
@@ -107,16 +121,7 @@ export const Mention = createReactInlineContentSpec(
             @{date ? new Date(date).toLocaleDateString("en-GB") : "date"}
           </span>
         );
-      if (kind === "page")
-        return (
-          <a
-            href={`/${id}`}
-            className="inline-flex items-center gap-1 rounded-[3px] px-0.5 font-medium underline decoration-[var(--text-quaternary)] underline-offset-2 hover:bg-[var(--bg-hover)]"
-          >
-            <PageIcon icon={null} size={14} />
-            {label || "Untitled"}
-          </a>
-        );
+      if (kind === "page") return <PageMention id={id} label={label} />;
       return (
         <span className="rounded-[3px] bg-[var(--bg-hover)] px-1 font-medium">
           @{label || "someone"}

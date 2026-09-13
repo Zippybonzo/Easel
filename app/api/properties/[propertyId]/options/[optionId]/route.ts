@@ -22,11 +22,11 @@ export const PATCH = route(async (request, { params }) => {
     z.object({
       name: z.string().min(1).max(120).optional(),
       color: z.string().optional(),
-      group: z.enum(["todo", "in_progress", "complete"]).nullable().optional(),
+      group: z.string().max(60).nullable().optional(),
       sortIndex: z.number().optional(),
     }),
   );
-  await upsertSelectOption({ propertyId, id: optionId, name: body.name ?? "", ...body });
+  await upsertSelectOption({ propertyId, id: optionId, ...body });
   return json({ ok: true });
 });
 

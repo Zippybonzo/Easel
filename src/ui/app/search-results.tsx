@@ -8,6 +8,7 @@ import { Loader2, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { EmptyState } from "../empty-state";
 import { Input, Select } from "../inputs";
 import { PageIcon } from "../page-icon";
 
@@ -76,7 +77,7 @@ export function SearchResults({
         {loading ? (
           <Loader2
             size={15}
-            className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-[var(--text-tertiary)]"
+            className="easel-spin absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
           />
         ) : null}
       </div>
@@ -119,7 +120,7 @@ export function SearchResults({
             <Link
               key={hit.pageId}
               href={`/${hit.pageId}`}
-              className="flex gap-2.5 rounded-[4px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex gap-2.5 rounded-[6px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
             >
               <PageIcon icon={hit.icon} size={18} kind={hit.kind} />
               <span className="min-w-0 flex-1">
@@ -143,9 +144,17 @@ export function SearchResults({
           ))}
         </div>
       ) : query.trim() && !loading ? (
-        <p className="py-12 text-center text-[14px] text-[var(--text-tertiary)]">
-          No pages match “{query}”
-        </p>
+        <EmptyState
+          icon={<Search size={18} />}
+          title={`No pages match “${query}”`}
+          description="Try fewer words, or widen the filters above."
+        />
+      ) : !query.trim() ? (
+        <EmptyState
+          icon={<Search size={18} />}
+          title="Search your workspace"
+          description="Results appear as you type. Filter by teamspace, author, or titles only."
+        />
       ) : null}
     </div>
   );

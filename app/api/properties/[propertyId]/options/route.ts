@@ -18,7 +18,8 @@ export const POST = route(async (request, { params }) => {
     z.object({
       name: z.string().min(1).max(120),
       color: z.string().optional(),
-      group: z.enum(["todo", "in_progress", "complete"]).nullable().optional(),
+      sortIndex: z.number().optional(),
+      group: z.string().max(60).nullable().optional(),
     }),
   );
   const id = await upsertSelectOption({ propertyId, ...body });

@@ -2,9 +2,19 @@
 
 import { apiPost } from "@/lib/fetcher";
 import { matches } from "@/lib/keyboard";
+import { useIsMobile } from "@/lib/use-media-query";
 import type { SidebarTree } from "@/server/db/queries/sidebar";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useInternalLinkRouting } from "./internal-links";
 import { type PanelKind, RightPanel } from "./panels";
 import { useTheme } from "./providers";
 import { QuickFind } from "./quick-find";
@@ -47,6 +57,12 @@ export function Shell({
   const [activePanel, setActivePanel] = useState<PanelKind | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState("account");
+  const [scrolled, setScrolled] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const isMobile = useIsMobile();
+
+  useInternalLinkRouting();
 
   useEffect(() => {
     const openFromRoute = () => {
@@ -77,7 +93,35 @@ export function Shell({
 
   useEffect(() => {
     window.dispatchEvent(new Event("easel:navigate"));
+    setScrolled(false);
+    setMobileNavOpen(false);
+    mainRef.current?.scrollTo({ top: 0 });
   }, [pathname]);
+
+  useEffect(() => {
+    if (!isMobile) setMobileNavOpen(false);
+  }, [isMobile]);
+
+  // The drawer and the full-screen panel both sit above the page; stop the
+  // page behind them from scrolling while either is open.
+  useEffect(() => {
+    const locked = isMobile && (mobileNavOpen || !!activePanel);
+    if (!locked) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [isMobile, mobileNavOpen, activePanel]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileNavOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileNavOpen]);
 
   const onCollapsedChange = useCallback((v: boolean) => {
     setCollapsed(v);
@@ -97,7 +141,8 @@ export function Shell({
       }
       if (matches(e, "mod+\\")) {
         e.preventDefault();
-        onCollapsedChange(!collapsed);
+        if (isMobile) setMobileNavOpen((v) => !v);
+        else onCollapsedChange(!collapsed);
         return;
       }
       if (matches(e, "mod+shift+l")) {
@@ -132,7 +177,7 @@ export function Shell({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [collapsed, onCollapsedChange, router, setTheme, theme]);
+  }, [collapsed, isMobile, onCollapsedChange, router, setTheme, theme]);
 
   const value = useMemo(
     () => ({
@@ -147,29 +192,53 @@ export function Shell({
 
   return (
     <ShellContext.Provider value={value}>
-      <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-primary)]">
+      <div className="easel-viewport flex w-full overflow-hidden bg-[var(--bg-primary)]">
+        {isMobile && mobileNavOpen ? (
+          <button
+            type="button"
+            aria-label="Close navigation"
+            tabIndex={-1}
+            className="easel-overlay fixed inset-0 z-40 bg-[var(--bg-overlay)]"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        ) : null}
+
         <Sidebar
           tree={tree}
           collapsed={collapsed}
           onCollapsedChange={onCollapsedChange}
           onOpenSearch={() => setQuickFind(true)}
+          mobile={isMobile}
+          mobileOpen={mobileNavOpen}
+          onMobileClose={() => setMobileNavOpen(false)}
         />
+
         <div className="flex min-w-0 flex-1 flex-col">
-          <Topbar
-            breadcrumbs={breadcrumbs}
-            page={pageMeta}
-            sidebarCollapsed={collapsed}
-            onExpandSidebar={() => onCollapsedChange(false)}
-            onTogglePanel={setActivePanel}
-            activePanel={activePanel}
-          />
           <div className="flex min-h-0 flex-1">
-            <main className="min-w-0 flex-1 overflow-y-auto easel-scroll">{children}</main>
+            <main
+              ref={mainRef}
+              onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}
+              className="easel-touch-scroll relative min-w-0 flex-1 overflow-y-auto easel-scroll"
+            >
+              <Topbar
+                breadcrumbs={breadcrumbs}
+                page={pageMeta}
+                sidebarCollapsed={collapsed}
+                onExpandSidebar={() => onCollapsedChange(false)}
+                onTogglePanel={setActivePanel}
+                activePanel={activePanel}
+                overCover={!!pageMeta?.hasCover && !scrolled}
+                mobile={isMobile}
+                onOpenMobileNav={() => setMobileNavOpen(true)}
+              />
+              {children}
+            </main>
             {activePanel && pageMeta ? (
               <RightPanel
                 kind={activePanel}
                 pageId={pageMeta.id}
                 onClose={() => setActivePanel(null)}
+                mobile={isMobile}
               />
             ) : null}
           </div>

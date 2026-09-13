@@ -24,6 +24,26 @@
   padding-inline: 0;
   font-size: 16px;
   line-height: 1.5;
+  background-color: transparent;
+}
+
+.easel-editor .bn-container[data-color-scheme],
+.easel-editor.bn-container[data-color-scheme] {
+  --bn-colors-editor-text: var(--text-primary);
+  --bn-colors-editor-background: transparent;
+  --bn-colors-menu-text: var(--text-primary);
+  --bn-colors-menu-background: var(--bg-primary);
+  --bn-colors-tooltip-text: #ffffff;
+  --bn-colors-tooltip-background: var(--bg-tooltip);
+  --bn-colors-hovered-text: var(--text-primary);
+  --bn-colors-hovered-background: var(--bg-hover);
+  --bn-colors-selected-text: var(--text-primary);
+  --bn-colors-selected-background: var(--bg-active);
+  --bn-colors-disabled-text: var(--text-tertiary);
+  --bn-colors-disabled-background: var(--bg-hover);
+  --bn-colors-border: var(--border);
+  --bn-colors-side-menu: var(--text-tertiary);
+  background-color: transparent;
 }
 
 .easel-editor[data-small-text="true"] .bn-editor {
@@ -148,16 +168,20 @@
   max-width: 100%;
 }
 
+.easel-editor .bn-editor [data-content-type="table"] td,
+.easel-editor .bn-editor [data-content-type="table"] th,
 .easel-editor .bn-table-block td,
 .easel-editor .bn-table-block th {
   border: 1px solid var(--border-strong);
   padding: 7px 9px;
   min-width: 120px;
   vertical-align: top;
+  background: var(--bg-primary);
 }
 
+.easel-editor .bn-editor [data-content-type="table"] th,
 .easel-editor .bn-table-block th {
-  background: var(--bg-sidebar);
+  background: var(--bg-secondary);
   font-weight: 500;
   text-align: left;
 }
@@ -170,14 +194,37 @@
   align-items: flex-start;
 }
 
+/* "default" has no tint, so give it an outline or it reads as a plain block. */
+.easel-editor .easel-callout[data-color="default"] {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
 .easel-editor .easel-callout-icon {
   font-size: 22px;
   line-height: 1;
   width: 24px;
+  height: 24px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.easel-editor .easel-callout-color {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin: -2px -4px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+
+.easel-editor .easel-callout-color:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .easel-editor .easel-toggle-chevron {
@@ -309,4 +356,328 @@
 
 .easel-editor figure:hover .easel-resize-handle {
   opacity: 1;
+}
+
+.easel-editor .bn-editor a,
+.easel-editor .bn-shadcn .bn-editor a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-quaternary);
+  text-underline-offset: 2px;
+  border-radius: 2px;
+  transition: background-color var(--dur-hover) ease-in;
+}
+
+.easel-editor .bn-editor a:hover,
+.easel-editor .bn-shadcn .bn-editor a:hover {
+  text-decoration-color: var(--text-secondary);
+  background: var(--bg-hover);
+}
+
+.easel-editor .bn-toolbar,
+.easel-editor .bn-formatting-toolbar,
+.easel-editor .bn-link-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 33px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-primary);
+}
+
+.easel-editor .bn-toolbar .bn-button,
+.easel-editor .bn-formatting-toolbar .bn-button,
+.easel-editor .bn-link-toolbar .bn-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 26px;
+  height: 25px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: none;
+  transition: background-color var(--dur-hover) ease-in;
+}
+
+.easel-editor .bn-toolbar .bn-button:hover,
+.easel-editor .bn-formatting-toolbar .bn-button:hover,
+.easel-editor .bn-link-toolbar .bn-button:hover {
+  background: var(--bg-hover);
+}
+
+.easel-editor .bn-toolbar .bn-button[data-selected="true"],
+.easel-editor .bn-toolbar .bn-button[aria-pressed="true"],
+.easel-editor .bn-formatting-toolbar .bn-button[data-selected="true"] {
+  background: transparent;
+  color: var(--accent);
+}
+
+.easel-editor .bn-toolbar .bn-button svg,
+.easel-editor .bn-formatting-toolbar .bn-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.easel-editor .bn-toolbar .bn-select,
+.easel-editor .bn-toolbar button[role="combobox"] {
+  height: 25px;
+  min-width: 0;
+  padding: 0 4px 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-primary);
+  font-size: 14px;
+  transition: background-color var(--dur-hover) ease-in;
+}
+
+.easel-editor .bn-toolbar .bn-select:hover,
+.easel-editor .bn-toolbar button[role="combobox"]:hover {
+  background: var(--bg-hover);
+}
+
+.easel-editor .bn-menu-dropdown,
+.easel-editor .bn-color-picker-dropdown,
+.easel-editor .bn-popover-content {
+  border: none;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  padding: 4px;
+  color: var(--text-primary);
+}
+
+.easel-editor .bn-menu-dropdown [role="menuitem"],
+.easel-editor .bn-menu-dropdown [role="option"] {
+  border-radius: 4px;
+  min-height: 28px;
+  font-size: 14px;
+  transition: background-color var(--dur-hover) ease-in;
+}
+
+.easel-editor .bn-editor [data-content-type="codeBlock"] {
+  background: var(--bg-sidebar);
+  color: var(--text-primary);
+  border-radius: 4px;
+}
+
+.easel-editor .bn-editor [data-file-block] .bn-add-file-button {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  border-radius: 4px;
+  transition: background-color var(--dur-hover) ease-in;
+}
+
+.easel-editor .bn-editor [data-file-block] .bn-add-file-button:hover,
+.easel-editor .bn-editor [data-file-block] .bn-file-name-with-icon:hover {
+  background: var(--bg-active);
+}
+
+.easel-editor .bn-table-handle,
+.easel-editor .bn-extend-button {
+  border: none;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  color: var(--text-tertiary);
+  transition: background-color var(--dur-hover) ease-in;
+}
+
+.easel-editor .bn-table-handle:hover,
+.easel-editor .bn-extend-button:hover {
+  background: var(--bg-active);
+  color: var(--text-secondary);
+}
+
+.easel-editor .bn-thread-mark:not([data-orphan="true"]) {
+  background: rgba(255, 212, 0, 0.18);
+  border-bottom: 2px solid rgba(255, 212, 0, 0.5);
+}
+
+.easel-editor .bn-editor .ProseMirror-selectednode > *,
+.easel-editor .bn-editor .bn-block-content.ProseMirror-selectednode > * {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+.easel-editor .bn-editor .prosemirror-dropcursor-block,
+.easel-editor .bn-editor .bn-table-drop-cursor {
+  background-color: var(--accent) !important;
+}
+
+.easel-editor .bn-editor .selectedCell:after {
+  background: var(--selection) !important;
+}
+
+.easel-editor .bn-editor .column-resize-handle {
+  background-color: var(--accent) !important;
+}
+
+/* ---------------------------------------------------------------- *
+ * Touch and small-viewport editor behaviour
+ * ---------------------------------------------------------------- */
+
+/*
+ * The side menu (drag handle + insert button) lives in the left gutter and is
+ * revealed on hover. Touch devices never hover, and at the phone gutter width
+ * it would sit on top of the text, so it is removed there entirely — blocks
+ * are still reorderable from the block context menu.
+ */
+@media (pointer: coarse) {
+  .easel-editor .bn-side-menu {
+    display: none;
+  }
+}
+
+/* Wide block content must scroll inside itself, never widen the page. */
+.easel-editor [data-content-type="table"],
+.easel-editor .bn-table-block {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.easel-editor [data-content-type="codeBlock"] {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767px) {
+  /* Headings step down so a long title does not dominate the screen. */
+  .easel-editor [data-content-type="heading"][data-level="1"] {
+    font-size: 24px;
+  }
+  .easel-editor [data-content-type="heading"][data-level="2"] {
+    font-size: 20px;
+  }
+  .easel-editor [data-content-type="heading"][data-level="3"] {
+    font-size: 17px;
+  }
+
+  .easel-editor [data-content-type="codeBlock"] {
+    padding: 30px 12px 12px;
+    font-size: 13px;
+  }
+
+  .easel-editor .easel-callout {
+    padding: 12px;
+  }
+
+  /* Narrower cells so a small table needs less scrolling. */
+  .easel-editor .bn-table-block td,
+  .easel-editor .bn-table-block th {
+    min-width: 90px;
+  }
+}
+
+/*
+ * BlockNote's floating menus are portalled to the body and sized for a mouse.
+ * Keep them inside the viewport and give their rows a real touch target.
+ */
+.bn-formatting-toolbar,
+.bn-suggestion-menu,
+.bn-link-toolbar {
+  max-width: calc(100vw - 16px);
+}
+
+@media (pointer: coarse) {
+  .bn-suggestion-menu-item,
+  .bn-formatting-toolbar button {
+    min-height: 40px;
+  }
+
+  .bn-formatting-toolbar {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+.bn-shadcn,
+.bn-menu-dropdown,
+.bn-suggestion-menu,
+.bn-grid-suggestion-menu,
+.bn-formatting-toolbar,
+.bn-link-toolbar,
+.bn-panel {
+  --bn-font-family: var(--font-sans);
+  --bn-colors-menu-text: var(--text-primary);
+  --bn-colors-menu-background: var(--bg-primary);
+  --bn-colors-hovered-text: var(--text-primary);
+  --bn-colors-hovered-background: var(--bg-hover);
+  --bn-colors-selected-text: var(--text-primary);
+  --bn-colors-selected-background: var(--bg-active);
+  --bn-colors-disabled-text: var(--text-tertiary);
+  --bn-colors-disabled-background: var(--bg-hover);
+  --bn-colors-tooltip-text: #ffffff;
+  --bn-colors-tooltip-background: var(--bg-tooltip);
+  --bn-colors-border: var(--border);
+  --bn-border-radius: 6px;
+  font-family: var(--font-sans);
+}
+
+.bn-menu-dropdown,
+.bn-suggestion-menu,
+.bn-grid-suggestion-menu,
+.bn-link-toolbar,
+.bn-panel {
+  min-width: 180px;
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  border: none;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  box-shadow: var(--shadow-popover);
+}
+
+.bn-menu-item,
+.bn-menu-dropdown [role="menuitem"],
+.bn-menu-dropdown [role="menuitemcheckbox"],
+.bn-menu-dropdown [role="menuitemradio"],
+.bn-suggestion-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 14px;
+  color: var(--text-primary);
+  cursor: pointer;
+  outline: none;
+}
+
+.bn-menu-item:hover,
+.bn-menu-item[data-highlighted],
+.bn-menu-dropdown [role="menuitem"]:hover,
+.bn-menu-dropdown [role="menuitem"][data-highlighted],
+.bn-suggestion-menu-item:hover,
+.bn-suggestion-menu-item[data-selected="true"] {
+  background: var(--bg-hover);
+}
+
+.bn-table-handle {
+  background: var(--bg-hover);
+  color: var(--text-tertiary);
+  border: none;
+  border-radius: 4px;
+}
+
+.bn-table-handle:hover {
+  background: var(--bg-active);
+  color: var(--text-secondary);
 }

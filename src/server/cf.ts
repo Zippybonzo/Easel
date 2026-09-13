@@ -8,6 +8,7 @@ export type EaselEnv = {
   JOBS: Queue<any>;
   PAGE_DOC: DurableObjectNamespace;
   PRESENCE: DurableObjectNamespace;
+  RATE_LIMIT?: DurableObjectNamespace;
   ASSETS: Fetcher;
   APP_URL: string;
   WORKSPACE_DISCORD_GUILD_ID: string;

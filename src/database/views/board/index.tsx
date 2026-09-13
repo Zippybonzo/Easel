@@ -3,6 +3,8 @@
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
+import { iconButtonSmClass } from "@/ui/button";
+import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import {
@@ -18,7 +20,7 @@ import {
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, MoreHorizontal, Plus } from "lucide-react";
+import { ChevronRight, MoreHorizontal, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
 import type { DatabaseStore } from "../../store";
@@ -126,7 +128,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <div className="flex gap-4 overflow-x-auto easel-scroll pb-4">
+      <div className="easel-snap-x easel-touch-scroll flex gap-4 overflow-x-auto easel-scroll pb-4">
         {columns.map((column) => (
           <BoardColumn
             key={column.key}
@@ -137,20 +139,12 @@ export function BoardView({ store }: { store: DatabaseStore }) {
           />
         ))}
         {!readOnly ? (
-          <button
-            type="button"
-            className="h-10 w-[260px] shrink-0 rounded-[6px] text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-            onClick={async () => {
-              const name = prompt("Name of the new group");
-              if (!name) return;
+          <AddGroup
+            onAdd={async (name) => {
               await apiPost(`/api/properties/${groupProperty.id}/options`, { name });
               refresh();
             }}
-          >
-            <span className="flex items-center gap-1.5 px-2">
-              <Plus size={15} /> Add a group
-            </span>
-          </button>
+          />
         ) : null}
       </div>
       <DragOverlay>
@@ -184,30 +178,35 @@ function BoardColumn({
 
   if (collapsed)
     return (
-      <div className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] py-2">
-        <button type="button" onClick={() => setCollapsed(false)} aria-label="Expand column">
-          <ChevronDown size={14} />
+      <div className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[8px] bg-[var(--bg-sidebar)] py-2">
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          aria-label="Expand column"
+          className={iconButtonSmClass}
+        >
+          <ChevronRight size={14} />
         </button>
-        <span className="[writing-mode:vertical-rl] text-[13px] font-medium">{column.label}</span>
+        <span className="text-[13px] font-medium [writing-mode:vertical-rl]">{column.label}</span>
         <span className="text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
       </div>
     );
 
   return (
-    <div className="flex w-[260px] shrink-0 flex-col">
-      <div className="mb-2 flex items-center gap-1.5 px-1">
+    <div className="group/column flex w-[260px] shrink-0 flex-col">
+      <div className="sticky top-0 z-10 mb-2 flex items-center gap-1.5 bg-[var(--bg-primary)] px-1 py-1">
         <span
-          className="rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
+          className="truncate rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
           style={{ background: column.color ? `var(--chip-${column.color})` : "var(--bg-hover)" }}
         >
           {column.label}
         </span>
-        <span className="text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
+        <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
         <Menu>
           <MenuTrigger asChild>
             <button
               type="button"
-              className="ml-auto flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+              className={cn(iconButtonSmClass, "ml-auto opacity-0 group-hover/column:opacity-100")}
               aria-label="Column options"
             >
               <MoreHorizontal size={14} />
@@ -238,7 +237,7 @@ function BoardColumn({
         {!readOnly ? (
           <button
             type="button"
-            className="flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+            className={cn(iconButtonSmClass, "opacity-0 group-hover/column:opacity-100")}
             onClick={() =>
               createRow({ [groupProperty.id]: valueForKey(groupProperty, column.key) })
             }
@@ -252,8 +251,8 @@ function BoardColumn({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex min-h-[80px] flex-col gap-2 rounded-[6px] p-1 transition-colors",
-          isOver && "bg-[var(--bg-hover)]",
+          "flex min-h-[80px] flex-col gap-2 rounded-[8px] p-1 transition-colors duration-150",
+          isOver ? "bg-[var(--accent-bg)]" : "bg-[var(--bg-sidebar)]",
         )}
       >
         <SortableContext
@@ -267,7 +266,7 @@ function BoardColumn({
         {!readOnly ? (
           <button
             type="button"
-            className="flex h-8 items-center gap-1.5 rounded-[4px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
             onClick={() =>
               createRow({ [groupProperty.id]: valueForKey(groupProperty, column.key) })
             }
@@ -277,6 +276,46 @@ function BoardColumn({
         ) : null}
       </div>
     </div>
+  );
+}
+
+function AddGroup({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+
+  if (adding)
+    return (
+      <form
+        className="w-[260px] shrink-0"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const value = name.trim();
+          setName("");
+          setAdding(false);
+          if (value) await onAdd(value);
+        }}
+      >
+        <Input
+          autoFocus
+          placeholder="Group name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => {
+            setName("");
+            setAdding(false);
+          }}
+        />
+      </form>
+    );
+
+  return (
+    <button
+      type="button"
+      className="easel-hover flex h-9 w-[260px] shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+      onClick={() => setAdding(true)}
+    >
+      <Plus size={15} /> Add a group
+    </button>
   );
 }
 
@@ -336,8 +375,10 @@ function Card({
   return (
     <div
       className={cn(
-        "cursor-pointer overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--bg-primary)] transition-shadow duration-100",
-        dragging ? "shadow-[var(--shadow-popover)]" : "hover:shadow-[var(--shadow-card-hover)]",
+        "cursor-pointer overflow-hidden rounded-[6px] bg-[var(--bg-primary)] transition-shadow duration-150",
+        dragging
+          ? "rotate-2 shadow-[var(--shadow-popover)]"
+          : "hover:shadow-[var(--shadow-card-hover)]",
       )}
       style={{ boxShadow: dragging ? undefined : "var(--shadow-card)" }}
       onClick={() => openRow(row.id)}

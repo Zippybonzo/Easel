@@ -33,6 +33,7 @@ export const pages = sqliteTable(
     databaseId: text("database_id"),
     teamspaceId: text("teamspace_id"),
     title: text("title").notNull().default(""),
+    description: text("description").notNull().default(""),
     iconJson: json<PageIcon>("icon_json"),
     coverJson: json<PageCover>("cover_json"),
     fullWidth: bool("full_width").notNull().default(0),

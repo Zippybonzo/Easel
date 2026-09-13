@@ -7,10 +7,13 @@ import {
   ChevronsRight,
   Clock,
   Download,
+  Link2,
   Lock,
+  Menu as MenuIcon,
   MessageSquare,
   MoreHorizontal,
   PanelRight,
+  Share2,
   Star,
   Trash2,
   Type,
@@ -48,6 +51,7 @@ export type PageMeta = {
   smallText: boolean;
   font: "default" | "serif" | "mono";
   locked: boolean;
+  hasCover: boolean;
   lastEditedAt: string | null;
   favorite: boolean;
   published: boolean;
@@ -56,6 +60,9 @@ export type PageMeta = {
   openThreads: number;
 };
 
+const topbarIconClass =
+  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
+
 export function Topbar({
   breadcrumbs,
   page,
@@ -63,6 +70,9 @@ export function Topbar({
   onExpandSidebar,
   onTogglePanel,
   activePanel,
+  overCover = false,
+  mobile = false,
+  onOpenMobileNav,
 }: {
   breadcrumbs: BreadcrumbEntry[];
   page: PageMeta | null;
@@ -70,6 +80,10 @@ export function Topbar({
   onExpandSidebar: () => void;
   onTogglePanel: (panel: "comments" | "history" | "updates" | null) => void;
   activePanel: "comments" | "history" | "updates" | null;
+  overCover?: boolean;
+  /** Phone layout: chrome collapses into the hamburger and overflow menu. */
+  mobile?: boolean;
+  onOpenMobileNav?: () => void;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -87,8 +101,17 @@ export function Topbar({
     router.refresh();
   };
 
-  const shown =
-    breadcrumbs.length > 4
+  const toggleFavorite = async () => {
+    if (!page) return;
+    const next = await apiPost<{ favorite: boolean }>(`/api/pages/${page.id}/favorite`);
+    setFavorite(next.favorite);
+    window.dispatchEvent(new Event("easel:sidebar-refresh"));
+  };
+
+  // A phone has room for the current page only; wider screens keep the trail.
+  const shown = mobile
+    ? breadcrumbs.slice(-1)
+    : breadcrumbs.length > 4
       ? [
           breadcrumbs[0]!,
           { id: "__ellipsis", title: "…" } as BreadcrumbEntry,
@@ -97,239 +120,295 @@ export function Topbar({
       : breadcrumbs;
 
   return (
-    <header className="flex h-[45px] shrink-0 items-center gap-1 px-3">
-      {sidebarCollapsed ? (
-        <Tooltip label="Open sidebar" shortcut="mod+\">
+    <header
+      data-over-cover={overCover}
+      style={{ paddingTop: "var(--safe-top)" }}
+      className={cn(
+        "sticky top-0 z-20 flex h-[var(--topbar-height)] shrink-0 items-center gap-1 px-2 transition-colors duration-200 sm:px-3",
+        overCover
+          ? "text-white [--tb-hover:rgba(255,255,255,0.18)] [--tb-text:rgba(255,255,255,0.92)]"
+          : "bg-[var(--bg-primary)] [--tb-hover:var(--bg-hover)] [--tb-text:var(--text-secondary)]",
+      )}
+    >
+      {overCover ? (
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-[72px]"
+          style={{
+            background: "linear-gradient(to bottom, rgba(0,0,0,0.35), rgba(0,0,0,0))",
+          }}
+          aria-hidden
+        />
+      ) : null}
+      <div className="relative flex w-full items-center gap-1">
+        {mobile ? (
           <button
             type="button"
-            className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-            onClick={onExpandSidebar}
-            aria-label="Open sidebar"
+            className={cn(topbarIconClass, "easel-tap-target h-9 w-9")}
+            onClick={onOpenMobileNav}
+            aria-label="Open navigation"
           >
-            <ChevronsRight size={18} />
+            <MenuIcon size={20} />
           </button>
-        </Tooltip>
-      ) : null}
-
-      <nav className="flex min-w-0 flex-1 items-center gap-0.5 text-[14px]" aria-label="Breadcrumb">
-        {shown.map((entry, i) => (
-          <span key={entry.id} className="flex min-w-0 items-center">
-            {i > 0 ? <span className="px-1 text-[var(--text-tertiary)]">/</span> : null}
-            {entry.id === "__ellipsis" ? (
-              <span className="px-1 text-[var(--text-tertiary)]">…</span>
-            ) : (
-              <Link
-                href={`/${entry.id}`}
-                className="flex min-w-0 items-center gap-1 rounded-[4px] px-1.5 py-1 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)]"
-              >
-                <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
-                <span className="max-w-[220px] truncate">{entry.title || "Untitled"}</span>
-              </Link>
-            )}
-          </span>
-        ))}
-      </nav>
-
-      <div className="flex shrink-0 items-center gap-1">
-        {page?.lastEditedAt ? (
-          <Tooltip label={`Last edited ${relativeTime(page.lastEditedAt)}`}>
-            <span className="hidden px-2 text-[12px] text-[var(--text-tertiary)] md:inline">
-              Edited {relativeTime(page.lastEditedAt)}
-            </span>
+        ) : sidebarCollapsed ? (
+          <Tooltip label="Open sidebar" shortcut="mod+\">
+            <button
+              type="button"
+              className={topbarIconClass}
+              onClick={onExpandSidebar}
+              aria-label="Open sidebar"
+            >
+              <ChevronsRight size={18} />
+            </button>
           </Tooltip>
         ) : null}
 
-        {onPage.length ? (
-          <AvatarStack
-            users={onPage.map((p) => ({ id: p.userId, name: p.name, avatarUrl: p.avatarUrl }))}
-            size={22}
-          />
-        ) : null}
-
-        {page?.published ? (
-          <span className="rounded-[4px] bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent)]">
-            Published
-          </span>
-        ) : null}
-
-        {page ? (
-          <>
-            <Button size="sm" variant="subtle" onClick={() => setShareOpen(true)}>
-              Share
-            </Button>
-            <Tooltip label="Comments">
-              <button
-                type="button"
-                className={cn(
-                  "relative flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
-                  activePanel === "comments" && "bg-[var(--bg-hover)]",
-                )}
-                onClick={() => onTogglePanel(activePanel === "comments" ? null : "comments")}
-                aria-label="Comments"
-              >
-                <MessageSquare size={17} />
-                {page.openThreads ? (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--accent)] px-0.5 text-[9px] font-semibold text-white">
-                    {page.openThreads}
+        <nav
+          className="flex min-w-0 flex-1 items-center gap-0.5 text-[14px]"
+          aria-label="Breadcrumb"
+        >
+          {shown.map((entry, i) => (
+            <span key={entry.id} className="flex min-w-0 items-center">
+              {i > 0 ? <span className="px-1 text-[var(--tb-text)] opacity-50">/</span> : null}
+              {entry.id === "__ellipsis" ? (
+                <span className="px-1 text-[var(--tb-text)] opacity-50">…</span>
+              ) : (
+                <Link
+                  href={`/${entry.id}`}
+                  className="easel-hover flex min-w-0 items-center gap-1 rounded-[4px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                >
+                  <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
+                  <span className="max-w-[140px] truncate sm:max-w-[220px]">
+                    {entry.title || "Untitled"}
                   </span>
-                ) : null}
-              </button>
+                </Link>
+              )}
+            </span>
+          ))}
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          {page?.lastEditedAt ? (
+            <Tooltip label={`Last edited ${relativeTime(page.lastEditedAt)}`}>
+              <span className="mr-1 hidden px-1 text-[12px] text-[var(--tb-text)] opacity-70 lg:inline">
+                Edited {relativeTime(page.lastEditedAt)}
+              </span>
             </Tooltip>
-            <Tooltip label="Updates and history">
-              <button
-                type="button"
-                className={cn(
-                  "flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
-                  activePanel === "updates" && "bg-[var(--bg-hover)]",
-                )}
-                onClick={() => onTogglePanel(activePanel === "updates" ? null : "updates")}
-                aria-label="Updates"
-              >
-                <Clock size={17} />
-              </button>
-            </Tooltip>
-            <Tooltip label={favorite ? "Remove from Favorites" : "Add to Favorites"}>
-              <button
-                type="button"
-                className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                aria-label="Favorite"
-                onClick={async () => {
-                  const next = await apiPost<{ favorite: boolean }>(
-                    `/api/pages/${page.id}/favorite`,
-                  );
-                  setFavorite(next.favorite);
-                  window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                }}
-              >
-                <Star
-                  size={17}
-                  className={favorite ? "fill-[#f5c518] text-[#f5c518]" : undefined}
-                />
-              </button>
-            </Tooltip>
-            <Menu>
-              <MenuTrigger asChild>
+          ) : null}
+
+          {onPage.length ? (
+            <AvatarStack
+              users={onPage.map((p) => ({ id: p.userId, name: p.name, avatarUrl: p.avatarUrl }))}
+              size={22}
+            />
+          ) : null}
+
+          {page?.published ? (
+            <span className="hidden rounded-[4px] bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--accent)] sm:inline">
+              Published
+            </span>
+          ) : null}
+
+          {page ? (
+            <>
+              {mobile ? null : (
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  className="text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                  onClick={() => setShareOpen(true)}
+                >
+                  Share
+                </Button>
+              )}
+              <Tooltip label="Comments">
                 <button
                   type="button"
-                  className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                  aria-label="More options"
+                  className={cn(
+                    "easel-hover easel-tap-target relative flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]",
+                    activePanel === "comments" && "bg-[var(--tb-hover)]",
+                  )}
+                  onClick={() => onTogglePanel(activePanel === "comments" ? null : "comments")}
+                  aria-label="Comments"
                 >
-                  <MoreHorizontal size={18} />
+                  <MessageSquare size={17} />
+                  {page.openThreads ? (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--accent)] px-0.5 text-[9px] font-semibold text-white">
+                      {page.openThreads}
+                    </span>
+                  ) : null}
                 </button>
-              </MenuTrigger>
-              <MenuContent align="end" className="w-[260px]">
-                <MenuCheckboxItem
-                  checked={page.smallText}
-                  onCheckedChange={(v) => patch({ smallText: v })}
-                  icon={<Type size={15} />}
-                >
-                  Small text
-                </MenuCheckboxItem>
-                <MenuCheckboxItem
-                  checked={page.fullWidth}
-                  onCheckedChange={(v) => patch({ fullWidth: v })}
-                  icon={<PanelRight size={15} />}
-                >
-                  Full width
-                </MenuCheckboxItem>
-                <MenuCheckboxItem
-                  checked={page.locked}
-                  onCheckedChange={(v) => patch({ locked: v })}
-                  icon={<Lock size={15} />}
-                >
-                  Lock page
-                </MenuCheckboxItem>
-                <MenuSeparator />
-                <MenuSub>
-                  <MenuSubTrigger icon={<Type size={15} />}>Font</MenuSubTrigger>
-                  <MenuSubContent>
-                    {(["default", "serif", "mono"] as const).map((font) => (
-                      <MenuItem key={font} onSelect={() => patch({ font })}>
-                        <span
-                          className="capitalize"
-                          style={{
-                            fontFamily: `var(--font-${font === "default" ? "sans" : font})`,
-                          }}
-                        >
-                          {font}
-                        </span>
+              </Tooltip>
+              {mobile ? null : (
+                <>
+                  <Tooltip label="Updates and history">
+                    <button
+                      type="button"
+                      className={cn(
+                        topbarIconClass,
+                        activePanel === "updates" && "bg-[var(--bg-hover)]",
+                      )}
+                      onClick={() => onTogglePanel(activePanel === "updates" ? null : "updates")}
+                      aria-label="Updates"
+                    >
+                      <Clock size={17} />
+                    </button>
+                  </Tooltip>
+                  <Tooltip label={favorite ? "Remove from Favorites" : "Add to Favorites"}>
+                    <button
+                      type="button"
+                      className={topbarIconClass}
+                      aria-label="Favorite"
+                      onClick={toggleFavorite}
+                    >
+                      <Star
+                        size={17}
+                        className={favorite ? "fill-[#f5c518] text-[#f5c518]" : undefined}
+                      />
+                    </button>
+                  </Tooltip>
+                </>
+              )}
+              <Menu>
+                <MenuTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(topbarIconClass, "easel-tap-target")}
+                    aria-label="More options"
+                  >
+                    <MoreHorizontal size={18} />
+                  </button>
+                </MenuTrigger>
+                <MenuContent align="end" className="w-[260px]">
+                  {/* Actions that live in the toolbar on wider screens. */}
+                  {mobile ? (
+                    <>
+                      <MenuItem icon={<Share2 size={15} />} onSelect={() => setShareOpen(true)}>
+                        Share
                       </MenuItem>
-                    ))}
-                  </MenuSubContent>
-                </MenuSub>
-                <MenuSeparator />
-                <MenuItem
-                  icon={<Clock size={15} />}
-                  onSelect={() => onTogglePanel("history")}
-                  shortcut=""
-                >
-                  Page history
-                </MenuItem>
-                <MenuSub>
-                  <MenuSubTrigger icon={<Download size={15} />}>Export</MenuSubTrigger>
-                  <MenuSubContent>
-                    <MenuItem
-                      onSelect={() => window.open(`/api/pages/${page.id}/export?format=markdown`)}
-                    >
-                      Markdown
-                    </MenuItem>
-                    <MenuItem
-                      onSelect={() => window.open(`/api/pages/${page.id}/export?format=html`)}
-                    >
-                      HTML
-                    </MenuItem>
-                    {page.kind === "database" ? (
+                      <MenuItem icon={<Star size={15} />} onSelect={toggleFavorite}>
+                        {favorite ? "Remove from Favorites" : "Add to Favorites"}
+                      </MenuItem>
                       <MenuItem
-                        onSelect={() => window.open(`/api/databases/${page.id}/export.csv`)}
+                        icon={<Clock size={15} />}
+                        onSelect={() => onTogglePanel("updates")}
                       >
-                        CSV
+                        Updates
                       </MenuItem>
-                    ) : null}
-                    <MenuItem
-                      onSelect={() =>
-                        window.open(`/api/pages/${page.id}/export?format=markdown&zip=1`)
-                      }
-                    >
-                      Everything (.zip)
-                    </MenuItem>
-                  </MenuSubContent>
-                </MenuSub>
-                <MenuItem
-                  onSelect={async () => {
-                    const copy = await apiPost<{ id: string }>(`/api/pages/${page.id}/duplicate`);
-                    window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                    router.push(`/${copy.id}`);
-                  }}
-                >
-                  Duplicate
-                </MenuItem>
-                <MenuItem
-                  onSelect={() => {
-                    navigator.clipboard.writeText(`${location.origin}/${page.id}`);
-                    toast("Link copied");
-                  }}
-                >
-                  Copy link
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  icon={<Trash2 size={15} />}
-                  destructive
-                  onSelect={async () => {
-                    await apiDelete(`/api/pages/${page.id}`);
-                    window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                    toast("Moved to Trash");
-                    router.push("/");
-                  }}
-                >
-                  Move to Trash
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-          </>
-        ) : null}
+                      <MenuSeparator />
+                    </>
+                  ) : null}
+                  <MenuCheckboxItem
+                    checked={page.smallText}
+                    onCheckedChange={(v) => patch({ smallText: v })}
+                    icon={<Type size={15} />}
+                  >
+                    Small text
+                  </MenuCheckboxItem>
+                  <MenuCheckboxItem
+                    checked={page.fullWidth}
+                    onCheckedChange={(v) => patch({ fullWidth: v })}
+                    icon={<PanelRight size={15} />}
+                  >
+                    Full width
+                  </MenuCheckboxItem>
+                  <MenuCheckboxItem
+                    checked={page.locked}
+                    onCheckedChange={(v) => patch({ locked: v })}
+                    icon={<Lock size={15} />}
+                  >
+                    Lock page
+                  </MenuCheckboxItem>
+                  <MenuSeparator />
+                  <MenuSub>
+                    <MenuSubTrigger icon={<Type size={15} />}>Font</MenuSubTrigger>
+                    <MenuSubContent>
+                      {(["default", "serif", "mono"] as const).map((font) => (
+                        <MenuItem key={font} onSelect={() => patch({ font })}>
+                          <span
+                            className="capitalize"
+                            style={{
+                              fontFamily: `var(--font-${font === "default" ? "sans" : font})`,
+                            }}
+                          >
+                            {font}
+                          </span>
+                        </MenuItem>
+                      ))}
+                    </MenuSubContent>
+                  </MenuSub>
+                  <MenuSeparator />
+                  <MenuItem
+                    icon={<Clock size={15} />}
+                    onSelect={() => onTogglePanel("history")}
+                    shortcut=""
+                  >
+                    Page history
+                  </MenuItem>
+                  <MenuSub>
+                    <MenuSubTrigger icon={<Download size={15} />}>Export</MenuSubTrigger>
+                    <MenuSubContent>
+                      <MenuItem
+                        onSelect={() => window.open(`/api/pages/${page.id}/export?format=markdown`)}
+                      >
+                        Markdown
+                      </MenuItem>
+                      <MenuItem
+                        onSelect={() => window.open(`/api/pages/${page.id}/export?format=html`)}
+                      >
+                        HTML
+                      </MenuItem>
+                      {page.kind === "database" ? (
+                        <MenuItem
+                          onSelect={() => window.open(`/api/databases/${page.id}/export.csv`)}
+                        >
+                          CSV
+                        </MenuItem>
+                      ) : null}
+                      <MenuItem
+                        onSelect={() =>
+                          window.open(`/api/pages/${page.id}/export?format=markdown&zip=1`)
+                        }
+                      >
+                        Everything (.zip)
+                      </MenuItem>
+                    </MenuSubContent>
+                  </MenuSub>
+                  <MenuItem
+                    onSelect={async () => {
+                      const copy = await apiPost<{ id: string }>(`/api/pages/${page.id}/duplicate`);
+                      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+                      router.push(`/${copy.id}`);
+                    }}
+                  >
+                    Duplicate
+                  </MenuItem>
+                  <MenuItem
+                    onSelect={() => {
+                      navigator.clipboard.writeText(`${location.origin}/${page.id}`);
+                      toast("Link copied");
+                    }}
+                  >
+                    Copy link
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem
+                    icon={<Trash2 size={15} />}
+                    destructive
+                    onSelect={async () => {
+                      await apiDelete(`/api/pages/${page.id}`);
+                      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+                      toast("Moved to Trash");
+                      router.push("/");
+                    }}
+                  >
+                    Move to Trash
+                  </MenuItem>
+                </MenuContent>
+              </Menu>
+            </>
+          ) : null}
+        </div>
       </div>
-
       {page ? (
         <ShareDialog
           pageId={page.id}

@@ -7,6 +7,17 @@ import { fileSrc, uploadFile } from "@/lib/upload";
 import { Avatar } from "@/ui/avatar";
 import { Chip } from "@/ui/chip";
 import { ColorGrid } from "@/ui/color-picker";
+import {
+  Calendar,
+  DateField,
+  formatDateInput,
+  formatTimeInput,
+  isoFrom,
+  parseDateInput,
+  parseTimeInput,
+  partsOf,
+  useCalendarMonth,
+} from "@/ui/date-picker";
 import { Checkbox, Input, Switch, Select as UiSelect } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -26,6 +37,7 @@ import { formatDateValue } from "../properties/date";
 import { formatNumber } from "../properties/number";
 import { propertyType } from "../properties/registry";
 import { formatUniqueId } from "../properties/unique_id";
+import { statusGroupsOf } from "../types";
 import type { PropertyDTO, RowDTO } from "../types";
 import { useDatabase } from "./context";
 
@@ -92,28 +104,85 @@ export function PropertyCell(props: CellProps) {
 const cellBase =
   "flex min-h-[24px] w-full items-center gap-1 overflow-hidden text-[14px] outline-none";
 
-function TitleCell({ value, row, readOnly, onChange, variant }: CellProps) {
+const multilineBase = "flex min-h-[24px] w-full items-start gap-1 text-[14px] outline-none";
+
+export const isMultilineField = (property: PropertyDTO, variant?: CellProps["variant"]) =>
+  variant === "field" && property.config?.multiline === true;
+
+function AutoTextarea({
+  value,
+  readOnly,
+  onCommit,
+  className,
+}: {
+  value: string;
+  readOnly?: boolean;
+  onCommit: (text: string) => void;
+  className?: string;
+}) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${node.scrollHeight}px`;
+  }, [draft]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      className={cn(
+        multilineBase,
+        "resize-none whitespace-pre-wrap break-words bg-transparent leading-[1.5]",
+        className,
+      )}
+      value={draft}
+      readOnly={readOnly}
+      placeholder="Empty"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => onCommit(draft)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") e.currentTarget.blur();
+      }}
+    />
+  );
+}
+
+function TitleCell({ property, value, row, readOnly, onChange, variant }: CellProps) {
   const { openRow } = useDatabase();
+  const multiline = isMultilineField(property, variant);
   const [draft, setDraft] = useState(inlineToPlain(value) || row.title);
   useEffect(() => setDraft(inlineToPlain(value) || row.title), [value, row.title]);
 
   return (
     <div className="group/title flex w-full min-w-0 items-center gap-1">
       {variant !== "field" ? <PageIcon icon={row.icon} size={16} /> : null}
-      <input
-        className={cn(cellBase, "flex-1 bg-transparent font-medium")}
-        value={draft}
-        readOnly={readOnly}
-        placeholder="Untitled"
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => onChange(plainToInline(draft))}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.currentTarget.blur();
-            openRow(row.id);
-          }
-        }}
-      />
+      {multiline ? (
+        <AutoTextarea
+          value={draft}
+          readOnly={readOnly}
+          onCommit={(text) => onChange(plainToInline(text))}
+          className="flex-1 font-medium"
+        />
+      ) : (
+        <input
+          className={cn(cellBase, "flex-1 bg-transparent font-medium")}
+          value={draft}
+          readOnly={readOnly}
+          placeholder="Untitled"
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => onChange(plainToInline(draft))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.currentTarget.blur();
+              openRow(row.id);
+            }
+          }}
+        />
+      )}
       {variant === "cell" ? (
         <button
           type="button"
@@ -127,9 +196,17 @@ function TitleCell({ value, row, readOnly, onChange, variant }: CellProps) {
   );
 }
 
-function TextCell({ value, readOnly, onChange }: CellProps) {
+function TextCell({ property, value, readOnly, onChange, variant }: CellProps) {
   const [draft, setDraft] = useState(inlineToPlain(value));
   useEffect(() => setDraft(inlineToPlain(value)), [value]);
+  if (isMultilineField(property, variant))
+    return (
+      <AutoTextarea
+        value={inlineToPlain(value)}
+        readOnly={readOnly}
+        onCommit={(text) => onChange(plainToInline(text))}
+      />
+    );
   return (
     <input
       className={cn(cellBase, "bg-transparent")}
@@ -143,9 +220,18 @@ function TextCell({ value, readOnly, onChange }: CellProps) {
   );
 }
 
-function SimpleTextCell({ value, readOnly, onChange, type }: CellProps & { type: string }) {
+function SimpleTextCell({
+  property,
+  value,
+  readOnly,
+  onChange,
+  variant,
+  type,
+}: CellProps & { type: string }) {
   const [draft, setDraft] = useState(String(value ?? ""));
   useEffect(() => setDraft(String(value ?? "")), [value]);
+  if (isMultilineField(property, variant))
+    return <AutoTextarea value={String(value ?? "")} readOnly={readOnly} onCommit={onChange} />;
   return (
     <input
       type={type}
@@ -233,12 +319,17 @@ function SelectCell({
     }
   };
 
+  const statusGroups = property.type === "status" ? statusGroupsOf(property.config) : [];
   const grouped =
     property.type === "status"
-      ? (["todo", "in_progress", "complete"] as const).map((group) => ({
-          group,
-          label: group === "todo" ? "To-do" : group === "in_progress" ? "In progress" : "Complete",
-          options: filtered.filter((o) => (o.group ?? "todo") === group),
+      ? statusGroups.map((group, index) => ({
+          group: group.id,
+          label: group.name,
+          options: filtered.filter(
+            (o) =>
+              (o.group ?? statusGroups[0]?.id) === group.id ||
+              (index === 0 && !statusGroups.some((g) => g.id === o.group)),
+          ),
         }))
       : [{ group: "all", label: "", options: filtered }];
 
@@ -317,9 +408,51 @@ function SelectCell({
 function DateCell({ property, value, readOnly, onChange }: CellProps) {
   const config = property.config as any;
   const [open, setOpen] = useState(false);
-  const v = value as { start?: string; end?: string | null; hasTime?: boolean } | null;
-  const toInput = (iso?: string | null, withTime?: boolean) =>
-    iso ? new Date(iso).toISOString().slice(0, withTime ? 16 : 10) : "";
+  const [editing, setEditing] = useState<"start" | "end">("start");
+  const v = value as {
+    start?: string;
+    end?: string | null;
+    hasTime?: boolean;
+    reminder?: unknown;
+  } | null;
+  const [month, setMonth] = useCalendarMonth(editing === "end" ? v?.end : v?.start);
+  const hasRange = v?.end !== undefined && v?.end !== null;
+
+  const setPart = (which: "start" | "end", parts: { y: number; m: number; d: number }) => {
+    const existing = partsOf(which === "start" ? v?.start : v?.end);
+    const iso = isoFrom({
+      ...parts,
+      hh: existing?.hh ?? 0,
+      mm: existing?.mm ?? 0,
+    });
+    onChange({
+      ...(v ?? {}),
+      start: which === "start" ? iso : (v?.start ?? iso),
+      ...(which === "end" ? { end: iso } : {}),
+    });
+  };
+
+  const commitDate = (which: "start" | "end", text: string): boolean => {
+    if (!text.trim()) {
+      if (which === "start") onChange(null);
+      else onChange({ ...(v ?? {}), end: null });
+      return true;
+    }
+    const parsed = parseDateInput(text);
+    if (!parsed) return false;
+    setPart(which, parsed);
+    return true;
+  };
+
+  const commitTime = (which: "start" | "end", text: string): boolean => {
+    const parsed = parseTimeInput(text);
+    if (!parsed) return false;
+    const existing = partsOf(which === "start" ? v?.start : v?.end);
+    if (!existing) return false;
+    const iso = isoFrom({ ...existing, hh: parsed.hh, mm: parsed.mm });
+    onChange(which === "start" ? { ...(v ?? {}), start: iso } : { ...(v ?? {}), end: iso });
+    return true;
+  };
 
   return (
     <Popover open={open} onOpenChange={readOnly ? undefined : setOpen}>
@@ -332,49 +465,96 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[280px] p-3">
-        <label className="mb-1 block text-[12px] text-[var(--text-secondary)]">Start</label>
-        <Input
-          type={v?.hasTime ? "datetime-local" : "date"}
-          value={toInput(v?.start, v?.hasTime)}
-          onChange={(e) =>
-            onChange(
-              e.target.value
-                ? {
-                    ...(v ?? {}),
-                    start: new Date(e.target.value).toISOString(),
-                    hasTime: v?.hasTime ?? false,
-                  }
-                : null,
-            )
-          }
-        />
-        {v?.end !== undefined && v?.end !== null ? (
-          <>
-            <label className="mb-1 mt-2 block text-[12px] text-[var(--text-secondary)]">End</label>
-            <Input
-              type={v?.hasTime ? "datetime-local" : "date"}
-              value={toInput(v?.end, v?.hasTime)}
-              onChange={(e) =>
-                onChange({
-                  ...(v ?? {}),
-                  end: e.target.value ? new Date(e.target.value).toISOString() : null,
-                })
-              }
+      <PopoverContent className="w-[290px] p-3">
+        <div className="flex gap-1.5">
+          <div className="flex-1">
+            <DateField
+              ariaLabel="Start date"
+              placeholder="DD/MM/YYYY"
+              value={formatDateInput(v?.start)}
+              onCommit={(text) => commitDate("start", text)}
             />
-          </>
+          </div>
+          {v?.hasTime && v?.start ? (
+            <div className="w-[76px]">
+              <DateField
+                ariaLabel="Start time"
+                placeholder="HH:MM"
+                value={formatTimeInput(v.start)}
+                onCommit={(text) => commitTime("start", text)}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        {hasRange ? (
+          <div className="mt-1.5 flex gap-1.5">
+            <div className="flex-1">
+              <DateField
+                ariaLabel="End date"
+                placeholder="DD/MM/YYYY"
+                value={formatDateInput(v?.end)}
+                onCommit={(text) => commitDate("end", text)}
+              />
+            </div>
+            {v?.hasTime && v?.end ? (
+              <div className="w-[76px]">
+                <DateField
+                  ariaLabel="End time"
+                  placeholder="HH:MM"
+                  value={formatTimeInput(v.end)}
+                  onCommit={(text) => commitTime("end", text)}
+                />
+              </div>
+            ) : null}
+          </div>
         ) : null}
-        <div className="mt-3 flex flex-col gap-2">
+
+        {hasRange ? (
+          <div className="mt-2 flex gap-1 rounded-[6px] bg-[var(--bg-hover)] p-0.5">
+            {(["start", "end"] as const).map((which) => (
+              <button
+                key={which}
+                type="button"
+                onClick={() => setEditing(which)}
+                className={cn(
+                  "easel-hover h-6 flex-1 rounded-[4px] text-[12px] font-medium capitalize",
+                  editing === which
+                    ? "bg-[var(--bg-primary)] text-[var(--text-primary)]"
+                    : "text-[var(--text-tertiary)]",
+                )}
+              >
+                {which}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="mt-2">
+          <Calendar
+            month={month}
+            onMonthChange={setMonth}
+            selected={v?.start}
+            rangeEnd={v?.end}
+            onSelect={(parts) => setPart(hasRange ? editing : "start", parts)}
+          />
+        </div>
+
+        <div className="mt-2 flex flex-col gap-2 border-t border-[var(--border)] pt-2">
           <label className="flex items-center justify-between text-[13px]">
             End date
             <Switch
-              checked={v?.end !== undefined && v?.end !== null}
-              onCheckedChange={(on) =>
+              checked={hasRange}
+              onCheckedChange={(on) => {
+                const start = v?.start ?? new Date().toISOString();
+                const startParts = partsOf(start)!;
                 onChange({
-                  ...(v ?? { start: new Date().toISOString() }),
-                  end: on ? new Date(Date.now() + 86400000).toISOString() : null,
-                })
-              }
+                  ...(v ?? {}),
+                  start,
+                  end: on ? isoFrom({ ...startParts, d: startParts.d + 1 }) : null,
+                });
+                if (!on) setEditing("start");
+              }}
             />
           </label>
           <label className="flex items-center justify-between text-[13px]">
@@ -405,7 +585,7 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
           {v?.start ? (
             <button
               type="button"
-              className="h-7 rounded-[4px] text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover h-7 rounded-[4px] text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               onClick={() => {
                 onChange(null);
                 setOpen(false);
@@ -570,19 +750,23 @@ function CheckboxCell({ value, readOnly, onChange }: CellProps) {
   );
 }
 
-function UrlCell({ property, value, readOnly, onChange }: CellProps) {
+function UrlCell({ property, value, readOnly, onChange, variant }: CellProps) {
+  const multiline = isMultilineField(property, variant);
   const [draft, setDraft] = useState(String(value ?? ""));
   const [editing, setEditing] = useState(false);
   useEffect(() => setDraft(String(value ?? "")), [value]);
 
   if (!editing && value)
     return (
-      <span className={cn(cellBase, "group/url")}>
+      <span className={cn(multiline ? multilineBase : cellBase, "group/url")}>
         <a
           href={String(value).startsWith("http") ? String(value) : `https://${value}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="truncate underline decoration-[var(--text-quaternary)] underline-offset-2"
+          className={cn(
+            "underline decoration-[var(--text-quaternary)] underline-offset-2",
+            multiline ? "break-all" : "truncate",
+          )}
         >
           {property.config?.showFullUrl === false
             ? new URL(String(value).startsWith("http") ? String(value) : `https://${value}`)
@@ -714,8 +898,9 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
   );
 }
 
-function ComputedCell({ property, value }: CellProps) {
+function ComputedCell({ property, value, variant }: CellProps) {
   const core = propertyType(property.type);
+  const multiline = isMultilineField(property, variant);
   const text = core.toText(value, property.config, { options: property.options });
   if (property.config?.resultType === "boolean" || typeof value === "boolean")
     return (
@@ -724,7 +909,13 @@ function ComputedCell({ property, value }: CellProps) {
       </span>
     );
   return (
-    <span className={cn(cellBase, "truncate text-[var(--text-secondary)]")} title={text}>
+    <span
+      className={cn(
+        multiline ? `${multilineBase} whitespace-pre-wrap break-words` : `${cellBase} truncate`,
+        "text-[var(--text-secondary)]",
+      )}
+      title={multiline ? undefined : text}
+    >
       {text || <span className="text-[var(--text-tertiary)]">Empty</span>}
     </span>
   );
@@ -848,4 +1039,4 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
   );
 }
 
-export { cellBase };
+export { cellBase, multilineBase };

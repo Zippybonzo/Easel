@@ -2,12 +2,12 @@
 
 import { cn } from "@/lib/cn";
 import { debounce } from "@/lib/debounce";
-import { apiGet, apiPatch } from "@/lib/fetcher";
+import { apiPatch } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
-import { ImagePlus, Lock, MessageSquarePlus, Smile } from "lucide-react";
+import { ImagePlus, Info, Lock, MessageSquarePlus, Smile } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../button";
 import { CoverPicker, type CoverValue, gradientCss } from "../cover-picker";
 import { IconPicker } from "../emoji-picker";
@@ -15,8 +15,8 @@ import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
+import { Tooltip } from "../tooltip";
 import { useWorkspace } from "./providers";
-import { useShell } from "./shell";
 
 const PageEditor = dynamic(() => import("@/editor/editor").then((m) => m.PageEditor), {
   ssr: false,
@@ -48,6 +48,7 @@ export type PageViewProps = {
   page: {
     id: string;
     title: string;
+    description: string;
     icon: PageIconValue;
     cover: CoverValue;
     kind: "page" | "database";
@@ -64,6 +65,25 @@ export type PageViewProps = {
   viewId?: string;
 };
 
+const PageAction = forwardRef<
+  HTMLButtonElement,
+  {
+    icon: React.ReactNode;
+    children: React.ReactNode;
+  } & React.ButtonHTMLAttributes<HTMLButtonElement>
+>(({ icon, children, ...props }, ref) => (
+  <button
+    ref={ref}
+    type="button"
+    {...props}
+    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[4px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+  >
+    <span className="flex h-[15px] w-[15px] items-center justify-center">{icon}</span>
+    {children}
+  </button>
+));
+PageAction.displayName = "PageAction";
+
 export function PageView({
   page,
   document: initialDocument,
@@ -74,23 +94,34 @@ export function PageView({
   const { user } = useWorkspace();
   const { toast } = useToast();
   const [title, setTitle] = useState(page.title);
+  const [description, setDescription] = useState(page.description);
+  const [showDescription, setShowDescription] = useState(!!page.description);
   const [icon, setIcon] = useState<PageIconValue>(page.icon);
   const [cover, setCover] = useState<CoverValue>(page.cover);
   const [repositioning, setRepositioning] = useState(false);
+  const [draftPosition, setDraftPosition] = useState<number | null>(null);
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
+  const coverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setTitle(page.title);
+    setDescription(page.description);
+    setShowDescription(!!page.description);
     setIcon(page.icon);
     setCover(page.cover);
-  }, [page.id, page.title, page.icon, page.cover]);
+    setRepositioning(false);
+    setDraftPosition(null);
+  }, [page.id, page.title, page.description, page.icon, page.cover]);
 
-  useEffect(() => {
-    if (titleRef.current) {
-      titleRef.current.style.height = "auto";
-      titleRef.current.style.height = `${titleRef.current.scrollHeight}px`;
-    }
-  }, [title]);
+  const autosize = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  };
+
+  useEffect(() => autosize(titleRef.current), [title]);
+  useEffect(() => autosize(descriptionRef.current), [description, showDescription]);
 
   const saveTitle = useCallback(
     debounce(async (next: string) => {
@@ -100,9 +131,42 @@ export function PageView({
     [page.id],
   );
 
+  const saveDescription = useCallback(
+    debounce(async (next: string) => {
+      await apiPatch(`/api/pages/${page.id}`, { description: next });
+    }, 500),
+    [page.id],
+  );
+
   const patch = async (body: Record<string, unknown>) => {
     await apiPatch(`/api/pages/${page.id}`, body);
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
+  };
+
+  const position = draftPosition ?? cover?.position ?? 50;
+
+  const startReposition = (e: React.PointerEvent) => {
+    if (!repositioning || !cover) return;
+    const element = coverRef.current;
+    if (!element) return;
+    e.preventDefault();
+    element.setPointerCapture(e.pointerId);
+    const startY = e.clientY;
+    const startPosition = position;
+    const travel = Math.max(1, element.clientHeight);
+
+    const move = (ev: PointerEvent) => {
+      const delta = ((ev.clientY - startY) / travel) * 100;
+      setDraftPosition(Math.min(100, Math.max(0, startPosition - delta)));
+    };
+    const up = () => {
+      element.removeEventListener("pointermove", move);
+      element.removeEventListener("pointerup", up);
+      element.removeEventListener("pointercancel", up);
+    };
+    element.addEventListener("pointermove", move);
+    element.addEventListener("pointerup", up);
+    element.addEventListener("pointercancel", up);
   };
 
   const coverStyle =
@@ -114,39 +178,74 @@ export function PageView({
           ? { backgroundImage: `url(${cover.url})` }
           : undefined;
 
-  const width = page.fullWidth ? "100%" : "var(--editor-width)";
+  const fontFamily =
+    page.font === "serif"
+      ? "var(--font-serif)"
+      : page.font === "mono"
+        ? "var(--font-mono)"
+        : undefined;
+
+  const columnStyle = {
+    maxWidth: page.fullWidth ? "none" : "calc(var(--editor-width) + var(--editor-gutter) * 2)",
+  };
+
+  const openDescription = () => {
+    setShowDescription(true);
+    requestAnimationFrame(() => descriptionRef.current?.focus());
+  };
 
   return (
-    <article className="pb-32">
+    <article
+      className={cn("pb-32", cover && "-mt-[var(--topbar-height)]")}
+      data-has-cover={!!cover}
+    >
       {cover ? (
         <div
-          className="group relative h-[30vh] max-h-[280px] w-full bg-cover bg-center"
+          ref={coverRef}
+          onPointerDown={startReposition}
+          className={cn(
+            "group relative w-full bg-cover",
+            repositioning ? "cursor-grab active:cursor-grabbing" : null,
+          )}
           style={{
             ...coverStyle,
-            backgroundPosition: `center ${cover.position ?? 50}%`,
+            height: "var(--cover-height)",
+            paddingTop: "var(--topbar-height)",
+            backgroundPosition: `center ${position}%`,
           }}
         >
+          {repositioning ? (
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[13px] font-medium text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]">
+              Drag image to reposition
+            </div>
+          ) : null}
           {canEdit ? (
-            <div className="absolute bottom-3 right-12 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            <div
+              className="absolute bottom-3 right-0 flex flex-wrap justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity duration-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              data-active={repositioning}
+            >
               {repositioning ? (
                 <>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={cover.position ?? 50}
-                    onChange={(e) =>
-                      setCover({ ...cover, position: Number(e.target.value) } as CoverValue)
-                    }
-                    className="w-40"
-                    aria-label="Reposition cover"
-                  />
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    className="bg-[var(--bg-primary)]"
+                    onClick={() => {
+                      setRepositioning(false);
+                      setDraftPosition(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
                   <Button
                     size="xs"
                     variant="primary"
                     onClick={async () => {
+                      const next = { ...cover, position } as CoverValue;
                       setRepositioning(false);
-                      await patch({ cover });
+                      setDraftPosition(null);
+                      setCover(next);
+                      await patch({ cover: next });
                     }}
                   >
                     Save position
@@ -188,115 +287,127 @@ export function PageView({
         </div>
       ) : null}
 
-      <div
-        className="group/page mx-auto px-24"
-        style={{ maxWidth: page.fullWidth ? "none" : "calc(var(--editor-width) + 192px)" }}
-      >
-        {icon ? (
-          <div className={cn("relative", cover ? "-mt-12" : "pt-16")}>
-            <Popover>
-              <PopoverTrigger asChild disabled={!canEdit}>
-                <button
-                  type="button"
-                  className="rounded-[8px] p-1 transition-colors hover:bg-[var(--bg-hover)]"
+      <div className="group/page mx-auto px-[var(--editor-gutter)]" style={columnStyle}>
+        <div className={cn("flex flex-col", cover ? "pt-5" : "pt-16")}>
+          <div className="flex min-h-[28px] items-center gap-1">
+            {canEdit ? (
+              <div className="flex items-center gap-3 opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/page:opacity-100">
+                {!icon ? (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <PageAction icon={<Smile size={15} />}>Add icon</PageAction>
+                    </PopoverTrigger>
+                    <PopoverContent>
+                      <IconPicker
+                        onChange={async (next) => {
+                          setIcon(next);
+                          await patch({ icon: next });
+                        }}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                ) : null}
+                {!cover ? (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <PageAction icon={<ImagePlus size={15} />}>Add cover</PageAction>
+                    </PopoverTrigger>
+                    <PopoverContent>
+                      <CoverPicker
+                        onChange={async (next) => {
+                          setCover(next);
+                          await patch({ cover: next });
+                        }}
+                        onRemove={() => setCover(null)}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                ) : null}
+                {!showDescription ? (
+                  <PageAction icon={<Info size={15} />} onClick={openDescription}>
+                    Add description
+                  </PageAction>
+                ) : null}
+                <PageAction
+                  icon={<MessageSquarePlus size={15} />}
+                  onClick={() => toast("Select text to comment on it")}
                 >
-                  <PageIcon icon={icon} size={78} kind={page.kind} />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent>
-                <IconPicker
-                  value={icon}
-                  onChange={async (next) => {
-                    setIcon(next);
-                    await patch({ icon: next });
-                  }}
-                  onRemove={async () => {
-                    setIcon(null);
-                    await patch({ icon: null });
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
+                  Add comment
+                </PageAction>
+              </div>
+            ) : null}
+            {page.locked ? (
+              <Tooltip label="This page is locked">
+                <span className="flex items-center gap-1 px-1.5 text-[12px] text-[var(--text-tertiary)]">
+                  <Lock size={12} /> Locked
+                </span>
+              </Tooltip>
+            ) : null}
           </div>
-        ) : null}
 
-        <div className={cn("flex gap-1 pb-1", !icon && !cover && "pt-24", icon ? "pt-1" : "")}>
-          {canEdit ? (
-            <div className="flex gap-1 opacity-0 transition-opacity group-hover/page:opacity-100">
-              {!icon ? (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button size="xs" variant="subtle">
-                      <Smile size={14} /> Add icon
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent>
-                    <IconPicker
-                      onChange={async (next) => {
-                        setIcon(next);
-                        await patch({ icon: next });
-                      }}
-                    />
-                  </PopoverContent>
-                </Popover>
-              ) : null}
-              {!cover ? (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button size="xs" variant="subtle">
-                      <ImagePlus size={14} /> Add cover
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent>
-                    <CoverPicker
-                      onChange={async (next) => {
-                        setCover(next);
-                        await patch({ cover: next });
-                      }}
-                      onRemove={() => setCover(null)}
-                    />
-                  </PopoverContent>
-                </Popover>
-              ) : null}
-              <Button
-                size="xs"
-                variant="subtle"
-                onClick={() => toast("Select text to comment on it")}
-              >
-                <MessageSquarePlus size={14} /> Add comment
-              </Button>
-            </div>
+          {showDescription ? (
+            <textarea
+              ref={descriptionRef}
+              value={description}
+              readOnly={!canEdit || page.locked}
+              placeholder="Add a description"
+              rows={1}
+              className="mt-1 w-full resize-none overflow-hidden bg-transparent text-[14px] leading-[20px] text-[var(--text-secondary)] outline-none placeholder:text-[var(--text-quaternary)]"
+              onChange={(e) => {
+                setDescription(e.target.value);
+                saveDescription(e.target.value);
+              }}
+              onBlur={() => {
+                if (!description.trim()) setShowDescription(false);
+              }}
+            />
           ) : null}
-          {page.locked ? (
-            <span className="flex items-center gap-1 text-[12px] text-[var(--text-tertiary)]">
-              <Lock size={12} /> Locked
-            </span>
-          ) : null}
+
+          <div className="mb-2 mt-1 flex items-start gap-2">
+            {icon ? (
+              <Popover>
+                <PopoverTrigger asChild disabled={!canEdit}>
+                  <button
+                    type="button"
+                    className="easel-hover -ml-1 mt-0.5 shrink-0 rounded-[6px] p-1 hover:bg-[var(--bg-hover)]"
+                    aria-label="Change page icon"
+                  >
+                    <PageIcon icon={icon} size={40} kind={page.kind} />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent>
+                  <IconPicker
+                    value={icon}
+                    onChange={async (next) => {
+                      setIcon(next);
+                      await patch({ icon: next });
+                    }}
+                    onRemove={async () => {
+                      setIcon(null);
+                      await patch({ icon: null });
+                    }}
+                  />
+                </PopoverContent>
+              </Popover>
+            ) : null}
+            <textarea
+              ref={titleRef}
+              value={title}
+              readOnly={!canEdit || page.locked}
+              placeholder="Untitled"
+              rows={1}
+              className="w-full resize-none overflow-hidden bg-transparent text-[length:var(--title-size)] font-bold leading-[1.2] outline-none placeholder:text-[var(--text-quaternary)]"
+              style={{ fontFamily }}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                saveTitle(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault();
+              }}
+            />
+          </div>
         </div>
-
-        <textarea
-          ref={titleRef}
-          value={title}
-          readOnly={!canEdit || page.locked}
-          placeholder="Untitled"
-          rows={1}
-          className="mb-3 w-full resize-none overflow-hidden bg-transparent text-[40px] font-bold leading-[1.2] outline-none placeholder:text-[var(--text-quaternary)]"
-          style={{
-            fontFamily:
-              page.font === "serif"
-                ? "var(--font-serif)"
-                : page.font === "mono"
-                  ? "var(--font-mono)"
-                  : undefined,
-          }}
-          onChange={(e) => {
-            setTitle(e.target.value);
-            saveTitle(e.target.value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.preventDefault();
-          }}
-        />
 
         {page.databaseId ? (
           <div className="mb-6">
@@ -318,7 +429,7 @@ export function PageView({
                 <Link
                   key={link.id}
                   href={`/${link.id}`}
-                  className="flex items-center gap-1.5 rounded-[4px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex items-center gap-1.5 rounded-[4px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
                 >
                   <PageIcon icon={link.icon_json ? JSON.parse(link.icon_json) : null} size={15} />
                   <span className="truncate">{link.title || "Untitled"}</span>

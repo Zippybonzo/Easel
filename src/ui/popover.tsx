@@ -20,11 +20,19 @@ export function PopoverContent({
       <PopoverPrimitive.Content
         align={align}
         sideOffset={sideOffset}
+        collisionPadding={12}
         className={cn(
-          "z-50 max-h-[70vh] overflow-y-auto easel-scroll rounded-[6px] bg-[var(--bg-primary)] text-[14px] easel-pop origin-[var(--radix-popover-content-transform-origin)]",
+          "easel-popper easel-scroll z-50 overflow-y-auto overflow-x-hidden rounded-[8px] bg-[var(--bg-primary)] text-[14px]",
           className,
         )}
-        style={{ boxShadow: "var(--shadow-popover)" }}
+        style={{
+          boxShadow: "var(--shadow-popover)",
+          maxHeight: "min(70vh, var(--radix-popover-content-available-height))",
+          // Call sites set fixed pixel widths (w-[420px] and friends); clamp
+          // them so nothing overflows a narrow viewport. max-width wins over
+          // width, so this needs no change at those call sites.
+          maxWidth: "calc(100vw - 16px)",
+        }}
         {...props}
       >
         {children}

@@ -1,13 +1,14 @@
 "use client";
 
 import { newId } from "@/lib/ids";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { CheckCircle2, TriangleAlert, X } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 export type Toast = {
   id: string;
   message: string;
   action?: { label: string; onClick: () => void };
-  tone?: "default" | "error";
+  tone?: "default" | "error" | "success";
   duration?: number;
 };
 
@@ -20,12 +21,28 @@ const ToastContext = createContext<ToastContextValue>({ toast: () => "", dismiss
 
 export const useToast = () => useContext(ToastContext);
 
+const EXIT_MS = 140;
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [leaving, setLeaving] = useState<Set<string>>(new Set());
 
-  const dismiss = useCallback((id: string) => {
+  const remove = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
+    setLeaving((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
   }, []);
+
+  const dismiss = useCallback(
+    (id: string) => {
+      setLeaving((prev) => new Set(prev).add(id));
+      setTimeout(() => remove(id), EXIT_MS);
+    },
+    [remove],
+  );
 
   const toast = useCallback((message: string, options?: Omit<Toast, "id" | "message">) => {
     const id = newId();
@@ -42,37 +59,70 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         aria-live="polite"
       >
         {toasts.map((t) => (
-          <ToastItem key={t.id} toast={t} onDismiss={dismiss} />
+          <ToastItem
+            key={t.id}
+            toast={t}
+            leaving={leaving.has(t.id)}
+            onDismiss={() => dismiss(t.id)}
+          />
         ))}
       </div>
     </ToastContext.Provider>
   );
 }
 
-function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => void }) {
+function ToastItem({
+  toast,
+  leaving,
+  onDismiss,
+}: { toast: Toast; leaving: boolean; onDismiss: () => void }) {
+  const [paused, setPaused] = useState(false);
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+
   useEffect(() => {
-    const timer = setTimeout(() => onDismiss(toast.id), toast.duration ?? 3000);
+    if (paused || leaving) return;
+    const timer = setTimeout(() => dismissRef.current(), toast.duration ?? 3500);
     return () => clearTimeout(timer);
-  }, [toast, onDismiss]);
+  }, [paused, leaving, toast.duration]);
+
+  const icon =
+    toast.tone === "error" ? (
+      <TriangleAlert size={15} className="shrink-0 text-[#ff7369]" />
+    ) : toast.tone === "success" ? (
+      <CheckCircle2 size={15} className="shrink-0 text-[#4dab9a]" />
+    ) : null;
 
   return (
     <div
-      className="pointer-events-auto flex max-w-[380px] items-center gap-3 rounded-[4px] bg-[#2f3437] px-3 py-2.5 text-[14px] text-white/90 easel-fade-up"
+      data-leaving={leaving}
+      className="easel-toast pointer-events-auto flex max-w-[380px] items-center gap-2.5 rounded-[6px] bg-[var(--bg-tooltip)] py-2.5 pl-3 pr-2 text-[14px] text-white/90"
       style={{ boxShadow: "var(--shadow-popover)" }}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
     >
-      <span className={toast.tone === "error" ? "text-[#ff7369]" : ""}>{toast.message}</span>
+      {icon}
+      <span className="min-w-0 flex-1">{toast.message}</span>
       {toast.action ? (
         <button
           type="button"
-          className="ml-auto shrink-0 font-medium text-[#529cca] hover:underline"
+          className="easel-hover shrink-0 rounded-[4px] px-1.5 py-0.5 font-medium text-[#75b7f0] hover:bg-white/10"
           onClick={() => {
             toast.action!.onClick();
-            onDismiss(toast.id);
+            onDismiss();
           }}
         >
           {toast.action.label}
         </button>
       ) : null}
+      <button
+        type="button"
+        aria-label="Dismiss"
+        className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-white/40 hover:bg-white/10 hover:text-white/80"
+        onClick={onDismiss}
+      >
+        <X size={13} />
+      </button>
     </div>
   );
 }

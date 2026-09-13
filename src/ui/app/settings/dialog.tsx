@@ -2,9 +2,11 @@
 
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
+import { useIsMobile } from "@/lib/use-media-query";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
   Bell,
+  ChevronLeft,
   Clock,
   Download,
   HardDrive,
@@ -159,16 +161,41 @@ export function SettingsDialog({
   }, [filtered]);
 
   const active = TABS.find((t) => t.id === tab) ?? TABS[0]!;
+  const isMobile = useIsMobile();
+  // On a phone the two panes become a drill-down: the tab list, then the
+  // selected pane with a back control.
+  const [showNav, setShowNav] = useState(true);
+  useEffect(() => {
+    if (open) setShowNav(true);
+  }, [open]);
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[var(--bg-overlay)] easel-fade" />
+        <DialogPrimitive.Overlay className="easel-overlay fixed inset-0 z-50 bg-[var(--bg-overlay)]" />
         <DialogPrimitive.Content
-          className="fixed left-1/2 top-1/2 z-50 flex h-[82vh] w-[calc(100vw-48px)] max-w-[1000px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-fade-up"
-          style={{ boxShadow: "var(--shadow-popover)" }}
+          className={cn(
+            "z-50 flex overflow-hidden bg-[var(--bg-primary)]",
+            isMobile
+              ? "easel-drawer fixed inset-0"
+              : "easel-modal fixed left-1/2 top-1/2 h-[82vh] w-[calc(100vw-48px)] max-w-[1000px] rounded-[12px]",
+          )}
+          style={
+            isMobile
+              ? {
+                  paddingTop: "var(--safe-top)",
+                  paddingBottom: "var(--safe-bottom)",
+                  boxShadow: "var(--shadow-popover)",
+                }
+              : { translate: "-50% -50%", boxShadow: "var(--shadow-popover)" }
+          }
         >
-          <div className="flex w-[240px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)]">
+          <div
+            className={cn(
+              "flex shrink-0 flex-col border-[var(--border)] bg-[var(--bg-sidebar)]",
+              isMobile ? (showNav ? "w-full" : "hidden") : "w-[240px] border-r",
+            )}
+          >
             <div className="px-2.5 pt-2.5">
               <div className="flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-2">
                 <Search size={13} className="shrink-0 text-[var(--text-tertiary)]" />
@@ -199,9 +226,13 @@ export function SettingsDialog({
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setTab(t.id)}
+                      onClick={() => {
+                        setTab(t.id);
+                        setShowNav(false);
+                      }}
                       className={cn(
-                        "flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-[13px]",
+                        "easel-hover flex w-full items-center gap-2 rounded-[6px] px-2 text-[13px]",
+                        isMobile ? "h-10" : "h-7",
                         tab === t.id
                           ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
                           : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
@@ -223,14 +254,29 @@ export function SettingsDialog({
             </div>
           </div>
 
-          <div className="relative min-w-0 flex-1 overflow-y-auto easel-scroll px-10 py-8">
+          <div
+            className={cn(
+              "easel-touch-scroll relative min-w-0 flex-1 overflow-y-auto easel-scroll px-5 py-6 sm:px-10 sm:py-8",
+              isMobile && showNav && "hidden",
+            )}
+          >
+            {isMobile && !showNav ? (
+              <button
+                type="button"
+                onClick={() => setShowNav(true)}
+                className="easel-hover mb-3 -ml-1 flex h-9 items-center gap-1 rounded-[6px] px-1 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              >
+                <ChevronLeft size={16} />
+                All settings
+              </button>
+            ) : null}
             <DialogPrimitive.Close
-              className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover easel-tap-target absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
               aria-label="Close settings"
             >
               <X size={16} />
             </DialogPrimitive.Close>
-            <DialogPrimitive.Title className="text-[20px] font-bold">
+            <DialogPrimitive.Title className="text-[22px] font-bold">
               {active.label === "General" ? "Preferences" : active.label}
             </DialogPrimitive.Title>
             <DialogPrimitive.Description className="mb-6 mt-1 text-[14px] text-[var(--text-secondary)]">

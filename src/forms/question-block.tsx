@@ -8,7 +8,22 @@ import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import { Settings2 } from "lucide-react";
 import { QuestionInput } from "./inputs";
-import { useFormSchema } from "./schema-context";
+import { RULE_OPERATORS, RuleValueInput, operatorNeedsValue } from "./rule-editor";
+import { type FormQuestionRef, useFormSchema } from "./schema-context";
+import { type Conditional, parseJsonProp } from "./sections";
+
+export const newQuestionBlock = (propertyId: string, long?: boolean) => ({
+  type: "question",
+  props: {
+    propertyId,
+    required: false,
+    inputOverride: long ? JSON.stringify({ multiline: true }) : "{}",
+  },
+  content: [],
+});
+
+export const prefersLongAnswer = (property: { type: string; config?: Record<string, any> }) =>
+  ["title", "text"].includes(property.type) && property.config?.multiline === true;
 
 export const QuestionBlock = createReactBlockSpec(
   {
@@ -83,6 +98,48 @@ export const QuestionBlock = createReactBlockSpec(
                       }
                     />
                   </label>
+                  {property && ["title", "text"].includes(property.type) ? (
+                    <>
+                      <Select
+                        value={
+                          parseOverride(block.props.inputOverride).multiline ? "long" : "short"
+                        }
+                        onValueChange={(answer) =>
+                          editor.updateBlock(block, {
+                            props: {
+                              inputOverride: JSON.stringify({
+                                ...parseOverride(block.props.inputOverride),
+                                multiline: answer === "long",
+                              }),
+                            },
+                          } as any)
+                        }
+                        options={[
+                          { value: "short", label: "Short answer" },
+                          { value: "long", label: "Long answer" },
+                        ]}
+                      />
+                      {parseOverride(block.props.inputOverride).multiline ? (
+                        <Input
+                          type="number"
+                          min={2}
+                          max={20}
+                          placeholder="Lines to show"
+                          defaultValue={parseOverride(block.props.inputOverride).rows ?? 4}
+                          onBlur={(e) =>
+                            editor.updateBlock(block, {
+                              props: {
+                                inputOverride: JSON.stringify({
+                                  ...parseOverride(block.props.inputOverride),
+                                  rows: Math.min(20, Math.max(2, Number(e.target.value) || 4)),
+                                }),
+                              },
+                            } as any)
+                          }
+                        />
+                      ) : null}
+                    </>
+                  ) : null}
                   {property && ["select", "status"].includes(property.type) ? (
                     <Select
                       value={parseOverride(block.props.inputOverride).display ?? "dropdown"}
@@ -195,8 +252,10 @@ function ConditionalEditor({
 }: {
   block: any;
   editor: any;
-  questions: { id: string; label: string }[];
+  questions: FormQuestionRef[];
 }) {
+  const position = questions.findIndex((q) => q.id === block.id);
+  const earlier = position < 0 ? questions : questions.slice(0, position);
   const conditional = parseConditional(block.props.conditional);
   const rule = conditional?.rules?.[0];
   return (
@@ -224,9 +283,7 @@ function ConditionalEditor({
         }
         options={[
           { value: "", label: "Always show" },
-          ...questions
-            .filter((q) => q.id !== block.id)
-            .map((q) => ({ value: q.id, label: q.label })),
+          ...earlier.map((q) => ({ value: q.id, label: q.label })),
         ]}
       />
       {rule ? (
@@ -240,25 +297,16 @@ function ConditionalEditor({
                 },
               } as any)
             }
-            options={[
-              { value: "is", label: "is" },
-              { value: "is_not", label: "is not" },
-              { value: "contains", label: "contains" },
-              { value: "is_empty", label: "is empty" },
-              { value: "is_not_empty", label: "is answered" },
-            ]}
+            options={RULE_OPERATORS}
           />
-          {!["is_empty", "is_not_empty"].includes(rule.operator) ? (
-            <Input
-              placeholder="Value"
-              defaultValue={String(rule.value ?? "")}
-              onBlur={(e) =>
+          {operatorNeedsValue(rule.operator) ? (
+            <RuleValueInput
+              questionId={rule.questionId}
+              value={rule.value}
+              onChange={(value) =>
                 editor.updateBlock(block, {
                   props: {
-                    conditional: JSON.stringify({
-                      match: "all",
-                      rules: [{ ...rule, value: e.target.value }],
-                    }),
+                    conditional: JSON.stringify({ match: "all", rules: [{ ...rule, value }] }),
                   },
                 } as any)
               }
@@ -270,22 +318,8 @@ function ConditionalEditor({
   );
 }
 
-export const parseOverride = (raw: unknown): Record<string, any> => {
-  if (!raw) return {};
-  if (typeof raw === "object") return raw as Record<string, any>;
-  try {
-    return JSON.parse(String(raw));
-  } catch {
-    return {};
-  }
-};
+export const parseOverride = (raw: unknown): Record<string, any> =>
+  parseJsonProp<Record<string, any>>(raw, {});
 
-export const parseConditional = (raw: unknown): any => {
-  if (!raw) return null;
-  if (typeof raw === "object") return raw;
-  try {
-    return JSON.parse(String(raw));
-  } catch {
-    return null;
-  }
-};
+export const parseConditional = (raw: unknown): Conditional =>
+  parseJsonProp<Conditional>(raw, null);

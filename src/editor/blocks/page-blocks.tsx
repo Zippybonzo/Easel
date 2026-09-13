@@ -1,11 +1,15 @@
 "use client";
 
+import { debounce } from "@/lib/debounce";
 import { apiGet } from "@/lib/fetcher";
+import { Input } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
+import { FileText, Link2, Lock, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 type PageRef = {
   id: string;
@@ -16,20 +20,42 @@ type PageRef = {
 };
 
 const cache = new Map<string, PageRef>();
+const denied = new Set<string>();
 
-export function usePageRef(pageId: string | undefined): PageRef | null {
-  const [data, setData] = useState<PageRef | null>(pageId ? (cache.get(pageId) ?? null) : null);
+export type PageRefState = { page: PageRef | null; status: "loading" | "ready" | "denied" };
+
+export function usePageRefState(pageId: string | undefined): PageRefState {
+  const [state, setState] = useState<PageRefState>(() => {
+    if (!pageId) return { page: null, status: "denied" };
+    if (cache.has(pageId)) return { page: cache.get(pageId)!, status: "ready" };
+    if (denied.has(pageId)) return { page: null, status: "denied" };
+    return { page: null, status: "loading" };
+  });
+
   useEffect(() => {
-    if (!pageId) return;
-    if (cache.has(pageId)) return setData(cache.get(pageId)!);
+    if (!pageId) return setState({ page: null, status: "denied" });
+    if (cache.has(pageId)) return setState({ page: cache.get(pageId)!, status: "ready" });
+    if (denied.has(pageId)) return setState({ page: null, status: "denied" });
+    let cancelled = false;
     apiGet<PageRef>(`/api/pages/${pageId}?summary=1`)
       .then((page) => {
         cache.set(pageId, page);
-        setData(page);
+        if (!cancelled) setState({ page, status: "ready" });
       })
-      .catch(() => setData(null));
+      .catch(() => {
+        denied.add(pageId);
+        if (!cancelled) setState({ page: null, status: "denied" });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [pageId]);
-  return data;
+
+  return state;
+}
+
+export function usePageRef(pageId: string | undefined): PageRef | null {
+  return usePageRefState(pageId).page;
 }
 
 function PageLinkInner({
@@ -40,7 +66,20 @@ function PageLinkInner({
   variant: "child" | "link";
 }) {
   const router = useRouter();
-  const page = usePageRef(pageId);
+  const { page, status } = usePageRefState(pageId);
+
+  if (status === "denied")
+    return (
+      <span
+        contentEditable={false}
+        className="flex items-center gap-1.5 rounded-[4px] py-1 pl-1 pr-2 text-[var(--text-tertiary)]"
+        title="You do not have access to this page"
+      >
+        <Lock size={16} className="shrink-0" />
+        <span className="truncate">Private page</span>
+      </span>
+    );
+
   return (
     <a
       href={`/${pageId}`}
@@ -49,7 +88,7 @@ function PageLinkInner({
         e.preventDefault();
         router.push(`/${pageId}`);
       }}
-      className="group flex items-center gap-1.5 rounded-[4px] py-1 pl-1 pr-2 transition-colors hover:bg-[var(--bg-hover)]"
+      className="easel-hover group flex items-center gap-1.5 rounded-[4px] py-1 pl-1 pr-2 hover:bg-[var(--bg-hover)]"
     >
       <PageIcon icon={page?.icon} size={20} kind={page?.kind ?? "page"} />
       <span
@@ -66,6 +105,104 @@ function PageLinkInner({
         </span>
       ) : null}
     </a>
+  );
+}
+
+type PageHit = { id: string; title: string; icon: any; kind: "page" | "database" };
+
+function PageSearchPicker({
+  open,
+  onOpenChange,
+  onSelect,
+  trigger,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onSelect: (page: PageHit) => void;
+  trigger: ReactNode;
+}) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<PageHit[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const search = useMemo(
+    () =>
+      debounce((q: string) => {
+        if (!q.trim()) {
+          apiGet<{ id: string; title: string; icon_json: string | null }[]>("/api/pages/recent")
+            .then((recent) =>
+              setResults(
+                recent.map((r) => ({
+                  id: r.id,
+                  title: r.title,
+                  icon: r.icon_json ? JSON.parse(r.icon_json) : null,
+                  kind: "page" as const,
+                })),
+              ),
+            )
+            .catch(() => setResults([]))
+            .finally(() => setLoading(false));
+          return;
+        }
+        apiGet<{ hits: { pageId: string; title: string; icon: any; kind: "page" | "database" }[] }>(
+          `/api/search?q=${encodeURIComponent(q)}&limit=20`,
+        )
+          .then((r) =>
+            setResults(
+              r.hits.map((h) => ({ id: h.pageId, title: h.title, icon: h.icon, kind: h.kind })),
+            ),
+          )
+          .catch(() => setResults([]))
+          .finally(() => setLoading(false));
+      }, 200),
+    [],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setLoading(true);
+    search(query);
+  }, [open, query, search]);
+
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
+
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent className="w-[320px] p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="flex items-center gap-2 border-b border-[var(--border)] p-2">
+          <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+          <Input
+            autoFocus
+            placeholder="Search for a page…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="bg-transparent"
+          />
+        </div>
+        <div className="easel-scroll max-h-[300px] overflow-y-auto p-1.5">
+          {results.length ? (
+            results.map((r) => (
+              <button
+                type="button"
+                key={r.id}
+                className="flex h-8 w-full items-center gap-2 rounded-[4px] px-1.5 text-left hover:bg-[var(--bg-hover)]"
+                onClick={() => onSelect(r)}
+              >
+                <PageIcon icon={r.icon} size={16} kind={r.kind} />
+                <span className="truncate text-[13px]">{r.title || "Untitled"}</span>
+              </button>
+            ))
+          ) : (
+            <div className="px-2 py-3 text-center text-[12px] text-[var(--text-tertiary)]">
+              {loading ? "Searching…" : query.trim() ? "No pages found" : "No recent pages"}
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -92,14 +229,157 @@ export const LinkToPage = createReactBlockSpec(
     content: "none",
   },
   {
-    render: ({ block }) =>
-      block.props.pageId ? (
-        <PageLinkInner pageId={block.props.pageId} variant="link" />
-      ) : (
-        <div className="py-1 text-[var(--text-tertiary)]">Link to page</div>
-      ),
+    render: ({ block, editor }) => {
+      const [open, setOpen] = useState(!block.props.pageId);
+      if (block.props.pageId) return <PageLinkInner pageId={block.props.pageId} variant="link" />;
+      return (
+        <PageSearchPicker
+          open={open}
+          onOpenChange={setOpen}
+          onSelect={(page) => {
+            editor.updateBlock(block, { props: { pageId: page.id, title: page.title } });
+            setOpen(false);
+          }}
+          trigger={
+            <button
+              type="button"
+              contentEditable={false}
+              className="easel-hover flex items-center gap-1.5 rounded-[4px] py-1 pl-1 pr-2 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+            >
+              <Link2 size={16} className="shrink-0" />
+              Link to page
+            </button>
+          }
+        />
+      );
+    },
   },
 );
+
+export const PageEmbed = createReactBlockSpec(
+  {
+    type: "pageEmbed",
+    propSchema: { ...defaultProps, pageId: { default: "" }, title: { default: "" } },
+    content: "none",
+  },
+  {
+    render: ({ block, editor }) => {
+      const [open, setOpen] = useState(!block.props.pageId);
+      if (!block.props.pageId)
+        return (
+          <PageSearchPicker
+            open={open}
+            onOpenChange={setOpen}
+            onSelect={(page) => {
+              editor.updateBlock(block, { props: { pageId: page.id, title: page.title } });
+              setOpen(false);
+            }}
+            trigger={
+              <button
+                type="button"
+                contentEditable={false}
+                className="easel-hover flex items-center gap-1.5 rounded-[4px] py-1 pl-1 pr-2 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+              >
+                <FileText size={16} className="shrink-0" />
+                Embed a page
+              </button>
+            }
+          />
+        );
+      return <PageEmbedPreview pageId={block.props.pageId} />;
+    },
+  },
+);
+
+function embedInlineText(content: any): string {
+  if (!content) return "";
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) return content.map(embedInlineText).join("");
+  if (content.type === "text") return content.text ?? "";
+  if (content.type === "link") return embedInlineText(content.content);
+  if (content.props?.label) return String(content.props.label);
+  return "";
+}
+
+function embedBlockLines(blocks: any[], limit = 30): { id: string; text: string; level: number }[] {
+  const out: { id: string; text: string; level: number }[] = [];
+  const walk = (list: any[]) => {
+    for (const b of list ?? []) {
+      if (out.length >= limit) return;
+      const text = embedInlineText(b.content).trim();
+      const level =
+        b.type === "heading" || b.type === "toggleHeading" ? Number(b.props?.level ?? 1) : 0;
+      if (text) out.push({ id: b.id, text, level });
+      if (b.children?.length) walk(b.children);
+    }
+  };
+  walk(blocks);
+  return out;
+}
+
+function PageEmbedPreview({ pageId }: { pageId: string }) {
+  const router = useRouter();
+  const { page, status } = usePageRefState(pageId);
+  const [lines, setLines] = useState<{ id: string; text: string; level: number }[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiGet<{ blocks: any[] }>(`/api/pages/${pageId}/document`)
+      .then((r) => {
+        if (!cancelled) setLines(embedBlockLines(r.blocks));
+      })
+      .catch(() => {
+        if (!cancelled) setLines([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pageId]);
+
+  if (status === "denied")
+    return (
+      <span
+        contentEditable={false}
+        className="flex items-center gap-1.5 rounded-[6px] border border-[var(--border)] px-3 py-2 text-[var(--text-tertiary)]"
+      >
+        <Lock size={16} className="shrink-0" />
+        Private page
+      </span>
+    );
+
+  return (
+    <div
+      contentEditable={false}
+      onClick={() => router.push(`/${pageId}`)}
+      className="easel-hover cursor-pointer overflow-hidden rounded-[6px] border border-[var(--border)] hover:border-[var(--text-quaternary)]"
+    >
+      <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2">
+        <PageIcon icon={page?.icon} size={18} kind={page?.kind ?? "page"} />
+        <span className="truncate font-medium">{page?.title || "Untitled"}</span>
+      </div>
+      <div className="max-h-[220px] overflow-hidden px-3 py-2">
+        {lines === null ? (
+          <div className="text-[12px] text-[var(--text-tertiary)]">Loading…</div>
+        ) : lines.length ? (
+          lines.map((line) => (
+            <p
+              key={line.id}
+              className={
+                line.level
+                  ? "truncate text-[13px] font-semibold"
+                  : "truncate text-[13px] text-[var(--text-secondary)]"
+              }
+            >
+              {line.text}
+            </p>
+          ))
+        ) : (
+          <div className="text-[12px] text-[var(--text-tertiary)]">This page is empty</div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export const Breadcrumb = createReactBlockSpec(
   { type: "breadcrumb", propSchema: { ...defaultProps }, content: "none" },
@@ -122,7 +402,10 @@ export const Breadcrumb = createReactBlockSpec(
             crumbs.map((c, i) => (
               <span key={c.id} className="flex items-center gap-1">
                 {i > 0 ? <span className="text-[var(--text-tertiary)]">/</span> : null}
-                <a href={`/${c.id}`} className="hover:underline">
+                <a
+                  href={`/${c.id}`}
+                  className="rounded-[3px] px-1 py-0.5 hover:bg-[var(--bg-hover)]"
+                >
                   {c.title || "Untitled"}
                 </a>
               </span>

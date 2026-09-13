@@ -33,10 +33,13 @@ removing a share at the top removes it below.
 
 ## Caching
 
-Results are cached in KV at `perm:<userId>:<version>:<pageId>` for 60 seconds. Instead of
-deleting keys, `bumpPermissionVersion` increments a per-user (or global) counter that is part
-of the key, so invalidation is a single write. Share changes, moves, role changes and
-teamspace membership changes all bump it.
+Results are cached in the Worker isolate at `perm:<userId>:<pageId>` for 30 seconds
+(`src/server/cache/local.ts`), single-flighted so a page full of permission checks collapses
+into one query burst per key. This used to live in KV behind a version counter, which cost two
+reads and a write per check; the TTL was already the real staleness bound, so the local tier is
+both cheaper and fresher. `bumpPermissionVersion` — called on share changes, moves, role
+changes and teamspace membership changes — drops the entries immediately in the isolate that
+made the change; other isolates converge within the TTL.
 
 ## WebSockets
 

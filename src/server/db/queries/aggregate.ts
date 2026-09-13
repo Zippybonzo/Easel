@@ -17,6 +17,9 @@ export type ChartSeries = {
 export type ChartResult = {
   series: ChartSeries[];
   categories: string[];
+  /** Palette colour per category, index-aligned with `categories`. */
+  categoryColors: string[];
+  /** The aggregation measured across every matching row, not a sum of buckets. */
   total: number;
   previousTotal?: number | null;
 };
@@ -44,7 +47,7 @@ export async function aggregateForChart(input: {
   const lookup = await lookupContext(new Map(result.rows.map((r) => [r.id, r.values])), props);
 
   const buckets = new Map<string, Map<string, typeof result.rows>>();
-  const categoryLabels = new Map<string, string>();
+  const categoryLabels = new Map<string, { label: string; color?: string }>();
   const seriesLabels = new Map<string, { label: string; color?: string }>();
 
   for (const row of result.rows) {
@@ -66,7 +69,7 @@ export async function aggregateForChart(input: {
       : [{ key: "__all", label: "Total" }];
 
     for (const x of xKeys) {
-      categoryLabels.set(x.key, x.label || "Empty");
+      categoryLabels.set(x.key, { label: x.label || "Empty", color: x.color });
       const byCategory = buckets.get(x.key) ?? new Map();
       for (const g of gKeys) {
         seriesLabels.set(g.key, { label: g.label || "Empty", color: g.color });
@@ -80,10 +83,11 @@ export async function aggregateForChart(input: {
   const palette = colorSchemes[options.colorScheme ?? "default"] ?? chartPalette;
 
   const seriesKeys = [...seriesLabels.keys()];
+  const usedSeriesColors = new Set<string>();
   const series: ChartSeries[] = seriesKeys.map((key, i) => ({
     key,
     label: seriesLabels.get(key)!.label,
-    color: colorFor(seriesLabels.get(key)!.color, palette, i),
+    color: distinctColor(seriesLabels.get(key)!.color, palette, i, usedSeriesColors),
     points: [],
   }));
 
@@ -131,14 +135,36 @@ export async function aggregateForChart(input: {
         return { x: p.x, y: running };
       });
     }
-    s.points = s.points.map((p) => ({ ...p, x: categoryLabels.get(p.x) ?? p.x }));
+    s.points = s.points.map((p) => ({ ...p, x: categoryLabels.get(p.x)?.label ?? p.x }));
   }
+
+  const usedCategoryColors = new Set<string>();
+  const categoryColors = categories.map((c, i) =>
+    distinctColor(categoryLabels.get(c)?.color, palette, i, usedCategoryColors),
+  );
 
   return {
     series,
-    categories: categories.map((c) => categoryLabels.get(c) ?? c),
-    total: [...totals.values()].reduce((a, b) => a + b, 0),
+    categories: categories.map((c) => categoryLabels.get(c)?.label ?? c),
+    categoryColors,
+    total: measure(result.rows),
   };
+}
+
+/**
+ * Buckets often share a named colour (two "green" statuses, say), which would draw
+ * indistinguishable slices or bars — fall back to the palette for the duplicates.
+ */
+function distinctColor(
+  color: string | undefined,
+  palette: string[],
+  index: number,
+  used: Set<string>,
+): string {
+  const named = colorFor(color, palette, index);
+  const chosen = used.has(named) ? palette[index % palette.length]! : named;
+  used.add(chosen);
+  return chosen;
 }
 
 function colorFor(color: string | undefined, palette: string[], index: number): string {

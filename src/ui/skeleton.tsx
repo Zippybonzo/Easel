@@ -7,7 +7,7 @@ export function Skeleton({
 
 export function PageSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-[708px] px-24 pt-24">
+    <div className="mx-auto w-full max-w-[708px] px-[var(--editor-gutter)] pt-16 sm:pt-24">
       <Skeleton className="mb-8 h-[48px] w-2/3" />
       <div className="flex flex-col gap-3">
         <Skeleton className="h-[20px] w-full" />

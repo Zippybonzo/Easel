@@ -509,23 +509,19 @@ export async function reorderProperties(databaseId: string, orderedIds: string[]
 export async function upsertSelectOption(input: {
   propertyId: string;
   id?: string;
-  name: string;
+  name?: string;
   color?: string;
-  group?: "todo" | "in_progress" | "complete" | null;
+  group?: string | null;
   sortIndex?: number;
 }): Promise<string> {
   const now = nowIso();
   if (input.id) {
-    await db()
-      .update(selectOptions)
-      .set({
-        name: input.name,
-        color: input.color ?? "default",
-        group: input.group ?? null,
-        ...(input.sortIndex !== undefined ? { sortIndex: input.sortIndex } : {}),
-        updatedAt: now,
-      })
-      .where(eq(selectOptions.id, input.id));
+    const set: Record<string, unknown> = { updatedAt: now };
+    if (input.name !== undefined) set.name = input.name;
+    if (input.color !== undefined) set.color = input.color;
+    if (input.group !== undefined) set.group = input.group;
+    if (input.sortIndex !== undefined) set.sortIndex = input.sortIndex;
+    await db().update(selectOptions).set(set).where(eq(selectOptions.id, input.id));
     return input.id;
   }
   const id = newId();
@@ -538,7 +534,7 @@ export async function upsertSelectOption(input: {
     .values({
       id,
       propertyId: input.propertyId,
-      name: input.name,
+      name: input.name ?? "",
       color: input.color ?? OPTION_COLORS[existing.length % OPTION_COLORS.length]!,
       sortIndex: input.sortIndex ?? (existing.length + 1) * 1024,
       group: input.group ?? null,

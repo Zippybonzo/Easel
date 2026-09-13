@@ -16,7 +16,6 @@ npx wrangler d1 create easel
 npx wrangler r2 bucket create easel-files
 npx wrangler kv namespace create SESSIONS
 npx wrangler kv namespace create CACHE
-npx wrangler kv namespace create NEXT_INC_CACHE_KV
 npx wrangler queues create easel-jobs
 npx wrangler queues create easel-jobs-dlq
 ```
@@ -24,7 +23,10 @@ npx wrangler queues create easel-jobs-dlq
 Each command prints an id. Paste them into `wrangler.jsonc`:
 
 - `d1_databases[0].database_id`
-- `kv_namespaces[].id` for `SESSIONS`, `CACHE` and `NEXT_INC_CACHE_KV`
+- `kv_namespaces[].id` for `SESSIONS` and `CACHE`
+
+The Next.js ISR cache uses the `easel-files` R2 bucket (under an `incremental-cache/` prefix)
+rather than a KV namespace, so there is nothing extra to create for it.
 
 In the same file set `vars.APP_URL` to your real origin (no trailing slash) and
 `vars.WORKSPACE_DISCORD_GUILD_ID` to your Discord server id.

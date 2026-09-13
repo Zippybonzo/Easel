@@ -9,11 +9,13 @@ between the app and its realtime layer.
 Browser ──HTTP──▶ Worker (Next.js app + REST API)
    │                 ├─ D1        relational store, FTS5 search
    │                 ├─ R2        files and image variants
-   │                 ├─ KV        sessions, permission cache, sidebar cache, rate limits
+   │                 ├─ KV        sessions, notification digests
+   │                 ├─ Cache API external-fetch caches (OpenGraph, geocoding), ISR reads
    │                 ├─ Queues    indexing, recompute, file processing, notifications
    │                 └─ Cron      trash purge, version compaction, role resync
    └──WebSocket──▶ PageDocument Durable Object (one per page, Yjs)
                  ▶ WorkspacePresence Durable Object (one, who is online)
+                 ▶ RateLimiter Durable Object (shared counters, unauthenticated routes)
 ```
 
 ## Request paths
@@ -35,11 +37,19 @@ which is atomic. Denormalised columns (`pages.database_id`, `pages.teamspace_id`
 ## Realtime
 
 `PageDocument` owns the Yjs document. Updates are appended to the Durable Object's own SQLite
-(`updates(seq, bytes, ts, user_id)`), compacted to a single state vector every 200 updates,
-and mirrored to D1 two seconds after the last edit: BlockNote JSON into
+(`updates(seq, bytes, ts, user_id)`), compacted to a single state vector every 50 updates or
+256 KB, and mirrored to D1 two seconds after the last edit: BlockNote JSON into
 `page_documents.snapshot_json`, derived text into `plain_text`, and block references into
 `page_block_index`. Read-only clients have their update messages dropped by the DO rather
-than being trusted to behave. WebSocket Hibernation keeps idle documents free.
+than being trusted to behave.
+
+Durable Objects are billed by memory held over wall-clock time, so both classes are built to
+stop holding anything. Keepalive pings are answered by `setWebSocketAutoResponse`, which never
+wakes the object. `PageDocument` releases its `Y.Doc` once the last socket closes and the
+snapshot is durable, keeps one pending snapshot alarm rather than re-arming per keystroke, and
+holds `locked` in memory instead of reading storage per message. `WorkspacePresence` derives
+its whole state from socket attachments, so it carries no per-user memory and survives
+eviction intact. Tight compaction is what makes waking cheap: a rehydrate replays one blob.
 
 ## Computed values
 
@@ -49,11 +59,38 @@ graph stored in `databases.dep_graph_json`. Formulas that call `now()` or `today
 recomputed hourly. The client evaluates the same formula code optimistically so edits feel
 instant.
 
+## Form sections and routing
+
+A form is a BlockNote document. A `section` block is a divider: the blocks after it, up to the
+next divider, are one section, so a document with no divider is a single-page form. Each
+divider carries the routing for the section it opens — an ordered list of rules matched against
+the answers so far, first match wins, falling back to a default target. A target is the next
+section, a named section, or the end of the form.
+
+`src/forms/sections.ts` holds that logic with no React and no server import, so the builder,
+the public runtime and `submitForm` all route identically. The endpoint does not trust a
+client-supplied path: it replays the routing over the submitted answers with `visitedSections`
+and only validates and stores the questions in the sections that walk reaches, which is what
+keeps a required question in a skipped section from blocking a submission. The replay carries a
+visited set, so a form whose rules loop back on themselves terminates.
+
 ## Caching and invalidation
 
-| Cache | Key | Invalidated by |
+KV writes are the scarcest quota here, so each cache sits in the cheapest tier that is still
+correct for it. `cache/local` is an isolate-scope Map (free, single-flighted, bounded);
+`cache/edge` is the colo-local Cache API (free, unmetered); KV is reserved for state that must
+be readable from any colo.
+
+| Cache | Where | Invalidated by |
 |---|---|---|
-| Session | `sess:<id>` in KV | logout, role change, user disabled |
-| Permission | `perm:<user>:<version>:<page>` in KV, 60s | `bumpPermissionVersion` on share, move, role change |
-| Sidebar | `sidebar:<user>:<version>` in KV, 120s | `invalidateSidebar` on create, move, rename, archive |
-| OpenGraph | `og:<url>` in KV, 24h | expiry only |
+| Session | `sess:<id>` in KV, fronted by a 60s isolate cache | logout, role change, user disabled |
+| Permission | `perm:<user>:<page>` in the isolate, 30s | TTL, plus `bumpPermissionVersion` locally on share, move, role change |
+| Sidebar | not cached — read from D1 | n/a |
+| OpenGraph | `og:<url>` in the Cache API, 24h | expiry only |
+| Geocoding | `places:<query>` in the Cache API, 24h | expiry only |
+| Next.js ISR | R2, fronted by the Cache API | Next.js revalidation |
+
+Rate limits are counters, not caches. Authenticated guards (`search`, `presign`, `bookmark`,
+`places`) use an isolate-local fixed window: exact per isolate, approximate globally, free.
+The unauthenticated form endpoint uses the shared `RateLimiter` Durable Object, which keeps
+counters in memory only and lets itself be evicted between bursts.

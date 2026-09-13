@@ -79,6 +79,7 @@ export default async function PageRoute({
           smallText: !!page.smallText,
           font: page.font,
           locked: !!page.locked,
+          hasCover: !!page.coverJson,
           lastEditedAt: page.lastEditedAt,
           favorite: !!favorite,
           published: !!published,
@@ -91,6 +92,7 @@ export default async function PageRoute({
         page={{
           id: page.id,
           title: page.title,
+          description: page.description ?? "",
           icon: page.iconJson as any,
           cover: page.coverJson as any,
           kind: page.kind as "page" | "database",

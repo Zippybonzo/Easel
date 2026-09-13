@@ -5,8 +5,21 @@ import { apiPatch, apiPost } from "@/lib/fetcher";
 import { Icon } from "@/ui/icon";
 import { Checkbox } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
+import {
+  DndContext,
+  type DragEndEvent,
+  DragOverlay,
+  type DragStartEvent,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight, GripVertical, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, GripVertical, Maximize2, Plus } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
 import { propertyType } from "../../properties/registry";
@@ -22,11 +35,13 @@ import { PropertyMenu } from "../../ui/property-menu";
 const ROW_HEIGHTS = { small: 32, medium: 44, large: 60 };
 
 export function TableView({ store }: { store: DatabaseStore }) {
-  const { database, view, rows, groups, aggregations, updateView } = store;
+  const { database, view, rows, groups, aggregations, updateView, refresh } = store;
   const { readOnly } = useDatabase();
   const parentRef = useRef<HTMLDivElement | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [dragging, setDragging] = useState<RowDTO | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   const visibleProps = useMemo(() => {
     if (!database) return [];
@@ -41,6 +56,37 @@ export function TableView({ store }: { store: DatabaseStore }) {
 
   const rowHeight = ROW_HEIGHTS[view?.options.rowHeight ?? "small"];
 
+  const sortable = !readOnly && !(view?.sorts.length ?? 0);
+
+  const onDragEnd = async (event: DragEndEvent) => {
+    setDragging(null);
+    if (!database || !view) return;
+    const activeId = String(event.active.id);
+    const overId = event.over?.id ? String(event.over.id) : null;
+    if (!overId || overId === activeId) return;
+
+    const list = groups
+      ? (groups.find((g) => (g.rows ?? []).some((r) => r.id === activeId))?.rows ?? [])
+      : rows;
+    const from = list.findIndex((r) => r.id === activeId);
+    const to = list.findIndex((r) => r.id === overId);
+    if (from < 0 || to < 0) return;
+
+    const groupKey = groups
+      ? (groups.find((g) => (g.rows ?? []).some((r) => r.id === activeId))?.key ?? null)
+      : null;
+
+    await apiPost("/api/rows/reorder", {
+      databaseId: database.pageId,
+      pageId: activeId,
+      beforeId: from < to ? (list[to + 1]?.id ?? null) : overId,
+      afterId: from < to ? overId : (list[to - 1]?.id ?? null),
+      groupKey,
+      viewId: view.id,
+    });
+    await refresh();
+  };
+
   if (!database || !view) return null;
 
   const toggleSelected = (id: string) =>
@@ -52,10 +98,10 @@ export function TableView({ store }: { store: DatabaseStore }) {
 
   const header = (
     <div
-      className="sticky top-0 z-10 flex h-[34px] items-stretch border-b border-[var(--border)] bg-[var(--bg-primary)] text-[14px] text-[var(--text-secondary)]"
+      className="sticky top-0 z-20 flex h-[34px] items-stretch border-b border-[var(--border)] bg-[var(--bg-primary)] text-[14px] text-[var(--text-secondary)]"
       role="row"
     >
-      <div className="flex w-8 shrink-0 items-center justify-center">
+      <div className="flex w-[72px] shrink-0 items-center justify-end pr-1.5">
         <Checkbox
           checked={selected.size > 0 && selected.size === rows.length}
           onCheckedChange={(v) => setSelected(v ? new Set(rows.map((r) => r.id)) : new Set())}
@@ -78,126 +124,186 @@ export function TableView({ store }: { store: DatabaseStore }) {
     </div>
   );
 
-  const renderRows = (list: RowDTO[]) =>
-    list.map((row) => (
-      <TableRow
-        key={row.id}
-        row={row}
-        properties={visibleProps}
-        store={store}
-        height={rowHeight}
-        selected={selected.has(row.id)}
-        onToggleSelect={() => toggleSelected(row.id)}
-      />
-    ));
+  const renderRows = (list: RowDTO[], groupValues?: Record<string, unknown>) => (
+    <SortableContext
+      items={list.map((r) => r.id)}
+      strategy={verticalListSortingStrategy}
+      disabled={!sortable}
+    >
+      {list.map((row, i) => (
+        <TableRow
+          key={row.id}
+          row={row}
+          properties={visibleProps}
+          store={store}
+          height={rowHeight}
+          selected={selected.has(row.id)}
+          onToggleSelect={() => toggleSelected(row.id)}
+          sortable={sortable}
+          onAddBelow={
+            readOnly
+              ? undefined
+              : () => {
+                  if (groupValues) return void store.createRow(groupValues);
+                  const at = rows.findIndex((r) => r.id === row.id);
+                  void store.createRow({}, at < 0 ? i + 1 : at + 1);
+                }
+          }
+        />
+      ))}
+    </SortableContext>
+  );
 
   return (
-    <div className="relative w-full">
-      <div ref={parentRef} className="w-full overflow-x-auto easel-scroll" role="grid">
-        <div className="min-w-max">
-          {header}
-          {groups ? (
-            groups.map((group) => (
-              <GroupSection
-                key={group.key}
-                group={group}
-                store={store}
-                properties={visibleProps}
-                collapsed={collapsed.has(group.key)}
-                onToggle={() =>
-                  setCollapsed((prev) => {
-                    const next = new Set(prev);
-                    next.has(group.key) ? next.delete(group.key) : next.add(group.key);
-                    localStorage.setItem(`easel-collapsed-${view.id}`, JSON.stringify([...next]));
-                    return next;
-                  })
-                }
-              >
-                {renderRows(group.rows ?? [])}
-              </GroupSection>
-            ))
-          ) : (
-            <>
-              {renderRows(rows)}
-              {!readOnly ? (
-                <button
-                  type="button"
-                  className="flex h-[32px] w-full items-center gap-2 border-b border-[var(--border)] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-                  onClick={() => store.createRow()}
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      modifiers={[restrictToVerticalAxis]}
+      onDragStart={(e: DragStartEvent) =>
+        setDragging(rows.find((r) => r.id === String(e.active.id)) ?? null)
+      }
+      onDragEnd={onDragEnd}
+      onDragCancel={() => setDragging(null)}
+    >
+      <div className="relative w-full">
+        <div ref={parentRef} className="w-full overflow-x-auto easel-scroll" role="grid">
+          <div className="min-w-max">
+            {header}
+            {groups ? (
+              groups.map((group) => (
+                <GroupSection
+                  key={group.key}
+                  group={group}
+                  store={store}
+                  properties={visibleProps}
+                  collapsed={collapsed.has(group.key)}
+                  onToggle={() =>
+                    setCollapsed((prev) => {
+                      const next = new Set(prev);
+                      next.has(group.key) ? next.delete(group.key) : next.add(group.key);
+                      localStorage.setItem(`easel-collapsed-${view.id}`, JSON.stringify([...next]));
+                      return next;
+                    })
+                  }
                 >
-                  <Plus size={15} /> New
-                </button>
-              ) : null}
-              <FooterRow
-                store={store}
-                properties={visibleProps}
-                rows={rows}
-                aggregations={aggregations}
-              />
-            </>
-          )}
+                  {renderRows(
+                    group.rows ?? [],
+                    view.group?.propertyId ? { [view.group.propertyId]: group.key || null } : {},
+                  )}
+                </GroupSection>
+              ))
+            ) : (
+              <>
+                {renderRows(rows)}
+                {!readOnly ? (
+                  <button
+                    type="button"
+                    className="easel-hover sticky left-0 flex h-[32px] w-full items-center gap-2 border-b border-[var(--border)] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                    onClick={() => store.createRow()}
+                  >
+                    <Plus size={15} /> New
+                  </button>
+                ) : null}
+                <FooterRow
+                  store={store}
+                  properties={visibleProps}
+                  rows={rows}
+                  aggregations={aggregations}
+                />
+              </>
+            )}
+          </div>
         </div>
+        {selected.size ? (
+          <BulkActionBar
+            store={store}
+            selected={[...selected]}
+            onClear={() => setSelected(new Set())}
+          />
+        ) : null}
       </div>
-      {selected.size ? (
-        <BulkActionBar
-          store={store}
-          selected={[...selected]}
-          onClear={() => setSelected(new Set())}
-        />
-      ) : null}
-    </div>
+      <DragOverlay>
+        {dragging ? (
+          <div className="flex items-center gap-2 rounded-[6px] bg-[var(--bg-primary)] px-2 py-1 text-[14px] shadow-[var(--shadow-popover)]">
+            <GripVertical size={14} className="text-[var(--text-tertiary)]" />
+            <span className="truncate">{dragging.title || "Untitled"}</span>
+          </div>
+        ) : null}
+      </DragOverlay>
+    </DndContext>
   );
 }
 
 function ColumnHeader({ property, store }: { property: PropertyDTO; store: DatabaseStore }) {
-  const { view, updateView } = store;
   const width = property.width ?? (property.type === "title" ? 280 : 180);
-  const resizing = useRef<{ startX: number; startWidth: number } | null>(null);
+  const [resizing, setResizing] = useState(false);
+  const isTitle = property.type === "title";
 
-  const startResize = (e: React.MouseEvent) => {
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    resizing.current = { startX: e.clientX, startWidth: width };
-    const move = (ev: MouseEvent) => {
-      if (!resizing.current) return;
-      const next = Math.max(80, resizing.current.startWidth + ev.clientX - resizing.current.startX);
-      const el = document.querySelector<HTMLElement>(`[data-col="${property.id}"]`);
-      document.querySelectorAll<HTMLElement>(`[data-col="${property.id}"]`).forEach((n) => {
-        n.style.width = `${next}px`;
-      });
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    let next = width;
+    setResizing(true);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const apply = (value: number) => {
+      next = Math.max(80, value);
+      for (const node of document.querySelectorAll<HTMLElement>(`[data-col="${property.id}"]`))
+        node.style.width = `${next}px`;
     };
-    const up = async (ev: MouseEvent) => {
-      document.removeEventListener("mousemove", move);
-      document.removeEventListener("mouseup", up);
-      if (!resizing.current) return;
-      const next = Math.max(80, resizing.current.startWidth + ev.clientX - resizing.current.startX);
-      resizing.current = null;
+
+    const move = (ev: PointerEvent) => apply(width + ev.clientX - startX);
+    const up = async () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      setResizing(false);
       await apiPatch(`/api/properties/${property.id}`, { width: next });
       store.refresh();
     };
-    document.addEventListener("mousemove", move);
-    document.addEventListener("mouseup", up);
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
   };
 
   return (
     <div
       data-col={property.id}
-      className="group relative flex shrink-0 items-center gap-1.5 border-r border-[var(--border)] px-2"
+      className={cn(
+        "group relative flex shrink-0 items-center gap-1.5 border-r border-[var(--border)] px-2",
+        isTitle && "sticky left-0 z-10 bg-[var(--bg-primary)]",
+      )}
       style={{ width }}
       role="columnheader"
     >
       <PropertyMenu property={property} store={store}>
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[3px] px-1 py-1 text-left hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex min-w-0 flex-1 items-center gap-1.5 rounded-[3px] px-1 py-1 text-left hover:bg-[var(--bg-hover)]"
         >
           <Icon name={propertyIcons[property.type] ?? "Square"} size={14} className="shrink-0" />
           <span className="truncate">{property.name}</span>
         </button>
       </PropertyMenu>
       <div
-        onMouseDown={startResize}
-        className="absolute right-0 top-0 h-full w-[5px] cursor-col-resize hover:bg-[var(--accent)]"
-      />
+        onPointerDown={startResize}
+        className="absolute -right-1 top-0 z-20 h-full w-2 cursor-col-resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={`Resize ${property.name}`}
+      >
+        <span
+          className={cn(
+            "absolute inset-y-0 left-1 w-0.5 bg-[var(--accent)] transition-opacity duration-150",
+            resizing ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+          )}
+        />
+      </div>
     </div>
   );
 }
@@ -209,6 +315,8 @@ function TableRow({
   height,
   selected,
   onToggleSelect,
+  sortable,
+  onAddBelow,
 }: {
   row: RowDTO;
   properties: PropertyDTO[];
@@ -216,40 +324,99 @@ function TableRow({
   height: number;
   selected: boolean;
   onToggleSelect: () => void;
+  sortable: boolean;
+  onAddBelow?: () => void;
 }) {
-  const { readOnly, updateValue } = useDatabase();
+  const { readOnly, updateValue, openRow } = useDatabase();
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: row.id,
+    disabled: !sortable,
+  });
+
   return (
     <div
+      ref={setNodeRef}
       className={cn(
-        "group flex items-stretch border-b border-[var(--border)] text-[14px] hover:bg-[var(--bg-hover)]",
-        selected && "bg-[var(--accent-bg)]",
+        "group flex items-stretch border-b border-[var(--border)] text-[14px]",
+        selected ? "bg-[var(--accent-bg)]" : "hover:bg-[var(--bg-hover)]",
+        isDragging && "opacity-40",
       )}
-      style={{ minHeight: height }}
+      style={{
+        minHeight: height,
+        transform: CSS.Transform.toString(transform),
+        transition,
+      }}
       role="row"
     >
-      <div className="flex w-8 shrink-0 items-center justify-center">
-        <span className="easel-grip opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="flex w-[72px] shrink-0 items-center justify-end gap-0.5 pr-1.5">
+        {onAddBelow ? (
+          <button
+            type="button"
+            className="easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100"
+            aria-label="Add a row below"
+            onClick={onAddBelow}
+          >
+            <Plus size={15} />
+          </button>
+        ) : null}
+        {sortable ? (
+          <button
+            type="button"
+            className={cn(
+              "easel-hover flex h-5 w-5 cursor-grab items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 active:cursor-grabbing",
+              isDragging && "opacity-100",
+            )}
+            aria-label={`Reorder ${row.title || "Untitled"}`}
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical size={14} />
+          </button>
+        ) : null}
+        <span
+          className={cn(
+            "flex h-5 w-5 items-center justify-center transition-opacity duration-100 group-hover:opacity-100",
+            selected ? "opacity-100" : "opacity-0",
+          )}
+        >
           <Checkbox checked={selected} onCheckedChange={onToggleSelect} />
         </span>
       </div>
-      {properties.map((property) => (
-        <div
-          key={property.id}
-          data-col={property.id}
-          className="flex shrink-0 items-center overflow-hidden border-r border-[var(--border)] px-2 py-[5px]"
-          style={{ width: property.width ?? (property.type === "title" ? 280 : 180) }}
-          role="gridcell"
-        >
-          <PropertyCell
-            property={property}
-            row={row}
-            value={row.values[property.id]}
-            readOnly={readOnly}
-            variant="cell"
-            onChange={(value) => updateValue(row.id, property.id, value)}
-          />
-        </div>
-      ))}
+      {properties.map((property) => {
+        const isTitle = property.type === "title";
+        return (
+          <div
+            key={property.id}
+            data-col={property.id}
+            className={cn(
+              "relative flex shrink-0 items-center overflow-hidden border-r border-[var(--border)] px-2 py-[5px]",
+              isTitle &&
+                "sticky left-0 z-[5] bg-[var(--bg-primary)] group-hover:bg-[var(--bg-sidebar)]",
+              isTitle && selected && "bg-[var(--accent-bg)] group-hover:bg-[var(--accent-bg)]",
+            )}
+            style={{ width: property.width ?? (isTitle ? 280 : 180) }}
+            role="gridcell"
+          >
+            <PropertyCell
+              property={property}
+              row={row}
+              value={row.values[property.id]}
+              readOnly={readOnly}
+              variant="cell"
+              onChange={(value) => updateValue(row.id, property.id, value)}
+            />
+            {isTitle ? (
+              <button
+                type="button"
+                onClick={() => openRow(row.id)}
+                className="easel-hover pointer-events-none absolute inset-y-0 right-1.5 my-auto flex h-[22px] items-center gap-1 rounded-[4px] border border-[var(--border-strong)] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 transition-opacity duration-100 group-hover:pointer-events-auto group-hover:opacity-100 hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <Maximize2 size={11} /> Open
+              </button>
+            ) : null}
+          </div>
+        );
+      })}
       <div className="w-10 shrink-0" />
     </div>
   );
@@ -321,7 +488,7 @@ function FooterRow({
   const configured = view?.options.aggregations ?? {};
   return (
     <div className="flex items-stretch text-[12px] text-[var(--text-tertiary)]">
-      <div className="w-8 shrink-0" />
+      <div className="w-[72px] shrink-0" />
       {properties.map((property) => {
         const agg = (configured[property.id] ?? "none") as AggregationId;
         const core = propertyType(property.type);

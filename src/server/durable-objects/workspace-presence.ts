@@ -1,30 +1,54 @@
 import { DurableObject } from "cloudflare:workers";
 import type { EaselEnv } from "../cf";
 
-type PresenceState = {
+type Attachment = {
   userId: string;
   name: string;
   avatarUrl: string | null;
   color: string;
   pageId: string | null;
-  lastSeen: number;
 };
 
-const STALE_MS = 90_000;
+export type PresenceUser = Omit<Attachment, never>;
 
+/**
+ * Workspace-wide presence.
+ *
+ * State is derived from the live hibernatable sockets rather than kept in an
+ * instance Map. That removes the only reason this object had to stay resident — the
+ * Map was lost on eviction anyway, so presence silently emptied — and it means the
+ * object holds no per-user memory of its own between events.
+ */
 export class WorkspacePresence extends DurableObject<EaselEnv> {
-  private states = new Map<string, PresenceState>();
+  constructor(ctx: DurableObjectState, env: EaselEnv) {
+    super(ctx, env);
+    // Keepalives are answered by the runtime, so an idle workspace full of open tabs
+    // never wakes this object.
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  private users(): Attachment[] {
+    const byUser = new Map<string, Attachment>();
+    for (const socket of this.ctx.getWebSockets()) {
+      const attachment = socket.deserializeAttachment() as Attachment | null;
+      if (!attachment?.userId) continue;
+      // Multiple tabs collapse to one entry; the one with a page wins.
+      const existing = byUser.get(attachment.userId);
+      if (!existing || (!existing.pageId && attachment.pageId))
+        byUser.set(attachment.userId, attachment);
+    }
+    return [...byUser.values()];
+  }
 
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname.endsWith("/state")) {
-      this.prune();
       const pageId = url.searchParams.get("pageId");
-      const all = [...this.states.values()];
+      const all = this.users();
       return Response.json({
-        online: all.map(({ lastSeen, ...rest }) => rest),
-        onPage: pageId ? all.filter((s) => s.pageId === pageId).map(({ lastSeen, ...r }) => r) : [],
+        online: all,
+        onPage: pageId ? all.filter((s) => s.pageId === pageId) : [],
       });
     }
 
@@ -39,62 +63,52 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ userId, name, avatarUrl, color });
-    this.states.set(userId, {
+    server.serializeAttachment({
       userId,
       name,
       avatarUrl: avatarUrl ?? null,
       color,
       pageId: null,
-      lastSeen: Date.now(),
-    });
+    } satisfies Attachment);
     this.broadcastState();
     return new Response(null, { status: 101, webSocket: client });
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (typeof message !== "string") return;
-    const attachment = ws.deserializeAttachment() as {
-      userId: string;
-      name: string;
-      avatarUrl: string | null;
-      color: string;
-    } | null;
+    const attachment = ws.deserializeAttachment() as Attachment | null;
     if (!attachment) return;
     try {
       const parsed = JSON.parse(message) as { type: string; pageId?: string | null };
-      if (parsed.type === "heartbeat" || parsed.type === "navigate") {
-        this.states.set(attachment.userId, {
-          userId: attachment.userId,
-          name: attachment.name,
-          avatarUrl: attachment.avatarUrl,
-          color: attachment.color,
-          pageId: parsed.pageId ?? null,
-          lastSeen: Date.now(),
-        });
-        if (parsed.type === "navigate") this.broadcastState();
-      }
+      if (parsed.type !== "navigate") return;
+      const pageId = parsed.pageId ?? null;
+      if (pageId === attachment.pageId) return;
+      ws.serializeAttachment({ ...attachment, pageId } satisfies Attachment);
+      this.broadcastState();
     } catch {}
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
-    const attachment = ws.deserializeAttachment() as { userId: string } | null;
-    if (attachment) this.states.delete(attachment.userId);
-    this.broadcastState();
+    this.broadcastState(ws);
   }
 
-  private prune(): void {
-    const cutoff = Date.now() - STALE_MS;
-    for (const [id, state] of this.states) if (state.lastSeen < cutoff) this.states.delete(id);
+  override async webSocketError(ws: WebSocket): Promise<void> {
+    this.broadcastState(ws);
   }
 
-  private broadcastState(): void {
-    this.prune();
-    const payload = JSON.stringify({
-      type: "presence",
-      users: [...this.states.values()].map(({ lastSeen, ...rest }) => rest),
-    });
-    for (const socket of this.ctx.getWebSockets()) {
+  private broadcastState(exclude?: WebSocket): void {
+    const sockets = this.ctx.getWebSockets().filter((s) => s !== exclude);
+    if (!sockets.length) return;
+    const byUser = new Map<string, Attachment>();
+    for (const socket of sockets) {
+      const attachment = socket.deserializeAttachment() as Attachment | null;
+      if (!attachment?.userId) continue;
+      const existing = byUser.get(attachment.userId);
+      if (!existing || (!existing.pageId && attachment.pageId))
+        byUser.set(attachment.userId, attachment);
+    }
+    const payload = JSON.stringify({ type: "presence", users: [...byUser.values()] });
+    for (const socket of sockets) {
       try {
         socket.send(payload);
       } catch {}

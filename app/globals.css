@@ -2,6 +2,8 @@
 @import "../src/ui/tokens.css";
 @import "../src/editor/theme/notion.css";
 
+@source "../node_modules/@blocknote/shadcn/dist/blocknote-shadcn.js";
+
 @theme inline {
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
@@ -15,59 +17,126 @@
   --font-sans: var(--font-sans);
   --font-serif: var(--font-serif);
   --font-mono: var(--font-mono);
+
+  --color-background: var(--bg-primary);
+  --color-foreground: var(--text-primary);
+  --color-card: var(--bg-primary);
+  --color-card-foreground: var(--text-primary);
+  --color-popover: var(--bg-primary);
+  --color-popover-foreground: var(--text-primary);
+  --color-primary: var(--text-primary);
+  --color-primary-foreground: var(--bg-primary);
+  --color-secondary: var(--bg-hover);
+  --color-secondary-foreground: var(--text-primary);
+  --color-muted: var(--bg-hover);
+  --color-muted-foreground: var(--text-secondary);
+  --color-accent-foreground: var(--text-primary);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: #ffffff;
+  --color-input: var(--bg-input);
+  --color-ring: var(--accent);
 }
 
-* {
-  box-sizing: border-box;
-}
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  height: 100%;
-}
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+  }
 
-body {
-  font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--text-primary);
-  background: var(--bg-primary);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-  overscroll-behavior: none;
-}
+  body {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior: none;
+    /* Grey flash on tap is distracting; we render our own active states. */
+    -webkit-tap-highlight-color: transparent;
+  }
 
-::selection {
-  background: var(--selection);
-}
+  /*
+   * iOS Safari zooms the viewport when a focused field is under 16px. Every
+   * text-entry control therefore gets a 16px floor on touch-primary devices;
+   * the visual size stays as designed on pointer devices.
+   */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select,
+    [contenteditable="true"] {
+      font-size: max(16px, 1em);
+    }
+  }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+  ::selection {
+    background: var(--selection);
+  }
 
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-}
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 
-input,
-textarea,
-select {
-  font: inherit;
-  color: inherit;
-}
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+  }
 
-:focus,
-:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+  :focus {
+    outline: none;
+  }
+
+  :focus-visible {
+    outline: none;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  summary:focus-visible,
+  [role="button"]:focus-visible,
+  [role="treeitem"]:focus-visible,
+  [role="tab"]:focus-visible,
+  [role="separator"]:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  [role="menuitem"]:focus-visible,
+  [role="menuitemcheckbox"]:focus-visible,
+  [role="menuitemradio"]:focus-visible,
+  [role="option"]:focus-visible,
+  [data-radix-collection-item]:focus-visible,
+  [contenteditable]:focus-visible,
+  .bn-editor:focus-visible,
+  .bn-editor *:focus-visible {
+    outline: none;
+  }
+
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-focus);
+  }
 }
 
 .easel-scroll {
@@ -75,12 +144,16 @@ select {
   scrollbar-color: var(--text-quaternary) transparent;
 }
 .easel-scroll::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
+}
+.easel-scroll::-webkit-scrollbar-button {
+  display: none;
 }
 .easel-scroll::-webkit-scrollbar-thumb {
+  min-height: 44px;
   background: var(--text-quaternary);
-  border-radius: 6px;
+  border-radius: 8px;
   border: 3px solid transparent;
   background-clip: content-box;
 }
@@ -92,34 +165,80 @@ select {
   background: transparent;
 }
 
-@keyframes easel-pop {
+.easel-scroll-hover {
+  scrollbar-color: transparent transparent;
+}
+.easel-scroll-hover::-webkit-scrollbar-thumb {
+  background: transparent;
+  background-clip: content-box;
+}
+.easel-scroll-hover:hover {
+  scrollbar-color: var(--text-quaternary) transparent;
+}
+.easel-scroll-hover:hover::-webkit-scrollbar-thumb {
+  background: var(--text-quaternary);
+  background-clip: content-box;
+}
+
+@keyframes easel-pop-in {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.97) translate(var(--easel-slide-x, 0), var(--easel-slide-y, 0));
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: none;
   }
 }
 
-@keyframes easel-fade-up {
+@keyframes easel-pop-out {
   from {
-    opacity: 0;
-    transform: translateY(12px);
+    opacity: 1;
+    transform: none;
   }
   to {
-    opacity: 1;
-    transform: translateY(0);
+    opacity: 0;
+    transform: scale(0.97) translate(var(--easel-slide-x, 0), var(--easel-slide-y, 0));
   }
 }
 
-@keyframes easel-fade {
+@keyframes easel-fade-up-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes easel-fade-up-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+}
+
+@keyframes easel-fade-in {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes easel-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -130,7 +249,18 @@ select {
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: none;
+  }
+}
+
+@keyframes easel-slide-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(16px);
   }
 }
 
@@ -143,17 +273,83 @@ select {
   }
 }
 
-.easel-pop {
-  animation: easel-pop 100ms ease-out;
+@keyframes easel-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes easel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.easel-popper {
+  transform-origin: var(--radix-popper-transform-origin, center);
+  animation: easel-pop-in var(--dur-pop-in) var(--ease-out) both;
+}
+.easel-popper[data-side="top"] {
+  --easel-slide-y: 4px;
+}
+.easel-popper[data-side="bottom"] {
+  --easel-slide-y: -4px;
+}
+.easel-popper[data-side="left"] {
+  --easel-slide-x: 4px;
+}
+.easel-popper[data-side="right"] {
+  --easel-slide-x: -4px;
+}
+.easel-popper[data-state="closed"] {
+  animation: easel-pop-out var(--dur-pop-out) var(--ease-in-out) both;
+}
+
+.easel-overlay {
+  animation: easel-fade-in var(--dur-modal) var(--ease-out) both;
+}
+.easel-overlay[data-state="closed"] {
+  animation: easel-fade-out var(--dur-pop-out) var(--ease-in-out) both;
+}
+
+.easel-modal {
+  animation: easel-fade-up-in var(--dur-modal) var(--ease-out) both;
+}
+.easel-modal[data-state="closed"] {
+  animation: easel-fade-up-out var(--dur-pop-out) var(--ease-in-out) both;
+}
+
+.easel-tooltip {
+  transform-origin: var(--radix-popper-transform-origin, center);
+  animation: easel-fade-in 120ms var(--ease-out) both;
+}
+.easel-tooltip[data-state="closed"] {
+  animation: easel-fade-out 80ms linear both;
+}
+
+.easel-fade {
+  animation: easel-fade-in 150ms var(--ease-out);
 }
 .easel-fade-up {
-  animation: easel-fade-up 150ms ease-out;
-}
-.easel-fade {
-  animation: easel-fade 150ms ease-out;
+  animation: easel-fade-up-in 180ms var(--ease-out);
 }
 .easel-slide-in {
-  animation: easel-slide-in 150ms ease-out;
+  animation: easel-slide-in var(--dur-panel) var(--ease-out);
+}
+.easel-toast {
+  animation: easel-toast-in 200ms var(--ease-out) both;
+}
+.easel-toast[data-leaving="true"] {
+  animation: easel-fade-out 140ms var(--ease-in-out) both;
+}
+
+.easel-spin {
+  animation: easel-spin 700ms linear infinite;
 }
 
 .easel-skeleton {
@@ -161,6 +357,161 @@ select {
   background-size: 800px 100%;
   animation: easel-shimmer 1.4s linear infinite;
   border-radius: var(--radius-sm);
+}
+
+.easel-hover {
+  transition: background-color var(--dur-hover) ease-in, color var(--dur-hover) ease-in;
+}
+
+.easel-grip {
+  opacity: 0;
+  transition: opacity 100ms ease-out;
+}
+.group:hover .easel-grip,
+.easel-grip:focus-visible {
+  opacity: 1;
+}
+
+.easel-drop-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- *
+ * Mobile layout primitives
+ * ---------------------------------------------------------------- */
+
+/* Fills the visual viewport, accounting for mobile browser chrome. */
+.easel-viewport {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Scroll containers that should keep momentum and not chain to the page. */
+.easel-touch-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* Horizontal rails (board columns, view tabs) snap on touch devices. */
+@media (pointer: coarse) {
+  .easel-snap-x {
+    scroll-snap-type: x proximity;
+  }
+  .easel-snap-x > * {
+    scroll-snap-align: start;
+  }
+}
+
+/* Guarantees a comfortable hit area without changing the painted size. */
+.easel-tap-target {
+  position: relative;
+}
+@media (pointer: coarse) {
+  .easel-tap-target::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    width: 100%;
+    height: 100%;
+  }
+}
+
+/*
+ * Menu and listbox rows are sized for a mouse. On touch they need to clear the
+ * 44px target guidance, so grow them wherever the pointer is coarse.
+ */
+@media (pointer: coarse) {
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"] {
+    min-height: 40px;
+  }
+}
+
+/* Scrollbars are overlaid on touch platforms; reclaim the reserved gutter. */
+@media (pointer: coarse) {
+  .easel-scroll::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+  .easel-scroll {
+    scrollbar-width: none;
+  }
+}
+
+@keyframes easel-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes easel-sheet-out {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes easel-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes easel-drawer-out {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.easel-sheet {
+  animation: easel-sheet-in var(--dur-modal) var(--ease-out) both;
+}
+.easel-sheet[data-state="closed"] {
+  animation: easel-sheet-out var(--dur-pop-out) var(--ease-in-out) both;
+}
+
+.easel-drawer {
+  animation: easel-drawer-in var(--dur-panel) var(--ease-out) both;
+}
+.easel-drawer[data-state="closed"] {
+  animation: easel-drawer-out var(--dur-pop-out) var(--ease-in-out) both;
+}
+
+/* Grab handle at the top of a bottom sheet. */
+.easel-sheet-grip::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  translate: -50% 0;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--text-quaternary);
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -171,13 +522,4 @@ select {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-.easel-grip {
-  opacity: 0;
-  transition: opacity 100ms ease-out;
-}
-.group:hover .easel-grip,
-.easel-grip:focus-visible {
-  opacity: 1;
 }

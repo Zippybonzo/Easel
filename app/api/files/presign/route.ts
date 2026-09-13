@@ -1,7 +1,7 @@
 import { rateLimited } from "@/lib/errors";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { presignUpload } from "@/server/files";
-import { rateLimit } from "@/server/kv";
+import { rateLimit } from "@/server/rate-limit";
 import { z } from "zod";
 
 export const POST = route(async (request) => {

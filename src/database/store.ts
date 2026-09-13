@@ -84,7 +84,14 @@ export function useDatabaseData(
   );
 
   useEffect(() => {
-    loadSchema().catch((e) => setError((e as Error).message));
+    loadSchema().catch((e) => {
+      const status = (e as { status?: number }).status;
+      setError(
+        status === 401 || status === 403 || status === 404
+          ? "You do not have access to this database"
+          : ((e as Error).message ?? "This database could not be loaded"),
+      );
+    });
     apiGet<{ users: { id: string; name: string; avatarUrl: string | null }[] }>("/api/members")
       .then((r) => setMembers(r.users))
       .catch(() => {});

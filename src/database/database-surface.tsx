@@ -5,7 +5,7 @@ import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
 import { TableSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
-import { Loader2 } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDatabaseData } from "./store";
@@ -146,8 +146,9 @@ export function DatabaseSurface({
 
   if (error)
     return (
-      <div className="rounded-[4px] bg-[var(--bg-hover)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
-        {error}
+      <div className="flex items-center gap-2 rounded-[4px] bg-[var(--bg-hover)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
+        <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
+        <span>{error}</span>
       </div>
     );
 
@@ -202,6 +203,7 @@ export function DatabaseSurface({
           store={store}
           pageId={peek.pageId}
           mode={peek.mode}
+          onNavigate={(id) => setPeek((prev) => (prev ? { ...prev, pageId: id } : prev))}
           onClose={closePeek}
           currentUser={{
             id: user.id,

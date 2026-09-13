@@ -187,7 +187,23 @@ export type SelectOptionDTO = {
   name: string;
   color: string;
   sortIndex: number;
-  group?: "todo" | "in_progress" | "complete" | null;
+  group?: string | null;
+};
+
+export type StatusGroup = { id: string; name: string; color: string };
+
+export const defaultStatusGroups: StatusGroup[] = [
+  { id: "todo", name: "To-do", color: "gray" },
+  { id: "in_progress", name: "In progress", color: "blue" },
+  { id: "complete", name: "Complete", color: "green" },
+];
+
+export const statusGroupsOf = (config: Record<string, any> | undefined): StatusGroup[] => {
+  const stored = config?.statusGroups;
+  if (!Array.isArray(stored) || !stored.length) return defaultStatusGroups;
+  return stored.filter(
+    (g): g is StatusGroup => !!g && typeof g.id === "string" && typeof g.name === "string",
+  );
 };
 
 export type ViewDTO = {

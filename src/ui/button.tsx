@@ -6,12 +6,14 @@ import { type VariantProps, cva } from "class-variance-authority";
 import { forwardRef } from "react";
 
 const button = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-colors duration-100 disabled:opacity-40 disabled:pointer-events-none select-none",
+  "easel-hover inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium disabled:opacity-40 disabled:pointer-events-none select-none",
   {
     variants: {
       variant: {
         default: "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
         primary: "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]",
+        softPrimary: "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[rgba(35,131,226,0.18)]",
+        dangerFill: "bg-[var(--danger)] text-white hover:opacity-85",
         outline:
           "border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
         subtle: "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
@@ -23,8 +25,8 @@ const button = cva(
         sm: "h-7 px-2 text-[14px] rounded-[4px]",
         md: "h-8 px-2.5 text-[14px] rounded-[4px]",
         lg: "h-9 px-3 text-[14px] rounded-[6px]",
-        icon: "h-7 w-7 rounded-[4px]",
-        iconSm: "h-6 w-6 rounded-[4px]",
+        icon: "h-7 w-7 rounded-[6px]",
+        iconSm: "h-6 w-6 rounded-[6px]",
       },
     },
     defaultVariants: { variant: "default", size: "md" },
@@ -50,3 +52,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 Button.displayName = "Button";
 
 export { button as buttonVariants };
+
+export const iconButtonClass =
+  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40";
+
+export const iconButtonSmClass =
+  "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]";

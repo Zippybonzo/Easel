@@ -25,7 +25,9 @@ export class EaselProvider {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private statusListeners = new Set<(status: ConnectionStatus, reason?: string) => void>();
   private customListeners = new Set<CustomEventHandler>();
+  private syncedListeners = new Set<() => void>();
   status: ConnectionStatus = "connecting";
+  synced = false;
 
   constructor(pageId: string, doc?: Y.Doc) {
     this.doc = doc ?? new Y.Doc();
@@ -81,6 +83,18 @@ export class EaselProvider {
     return () => this.statusListeners.delete(listener);
   }
 
+  onSynced(listener: () => void): () => void {
+    this.syncedListeners.add(listener);
+    if (this.synced) listener();
+    return () => this.syncedListeners.delete(listener);
+  }
+
+  private markSynced() {
+    if (this.synced) return;
+    this.synced = true;
+    for (const listener of this.syncedListeners) listener();
+  }
+
   onCustom(listener: CustomEventHandler): () => void {
     this.customListeners.add(listener);
     return () => this.customListeners.delete(listener);
@@ -119,8 +133,9 @@ export class EaselProvider {
       if (type === MESSAGE_SYNC) {
         const encoder = encoding.createEncoder();
         encoding.writeVarUint(encoder, MESSAGE_SYNC);
-        syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
+        const syncType = syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
         if (encoding.length(encoder) > 1) socket.send(encoding.toUint8Array(encoder));
+        if (syncType === syncProtocol.messageYjsSyncStep2) this.markSynced();
       } else if (type === MESSAGE_AWARENESS) {
         awarenessProtocol.applyAwarenessUpdate(
           this.awareness,

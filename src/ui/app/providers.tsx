@@ -146,9 +146,10 @@ export function WorkspaceProvider({
     };
 
     connect();
+    // A bare "ping" is matched by the presence object's auto-responder, so keeping
+    // the connection alive never wakes the Durable Object.
     const heartbeat = setInterval(() => {
-      socketRef.current?.readyState === WebSocket.OPEN &&
-        socketRef.current.send(JSON.stringify({ type: "heartbeat", pageId: currentPageId() }));
+      socketRef.current?.readyState === WebSocket.OPEN && socketRef.current.send("ping");
     }, 30000);
 
     return () => {

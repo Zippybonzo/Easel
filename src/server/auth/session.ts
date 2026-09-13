@@ -2,6 +2,7 @@ import { hmacHex, sha256Hex } from "@/lib/hash";
 import { newId } from "@/lib/ids";
 import { nowIso, plusMs } from "@/lib/time";
 import { eq, lt } from "drizzle-orm";
+import { localDelete, localGet, localSet } from "../cache/local";
 import { env } from "../cf";
 import { db } from "../db/client";
 import { sessions, users } from "../db/schema";
@@ -23,6 +24,13 @@ export type SessionUser = {
 export type Session = { id: string; userId: string; expiresAt: string };
 
 const kvKey = (id: string) => `sess:${id}`;
+
+/**
+ * Sessions are read on virtually every request. KV reads are metered daily, so an
+ * isolate-local tier in front of KV absorbs the repeat traffic; the TTL is short
+ * enough that a sign-out or a disabled account still takes effect promptly.
+ */
+const LOCAL_SESSION_TTL_MS = 60_000;
 
 export async function createSession(
   userId: string,
@@ -58,17 +66,22 @@ async function cacheSession(session: Session): Promise<void> {
     },
   };
   const ttl = Math.max(60, Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000));
+  localSet(kvKey(session.id), payload, LOCAL_SESSION_TTL_MS);
   await env().SESSIONS.put(kvKey(session.id), JSON.stringify(payload), { expirationTtl: ttl });
 }
 
 export async function readSession(
   sessionId: string,
 ): Promise<{ session: Session; user: SessionUser } | null> {
-  const cached = (await env().SESSIONS.get(kvKey(sessionId), "json")) as {
-    session: Session;
-    user: SessionUser;
-  } | null;
+  const key = kvKey(sessionId);
+  const cached =
+    localGet<{ session: Session; user: SessionUser }>(key) ??
+    ((await env().SESSIONS.get(key, "json")) as {
+      session: Session;
+      user: SessionUser;
+    } | null);
   if (cached) {
+    localSet(key, cached, LOCAL_SESSION_TTL_MS);
     if (new Date(cached.session.expiresAt).getTime() < Date.now()) return null;
     if (cached.user.disabled) return null;
     return cached;
@@ -109,26 +122,42 @@ export async function refreshSession(session: Session): Promise<Session> {
 
 export async function invalidateSession(sessionId: string): Promise<void> {
   await db().delete(sessions).where(eq(sessions.id, sessionId));
+  localDelete(kvKey(sessionId));
   await env().SESSIONS.delete(kvKey(sessionId));
 }
 
 export async function invalidateUserSessions(userId: string): Promise<void> {
   const rows = await db().query.sessions.findMany({ where: eq(sessions.userId, userId) });
   await db().delete(sessions).where(eq(sessions.userId, userId));
-  await Promise.all(rows.map((r) => env().SESSIONS.delete(kvKey(r.id))));
+  await Promise.all(
+    rows.map((r) => {
+      localDelete(kvKey(r.id));
+      return env().SESSIONS.delete(kvKey(r.id));
+    }),
+  );
 }
 
 export async function purgeExpiredSessions(): Promise<number> {
   const expired = await db().query.sessions.findMany({ where: lt(sessions.expiresAt, nowIso()) });
   if (!expired.length) return 0;
   await db().delete(sessions).where(lt(sessions.expiresAt, nowIso()));
-  await Promise.all(expired.map((r) => env().SESSIONS.delete(kvKey(r.id))));
+  await Promise.all(
+    expired.map((r) => {
+      localDelete(kvKey(r.id));
+      return env().SESSIONS.delete(kvKey(r.id));
+    }),
+  );
   return expired.length;
 }
 
 export async function invalidateSessionCache(userId: string): Promise<void> {
   const rows = await db().query.sessions.findMany({ where: eq(sessions.userId, userId) });
-  await Promise.all(rows.map((r) => env().SESSIONS.delete(kvKey(r.id))));
+  await Promise.all(
+    rows.map((r) => {
+      localDelete(kvKey(r.id));
+      return env().SESSIONS.delete(kvKey(r.id));
+    }),
+  );
 }
 
 export const hashToken = (token: string) => sha256Hex(token);

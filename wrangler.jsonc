@@ -29,6 +29,13 @@
     {
       "bucket_name": "easel-files",
       "binding": "easel_files"
+    },
+    {
+      // Next.js ISR/SSG cache. R2 writes are unmetered, unlike the KV namespace this
+      // replaces; entries are namespaced under an "incremental-cache/" prefix.
+      "binding": "NEXT_INC_CACHE_R2_BUCKET",
+      "bucket_name": "easel-files",
+      "remote": true
     }
   ],
   "kv_namespaces": [
@@ -38,13 +45,10 @@
       "remote": true
     },
     {
+      // Only cross-colo state that must survive isolate recycling lives here now:
+      // the notification digest buffer. Caches moved to the Cache API / isolate.
       "binding": "CACHE",
       "id": "dad7c81bf6f548f2b629b9ad40a35050",
-      "remote": true
-    },
-    {
-      "binding": "NEXT_INC_CACHE_KV",
-      "id": "fdf682f05d964c29afb18eeaea7a97b9",
       "remote": true
     }
   ],
@@ -61,6 +65,10 @@
       {
         "name": "NEXT_CACHE_DO_QUEUE",
         "class_name": "DOQueueHandler"
+      },
+      {
+        "name": "RATE_LIMIT",
+        "class_name": "RateLimiter"
       }
     ]
   },
@@ -68,6 +76,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["PageDocument", "WorkspacePresence", "DOQueueHandler"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["RateLimiter"]
     }
   ],
   "queues": {

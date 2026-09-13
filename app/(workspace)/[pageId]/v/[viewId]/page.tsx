@@ -34,6 +34,7 @@ export default async function ViewRoute({
           smallText: !!page.smallText,
           font: page.font,
           locked: !!page.locked,
+          hasCover: !!page.coverJson,
           lastEditedAt: page.lastEditedAt,
           favorite: false,
           published: false,
@@ -46,6 +47,7 @@ export default async function ViewRoute({
         page={{
           id: page.id,
           title: page.title,
+          description: page.description ?? "",
           icon: page.iconJson as any,
           cover: page.coverJson as any,
           kind: "database",

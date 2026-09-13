@@ -1,6 +1,13 @@
 export { Callout } from "./callout";
 export { ToggleHeading } from "./toggle-heading";
-export { ChildPage, LinkToPage, Breadcrumb, TableOfContents, usePageRef } from "./page-blocks";
+export {
+  ChildPage,
+  LinkToPage,
+  PageEmbed,
+  Breadcrumb,
+  TableOfContents,
+  usePageRef,
+} from "./page-blocks";
 export { Embed, Bookmark, EMBED_ALLOWLIST, normaliseEmbedUrl } from "./media-blocks";
 export {
   Equation,

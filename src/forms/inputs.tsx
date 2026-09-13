@@ -6,7 +6,42 @@ import { uploadFile } from "@/lib/upload";
 import { Chip } from "@/ui/chip";
 import { Checkbox, Input, RadioGroup, Select, Slider, Switch, Textarea } from "@/ui/inputs";
 import { Loader2, Paperclip, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+function LongAnswer({
+  value,
+  rows,
+  disabled,
+  placeholder,
+  onChange,
+}: {
+  value: string;
+  rows: number;
+  disabled?: boolean;
+  placeholder?: string;
+  onChange: (text: string) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${Math.max(node.scrollHeight, rows * 22 + 12)}px`;
+  }, [value, rows]);
+
+  return (
+    <Textarea
+      ref={ref}
+      rows={rows}
+      disabled={disabled}
+      placeholder={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="resize-none leading-[1.5]"
+    />
+  );
+}
 
 export function QuestionInput({
   property,
@@ -33,12 +68,12 @@ export function QuestionInput({
       case "title":
       case "text":
         return override?.multiline ? (
-          <Textarea
-            rows={4}
+          <LongAnswer
+            rows={Number(override.rows) > 0 ? Number(override.rows) : 4}
             disabled={disabled}
             placeholder={placeholder || "Type your answer…"}
             value={inlineToPlain(value)}
-            onChange={(e) => onChange(plainToInline(e.target.value))}
+            onChange={(text) => onChange(plainToInline(text))}
           />
         ) : (
           <Input

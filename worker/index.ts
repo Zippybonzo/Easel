@@ -3,6 +3,7 @@ import handler from "../.open-next/worker.js";
 import { type EaselEnv, setEnvOverride } from "../src/server/cf";
 import { runScheduled } from "../src/server/cron";
 import { PageDocument as PageDocumentDO } from "../src/server/durable-objects/page-document";
+import { RateLimiter as RateLimiterDO } from "../src/server/durable-objects/rate-limiter";
 import { WorkspacePresence as WorkspacePresenceDO } from "../src/server/durable-objects/workspace-presence";
 import { consumeBatch } from "../src/server/queue/consumer";
 import type { Job } from "../src/server/queue/types";
@@ -32,6 +33,7 @@ export default {
 
 export class PageDocument extends PageDocumentDO {}
 export class WorkspacePresence extends WorkspacePresenceDO {}
+export class RateLimiter extends RateLimiterDO {}
 
 export class DOQueueHandler extends DurableObject<EaselEnv> {
   override async fetch(request: Request): Promise<Response> {

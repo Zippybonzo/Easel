@@ -1,7 +1,7 @@
 import { forbidden, notFound } from "@/lib/errors";
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { SessionUser } from "../auth/session";
-import { env } from "../cf";
+import { localCached, localDeletePrefix, localSet } from "../cache/local";
 import { db, first } from "../db/client";
 import {
   pageShares,
@@ -14,24 +14,21 @@ import {
 import { computePermission } from "./compute";
 import { type PermissionLevel, atLeast } from "./types";
 
-const CACHE_TTL = 60;
+/**
+ * Resolved levels live in the isolate rather than KV.
+ *
+ * The old scheme cost two KV reads (a per-user version, then the entry) plus a KV
+ * write on every miss, and `filterVisiblePageIds` multiplied that by the number of
+ * pages on screen. Its worst-case staleness was already the 60s entry TTL, so a
+ * shorter local TTL is both cheaper and fresher; `bumpPermissionVersion` still drops
+ * entries immediately in the isolate that made the change.
+ */
+const CACHE_TTL_MS = 30_000;
 
-const cacheKey = (userId: string, pageId: string, version: number) =>
-  `perm:${userId}:${version}:${pageId}`;
-
-async function permVersion(userId: string): Promise<number> {
-  return Number((await env().CACHE.get(`permver:${userId}`)) ?? 0);
-}
+const cacheKey = (userId: string, pageId: string) => `perm:${userId}:${pageId}`;
 
 export async function bumpPermissionVersion(userId?: string): Promise<void> {
-  const cache = env().CACHE;
-  if (userId) {
-    const v = Number((await cache.get(`permver:${userId}`)) ?? 0) + 1;
-    await cache.put(`permver:${userId}`, String(v));
-    return;
-  }
-  const v = Number((await cache.get("permver:global")) ?? 0) + 1;
-  await cache.put("permver:global", String(v));
+  localDeletePrefix(userId ? `perm:${userId}:` : "perm:");
 }
 
 export type PageAccessRow = {
@@ -57,16 +54,13 @@ export async function resolvePagePermission(
 
   if (!user) return (await isPubliclyVisible(page)) ? "view" : "none";
 
-  const version = await permVersion(user.id);
-  const key = cacheKey(user.id, pageId, version);
-  if (!options.skipCache) {
-    const cached = await env().CACHE.get(key);
-    if (cached) return cached as PermissionLevel;
+  const key = cacheKey(user.id, pageId);
+  if (options.skipCache) {
+    const level = await computeLevel(user, page);
+    localSet(key, level, CACHE_TTL_MS);
+    return level;
   }
-
-  const level = await computeLevel(user, page);
-  await env().CACHE.put(key, level, { expirationTtl: CACHE_TTL });
-  return level;
+  return localCached(key, CACHE_TTL_MS, () => computeLevel(user, page));
 }
 
 async function computeLevel(user: SessionUser, page: PageAccessRow): Promise<PermissionLevel> {

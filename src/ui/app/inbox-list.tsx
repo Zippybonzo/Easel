@@ -2,10 +2,12 @@
 
 import { apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
+import { Inbox } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";
+import { EmptyState } from "../empty-state";
 import { PageIcon } from "../page-icon";
 import { useWorkspace } from "./providers";
 
@@ -36,7 +38,7 @@ export function InboxList({ notifications }: { notifications: any[] }) {
             type="button"
             key={t}
             onClick={() => setTab(t)}
-            className={`h-7 rounded-[4px] px-2 text-[14px] capitalize ${
+            className={`easel-hover h-7 rounded-[6px] px-2.5 text-[14px] font-medium capitalize ${
               tab === t ? "bg-[var(--bg-hover)] font-medium" : "text-[var(--text-secondary)]"
             }`}
           >
@@ -72,7 +74,7 @@ export function InboxList({ notifications }: { notifications: any[] }) {
                 );
               }
             }}
-            className={`flex gap-2.5 rounded-[4px] px-2 py-2.5 hover:bg-[var(--bg-hover)] ${
+            className={`easel-hover flex gap-2.5 rounded-[6px] px-2 py-2.5 hover:bg-[var(--bg-hover)] ${
               n.read_at ? "" : "bg-[var(--accent-bg)]"
             }`}
           >
@@ -109,9 +111,11 @@ export function InboxList({ notifications }: { notifications: any[] }) {
           </Link>
         ))
       ) : (
-        <p className="py-16 text-center text-[14px] text-[var(--text-tertiary)]">
-          {tab === "unread" ? "You are all caught up" : "No notifications yet"}
-        </p>
+        <EmptyState
+          icon={<Inbox size={18} />}
+          title={tab === "unread" ? "You are all caught up" : "No notifications yet"}
+          description="Mentions, comment replies and access requests land here."
+        />
       )}
     </div>
   );

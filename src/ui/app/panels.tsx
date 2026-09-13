@@ -1,13 +1,15 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
 import { relativeTime } from "@/lib/time";
 import type { CommentDTO } from "@/server/db/queries/comments";
-import { Check, Loader2, MessageSquare, RotateCcw, X } from "lucide-react";
+import { Check, Clock, Loader2, MessageSquare, RotateCcw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Avatar } from "../avatar";
-import { Button } from "../button";
+import { Button, iconButtonClass } from "../button";
+import { EmptyState } from "../empty-state";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 
@@ -17,30 +19,52 @@ export function RightPanel({
   kind,
   pageId,
   onClose,
+  mobile = false,
 }: {
   kind: PanelKind;
   pageId: string;
   onClose: () => void;
+  /** Phone layout: cover the page instead of sitting beside it. */
+  mobile?: boolean;
 }) {
+  // Escape closes the panel when it is covering the page.
+  useEffect(() => {
+    if (!mobile) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobile, onClose]);
+
   return (
     <aside
-      className="flex h-full w-[380px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--bg-primary)] easel-slide-in"
+      className={cn(
+        "flex flex-col bg-[var(--bg-primary)]",
+        mobile
+          ? "easel-drawer fixed inset-0 z-50"
+          : "easel-slide-in h-full w-[var(--panel-width)] shrink-0 border-l border-[var(--border)]",
+      )}
+      style={
+        mobile ? { paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" } : undefined
+      }
       aria-label={kind}
+      {...(mobile ? { role: "dialog", "aria-modal": true } : {})}
     >
-      <div className="flex h-[45px] shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
+      <div className="flex h-[var(--topbar-height)] shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
         <h2 className="text-[14px] font-semibold capitalize">
           {kind === "history" ? "Page history" : kind}
         </h2>
         <button
           type="button"
-          className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          className={cn(iconButtonClass, "easel-tap-target")}
           onClick={onClose}
           aria-label="Close panel"
         >
           <X size={16} />
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto easel-scroll">
+      <div className="easel-touch-scroll flex-1 overflow-y-auto easel-scroll">
         {kind === "comments" ? <CommentsPanel pageId={pageId} /> : null}
         {kind === "history" ? <HistoryPanel pageId={pageId} /> : null}
         {kind === "updates" ? <UpdatesPanel pageId={pageId} /> : null}
@@ -87,11 +111,12 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
             type="button"
             key={f}
             onClick={() => setFilter(f)}
-            className={`h-6 rounded-[4px] px-2 text-[13px] capitalize ${
+            className={cn(
+              "easel-hover h-7 rounded-[6px] px-2.5 text-[13px] font-medium capitalize",
               filter === f
-                ? "bg-[var(--bg-hover)] font-medium"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-            }`}
+                ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
+                : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
+            )}
           >
             {f}
           </button>
@@ -100,7 +125,10 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
 
       {list.length ? (
         list.map((thread) => (
-          <div key={thread[0]!.threadId} className="border-b border-[var(--border)] p-3">
+          <div
+            key={thread[0]!.threadId}
+            className="border-b border-[var(--border)] p-3 transition-colors duration-100 hover:bg-[var(--bg-sidebar)]"
+          >
             {thread.map((c) => (
               <div key={c.id} className="mb-2 flex gap-2 last:mb-0">
                 <Avatar
@@ -123,7 +151,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
                         <button
                           type="button"
                           key={r.emoji}
-                          className="rounded-full bg-[var(--bg-hover)] px-1.5 text-[12px]"
+                          className="easel-hover rounded-full bg-[var(--bg-hover)] px-2 py-0.5 text-[12px] hover:bg-[var(--bg-active)]"
                           onClick={async () => {
                             await apiPost(`/api/comments/${c.id}/reactions`, { emoji: r.emoji });
                             load();
@@ -157,12 +185,12 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
           </div>
         ))
       ) : (
-        <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-          <MessageSquare size={24} className="text-[var(--text-quaternary)]" />
-          <p className="text-[14px] text-[var(--text-tertiary)]">
-            {filter === "open" ? "No open comments" : "No comments yet"}
-          </p>
-        </div>
+        <EmptyState
+          compact
+          icon={<MessageSquare size={18} />}
+          title={filter === "open" ? "No open comments" : "No comments yet"}
+          description="Select any text in the page to start a conversation about it."
+        />
       )}
 
       <form
@@ -181,7 +209,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Add a comment…"
-          className="h-8 w-full rounded-[4px] bg-[var(--bg-hover)] px-2 text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
+          className="h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2.5 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
         />
       </form>
     </div>
@@ -216,7 +244,7 @@ function ReplyBox({
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="Reply…"
-        className="h-7 w-full rounded-[4px] bg-[var(--bg-hover)] px-2 text-[13px] outline-none placeholder:text-[var(--text-tertiary)]"
+        className="h-7 w-full rounded-[6px] bg-[var(--bg-input)] px-2.5 text-[13px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
       />
     </form>
   );
@@ -241,9 +269,12 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
 
   if (!groups.length)
     return (
-      <p className="px-6 py-12 text-center text-[14px] text-[var(--text-tertiary)]">
-        No versions yet. Versions are saved as you edit.
-      </p>
+      <EmptyState
+        compact
+        icon={<RotateCcw size={18} />}
+        title="No versions yet"
+        description="Easel saves a version as you edit, so you can always come back."
+      />
     );
 
   return (
@@ -263,7 +294,7 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
       </Button>
       {groups.map((group) => (
         <div key={group.day} className="mb-3">
-          <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
+          <div className="px-2 pb-1 pt-1 text-[12px] font-medium text-[var(--text-tertiary)]">
             {new Date(group.day).toLocaleDateString("en-GB", {
               weekday: "long",
               day: "numeric",
@@ -273,7 +304,7 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
           {group.versions.map((v) => (
             <div
               key={v.id}
-              className="group flex items-center gap-2 rounded-[4px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+              className="easel-hover group flex items-center gap-2 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
             >
               <Avatar
                 name={v.global_name || v.username || "System"}
@@ -293,14 +324,14 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
                 </div>
               </div>
               <a
-                className="easel-grip text-[12px] text-[var(--accent)]"
+                className="easel-grip easel-hover rounded-[4px] px-1.5 py-0.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
                 href={`/${pageId}?version=${v.id}`}
               >
                 View
               </a>
               <button
                 type="button"
-                className="easel-grip flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]"
+                className="easel-grip easel-hover flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]"
                 aria-label="Restore this version"
                 onClick={async () => {
                   setRestoring(v.id);
@@ -314,7 +345,7 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
                 }}
               >
                 {restoring === v.id ? (
-                  <Loader2 size={13} className="animate-spin" />
+                  <Loader2 size={13} className="easel-spin" />
                 ) : (
                   <RotateCcw size={13} />
                 )}
@@ -350,9 +381,12 @@ export function UpdatesPanel({ pageId }: { pageId: string }) {
 
   if (!items.length)
     return (
-      <p className="px-6 py-12 text-center text-[14px] text-[var(--text-tertiary)]">
-        No updates yet
-      </p>
+      <EmptyState
+        compact
+        icon={<Clock size={18} />}
+        title="No updates yet"
+        description="Edits, comments and property changes show up here."
+      />
     );
 
   return (
@@ -360,7 +394,7 @@ export function UpdatesPanel({ pageId }: { pageId: string }) {
       {items.map((item) => (
         <div
           key={item.id}
-          className="flex gap-2 rounded-[4px] px-2 py-2 hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex gap-2 rounded-[6px] px-2 py-2 hover:bg-[var(--bg-hover)]"
         >
           <Avatar
             name={item.global_name || item.username || "System"}
@@ -369,8 +403,10 @@ export function UpdatesPanel({ pageId }: { pageId: string }) {
             size={22}
           />
           <div className="min-w-0 flex-1">
-            <p className="text-[13px]">
-              <span className="font-medium">{item.global_name || item.username || "Someone"}</span>{" "}
+            <p className="text-[13px] leading-[18px] text-[var(--text-secondary)]">
+              <span className="font-medium text-[var(--text-primary)]">
+                {item.global_name || item.username || "Someone"}
+              </span>{" "}
               {describe(item)}
             </p>
             <span className="text-[11px] text-[var(--text-tertiary)]">

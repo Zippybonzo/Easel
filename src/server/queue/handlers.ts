@@ -2,6 +2,7 @@ import { newId } from "@/lib/ids";
 import { nowIso, plusMs } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { sendDiscordDm, sendDiscordWebhook } from "../auth/discord";
+import { edgePutJson } from "../cache/edge";
 import { env } from "../cf";
 import { db, first, run } from "../db/client";
 import { createNotification, getPrefs } from "../db/queries/notifications";
@@ -100,12 +101,10 @@ async function handleNotify(job: Extract<Job, { type: "notify" }>): Promise<void
   }${job.pageId ? ` — ${env().APP_URL}/${job.pageId}` : ""}`;
   const next = [...pending, line].slice(-20);
 
-  if (pending.length) {
-    await env().CACHE.put(key, JSON.stringify(next), { expirationTtl: 600 });
-    return;
-  }
   await env().CACHE.put(key, JSON.stringify(next), { expirationTtl: 600 });
-  await enqueue({ type: "notify", userId: job.userId, kind: "__flush", payload: {} }, 300);
+  // Only the first line of a digest window schedules the flush.
+  if (!pending.length)
+    await enqueue({ type: "notify", userId: job.userId, kind: "__flush", payload: {} }, 300);
 }
 
 function labelFor(kind: string): string {
@@ -200,11 +199,7 @@ async function handleBookmark(job: Extract<Job, { type: "fetch_bookmark_og" }>):
     const description = meta("og:description") ?? meta("description") ?? "";
     const imageUrl = meta("og:image") ?? "";
     const favicon = new URL("/favicon.ico", job.url).toString();
-    await env().CACHE.put(
-      `og:${job.url}`,
-      JSON.stringify({ title, description, imageUrl, favicon }),
-      { expirationTtl: 86400 },
-    );
+    await edgePutJson(`og:${job.url}`, { title, description, imageUrl, favicon }, 86400);
     const { broadcastToPage } = await import("../durable-objects/client");
     await broadcastToPage(job.pageId, "bookmark_ready", {
       blockId: job.blockId,

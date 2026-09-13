@@ -1,0 +1,93 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "easel",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "easel",
+      "database_id": "b399b9c5-0d2e-48b7-8a32-6bd867d532a3",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "easel-files"
+    },
+    {
+      "bucket_name": "easel-files",
+      "binding": "easel_files"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "SESSIONS",
+      "id": "1667a8ac55224d3783f911bf27bdfbed"
+    },
+    {
+      "binding": "CACHE",
+      "id": "dad7c81bf6f548f2b629b9ad40a35050"
+    },
+    {
+      "binding": "NEXT_INC_CACHE_KV",
+      "id": "fdf682f05d964c29afb18eeaea7a97b9"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PAGE_DOC",
+        "class_name": "PageDocument"
+      },
+      {
+        "name": "PRESENCE",
+        "class_name": "WorkspacePresence"
+      },
+      {
+        "name": "NEXT_CACHE_DO_QUEUE",
+        "class_name": "DOQueueHandler"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["PageDocument", "WorkspacePresence", "DOQueueHandler"]
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "JOBS",
+        "queue": "easel-jobs"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "easel-jobs",
+        "max_batch_size": 25,
+        "max_batch_timeout": 10,
+        "max_retries": 5,
+        "dead_letter_queue": "easel-jobs-dlq"
+      }
+    ]
+  },
+  "triggers": {
+    "crons": ["0 3 * * *", "15 * * * *"]
+  },
+  "vars": {
+    "APP_URL": "https://easel.zippee.me",
+    "WORKSPACE_DISCORD_GUILD_ID": "1050961546592915516",
+    "CF_IMAGES_ENABLED": "false"
+  }
+}

@@ -101,20 +101,20 @@ export function ShareDialog({
             <button
               type="button"
               key={t}
-              className={`relative h-8 px-2 text-[14px] font-medium capitalize transition-colors ${
+              className={`easel-hover relative h-8 rounded-[6px] px-2.5 text-[14px] font-medium capitalize ${
                 tab === t ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]"
               }`}
               onClick={() => setTab(t)}
             >
               {t}
               {tab === t ? (
-                <span className="absolute inset-x-0 -bottom-px h-0.5 bg-[var(--text-primary)]" />
+                <span className="absolute inset-x-1 -bottom-[13px] h-0.5 rounded-full bg-[var(--text-primary)]" />
               ) : null}
             </button>
           ))}
           <button
             type="button"
-            className="ml-auto mb-1 flex h-7 items-center gap-1.5 rounded-[4px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover mb-1 ml-auto flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             onClick={() => {
               navigator.clipboard.writeText(`${location.origin}/${pageId}`);
               toast("Link copied");
@@ -126,7 +126,7 @@ export function ShareDialog({
 
         {loading ? (
           <div className="flex h-40 items-center justify-center">
-            <Loader2 size={18} className="animate-spin text-[var(--text-tertiary)]" />
+            <Loader2 size={18} className="easel-spin text-[var(--text-tertiary)]" />
           </div>
         ) : tab === "share" ? (
           <DialogBody className="px-4 py-3">
@@ -144,14 +144,14 @@ export function ShareDialog({
                 />
                 {query && filtered.length ? (
                   <div
-                    className="absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto easel-scroll rounded-[6px] bg-[var(--bg-primary)] p-1.5"
+                    className="easel-scroll easel-fade absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1.5"
                     style={{ boxShadow: "var(--shadow-popover)" }}
                   >
                     {filtered.slice(0, 20).map((c) => (
                       <button
                         type="button"
                         key={c.id}
-                        className="flex h-8 w-full items-center gap-2 rounded-[4px] px-2 text-left hover:bg-[var(--bg-hover)]"
+                        className="easel-hover flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-left hover:bg-[var(--bg-hover)]"
                         onClick={async () => {
                           await setRole({ subjectType: c.kind, subjectId: c.id }, "edit");
                           setQuery("");
@@ -169,7 +169,7 @@ export function ShareDialog({
               </div>
             ) : null}
 
-            <div className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
+            <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
               General access
             </div>
             <div className="mb-3 flex items-center gap-2">
@@ -188,7 +188,7 @@ export function ShareDialog({
               />
             </div>
 
-            <div className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
+            <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
               People with access
             </div>
             <div className="flex flex-col">
@@ -197,7 +197,7 @@ export function ShareDialog({
                 .map((s) => (
                   <div
                     key={`${s.subjectType}:${s.subjectId}`}
-                    className="flex items-center gap-2 py-1"
+                    className="easel-hover -mx-1 flex items-center gap-2 rounded-[6px] px-1 py-1.5 hover:bg-[var(--bg-hover)]"
                   >
                     <Avatar
                       name={s.name ?? "Unknown"}

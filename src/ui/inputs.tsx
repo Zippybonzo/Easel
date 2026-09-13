@@ -14,7 +14,7 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
     <input
       ref={ref}
       className={cn(
-        "h-8 w-full rounded-[4px] bg-[var(--bg-hover)] px-2 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none ring-0 focus:ring-0 focus:outline-none focus-visible:outline-none",
+        "h-8 w-full rounded-[4px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:opacity-50",
         className,
       )}
       {...props}
@@ -30,7 +30,7 @@ export const Textarea = forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "w-full resize-y rounded-[4px] bg-[var(--bg-hover)] px-2 py-1.5 text-[14px] outline-none placeholder:text-[var(--text-tertiary)] ring-0 focus:ring-0 focus:outline-none focus-visible:outline-none",
+      "w-full resize-y rounded-[4px] bg-[var(--bg-input)] px-2 py-1.5 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]",
       className,
     )}
     {...props}
@@ -58,7 +58,7 @@ export function Checkbox({
       disabled={disabled}
       onCheckedChange={(v) => onCheckedChange(v === true)}
       className={cn(
-        "flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border-strong)] transition-colors data-[state=checked]:border-[var(--accent)] data-[state=checked]:bg-[var(--accent)] disabled:opacity-40",
+        "easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border-strong)] data-[state=checked]:border-[var(--accent)] data-[state=checked]:bg-[var(--accent)] disabled:opacity-40",
         className,
       )}
     >
@@ -86,9 +86,9 @@ export function Switch({
       checked={checked}
       disabled={disabled}
       onCheckedChange={onCheckedChange}
-      className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
+      className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors duration-150 data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
     >
-      <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[1px] rounded-full bg-white transition-transform duration-150 data-[state=checked]:translate-x-[12px]" />
+      <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[1px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=checked]:translate-x-[12px]" />
     </SwitchPrimitive.Root>
   );
 }
@@ -112,7 +112,7 @@ export function Select({
     <SelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectPrimitive.Trigger
         className={cn(
-          "flex h-7 items-center gap-1 rounded-[4px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[placeholder]:text-[var(--text-tertiary)] disabled:opacity-40",
+          "easel-hover flex h-7 items-center gap-1 rounded-[4px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[placeholder]:text-[var(--text-tertiary)] disabled:opacity-40",
           className,
         )}
       >
@@ -125,7 +125,8 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="z-50 max-h-[320px] overflow-y-auto easel-scroll rounded-[6px] bg-[var(--bg-primary)] p-2 easel-pop"
+          collisionPadding={12}
+          className="easel-popper easel-scroll z-50 max-h-[min(320px,var(--radix-select-content-available-height))] overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1"
           style={{ boxShadow: "var(--shadow-popover)" }}
         >
           <SelectPrimitive.Viewport>
@@ -133,7 +134,7 @@ export function Select({
               <SelectPrimitive.Item
                 key={o.value}
                 value={o.value}
-                className="flex h-7 cursor-pointer select-none items-center gap-2 rounded-[4px] px-2 text-[14px] outline-none data-[highlighted]:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-7 cursor-pointer select-none items-center gap-2 rounded-[4px] px-2 text-[14px] outline-none data-[highlighted]:bg-[var(--bg-hover)]"
               >
                 {o.icon}
                 <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>

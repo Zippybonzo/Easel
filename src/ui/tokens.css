@@ -21,6 +21,10 @@
   --accent-bg: rgba(35, 131, 226, 0.1);
   --selection: rgba(35, 131, 226, 0.28);
   --danger: rgb(235, 87, 87);
+  --bg-tooltip: rgb(15, 15, 15);
+  --bg-input: rgba(242, 241, 238, 0.6);
+  --accent-ring: rgba(35, 131, 226, 0.35);
+  --shadow-focus: rgba(35, 131, 226, 0.57) 0 0 0 1px inset, rgba(35, 131, 226, 0.35) 0 0 0 2px;
   --shadow-popover: rgba(15, 15, 15, 0.05) 0 0 0 1px, rgba(15, 15, 15, 0.1) 0 3px 6px,
     rgba(15, 15, 15, 0.2) 0 9px 24px;
   --shadow-card: rgba(15, 15, 15, 0.1) 0 1px 2px, rgba(15, 15, 15, 0.05) 0 0 0 1px;
@@ -51,6 +55,23 @@
   --color-bg-pink: #faf1f5;
   --color-bg-red: #fdebec;
 
+  /*
+   * Icon/accent colours for tinted surfaces (callouts). The --color-text-*
+   * ramp is tuned for text on the page background and drops to ~2.5:1 on its
+   * own tint (yellow, orange), so these are darkened per hue to clear 4.5:1
+   * against the matching --color-bg-* behind them.
+   */
+  --callout-icon-default: rgb(55, 53, 47);
+  --callout-icon-gray: #6f6e6b;
+  --callout-icon-brown: #92624c;
+  --callout-icon-orange: #a4570a;
+  --callout-icon-yellow: #916822;
+  --callout-icon-green: #3f795a;
+  --callout-icon-blue: #2f749b;
+  --callout-icon-purple: #8a5dac;
+  --callout-icon-pink: #bb4181;
+  --callout-icon-red: #c8342f;
+
   --chip-default: rgba(206, 205, 202, 0.5);
   --chip-gray: #e3e2e0;
   --chip-brown: #eee0da;
@@ -73,10 +94,52 @@
   --chip-text-pink: var(--text-primary);
   --chip-text-red: var(--text-primary);
 
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-hover: 20ms;
+  --dur-pop-in: 110ms;
+  --dur-pop-out: 80ms;
+  --dur-modal: 180ms;
+  --dur-panel: 200ms;
+
   --editor-width: 708px;
   --sidebar-width: 240px;
   --topbar-height: 45px;
   --panel-width: 380px;
+
+  /* Horizontal breathing room either side of the editor column. */
+  --editor-gutter: 96px;
+  /* Height of the page cover image. */
+  --cover-height: 280px;
+  /* Page title size. */
+  --title-size: 40px;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Minimum comfortable touch target, per WCAG 2.5.8. */
+  --touch-target: 44px;
+}
+
+/* Tablet: the editor keeps its column but loses some of the gutter. */
+@media (max-width: 1023px) {
+  :root {
+    --editor-gutter: 56px;
+    --panel-width: 320px;
+  }
+}
+
+/* Phone: edge-to-edge content, shorter chrome. */
+@media (max-width: 767px) {
+  :root {
+    --editor-gutter: 20px;
+    --cover-height: 180px;
+    --title-size: 30px;
+    --topbar-height: 48px;
+    --panel-width: 100vw;
+  }
 }
 
 :root[data-theme="dark"] {
@@ -96,6 +159,10 @@
   --accent-bg: rgba(35, 131, 226, 0.2);
   --selection: rgba(35, 131, 226, 0.35);
   --danger: rgb(255, 115, 105);
+  --bg-tooltip: rgb(47, 47, 47);
+  --bg-input: rgba(255, 255, 255, 0.055);
+  --accent-ring: rgba(35, 131, 226, 0.45);
+  --shadow-focus: rgba(35, 131, 226, 0.65) 0 0 0 1px inset, rgba(35, 131, 226, 0.35) 0 0 0 2px;
   --shadow-popover: rgba(15, 15, 15, 0.2) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 3px 6px,
     rgba(15, 15, 15, 0.4) 0 9px 24px;
   --shadow-card: rgba(15, 15, 15, 0.4) 0 1px 2px, rgba(255, 255, 255, 0.06) 0 0 0 1px;
@@ -121,6 +188,17 @@
   --color-bg-purple: #443f57;
   --color-bg-pink: #533b4c;
   --color-bg-red: #594141;
+
+  --callout-icon-default: rgba(255, 255, 255, 0.81);
+  --callout-icon-gray: #989b9c;
+  --callout-icon-brown: #b59c92;
+  --callout-icon-orange: #ffa344;
+  --callout-icon-yellow: #ffdc49;
+  --callout-icon-green: #7ac3b6;
+  --callout-icon-blue: #87bada;
+  --callout-icon-purple: #bfa3e6;
+  --callout-icon-pink: #ec92c3;
+  --callout-icon-red: #ff9992;
 
   --chip-default: rgba(255, 255, 255, 0.094);
   --chip-gray: #5a5a5a;

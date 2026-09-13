@@ -68,11 +68,21 @@ export function blocksToHtml(blocks: Block[]): string {
       case "quote":
         out.push(`<blockquote>${inner}${children}</blockquote>`);
         break;
-      case "callout":
+      case "callout": {
+        const color = String(block.props?.color ?? "default");
+        const iconName = String(block.props?.iconName ?? "");
+        // An empty iconColor means the icon follows the callout's own colour.
+        const iconColor = String(block.props?.iconColor ?? "") || color;
+        // Lucide icons are React components, so the export carries the name
+        // and colour and leaves the emoji in place as the visible fallback.
+        const iconAttrs = iconName
+          ? ` data-lucide="${esc(iconName)}" data-icon-color="${esc(iconColor)}"`
+          : "";
         out.push(
-          `<div class="callout" data-color="${esc(String(block.props?.color ?? "default"))}"><span class="callout-icon">${esc(String(block.props?.icon ?? "💡"))}</span><div>${inner}${children}</div></div>`,
+          `<div class="callout" data-color="${esc(color)}"><span class="callout-icon"${iconAttrs}>${esc(String(block.props?.icon ?? "💡"))}</span><div>${inner}${children}</div></div>`,
         );
         break;
+      }
       case "codeBlock":
         out.push(
           `<pre><code class="language-${esc(String(block.props?.language ?? "text"))}">${esc(inlineToPlain(block.content))}</code></pre>`,
@@ -122,6 +132,7 @@ export function blocksToHtml(blocks: Block[]): string {
         break;
       case "childPage":
       case "linkToPage":
+      case "pageEmbed":
         out.push(
           `<p class="page-link"><a href="/${esc(String(block.props?.pageId ?? ""))}">${esc(String(block.props?.title ?? "Page"))}</a></p>`,
         );

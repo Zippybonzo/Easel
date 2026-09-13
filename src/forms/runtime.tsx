@@ -5,10 +5,18 @@ import type { PropertyDTO } from "@/database/types";
 import { apiPost } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
 import { Button } from "@/ui/button";
-import { Check, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { QuestionInput } from "./inputs";
 import { parseConditional, parseOverride } from "./question-block";
+import {
+  type Conditional,
+  type FormSection,
+  evaluateConditional,
+  questionIdsIn,
+  resolveNext,
+  splitSections,
+} from "./sections";
 
 export type FormPayload = {
   viewId: string;
@@ -27,7 +35,7 @@ type Question = {
   required: boolean;
   placeholder?: string;
   override: Record<string, any>;
-  conditional: any;
+  conditional: Conditional;
 };
 
 export function extractQuestions(document: any[]): Question[] {
@@ -52,39 +60,6 @@ export function extractQuestions(document: any[]): Question[] {
   return out;
 }
 
-function shouldShow(
-  question: Question,
-  answers: Record<string, unknown>,
-  questions: Question[],
-): boolean {
-  if (!question.conditional?.rules?.length) return true;
-  const results = question.conditional.rules.map((rule: any) => {
-    const source = questions.find((q) => q.id === rule.questionId);
-    if (!source) return true;
-    const value = answers[source.propertyId];
-    const empty =
-      value === null ||
-      value === undefined ||
-      value === "" ||
-      (Array.isArray(value) && !value.length);
-    switch (rule.operator) {
-      case "is":
-        return Array.isArray(value) ? value.includes(rule.value) : value === rule.value;
-      case "is_not":
-        return Array.isArray(value) ? !value.includes(rule.value) : value !== rule.value;
-      case "contains":
-        return String(value ?? "").includes(String(rule.value ?? ""));
-      case "is_empty":
-        return empty;
-      case "is_not_empty":
-        return !empty;
-      default:
-        return true;
-    }
-  });
-  return question.conditional.match === "any" ? results.some(Boolean) : results.every(Boolean);
-}
-
 export function FormRuntime({
   form,
   preview,
@@ -103,12 +78,22 @@ export function FormRuntime({
   const [failure, setFailure] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [honeypot, setHoneypot] = useState("");
+  const [path, setPath] = useState<number[]>([0]);
 
   const questions = useMemo(() => extractQuestions(form.document), [form.document]);
+  const sections = useMemo(() => splitSections(form.document), [form.document]);
   const byPropertyId = useMemo(
     () => new Map(form.properties.map((p) => [p.id, p])),
     [form.properties],
   );
+
+  const paged = sections.length > 1;
+  const current = path[path.length - 1] ?? 0;
+  const section = sections[current] ?? sections[0]!;
+
+  useEffect(() => {
+    setPath([0]);
+  }, [form.document]);
 
   useEffect(() => {
     if (!turnstileSiteKey || preview) return;
@@ -129,6 +114,44 @@ export function FormRuntime({
 
   const settings = form.settings ?? {};
 
+  const visible = (question: Question) =>
+    evaluateConditional(question.conditional, answers, questions);
+
+  const validate = (scope: Question[]): Record<string, string> => {
+    const next: Record<string, string> = {};
+    for (const question of scope) {
+      if (!visible(question)) continue;
+      const property = byPropertyId.get(question.propertyId);
+      if (!property) continue;
+      const core = propertyType(property.type);
+      const value = answers[question.propertyId] ?? core.empty();
+      const validated = core.validate(value, property.config);
+      if (!validated.ok) next[question.propertyId] = validated.error;
+      else if (question.required && core.isEmpty(validated.value, property.config))
+        next[question.propertyId] = "This question is required";
+    }
+    return next;
+  };
+
+  const questionsOf = (indexes: number[]) => {
+    const ids = questionIdsIn(sections, indexes);
+    return questions.filter((q) => ids.has(q.id));
+  };
+
+  const reachable = useMemo(() => {
+    const walked: number[] = [];
+    const seen = new Set<number>();
+    let index = 0;
+    while (index >= 0 && index < sections.length && !seen.has(index)) {
+      seen.add(index);
+      walked.push(index);
+      const next = resolveNext(sections, index, answers, questions);
+      if (next === "submit") break;
+      index = next;
+    }
+    return walked;
+  }, [sections, answers, questions]);
+
   if (done)
     return (
       <div className="flex flex-col items-center gap-3 py-16 text-center">
@@ -144,6 +167,8 @@ export function FormRuntime({
             size="sm"
             onClick={() => {
               setAnswers({});
+              setErrors({});
+              setPath([0]);
               setDone(false);
             }}
           >
@@ -160,28 +185,7 @@ export function FormRuntime({
       </p>
     );
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (honeypot) return;
-    const nextErrors: Record<string, string> = {};
-    for (const question of questions) {
-      if (!shouldShow(question, answers, questions)) continue;
-      const property = byPropertyId.get(question.propertyId);
-      if (!property) continue;
-      const core = propertyType(property.type);
-      const value = answers[question.propertyId] ?? core.empty();
-      const validated = core.validate(value, property.config);
-      if (!validated.ok) nextErrors[question.propertyId] = validated.error;
-      else if (question.required && core.isEmpty(validated.value, property.config))
-        nextErrors[question.propertyId] = "This question is required";
-    }
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) return;
-    if (preview) {
-      setDone(true);
-      return;
-    }
-
+  const send = async () => {
     setSubmitting(true);
     setFailure(null);
     try {
@@ -196,66 +200,103 @@ export function FormRuntime({
     }
   };
 
+  const atEnd = !paged || resolveNext(sections, current, answers, questions) === "submit";
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (honeypot) return;
+
+    const scope = paged ? questionsOf([current]) : questions;
+    const nextErrors = validate(scope);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+
+    if (!atEnd) {
+      const next = resolveNext(sections, current, answers, questions);
+      if (next !== "submit") {
+        setPath((prev) => [...prev, next]);
+        if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+    }
+
+    const finalErrors = validate(questionsOf(reachable));
+    if (Object.keys(finalErrors).length) {
+      setErrors(finalErrors);
+      const owner = reachable.find((index) =>
+        questionsOf([index]).some((q) => finalErrors[q.propertyId]),
+      );
+      if (owner !== undefined && owner !== current) setPath((prev) => [...prev, owner]);
+      return;
+    }
+
+    if (preview) {
+      setDone(true);
+      return;
+    }
+    await send();
+  };
+
+  const renderBlock = (block: any) => {
+    if (block.type === "question") {
+      const question = questions.find((q) => q.id === block.id);
+      if (!question || !visible(question)) return null;
+      const property = byPropertyId.get(question.propertyId);
+      if (!property) return null;
+      return (
+        <div key={block.id}>
+          <label className="mb-1.5 block text-[16px] font-medium">
+            {question.label || property.name}
+            {question.required ? <span className="ml-1 text-[var(--danger)]">*</span> : null}
+          </label>
+          {question.description ? (
+            <p className="mb-1.5 text-[13px] text-[var(--text-secondary)]">
+              {question.description}
+            </p>
+          ) : null}
+          <QuestionInput
+            property={property}
+            value={answers[question.propertyId]}
+            onChange={(value) => setAnswers((prev) => ({ ...prev, [question.propertyId]: value }))}
+            placeholder={question.placeholder}
+            override={question.override}
+            error={errors[question.propertyId]}
+          />
+        </div>
+      );
+    }
+    if (block.type === "heading")
+      return (
+        <h2
+          key={block.id}
+          className="font-semibold"
+          style={{ fontSize: block.props?.level === 1 ? 30 : block.props?.level === 2 ? 24 : 20 }}
+        >
+          {inlineToPlain(block.content)}
+        </h2>
+      );
+    if (block.type === "image")
+      return (
+        <img
+          key={block.id}
+          src={block.props?.url}
+          alt={block.props?.caption ?? ""}
+          className="rounded-[4px]"
+        />
+      );
+    const text = inlineToPlain(block.content);
+    return text ? (
+      <p key={block.id} className="text-[15px] text-[var(--text-secondary)]">
+        {text}
+      </p>
+    ) : null;
+  };
+
   return (
     <form onSubmit={submit} className="flex flex-col gap-6">
-      {form.document.map((block: any) => {
-        if (block.type === "question") {
-          const question = questions.find((q) => q.id === block.id);
-          if (!question || !shouldShow(question, answers, questions)) return null;
-          const property = byPropertyId.get(question.propertyId);
-          if (!property) return null;
-          return (
-            <div key={block.id}>
-              <label className="mb-1.5 block text-[16px] font-medium">
-                {question.label || property.name}
-                {question.required ? <span className="ml-1 text-[var(--danger)]">*</span> : null}
-              </label>
-              {question.description ? (
-                <p className="mb-1.5 text-[13px] text-[var(--text-secondary)]">
-                  {question.description}
-                </p>
-              ) : null}
-              <QuestionInput
-                property={property}
-                value={answers[question.propertyId]}
-                onChange={(value) =>
-                  setAnswers((prev) => ({ ...prev, [question.propertyId]: value }))
-                }
-                placeholder={question.placeholder}
-                override={question.override}
-                error={errors[question.propertyId]}
-              />
-            </div>
-          );
-        }
-        if (block.type === "heading")
-          return (
-            <h2
-              key={block.id}
-              className="font-semibold"
-              style={{
-                fontSize: block.props?.level === 1 ? 30 : block.props?.level === 2 ? 24 : 20,
-              }}
-            >
-              {inlineToPlain(block.content)}
-            </h2>
-          );
-        if (block.type === "image")
-          return (
-            <img
-              key={block.id}
-              src={block.props?.url}
-              alt={block.props?.caption ?? ""}
-              className="rounded-[4px]"
-            />
-          );
-        const text = inlineToPlain(block.content);
-        return text ? (
-          <p key={block.id} className="text-[15px] text-[var(--text-secondary)]">
-            {text}
-          </p>
-        ) : null;
-      })}
+      {paged ? <SectionHeader section={section} index={current} total={sections.length} /> : null}
+
+      {(paged ? section.blocks : form.document).map(renderBlock)}
 
       <input
         type="text"
@@ -268,20 +309,59 @@ export function FormRuntime({
         className="absolute h-0 w-0 overflow-hidden opacity-0"
       />
 
-      {turnstileSiteKey && !preview && !loggedIn ? <div id="easel-turnstile" /> : null}
+      {turnstileSiteKey && !preview && !loggedIn ? (
+        <div id="easel-turnstile" className={atEnd ? undefined : "hidden"} />
+      ) : null}
 
       {failure ? <p className="text-[13px] text-[var(--danger)]">{failure}</p> : null}
 
-      <Button
-        type="submit"
-        variant="primary"
-        size="lg"
-        className="self-start"
-        disabled={submitting}
-      >
-        {submitting ? <Loader2 size={15} className="animate-spin" /> : null}
-        {settings.submitLabel || "Submit"}
-      </Button>
+      <div className="flex items-center gap-2">
+        {paged && path.length > 1 ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={() => setPath((prev) => prev.slice(0, -1))}
+          >
+            <ArrowLeft size={15} /> Back
+          </Button>
+        ) : null}
+        <Button type="submit" variant="primary" size="lg" disabled={submitting}>
+          {submitting ? <Loader2 size={15} className="animate-spin" /> : null}
+          {atEnd ? settings.submitLabel || "Submit" : "Next"}
+          {!atEnd ? <ArrowRight size={15} /> : null}
+        </Button>
+      </div>
     </form>
+  );
+}
+
+function SectionHeader({
+  section,
+  index,
+  total,
+}: {
+  section: FormSection;
+  index: number;
+  total: number;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <span className="text-[12px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">
+          Section {index + 1} of {total}
+        </span>
+        <span className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--bg-active)]">
+          <span
+            className="block h-full rounded-full bg-[var(--accent)] transition-[width]"
+            style={{ width: `${((index + 1) / total) * 100}%` }}
+          />
+        </span>
+      </div>
+      {section.title ? <h2 className="text-[24px] font-semibold">{section.title}</h2> : null}
+      {section.description ? (
+        <p className="text-[15px] text-[var(--text-secondary)]">{section.description}</p>
+      ) : null}
+    </div>
   );
 }

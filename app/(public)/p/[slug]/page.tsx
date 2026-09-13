@@ -57,7 +57,7 @@ export default async function PublishedPage({ params }: { params: Promise<{ slug
         />
       ) : null}
       <div
-        className="mx-auto px-6 md:px-24"
+        className="mx-auto px-[var(--editor-gutter)]"
         style={{ maxWidth: page.fullWidth ? "none" : "calc(var(--editor-width) + 192px)" }}
       >
         {page.iconJson ? (
@@ -66,7 +66,7 @@ export default async function PublishedPage({ params }: { params: Promise<{ slug
           </div>
         ) : null}
         <h1
-          className={`mb-4 text-[40px] font-bold leading-tight ${page.iconJson ? "pt-2" : "pt-16"}`}
+          className={`mb-4 text-[length:var(--title-size)] font-bold leading-tight ${page.iconJson ? "pt-2" : "pt-16"}`}
         >
           {page.title || "Untitled"}
         </h1>

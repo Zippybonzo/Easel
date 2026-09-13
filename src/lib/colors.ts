@@ -19,6 +19,13 @@ export const chipTextVar = (c: string) =>
 export const textColorVar = (c: string) => `var(--color-text-${c})`;
 export const bgColorVar = (c: string) => `var(--color-bg-${c})`;
 
+/**
+ * Icon colour for a tinted surface. Unlike textColorVar this is tuned for
+ * contrast against the matching --color-bg-* rather than the page background.
+ */
+export const calloutIconVar = (c: string) =>
+  `var(--callout-icon-${notionColors.includes(c as NotionColor) ? c : "default"})`;
+
 const userPalette = [
   "#eb5757",
   "#dd6b20",

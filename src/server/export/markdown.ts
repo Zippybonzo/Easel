@@ -74,6 +74,7 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
         out.push(`- [[${block.props?.title ?? block.props?.pageId ?? "Page"}]]`);
         break;
       case "linkToPage":
+      case "pageEmbed":
         out.push(`- [[${block.props?.title ?? block.props?.pageId ?? "Page"}]]`);
         break;
       case "childDatabase":

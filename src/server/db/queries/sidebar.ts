@@ -1,5 +1,4 @@
 import type { SessionUser } from "../../auth/session";
-import { env } from "../../cf";
 import { visibleTeamspaceIds } from "../../permissions/resolve";
 import { all } from "../client";
 import { favoritePages } from "./pages";
@@ -47,11 +46,16 @@ const TOP_LEVEL_SQL = `
   WHERE p.archived = 0 AND p.parent_type = ? AND p.parent_id IS ?
   ORDER BY p.sort_index`;
 
+/**
+ * Built straight from D1 on every call.
+ *
+ * This used to be cached in KV behind a global version counter: two KV reads per
+ * sidebar load and a KV read plus write on each of the dozen mutations that call
+ * `invalidateSidebar`, which made ordinary page edits some of the heaviest KV write
+ * traffic in the app. The tree is a handful of indexed D1 lookups, and reading it
+ * live also removes the stale-sidebar window the version counter used to leave.
+ */
 export async function sidebarTree(user: SessionUser): Promise<SidebarTree> {
-  const cacheKey = `sidebar:${user.id}:${await sidebarVersion()}`;
-  const cached = await env().CACHE.get(cacheKey, "json");
-  if (cached) return cached as SidebarTree;
-
   const teamspaceIds = await visibleTeamspaceIds(user);
   const spaces = await listTeamspaces(teamspaceIds);
   const teamspaceNodes = await Promise.all(
@@ -92,7 +96,6 @@ export async function sidebarTree(user: SessionUser): Promise<SidebarTree> {
     private: privatePages,
     shared,
   };
-  await env().CACHE.put(cacheKey, JSON.stringify(tree), { expirationTtl: 120 });
   return tree;
 }
 
@@ -107,11 +110,8 @@ export async function childNodes(parentId: string): Promise<SidebarNode[]> {
   return rows.map(toNode);
 }
 
-export async function sidebarVersion(): Promise<number> {
-  return Number((await env().CACHE.get("ver:sidebar")) ?? 0);
-}
-
-export async function invalidateSidebar(): Promise<void> {
-  const v = (await sidebarVersion()) + 1;
-  await env().CACHE.put("ver:sidebar", String(v));
-}
+/**
+ * Kept so the mutation routes keep reading declaratively; the tree is no longer
+ * cached server-side, so there is nothing to invalidate.
+ */
+export async function invalidateSidebar(): Promise<void> {}
