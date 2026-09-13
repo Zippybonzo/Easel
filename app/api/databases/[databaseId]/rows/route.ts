@@ -1,0 +1,41 @@
+import { notFound } from "@/lib/errors";
+import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { getAuth } from "@/server/auth/current-user";
+import { createRow } from "@/server/db/queries/row-writes";
+import { queryRows } from "@/server/db/queries/rows";
+import { requirePermission, resolvePagePermission } from "@/server/permissions";
+import { z } from "zod";
+
+export const GET = route(async (request, { params }) => {
+  const { databaseId } = await params;
+  const auth = await getAuth();
+  const level = await resolvePagePermission(auth?.user ?? null, databaseId);
+  if (level === "none") throw notFound();
+  const url = new URL(request.url);
+  const result = await queryRows({
+    databaseId,
+    search: url.searchParams.get("q") ?? undefined,
+    limit: Number(url.searchParams.get("limit") ?? 50),
+    includeAggregations: false,
+    userId: auth?.user.id ?? null,
+  });
+  return json({ rows: result.rows, total: result.total });
+});
+
+export const POST = route(async (request, { params }) => {
+  const { databaseId } = await params;
+  const { user } = await requireAuthContext();
+  await requirePermission(user, databaseId, "edit");
+  const body = await parseBody(
+    request,
+    z.object({
+      values: z.record(z.any()).optional(),
+      index: z.number().int().optional(),
+      templateId: z.string().optional(),
+      title: z.string().optional(),
+      isTemplate: z.boolean().optional(),
+    }),
+  );
+  const row = await createRow({ databaseId, actorId: user.id, ...body });
+  return json({ row }, { status: 201 });
+});

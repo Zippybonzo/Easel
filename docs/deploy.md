@@ -1,0 +1,115 @@
+# Deploying Easel
+
+Run these from the repo root. Steps 1–5 are one-time; step 6 is every deploy.
+
+## 1. Log in and install
+
+```bash
+pnpm install
+npx wrangler login
+```
+
+## 2. Create the Cloudflare resources
+
+```bash
+npx wrangler d1 create easel
+npx wrangler r2 bucket create easel-files
+npx wrangler kv namespace create SESSIONS
+npx wrangler kv namespace create CACHE
+npx wrangler kv namespace create NEXT_INC_CACHE_KV
+npx wrangler queues create easel-jobs
+npx wrangler queues create easel-jobs-dlq
+```
+
+Each command prints an id. Paste them into `wrangler.jsonc`:
+
+- `d1_databases[0].database_id`
+- `kv_namespaces[].id` for `SESSIONS`, `CACHE` and `NEXT_INC_CACHE_KV`
+
+In the same file set `vars.APP_URL` to your real origin (no trailing slash) and
+`vars.WORKSPACE_DISCORD_GUILD_ID` to your Discord server id.
+
+## 3. Discord application
+
+At <https://discord.com/developers/applications>:
+
+1. **OAuth2 → Redirects** — add `https://<your domain>/auth/discord/callback`.
+2. **Bot** (optional but recommended) — create one, enable **Server Members Intent**, invite it
+   to your guild. Without a bot, roles refresh only on sign-in; with one, the hourly cron keeps
+   roles and teamspace membership in sync and disables people who leave the server.
+
+## 4. Secrets
+
+```bash
+npx wrangler secret put DISCORD_CLIENT_ID
+npx wrangler secret put DISCORD_CLIENT_SECRET
+npx wrangler secret put SESSION_SECRET          # openssl rand -hex 32
+npx wrangler secret put DISCORD_BOT_TOKEN       # optional: hourly role sync
+npx wrangler secret put DISCORD_WEBHOOK_URL     # optional: form notifications
+npx wrangler secret put R2_ACCOUNT_ID           # optional: direct-to-R2 uploads
+npx wrangler secret put R2_ACCESS_KEY_ID
+npx wrangler secret put R2_SECRET_ACCESS_KEY
+npx wrangler secret put R2_BUCKET               # easel-files
+npx wrangler secret put TURNSTILE_SECRET_KEY    # optional: anonymous forms
+```
+
+Without the R2 keys, uploads are proxied through the Worker instead of going straight to R2.
+Everything still works; large files are just slower.
+
+## 5. Migrate and seed production
+
+```bash
+pnpm db:migrate:remote
+pnpm db:seed -- --remote      # optional demo content; skip for an empty workspace
+```
+
+## 6. Deploy
+
+```bash
+pnpm run deploy
+```
+
+`run` is required here: `pnpm deploy` is a built-in pnpm command for deploying a workspace
+package, so it shadows the script and fails with `ERR_PNPM_CANNOT_DEPLOY`. `npm run deploy`
+works too.
+
+That runs `opennextjs-cloudflare build` and then `wrangler deploy`, which uploads the Worker,
+the static assets, the three Durable Object classes, the queue consumer and the two cron
+triggers in one go.
+
+Point your domain at the Worker in the Cloudflare dashboard (Workers & Pages → easel →
+Settings → Domains & Routes) and make sure it matches `APP_URL`.
+
+## 7. First sign-in
+
+Open `https://<your domain>/login` and sign in with Discord. **The first person to sign in
+becomes the workspace owner.** Sign in yourself before sharing the link.
+
+Then, as owner: Settings → Members → map Discord roles to workspace roles, and
+Settings → Workspace → set the name and the Discord invite link shown to people who are not in
+the server yet.
+
+## Every deploy after that
+
+```bash
+pnpm db:migrate:remote   # only when drizzle/ has a new migration
+pnpm run deploy
+```
+
+## Useful checks
+
+```bash
+npx wrangler tail                      # live logs
+npx wrangler d1 execute easel --remote --command="SELECT COUNT(*) FROM pages"
+pnpm db:verify -- --remote             # denormalised-column drift
+```
+
+## Backups
+
+```bash
+npx wrangler d1 export easel --remote --output backups/easel-$(date +%F).sql
+```
+
+D1 also has point-in-time recovery: `npx wrangler d1 time-travel restore easel --timestamp=…`.
+Mirror the R2 bucket separately (rclone or bucket replication) and restore both to the same
+point in time, or `pnpm db:verify` will report files with no object behind them.

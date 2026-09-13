@@ -1,0 +1,33 @@
+import { notFound } from "@/lib/errors";
+import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { getAuth } from "@/server/auth/current-user";
+import { db } from "@/server/db/client";
+import { pageDocuments } from "@/server/db/schema";
+import { replaceDocument } from "@/server/durable-objects/client";
+import { atLeast, requirePermission, resolvePagePermission } from "@/server/permissions";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+
+export const GET = route(async (_request, { params }) => {
+  const { pageId } = await params;
+  const auth = await getAuth();
+  const level = await resolvePagePermission(auth?.user ?? null, pageId);
+  if (level === "none") throw notFound();
+  const doc = await db().query.pageDocuments.findFirst({
+    where: eq(pageDocuments.pageId, pageId),
+  });
+  return json({
+    blocks: doc?.snapshotJson ?? [],
+    plainText: doc?.plainText ?? "",
+    canEdit: atLeast(level, "edit"),
+  });
+});
+
+export const PUT = route(async (request, { params }) => {
+  const { pageId } = await params;
+  const { user } = await requireAuthContext();
+  await requirePermission(user, pageId, "edit");
+  const { blocks } = await parseBody(request, z.object({ blocks: z.array(z.any()) }));
+  await replaceDocument(pageId, blocks);
+  return json({ ok: true });
+});

@@ -1,0 +1,117 @@
+import type { SessionUser } from "../../auth/session";
+import { env } from "../../cf";
+import { visibleTeamspaceIds } from "../../permissions/resolve";
+import { all } from "../client";
+import { favoritePages } from "./pages";
+import { listTeamspaces } from "./teamspaces";
+
+export type SidebarNode = {
+  id: string;
+  title: string;
+  icon: any;
+  kind: "page" | "database";
+  hasChildren: boolean;
+  parentId: string | null;
+  parentType: string;
+  sortIndex: number;
+};
+
+export type SidebarTree = {
+  favorites: SidebarNode[];
+  teamspaces: {
+    id: string;
+    name: string;
+    icon: string | null;
+    access: string;
+    pages: SidebarNode[];
+  }[];
+  private: SidebarNode[];
+  shared: SidebarNode[];
+};
+
+const toNode = (r: any): SidebarNode => ({
+  id: r.id,
+  title: r.title || "Untitled",
+  icon: r.icon_json ? JSON.parse(r.icon_json) : null,
+  kind: r.kind,
+  hasChildren: !!r.has_children,
+  parentId: r.parent_id ?? null,
+  parentType: r.parent_type ?? "teamspace",
+  sortIndex: r.sort_index ?? 0,
+});
+
+const TOP_LEVEL_SQL = `
+  SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
+    EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.parent_type IN ('page','database') AND c.archived = 0) AS has_children
+  FROM pages p
+  WHERE p.archived = 0 AND p.parent_type = ? AND p.parent_id IS ?
+  ORDER BY p.sort_index`;
+
+export async function sidebarTree(user: SessionUser): Promise<SidebarTree> {
+  const cacheKey = `sidebar:${user.id}:${await sidebarVersion()}`;
+  const cached = await env().CACHE.get(cacheKey, "json");
+  if (cached) return cached as SidebarTree;
+
+  const teamspaceIds = await visibleTeamspaceIds(user);
+  const spaces = await listTeamspaces(teamspaceIds);
+  const teamspaceNodes = await Promise.all(
+    spaces.map(async (ts) => ({
+      id: ts.id,
+      name: ts.name,
+      icon: ts.icon,
+      access: ts.access,
+      pages: (await all<any>(TOP_LEVEL_SQL, ["teamspace", ts.id])).map(toNode),
+    })),
+  );
+
+  const privatePages = (
+    await all<any>(
+      `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
+        EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) AS has_children
+       FROM pages p WHERE p.archived = 0 AND p.parent_type = 'workspace_private' AND p.created_by = ?
+       ORDER BY p.sort_index`,
+      [user.id],
+    )
+  ).map(toNode);
+
+  const shared = (
+    await all<any>(
+      `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
+        EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) AS has_children
+       FROM pages p JOIN page_shares s ON s.page_id = p.id
+       WHERE p.archived = 0 AND s.subject_type = 'user' AND s.subject_id = ? AND s.inherited = 0
+       ORDER BY p.sort_index`,
+      [user.id],
+    )
+  ).map(toNode);
+
+  const favorites = (await favoritePages(user.id)).map(toNode);
+  const tree: SidebarTree = {
+    favorites,
+    teamspaces: teamspaceNodes,
+    private: privatePages,
+    shared,
+  };
+  await env().CACHE.put(cacheKey, JSON.stringify(tree), { expirationTtl: 120 });
+  return tree;
+}
+
+export async function childNodes(parentId: string): Promise<SidebarNode[]> {
+  const rows = await all<any>(
+    `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
+      EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) AS has_children
+     FROM pages p WHERE p.parent_id = ? AND p.parent_type IN ('page','database') AND p.archived = 0
+     ORDER BY p.sort_index`,
+    [parentId],
+  );
+  return rows.map(toNode);
+}
+
+export async function sidebarVersion(): Promise<number> {
+  return Number((await env().CACHE.get("ver:sidebar")) ?? 0);
+}
+
+export async function invalidateSidebar(): Promise<void> {
+  const v = (await sidebarVersion()) + 1;
+  await env().CACHE.put("ver:sidebar", String(v));
+}

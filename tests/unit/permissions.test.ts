@@ -1,0 +1,182 @@
+import { type ComputeInput, computePermission } from "@/server/permissions/compute";
+import {
+  atLeast,
+  canEdit,
+  canShare,
+  highest,
+  teamspaceRoleToLevel,
+} from "@/server/permissions/types";
+import { describe, expect, it } from "vitest";
+
+const base: ComputeInput = {
+  user: { id: "u1", role: "member" },
+  page: { id: "p1", parentType: "teamspace", teamspaceId: "t1", createdBy: "u2" },
+  shares: [],
+  teamspace: { id: "t1", access: "open", defaultRole: "editor" },
+  membershipRole: null,
+  isPublished: false,
+  adminsSeePrivateTeamspaces: true,
+};
+
+const withInput = (patch: Partial<ComputeInput>): ComputeInput => ({ ...base, ...patch });
+
+describe("permission helpers", () => {
+  it("ranks levels", () => {
+    expect(atLeast("edit", "comment")).toBe(true);
+    expect(atLeast("view", "edit")).toBe(false);
+    expect(highest("view", "full", "comment")).toBe("full");
+    expect(canEdit("full")).toBe(true);
+    expect(canShare("edit")).toBe(false);
+  });
+
+  it("maps teamspace roles to levels", () => {
+    expect(teamspaceRoleToLevel("owner")).toBe("full");
+    expect(teamspaceRoleToLevel("editor")).toBe("edit");
+    expect(teamspaceRoleToLevel("commenter")).toBe("comment");
+    expect(teamspaceRoleToLevel("viewer")).toBe("view");
+  });
+});
+
+describe("permission matrix", () => {
+  it("gives owners full access everywhere", () => {
+    expect(computePermission(withInput({ user: { id: "u1", role: "owner" } }))).toBe("full");
+    expect(
+      computePermission(
+        withInput({
+          user: { id: "u1", role: "owner" },
+          teamspace: { id: "t1", access: "private", defaultRole: "editor" },
+        }),
+      ),
+    ).toBe("full");
+  });
+
+  it("gives admins full access unless private teamspaces are restricted", () => {
+    const privateSpace = { id: "t1", access: "private" as const, defaultRole: "editor" as const };
+    expect(
+      computePermission(withInput({ user: { id: "u1", role: "admin" }, teamspace: privateSpace })),
+    ).toBe("full");
+    expect(
+      computePermission(
+        withInput({
+          user: { id: "u1", role: "admin" },
+          teamspace: privateSpace,
+          adminsSeePrivateTeamspaces: false,
+        }),
+      ),
+    ).toBe("none");
+    expect(
+      computePermission(
+        withInput({
+          user: { id: "u1", role: "admin" },
+          teamspace: privateSpace,
+          adminsSeePrivateTeamspaces: false,
+          membershipRole: "commenter",
+        }),
+      ),
+    ).toBe("comment");
+  });
+
+  it("prefers an explicit user share over everything else", () => {
+    expect(
+      computePermission(
+        withInput({
+          shares: [{ subjectType: "user", subjectId: "u1", role: "view" }],
+          membershipRole: "editor",
+        }),
+      ),
+    ).toBe("view");
+  });
+
+  it("uses the teamspace default for open teamspaces", () => {
+    expect(computePermission(base)).toBe("edit");
+    expect(
+      computePermission(
+        withInput({ teamspace: { id: "t1", access: "open", defaultRole: "viewer" } }),
+      ),
+    ).toBe("view");
+  });
+
+  it("gives closed teamspaces read-only visibility to non-members", () => {
+    expect(
+      computePermission(
+        withInput({ teamspace: { id: "t1", access: "closed", defaultRole: "editor" } }),
+      ),
+    ).toBe("view");
+    expect(
+      computePermission(
+        withInput({
+          teamspace: { id: "t1", access: "closed", defaultRole: "editor" },
+          membershipRole: "editor",
+        }),
+      ),
+    ).toBe("edit");
+  });
+
+  it("hides private teamspaces from non-members", () => {
+    expect(
+      computePermission(
+        withInput({ teamspace: { id: "t1", access: "private", defaultRole: "editor" } }),
+      ),
+    ).toBe("none");
+  });
+
+  it("lets a page-level teamspace share override the teamspace default", () => {
+    expect(
+      computePermission(
+        withInput({
+          membershipRole: "editor",
+          shares: [{ subjectType: "teamspace", subjectId: "t1", role: "comment" }],
+        }),
+      ),
+    ).toBe("comment");
+  });
+
+  it("gives guests only what is shared with them", () => {
+    expect(computePermission(withInput({ user: { id: "u1", role: "guest" } }))).toBe("none");
+    expect(
+      computePermission(
+        withInput({
+          user: { id: "u1", role: "guest" },
+          shares: [{ subjectType: "user", subjectId: "u1", role: "comment" }],
+        }),
+      ),
+    ).toBe("comment");
+    expect(
+      computePermission(
+        withInput({
+          user: { id: "u1", role: "guest" },
+          shares: [{ subjectType: "everyone", subjectId: "", role: "view" }],
+        }),
+      ),
+    ).toBe("view");
+  });
+
+  it("keeps private pages to their creator", () => {
+    const privatePage = {
+      id: "p1",
+      parentType: "workspace_private" as const,
+      teamspaceId: null,
+      createdBy: "u2",
+    };
+    expect(computePermission(withInput({ page: privatePage, teamspace: null }))).toBe("none");
+    expect(
+      computePermission(withInput({ page: { ...privatePage, createdBy: "u1" }, teamspace: null })),
+    ).toBe("full");
+  });
+
+  it("gives anonymous visitors view access to published pages only", () => {
+    expect(computePermission(withInput({ user: null }))).toBe("none");
+    expect(computePermission(withInput({ user: null, isPublished: true }))).toBe("view");
+  });
+
+  it("takes the highest of workspace-wide and teamspace access", () => {
+    expect(
+      computePermission(
+        withInput({
+          teamspace: { id: "t1", access: "open", defaultRole: "viewer" },
+          shares: [{ subjectType: "everyone", subjectId: "", role: "edit" }],
+        }),
+      ),
+    ).toBe("edit");
+  });
+});

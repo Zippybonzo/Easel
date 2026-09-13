@@ -1,0 +1,208 @@
+"use client";
+
+import { apiPost } from "@/lib/fetcher";
+import { matches } from "@/lib/keyboard";
+import type { SidebarTree } from "@/server/db/queries/sidebar";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { type PanelKind, RightPanel } from "./panels";
+import { useTheme } from "./providers";
+import { QuickFind } from "./quick-find";
+import { SettingsDialog } from "./settings/dialog";
+import { Sidebar } from "./sidebar";
+import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
+
+type ShellContextValue = {
+  setBreadcrumbs: (b: BreadcrumbEntry[]) => void;
+  setPageMeta: (p: PageMeta | null) => void;
+  openPanel: (p: PanelKind | null) => void;
+  activePanel: PanelKind | null;
+  openQuickFind: () => void;
+};
+
+const ShellContext = createContext<ShellContextValue>({
+  setBreadcrumbs: () => {},
+  setPageMeta: () => {},
+  openPanel: () => {},
+  activePanel: null,
+  openQuickFind: () => {},
+});
+
+export const useShell = () => useContext(ShellContext);
+
+export function Shell({
+  tree,
+  children,
+}: {
+  tree: SidebarTree;
+  children: React.ReactNode;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { theme, setTheme } = useTheme();
+  const [collapsed, setCollapsed] = useState(false);
+  const [quickFind, setQuickFind] = useState(false);
+  const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbEntry[]>([]);
+  const [pageMeta, setPageMeta] = useState<PageMeta | null>(null);
+  const [activePanel, setActivePanel] = useState<PanelKind | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState("account");
+
+  useEffect(() => {
+    const openFromRoute = () => {
+      if (pathname.startsWith("/settings")) {
+        const parts = pathname.split("/");
+        const tab = parts[2] ?? "account";
+        const mapped = tab === "" ? "account" : tab === "workspace" ? "workspace" : tab;
+        setSettingsTab(mapped);
+        setSettingsOpen(true);
+      }
+    };
+    openFromRoute();
+  }, [pathname]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail ?? "account";
+      if (detail) setSettingsTab(detail);
+      setSettingsOpen(true);
+    };
+    window.addEventListener("easel:open-settings", handler as EventListener);
+    return () => window.removeEventListener("easel:open-settings", handler as EventListener);
+  }, []);
+
+  useEffect(() => {
+    setCollapsed(localStorage.getItem("easel-sidebar-collapsed") === "1");
+  }, []);
+
+  useEffect(() => {
+    window.dispatchEvent(new Event("easel:navigate"));
+  }, [pathname]);
+
+  const onCollapsedChange = useCallback((v: boolean) => {
+    setCollapsed(v);
+    localStorage.setItem("easel-sidebar-collapsed", v ? "1" : "0");
+  }, []);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable;
+
+      if (matches(e, "mod+k") || (matches(e, "mod+p") && !typing)) {
+        e.preventDefault();
+        setQuickFind(true);
+        return;
+      }
+      if (matches(e, "mod+\\")) {
+        e.preventDefault();
+        onCollapsedChange(!collapsed);
+        return;
+      }
+      if (matches(e, "mod+shift+l")) {
+        e.preventDefault();
+        setTheme(theme === "dark" ? "light" : "dark");
+        return;
+      }
+      if (matches(e, "mod+,") && !typing) {
+        e.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
+      if (matches(e, "mod+shift+n") && !typing) {
+        e.preventDefault();
+        apiPost<{ id: string }>("/api/pages", {
+          parentType: "workspace_private",
+          parentId: null,
+        }).then((page) => {
+          window.dispatchEvent(new Event("easel:sidebar-refresh"));
+          router.push(`/${page.id}`);
+        });
+        return;
+      }
+      if (matches(e, "mod+[") && !typing) {
+        e.preventDefault();
+        history.back();
+      }
+      if (matches(e, "mod+]") && !typing) {
+        e.preventDefault();
+        history.forward();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [collapsed, onCollapsedChange, router, setTheme, theme]);
+
+  const value = useMemo(
+    () => ({
+      setBreadcrumbs,
+      setPageMeta,
+      openPanel: setActivePanel,
+      activePanel,
+      openQuickFind: () => setQuickFind(true),
+    }),
+    [activePanel],
+  );
+
+  return (
+    <ShellContext.Provider value={value}>
+      <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-primary)]">
+        <Sidebar
+          tree={tree}
+          collapsed={collapsed}
+          onCollapsedChange={onCollapsedChange}
+          onOpenSearch={() => setQuickFind(true)}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Topbar
+            breadcrumbs={breadcrumbs}
+            page={pageMeta}
+            sidebarCollapsed={collapsed}
+            onExpandSidebar={() => onCollapsedChange(false)}
+            onTogglePanel={setActivePanel}
+            activePanel={activePanel}
+          />
+          <div className="flex min-h-0 flex-1">
+            <main className="min-w-0 flex-1 overflow-y-auto easel-scroll">{children}</main>
+            {activePanel && pageMeta ? (
+              <RightPanel
+                kind={activePanel}
+                pageId={pageMeta.id}
+                onClose={() => setActivePanel(null)}
+              />
+            ) : null}
+          </div>
+        </div>
+      </div>
+      <QuickFind open={quickFind} onOpenChange={setQuickFind} />
+      <SettingsDialog
+        open={settingsOpen}
+        initialTab={settingsTab}
+        onOpenChange={(v) => {
+          setSettingsOpen(v);
+          if (!v && pathname.startsWith("/settings")) router.push("/");
+        }}
+      />
+    </ShellContext.Provider>
+  );
+}
+
+export function PageChrome({
+  breadcrumbs,
+  meta,
+}: {
+  breadcrumbs: BreadcrumbEntry[];
+  meta: PageMeta | null;
+}) {
+  const { setBreadcrumbs, setPageMeta } = useShell();
+  useEffect(() => {
+    setBreadcrumbs(breadcrumbs);
+    setPageMeta(meta);
+    return () => {
+      setPageMeta(null);
+      setBreadcrumbs([]);
+    };
+  }, [JSON.stringify(breadcrumbs), JSON.stringify(meta)]);
+  return null;
+}

@@ -1,0 +1,255 @@
+import type { PropertyTypeId } from "./properties/registry.types";
+
+export type FilterCondition = { property: string; operator: string; value?: any };
+export type FilterGroup = { op: "and" | "or"; conditions: (FilterCondition | FilterGroup)[] };
+export const isGroup = (n: FilterCondition | FilterGroup): n is FilterGroup =>
+  (n as FilterGroup).conditions !== undefined;
+
+export type SortSpec = { property: string; direction: "asc" | "desc" };
+
+export type GroupBucket =
+  | "exact"
+  | "alphabetical"
+  | "relative"
+  | "day"
+  | "week"
+  | "month"
+  | "year"
+  | "range";
+
+export type GroupSpec = {
+  propertyId: string;
+  bucket?: GroupBucket;
+  rangeSize?: number;
+  hideEmpty?: boolean;
+  order?: string[];
+  hidden?: string[];
+  collapsed?: string[];
+};
+
+export type AggregationId =
+  | "none"
+  | "count_all"
+  | "count_values"
+  | "count_unique_values"
+  | "count_empty"
+  | "count_not_empty"
+  | "percent_empty"
+  | "percent_not_empty"
+  | "sum"
+  | "average"
+  | "median"
+  | "min"
+  | "max"
+  | "range"
+  | "earliest_date"
+  | "latest_date"
+  | "date_range"
+  | "checked"
+  | "unchecked"
+  | "percent_checked"
+  | "percent_unchecked"
+  | "percent_per_group"
+  | "show_original";
+
+export const aggregationLabels: Record<AggregationId, string> = {
+  none: "None",
+  count_all: "Count all",
+  count_values: "Count values",
+  count_unique_values: "Count unique values",
+  count_empty: "Count empty",
+  count_not_empty: "Count not empty",
+  percent_empty: "Percent empty",
+  percent_not_empty: "Percent not empty",
+  sum: "Sum",
+  average: "Average",
+  median: "Median",
+  min: "Min",
+  max: "Max",
+  range: "Range",
+  earliest_date: "Earliest date",
+  latest_date: "Latest date",
+  date_range: "Date range",
+  checked: "Checked",
+  unchecked: "Unchecked",
+  percent_checked: "Percent checked",
+  percent_unchecked: "Percent unchecked",
+  percent_per_group: "Percent per group",
+  show_original: "Show original",
+};
+
+export type TableOptions = {
+  wrap?: boolean;
+  frozenPropertyId?: string | null;
+  showVerticalLines?: boolean;
+  aggregations?: Record<string, AggregationId>;
+  openAs?: "side" | "center" | "full";
+  subItems?: { relationPropertyId: string } | null;
+  rowHeight?: "small" | "medium" | "large";
+  showRowNumbers?: boolean;
+  manualOrder?: Record<string, string[]>;
+  columnOrder?: string[];
+  loadLimit?: number;
+  repeat?: RepeatConfig | null;
+  defaultTemplateId?: string | null;
+  pageIcons?: boolean;
+};
+
+export type BoardOptions = TableOptions & {
+  cardSize?: "small" | "medium" | "large";
+  cardPreview?: "none" | "cover" | "content" | string;
+  colorColumns?: boolean;
+  hideEmptyGroups?: boolean;
+  fitImage?: boolean;
+  aggregation?: AggregationId;
+};
+
+export type GalleryOptions = BoardOptions;
+export type ListOptions = TableOptions;
+
+export type CalendarOptions = TableOptions & {
+  dateProperty?: string;
+  endDateProperty?: string | null;
+  showWeekends?: boolean;
+  startWeekOn?: 0 | 1;
+  mode?: "month" | "week";
+};
+
+export type TimelineOptions = TableOptions & {
+  dateProperty?: string;
+  endDateProperty?: string | null;
+  showTable?: boolean;
+  tablePropertyIds?: string[];
+  zoom?: "hours" | "day" | "week" | "biweek" | "month" | "quarter" | "year";
+  dependencies?: { relationPropertyId: string } | null;
+};
+
+export type ChartOptions = TableOptions & {
+  chartType: "bar" | "line" | "donut" | "number";
+  xAxis: {
+    propertyId: string;
+    bucket?: GroupBucket;
+    rangeSize?: number;
+    sortBy?: "xAxis" | "yAxis";
+    direction?: "asc" | "desc";
+    cumulative?: boolean;
+    limit?: number;
+  };
+  yAxis: { aggregation: AggregationId; propertyId?: string };
+  groupBy?: { propertyId: string; stacked?: boolean } | null;
+  orientation?: "vertical" | "horizontal";
+  colorScheme?: string;
+  showDataLabels?: boolean;
+  showLegend?: boolean;
+  height?: "small" | "medium" | "large";
+  gridLines?: boolean;
+  smoothLines?: boolean;
+  compareToPrevious?: boolean;
+};
+
+export type FormOptions = TableOptions;
+
+export type RepeatConfig = {
+  enabled: boolean;
+  frequency: "daily" | "weekly" | "monthly";
+  weekday?: number;
+  monthday?: number;
+  hour: number;
+  templateId: string;
+  lastRunAt?: string;
+};
+
+export type ViewOptions = Partial<
+  TableOptions &
+    BoardOptions &
+    GalleryOptions &
+    CalendarOptions &
+    TimelineOptions &
+    ChartOptions &
+    FormOptions
+> & { ownerBlock?: string };
+
+export type PropertyDTO = {
+  id: string;
+  databaseId: string;
+  name: string;
+  type: PropertyTypeId;
+  description?: string | null;
+  config: Record<string, any>;
+  sortIndex: number;
+  hiddenByDefault: boolean;
+  width?: number | null;
+  options?: SelectOptionDTO[];
+};
+
+export type SelectOptionDTO = {
+  id: string;
+  name: string;
+  color: string;
+  sortIndex: number;
+  group?: "todo" | "in_progress" | "complete" | null;
+};
+
+export type ViewDTO = {
+  id: string;
+  databaseId: string;
+  name: string;
+  layout: "table" | "board" | "gallery" | "list" | "calendar" | "timeline" | "chart" | "form";
+  icon?: string | null;
+  sortIndex: number;
+  filter?: FilterGroup | null;
+  sorts: SortSpec[];
+  group?: GroupSpec | null;
+  subGroup?: GroupSpec | null;
+  visibleProperties?: string[] | null;
+  options: ViewOptions;
+  isDefault: boolean;
+  locked: boolean;
+  ownerBlockId?: string | null;
+};
+
+export type RowDTO = {
+  id: string;
+  title: string;
+  icon?: any;
+  cover?: any;
+  sortIndex: number;
+  createdAt: string;
+  createdBy?: string | null;
+  lastEditedAt?: string | null;
+  lastEditedBy?: string | null;
+  archived: boolean;
+  isTemplate?: boolean;
+  values: Record<string, any>;
+};
+
+export type GroupResult = {
+  key: string;
+  label: string;
+  color?: string;
+  count: number;
+  aggregations?: Record<string, unknown>;
+  rows?: RowDTO[];
+  subGroups?: GroupResult[];
+};
+
+export type QueryResult = {
+  rows: RowDTO[];
+  groups?: GroupResult[];
+  aggregations?: Record<string, unknown>;
+  nextCursor?: string | null;
+  total: number;
+};
+
+export type DatabaseDTO = {
+  pageId: string;
+  title: string;
+  icon?: any;
+  cover?: any;
+  description?: any[] | null;
+  isInline: boolean;
+  titlePropertyId: string;
+  locked: boolean;
+  properties: PropertyDTO[];
+  views: ViewDTO[];
+};

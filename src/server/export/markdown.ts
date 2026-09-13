@@ -1,0 +1,146 @@
+import { inlineToMarkdown, inlineToPlain } from "@/lib/rich-text";
+
+export type Block = {
+  id: string;
+  type: string;
+  props?: Record<string, any>;
+  content?: any;
+  children?: Block[];
+};
+
+export function blocksToMarkdown(blocks: Block[], depth = 0): string {
+  const out: string[] = [];
+  let numbering = 0;
+  for (const block of blocks ?? []) {
+    const indent = "  ".repeat(depth);
+    const text = inlineToMarkdown(block.content);
+    switch (block.type) {
+      case "heading":
+        out.push(`${"#".repeat(Math.min(6, Number(block.props?.level ?? 1)))} ${text}`);
+        numbering = 0;
+        break;
+      case "toggleHeading":
+        out.push(`${"#".repeat(Math.min(6, Number(block.props?.level ?? 1)))} ${text}`);
+        numbering = 0;
+        break;
+      case "bulletListItem":
+        out.push(`${indent}- ${text}`);
+        break;
+      case "numberedListItem":
+        numbering++;
+        out.push(`${indent}${numbering}. ${text}`);
+        break;
+      case "checkListItem":
+        out.push(`${indent}- [${block.props?.checked ? "x" : " "}] ${text}`);
+        break;
+      case "toggleListItem":
+        out.push(`${indent}- ${text}`);
+        break;
+      case "quote":
+        out.push(`> ${text}`);
+        break;
+      case "callout":
+        out.push(`> ${block.props?.icon ?? "💡"} ${text}`);
+        break;
+      case "codeBlock":
+        out.push(`\`\`\`${block.props?.language ?? ""}\n${inlineToPlain(block.content)}\n\`\`\``);
+        break;
+      case "divider":
+        out.push("---");
+        break;
+      case "pageBreak":
+        out.push("\n\\pagebreak\n");
+        break;
+      case "image":
+        out.push(
+          `![${block.props?.caption ?? ""}](${block.props?.url ?? block.props?.fileId ?? ""})`,
+        );
+        break;
+      case "video":
+      case "audio":
+      case "file":
+        out.push(`[${block.props?.name ?? block.type}](${block.props?.url ?? ""})`);
+        break;
+      case "bookmark":
+        out.push(`[${block.props?.title ?? block.props?.url ?? ""}](${block.props?.url ?? ""})`);
+        break;
+      case "embed":
+        out.push(`[Embed](${block.props?.url ?? ""})`);
+        break;
+      case "equation":
+        out.push(`$$\n${block.props?.latex ?? ""}\n$$`);
+        break;
+      case "childPage":
+        out.push(`- [[${block.props?.title ?? block.props?.pageId ?? "Page"}]]`);
+        break;
+      case "linkToPage":
+        out.push(`- [[${block.props?.title ?? block.props?.pageId ?? "Page"}]]`);
+        break;
+      case "childDatabase":
+      case "linkedDatabase":
+      case "chart":
+      case "kanban":
+        out.push(`<!-- database ${block.props?.databaseId ?? ""} -->`);
+        break;
+      case "tableOfContents":
+        out.push("<!-- table of contents -->");
+        break;
+      case "breadcrumb":
+        out.push("<!-- breadcrumb -->");
+        break;
+      case "table":
+        out.push(tableToMarkdown(block));
+        break;
+      case "button":
+        out.push(`**${block.props?.label ?? "Button"}**`);
+        break;
+      case "syncedBlock":
+        out.push(blocksToMarkdown(block.children ?? [], depth));
+        break;
+      case "columnList":
+        out.push(
+          (block.children ?? []).map((c) => blocksToMarkdown(c.children ?? [], depth)).join("\n\n"),
+        );
+        break;
+      default:
+        if (text) out.push(`${indent}${text}`);
+        else out.push("");
+    }
+    if (block.children?.length && !["syncedBlock", "columnList"].includes(block.type))
+      out.push(blocksToMarkdown(block.children, depth + 1));
+    if (
+      !["bulletListItem", "numberedListItem", "checkListItem", "toggleListItem"].includes(
+        block.type,
+      )
+    )
+      numbering = 0;
+  }
+  return out.join("\n\n").replace(/\n{3,}/g, "\n\n");
+}
+
+function tableToMarkdown(block: Block): string {
+  const rows: any[] = block.content?.rows ?? [];
+  if (!rows.length) return "";
+  const cells = (row: any) =>
+    (row.cells ?? []).map((c: any) => inlineToMarkdown(Array.isArray(c) ? c : (c?.content ?? c)));
+  const header = cells(rows[0]);
+  const body = rows.slice(1).map(cells);
+  return [
+    `| ${header.join(" | ")} |`,
+    `| ${header.map(() => "---").join(" | ")} |`,
+    ...body.map((r: string[]) => `| ${r.join(" | ")} |`),
+  ].join("\n");
+}
+
+export function pageToMarkdown(page: {
+  title: string;
+  icon?: any;
+  blocks: Block[];
+  properties?: { name: string; value: string }[];
+}): string {
+  const parts = [`# ${page.title || "Untitled"}`];
+  if (page.properties?.length)
+    parts.push(page.properties.map((p) => `**${p.name}:** ${p.value}`).join("\n"));
+  parts.push(blocksToMarkdown(page.blocks));
+  return parts.filter(Boolean).join("\n\n");
+}

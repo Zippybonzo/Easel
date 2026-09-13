@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Easel">
+  <rect width="32" height="32" rx="7" fill="#2383e2"/>
+  <path d="M9 22.5V9.5h6.2c2.6 0 4.3 1.4 4.3 3.5 0 1.5-.9 2.6-2.2 3 1.7.3 2.9 1.6 2.9 3.4 0 2.4-1.9 3.9-4.8 3.9H9Zm3-7.8h2.6c1.2 0 1.9-.6 1.9-1.5s-.7-1.5-1.9-1.5H12v3Zm0 5.4h3c1.3 0 2.1-.6 2.1-1.6s-.8-1.6-2.1-1.6h-3v3.2Z" fill="#fff"/>
+  <circle cx="24" cy="22" r="2.4" fill="#fff" opacity="0.85"/>
+</svg>

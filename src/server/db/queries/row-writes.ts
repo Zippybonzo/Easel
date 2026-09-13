@@ -1,0 +1,185 @@
+import { propertyType } from "@/database/properties/registry";
+import type { RowDTO } from "@/database/types";
+import { newId } from "@/lib/ids";
+import { between, renumber } from "@/lib/sort-index";
+import { nowIso } from "@/lib/time";
+import { eq, inArray } from "drizzle-orm";
+import { enqueue } from "../../queue/producer";
+import { all, db } from "../client";
+import { databases, pages, propertyValues } from "../schema";
+import { loadProperties } from "./database";
+import { archivePage, createPage, duplicatePage } from "./pages";
+import { loadRow } from "./rows";
+import { setPropertyValues } from "./values";
+
+export async function createRow(input: {
+  databaseId: string;
+  values?: Record<string, unknown>;
+  actorId: string;
+  index?: number;
+  templateId?: string;
+  isTemplate?: boolean;
+  title?: string;
+}): Promise<RowDTO> {
+  if (input.templateId) {
+    const copy = await duplicatePage(input.templateId, input.actorId, {
+      parentType: "database",
+      parentId: input.databaseId,
+      titleSuffix: "",
+    });
+    await db()
+      .update(pages)
+      .set({ propertiesCacheJson: { __is_template: false }, updatedAt: nowIso() })
+      .where(eq(pages.id, copy.id));
+    if (input.values)
+      await setPropertyValues(copy.id, input.databaseId, input.values, input.actorId);
+    return (await loadRow(copy.id, input.databaseId))!;
+  }
+
+  const siblings = await all<{ sort_index: number }>(
+    "SELECT sort_index FROM pages WHERE database_id = ? AND archived = 0 ORDER BY sort_index",
+    [input.databaseId],
+  );
+  const index = input.index ?? siblings.length;
+  const prev = index > 0 ? (siblings[index - 1]?.sort_index ?? null) : null;
+  const next = index < siblings.length ? (siblings[index]?.sort_index ?? null) : null;
+
+  const page = await createPage({
+    parentType: "database",
+    parentId: input.databaseId,
+    kind: "page",
+    title: input.title ?? "",
+    actorId: input.actorId,
+    sortIndex: between(prev, next),
+    isTemplate: input.isTemplate,
+  });
+
+  const props = await loadProperties(input.databaseId);
+  const dbRow = await db().query.databases.findFirst({
+    where: eq(databases.pageId, input.databaseId),
+  });
+  const initial: Record<string, unknown> = { ...(input.values ?? {}) };
+
+  for (const prop of props) {
+    if (prop.id in initial) continue;
+    if (prop.type === "status" && prop.config?.defaultOptionId)
+      initial[prop.id] = prop.config.defaultOptionId;
+    if (prop.type === "unique_id") initial[prop.id] = null;
+  }
+  if (dbRow && input.title)
+    initial[dbRow.titlePropertyId] = [{ type: "text", text: input.title, styles: {} }];
+
+  if (Object.keys(initial).length)
+    await setPropertyValues(page.id, input.databaseId, initial, input.actorId);
+
+  return (await loadRow(page.id, input.databaseId))!;
+}
+
+export async function updateRowValues(
+  pageId: string,
+  values: Record<string, unknown>,
+  actorId: string,
+): Promise<RowDTO | null> {
+  const page = await db().query.pages.findFirst({ where: eq(pages.id, pageId) });
+  if (!page?.databaseId) return null;
+  await setPropertyValues(pageId, page.databaseId, values, actorId);
+  await enqueue({ type: "index_page", pageId });
+  return loadRow(pageId, page.databaseId);
+}
+
+export async function bulkUpdateRows(
+  pageIds: string[],
+  values: Record<string, unknown>,
+  actorId: string,
+): Promise<number> {
+  let n = 0;
+  for (const pageId of pageIds) {
+    const updated = await updateRowValues(pageId, values, actorId);
+    if (updated) n++;
+  }
+  return n;
+}
+
+export async function reorderRows(input: {
+  databaseId: string;
+  pageId: string;
+  beforeId?: string | null;
+  afterId?: string | null;
+  groupKey?: string | null;
+  viewId?: string | null;
+}): Promise<number> {
+  const rows = await all<{ id: string; sort_index: number }>(
+    "SELECT id, sort_index FROM pages WHERE database_id = ? AND archived = 0 ORDER BY sort_index",
+    [input.databaseId],
+  );
+  const prev = input.afterId
+    ? (rows.find((r) => r.id === input.afterId)?.sort_index ?? null)
+    : null;
+  const next = input.beforeId
+    ? (rows.find((r) => r.id === input.beforeId)?.sort_index ?? null)
+    : null;
+  let sortIndex = between(prev, next);
+  if (prev !== null && next !== null && Math.abs(next - prev) < 1e-6) {
+    const numbered = renumber(rows.map((r) => r.id));
+    await db().batch(
+      numbered.map(({ item, sortIndex: si }) =>
+        db().update(pages).set({ sortIndex: si }).where(eq(pages.id, item)),
+      ) as [any, ...any[]],
+    );
+    const after = await all<{ id: string; sort_index: number }>(
+      "SELECT id, sort_index FROM pages WHERE database_id = ? AND archived = 0 ORDER BY sort_index",
+      [input.databaseId],
+    );
+    const p = input.afterId
+      ? (after.find((r) => r.id === input.afterId)?.sort_index ?? null)
+      : null;
+    const n = input.beforeId
+      ? (after.find((r) => r.id === input.beforeId)?.sort_index ?? null)
+      : null;
+    sortIndex = between(p, n);
+  }
+  await db()
+    .update(pages)
+    .set({ sortIndex, updatedAt: nowIso() })
+    .where(eq(pages.id, input.pageId));
+  return sortIndex;
+}
+
+export async function deleteRows(pageIds: string[], actorId: string): Promise<void> {
+  for (const id of pageIds) await archivePage(id, actorId, true);
+}
+
+export async function duplicateRows(
+  pageIds: string[],
+  databaseId: string,
+  actorId: string,
+): Promise<RowDTO[]> {
+  const out: RowDTO[] = [];
+  for (const id of pageIds) {
+    const copy = await duplicatePage(id, actorId, {
+      parentType: "database",
+      parentId: databaseId,
+      titleSuffix: "",
+    });
+    const row = await loadRow(copy.id, databaseId);
+    if (row) out.push(row);
+  }
+  return out;
+}
+
+export async function databaseTemplates(databaseId: string) {
+  return all<any>(
+    `SELECT id, title, icon_json, created_at FROM pages WHERE database_id = ?
+     AND json_extract(properties_cache_json, '$.__is_template') = 1 AND archived = 0 ORDER BY created_at`,
+    [databaseId],
+  );
+}
+
+export async function emptyValuesFor(databaseId: string): Promise<Record<string, unknown>> {
+  const props = await loadProperties(databaseId);
+  const out: Record<string, unknown> = {};
+  for (const p of props) out[p.id] = propertyType(p.type).empty();
+  return out;
+}
+
+export { inArray, propertyValues };

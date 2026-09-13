@@ -1,0 +1,160 @@
+# Easel
+
+A self-hosted workspace — block-based pages, databases with typed properties and seven view
+layouts, block-based forms, teamspaces, realtime multiplayer editing, page history, comments,
+search and publishing. It runs entirely on Cloudflare: one Worker, D1, R2, Durable Objects,
+KV, Queues and Cron Triggers.
+
+Sign-in is Discord only, and workspace roles follow Discord guild roles.
+
+**Easel has no AI features.** `pnpm audit:no-ai` fails the build if an AI dependency or an
+"Ask AI" string appears anywhere in the repo, and CI runs it on every push.
+
+## What is in the box
+
+- **Pages** — BlockNote editor restyled to Notion, with callouts, toggles, toggle headings,
+  code blocks with Shiki highlighting, tables, equations (KaTeX), embeds, bookmarks, synced
+  blocks, buttons, columns, table of contents, breadcrumbs, and inline page/person/date
+  mentions.
+- **Databases** — 23 property types including formula, relation (one- and two-way), rollup and
+  unique ID; table, board, gallery, list, calendar, timeline, chart and form layouts; filters
+  up to three levels deep, multi-sorts, grouping and sub-grouping, and per-column calculations
+  computed over the whole filtered set rather than the loaded page.
+- **Forms** — built out of question blocks bound to properties, with conditional logic, file
+  questions, Turnstile on anonymous forms, and a responses tab with per-question summaries.
+- **Realtime** — one Durable Object per page running the Yjs sync protocol over hibernating
+  WebSockets, with cursors, presence and read-only enforcement in the DO itself.
+- **History** — versions per editing session, a diff view, restore (which is itself versioned),
+  and per-property change history.
+- **Sharing** — Notion's permission model exactly, including teamspace access types, page-level
+  overrides, guests, access requests, and publishing to the web.
+
+## Setup
+
+### 1. Install
+
+```bash
+pnpm install
+cp .dev.vars.example .dev.vars
+```
+
+### 2. Create the Cloudflare resources
+
+```bash
+npx wrangler d1 create easel
+npx wrangler r2 bucket create easel-files
+npx wrangler kv namespace create SESSIONS
+npx wrangler kv namespace create CACHE
+npx wrangler kv namespace create NEXT_INC_CACHE_KV
+npx wrangler queues create easel-jobs
+npx wrangler queues create easel-jobs-dlq
+```
+
+Put the ids each command prints into `wrangler.jsonc`, and set `APP_URL` and
+`WORKSPACE_DISCORD_GUILD_ID` in the `vars` block.
+
+### 3. Discord
+
+Create an application at <https://discord.com/developers/applications>.
+
+- **OAuth2 → Redirects**: add `https://<your domain>/auth/discord/callback` and
+  `http://localhost:8787/auth/discord/callback`.
+- **Bot** (optional but recommended): create one, enable the **Server Members Intent**, and
+  invite it to your guild. Without a bot, roles refresh only when someone signs in; with one,
+  the hourly cron keeps roles and teamspace membership in sync and disables people who leave.
+
+The first person to sign in becomes the workspace owner.
+
+### 4. Secrets
+
+```bash
+npx wrangler secret put DISCORD_CLIENT_ID
+npx wrangler secret put DISCORD_CLIENT_SECRET
+npx wrangler secret put DISCORD_BOT_TOKEN        # optional, for role sync
+npx wrangler secret put DISCORD_WEBHOOK_URL      # optional, for form notifications
+npx wrangler secret put SESSION_SECRET           # any long random string
+npx wrangler secret put R2_ACCOUNT_ID            # for presigned direct uploads
+npx wrangler secret put R2_ACCESS_KEY_ID
+npx wrangler secret put R2_SECRET_ACCESS_KEY
+npx wrangler secret put TURNSTILE_SECRET_KEY     # optional, for anonymous forms
+```
+
+Locally the same names go in `.dev.vars`. R2 credentials are optional: without them uploads
+are proxied through the Worker instead of going straight to R2.
+
+### 5. Migrate, seed, run
+
+```bash
+pnpm db:migrate:local
+pnpm db:seed
+pnpm dev
+```
+
+`pnpm dev` runs Next.js with Miniflare-backed bindings, so D1, R2, KV, Queues and Durable
+Objects all work locally.
+
+### 6. Deploy
+
+```bash
+pnpm db:migrate:remote
+pnpm run deploy
+```
+
+## Everyday commands
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Next.js with local Cloudflare bindings |
+| `pnpm preview` | build with OpenNext and serve the real Worker on `:8787` |
+| `pnpm run deploy` | build and `wrangler deploy` (note: `run` is required — `deploy` is a built-in pnpm command) |
+| `pnpm db:generate` | generate a Drizzle migration from the schema |
+| `pnpm db:migrate:local` / `:remote` | apply migrations |
+| `pnpm db:seed` | demo workspace, teamspace, database with every property type, and a form |
+| `pnpm db:verify` | recompute denormalised columns and report drift |
+| `pnpm test` | unit tests (properties, filters, formulas, permissions, aggregations) |
+| `pnpm test:do` | Durable Object and Yjs convergence tests |
+| `pnpm test:e2e` | Playwright against the preview build |
+| `pnpm audit:no-ai` | fail if anything AI-shaped appears |
+| `pnpm docs:api` | regenerate `docs/openapi.json` |
+
+## Backup and restore
+
+**D1** — `wrangler d1 export` writes a full SQL dump; keep it somewhere durable and restore
+with `wrangler d1 execute --file`.
+
+```bash
+npx wrangler d1 export easel --remote --output backups/easel-$(date +%F).sql
+npx wrangler d1 execute easel --remote --file backups/easel-2026-09-13.sql
+```
+
+Cloudflare also keeps its own point-in-time recovery for D1; `wrangler d1 time-travel restore
+easel --timestamp=…` rolls the database back within the retention window.
+
+**R2** — mirror the bucket with rclone or `wrangler r2 object get`, or turn on bucket
+replication. File rows in D1 and objects in R2 must be restored to the same point in time, or
+`pnpm db:verify` will report files with no object behind them.
+
+**Durable Objects** — page documents are mirrored into `page_documents` (both the BlockNote
+snapshot and the raw Yjs state) within two seconds of the last edit, so a D1 restore brings
+documents back with it. A restored DO rehydrates from `page_documents` the next time someone
+opens the page.
+
+## Documentation
+
+- [docs/deploy.md](docs/deploy.md) — the production deploy runbook, start to finish
+- [docs/architecture.md](docs/architecture.md) — how the Worker, Durable Objects and queues fit together
+- [docs/data-model.md](docs/data-model.md) — schema diagram and the shape of a page
+- [docs/permissions.md](docs/permissions.md) — the full permission matrix
+- [docs/formulas.md](docs/formulas.md) — the formula language reference
+- [docs/api.md](docs/api.md) — REST API, with OpenAPI generated from the same zod schemas
+- [docs/ui-tokens.md](docs/ui-tokens.md) — design tokens and the rules they encode
+
+## Licence
+
+AGPL-3.0-or-later. This is deliberate: it permits `@blocknote/xl-multi-column` (GPL-3.0 for
+open-source use) for the column layout block. If you ever need to close the source, swap that
+package for the in-house `columnList` / `column` blocks and relicense.
+
+Easel matches Notion's design language. It does not use Notion's name, logo, wordmark, icons
+or marketing assets — the mark in `public/logo.svg` is original, the icons are Lucide, and the
+typeface is Inter.

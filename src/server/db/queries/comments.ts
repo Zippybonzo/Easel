@@ -1,0 +1,226 @@
+import { notFound } from "@/lib/errors";
+import { newId } from "@/lib/ids";
+import { inlineToPlain } from "@/lib/rich-text";
+import { nowIso } from "@/lib/time";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { enqueue } from "../../queue/producer";
+import { all, db } from "../client";
+import { commentReactions, comments } from "../schema";
+import { recordActivity } from "./activity";
+
+export type CommentDTO = {
+  id: string;
+  pageId: string;
+  threadId: string;
+  parentCommentId: string | null;
+  authorId: string;
+  author?: { id: string; name: string; avatarUrl: string | null };
+  body: any[];
+  blockId: string | null;
+  markId: string | null;
+  resolved: boolean;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  editedAt: string | null;
+  createdAt: string;
+  reactions: { emoji: string; users: string[] }[];
+};
+
+export async function listComments(pageId: string): Promise<CommentDTO[]> {
+  const rows = await all<any>(
+    `SELECT c.*, u.username, u.global_name, u.avatar_url FROM comments c
+     LEFT JOIN users u ON u.id = c.author_id
+     WHERE c.page_id = ? AND c.deleted_at IS NULL ORDER BY c.created_at ASC`,
+    [pageId],
+  );
+  const reactionRows = await all<{ comment_id: string; user_id: string; emoji: string }>(
+    `SELECT r.* FROM comment_reactions r JOIN comments c ON c.id = r.comment_id WHERE c.page_id = ?`,
+    [pageId],
+  );
+  const byComment = new Map<string, Map<string, string[]>>();
+  for (const r of reactionRows) {
+    const m = byComment.get(r.comment_id) ?? new Map();
+    m.set(r.emoji, [...(m.get(r.emoji) ?? []), r.user_id]);
+    byComment.set(r.comment_id, m);
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    pageId: r.page_id,
+    threadId: r.thread_id,
+    parentCommentId: r.parent_comment_id,
+    authorId: r.author_id,
+    author: { id: r.author_id, name: r.global_name || r.username, avatarUrl: r.avatar_url },
+    body: r.body_json ? JSON.parse(r.body_json) : [],
+    blockId: r.block_id,
+    markId: r.mark_id,
+    resolved: !!r.resolved,
+    resolvedBy: r.resolved_by,
+    resolvedAt: r.resolved_at,
+    editedAt: r.edited_at,
+    createdAt: r.created_at,
+    reactions: [...(byComment.get(r.id) ?? new Map())].map(([emoji, users]) => ({ emoji, users })),
+  }));
+}
+
+export async function createComment(input: {
+  pageId: string;
+  threadId?: string;
+  parentCommentId?: string | null;
+  authorId: string;
+  body: any[];
+  blockId?: string | null;
+  markId?: string | null;
+}): Promise<CommentDTO> {
+  const id = newId();
+  const now = nowIso();
+  const threadId = input.threadId ?? id;
+  await db()
+    .insert(comments)
+    .values({
+      id,
+      pageId: input.pageId,
+      threadId,
+      parentCommentId: input.parentCommentId ?? null,
+      authorId: input.authorId,
+      bodyJson: input.body,
+      blockId: input.blockId ?? null,
+      markId: input.markId ?? null,
+      resolved: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+  await recordActivity({
+    actorId: input.authorId,
+    pageId: input.pageId,
+    kind: "comment.created",
+    payload: { commentId: id, threadId, snippet: inlineToPlain(input.body).slice(0, 140) },
+  });
+
+  const mentions = collectMentions(input.body);
+  for (const userId of mentions)
+    if (userId !== input.authorId)
+      await enqueue({
+        type: "notify",
+        userId,
+        kind: "mention",
+        pageId: input.pageId,
+        actorId: input.authorId,
+        payload: { commentId: id, threadId, snippet: inlineToPlain(input.body).slice(0, 140) },
+      });
+
+  const participants = await all<{ author_id: string }>(
+    "SELECT DISTINCT author_id FROM comments WHERE thread_id = ? AND author_id <> ?",
+    [threadId, input.authorId],
+  );
+  for (const p of participants)
+    if (!mentions.includes(p.author_id))
+      await enqueue({
+        type: "notify",
+        userId: p.author_id,
+        kind: "comment_reply",
+        pageId: input.pageId,
+        actorId: input.authorId,
+        payload: { commentId: id, threadId, snippet: inlineToPlain(input.body).slice(0, 140) },
+      });
+
+  const created = (await listComments(input.pageId)).find((c) => c.id === id);
+  if (!created) throw notFound("Comment not found");
+  return created;
+}
+
+export function collectMentions(body: unknown): string[] {
+  const out: string[] = [];
+  const walk = (n: any) => {
+    if (!n) return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (n.type === "mention" && n.props?.kind === "user" && n.props?.id) out.push(n.props.id);
+    if (n.content) walk(n.content);
+  };
+  walk(body);
+  return [...new Set(out)];
+}
+
+export async function updateComment(
+  commentId: string,
+  body: any[],
+  actorId: string,
+): Promise<void> {
+  const existing = await db().query.comments.findFirst({ where: eq(comments.id, commentId) });
+  if (!existing) throw notFound("Comment not found");
+  if (existing.authorId !== actorId) throw notFound("Comment not found");
+  const now = nowIso();
+  await db()
+    .update(comments)
+    .set({ bodyJson: body, editedAt: now, updatedAt: now })
+    .where(eq(comments.id, commentId));
+}
+
+export async function deleteComment(commentId: string, actorId: string): Promise<void> {
+  const now = nowIso();
+  await db()
+    .update(comments)
+    .set({ deletedAt: now, updatedAt: now })
+    .where(eq(comments.id, commentId));
+}
+
+export async function resolveThread(
+  pageId: string,
+  threadId: string,
+  actorId: string,
+  resolved: boolean,
+): Promise<void> {
+  const now = nowIso();
+  await db()
+    .update(comments)
+    .set({
+      resolved: resolved ? 1 : 0,
+      resolvedBy: resolved ? actorId : null,
+      resolvedAt: resolved ? now : null,
+      updatedAt: now,
+    })
+    .where(and(eq(comments.pageId, pageId), eq(comments.threadId, threadId)));
+  await recordActivity({
+    actorId,
+    pageId,
+    kind: "comment.resolved",
+    payload: { threadId, resolved },
+  });
+}
+
+export async function toggleReaction(
+  commentId: string,
+  userId: string,
+  emoji: string,
+): Promise<boolean> {
+  const existing = await db().query.commentReactions.findFirst({
+    where: and(
+      eq(commentReactions.commentId, commentId),
+      eq(commentReactions.userId, userId),
+      eq(commentReactions.emoji, emoji),
+    ),
+  });
+  if (existing) {
+    await db()
+      .delete(commentReactions)
+      .where(
+        and(
+          eq(commentReactions.commentId, commentId),
+          eq(commentReactions.userId, userId),
+          eq(commentReactions.emoji, emoji),
+        ),
+      );
+    return false;
+  }
+  await db().insert(commentReactions).values({ commentId, userId, emoji, createdAt: nowIso() });
+  return true;
+}
+
+export async function openThreadCount(pageId: string): Promise<number> {
+  const rows = await all<{ n: number }>(
+    "SELECT COUNT(DISTINCT thread_id) AS n FROM comments WHERE page_id = ? AND resolved = 0 AND deleted_at IS NULL",
+    [pageId],
+  );
+  return rows[0]?.n ?? 0;
+}
+
+export { comments, isNull, asc };

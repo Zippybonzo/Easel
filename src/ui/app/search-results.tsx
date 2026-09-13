@@ -1,0 +1,152 @@
+"use client";
+
+import { debounce } from "@/lib/debounce";
+import { apiGet } from "@/lib/fetcher";
+import { relativeTime } from "@/lib/time";
+import type { SearchHit } from "@/server/search";
+import { Loader2, Search } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { Input, Select } from "../inputs";
+import { PageIcon } from "../page-icon";
+
+export function SearchResults({
+  initialQuery,
+  initialHits,
+  members,
+  teamspaces,
+}: {
+  initialQuery: string;
+  initialHits: SearchHit[];
+  members: { id: string; name: string }[];
+  teamspaces: { id: string; name: string }[];
+}) {
+  const router = useRouter();
+  const [query, setQuery] = useState(initialQuery);
+  const [hits, setHits] = useState(initialHits);
+  const [loading, setLoading] = useState(false);
+  const [teamspaceId, setTeamspaceId] = useState("");
+  const [createdBy, setCreatedBy] = useState("");
+  const [titleOnly, setTitleOnly] = useState(false);
+  const [offset, setOffset] = useState(0);
+
+  const run = useMemo(
+    () =>
+      debounce(async (q: string, filters: Record<string, string>) => {
+        if (!q.trim()) {
+          setHits([]);
+          setLoading(false);
+          return;
+        }
+        const params = new URLSearchParams({ q, limit: "30", ...filters });
+        try {
+          const res = await apiGet<{ hits: SearchHit[] }>(`/api/search?${params}`);
+          setHits(res.hits);
+        } finally {
+          setLoading(false);
+        }
+      }, 200),
+    [],
+  );
+
+  useEffect(() => {
+    setLoading(!!query.trim());
+    run(query, {
+      ...(teamspaceId ? { teamspaceId } : {}),
+      ...(createdBy ? { createdBy } : {}),
+      ...(titleOnly ? { titleOnly: "1" } : {}),
+    });
+  }, [query, teamspaceId, createdBy, titleOnly, run]);
+
+  return (
+    <div>
+      <div className="relative mb-3">
+        <Search
+          size={16}
+          className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
+        />
+        <Input
+          autoFocus
+          className="h-11 pl-9 text-[16px]"
+          placeholder="Search all pages…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {loading ? (
+          <Loader2
+            size={15}
+            className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-[var(--text-tertiary)]"
+          />
+        ) : null}
+      </div>
+
+      <div className="mb-5 flex flex-wrap gap-2">
+        <Select
+          className="border border-[var(--border-strong)]"
+          value={teamspaceId}
+          onValueChange={setTeamspaceId}
+          placeholder="In teamspace"
+          options={[
+            { value: "", label: "All teamspaces" },
+            ...teamspaces.map((t) => ({ value: t.id, label: t.name })),
+          ]}
+        />
+        <Select
+          className="border border-[var(--border-strong)]"
+          value={createdBy}
+          onValueChange={setCreatedBy}
+          placeholder="Created by"
+          options={[
+            { value: "", label: "Anyone" },
+            ...members.map((m) => ({ value: m.id, label: m.name })),
+          ]}
+        />
+        <Select
+          className="border border-[var(--border-strong)]"
+          value={titleOnly ? "1" : "0"}
+          onValueChange={(v) => setTitleOnly(v === "1")}
+          options={[
+            { value: "0", label: "Titles and content" },
+            { value: "1", label: "Only titles" },
+          ]}
+        />
+      </div>
+
+      {hits.length ? (
+        <div className="flex flex-col">
+          {hits.map((hit) => (
+            <Link
+              key={hit.pageId}
+              href={`/${hit.pageId}`}
+              className="flex gap-2.5 rounded-[4px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
+            >
+              <PageIcon icon={hit.icon} size={18} kind={hit.kind} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-medium">{hit.title}</span>
+                {hit.path.length ? (
+                  <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                    {hit.path.map((p) => p.title).join(" / ")}
+                  </span>
+                ) : null}
+                <span
+                  className="mt-0.5 block text-[13px] text-[var(--text-secondary)] [&_mark]:bg-[var(--accent-bg)] [&_mark]:text-[var(--text-primary)]"
+                  dangerouslySetInnerHTML={{ __html: hit.snippet }}
+                />
+              </span>
+              {hit.lastEditedAt ? (
+                <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                  {relativeTime(hit.lastEditedAt)}
+                </span>
+              ) : null}
+            </Link>
+          ))}
+        </div>
+      ) : query.trim() && !loading ? (
+        <p className="py-12 text-center text-[14px] text-[var(--text-tertiary)]">
+          No pages match “{query}”
+        </p>
+      ) : null}
+    </div>
+  );
+}

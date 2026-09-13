@@ -1,0 +1,50 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
+export type EaselEnv = {
+  DB: D1Database;
+  FILES: R2Bucket;
+  SESSIONS: KVNamespace;
+  CACHE: KVNamespace;
+  JOBS: Queue<any>;
+  PAGE_DOC: DurableObjectNamespace;
+  PRESENCE: DurableObjectNamespace;
+  ASSETS: Fetcher;
+  APP_URL: string;
+  WORKSPACE_DISCORD_GUILD_ID: string;
+  CF_IMAGES_ENABLED: string;
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_CLIENT_SECRET?: string;
+  DISCORD_BOT_TOKEN?: string;
+  DISCORD_WEBHOOK_URL?: string;
+  SESSION_SECRET: string;
+  R2_ACCOUNT_ID?: string;
+  R2_ACCESS_KEY_ID?: string;
+  R2_SECRET_ACCESS_KEY?: string;
+  R2_BUCKET?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  E2E_TEST_MODE?: string;
+};
+
+let override: EaselEnv | null = null;
+export const setEnvOverride = (e: EaselEnv | null) => {
+  override = e;
+};
+
+export function env(): EaselEnv {
+  if (override) return override;
+  return getCloudflareContext().env as unknown as EaselEnv;
+}
+
+export function ctx(): ExecutionContext {
+  if (override)
+    return { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
+  return getCloudflareContext().ctx as ExecutionContext;
+}
+
+export function waitUntil(p: Promise<unknown>): void {
+  try {
+    ctx().waitUntil(p);
+  } catch {
+    void p;
+  }
+}

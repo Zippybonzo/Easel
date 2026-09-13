@@ -1,0 +1,57 @@
+import { notFound } from "@/lib/errors";
+import { zPageCover, zPageIcon } from "@/lib/zod";
+import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { getAuth } from "@/server/auth/current-user";
+import { archivePage, getPage, requirePage, updatePage } from "@/server/db/queries/pages";
+import { invalidateSidebar } from "@/server/db/queries/sidebar";
+import { setPageLock } from "@/server/durable-objects/client";
+import { requirePermission, resolvePagePermission } from "@/server/permissions/resolve";
+import { z } from "zod";
+
+const patchBody = z.object({
+  title: z.string().max(2000).optional(),
+  icon: zPageIcon.nullable().optional(),
+  cover: zPageCover.nullable().optional(),
+  fullWidth: z.boolean().optional(),
+  smallText: z.boolean().optional(),
+  font: z.enum(["default", "serif", "mono"]).optional(),
+  locked: z.boolean().optional(),
+});
+
+export const GET = route(async (request, { params }) => {
+  const { pageId } = await params;
+  const auth = await getAuth();
+  const level = await resolvePagePermission(auth?.user ?? null, pageId);
+  if (level === "none") throw notFound();
+  const page = await requirePage(pageId);
+  const url = new URL(request.url);
+  if (url.searchParams.get("summary") === "1")
+    return json({
+      id: page.id,
+      title: page.title,
+      icon: page.iconJson,
+      kind: page.kind,
+      archived: !!page.archived,
+    });
+  return json({ page, permission: level });
+});
+
+export const PATCH = route(async (request, { params }) => {
+  const { pageId } = await params;
+  const { user } = await requireAuthContext();
+  await requirePermission(user, pageId, "edit");
+  const patch = await parseBody(request, patchBody);
+  const page = await updatePage(pageId, patch, user.id);
+  if (patch.locked !== undefined) await setPageLock(pageId, patch.locked);
+  if (patch.title !== undefined || patch.icon !== undefined) await invalidateSidebar();
+  return json({ page });
+});
+
+export const DELETE = route(async (_request, { params }) => {
+  const { pageId } = await params;
+  const { user } = await requireAuthContext();
+  await requirePermission(user, pageId, "full");
+  await archivePage(pageId, user.id, true);
+  await invalidateSidebar();
+  return json({ ok: true });
+});

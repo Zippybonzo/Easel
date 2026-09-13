@@ -1,0 +1,78 @@
+export type Job =
+  | { type: "index_page"; pageId: string; force?: boolean }
+  | {
+      type: "maybe_version";
+      pageId: string;
+      reason?: "interval" | "manual";
+      actorId?: string | null;
+    }
+  | {
+      type: "recompute";
+      databaseId: string;
+      pageIds: string[];
+      propertyIds?: string[];
+      depth?: number;
+    }
+  | { type: "process_file"; fileId: string }
+  | { type: "fetch_bookmark_og"; pageId: string; blockId: string; url: string }
+  | {
+      type: "notify";
+      userId: string;
+      kind: string;
+      payload: Record<string, unknown>;
+      pageId?: string | null;
+      actorId?: string | null;
+    }
+  | {
+      type: "notify_form_submission";
+      formViewId: string;
+      pageId: string;
+      submittedBy?: string | null;
+    }
+  | { type: "materialise_shares"; pageId: string }
+  | { type: "import_step"; importJobId: string; step: number }
+  | {
+      type: "export_build";
+      exportId: string;
+      userId: string;
+      scope: "page" | "database" | "workspace";
+      targetId?: string;
+      format?: string;
+    }
+  | { type: "gc_files" }
+  | { type: "repeat_templates" }
+  | { type: "archive_subtree"; pageId: string; archived: boolean; actorId?: string | null }
+  | { type: "reindex_database"; databaseId: string }
+  | { type: "rewrite_external_images"; pageId: string; urls: string[] };
+
+export type JobType = Job["type"];
+
+export const dedupKey = (job: Job): string | null => {
+  switch (job.type) {
+    case "index_page":
+      return `index:${job.pageId}`;
+    case "maybe_version":
+      return `version:${job.pageId}`;
+    case "process_file":
+      return `file:${job.fileId}`;
+    case "materialise_shares":
+      return `shares:${job.pageId}`;
+    case "gc_files":
+      return "gc_files";
+    case "repeat_templates":
+      return "repeat_templates";
+    default:
+      return null;
+  }
+};
+
+export const dedupWindowMs = (job: Job): number => {
+  switch (job.type) {
+    case "index_page":
+      return 2000;
+    case "maybe_version":
+      return 60_000;
+    default:
+      return 5000;
+  }
+};

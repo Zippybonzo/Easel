@@ -1,0 +1,264 @@
+"use client";
+
+import { apiPatch, apiPost } from "@/lib/fetcher";
+import { formatBytes } from "@/lib/upload";
+import { Button } from "@/ui/button";
+import { IconPicker } from "@/ui/emoji-picker";
+import { Field, Input, Select, Stack, Switch } from "@/ui/inputs";
+import type { PageIconValue } from "@/ui/page-icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
+import { useState } from "react";
+import { useWorkspace } from "../providers";
+
+export function WorkspaceSettingsForm({
+  workspace,
+  canManage,
+}: {
+  workspace: { id: string; name: string; slug: string; settings: any; iconFileId?: string | null };
+  canManage: boolean;
+}) {
+  const { toast } = useToast();
+  const { setWorkspace } = useWorkspace();
+  const [settings, setSettings] = useState(workspace.settings);
+  const [iconFileId, setIconFileId] = useState<string | null>(workspace.iconFileId ?? null);
+
+  const patch = async (body: Record<string, unknown>) => {
+    const res = await apiPatch<{ workspace: any }>("/api/workspace", body);
+    if (res?.workspace) {
+      setWorkspace((prev) => ({
+        ...prev,
+        name: res.workspace.name ?? prev.name,
+        iconFileId: res.workspace.iconFileId ?? null,
+      }));
+      if (body.iconFileId !== undefined) setIconFileId(res.workspace.iconFileId ?? null);
+    }
+    window.dispatchEvent(new Event("easel:sidebar-refresh"));
+    toast("Saved");
+  };
+
+  const iconValue: PageIconValue = iconFileId ? { type: "file", fileId: iconFileId } : null;
+
+  return (
+    <div>
+      <h1 className="mb-6 text-[24px] font-bold">Workspace</h1>
+
+      <Stack label="Icon">
+        <Popover>
+          <PopoverTrigger asChild disabled={!canManage}>
+            <button
+              type="button"
+              className="flex h-12 w-12 items-center justify-center rounded-[8px] hover:bg-[var(--bg-hover)]"
+              title="Change workspace icon"
+            >
+              {iconFileId ? (
+                <img
+                  src={`/api/files/${iconFileId}?v=thumb`}
+                  alt=""
+                  className="h-10 w-10 rounded-[6px] object-cover"
+                />
+              ) : (
+                <span className="flex h-10 w-10 items-center justify-center rounded-[6px] bg-[var(--accent)] text-[18px] font-bold text-white">
+                  {workspace.name.slice(0, 1).toUpperCase()}
+                </span>
+              )}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent>
+            <IconPicker
+              value={iconValue}
+              onChange={async (next) => {
+                const fileId = next?.type === "file" ? next.fileId : null;
+                setIconFileId(fileId);
+                await patch({ iconFileId: fileId });
+                window.dispatchEvent(new Event("easel:sidebar-refresh"));
+              }}
+              onRemove={async () => {
+                setIconFileId(null);
+                await patch({ iconFileId: null });
+                window.dispatchEvent(new Event("easel:sidebar-refresh"));
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+      </Stack>
+
+      <Stack label="Name">
+        <Input
+          defaultValue={workspace.name}
+          disabled={!canManage}
+          onBlur={(e) => patch({ name: e.target.value })}
+        />
+      </Stack>
+
+      <Stack label="Public page prefix" description="Published pages live at /p/<slug>.">
+        <Input
+          defaultValue={workspace.slug}
+          disabled={!canManage}
+          onBlur={(e) => patch({ slug: e.target.value })}
+        />
+      </Stack>
+
+      <Stack
+        label="Discord invite link"
+        description="Shown to people who are not in the server yet."
+      >
+        <Input
+          defaultValue={settings.discordInviteUrl ?? ""}
+          disabled={!canManage}
+          placeholder="https://discord.gg/…"
+          onBlur={(e) => patch({ settings: { discordInviteUrl: e.target.value } })}
+        />
+      </Stack>
+
+      <section className="mt-6 border-t border-[var(--border)] pt-4">
+        <h2 className="mb-1 text-[15px] font-semibold">Version history</h2>
+        <Field
+          label="Keep every version for"
+          description="Days before versions are thinned to one a day."
+        >
+          <Input
+            type="number"
+            className="w-24"
+            disabled={!canManage}
+            defaultValue={settings.versionRetention.fullDays}
+            onBlur={(e) =>
+              patch({
+                settings: {
+                  versionRetention: {
+                    ...settings.versionRetention,
+                    fullDays: Number(e.target.value),
+                  },
+                },
+              })
+            }
+          />
+        </Field>
+        <Field
+          label="Daily versions for"
+          description="Days before versions are thinned to one a week."
+        >
+          <Input
+            type="number"
+            className="w-24"
+            disabled={!canManage}
+            defaultValue={settings.versionRetention.dailyDays}
+            onBlur={(e) =>
+              patch({
+                settings: {
+                  versionRetention: {
+                    ...settings.versionRetention,
+                    dailyDays: Number(e.target.value),
+                  },
+                },
+              })
+            }
+          />
+        </Field>
+        <Field label="Weekly versions for" description="Days before old versions are removed.">
+          <Input
+            type="number"
+            className="w-24"
+            disabled={!canManage}
+            defaultValue={settings.versionRetention.weeklyDays}
+            onBlur={(e) =>
+              patch({
+                settings: {
+                  versionRetention: {
+                    ...settings.versionRetention,
+                    weeklyDays: Number(e.target.value),
+                  },
+                },
+              })
+            }
+          />
+        </Field>
+      </section>
+
+      <section className="mt-6 border-t border-[var(--border)] pt-4">
+        <h2 className="mb-1 text-[15px] font-semibold">Access</h2>
+        <Field
+          label="Admins can open private teamspaces"
+          description="Turn off to keep private teamspaces private from admins too."
+        >
+          <Switch
+            checked={settings.adminsSeePrivateTeamspaces !== false}
+            disabled={!canManage}
+            onCheckedChange={(v) => {
+              setSettings((s: any) => ({ ...s, adminsSeePrivateTeamspaces: v }));
+              patch({ settings: { adminsSeePrivateTeamspaces: v } });
+            }}
+          />
+        </Field>
+        <Field
+          label="Anonymous form responses"
+          description="Allow forms to accept responses without sign-in."
+        >
+          <Switch
+            checked={settings.allowAnonymousForms !== false}
+            disabled={!canManage}
+            onCheckedChange={(v) => {
+              setSettings((s: any) => ({ ...s, allowAnonymousForms: v }));
+              patch({ settings: { allowAnonymousForms: v } });
+            }}
+          />
+        </Field>
+        <Field label="Week starts on">
+          <Select
+            value={String(settings.startWeekOn ?? 1)}
+            disabled={!canManage}
+            onValueChange={(v) => patch({ settings: { startWeekOn: Number(v) } })}
+            options={[
+              { value: "1", label: "Monday" },
+              { value: "0", label: "Sunday" },
+            ]}
+          />
+        </Field>
+      </section>
+
+      <section className="mt-6 border-t border-[var(--border)] pt-4">
+        <h2 className="mb-1 text-[15px] font-semibold">Storage limits</h2>
+        <Field label="Per-file limit" description={formatBytes(settings.perFileLimitBytes)}>
+          <Input
+            type="number"
+            className="w-32"
+            disabled={!canManage}
+            defaultValue={Math.round(settings.perFileLimitBytes / 1024 / 1024)}
+            onBlur={(e) =>
+              patch({ settings: { perFileLimitBytes: Number(e.target.value) * 1024 * 1024 } })
+            }
+          />
+        </Field>
+        <Field label="Workspace quota" description={formatBytes(settings.storageQuotaBytes)}>
+          <Input
+            type="number"
+            className="w-32"
+            disabled={!canManage}
+            defaultValue={Math.round(settings.storageQuotaBytes / 1024 / 1024 / 1024)}
+            onBlur={(e) =>
+              patch({
+                settings: { storageQuotaBytes: Number(e.target.value) * 1024 * 1024 * 1024 },
+              })
+            }
+          />
+        </Field>
+      </section>
+
+      {canManage ? (
+        <section className="mt-6 border-t border-[var(--border)] pt-4">
+          <h2 className="mb-2 text-[15px] font-semibold">Export</h2>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={async () => {
+              await apiPost("/api/export/workspace.zip");
+              toast("Export queued — you will get a notification when it is ready");
+            }}
+          >
+            Export the whole workspace
+          </Button>
+        </section>
+      ) : null}
+    </div>
+  );
+}

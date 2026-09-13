@@ -1,0 +1,81 @@
+import { getAuth } from "@/server/auth/current-user";
+import { getWorkspace } from "@/server/db/queries/workspace";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+const ERRORS: Record<string, { title: string; message: string }> = {
+  guild: {
+    title: "Join the server first",
+    message: "Easel is only open to members of the Discord server. Join, then sign in again.",
+  },
+  state: { title: "Sign-in expired", message: "That sign-in link expired. Please try again." },
+  token: {
+    title: "Sign-in failed",
+    message: "Discord did not accept the sign-in. Please try again.",
+  },
+  profile: {
+    title: "Could not read your Discord profile",
+    message: "Discord did not return your profile. Please try again.",
+  },
+};
+
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; redirect?: string }>;
+}) {
+  const auth = await getAuth();
+  if (auth) redirect("/");
+  const { error, redirect: redirectTo } = await searchParams;
+  const workspace = await getWorkspace();
+  const problem = error ? ERRORS[error] : null;
+  const inviteUrl = workspace.settingsJson.discordInviteUrl;
+
+  return (
+    <main className="flex min-h-screen items-center justify-center px-6">
+      <div className="w-full max-w-[360px]">
+        <div className="mb-8 flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-[6px] bg-[var(--accent)] text-[15px] font-bold text-white">
+            {workspace.name.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="text-[20px] font-semibold">{workspace.name}</span>
+        </div>
+
+        <h1 className="mb-2 text-[28px] font-bold leading-tight">Sign in to your workspace</h1>
+        <p className="mb-6 text-[15px] text-[var(--text-secondary)]">
+          Easel uses Discord for sign-in. You will need to be a member of the server.
+        </p>
+
+        {problem ? (
+          <div className="mb-5 rounded-[6px] border border-[var(--border)] bg-[var(--color-bg-red)] p-3">
+            <p className="text-[14px] font-medium">{problem.title}</p>
+            <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{problem.message}</p>
+            {error === "guild" && inviteUrl ? (
+              <a
+                href={inviteUrl}
+                className="mt-2 inline-block text-[13px] font-medium text-[var(--accent)]"
+              >
+                Open the Discord invite →
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+
+        <Link
+          href={`/auth/discord${redirectTo ? `?redirect=${encodeURIComponent(redirectTo)}` : ""}`}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-[6px] bg-[#5865F2] text-[15px] font-medium text-white transition-colors hover:bg-[#4752c4]"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+            <path d="M20.317 4.369A19.79 19.79 0 0 0 15.885 3c-.2.36-.43.84-.59 1.22a18.27 18.27 0 0 0-5.48 0A12.6 12.6 0 0 0 9.21 3a19.74 19.74 0 0 0-4.43 1.37C1.98 8.57 1.22 12.66 1.6 16.69a19.9 19.9 0 0 0 6.06 3.07c.49-.67.92-1.38 1.3-2.12-.71-.27-1.39-.6-2.03-.99.17-.12.34-.25.5-.38a14.2 14.2 0 0 0 12.14 0c.16.14.33.26.5.38-.64.39-1.32.72-2.03.99.37.74.81 1.45 1.3 2.12a19.87 19.87 0 0 0 6.06-3.07c.45-4.67-.77-8.72-3.18-12.32ZM8.68 14.23c-1.18 0-2.16-1.09-2.16-2.42 0-1.34.95-2.43 2.16-2.43 1.21 0 2.19 1.1 2.17 2.43 0 1.33-.96 2.42-2.17 2.42Zm6.64 0c-1.18 0-2.16-1.09-2.16-2.42 0-1.34.95-2.43 2.16-2.43 1.22 0 2.19 1.1 2.17 2.43 0 1.33-.95 2.42-2.17 2.42Z" />
+          </svg>
+          Continue with Discord
+        </Link>
+
+        <p className="mt-6 text-[12px] text-[var(--text-tertiary)]">
+          By signing in you agree to the workspace rules. Easel stores your Discord username, avatar
+          and roles so that access can be kept in sync.
+        </p>
+      </div>
+    </main>
+  );
+}

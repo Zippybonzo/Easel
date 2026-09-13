@@ -1,0 +1,125 @@
+import { newId } from "@/lib/ids";
+import { nowIso } from "@/lib/time";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { all, db } from "../client";
+import { type NotificationKind, notificationPrefs, notifications } from "../schema";
+
+export const defaultPrefs = () => ({
+  inApp: {
+    mention: true,
+    comment_reply: true,
+    assigned: true,
+    page_shared: true,
+    access_request: true,
+    access_granted: true,
+    form_submission: true,
+    date_reminder: true,
+    teamspace_invite: true,
+    export_ready: true,
+  },
+  discordDm: {
+    mention: true,
+    comment_reply: false,
+    assigned: true,
+    page_shared: false,
+    access_request: true,
+    access_granted: true,
+    form_submission: true,
+    date_reminder: true,
+    teamspace_invite: false,
+    export_ready: false,
+  },
+});
+
+export type Prefs = {
+  inApp: Record<string, boolean>;
+  discordDm: Record<string, boolean>;
+  discordUserId?: string;
+};
+
+export async function getPrefs(userId: string): Promise<Prefs> {
+  const row = await db().query.notificationPrefs.findFirst({
+    where: eq(notificationPrefs.userId, userId),
+  });
+  return (row?.prefsJson ?? defaultPrefs()) as Prefs;
+}
+
+export async function setPrefs(userId: string, prefs: any): Promise<void> {
+  const now = nowIso();
+  await db()
+    .insert(notificationPrefs)
+    .values({ userId, prefsJson: prefs, createdAt: now, updatedAt: now })
+    .onConflictDoUpdate({
+      target: notificationPrefs.userId,
+      set: { prefsJson: prefs, updatedAt: now },
+    });
+}
+
+export async function createNotification(input: {
+  userId: string;
+  kind: NotificationKind | string;
+  payload: Record<string, unknown>;
+  pageId?: string | null;
+  actorId?: string | null;
+}): Promise<string | null> {
+  const prefs = await getPrefs(input.userId);
+  if (prefs.inApp?.[input.kind] === false) return null;
+  const id = newId();
+  await db()
+    .insert(notifications)
+    .values({
+      id,
+      userId: input.userId,
+      kind: input.kind as NotificationKind,
+      payloadJson: input.payload,
+      pageId: input.pageId ?? null,
+      actorId: input.actorId ?? null,
+      createdAt: nowIso(),
+    });
+  return id;
+}
+
+export async function listNotifications(userId: string, unreadOnly = false, limit = 50) {
+  return all<any>(
+    `SELECT n.*, p.title AS page_title, p.icon_json AS page_icon,
+            u.username, u.global_name, u.avatar_url
+     FROM notifications n LEFT JOIN pages p ON p.id = n.page_id
+     LEFT JOIN users u ON u.id = n.actor_id
+     WHERE n.user_id = ? ${unreadOnly ? "AND n.read_at IS NULL" : ""}
+     ORDER BY n.created_at DESC LIMIT ?`,
+    [userId, limit],
+  );
+}
+
+export async function unreadCount(userId: string): Promise<number> {
+  const rows = await all<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL",
+    [userId],
+  );
+  return rows[0]?.n ?? 0;
+}
+
+export async function markRead(userId: string, ids?: string[]): Promise<void> {
+  const now = nowIso();
+  if (ids?.length) {
+    await db()
+      .update(notifications)
+      .set({ readAt: now })
+      .where(
+        and(
+          eq(notifications.userId, userId),
+          sql`${notifications.id} IN (${sql.join(
+            ids.map((i) => sql`${i}`),
+            sql`, `,
+          )})`,
+        ),
+      );
+    return;
+  }
+  await db()
+    .update(notifications)
+    .set({ readAt: now })
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+}
+
+export { notifications, desc };

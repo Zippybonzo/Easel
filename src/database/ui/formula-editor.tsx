@@ -1,0 +1,165 @@
+"use client";
+
+import { apiPatch } from "@/lib/fetcher";
+import { formulaTypeFor, propTypeMap, toFormulaValue } from "@/server/db/queries/recompute";
+import {
+  FUNCTIONS,
+  compileFormula,
+  functionNames,
+  resultTypeName,
+  runFormula,
+} from "@/server/formulas";
+import { Button } from "@/ui/button";
+import { type CompletionContext, autocompletion, closeBrackets } from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { EditorState } from "@codemirror/state";
+import { EditorView, placeholder as cmPlaceholder, keymap } from "@codemirror/view";
+import { AlertCircle, Check } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { DatabaseStore } from "../store";
+import type { PropertyDTO } from "../types";
+
+export function FormulaEditor({
+  property,
+  store,
+}: {
+  property: PropertyDTO;
+  store: DatabaseStore;
+}) {
+  const { database, rows, refresh } = store;
+  const host = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const [expression, setExpression] = useState(property.config?.expression ?? "");
+  const [saving, setSaving] = useState(false);
+
+  const propTypes = useMemo(
+    () => propTypeMap((database?.properties ?? []).filter((p) => p.id !== property.id)),
+    [database, property.id],
+  );
+
+  const compiled = useMemo(() => compileFormula(expression, propTypes), [expression, propTypes]);
+
+  const preview = useMemo(() => {
+    if (!compiled.ok || !rows.length || !database) return null;
+    const row = rows[0]!;
+    const props = new Map<string, any>();
+    for (const p of database.properties) props.set(p.name, toFormulaValue(p, row.values[p.id], {}));
+    const result = runFormula(compiled.compiled, { props, pageId: row.id });
+    return result.ok
+      ? String(
+          result.value instanceof Date
+            ? result.value.toISOString().slice(0, 10)
+            : Array.isArray(result.value)
+              ? result.value.join(", ")
+              : (result.value ?? ""),
+        )
+      : `Error: ${result.error.message}`;
+  }, [compiled, rows, database]);
+
+  useEffect(() => {
+    if (!host.current || viewRef.current) return;
+    const completions = (context: CompletionContext) => {
+      const word = context.matchBefore(/[\w"().]*/);
+      if (!word || (word.from === word.to && !context.explicit)) return null;
+      const propOptions = (database?.properties ?? [])
+        .filter((p) => p.id !== property.id)
+        .map((p) => ({
+          label: `prop("${p.name}")`,
+          type: "variable",
+          detail: p.type,
+        }));
+      const fnOptions = functionNames.map((name) => ({
+        label: name,
+        type: "function",
+        detail: FUNCTIONS[name]!.description,
+        apply: `${name}(`,
+      }));
+      return { from: word.from, options: [...propOptions, ...fnOptions] };
+    };
+
+    const view = new EditorView({
+      parent: host.current,
+      state: EditorState.create({
+        doc: expression,
+        extensions: [
+          history(),
+          closeBrackets(),
+          autocompletion({ override: [completions] }),
+          keymap.of([...defaultKeymap, ...historyKeymap]),
+          cmPlaceholder('prop("Price") * prop("Quantity")'),
+          EditorView.lineWrapping,
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) setExpression(update.state.doc.toString());
+          }),
+          EditorView.theme({
+            "&": { fontSize: "13px", fontFamily: "var(--font-mono)" },
+            ".cm-content": { padding: "8px", minHeight: "64px" },
+            "&.cm-focused": { outline: "none" },
+            ".cm-line": { padding: "0" },
+          }),
+        ],
+      }),
+    });
+    viewRef.current = view;
+    return () => {
+      view.destroy();
+      viewRef.current = null;
+    };
+  }, [database, property.id]);
+
+  return (
+    <div className="w-[420px] p-2">
+      <div
+        ref={host}
+        className="overflow-hidden rounded-[4px] bg-[var(--bg-hover)]"
+        style={!compiled.ok ? { boxShadow: "inset 0 0 0 1px var(--danger)" } : undefined}
+      />
+      {!compiled.ok ? (
+        <p className="mt-1.5 flex items-start gap-1.5 text-[12px] text-[var(--danger)]">
+          <AlertCircle size={13} className="mt-0.5 shrink-0" />
+          <span>
+            {compiled.error.message}
+            {compiled.error.position ? ` (at character ${compiled.error.position + 1})` : ""}
+          </span>
+        </p>
+      ) : (
+        <>
+          <p className="mt-1.5 text-[12px] text-[var(--text-tertiary)]">
+            Returns {resultTypeName(compiled.compiled.resultType)}
+            {compiled.compiled.dependencies.length
+              ? ` · uses ${compiled.compiled.dependencies.join(", ")}`
+              : ""}
+          </p>
+          {preview !== null ? (
+            <p className="mt-1 truncate rounded-[4px] bg-[var(--bg-hover)] px-2 py-1 text-[12px] text-[var(--text-secondary)]">
+              Preview: {preview}
+            </p>
+          ) : null}
+        </>
+      )}
+      <Button
+        size="sm"
+        variant="primary"
+        className="mt-2"
+        disabled={!compiled.ok || saving}
+        onClick={async () => {
+          if (!compiled.ok) return;
+          setSaving(true);
+          try {
+            await apiPatch(`/api/properties/${property.id}`, {
+              config: {
+                expression,
+                resultType: resultTypeName(compiled.compiled.resultType),
+              },
+            });
+            refresh();
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        <Check size={14} /> Done
+      </Button>
+    </div>
+  );
+}

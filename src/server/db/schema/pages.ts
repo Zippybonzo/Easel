@@ -1,0 +1,159 @@
+import {
+  blob,
+  index,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+import { bool, json, timestamps } from "./_shared";
+
+export const pageKinds = ["page", "database"] as const;
+export type PageKind = (typeof pageKinds)[number];
+export const parentTypes = ["teamspace", "page", "database", "workspace_private"] as const;
+export type ParentType = (typeof parentTypes)[number];
+
+export type PageIcon =
+  | { type: "emoji"; emoji: string }
+  | { type: "lucide"; name: string; color?: string }
+  | { type: "file"; fileId: string };
+export type PageCover =
+  | { type: "gradient"; id: string; position?: number }
+  | { type: "file"; fileId: string; position?: number }
+  | { type: "external"; url: string; position?: number };
+
+export const pages = sqliteTable(
+  "pages",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind").$type<PageKind>().notNull().default("page"),
+    parentType: text("parent_type").$type<ParentType>().notNull(),
+    parentId: text("parent_id"),
+    databaseId: text("database_id"),
+    teamspaceId: text("teamspace_id"),
+    title: text("title").notNull().default(""),
+    iconJson: json<PageIcon>("icon_json"),
+    coverJson: json<PageCover>("cover_json"),
+    fullWidth: bool("full_width").notNull().default(0),
+    smallText: bool("small_text").notNull().default(0),
+    font: text("font").$type<"default" | "serif" | "mono">().notNull().default("default"),
+    locked: bool("locked").notNull().default(0),
+    sortIndex: real("sort_index").notNull().default(0),
+    createdBy: text("created_by"),
+    lastEditedBy: text("last_edited_by"),
+    lastEditedAt: text("last_edited_at"),
+    archived: bool("archived").notNull().default(0),
+    archivedAt: text("archived_at"),
+    archivedBy: text("archived_by"),
+    deletedPermanentlyAt: text("deleted_permanently_at"),
+    propertiesCacheJson: json<Record<string, unknown>>("properties_cache_json"),
+    ...timestamps,
+  },
+  (t) => [
+    index("pages_parent_idx").on(t.parentType, t.parentId, t.sortIndex),
+    index("pages_database_idx").on(t.databaseId),
+    index("pages_teamspace_idx").on(t.teamspaceId),
+    index("pages_archived_idx").on(t.archived),
+    index("pages_edited_idx").on(t.lastEditedAt),
+  ],
+);
+
+export const pageDocuments = sqliteTable("page_documents", {
+  pageId: text("page_id").primaryKey(),
+  snapshotJson: json<any[]>("snapshot_json"),
+  yjsState: blob("yjs_state"),
+  plainText: text("plain_text").notNull().default(""),
+  snapshotVersion: text("snapshot_version").notNull().default("0"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const pageBlockIndex = sqliteTable(
+  "page_block_index",
+  {
+    pageId: text("page_id").notNull(),
+    blockId: text("block_id").notNull(),
+    blockType: text("block_type").notNull(),
+    refPageId: text("ref_page_id"),
+    refDatabaseId: text("ref_database_id"),
+    refViewId: text("ref_view_id"),
+    refFileId: text("ref_file_id"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.pageId, t.blockId] }),
+    index("pbi_ref_page_idx").on(t.refPageId),
+    index("pbi_ref_db_idx").on(t.refDatabaseId),
+    index("pbi_ref_file_idx").on(t.refFileId),
+  ],
+);
+
+export const shareRoles = ["full", "edit", "comment", "view"] as const;
+export type ShareRole = (typeof shareRoles)[number];
+
+export const pageShares = sqliteTable(
+  "page_shares",
+  {
+    pageId: text("page_id").notNull(),
+    subjectType: text("subject_type")
+      .$type<"user" | "teamspace" | "everyone" | "public">()
+      .notNull(),
+    subjectId: text("subject_id").notNull().default(""),
+    role: text("role").$type<ShareRole>().notNull(),
+    inherited: bool("inherited").notNull().default(0),
+    sourcePageId: text("source_page_id"),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.pageId, t.subjectType, t.subjectId] }),
+    index("page_shares_subject_idx").on(t.subjectType, t.subjectId),
+  ],
+);
+
+export const publishedPages = sqliteTable(
+  "published_pages",
+  {
+    pageId: text("page_id").primaryKey(),
+    slug: text("slug").notNull(),
+    allowSearchEngines: bool("allow_search_engines").notNull().default(0),
+    allowDuplicate: bool("allow_duplicate").notNull().default(0),
+    publishedBy: text("published_by"),
+    publishedAt: text("published_at").notNull(),
+  },
+  (t) => [uniqueIndex("published_slug_uq").on(t.slug)],
+);
+
+export const pageFavorites = sqliteTable(
+  "page_favorites",
+  {
+    userId: text("user_id").notNull(),
+    pageId: text("page_id").notNull(),
+    sortIndex: real("sort_index").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.pageId] })],
+);
+
+export const pageVisits = sqliteTable(
+  "page_visits",
+  {
+    userId: text("user_id").notNull(),
+    pageId: text("page_id").notNull(),
+    visitedAt: text("visited_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.pageId] }),
+    index("page_visits_recent_idx").on(t.userId, t.visitedAt),
+  ],
+);
+
+export const accessRequests = sqliteTable(
+  "access_requests",
+  {
+    id: text("id").primaryKey(),
+    pageId: text("page_id").notNull(),
+    userId: text("user_id").notNull(),
+    message: text("message"),
+    status: text("status").$type<"pending" | "granted" | "denied">().notNull().default("pending"),
+    ...timestamps,
+  },
+  (t) => [index("access_requests_page_idx").on(t.pageId, t.status)],
+);

@@ -1,0 +1,160 @@
+"use client";
+
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+
+export type ThreadComment = {
+  id: string;
+  userId: string;
+  createdAt: Date;
+  updatedAt: Date;
+  reactions: { emoji: string; userIds: string[] }[];
+  metadata?: unknown;
+  body: any;
+};
+
+export type Thread = {
+  id: string;
+  comments: ThreadComment[];
+  resolved: boolean;
+  resolvedUpdatedAt?: Date;
+  resolvedBy?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  metadata?: unknown;
+};
+
+export class EaselThreadStore {
+  private pageId: string;
+  private userId: string;
+  private cache = new Map<string, Thread>();
+  private listeners = new Set<(threads: Map<string, Thread>) => void>();
+
+  constructor(pageId: string, userId: string) {
+    this.pageId = pageId;
+    this.userId = userId;
+  }
+
+  async load(): Promise<Map<string, Thread>> {
+    const res = await apiGet<{ comments: any[] }>(`/api/pages/${this.pageId}/comments`);
+    const threads = new Map<string, Thread>();
+    for (const c of res.comments) {
+      const existing = threads.get(c.threadId);
+      const comment: ThreadComment = {
+        id: c.id,
+        userId: c.authorId,
+        createdAt: new Date(c.createdAt),
+        updatedAt: new Date(c.editedAt ?? c.createdAt),
+        reactions: c.reactions.map((r: any) => ({ emoji: r.emoji, userIds: r.users })),
+        body: c.body,
+        metadata: { blockId: c.blockId, markId: c.markId },
+      };
+      if (existing) existing.comments.push(comment);
+      else
+        threads.set(c.threadId, {
+          id: c.threadId,
+          comments: [comment],
+          resolved: c.resolved,
+          resolvedBy: c.resolvedBy ?? undefined,
+          createdAt: new Date(c.createdAt),
+          updatedAt: new Date(c.createdAt),
+        });
+    }
+    this.cache = threads;
+    this.emit();
+    return threads;
+  }
+
+  // Registers `listener` only -- it must NOT be called synchronously here.
+  // BlockNote's CommentsPlugin subscribes from inside the BlockNoteEditor
+  // constructor, before `editor._tiptapEditor` has been assigned, and its
+  // listener calls `editor.transact()`. Calling back synchronously therefore
+  // throws "undefined is not an object (evaluating 'this._tiptapEditor.state')"
+  // and takes the whole editor down. BlockNote does its own initial pass via
+  // `editor.onCreate` + `getThreads()`, and `load()` emits once the fetch
+  // resolves, so no initial state is lost by deferring.
+  subscribe(listener: (threads: Map<string, Thread>) => void): () => void {
+    this.listeners.add(listener);
+    this.load().catch(() => {});
+    return () => this.listeners.delete(listener);
+  }
+
+  private emit() {
+    for (const listener of this.listeners) listener(this.cache);
+  }
+
+  getThreads(): Map<string, Thread> {
+    return this.cache;
+  }
+
+  async createThread(options: { initialComment: { body: any }; metadata?: any }): Promise<Thread> {
+    const created = await apiPost<{ comment: any }>(`/api/pages/${this.pageId}/comments`, {
+      body: options.initialComment.body,
+      blockId: options.metadata?.blockId ?? null,
+      markId: options.metadata?.markId ?? null,
+    });
+    await this.load();
+    return this.cache.get(created.comment.threadId)!;
+  }
+
+  async addComment(options: { comment: { body: any }; threadId: string }): Promise<ThreadComment> {
+    await apiPost(`/api/pages/${this.pageId}/comments`, {
+      threadId: options.threadId,
+      body: options.comment.body,
+    });
+    await this.load();
+    return this.cache.get(options.threadId)!.comments.slice(-1)[0]!;
+  }
+
+  async updateComment(options: { comment: { body: any }; threadId: string; commentId: string }) {
+    await apiPatch(`/api/comments/${options.commentId}`, { body: options.comment.body });
+    await this.load();
+  }
+
+  async deleteComment(options: { threadId: string; commentId: string }) {
+    await apiDelete(`/api/comments/${options.commentId}`);
+    await this.load();
+  }
+
+  async deleteThread(options: { threadId: string }) {
+    const thread = this.cache.get(options.threadId);
+    for (const comment of thread?.comments ?? []) await apiDelete(`/api/comments/${comment.id}`);
+    await this.load();
+  }
+
+  async resolveThread(options: { threadId: string }) {
+    await apiPost(`/api/comments/${options.threadId}/resolve`, {
+      pageId: this.pageId,
+      resolved: true,
+    });
+    await this.load();
+  }
+
+  async unresolveThread(options: { threadId: string }) {
+    await apiPost(`/api/comments/${options.threadId}/resolve`, {
+      pageId: this.pageId,
+      resolved: false,
+    });
+    await this.load();
+  }
+
+  async addReaction(options: { threadId: string; commentId: string; emoji: string }) {
+    await apiPost(`/api/comments/${options.commentId}/reactions`, { emoji: options.emoji });
+    await this.load();
+  }
+
+  async deleteReaction(options: { threadId: string; commentId: string; emoji: string }) {
+    await apiPost(`/api/comments/${options.commentId}/reactions`, { emoji: options.emoji });
+    await this.load();
+  }
+
+  auth = {
+    canAddComment: () => true,
+    canDeleteComment: (comment: ThreadComment) => comment.userId === this.userId,
+    canUpdateComment: (comment: ThreadComment) => comment.userId === this.userId,
+    canDeleteThread: () => true,
+    canResolveThread: () => true,
+    canUnresolveThread: () => true,
+    canAddReaction: () => true,
+    canDeleteReaction: (_c: ThreadComment, emoji: string) => true,
+  };
+}

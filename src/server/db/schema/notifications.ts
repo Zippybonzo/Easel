@@ -1,0 +1,41 @@
+import { index, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { json, timestamps } from "./_shared";
+
+export type NotificationKind =
+  | "mention"
+  | "comment_reply"
+  | "assigned"
+  | "page_shared"
+  | "access_request"
+  | "access_granted"
+  | "form_submission"
+  | "date_reminder"
+  | "teamspace_invite"
+  | "export_ready";
+
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    kind: text("kind").$type<NotificationKind>().notNull(),
+    payloadJson: json<Record<string, any>>("payload_json").notNull(),
+    pageId: text("page_id"),
+    actorId: text("actor_id"),
+    readAt: text("read_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.readAt, t.createdAt)],
+);
+
+export type NotificationPrefs = {
+  inApp: Record<string, boolean>;
+  discordDm: Record<string, boolean>;
+  discordUserId?: string;
+};
+
+export const notificationPrefs = sqliteTable("notification_prefs", {
+  userId: text("user_id").primaryKey(),
+  prefsJson: json<NotificationPrefs>("prefs_json").notNull(),
+  ...timestamps,
+});

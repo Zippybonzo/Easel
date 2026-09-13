@@ -1,0 +1,17 @@
+"use client";
+
+export default function GlobalError({ error, reset }: { error: Error; reset: () => void }) {
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center">
+      <h1 className="text-[24px] font-bold">Something went wrong</h1>
+      <p className="max-w-[420px] text-[14px] text-[var(--text-secondary)]">{error.message}</p>
+      <button
+        type="button"
+        onClick={reset}
+        className="mt-2 inline-flex h-9 items-center rounded-[6px] bg-[var(--accent)] px-4 text-[14px] font-medium text-white"
+      >
+        Try again
+      </button>
+    </main>
+  );
+}

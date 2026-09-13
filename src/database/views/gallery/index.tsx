@@ -1,0 +1,127 @@
+"use client";
+
+import { cn } from "@/lib/cn";
+import { fileSrc } from "@/lib/upload";
+import { PageIcon } from "@/ui/page-icon";
+import { Plus } from "lucide-react";
+import { useMemo } from "react";
+import type { DatabaseStore } from "../../store";
+import type { PropertyDTO, RowDTO } from "../../types";
+import { PropertyCell } from "../../ui/cells";
+import { useDatabase } from "../../ui/context";
+
+const HEIGHTS = { small: 120, medium: 180, large: 260 };
+
+export function GalleryView({ store }: { store: DatabaseStore }) {
+  const { database, view, rows, groups, createRow } = store;
+  const { openRow, readOnly, updateValue } = useDatabase();
+
+  const cardProps = useMemo(() => {
+    if (!database || !view) return [];
+    const ids = view.visibleProperties ?? [];
+    return database.properties.filter((p) => ids.includes(p.id) && p.type !== "title");
+  }, [database, view]);
+
+  if (!database || !view) return null;
+  const coverHeight = HEIGHTS[view.options.cardSize ?? "medium"];
+  const preview = view.options.cardPreview ?? "cover";
+
+  const renderCards = (list: RowDTO[]) => (
+    <div
+      className="grid gap-4"
+      style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}
+    >
+      {list.map((row) => {
+        const fileId =
+          preview === "cover"
+            ? row.cover?.fileId
+            : preview !== "none"
+              ? ((row.values[preview] as string[]) ?? [])[0]
+              : undefined;
+        return (
+          <button
+            type="button"
+            key={row.id}
+            onClick={() => openRow(row.id)}
+            className="overflow-hidden rounded-[6px] border border-[var(--border)] text-left transition-shadow duration-100 hover:shadow-[var(--shadow-card-hover)]"
+            style={{ boxShadow: "var(--shadow-card)" }}
+          >
+            {preview !== "none" ? (
+              fileId ? (
+                <img
+                  src={fileSrc(fileId, "medium")}
+                  alt=""
+                  className={cn(
+                    "w-full bg-[var(--bg-hover)]",
+                    view.options.fitImage ? "object-contain" : "object-cover",
+                  )}
+                  style={{ height: coverHeight }}
+                />
+              ) : (
+                <div
+                  className="flex w-full items-center justify-center bg-[var(--bg-hover)] text-[var(--text-quaternary)]"
+                  style={{ height: coverHeight }}
+                >
+                  <PageIcon icon={row.icon} size={28} />
+                </div>
+              )
+            ) : null}
+            <div className="p-3">
+              <div className="flex items-start gap-1.5">
+                <PageIcon icon={row.icon} size={16} fallback={false} />
+                <span className="text-[14px] font-medium">{row.title || "Untitled"}</span>
+              </div>
+              <div className="mt-2 flex flex-col gap-1">
+                {cardProps.map((property) => (
+                  <div key={property.id} className="text-[12px] text-[var(--text-secondary)]">
+                    <PropertyCell
+                      property={property}
+                      row={row}
+                      value={row.values[property.id]}
+                      readOnly
+                      variant="card"
+                      onChange={(value) => updateValue(row.id, property.id, value)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </button>
+        );
+      })}
+      {!readOnly ? (
+        <button
+          type="button"
+          className="flex min-h-[120px] items-center justify-center gap-1.5 rounded-[6px] border border-dashed border-[var(--border-strong)] text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+          onClick={() => createRow()}
+        >
+          <Plus size={15} /> New
+        </button>
+      ) : null}
+    </div>
+  );
+
+  if (groups)
+    return (
+      <div className="flex flex-col gap-6">
+        {groups.map((group) => (
+          <div key={group.key}>
+            <div className="mb-2 flex items-center gap-2">
+              <span
+                className="rounded-[3px] px-1.5 text-[13px] font-medium"
+                style={{
+                  background: group.color ? `var(--chip-${group.color})` : "var(--bg-hover)",
+                }}
+              >
+                {group.label}
+              </span>
+              <span className="text-[12px] text-[var(--text-tertiary)]">{group.count}</span>
+            </div>
+            {renderCards(group.rows ?? [])}
+          </div>
+        ))}
+      </div>
+    );
+
+  return renderCards(rows);
+}
