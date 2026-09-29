@@ -21,7 +21,9 @@ import { Copy, Scissors, SquareSlash, Trash2, WifiOff } from "lucide-react";
 import { Component, useCallback, useEffect, useMemo, useState } from "react";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/shadcn/style.css";
+import { type SchemaSource, describeSchema, normaliseBlocks } from "@/lib/block-schema";
 import { apiGet } from "@/lib/fetcher";
+import { inlineToPlain } from "@/lib/rich-text";
 import { uploadFile } from "@/lib/upload";
 import {
   ContextMenu,
@@ -41,14 +43,11 @@ import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
 import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
 import { type MentionItem, MentionMenu, SlashMenu } from "./suggestion-menu";
 
+const snapshotSchema = describeSchema(easelSchemaWithColumns as unknown as SchemaSource);
+
 function sanitizeBlocks(input: unknown): any[] | undefined {
-  if (!Array.isArray(input) || !input.length) return undefined;
-  const out: any[] = [];
-  for (const b of input) {
-    if (!b || typeof b !== "object" || typeof (b as any).type !== "string") continue;
-    out.push(b);
-  }
-  return out.length ? out : undefined;
+  const blocks = normaliseBlocks(input, snapshotSchema);
+  return blocks.length ? blocks : undefined;
 }
 
 export type EditorUser = {
@@ -467,7 +466,7 @@ function CollaborativeEditor({
 }
 
 class EditorBoundary extends Component<
-  { children: React.ReactNode; pageId: string },
+  { children: React.ReactNode; pageId: string; fallback?: React.ReactNode },
   { crashed: boolean }
 > {
   state = { crashed: false };
@@ -482,6 +481,7 @@ class EditorBoundary extends Component<
   }
   render() {
     if (!this.state.crashed) return this.props.children;
+    if (this.props.fallback !== undefined) return this.props.fallback;
     return (
       <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-hover)] p-4 text-[13px] text-[var(--text-secondary)]">
         <div className="mb-2 font-medium text-[var(--text-primary)]">Editor failed to load</div>
@@ -498,15 +498,49 @@ class EditorBoundary extends Component<
   }
 }
 
-export function ReadOnlyEditor({
-  content,
-  font = "default",
-  smallText = false,
-}: {
+type ReadOnlyEditorProps = {
   content: any[];
   font?: "default" | "serif" | "mono";
   smallText?: boolean;
-}) {
+};
+
+function blockLines(blocks: unknown, out: string[] = []): string[] {
+  if (!Array.isArray(blocks)) return out;
+  for (const block of blocks) {
+    if (!block || typeof block !== "object") continue;
+    const { content, children } = block as { content?: any; children?: unknown };
+    const line =
+      content?.type === "tableContent"
+        ? (content.rows ?? [])
+            .map((row: any) =>
+              (row?.cells ?? [])
+                .map((cell: any) => inlineToPlain(Array.isArray(cell) ? cell : cell?.content))
+                .join("  "),
+            )
+            .join("\n")
+        : inlineToPlain(content);
+    if (line) out.push(line);
+    blockLines(children, out);
+  }
+  return out;
+}
+
+function PlainDocument({ content, font = "default", smallText = false }: ReadOnlyEditorProps) {
+  const lines = blockLines(content);
+  return (
+    <div className="easel-editor" data-font={font} data-small-text={smallText}>
+      <div className="flex flex-col gap-2 px-[54px] py-1 text-[var(--text-primary)]">
+        {lines.map((line, index) => (
+          <p key={`${index}-${line.slice(0, 16)}`} className="whitespace-pre-wrap">
+            {line}
+          </p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ReadOnlyView({ content, font = "default", smallText = false }: ReadOnlyEditorProps) {
   const safeContent = sanitizeBlocks(content) ?? [{ type: "paragraph", content: [] }];
   const editor: any = useCreateBlockNote({
     schema: easelSchemaWithColumns,
@@ -523,10 +557,16 @@ export function ReadOnlyEditor({
     );
   }
   return (
-    <EditorBoundary pageId="readonly">
-      <div className="easel-editor" data-font={font} data-small-text={smallText}>
-        <BlockNoteView editor={editor} editable={false} slashMenu={false} />
-      </div>
+    <div className="easel-editor" data-font={font} data-small-text={smallText}>
+      <BlockNoteView editor={editor} editable={false} slashMenu={false} />
+    </div>
+  );
+}
+
+export function ReadOnlyEditor(props: ReadOnlyEditorProps) {
+  return (
+    <EditorBoundary pageId="readonly" fallback={<PlainDocument {...props} />}>
+      <ReadOnlyView {...props} />
     </EditorBoundary>
   );
 }
