@@ -1,17 +1,18 @@
 import { propertyType } from "@/database/properties/registry";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { env } from "../cf";
 import { all, db, run } from "../db/client";
 import { loadProperties } from "../db/queries/database";
 import { createPage } from "../db/queries/pages";
 import { createDatabase, createProperty } from "../db/queries/properties";
 import { createRow } from "../db/queries/row-writes";
-import { importJobs, pageDocuments, pages } from "../db/schema";
+import { importJobs, pageDocuments, pages, users } from "../db/schema";
 import { blocksToPlainText } from "../durable-objects/yjs-blocks";
 import { inferPropertyType, parseCsv } from "../export/csv";
 import { inflateRaw, readZip } from "../export/zip";
+import { requireParentPermission } from "../permissions/targets";
 import { enqueue } from "../queue/producer";
 import { extractTitle, markdownToBlocks } from "./markdown-parser";
 
@@ -48,8 +49,36 @@ export async function createImportJob(input: {
   return id;
 }
 
-export async function importStatus(id: string) {
-  return db().query.importJobs.findFirst({ where: eq(importJobs.id, id) });
+export async function importStatus(id: string, userId: string) {
+  return db().query.importJobs.findFirst({
+    where: and(eq(importJobs.id, id), eq(importJobs.userId, userId)),
+  });
+}
+
+async function canWriteTarget(userId: string, target: ImportTarget): Promise<boolean> {
+  const user = await db().query.users.findFirst({ where: eq(users.id, userId) });
+  if (!user || user.disabled) return false;
+  try {
+    await requireParentPermission(
+      {
+        id: user.id,
+        discordId: user.discordId,
+        username: user.username,
+        globalName: user.globalName,
+        avatarUrl: user.avatarUrl,
+        email: user.email,
+        role: user.role,
+        color: user.color,
+        discordRoles: user.discordRolesJson ?? [],
+        disabled: false,
+      },
+      target.parentType,
+      target.parentId,
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function runImportStep(importJobId: string, step: number): Promise<void> {
@@ -58,6 +87,8 @@ export async function runImportStep(importJobId: string, step: number): Promise<
   const target = (job.resultJson as any)?.target as ImportTarget;
   const object = await env().FILES.get(`imports/${importJobId}`);
   if (!object) return fail(importJobId, "Upload expired");
+  if (!target || !(await canWriteTarget(job.userId, target)))
+    return fail(importJobId, "You no longer have access to the destination");
 
   try {
     await db()

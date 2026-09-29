@@ -2,7 +2,8 @@ import { zId, zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { createPage } from "@/server/db/queries/pages";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
-import { requirePermission } from "@/server/permissions/resolve";
+import { syncPageFileRefs } from "@/server/files";
+import { requireParentPermission } from "@/server/permissions/targets";
 import { z } from "zod";
 
 const body = z.object({
@@ -17,9 +18,10 @@ const body = z.object({
 export const POST = route(async (request) => {
   const { user } = await requireAuthContext();
   const input = await parseBody(request, body);
-  if (input.parentId && ["page", "database"].includes(input.parentType))
-    await requirePermission(user, input.parentId, "edit");
+  await requireParentPermission(user, input.parentType, input.parentId);
   const page = await createPage({ ...input, actorId: user.id });
+  if (input.icon || input.cover)
+    await syncPageFileRefs(page.id, { icon: input.icon ?? null, cover: input.cover ?? null }, user);
   await invalidateSidebar();
   return json({ id: page.id, page }, { status: 201 });
 });
