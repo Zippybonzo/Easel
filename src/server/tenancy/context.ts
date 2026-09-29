@@ -84,6 +84,7 @@ export async function requireWorkspaceContext(
     const id =
       options.workspaceId ??
       auth.tokenWorkspaceId ??
+      auth.user.inspect?.workspaceId ??
       (await requestedWorkspaceId()) ??
       (await fallbackWorkspaceId(auth.user.id));
     ws = id ? await getWorkspaceById(id) : null;
@@ -94,6 +95,8 @@ export async function requireWorkspaceContext(
   }
   if (auth.tokenWorkspaceId && ws && ws.id !== auth.tokenWorkspaceId)
     throw forbidden("This token belongs to a different workspace");
+  if (auth.user.inspect && ws && ws.id !== auth.user.inspect.workspaceId)
+    throw notFound("Workspace not found");
   if (!ws) throw notFound("Workspace not found");
   const access = await workspaceAccess(auth, ws);
   if ("error" in access) {
@@ -106,7 +109,7 @@ export async function requireWorkspaceContext(
   }
   const role = access.membership.role;
   if (options.minRole && !roleAtLeast(role, options.minRole)) throw forbidden();
-  touchActive(ws.id, auth.user.id);
+  if (!auth.user.inspect) touchActive(ws.id, auth.user.id);
   return { ...auth, workspace: ws, membership: access.membership, role };
 }
 

@@ -17,6 +17,7 @@ export type SessionUser = {
   email: string | null;
   color: string;
   banned: boolean;
+  inspect?: { sessionId: string; actorUserId: string; workspaceId: string; expiresAt: string };
 };
 
 export function toSessionUser(user: typeof users.$inferSelect): SessionUser {

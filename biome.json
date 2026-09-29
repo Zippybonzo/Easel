@@ -12,7 +12,8 @@
       "drizzle/meta",
       "test-results",
       "playwright-report",
-      "seed-debug.sql"
+      "seed-debug.sql",
+      ".claude"
     ]
   },
   "formatter": {

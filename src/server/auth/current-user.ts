@@ -5,8 +5,8 @@ import { cookies, headers } from "next/headers";
 import { localGet, localSet } from "../cache/local";
 import { env, waitUntil } from "../cf";
 import { db } from "../db/client";
-import { apiTokens, users } from "../db/schema";
-import { SESSION_COOKIE, SESSION_REFRESH_MS } from "./constants";
+import { adminInspectSessions, apiTokens, users } from "../db/schema";
+import { INSPECT_COOKIE, SESSION_COOKIE, SESSION_REFRESH_MS } from "./constants";
 import { type SessionUser, hashToken, readSession, refreshSession, toSessionUser } from "./session";
 
 export type AuthContext = {
@@ -31,6 +31,32 @@ function touchLastSeen(userId: string): void {
   );
 }
 
+async function inspectSubject(
+  inspectId: string,
+  actor: SessionUser,
+  sessionId: string,
+): Promise<SessionUser | null> {
+  const row = await db().query.adminInspectSessions.findFirst({
+    where: eq(adminInspectSessions.id, inspectId),
+  });
+  if (!row || row.endedAt || row.actorUserId !== actor.id || row.actorSessionId !== sessionId)
+    return null;
+  if (new Date(row.expiresAt).getTime() <= Date.now()) return null;
+  const { platformAdminKind } = await import("../tenancy/platform");
+  if (!(await platformAdminKind(actor))) return null;
+  const subject = await db().query.users.findFirst({ where: eq(users.id, row.subjectUserId) });
+  if (!subject) return null;
+  return {
+    ...toSessionUser(subject),
+    inspect: {
+      sessionId: row.id,
+      actorUserId: actor.id,
+      workspaceId: row.workspaceId,
+      expiresAt: row.expiresAt,
+    },
+  };
+}
+
 export async function getAuth(): Promise<AuthContext | null> {
   const store = await cookies();
   const sessionId = store.get(SESSION_COOKIE)?.value;
@@ -40,6 +66,11 @@ export async function getAuth(): Promise<AuthContext | null> {
       const remaining = new Date(found.session.expiresAt).getTime() - Date.now();
       if (remaining < SESSION_REFRESH_MS * 29) waitUntil(refreshSession(found.session));
       touchLastSeen(found.user.id);
+      const inspectId = store.get(INSPECT_COOKIE)?.value;
+      if (inspectId) {
+        const subject = await inspectSubject(inspectId, found.user, sessionId);
+        if (subject) return { user: subject, sessionId, scopes: ["read"], tokenWorkspaceId: null };
+      }
       return { user: found.user, sessionId, scopes: null, tokenWorkspaceId: null };
     }
   }

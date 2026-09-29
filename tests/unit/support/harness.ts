@@ -1,7 +1,7 @@
 import { localClear } from "@/server/cache/local";
 import { type EaselEnv, setEnvOverride } from "@/server/cf";
 import { type TestD1, createD1 } from "./d1";
-import { setRequestHeaders } from "./next-headers";
+import { setRequestCookies, setRequestHeaders } from "./next-headers";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -173,6 +173,7 @@ export async function seedMembership(
 
 export function signIn(userId: string | null): void {
   setRequestHeaders(userId ? { "x-easel-test-user": userId } : {});
+  setRequestCookies({});
   localClear();
 }
 

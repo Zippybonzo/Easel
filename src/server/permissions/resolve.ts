@@ -6,7 +6,7 @@ import { chunked, placeholders } from "../db/in-list";
 import type { WorkspaceRole } from "../db/schema";
 import { getMembership, getWorkspaceById, isUsable } from "../tenancy/workspaces";
 import { type ComputeInput, type ShareInput, computePermission } from "./compute";
-import { type PermissionLevel, atLeast } from "./types";
+import { type PermissionLevel, atLeast, lowest } from "./types";
 
 /**
  * Resolved levels live in the isolate rather than KV.
@@ -19,7 +19,10 @@ import { type PermissionLevel, atLeast } from "./types";
  */
 const CACHE_TTL_MS = 30_000;
 
-const cacheKey = (userId: string, pageId: string) => `perm:${userId}:${pageId}`;
+const cacheKey = (user: Pick<SessionUser, "id" | "inspect">, pageId: string) =>
+  user.inspect
+    ? `perm:${user.id}:i:${user.inspect.workspaceId}:${pageId}`
+    : `perm:${user.id}:${pageId}`;
 
 export async function bumpPermissionVersion(userId?: string): Promise<void> {
   localDeletePrefix(userId ? `perm:${userId}:` : "perm:");
@@ -161,7 +164,7 @@ export async function resolvePagePermissions(
     const page = rows.get(id);
     const hit =
       page && user && !options.skipCache
-        ? localGet<PermissionLevel>(cacheKey(user.id, id))
+        ? localGet<PermissionLevel>(cacheKey(user, id))
         : undefined;
     if (!page) levels.set(id, "none");
     else if (hit !== undefined) levels.set(id, hit);
@@ -179,7 +182,9 @@ export async function resolvePagePermissions(
     Promise.all(workspaceIds.map((id) => getWorkspaceById(id))),
   ]);
   const usableWorkspaces = new Map(
-    workspaces.filter((w) => w && isUsable(w)).map((w) => [w!.id, w!]),
+    workspaces
+      .filter((w) => w && isUsable(w) && (!user?.inspect || w.id === user.inspect.workspaceId))
+      .map((w) => [w!.id, w!]),
   );
   const isPublished = (id: string) =>
     published.has(id) || (shares.get(id) ?? []).some((s) => s.subjectType === "public");
@@ -214,7 +219,7 @@ export async function resolvePagePermissions(
     const role = roles.get(ws.id) ?? null;
     const row = page.teamspaceId ? (teamspaceRows.get(page.teamspaceId) ?? null) : null;
     const teamspace = row && row.workspaceId === page.workspaceId ? row : null;
-    const level = computePermission({
+    const computed = computePermission({
       user: role ? { id: user.id, role } : null,
       page: {
         id: page.id,
@@ -229,7 +234,8 @@ export async function resolvePagePermissions(
       isPublished: isPublished(page.id),
       adminsSeePrivateTeamspaces: ws.settingsJson?.adminsSeePrivateTeamspaces ?? true,
     });
-    localSet(cacheKey(user.id, page.id), level, CACHE_TTL_MS);
+    const level = user.inspect ? lowest(computed, "view") : computed;
+    localSet(cacheKey(user, page.id), level, CACHE_TTL_MS);
     levels.set(page.id, level);
   }
   return levels;

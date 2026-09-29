@@ -1,4 +1,5 @@
 export const SESSION_COOKIE = "easel_session";
+export const INSPECT_COOKIE = "easel_inspect";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const SESSION_REFRESH_MS = 24 * 60 * 60 * 1000;
 export const OAUTH_STATE_COOKIE = "easel_oauth_state";

@@ -32,7 +32,7 @@ export function errorResponse(error: unknown): Response {
       : null;
   console.error("api error", detail, cause ?? "", error);
   return Response.json(
-    { error: { code: "internal", message: "Something went wrong", details: cause ?? detail } },
+    { error: { code: "internal", message: "Something went wrong" } },
     { status: 500 },
   );
 }
@@ -53,8 +53,11 @@ export async function checkOrigin(): Promise<void> {
 
 async function requireWriteScope(): Promise<void> {
   const h = await headers();
-  if (!h.get("authorization")?.startsWith("Bearer ")) return;
+  const bearer = h.get("authorization")?.startsWith("Bearer ");
+  const inspecting = (h.get("cookie") ?? "").includes("easel_inspect=");
+  if (!bearer && !inspecting) return;
   const auth = await getAuth();
+  if (auth?.user.inspect) throw forbidden("Inspect mode is read-only");
   if (auth?.scopes && !auth.scopes.includes("write"))
     throw forbidden('This token is missing the "write" scope');
 }
