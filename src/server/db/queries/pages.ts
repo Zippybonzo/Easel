@@ -573,28 +573,35 @@ export async function favoritePages(userId: string) {
   );
 }
 
+const UPCOMING_SCAN_LIMIT = 2048;
+
 export async function upcomingPages(
   user: SessionUser,
   from: string,
   to: string,
   limit = 8,
 ): Promise<{ id: string; title: string; icon_json: string | null; value_date: string }[]> {
-  const rows = await all<{
-    id: string;
-    title: string;
-    icon_json: string | null;
-    value_date: string;
-  }>(
-    `SELECT p.id, p.title, p.icon_json, pv.value_date
-     FROM property_values pv
-     JOIN properties pr ON pr.id = pv.property_id AND pr.type = 'date'
-     JOIN pages p ON p.id = pv.page_id
-     WHERE p.archived = 0 AND pv.value_date >= ? AND pv.value_date <= ?
-     ORDER BY pv.value_date LIMIT ?`,
-    [from, to, limit * 8],
-  );
-  const visible = await filterVisiblePageIds(user, [...new Set(rows.map((r) => r.id))]);
-  return rows.filter((r) => visible.has(r.id)).slice(0, limit);
+  type Upcoming = { id: string; title: string; icon_json: string | null; value_date: string };
+  const out: Upcoming[] = [];
+  let offset = 0;
+  let batch = limit * 8;
+  while (out.length < limit && offset < UPCOMING_SCAN_LIMIT) {
+    const rows = await all<Upcoming>(
+      `SELECT p.id, p.title, p.icon_json, pv.value_date
+       FROM property_values pv
+       JOIN properties pr ON pr.id = pv.property_id AND pr.type = 'date'
+       JOIN pages p ON p.id = pv.page_id
+       WHERE p.archived = 0 AND pv.value_date >= ? AND pv.value_date <= ?
+       ORDER BY pv.value_date, pv.page_id, pv.property_id LIMIT ? OFFSET ?`,
+      [from, to, batch, offset],
+    );
+    const visible = await filterVisiblePageIds(user, [...new Set(rows.map((r) => r.id))]);
+    out.push(...rows.filter((r) => visible.has(r.id)));
+    if (rows.length < batch) break;
+    offset += batch;
+    batch = Math.min(batch * 2, UPCOMING_SCAN_LIMIT - offset);
+  }
+  return out.slice(0, limit);
 }
 
 export async function onlyVisible<T extends { id: string }>(

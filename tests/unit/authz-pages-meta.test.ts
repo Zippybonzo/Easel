@@ -74,6 +74,20 @@ describe("home upcoming", () => {
     );
     expect(rows.map((r) => r.id)).toEqual(["seen-0", "seen-1", "seen-2"]);
   });
+
+  it("keeps looking past a long run of hidden rows", async () => {
+    for (let i = 0; i < 200; i++)
+      await datedRow(`hr-${i}`, `2026-03-01T${String(i % 24).padStart(2, "0")}:00:00.000Z`, {
+        createdBy: "alice",
+      });
+    await datedRow("bob-task", "2026-03-02T09:00:00.000Z", { teamspaceId: "ts-open" });
+    const rows = await upcomingPages(
+      user("bob"),
+      "2026-03-01T00:00:00.000Z",
+      "2026-03-10T00:00:00.000Z",
+    );
+    expect(rows.map((r) => r.id)).toEqual(["bob-task"]);
+  });
 });
 
 describe("page metadata", () => {
