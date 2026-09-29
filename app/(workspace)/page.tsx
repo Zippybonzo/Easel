@@ -1,33 +1,21 @@
 import { relativeTime } from "@/lib/time";
 import { getAuth } from "@/server/auth/current-user";
-import { all } from "@/server/db/client";
-import { favoritePages, recentPages } from "@/server/db/queries/pages";
+import { favoritePages, onlyVisible, recentPages, upcomingPages } from "@/server/db/queries/pages";
 import { PageChrome } from "@/ui/app/shell";
 import { PageIcon } from "@/ui/page-icon";
 import Link from "next/link";
-
-function greeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 5) return "Good evening";
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
+import { HomeGreeting } from "./home-greeting";
 
 export default async function HomePage() {
   const auth = await getAuth();
   if (!auth) return null;
   const [recent, favorites, upcoming] = await Promise.all([
-    recentPages(auth.user.id, 12),
-    favoritePages(auth.user.id),
-    all<any>(
-      `SELECT p.id, p.title, p.icon_json, pv.value_date
-       FROM property_values pv
-       JOIN properties pr ON pr.id = pv.property_id AND pr.type = 'date'
-       JOIN pages p ON p.id = pv.page_id
-       WHERE p.archived = 0 AND pv.value_date >= ? AND pv.value_date <= ?
-       ORDER BY pv.value_date LIMIT 8`,
-      [new Date().toISOString(), new Date(Date.now() + 14 * 86400000).toISOString()],
+    recentPages(auth.user.id, 12).then((rows) => onlyVisible(auth.user, rows)),
+    favoritePages(auth.user.id).then((rows) => onlyVisible(auth.user, rows)),
+    upcomingPages(
+      auth.user,
+      new Date().toISOString(),
+      new Date(Date.now() + 14 * 86400000).toISOString(),
     ),
   ]);
 
@@ -35,9 +23,7 @@ export default async function HomePage() {
     <>
       <PageChrome breadcrumbs={[{ id: "home", title: "Home" }]} meta={null} />
       <div className="mx-auto w-full max-w-[900px] px-12 py-16">
-        <h1 className="mb-10 text-center text-[28px] font-bold">
-          {greeting()}, {auth.user.globalName || auth.user.username}
-        </h1>
+        <HomeGreeting name={auth.user.globalName || auth.user.username} />
 
         <section className="mb-10">
           <h2 className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">

@@ -1,9 +1,27 @@
 import { getAuth } from "@/server/auth/current-user";
-import { getPage, pageAncestors } from "@/server/db/queries/pages";
+import {
+  getPage,
+  onlyVisible,
+  pageAncestors,
+  pageChromeState,
+  visiblePageTitle,
+} from "@/server/db/queries/pages";
 import { atLeast, resolvePagePermission } from "@/server/permissions";
 import { PageView } from "@/ui/app/page-view";
 import { PageChrome } from "@/ui/app/shell";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ pageId: string; viewId: string }>;
+}): Promise<Metadata> {
+  const { pageId } = await params;
+  const auth = await getAuth();
+  const title = await visiblePageTitle(auth?.user ?? null, pageId);
+  return title ? { title } : {};
+}
 
 export default async function ViewRoute({
   params,
@@ -16,7 +34,10 @@ export default async function ViewRoute({
   if (level === "none") notFound();
   const page = await getPage(pageId);
   if (!page || page.kind !== "database") notFound();
-  const ancestors = await pageAncestors(pageId);
+  const [ancestors, chrome] = await Promise.all([
+    pageAncestors(pageId).then((rows) => onlyVisible(auth?.user ?? null, rows)),
+    pageChromeState(auth?.user.id ?? null, pageId),
+  ]);
 
   return (
     <>
@@ -36,11 +57,11 @@ export default async function ViewRoute({
           locked: !!page.locked,
           hasCover: !!page.coverJson,
           lastEditedAt: page.lastEditedAt,
-          favorite: false,
-          published: false,
+          favorite: chrome.favorite,
+          published: chrome.published,
           canEdit: atLeast(level, "edit"),
           canShare: level === "full",
-          openThreads: 0,
+          openThreads: chrome.openThreads,
         }}
       />
       <PageView
