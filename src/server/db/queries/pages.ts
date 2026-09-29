@@ -4,6 +4,7 @@ import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
+import { localGet, localSet } from "../../cache/local";
 import { copyPageFileRefs } from "../../files";
 import { descendantPageIds } from "../../permissions/materialise";
 import { filterVisiblePageIds, resolvePagePermission } from "../../permissions/resolve";
@@ -95,18 +96,31 @@ async function nextSortIndex(
   return (rows[0]?.mx ?? 0) + 1024;
 }
 
-export async function assertPageCapacity(workspaceId: string, adding = 1): Promise<void> {
-  const { maxPages } = await getQuotas(workspaceId);
+const PAGE_COUNT_TTL_MS = 5 * 60_000;
+
+async function livePageCount(workspaceId: string, cap: number): Promise<number> {
   const counted = await first<{ n: number }>(
     "SELECT COUNT(*) AS n FROM (SELECT 1 FROM pages WHERE workspace_id = ? AND kind IN ('page','database') AND archived = 0 LIMIT ?)",
-    [workspaceId, Math.max(maxPages, 1)],
+    [workspaceId, cap],
   );
-  if ((counted?.n ?? 0) + adding > maxPages)
+  return counted?.n ?? 0;
+}
+
+export async function assertPageCapacity(workspaceId: string, adding = 1): Promise<void> {
+  const { maxPages } = await getQuotas(workspaceId);
+  const key = `pagecount:${workspaceId}`;
+  let count = localGet<number>(key);
+  if (count === undefined || count + adding > maxPages * 0.95) {
+    count = await livePageCount(workspaceId, Math.max(maxPages, 1) + 1);
+    localSet(key, count, PAGE_COUNT_TTL_MS);
+  }
+  if (count + adding > maxPages)
     throw new AppError(
       "forbidden",
       `This workspace has reached its limit of ${maxPages.toLocaleString("en-US")} pages. Move some pages to the trash, or ask a platform admin to raise the limit.`,
       { quota: "pages", limit: maxPages },
     );
+  localSet(key, count + adding, PAGE_COUNT_TTL_MS);
 }
 
 export async function createPage(input: CreatePageInput): Promise<PageRow> {

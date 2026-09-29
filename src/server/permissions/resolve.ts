@@ -1,5 +1,5 @@
 import { forbidden, notFound } from "@/lib/errors";
-import type { SessionUser } from "../auth/session";
+import { type SessionUser, boundWorkspaceId } from "../auth/session";
 import { localDeletePrefix, localGet, localSet } from "../cache/local";
 import { all } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
@@ -183,7 +183,10 @@ export async function resolvePagePermissions(
   ]);
   const usableWorkspaces = new Map(
     workspaces
-      .filter((w) => w && isUsable(w) && (!user?.inspect || w.id === user.inspect.workspaceId))
+      .filter((w) => {
+        const bound = boundWorkspaceId(user);
+        return w && isUsable(w) && (!bound || w.id === bound);
+      })
       .map((w) => [w!.id, w!]),
   );
   const isPublished = (id: string) =>

@@ -18,7 +18,12 @@ export type SessionUser = {
   color: string;
   banned: boolean;
   inspect?: { sessionId: string; actorUserId: string; workspaceId: string; expiresAt: string };
+  tokenWorkspaceId?: string;
 };
+
+export const boundWorkspaceId = (
+  user: Pick<SessionUser, "inspect" | "tokenWorkspaceId"> | null | undefined,
+): string | null => user?.inspect?.workspaceId ?? user?.tokenWorkspaceId ?? null;
 
 export function toSessionUser(user: typeof users.$inferSelect): SessionUser {
   return {

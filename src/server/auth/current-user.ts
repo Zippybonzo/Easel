@@ -99,7 +99,7 @@ export async function getAuth(): Promise<AuthContext | null> {
           sessionId: null,
           scopes: row.scopes,
           tokenWorkspaceId: row.workspaceId,
-          user: toSessionUser(user),
+          user: { ...toSessionUser(user), tokenWorkspaceId: row.workspaceId },
         };
       }
     }

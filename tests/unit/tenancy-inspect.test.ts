@@ -111,3 +111,23 @@ describe("inspect as a user", () => {
     expect((await getAuth())?.user.id).toBe("root");
   });
 });
+
+describe("API tokens", () => {
+  it("only reach pages in the workspace they were created for", async () => {
+    const { hashToken } = await import("@/server/auth/session");
+    await env.DB.prepare(
+      "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, workspace_id, created_at, updated_at) VALUES ('tok', 'bob', 't', ?, '[\"read\",\"write\"]', 'ws-default', '2026', '2026')",
+    )
+      .bind(await hashToken("secret-token"))
+      .run();
+    setRequestCookies({});
+    setRequestHeaders({ authorization: "Bearer secret-token" });
+    localClear();
+    const auth = await getAuth();
+    expect(auth?.user.tokenWorkspaceId).toBe("ws-default");
+    expect(await resolvePagePermission(auth!.user, "bob-private-a")).toBe("full");
+    expect(await resolvePagePermission(auth!.user, "b-page")).toBe("none");
+    expect((await call(getPage, { params: { pageId: "b-page" } })).status).toBe(404);
+    expect(await resolvePagePermission({ id: "bob" } as any, "b-page")).toBe("full");
+  });
+});
