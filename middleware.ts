@@ -1,19 +1,5 @@
+import { FRAME_ALLOWLIST } from "@/lib/urls";
 import { type NextRequest, NextResponse } from "next/server";
-
-const FRAME_ALLOWLIST = [
-  "https://www.youtube.com",
-  "https://player.vimeo.com",
-  "https://www.figma.com",
-  "https://codepen.io",
-  "https://www.google.com",
-  "https://open.spotify.com",
-  "https://platform.twitter.com",
-  "https://www.loom.com",
-  "https://miro.com",
-  "https://w.soundcloud.com",
-  "https://docs.google.com",
-  "https://challenges.cloudflare.com",
-];
 
 export function middleware(request: NextRequest) {
   const nonce = crypto.randomUUID().replace(/-/g, "");

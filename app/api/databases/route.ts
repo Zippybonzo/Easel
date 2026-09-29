@@ -2,7 +2,8 @@ import { json, parseBody, requireAuthContext, route } from "@/server/api/handler
 import { all } from "@/server/db/client";
 import { createDatabase } from "@/server/db/queries/properties";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
-import { filterVisiblePageIds, requirePermission } from "@/server/permissions";
+import { filterVisiblePageIds } from "@/server/permissions";
+import { requireParentPermission } from "@/server/permissions/targets";
 import { z } from "zod";
 
 const body = z.object({
@@ -30,8 +31,7 @@ export const GET = route(async () => {
 export const POST = route(async (request) => {
   const { user } = await requireAuthContext();
   const input = await parseBody(request, body);
-  if (input.parentId && ["page", "database"].includes(input.parentType))
-    await requirePermission(user, input.parentId, "edit");
+  await requireParentPermission(user, input.parentType, input.parentId);
   const created = await createDatabase({
     ...input,
     title: input.title ?? "Untitled",

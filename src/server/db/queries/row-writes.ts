@@ -1,15 +1,19 @@
 import { propertyType } from "@/database/properties/registry";
 import type { RowDTO } from "@/database/types";
+import { badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { eq, inArray } from "drizzle-orm";
+import type { SessionUser } from "../../auth/session";
+import { filterVisiblePageIds, requirePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
 import { all, db } from "../client";
+import { chunked, placeholders } from "../in-list";
 import { databases, pages, propertyValues } from "../schema";
-import { loadProperties } from "./database";
+import { loadProperties, propertyMap } from "./database";
 import { archivePage, createPage, duplicatePage } from "./pages";
-import { loadRow } from "./rows";
+import { loadRow, requireRowsOf } from "./rows";
 import { setPropertyValues } from "./values";
 
 export async function createRow(input: {
@@ -173,6 +177,49 @@ export async function databaseTemplates(databaseId: string) {
      AND json_extract(properties_cache_json, '$.__is_template') = 1 AND archived = 0 ORDER BY created_at`,
     [databaseId],
   );
+}
+
+export async function requireRelationConfig(
+  user: SessionUser,
+  config: Record<string, any> | null | undefined,
+): Promise<void> {
+  const target = config?.targetDatabaseId;
+  if (!target) return;
+  await requirePermission(user, target, config?.twoWay ? "edit" : "view");
+  const page = await db().query.pages.findFirst({ where: eq(pages.id, target) });
+  if (page?.kind !== "database") throw badRequest("A relation must point at a database");
+}
+
+export async function requireRelationValues(
+  user: SessionUser,
+  databaseId: string,
+  values: Record<string, unknown>,
+  pageIds: string[] = [],
+): Promise<void> {
+  const props = await propertyMap(databaseId);
+  for (const [propId, value] of Object.entries(values)) {
+    const prop = props.get(propId);
+    if (prop?.type !== "relation" || !Array.isArray(value)) continue;
+    const existing = new Set<string>();
+    for (const slice of chunked(pageIds)) {
+      const linked = await all<{ to_page_id: string }>(
+        `SELECT to_page_id FROM relations WHERE from_property_id = ? AND from_page_id IN (${placeholders(slice)})`,
+        [propId, ...slice],
+      );
+      for (const r of linked) existing.add(r.to_page_id);
+    }
+    const added = [...new Set(value.filter((v): v is string => typeof v === "string"))].filter(
+      (id) => !existing.has(id),
+    );
+    if (!added.length) continue;
+    const target = prop.config?.targetDatabaseId;
+    if (!target) throw badRequest(`${prop.name} is not linked to a database`);
+    if (prop.config?.twoWay) await requirePermission(user, target, "edit");
+    await requireRowsOf(target, added);
+    const visible = await filterVisiblePageIds(user, added);
+    if (visible.size !== added.length)
+      throw notFound("Some of these pages do not exist, or you do not have access to them");
+  }
 }
 
 export async function emptyValuesFor(databaseId: string): Promise<Record<string, unknown>> {

@@ -30,7 +30,7 @@ export async function resolveWorkspaceRole(
     const role = m.workspaceRole as UserRole;
     if (RANK[role] > RANK[best]) best = role;
   }
-  return RANK[best] >= RANK[fallback] ? best : best;
+  return best;
 }
 
 export async function syncTeamspaceMembershipFromRoles(

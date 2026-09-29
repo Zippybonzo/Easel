@@ -14,7 +14,10 @@ import type {
   RowDTO,
   SortSpec,
 } from "@/database/types";
+import { notFound } from "@/lib/errors";
+import type { SessionUser } from "../../auth/session";
 import { all, db } from "../client";
+import { chunked, placeholders } from "../in-list";
 import { propertyMap } from "./database";
 import { lookupContext } from "./lookup";
 
@@ -48,6 +51,7 @@ export type QueryOptions = {
   includeTemplates?: boolean;
   includeArchived?: boolean;
   pageIds?: string[];
+  viewer?: SessionUser | null;
 };
 
 type JoinPlan = {
@@ -158,7 +162,7 @@ export async function queryRows(options: QueryOptions): Promise<QueryResult> {
   const sliced = pageRows.slice(0, fetchLimit);
   const ids = sliced.map((r) => r.id as string);
   const values = await loadValues(ids, props);
-  const lookup = await lookupContext(values, props);
+  const lookup = await lookupContext(values, props, options.viewer);
 
   let rows: RowDTO[] = sliced.map((r) => toRowDTO(r, values.get(r.id) ?? {}, props));
 
@@ -298,13 +302,9 @@ export async function loadValues(
   props: Map<string, PropertyDTO>,
 ): Promise<Map<string, Record<string, unknown>>> {
   const out = new Map<string, Record<string, unknown>>();
-  if (!pageIds.length) return out;
-  for (let i = 0; i < pageIds.length; i += 200) {
-    const slice = pageIds.slice(i, i + 200);
+  for (const slice of chunked(pageIds)) {
     const rows = await all<{ page_id: string; property_id: string; value_json: string | null }>(
-      `SELECT page_id, property_id, value_json FROM property_values WHERE page_id IN (${slice
-        .map(() => "?")
-        .join(",")})`,
+      `SELECT page_id, property_id, value_json FROM property_values WHERE page_id IN (${placeholders(slice)})`,
       slice,
     );
     for (const row of rows) {
@@ -331,14 +331,29 @@ export async function loadRow(pageId: string, databaseId: string): Promise<RowDT
 export async function loadRows(pageIds: string[], databaseId: string): Promise<RowDTO[]> {
   if (!pageIds.length) return [];
   const props = await propertyMap(databaseId);
-  const rows = await all<any>(
-    `SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json FROM pages WHERE id IN (${pageIds
-      .map(() => "?")
-      .join(",")})`,
-    pageIds,
-  );
+  const rows: any[] = [];
+  for (const slice of chunked(pageIds))
+    rows.push(
+      ...(await all<any>(
+        `SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json FROM pages WHERE id IN (${placeholders(slice)})`,
+        slice,
+      )),
+    );
   const values = await loadValues(pageIds, props);
   return rows.map((r) => toRowDTO(r, values.get(r.id) ?? {}, props));
+}
+
+export async function requireRowsOf(databaseId: string, pageIds: string[]): Promise<void> {
+  const unique = [...new Set(pageIds)];
+  let found = 0;
+  for (const slice of chunked(unique)) {
+    const counted = await all<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM pages WHERE database_id = ? AND id IN (${placeholders(slice)})`,
+      [databaseId, ...slice],
+    );
+    found += counted[0]?.n ?? 0;
+  }
+  if (found !== unique.length) throw notFound("Some of these rows are not in this database");
 }
 
 export { db };

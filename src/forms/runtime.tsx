@@ -4,6 +4,7 @@ import { propertyType } from "@/database/properties/registry";
 import type { PropertyDTO } from "@/database/types";
 import { apiPost } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
+import { httpUrl } from "@/lib/urls";
 import { Button } from "@/ui/button";
 import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -190,8 +191,9 @@ export function FormRuntime({
     setFailure(null);
     try {
       await apiPost(`/f/${form.publicToken}/submit`, { answers, turnstileToken });
-      if (settings.confirmationType === "redirect" && settings.redirectUrl)
-        location.href = settings.redirectUrl;
+      const redirect =
+        settings.confirmationType === "redirect" ? httpUrl(settings.redirectUrl) : null;
+      if (redirect) location.href = redirect;
       else setDone(true);
     } catch (err) {
       setFailure((err as Error).message);

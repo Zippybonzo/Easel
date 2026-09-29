@@ -1,9 +1,17 @@
 import { getAuth } from "@/server/auth/current-user";
 import { waitUntil } from "@/server/cf";
 import { db } from "@/server/db/client";
-import { openThreadCount } from "@/server/db/queries/comments";
-import { backlinks, getPage, pageAncestors, recordVisit } from "@/server/db/queries/pages";
-import { pageDocuments, pageFavorites, publishedPages } from "@/server/db/schema";
+import {
+  backlinks,
+  getPage,
+  onlyVisible,
+  pageAncestors,
+  pageChromeState,
+  recordVisit,
+  visiblePageTitle,
+} from "@/server/db/queries/pages";
+import { pageDocuments } from "@/server/db/schema";
+import { syncPageFileRefs } from "@/server/files";
 import { atLeast, filterVisiblePageIds, resolvePagePermission } from "@/server/permissions";
 import { PageView } from "@/ui/app/page-view";
 import { PageChrome } from "@/ui/app/shell";
@@ -17,8 +25,9 @@ export async function generateMetadata({
   params: Promise<{ pageId: string }>;
 }): Promise<Metadata> {
   const { pageId } = await params;
-  const page = await getPage(pageId);
-  return { title: page?.title || "Untitled" };
+  const auth = await getAuth();
+  const title = await visiblePageTitle(auth?.user ?? null, pageId);
+  return title ? { title } : {};
 }
 
 export default async function PageRoute({
@@ -34,18 +43,18 @@ export default async function PageRoute({
   const page = await getPage(pageId);
   if (!page) notFound();
 
-  const [doc, ancestors, links, published, favorite, threads] = await Promise.all([
+  const [doc, ancestors, links, chrome] = await Promise.all([
     db().query.pageDocuments.findFirst({ where: eq(pageDocuments.pageId, pageId) }),
-    pageAncestors(pageId),
+    pageAncestors(pageId).then((rows) => onlyVisible(auth?.user ?? null, rows)),
     backlinks(pageId),
-    db().query.publishedPages.findFirst({ where: eq(publishedPages.pageId, pageId) }),
-    auth
-      ? db().query.pageFavorites.findFirst({
-          where: eq(pageFavorites.pageId, pageId),
-        })
-      : null,
-    openThreadCount(pageId),
+    pageChromeState(auth?.user.id ?? null, pageId),
   ]);
+
+  await syncPageFileRefs(pageId, {
+    blocks: (doc?.snapshotJson ?? []) as unknown[],
+    icon: page.iconJson,
+    cover: page.coverJson,
+  }).catch(() => {});
 
   const visibleBacklinks = auth
     ? await filterVisiblePageIds(
@@ -81,11 +90,11 @@ export default async function PageRoute({
           locked: !!page.locked,
           hasCover: !!page.coverJson,
           lastEditedAt: page.lastEditedAt,
-          favorite: !!favorite,
-          published: !!published,
+          favorite: chrome.favorite,
+          published: chrome.published,
           canEdit,
           canShare: level === "full",
-          openThreads: threads,
+          openThreads: chrome.openThreads,
         }}
       />
       <PageView

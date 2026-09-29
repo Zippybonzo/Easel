@@ -4,6 +4,7 @@ import { json, parseBody, requireAuthContext, route } from "@/server/api/handler
 import { getAuth } from "@/server/auth/current-user";
 import { loadProperties } from "@/server/db/queries/database";
 import { createProperty } from "@/server/db/queries/properties";
+import { requireRelationConfig } from "@/server/db/queries/row-writes";
 import { requirePermission, resolvePagePermission } from "@/server/permissions";
 import { z } from "zod";
 
@@ -28,6 +29,7 @@ export const POST = route(async (request, { params }) => {
       options: z.array(z.object({ name: z.string(), color: z.string().optional() })).optional(),
     }),
   );
+  if (body.type === "relation") await requireRelationConfig(user, body.config);
   const property = await createProperty({ databaseId, actorId: user.id, ...(body as any) });
   return json({ property }, { status: 201 });
 });

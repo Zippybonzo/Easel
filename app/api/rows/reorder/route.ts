@@ -1,5 +1,6 @@
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { reorderRows } from "@/server/db/queries/row-writes";
+import { requireRowsOf } from "@/server/db/queries/rows";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
 
@@ -17,6 +18,7 @@ export const POST = route(async (request) => {
     }),
   );
   await requirePermission(user, body.databaseId, "edit");
+  await requireRowsOf(body.databaseId, [body.pageId]);
   const sortIndex = await reorderRows(body);
   return json({ sortIndex });
 });

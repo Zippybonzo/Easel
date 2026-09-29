@@ -1,9 +1,7 @@
 import { forbidden, notFound } from "@/lib/errors";
 import { requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
-import { publishedInfo } from "@/server/db/queries/shares";
-import { deleteFile, filePages, fileUrl, getFile } from "@/server/files";
-import { filterVisiblePageIds, resolvePagePermission } from "@/server/permissions";
+import { canReadFile, deleteFile, fileUrl, getFile } from "@/server/files";
 
 export const GET = route(async (request, { params }) => {
   const { fileId } = await params;
@@ -11,23 +9,8 @@ export const GET = route(async (request, { params }) => {
   if (!file) throw notFound("File not found");
 
   const auth = await getAuth();
-  const pageIds = await filePages(fileId);
-  let allowed = pageIds.length === 0 && file.uploadedBy === auth?.user.id;
-  let publicPage = false;
-
-  for (const pageId of pageIds) {
-    if (await publishedInfo(pageId)) {
-      publicPage = true;
-      allowed = true;
-      break;
-    }
-    if (auth && (await resolvePagePermission(auth.user, pageId)) !== "none") {
-      allowed = true;
-      break;
-    }
-  }
-  if (!allowed && auth?.user.role === "owner") allowed = true;
-  if (!allowed) throw forbidden("You do not have access to this file");
+  const { allowed, publicPage } = await canReadFile(auth?.user ?? null, file);
+  if (!allowed) throw notFound("File not found");
 
   const variant = new URL(request.url).searchParams.get("v") ?? undefined;
   const ttl = publicPage ? 86400 : 900;
