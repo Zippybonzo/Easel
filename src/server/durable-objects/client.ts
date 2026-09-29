@@ -1,4 +1,5 @@
 import { env } from "../cf";
+import { first } from "../db/client";
 
 export function pageDocStub(pageId: string): DurableObjectStub {
   const ns = env().PAGE_DOC;
@@ -59,8 +60,14 @@ export async function presenceState(
   }[];
   onPage: { userId: string; name: string; avatarUrl: string | null; color: string }[];
 }> {
+  const inWorkspace = pageId
+    ? await first<{ id: string }>("SELECT id FROM pages WHERE id = ? AND workspace_id = ?", [
+        pageId,
+        workspaceId,
+      ])
+    : null;
   const res = await presenceStub(workspaceId).fetch(
-    `https://do/state${pageId ? `?pageId=${pageId}` : ""}`,
+    `https://do/state${inWorkspace ? `?pageId=${encodeURIComponent(inWorkspace.id)}` : ""}`,
   );
   return res.json();
 }

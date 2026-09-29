@@ -11,10 +11,21 @@ const MESSAGE_AUTH = 2;
 const MESSAGE_CUSTOM = 5;
 
 const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, last_edited_at TEXT, last_edited_by TEXT, updated_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS workspace (id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'active')`,
+  `CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, workspace_id TEXT, last_edited_at TEXT, last_edited_by TEXT, updated_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS page_documents (page_id TEXT PRIMARY KEY, snapshot_json TEXT, yjs_state BLOB, plain_text TEXT, snapshot_version TEXT, updated_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS page_block_index (page_id TEXT, block_id TEXT, block_type TEXT, ref_page_id TEXT, ref_database_id TEXT, ref_view_id TEXT, ref_file_id TEXT, PRIMARY KEY (page_id, block_id))`,
 ];
+
+async function prepareSchema() {
+  for (const statement of SCHEMA) await env.DB.prepare(statement).run();
+  await env.DB.prepare(
+    "INSERT OR REPLACE INTO workspace (id, status) VALUES ('ws-a', 'active')",
+  ).run();
+  await env.DB.prepare(
+    "INSERT OR REPLACE INTO workspace (id, status) VALUES ('ws-off', 'suspended')",
+  ).run();
+}
 
 const stubFor = (pageId: string) => env.PAGE_DOC.get(env.PAGE_DOC.idFromName(pageId));
 
@@ -157,11 +168,16 @@ const documentRow = (pageId: string) =>
       yjs_state: ArrayBuffer | null;
     }>();
 
-async function seedPage(pageId: string, snapshot: string, state: Uint8Array | null = null) {
+async function seedPage(
+  pageId: string,
+  snapshot: string,
+  state: Uint8Array | null = null,
+  workspaceId = "ws-a",
+) {
   await env.DB.prepare(
-    "INSERT OR REPLACE INTO pages (id, title, updated_at) VALUES (?, 'Seeded', '2026-01-01')",
+    "INSERT OR REPLACE INTO pages (id, title, workspace_id, updated_at) VALUES (?, 'Seeded', ?, '2026-01-01')",
   )
-    .bind(pageId)
+    .bind(pageId, workspaceId)
     .run();
   await env.DB.prepare(
     "INSERT OR REPLACE INTO page_documents (page_id, snapshot_json, yjs_state, plain_text, snapshot_version, updated_at) VALUES (?, ?, ?, '', '1', '2026-01-01')",
@@ -246,16 +262,17 @@ const seededBlocks = [
 
 describe("PageDocument durable object", () => {
   beforeAll(async () => {
-    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
-    await env.DB.prepare(
-      "INSERT OR REPLACE INTO pages (id, title, updated_at) VALUES ('page-sync', 'Sync', '2026-01-01')",
-    ).run();
-    await env.DB.prepare(
-      "INSERT OR REPLACE INTO pages (id, title, updated_at) VALUES ('page-readonly', 'Read only', '2026-01-01')",
-    ).run();
-    await env.DB.prepare(
-      "INSERT OR REPLACE INTO pages (id, title, updated_at) VALUES ('page-restore', 'Restore', '2026-01-01')",
-    ).run();
+    await prepareSchema();
+    for (const [id, title] of [
+      ["page-sync", "Sync"],
+      ["page-readonly", "Read only"],
+      ["page-restore", "Restore"],
+    ])
+      await env.DB.prepare(
+        "INSERT OR REPLACE INTO pages (id, title, workspace_id, updated_at) VALUES (?, ?, 'ws-a', '2026-01-01')",
+      )
+        .bind(id, title)
+        .run();
   });
 
   it("accepts an editor's update and mirrors a snapshot to D1", async () => {
@@ -350,9 +367,7 @@ describe("PageDocument durable object", () => {
 });
 
 describe("PageDocument hydration", () => {
-  beforeAll(async () => {
-    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
-  });
+  beforeAll(prepareSchema);
 
   it("keeps content that only existed in page_documents after the first editing session", async () => {
     await seedPage("page-hydrate", JSON.stringify(seededBlocks));
@@ -573,9 +588,7 @@ describe("PageDocument hydration", () => {
 });
 
 describe("PageDocument access control", () => {
-  beforeAll(async () => {
-    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
-  });
+  beforeAll(prepareSchema);
 
   it("ignores document state a viewer pushes through sync step 2", async () => {
     await seedPage("page-viewer-step2", JSON.stringify(seededBlocks));
@@ -651,9 +664,7 @@ describe("PageDocument access control", () => {
 });
 
 describe("PageDocument large documents", () => {
-  beforeAll(async () => {
-    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
-  });
+  beforeAll(prepareSchema);
 
   it("keeps relaying and persisting edits once the state outgrows a storage row", async () => {
     await seedPage("page-large", JSON.stringify(seededBlocks));
@@ -725,9 +736,7 @@ describe("PageDocument large documents", () => {
 });
 
 describe("PageDocument attribution", () => {
-  beforeAll(async () => {
-    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
-  });
+  beforeAll(prepareSchema);
 
   it("credits a restore to the person who ran it, not whoever typed last", async () => {
     const pageId = "page-credit-restore";
@@ -775,9 +784,7 @@ describe("PageDocument attribution", () => {
 });
 
 describe("PageDocument file claims", () => {
-  beforeAll(async () => {
-    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
-  });
+  beforeAll(prepareSchema);
 
   it("hands the file index the user who placed a file on the page", async () => {
     const pageId = "page-claims";
@@ -817,4 +824,62 @@ describe("PageDocument file claims", () => {
     expect(await claimed()).toEqual([]);
     editor.close();
   });
+});
+
+describe("PageDocument workspace status", () => {
+  beforeAll(prepareSchema);
+
+  const setStatus = (id: string, status: string) =>
+    env.DB.prepare("UPDATE workspace SET status = ? WHERE id = ?").bind(status, id).run();
+
+  it("refuses to open a page whose workspace is suspended", async () => {
+    await seedPage("page-off-open", JSON.stringify(seededBlocks), null, "ws-off");
+    const response = await upgrade("page-off-open", "edit");
+    expect(response.status).toBe(404);
+    expect(response.webSocket).toBeNull();
+  });
+
+  it("refuses to open a page that has no workspace", async () => {
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO pages (id, title, workspace_id, updated_at) VALUES ('page-orphan', 'Orphan', NULL, '2026-01-01')",
+    ).run();
+    expect((await upgrade("page-orphan", "edit")).status).toBe(404);
+  });
+
+  it("does not replace or hydrate a page of a suspended workspace", async () => {
+    await seedPage("page-off-replace", JSON.stringify(seededBlocks), null, "ws-off");
+    const response = await replace("page-off-replace", restoredBlocks, "bob");
+    expect(response.status).toBe(404);
+    expect((await documentRow("page-off-replace"))?.snapshot_json).toContain("Seeded title");
+    expect((await forceSnapshot("page-off-replace")).status).toBe(404);
+  });
+
+  it("stops writing and drops sockets once the workspace is suspended mid-session", async () => {
+    await seedPage("page-off-live", JSON.stringify(seededBlocks));
+    const editor = await openClient("page-off-live", "edit", { userId: "alice" });
+    let closedByServer = false;
+    editor.socket.addEventListener("close", () => {
+      closedByServer = true;
+    });
+    appendToGroup(editor.doc, "typed while active");
+    expect(
+      await waitFor(
+        async () => !!(await documentRow("page-off-live"))?.plain_text?.includes("typed while"),
+      ),
+    ).toBe(true);
+
+    await setStatus("ws-a", "suspended");
+    try {
+      appendToGroup(editor.doc, "typed after suspension");
+      await sleep(300);
+      await forceSnapshot("page-off-live");
+      await runDurableObjectAlarm(stubFor("page-off-live")).catch(() => null);
+      const row = await documentRow("page-off-live");
+      expect(row?.plain_text).toContain("typed while active");
+      expect(row?.plain_text ?? "").not.toContain("typed after suspension");
+      expect(await waitFor(async () => closedByServer, 3000)).toBe(true);
+    } finally {
+      await setStatus("ws-a", "active");
+    }
+  }, 20000);
 });

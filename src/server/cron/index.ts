@@ -1,28 +1,89 @@
 import { nowIso } from "@/lib/time";
 import { eq, lt } from "drizzle-orm";
 import { purgeExpiredSessions } from "../auth/session";
-import { all, db, run } from "../db/client";
+import type { SessionUser } from "../auth/session";
+import { all, db, raw, run } from "../db/client";
 import { createNotification } from "../db/queries/notifications";
 import { deletePagePermanently } from "../db/queries/pages";
 import { recomputeDatabase, timeDependentDatabases } from "../db/queries/recompute";
-import { compactVersions } from "../db/queries/versions";
 import { pages } from "../db/schema";
+import { resolvePagePermission } from "../permissions/resolve";
 import { enqueue } from "../queue/producer";
+import { sweepOrphanedIndex } from "../search";
 import { usageDayFor } from "../tenancy/usage";
-import { defaultSettings, defaultWorkspace } from "../tenancy/workspaces";
+import { activeMemberIds, defaultSettings } from "../tenancy/workspaces";
+
+export type VersionRetention = { fullDays: number; dailyDays: number; weeklyDays: number };
+
+const DAY_MS = 86_400_000;
+
+export function retentionFromSettings(settingsJson: unknown): VersionRetention {
+  const fallback = defaultSettings().versionRetention;
+  let settings: { versionRetention?: Partial<VersionRetention> } | null = null;
+  try {
+    settings =
+      typeof settingsJson === "string" ? JSON.parse(settingsJson) : (settingsJson as never);
+  } catch {
+    settings = null;
+  }
+  const days = (value: unknown, otherwise: number) =>
+    typeof value === "number" && Number.isFinite(value) && value > 0 ? value : otherwise;
+  return {
+    fullDays: days(settings?.versionRetention?.fullDays, fallback.fullDays),
+    dailyDays: days(settings?.versionRetention?.dailyDays, fallback.dailyDays),
+    weeklyDays: days(settings?.versionRetention?.weeklyDays, fallback.weeklyDays),
+  };
+}
+
+export async function compactWorkspaceVersions(
+  workspaceId: string,
+  retention: VersionRetention,
+  now = Date.now(),
+): Promise<number> {
+  const at = (days: number) => new Date(now - days * DAY_MS).toISOString();
+  const result = await raw()
+    .prepare(
+      `DELETE FROM page_versions WHERE id IN (
+         SELECT id FROM (
+           SELECT v.id, v.created_at,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY v.page_id,
+                      CASE WHEN v.created_at >= ? THEN substr(v.created_at, 1, 10)
+                           ELSE strftime('%Y-%W', v.created_at) END
+                    ORDER BY v.created_at DESC
+                  ) AS rn
+           FROM page_versions v JOIN pages p ON p.id = v.page_id
+           WHERE p.workspace_id = ? AND v.reason = 'interval' AND v.created_at < ?
+         ) WHERE created_at < ? OR rn > 1
+       )`,
+    )
+    .bind(at(retention.dailyDays), workspaceId, at(retention.fullDays), at(retention.weeklyDays))
+    .run();
+  return result.meta?.changes ?? 0;
+}
 
 export async function runDailyCron(): Promise<Record<string, number>> {
-  const ws = await defaultWorkspace();
-  const retention = ws?.settingsJson.versionRetention ?? defaultSettings().versionRetention;
-  const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
+  const cutoff = new Date(Date.now() - 30 * DAY_MS).toISOString();
 
   const toPurge = await all<{ id: string }>(
-    "SELECT id FROM pages WHERE archived = 1 AND archived_at IS NOT NULL AND archived_at < ? LIMIT 500",
+    `SELECT p.id FROM pages p JOIN workspace w ON w.id = p.workspace_id
+     WHERE p.archived = 1 AND p.archived_at IS NOT NULL AND p.archived_at < ? AND w.status = 'active'
+     LIMIT 500`,
     [cutoff],
   );
   for (const page of toPurge) await deletePagePermanently(page.id);
+  const indexRowsRemoved = toPurge.length ? await sweepOrphanedIndex() : 0;
 
-  const versionsRemoved = await compactVersions(retention);
+  const workspaces = await all<{ id: string; settings_json: string | null }>(
+    "SELECT id, settings_json FROM workspace WHERE status IN ('active', 'suspended')",
+  );
+  let versionsRemoved = 0;
+  for (const ws of workspaces)
+    versionsRemoved += await compactWorkspaceVersions(
+      ws.id,
+      retentionFromSettings(ws.settings_json),
+    );
+
   const sessionsRemoved = await purgeExpiredSessions();
   await enqueue({ type: "gc_files" });
   await enqueue({ type: "usage_rollup", day: usageDayFor(new Date()) });
@@ -30,6 +91,7 @@ export async function runDailyCron(): Promise<Record<string, number>> {
 
   return {
     pagesPurged: toPurge.length,
+    indexRowsRemoved,
     versionsRemoved,
     sessionsRemoved,
   };
@@ -56,10 +118,15 @@ async function sendDueReminders(): Promise<number> {
     property_id: string;
     value_json: string | null;
     value_date: string | null;
+    workspace_id: string;
   }>(
-    `SELECT pv.page_id, pv.property_id, pv.value_json, pv.value_date
-     FROM property_values pv JOIN properties p ON p.id = pv.property_id
-     WHERE p.type = 'date' AND pv.value_date IS NOT NULL AND pv.value_date <= ? AND pv.value_date >= ?`,
+    `SELECT pv.page_id, pv.property_id, pv.value_json, pv.value_date, pg.workspace_id
+     FROM property_values pv
+     JOIN properties p ON p.id = pv.property_id
+     JOIN pages pg ON pg.id = pv.page_id
+     JOIN workspace w ON w.id = pg.workspace_id
+     WHERE p.type = 'date' AND pv.value_date IS NOT NULL AND pv.value_date <= ? AND pv.value_date >= ?
+       AND pg.archived = 0 AND w.status = 'active'`,
     [horizon, new Date(now - 3600_000).toISOString()],
   );
 
@@ -95,22 +162,26 @@ async function sendDueReminders(): Promise<number> {
        WHERE pv.page_id = ? AND p.type = 'person'`,
       [row.page_id],
     );
-    const userIds = new Set<string>();
+    const candidates = new Set<string>();
     for (const a of assignees) {
       try {
-        for (const id of JSON.parse(a.value_json ?? "[]")) userIds.add(id);
+        for (const id of JSON.parse(a.value_json ?? "[]"))
+          if (typeof id === "string") candidates.add(id);
       } catch {}
     }
-    if (!userIds.size) {
+    if (!candidates.size) {
       const creator = await all<{ created_by: string | null }>(
         "SELECT created_by FROM pages WHERE id = ?",
         [row.page_id],
       );
-      if (creator[0]?.created_by) userIds.add(creator[0].created_by);
+      if (creator[0]?.created_by) candidates.add(creator[0].created_by);
     }
-    for (const userId of userIds) {
+    for (const userId of await activeMemberIds(row.workspace_id, [...candidates])) {
+      if ((await resolvePagePermission({ id: userId } as SessionUser, row.page_id)) === "none")
+        continue;
       await createNotification({
         userId,
+        workspaceId: row.workspace_id,
         kind: "date_reminder",
         pageId: row.page_id,
         payload: { date: value.start },

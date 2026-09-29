@@ -1,8 +1,23 @@
 import { forbidden, notFound } from "@/lib/errors";
 import { requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
-import { canReadFile, deleteFile, fileUrl, getFile } from "@/server/files";
+import {
+  canReadFile,
+  deleteFile,
+  fileObjectKey,
+  getFile,
+  getObject,
+  isInlineSafe,
+  presignGet,
+} from "@/server/files";
 import { activeRoleIn } from "@/server/permissions/targets";
+
+const headerName = (name: string) => name.replace(/[^\x20-\x7e]|["\\;]/g, "_").slice(0, 200);
+
+const SANDBOX = {
+  "content-security-policy": "sandbox",
+  "x-content-type-options": "nosniff",
+};
 
 export const GET = route(async (request, { params }) => {
   const { fileId } = await params;
@@ -13,27 +28,28 @@ export const GET = route(async (request, { params }) => {
   const { allowed, publicPage } = await canReadFile(auth?.user ?? null, file);
   if (!allowed) throw notFound("File not found");
 
-  const variant = new URL(request.url).searchParams.get("v") ?? undefined;
-  const ttl = publicPage ? 86400 : 900;
-  const url = await fileUrl(fileId, variant, ttl);
-  if (!url) {
-    const object = await (await import("@/server/files/r2")).getObject(
-      variant && (file.variantsJson as any)?.[variant]
-        ? (file.variantsJson as any)[variant]
-        : file.r2Key,
-    );
-    if (!object) throw notFound("File not found");
-    const isSvg = file.mime === "image/svg+xml";
-    return new Response(object.body, {
-      headers: {
-        "content-type": isSvg ? "application/octet-stream" : file.mime,
-        "content-disposition": `${isSvg ? "attachment" : "inline"}; filename="${file.name}"`,
-        "cache-control": publicPage ? "public, max-age=86400" : "private, max-age=300",
-        "x-content-type-options": "nosniff",
-      },
-    });
+  const requested = new URL(request.url).searchParams.get("v");
+  const variantKey = requested ? fileObjectKey(file, requested) : null;
+  const key = variantKey ?? fileObjectKey(file);
+  if (!key) throw notFound("File not found");
+  const mime = variantKey ? "image/webp" : file.mime;
+  const inline = isInlineSafe(mime);
+
+  if (inline) {
+    const url = await presignGet(key, publicPage ? 86400 : 900);
+    if (url) return new Response(null, { status: 302, headers: { location: url, ...SANDBOX } });
   }
-  return Response.redirect(url, 302);
+
+  const object = await getObject(key);
+  if (!object) throw notFound("File not found");
+  return new Response(object.body, {
+    headers: {
+      "content-type": inline ? mime : "application/octet-stream",
+      "content-disposition": `${inline ? "inline" : "attachment"}; filename="${headerName(file.name)}"`,
+      "cache-control": publicPage ? "public, max-age=86400" : "private, max-age=300",
+      ...SANDBOX,
+    },
+  });
 });
 
 export const DELETE = route(async (_request, { params }) => {

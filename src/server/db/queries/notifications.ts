@@ -1,8 +1,11 @@
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
+import type { SessionUser } from "../../auth/session";
+import { filterVisiblePageIds } from "../../permissions/resolve";
 import { activeMemberIds } from "../../tenancy/workspaces";
-import { all, db, first } from "../client";
+import { all, db, first, run } from "../client";
+import { chunked, placeholders } from "../in-list";
 import { type NotificationKind, notificationPrefs, notifications } from "../schema";
 
 export const defaultPrefs = () => ({
@@ -100,14 +103,20 @@ export async function listNotifications(
   unreadOnly = false,
   limit = 50,
 ) {
-  return all<any>(
+  const rows = await all<any>(
     `SELECT n.*, p.title AS page_title, p.icon_json AS page_icon,
             u.username, u.global_name, u.avatar_url
-     FROM notifications n LEFT JOIN pages p ON p.id = n.page_id
+     FROM notifications n LEFT JOIN pages p ON p.id = n.page_id AND p.workspace_id = n.workspace_id
      LEFT JOIN users u ON u.id = n.actor_id
      WHERE n.user_id = ? AND n.workspace_id = ? ${unreadOnly ? "AND n.read_at IS NULL" : ""}
      ORDER BY n.created_at DESC LIMIT ?`,
     [userId, workspaceId, limit],
+  );
+  const pageIds = [...new Set(rows.map((r) => r.page_id).filter((id): id is string => !!id))];
+  if (!pageIds.length) return rows;
+  const visible = await filterVisiblePageIds({ id: userId } as SessionUser, pageIds);
+  return rows.map((r) =>
+    r.page_id && !visible.has(r.page_id) ? { ...r, page_title: null, page_icon: null } : r,
   );
 }
 
@@ -119,27 +128,21 @@ export async function unreadCount(userId: string, workspaceId: string): Promise<
   return rows[0]?.n ?? 0;
 }
 
-export async function markRead(userId: string, ids?: string[]): Promise<void> {
+export async function markRead(userId: string, workspaceId: string, ids?: string[]): Promise<void> {
   const now = nowIso();
-  if (ids?.length) {
-    await db()
-      .update(notifications)
-      .set({ readAt: now })
-      .where(
-        and(
-          eq(notifications.userId, userId),
-          sql`${notifications.id} IN (${sql.join(
-            ids.map((i) => sql`${i}`),
-            sql`, `,
-          )})`,
-        ),
+  if (ids) {
+    for (const slice of chunked([...new Set(ids)]))
+      await run(
+        `UPDATE notifications SET read_at = ?
+         WHERE user_id = ? AND workspace_id = ? AND read_at IS NULL AND id IN (${placeholders(slice)})`,
+        [now, userId, workspaceId, ...slice],
       );
     return;
   }
-  await db()
-    .update(notifications)
-    .set({ readAt: now })
-    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+  await run(
+    "UPDATE notifications SET read_at = ? WHERE user_id = ? AND workspace_id = ? AND read_at IS NULL",
+    [now, userId, workspaceId],
+  );
 }
 
 export { notifications, desc };
