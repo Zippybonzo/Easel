@@ -25,9 +25,13 @@ export const files = sqliteTable(
     status: text("status").$type<"pending" | "ready" | "failed">().notNull().default("pending"),
     variantsJson: json<FileVariants>("variants_json"),
     teamspaceId: text("teamspace_id"),
+    workspaceId: text("workspace_id"),
+    kind: text("kind").$type<"upload" | "export">().notNull().default("upload"),
     ...timestamps,
   },
   (t) => [
+    index("files_ws_sha_idx").on(t.workspaceId, t.sha256, t.status),
+    index("files_ws_usage_idx").on(t.workspaceId, t.kind, t.status, t.size),
     uniqueIndex("files_r2key_uq").on(t.r2Key),
     index("files_sha_idx").on(t.sha256),
     index("files_uploader_idx").on(t.uploadedBy),

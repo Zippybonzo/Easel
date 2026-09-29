@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   blob,
   index,
@@ -49,9 +50,14 @@ export const pages = sqliteTable(
     archivedBy: text("archived_by"),
     deletedPermanentlyAt: text("deleted_permanently_at"),
     propertiesCacheJson: json<Record<string, unknown>>("properties_cache_json"),
+    workspaceId: text("workspace_id"),
     ...timestamps,
   },
   (t) => [
+    index("pages_ws_parent_idx").on(t.workspaceId, t.parentType, t.parentId, t.sortIndex),
+    index("pages_ws_archived_idx").on(t.workspaceId, t.archived, t.archivedAt),
+    index("pages_ws_kind_idx").on(t.workspaceId, t.kind, t.archived),
+    index("pages_ws_edited_idx").on(t.workspaceId, t.lastEditedAt),
     index("pages_parent_idx").on(t.parentType, t.parentId, t.sortIndex),
     index("pages_database_idx").on(t.databaseId),
     index("pages_teamspace_idx").on(t.teamspaceId),
@@ -119,8 +125,13 @@ export const publishedPages = sqliteTable(
     allowDuplicate: bool("allow_duplicate").notNull().default(0),
     publishedBy: text("published_by"),
     publishedAt: text("published_at").notNull(),
+    workspaceId: text("workspace_id"),
+    legacySlug: text("legacy_slug"),
   },
-  (t) => [uniqueIndex("published_slug_uq").on(t.slug)],
+  (t) => [
+    uniqueIndex("published_ws_slug_uq").on(t.workspaceId, t.slug),
+    uniqueIndex("published_legacy_slug_uq").on(t.legacySlug).where(sql`legacy_slug IS NOT NULL`),
+  ],
 );
 
 export const pageFavorites = sqliteTable(

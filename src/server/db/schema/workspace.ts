@@ -1,5 +1,6 @@
-import { sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { json, timestamps } from "./_shared";
+import { sql } from "drizzle-orm";
+import { sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { bool, json, timestamps } from "./_shared";
 
 export type WorkspaceSettings = {
   publicDomainSlug?: string;
@@ -12,11 +13,34 @@ export type WorkspaceSettings = {
   allowAnonymousForms: boolean;
 };
 
-export const workspace = sqliteTable("workspace", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  iconFileId: text("icon_file_id"),
-  slug: text("slug").notNull(),
-  settingsJson: json<WorkspaceSettings>("settings_json").notNull(),
-  ...timestamps,
-});
+export const workspaceStatuses = ["active", "suspended", "deleted"] as const;
+export type WorkspaceStatus = (typeof workspaceStatuses)[number];
+
+export const workspace = sqliteTable(
+  "workspace",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    iconFileId: text("icon_file_id"),
+    slug: text("slug").notNull(),
+    settingsJson: json<WorkspaceSettings>("settings_json").notNull(),
+    discordGuildId: text("discord_guild_id"),
+    discordGuildName: text("discord_guild_name"),
+    discordGuildIcon: text("discord_guild_icon"),
+    status: text("status").$type<WorkspaceStatus>().notNull().default("active"),
+    statusReason: text("status_reason"),
+    statusChangedAt: text("status_changed_at"),
+    statusChangedBy: text("status_changed_by"),
+    deletedAt: text("deleted_at"),
+    purgeAfter: text("purge_after"),
+    isDefault: bool("is_default").notNull().default(0),
+    discordWebhookUrl: text("discord_webhook_url"),
+    lastSyncAt: text("last_sync_at"),
+    createdBy: text("created_by"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("workspace_slug_uq").on(t.slug),
+    uniqueIndex("workspace_guild_uq").on(t.discordGuildId).where(sql`discord_guild_id IS NOT NULL`),
+  ],
+);

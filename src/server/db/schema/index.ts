@@ -9,3 +9,4 @@ export * from "./history";
 export * from "./files";
 export * from "./notifications";
 export * from "./jobs";
+export * from "./tenancy";

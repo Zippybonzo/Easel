@@ -32,9 +32,11 @@ export const activity = sqliteTable(
     teamspaceId: text("teamspace_id"),
     kind: text("kind").notNull(),
     payloadJson: json<Record<string, any>>("payload_json"),
+    workspaceId: text("workspace_id"),
     createdAt: text("created_at").notNull(),
   },
   (t) => [
+    index("activity_ws_created_idx").on(t.workspaceId, t.createdAt),
     index("activity_page_idx").on(t.pageId, t.createdAt),
     index("activity_actor_idx").on(t.actorId, t.createdAt),
     index("activity_created_idx").on(t.createdAt),
