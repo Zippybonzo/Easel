@@ -196,6 +196,59 @@ describe("button actions", () => {
     expect(await rowCount(teamDb)).toBe(1);
   });
 
+  it("will not link rows to pages the presser cannot see or that sit outside the target", async () => {
+    const other = (
+      await createDatabase({
+        parentType: "teamspace",
+        parentId: "ts-open",
+        title: "Other",
+        actorId: "alice",
+      })
+    ).databaseId;
+    const secretLink = await createProperty({
+      databaseId: teamDb,
+      name: "Secret link",
+      type: "relation",
+      config: { targetDatabaseId: privateDb },
+      actorId: "alice",
+    });
+    const otherLink = await createProperty({
+      databaseId: teamDb,
+      name: "Other link",
+      type: "relation",
+      config: { targetDatabaseId: other },
+      actorId: "alice",
+    });
+    for (const values of [{ [secretLink.id]: [privateRow] }, { [otherLink.id]: [privateRow] }])
+      for (const action of [
+        { type: "add_page", databaseId: teamDb, values },
+        { type: "edit_property", target: "self", values },
+        { type: "edit_property", target: "other", databaseId: teamDb, values },
+      ]) {
+        const prop = await button(teamDb, [action]);
+        const { status } = await call(pressButton, {
+          params: { pageId: teamRow },
+          body: { propertyId: prop.id },
+        });
+        expect(status).toBe(404);
+      }
+    expect(await rows(env, "SELECT * FROM relations")).toEqual([]);
+    expect(await rowCount(teamDb)).toBe(1);
+
+    const target = await createRow({ databaseId: other, actorId: "alice" });
+    const prop = await button(teamDb, [
+      { type: "edit_property", target: "self", values: { [otherLink.id]: [target.id] } },
+    ]);
+    const { status } = await call(pressButton, {
+      params: { pageId: teamRow },
+      body: { propertyId: prop.id },
+    });
+    expect(status).toBe(200);
+    expect(await rows(env, "SELECT from_page_id, to_page_id FROM relations")).toEqual([
+      { from_page_id: teamRow, to_page_id: target.id },
+    ]);
+  });
+
   it("runs allowed actions", async () => {
     const prop = await button(teamDb, [{ type: "add_page", databaseId: teamDb, values: {} }]);
     const { status, body } = await call(pressButton, {

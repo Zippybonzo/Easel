@@ -3,6 +3,7 @@ import { httpUrl } from "@/lib/urls";
 import { zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { loadForm, updateForm } from "@/server/db/queries/forms";
+import { requireLinkedValues } from "@/server/db/queries/row-writes";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
 
@@ -62,8 +63,10 @@ export const PATCH = route(async (request, { params }) => {
   const submitter = body.settings?.submitterPropertyId;
   if (submitter && properties.get(submitter)?.type !== "person")
     throw badRequest("Responders can only be recorded in a person property");
-  for (const propertyId of Object.keys(body.settings?.hiddenDefaults ?? {}))
+  const hiddenDefaults = body.settings?.hiddenDefaults ?? {};
+  for (const propertyId of Object.keys(hiddenDefaults))
     if (!properties.has(propertyId))
       throw badRequest("Hidden defaults must use this database's properties");
+  await requireLinkedValues(user, existing.databaseId, hiddenDefaults);
   return json(await updateForm(viewId, body as any));
 });

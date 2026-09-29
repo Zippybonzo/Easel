@@ -15,6 +15,7 @@ import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
 import { env } from "../../cf";
+import { sessionUserById } from "../../files";
 import { enqueue } from "../../queue/producer";
 import { rateLimit } from "../../rate-limit";
 import { all, db } from "../client";
@@ -22,7 +23,8 @@ import { type FormSettings, formSubmissions, forms, pages, views } from "../sche
 import { recordActivity } from "./activity";
 import { loadProperties } from "./database";
 import { lookupContext } from "./lookup";
-import { createRow } from "./row-writes";
+import { createRow, requireLinkedValues } from "./row-writes";
+import { requireRowsOf } from "./rows";
 
 export type FormQuestion = {
   id: string;
@@ -170,6 +172,7 @@ export async function submitForm(input: {
     if (!reached.has(question.id)) continue;
     if (!evaluateConditional(question, input.answers, questions)) continue;
     const core = propertyType(prop.type);
+    if (!core.formSupported) continue;
     const raw = input.answers[question.propertyId];
     const validated = core.validate(raw ?? core.empty(), prop.config);
     if (!validated.ok) throw badRequest(`${prop.name}: ${validated.error}`);
@@ -177,9 +180,11 @@ export async function submitForm(input: {
       throw badRequest(`${prop.name} is required`);
     values[prop.id] = validated.value;
   }
+  await requireLinkedValues(await sessionUserById(input.userId ?? null), form.databaseId, values);
 
-  for (const [propId, value] of Object.entries(settings.hiddenDefaults ?? {}))
-    values[propId] = value;
+  const hiddenDefaults = settings.hiddenDefaults ?? {};
+  await requireDefaultTargets(byPropertyId, hiddenDefaults);
+  for (const [propId, value] of Object.entries(hiddenDefaults)) values[propId] = value;
   if (settings.submitterPropertyId && input.userId)
     values[settings.submitterPropertyId] = [input.userId];
 
@@ -223,6 +228,22 @@ export async function submitForm(input: {
   });
 
   return { pageId: row.id, confirmation: settings };
+}
+
+async function requireDefaultTargets(
+  byPropertyId: Map<string, PropertyDTO>,
+  defaults: Record<string, unknown>,
+): Promise<void> {
+  for (const [propId, value] of Object.entries(defaults)) {
+    const prop = byPropertyId.get(propId);
+    if (prop?.type !== "relation" || !Array.isArray(value) || !value.length) continue;
+    const target = prop.config?.targetDatabaseId;
+    if (!target) throw badRequest(`${prop.name} is not linked to a database`);
+    await requireRowsOf(
+      target,
+      value.filter((v): v is string => typeof v === "string"),
+    );
+  }
 }
 
 async function verifyTurnstile(secret: string, token: string, ip?: string): Promise<boolean> {

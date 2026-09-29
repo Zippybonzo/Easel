@@ -102,6 +102,128 @@ describe("form settings", () => {
   });
 });
 
+describe("form values that point at other pages and files", () => {
+  const secretFile = "01JSSSSSSSSSSSSSSSSSSSSSSS";
+  const bobFile = "01JBBBBBBBBBBBBBBBBBBBBBBB";
+  let privateDb: string;
+  let secret: string;
+  let relation: string;
+  let files: string;
+
+  const seedFile = (id: string, uploadedBy: string) =>
+    env.DB.prepare(
+      "INSERT INTO files (id, r2_key, name, mime, size, sha256, uploaded_by, status, created_at, updated_at) VALUES (?, ?, 'f.png', 'image/png', 3, ?, ?, 'ready', '2026', '2026')",
+    )
+      .bind(id, `uploads/${id}/f.png`, `sha-${id}`, uploadedBy)
+      .run();
+
+  const setQuestions = (propertyIds: string[]) =>
+    env.DB.prepare("UPDATE forms SET document_json = ? WHERE view_id = ?")
+      .bind(
+        JSON.stringify(
+          propertyIds.map((propertyId, i) => ({
+            id: `q${i}`,
+            type: "question",
+            props: { propertyId },
+            content: [],
+            children: [],
+          })),
+        ),
+        viewId,
+      )
+      .run();
+
+  beforeEach(async () => {
+    privateDb = (
+      await createDatabase({
+        parentType: "workspace_private",
+        parentId: null,
+        title: "Alice private",
+        actorId: "alice",
+      })
+    ).databaseId;
+    secret = (await createRow({ databaseId: privateDb, actorId: "alice", title: "Secret row" })).id;
+    relation = (
+      await createProperty({
+        databaseId,
+        name: "Link",
+        type: "relation",
+        config: { targetDatabaseId: privateDb },
+        actorId: "alice",
+      })
+    ).id;
+    files = (
+      await createProperty({
+        databaseId,
+        name: "Files",
+        type: "files",
+        config: {},
+        actorId: "alice",
+      })
+    ).id;
+    await seedFile(secretFile, "alice");
+    await seedFile(bobFile, "bob");
+  });
+
+  it("will not save hidden defaults that link to pages the editor cannot see", async () => {
+    signIn("bob");
+    expect((await patch({ hiddenDefaults: { [relation]: [secret] } })).status).toBe(404);
+    expect((await patch({ hiddenDefaults: { [files]: [secretFile] } })).status).toBe(404);
+    expect((await loadForm(viewId)).settings.hiddenDefaults).toBeUndefined();
+    signIn("alice");
+    expect((await patch({ hiddenDefaults: { [relation]: [secret] } })).status).toBe(200);
+  });
+
+  it("will not save hidden defaults that point outside the relation's database", async () => {
+    const stray = (await createRow({ databaseId, actorId: "alice", title: "Stray" })).id;
+    expect((await patch({ hiddenDefaults: { [relation]: [stray] } })).status).toBe(404);
+  });
+
+  it("refuses stored hidden defaults that point outside the relation's database", async () => {
+    const stray = (await createRow({ databaseId, actorId: "alice", title: "Stray" })).id;
+    const form = await loadForm(viewId);
+    await env.DB.prepare("UPDATE forms SET settings_json = ? WHERE view_id = ?")
+      .bind(
+        JSON.stringify({
+          ...form.settings,
+          accepting: true,
+          hiddenDefaults: { [relation]: [stray] },
+        }),
+        viewId,
+      )
+      .run();
+    await expect(
+      submitForm({ token: form.publicToken, answers: {}, userId: "bob" }),
+    ).rejects.toThrow();
+    expect(await rowsLinked()).toEqual([]);
+  });
+
+  it("ignores answers for questions a form cannot ask", async () => {
+    await setQuestions([relation]);
+    const form = await loadForm(viewId);
+    await submitForm({ token: form.publicToken, answers: { [relation]: [secret] }, userId: "bob" });
+    expect(await rowsLinked()).toEqual([]);
+  });
+
+  it("only accepts uploaded files the responder can read", async () => {
+    await setQuestions([files]);
+    const form = await loadForm(viewId);
+    await expect(
+      submitForm({ token: form.publicToken, answers: { [files]: [secretFile] }, userId: "bob" }),
+    ).rejects.toThrow();
+    const { pageId } = await submitForm({
+      token: form.publicToken,
+      answers: { [files]: [bobFile] },
+      userId: "bob",
+    });
+    const refs = await env.DB.prepare("SELECT file_id, page_id FROM file_refs").all();
+    expect(refs.results).toEqual([{ file_id: bobFile, page_id: pageId }]);
+  });
+
+  const rowsLinked = async () =>
+    (await env.DB.prepare("SELECT from_page_id, to_page_id FROM relations").all()).results;
+});
+
 describe("responses export", () => {
   it("contains only rows submitted through that form", async () => {
     await createRow({ databaseId, actorId: "alice", title: "Internal planning row" });
