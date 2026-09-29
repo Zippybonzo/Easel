@@ -1,6 +1,7 @@
 import { zFilterGroup, zGroup, zSort } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { loadView } from "@/server/db/queries/database";
+import { requireRowsOf } from "@/server/db/queries/rows";
 import { deleteView, updateView } from "@/server/db/queries/views";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
@@ -36,6 +37,8 @@ export const PATCH = route(async (request, { params }) => {
   const existing = await loadView(viewId);
   await requirePermission(user, existing.databaseId, "edit");
   const patch = await parseBody(request, body);
+  const templateId = (patch.options as any)?.repeat?.templateId;
+  if (templateId) await requireRowsOf(existing.databaseId, [String(templateId)]);
   return json({ view: await updateView(viewId, patch as any, user.id) });
 });
 

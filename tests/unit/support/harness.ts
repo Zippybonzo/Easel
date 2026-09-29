@@ -78,6 +78,10 @@ export function installTestEnv(): TestEnv {
         jobs.push(...batch);
       },
     },
+    PAGE_DOC: {
+      idFromName: (name: string) => name,
+      get: () => ({ fetch: async () => Response.json({ ok: true }) }),
+    },
     APP_URL: "http://localhost",
     WORKSPACE_DISCORD_GUILD_ID: "0",
     CF_IMAGES_ENABLED: "false",

@@ -12,7 +12,8 @@ export const POST = route(async (request, { params }) => {
   const level = await resolvePagePermission(auth?.user ?? null, databaseId);
   if (level === "none") throw notFound();
   const body = await parseBody(request, zQueryBody);
-  const view = body.viewId ? await loadView(body.viewId).catch(() => null) : null;
+  const loaded = body.viewId ? await loadView(body.viewId).catch(() => null) : null;
+  const view = loaded?.databaseId === databaseId ? loaded : null;
 
   const result = await queryRows({
     databaseId,
