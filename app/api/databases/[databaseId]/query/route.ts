@@ -24,6 +24,7 @@ export const POST = route(async (request, { params }) => {
     limit: body.limit,
     cursor: body.cursor,
     userId: auth?.user.id ?? null,
+    viewer: auth?.user ?? null,
     includeAggregations: body.includeAggregations,
     aggregations: view?.options.aggregations,
     includeTemplates: body.includeTemplates,

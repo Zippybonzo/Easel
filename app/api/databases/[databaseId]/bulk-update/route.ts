@@ -1,7 +1,7 @@
 import { zFilterGroup } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { bulkUpdateRows } from "@/server/db/queries/row-writes";
-import { queryRows } from "@/server/db/queries/rows";
+import { queryRows, requireRowsOf } from "@/server/db/queries/rows";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
 
@@ -18,6 +18,7 @@ export const POST = route(async (request, { params }) => {
     }),
   );
   let ids = body.pageIds ?? [];
+  await requireRowsOf(databaseId, ids);
   if (!ids.length && body.filter) {
     const result = await queryRows({
       databaseId,
