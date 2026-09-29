@@ -1,6 +1,7 @@
 "use client";
 
 import { apiGet } from "@/lib/fetcher";
+import { EMBED_ORIGINS, httpUrl, isEmbeddable, normaliseEmbedUrl } from "@/lib/urls";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/inputs";
 import { defaultProps } from "@blocknote/core";
@@ -8,39 +9,8 @@ import { createReactBlockSpec } from "@blocknote/react";
 import { ExternalLink, Link2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-export const EMBED_ALLOWLIST = [
-  "youtube.com",
-  "youtu.be",
-  "vimeo.com",
-  "figma.com",
-  "codepen.io",
-  "google.com/maps",
-  "open.spotify.com",
-  "twitter.com",
-  "x.com",
-  "loom.com",
-  "miro.com",
-  "soundcloud.com",
-  "docs.google.com",
-];
-
-export function normaliseEmbedUrl(raw: string): string {
-  try {
-    const url = new URL(raw);
-    if (url.hostname.includes("youtube.com") && url.searchParams.get("v"))
-      return `https://www.youtube.com/embed/${url.searchParams.get("v")}`;
-    if (url.hostname === "youtu.be") return `https://www.youtube.com/embed${url.pathname}`;
-    if (url.hostname.includes("vimeo.com") && /^\/\d+$/.test(url.pathname))
-      return `https://player.vimeo.com/video${url.pathname}`;
-    if (url.hostname.includes("figma.com"))
-      return `https://www.figma.com/embed?embed_host=easel&url=${encodeURIComponent(raw)}`;
-    if (url.hostname.includes("open.spotify.com"))
-      return raw.replace("open.spotify.com/", "open.spotify.com/embed/");
-    return raw;
-  } catch {
-    return raw;
-  }
-}
+export const EMBED_ALLOWLIST = EMBED_ORIGINS;
+export { normaliseEmbedUrl };
 
 export const Embed = createReactBlockSpec(
   {
@@ -77,7 +47,8 @@ export const Embed = createReactBlockSpec(
         );
 
       const src = normaliseEmbedUrl(block.props.url);
-      const allowed = EMBED_ALLOWLIST.some((d) => src.includes(d)) || src.startsWith("https://");
+      const allowed = isEmbeddable(src);
+      const href = httpUrl(block.props.url);
 
       return (
         <figure contentEditable={false} className="relative my-1">
@@ -88,13 +59,14 @@ export const Embed = createReactBlockSpec(
               height={block.props.height}
               className="w-full rounded-[4px] border border-[var(--border)]"
               allow="accelerometer; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              referrerPolicy="no-referrer"
+              sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms"
+              referrerPolicy="strict-origin-when-cross-origin"
               loading="lazy"
               onError={() => setFailed(true)}
             />
-          ) : (
+          ) : href ? (
             <a
-              href={block.props.url}
+              href={href}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-2 rounded-[4px] border border-[var(--border)] px-3 py-4 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
@@ -102,6 +74,11 @@ export const Embed = createReactBlockSpec(
               <ExternalLink size={15} />
               This site may not allow embedding — open it in a new tab
             </a>
+          ) : (
+            <div className="flex items-center gap-2 rounded-[4px] border border-[var(--border)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
+              <Link2 size={15} />
+              This link cannot be embedded
+            </div>
           )}
         </figure>
       );

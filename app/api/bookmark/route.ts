@@ -1,13 +1,22 @@
-import { badRequest, rateLimited } from "@/lib/errors";
+import { rateLimited } from "@/lib/errors";
+import { httpUrl } from "@/lib/urls";
 import { json, requireAuthContext, route } from "@/server/api/handler";
 import { edgeGetJson, edgePutJson } from "@/server/cache/edge";
-import { enqueue } from "@/server/queue/producer";
 import { rateLimit } from "@/server/rate-limit";
+import { assertPublicHttpUrl, fetchPublicText } from "@/server/safe-fetch";
+
+function resolveImage(raw: string | null, base: string): string {
+  if (!raw) return "";
+  try {
+    return httpUrl(new URL(raw, base).href) ?? "";
+  } catch {
+    return "";
+  }
+}
 
 export const GET = route(async (request) => {
   const { user } = await requireAuthContext();
-  const url = new URL(request.url).searchParams.get("url");
-  if (!url || !/^https?:\/\//.test(url)) throw badRequest("Expected an http(s) URL");
+  const url = assertPublicHttpUrl(new URL(request.url).searchParams.get("url") ?? "").href;
   const limit = await rateLimit(`bookmark:${user.id}`, 60, 60);
   if (!limit.ok) throw rateLimited();
 
@@ -15,11 +24,11 @@ export const GET = route(async (request) => {
   if (cached) return json(cached);
 
   try {
-    const res = await fetch(url, {
+    const res = await fetchPublicText(url, {
       headers: { "user-agent": "EaselBot/1.0 (+bookmark preview)" },
-      redirect: "follow",
+      maxBytes: 200_000,
     });
-    const html = (await res.text()).slice(0, 200_000);
+    const html = /html|xml/i.test(res.contentType) ? res.text : "";
     const meta = (prop: string) =>
       html.match(
         new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]+content=["']([^"']+)["']`, "i"),
@@ -27,8 +36,8 @@ export const GET = route(async (request) => {
     const payload = {
       title: meta("og:title") ?? html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? url,
       description: meta("og:description") ?? meta("description") ?? "",
-      imageUrl: meta("og:image") ?? "",
-      favicon: new URL("/favicon.ico", url).toString(),
+      imageUrl: resolveImage(meta("og:image"), res.url),
+      favicon: new URL("/favicon.ico", res.url).toString(),
     };
     await edgePutJson(`og:${url}`, payload, 86400);
     return json(payload);
