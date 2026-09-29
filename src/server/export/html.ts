@@ -1,4 +1,4 @@
-import { inlineToPlain } from "@/lib/rich-text";
+import { inlineToPlain, mergeRuns, textStyles } from "@/lib/rich-text";
 import type { Block } from "./markdown";
 
 const esc = (s: string) =>
@@ -10,7 +10,7 @@ const esc = (s: string) =>
 export function inlineToHtml(content: unknown): string {
   if (content == null) return "";
   if (typeof content === "string") return esc(content);
-  if (Array.isArray(content)) return content.map(inlineToHtml).join("");
+  if (Array.isArray(content)) return mergeRuns(content).map(inlineToHtml).join("");
   const n = content as any;
   if (n.type === "link")
     return `<a href="${esc(n.href ?? "")}" rel="noopener noreferrer">${inlineToHtml(n.content)}</a>`;
@@ -18,7 +18,7 @@ export function inlineToHtml(content: unknown): string {
   if (n.type === "inlineEquation") return `<code class="math">${esc(n.props?.latex ?? "")}</code>`;
   if (n.type !== "text") return inlineToHtml(n.content);
   let html = esc(String(n.text ?? ""));
-  const s = (n.styles ?? {}) as Record<string, any>;
+  const s = textStyles(n.styles);
   if (s.code) html = `<code>${html}</code>`;
   if (s.bold) html = `<strong>${html}</strong>`;
   if (s.italic) html = `<em>${html}</em>`;
