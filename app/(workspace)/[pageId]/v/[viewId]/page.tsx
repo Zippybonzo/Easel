@@ -1,4 +1,5 @@
 import { getAuth } from "@/server/auth/current-user";
+import { first } from "@/server/db/client";
 import {
   getPage,
   onlyVisible,
@@ -32,8 +33,11 @@ export default async function ViewRoute({
   const auth = await getAuth();
   const level = await resolvePagePermission(auth?.user ?? null, pageId);
   if (level === "none") notFound();
-  const page = await getPage(pageId);
-  if (!page || page.kind !== "database") notFound();
+  const [page, view] = await Promise.all([
+    getPage(pageId),
+    first("SELECT 1 AS ok FROM views WHERE id = ? AND database_id = ?", [viewId, pageId]),
+  ]);
+  if (!page || page.kind !== "database" || !view) notFound();
   const [ancestors, chrome] = await Promise.all([
     pageAncestors(pageId).then((rows) => onlyVisible(auth?.user ?? null, rows)),
     pageChromeState(auth?.user.id ?? null, pageId),

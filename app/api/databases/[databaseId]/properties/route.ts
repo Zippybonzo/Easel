@@ -29,7 +29,7 @@ export const POST = route(async (request, { params }) => {
       options: z.array(z.object({ name: z.string(), color: z.string().optional() })).optional(),
     }),
   );
-  if (body.type === "relation") await requireRelationConfig(user, body.config);
+  if (body.type === "relation") await requireRelationConfig(user, body.config, databaseId);
   const property = await createProperty({ databaseId, actorId: user.id, ...(body as any) });
   return json({ property }, { status: 201 });
 });

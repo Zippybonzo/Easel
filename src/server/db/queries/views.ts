@@ -8,6 +8,7 @@ import type { ViewLayout } from "../schema";
 import { forms, views } from "../schema";
 import { recordActivity } from "./activity";
 import { loadProperties, toViewDTO } from "./database";
+import { inSameWorkspace } from "./lookup";
 
 export function defaultOptionsFor(layout: ViewLayout): ViewOptions {
   switch (layout) {
@@ -83,6 +84,8 @@ export async function createView(input: {
   isDefault?: boolean;
   options?: ViewOptions;
 }): Promise<ViewDTO> {
+  if (input.ownerPageId && !(await inSameWorkspace(input.ownerPageId, input.databaseId)))
+    throw notFound("Page not found");
   const id = newId();
   const now = nowIso();
   const existing = await db()

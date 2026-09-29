@@ -5,15 +5,12 @@ import { all, db, run } from "../db/client";
 import { createNotification } from "../db/queries/notifications";
 import { deletePagePermanently } from "../db/queries/pages";
 import { recomputeDatabase, timeDependentDatabases } from "../db/queries/recompute";
-import { compactVersions } from "../db/queries/versions";
+import { compactAllVersions } from "../db/queries/versions";
 import { pages } from "../db/schema";
 import { enqueue } from "../queue/producer";
 import { usageDayFor } from "../tenancy/usage";
-import { defaultSettings, defaultWorkspace } from "../tenancy/workspaces";
 
 export async function runDailyCron(): Promise<Record<string, number>> {
-  const ws = await defaultWorkspace();
-  const retention = ws?.settingsJson.versionRetention ?? defaultSettings().versionRetention;
   const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
 
   const toPurge = await all<{ id: string }>(
@@ -22,7 +19,7 @@ export async function runDailyCron(): Promise<Record<string, number>> {
   );
   for (const page of toPurge) await deletePagePermanently(page.id);
 
-  const versionsRemoved = await compactVersions(retention);
+  const versionsRemoved = await compactAllVersions();
   const sessionsRemoved = await purgeExpiredSessions();
   await enqueue({ type: "gc_files" });
   await enqueue({ type: "usage_rollup", day: usageDayFor(new Date()) });

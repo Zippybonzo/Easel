@@ -13,6 +13,8 @@ export const POST = route(async (_request, { params }) => {
     user,
     source.parentType,
     source.parentType === "workspace_private" ? null : source.parentId,
+    "edit",
+    source.workspaceId,
   );
   const page = await duplicatePage(pageId, user.id);
   await invalidateSidebar();

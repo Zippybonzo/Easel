@@ -1,12 +1,15 @@
-import { notFound } from "@/lib/errors";
+import { badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { inlineToPlain } from "@/lib/rich-text";
 import { nowIso } from "@/lib/time";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { enqueue } from "../../queue/producer";
+import { activeMemberIds } from "../../tenancy/workspaces";
 import { all, db } from "../client";
+import { chunked, placeholders } from "../in-list";
 import { commentReactions, comments } from "../schema";
 import { recordActivity } from "./activity";
+import { workspaceOfPage } from "./lookup";
 
 export type CommentDTO = {
   id: string;
@@ -71,6 +74,10 @@ export async function createComment(input: {
   blockId?: string | null;
   markId?: string | null;
 }): Promise<CommentDTO> {
+  const workspaceId = await workspaceOfPage(input.pageId);
+  if (!workspaceId) throw notFound("Page not found");
+  const mentions = collectMentions(input.body);
+  const people = await requireMentionable(workspaceId, input.body, mentions);
   const id = newId();
   const now = nowIso();
   const threadId = input.threadId ?? id;
@@ -96,9 +103,8 @@ export async function createComment(input: {
     payload: { commentId: id, threadId, snippet: inlineToPlain(input.body).slice(0, 140) },
   });
 
-  const mentions = collectMentions(input.body);
   for (const userId of mentions)
-    if (userId !== input.authorId)
+    if (userId !== input.authorId && people.has(userId))
       await enqueue({
         type: "notify",
         userId,
@@ -109,11 +115,15 @@ export async function createComment(input: {
       });
 
   const participants = await all<{ author_id: string }>(
-    "SELECT DISTINCT author_id FROM comments WHERE thread_id = ? AND author_id <> ?",
-    [threadId, input.authorId],
+    "SELECT DISTINCT author_id FROM comments WHERE page_id = ? AND thread_id = ? AND author_id <> ?",
+    [input.pageId, threadId, input.authorId],
+  );
+  const members = await activeMemberIds(
+    workspaceId,
+    participants.map((p) => p.author_id),
   );
   for (const p of participants)
-    if (!mentions.includes(p.author_id))
+    if (!mentions.includes(p.author_id) && members.has(p.author_id))
       await enqueue({
         type: "notify",
         userId: p.author_id,
@@ -128,16 +138,38 @@ export async function createComment(input: {
   return created;
 }
 
-export function collectMentions(body: unknown): string[] {
+export function collectMentions(body: unknown, kind: "user" | "page" = "user"): string[] {
   const out: string[] = [];
   const walk = (n: any) => {
     if (!n) return;
     if (Array.isArray(n)) return n.forEach(walk);
-    if (n.type === "mention" && n.props?.kind === "user" && n.props?.id) out.push(n.props.id);
+    if (n.type === "mention" && n.props?.kind === kind && n.props?.id) out.push(n.props.id);
     if (n.content) walk(n.content);
   };
   walk(body);
   return [...new Set(out)];
+}
+
+async function requireMentionable(
+  workspaceId: string,
+  body: unknown,
+  users: string[],
+): Promise<Set<string>> {
+  const people = await activeMemberIds(workspaceId, users);
+  if (users.some((id) => !people.has(id)))
+    throw badRequest("You can only mention people who are members of this workspace");
+  const linked = collectMentions(body, "page");
+  let found = 0;
+  for (const slice of chunked(linked, 89)) {
+    const rows = await all<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM pages WHERE workspace_id = ? AND id IN (${placeholders(slice)})`,
+      [workspaceId, ...slice],
+    );
+    found += rows[0]?.n ?? 0;
+  }
+  if (found !== linked.length)
+    throw badRequest("You can only mention pages that are in this workspace");
+  return people;
 }
 
 export async function updateComment(
@@ -148,6 +180,9 @@ export async function updateComment(
   const existing = await db().query.comments.findFirst({ where: eq(comments.id, commentId) });
   if (!existing) throw notFound("Comment not found");
   if (existing.authorId !== actorId) throw notFound("Comment not found");
+  const workspaceId = await workspaceOfPage(existing.pageId);
+  if (!workspaceId) throw notFound("Comment not found");
+  await requireMentionable(workspaceId, body, collectMentions(body));
   const now = nowIso();
   await db()
     .update(comments)

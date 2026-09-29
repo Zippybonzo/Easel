@@ -31,7 +31,11 @@ export const PATCH = route(async (request, { params }) => {
     }),
   );
   if (existing.type === "relation" && patch.config)
-    await requireRelationConfig(user, { ...(existing.configJson ?? {}), ...patch.config });
+    await requireRelationConfig(
+      user,
+      { ...(existing.configJson ?? {}), ...patch.config },
+      existing.databaseId,
+    );
   return json({ property: await updateProperty(propertyId, patch, user.id) });
 });
 

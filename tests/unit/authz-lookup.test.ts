@@ -82,7 +82,14 @@ describe("page lookup", () => {
     expect(body.pages).toHaveLength(150);
     expect(body.pages.every((p: any) => !p.noAccess)).toBe(true);
     expect((await fetchPages(ids)).size).toBe(150);
-    expect((await fetchUsers(Array.from({ length: 120 }, (_, i) => `u-${i}`))).size).toBe(0);
+    expect(
+      (
+        await fetchUsers(
+          Array.from({ length: 120 }, (_, i) => `u-${i}`),
+          "ws-default",
+        )
+      ).size,
+    ).toBe(0);
   });
 });
 

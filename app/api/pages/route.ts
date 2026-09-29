@@ -4,6 +4,7 @@ import { createPage } from "@/server/db/queries/pages";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import { syncPageFileRefs } from "@/server/files";
 import { requireParentPermission } from "@/server/permissions/targets";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
 
 const body = z.object({
@@ -18,7 +19,15 @@ const body = z.object({
 export const POST = route(async (request) => {
   const { user } = await requireAuthContext();
   const input = await parseBody(request, body);
-  const { workspaceId } = await requireParentPermission(user, input.parentType, input.parentId);
+  const { workspaceId } = await requireParentPermission(
+    user,
+    input.parentType,
+    input.parentId,
+    "edit",
+    input.parentType === "workspace_private"
+      ? (await requireWorkspaceContext()).workspace.id
+      : null,
+  );
   const page = await createPage({ ...input, actorId: user.id, workspaceId });
   if (input.icon || input.cover)
     await syncPageFileRefs(page.id, { icon: input.icon ?? null, cover: input.cover ?? null }, user);

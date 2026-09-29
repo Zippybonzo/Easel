@@ -1,4 +1,4 @@
-import { badRequest, notFound } from "@/lib/errors";
+import { AppError, badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
@@ -8,6 +8,7 @@ import { copyPageFileRefs } from "../../files";
 import { descendantPageIds } from "../../permissions/materialise";
 import { filterVisiblePageIds, resolvePagePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
+import { getQuotas } from "../../tenancy/workspaces";
 import { all, db, first } from "../client";
 import { chunked } from "../in-list";
 import {
@@ -43,6 +44,7 @@ export type CreatePageInput = {
   id?: string;
   isTemplate?: boolean;
   workspaceId?: string | null;
+  skipQuota?: boolean;
 };
 
 export async function getPage(pageId: string): Promise<PageRow | null> {
@@ -81,12 +83,30 @@ async function resolveParent(
   };
 }
 
-async function nextSortIndex(parentType: string, parentId: string | null): Promise<number> {
+async function nextSortIndex(
+  workspaceId: string,
+  parentType: string,
+  parentId: string | null,
+): Promise<number> {
   const rows = await all<{ mx: number | null }>(
-    "SELECT MAX(sort_index) AS mx FROM pages WHERE parent_type = ? AND parent_id IS ?",
-    [parentType, parentId],
+    "SELECT MAX(sort_index) AS mx FROM pages WHERE workspace_id = ? AND parent_type = ? AND parent_id IS ?",
+    [workspaceId, parentType, parentId],
   );
   return (rows[0]?.mx ?? 0) + 1024;
+}
+
+export async function assertPageCapacity(workspaceId: string, adding = 1): Promise<void> {
+  const { maxPages } = await getQuotas(workspaceId);
+  const counted = await first<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM (SELECT 1 FROM pages WHERE workspace_id = ? AND kind IN ('page','database') AND archived = 0 LIMIT ?)",
+    [workspaceId, Math.max(maxPages, 1)],
+  );
+  if ((counted?.n ?? 0) + adding > maxPages)
+    throw new AppError(
+      "forbidden",
+      `This workspace has reached its limit of ${maxPages.toLocaleString("en-US")} pages. Move some pages to the trash, or ask a platform admin to raise the limit.`,
+      { quota: "pages", limit: maxPages },
+    );
 }
 
 export async function createPage(input: CreatePageInput): Promise<PageRow> {
@@ -98,7 +118,9 @@ export async function createPage(input: CreatePageInput): Promise<PageRow> {
     input.workspaceId ?? null,
   );
   if (!workspaceId) throw badRequest("The destination does not belong to a workspace");
-  const sortIndex = input.sortIndex ?? (await nextSortIndex(input.parentType, input.parentId));
+  if (!input.skipQuota) await assertPageCapacity(workspaceId);
+  const sortIndex =
+    input.sortIndex ?? (await nextSortIndex(workspaceId, input.parentType, input.parentId));
 
   const row: typeof pages.$inferInsert = {
     id,
@@ -225,21 +247,6 @@ export async function movePage(
 ): Promise<PageRow> {
   const page = await requirePage(pageId);
   if (target.parentId === pageId) throw badRequest("A page cannot be moved inside itself");
-  if (target.parentId) {
-    const descendants = await descendantPageIds(pageId, 5000);
-    if (descendants.includes(target.parentId))
-      throw badRequest("A page cannot be moved inside one of its own sub-pages");
-  }
-
-  const siblings = await all<{ id: string; sort_index: number }>(
-    "SELECT id, sort_index FROM pages WHERE parent_type = ? AND parent_id IS ? AND id <> ? ORDER BY sort_index",
-    [target.parentType, target.parentId, pageId],
-  );
-  const index = target.index ?? siblings.length;
-  const prev = index > 0 ? (siblings[index - 1]?.sort_index ?? null) : null;
-  const next = index < siblings.length ? (siblings[index]?.sort_index ?? null) : null;
-  const sortIndex = between(prev, next);
-
   const { teamspaceId, databaseId, workspaceId } = await resolveParent(
     target.parentType,
     target.parentId,
@@ -247,6 +254,20 @@ export async function movePage(
   );
   if (!workspaceId || workspaceId !== page.workspaceId)
     throw badRequest("Pages cannot be moved to another workspace");
+  if (target.parentId) {
+    const descendants = await descendantPageIds(pageId, 5000);
+    if (descendants.includes(target.parentId))
+      throw badRequest("A page cannot be moved inside one of its own sub-pages");
+  }
+
+  const siblings = await all<{ id: string; sort_index: number }>(
+    "SELECT id, sort_index FROM pages WHERE workspace_id = ? AND parent_type = ? AND parent_id IS ? AND id <> ? ORDER BY sort_index",
+    [workspaceId, target.parentType, target.parentId, pageId],
+  );
+  const index = target.index ?? siblings.length;
+  const prev = index > 0 ? (siblings[index - 1]?.sort_index ?? null) : null;
+  const next = index < siblings.length ? (siblings[index]?.sort_index ?? null) : null;
+  const sortIndex = between(prev, next);
   const now = nowIso();
 
   await db()
@@ -276,20 +297,36 @@ export async function movePage(
 }
 
 export async function reorderPages(
+  workspaceId: string,
   parentType: PageRow["parentType"],
   parentId: string | null,
   orderedIds: string[],
 ): Promise<void> {
+  if (!orderedIds.length) return;
   const now = nowIso();
   const numbered = renumber(orderedIds);
   await db().batch(
     numbered.map(({ item, sortIndex }) =>
-      db().update(pages).set({ sortIndex, updatedAt: now }).where(eq(pages.id, item)),
+      db()
+        .update(pages)
+        .set({ sortIndex, updatedAt: now })
+        .where(
+          and(
+            eq(pages.id, item),
+            eq(pages.workspaceId, workspaceId),
+            eq(pages.parentType, parentType),
+            parentId === null ? isNull(pages.parentId) : eq(pages.parentId, parentId),
+          ),
+        ),
     ) as [any, ...any[]],
   );
 }
 
 export async function archivePage(pageId: string, actorId: string, archived = true): Promise<void> {
+  if (!archived) {
+    const target = await getPage(pageId);
+    if (target?.workspaceId && target.archived) await assertPageCapacity(target.workspaceId);
+  }
   const now = nowIso();
   await db()
     .update(pages)
@@ -361,6 +398,38 @@ export async function duplicatePage(
   } = {},
 ): Promise<PageRow> {
   const source = await requirePage(pageId);
+  if (source.workspaceId)
+    await assertPageCapacity(
+      source.workspaceId,
+      options.withChildren === false ? 1 : await copyableCount(pageId),
+    );
+  return copyPage(source, actorId, options);
+}
+
+async function copyableCount(rootId: string): Promise<number> {
+  const row = await first<{ n: number }>(
+    `WITH RECURSIVE tree(id, depth) AS (
+       SELECT id, 0 FROM pages WHERE id = ?
+       UNION ALL
+       SELECT c.id, tree.depth + 1 FROM pages c JOIN tree ON c.parent_id = tree.id
+       WHERE c.parent_type IN ('page','database') AND c.archived = 0 AND tree.depth < 64
+     ) SELECT COUNT(*) AS n FROM tree`,
+    [rootId],
+  );
+  return row?.n ?? 1;
+}
+
+async function copyPage(
+  source: PageRow,
+  actorId: string,
+  options: {
+    parentType?: PageRow["parentType"];
+    parentId?: string | null;
+    withChildren?: boolean;
+    titleSuffix?: string;
+  },
+): Promise<PageRow> {
+  const pageId = source.id;
   const now = nowIso();
   const newPageId = newId();
   const parentType = options.parentType ?? source.parentType;
@@ -386,6 +455,7 @@ export async function duplicatePage(
         parentId,
         teamspaceId,
         databaseId,
+        workspaceId,
         title: `${source.title}${options.titleSuffix ?? " (copy)"}`,
         sortIndex: source.sortIndex + 1,
         createdBy: actorId,
@@ -432,12 +502,19 @@ export async function duplicatePage(
   await copyPageFileRefs(pageId, newPageId);
 
   if (options.withChildren !== false) {
-    const children = await all<{ id: string }>(
-      "SELECT id FROM pages WHERE parent_id = ? AND parent_type IN ('page','database') AND archived = 0 ORDER BY sort_index",
-      [pageId],
-    );
+    const children = await db()
+      .select()
+      .from(pages)
+      .where(
+        and(
+          eq(pages.parentId, pageId),
+          inArray(pages.parentType, ["page", "database"]),
+          eq(pages.archived, 0),
+        ),
+      )
+      .orderBy(asc(pages.sortIndex));
     for (const child of children)
-      await duplicatePage(child.id, actorId, {
+      await copyPage(child, actorId, {
         parentType: source.kind === "database" ? "database" : "page",
         parentId: newPageId,
         titleSuffix: "",
@@ -446,6 +523,7 @@ export async function duplicatePage(
 
   await recordActivity({
     actorId,
+    workspaceId,
     pageId: newPageId,
     kind: "page.created",
     payload: { duplicatedFrom: pageId },
@@ -549,9 +627,11 @@ export async function pageAncestors(pageId: string): Promise<PageRow[]> {
 export async function backlinks(pageId: string) {
   return all<any>(
     `SELECT DISTINCT p.id, p.title, p.icon_json, p.teamspace_id
-     FROM page_block_index b JOIN pages p ON p.id = b.page_id
-     WHERE b.ref_page_id = ? AND p.archived = 0 AND p.id <> ?`,
-    [pageId, pageId],
+     FROM pages me
+     JOIN page_block_index b ON b.ref_page_id = me.id
+     JOIN pages p ON p.id = b.page_id AND p.workspace_id = me.workspace_id
+     WHERE me.id = ? AND p.archived = 0 AND p.id <> me.id`,
+    [pageId],
   );
 }
 
@@ -612,6 +692,7 @@ export async function upcomingPages(
   from: string,
   to: string,
   limit = 8,
+  workspaceId?: string | null,
 ): Promise<{ id: string; title: string; icon_json: string | null; value_date: string }[]> {
   type Upcoming = { id: string; title: string; icon_json: string | null; value_date: string };
   const out: Upcoming[] = [];
@@ -623,9 +704,9 @@ export async function upcomingPages(
        FROM property_values pv
        JOIN properties pr ON pr.id = pv.property_id AND pr.type = 'date'
        JOIN pages p ON p.id = pv.page_id
-       WHERE p.archived = 0 AND pv.value_date >= ? AND pv.value_date <= ?
+       WHERE p.archived = 0 AND pv.value_date >= ? AND pv.value_date <= ?${workspaceId ? " AND p.workspace_id = ?" : ""}
        ORDER BY pv.value_date, pv.page_id, pv.property_id LIMIT ? OFFSET ?`,
-      [from, to, batch, offset],
+      workspaceId ? [from, to, workspaceId, batch, offset] : [from, to, batch, offset],
     );
     const visible = await filterVisiblePageIds(user, [...new Set(rows.map((r) => r.id))]);
     out.push(...rows.filter((r) => visible.has(r.id)));
@@ -669,13 +750,25 @@ export async function pageChromeState(
   return { favorite: !!favorite, published: !!published, openThreads };
 }
 
-export async function trashedPages(limit = 200) {
+export async function trashedPages(workspaceId: string, limit = 200) {
   return all<any>(
     `SELECT p.id, p.title, p.icon_json, p.kind, p.archived_at, p.archived_by, p.teamspace_id, p.parent_id, p.parent_type
-     FROM pages p WHERE p.archived = 1 AND p.deleted_permanently_at IS NULL
-     AND (p.parent_id IS NULL OR p.parent_id NOT IN (SELECT id FROM pages WHERE archived = 1))
+     FROM pages p WHERE p.workspace_id = ? AND p.archived = 1 AND p.deleted_permanently_at IS NULL
+     AND (p.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM pages pp WHERE pp.id = p.parent_id AND pp.archived = 1))
      ORDER BY p.archived_at DESC LIMIT ?`,
-    [limit],
+    [workspaceId, limit],
+  );
+}
+
+export async function workspaceTemplates(workspaceId: string, limit = 200) {
+  return all<any>(
+    `SELECT p.id, p.title, p.icon_json, p.database_id, dp.title AS database_title
+     FROM pages p
+     JOIN pages dp ON dp.id = p.database_id AND dp.workspace_id = p.workspace_id AND dp.archived = 0
+     WHERE p.workspace_id = ? AND p.archived = 0 AND p.database_id IS NOT NULL
+     AND json_extract(p.properties_cache_json, '$.__is_template') = 1
+     ORDER BY p.created_at DESC LIMIT ?`,
+    [workspaceId, limit],
   );
 }
 
