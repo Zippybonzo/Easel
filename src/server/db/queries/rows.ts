@@ -320,8 +320,8 @@ export async function loadValues(
 export async function loadRow(pageId: string, databaseId: string): Promise<RowDTO | null> {
   const props = await propertyMap(databaseId);
   const rows = await all<any>(
-    "SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json FROM pages WHERE id = ?",
-    [pageId],
+    "SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json FROM pages WHERE id = ? AND database_id = ?",
+    [pageId, databaseId],
   );
   if (!rows.length) return null;
   const values = await loadValues([pageId], props);
@@ -332,21 +332,24 @@ export async function loadRows(pageIds: string[], databaseId: string): Promise<R
   if (!pageIds.length) return [];
   const props = await propertyMap(databaseId);
   const rows: any[] = [];
-  for (const slice of chunked(pageIds))
+  for (const slice of chunked([...new Set(pageIds)], 89))
     rows.push(
       ...(await all<any>(
-        `SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json FROM pages WHERE id IN (${placeholders(slice)})`,
-        slice,
+        `SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json FROM pages WHERE database_id = ? AND id IN (${placeholders(slice)})`,
+        [databaseId, ...slice],
       )),
     );
-  const values = await loadValues(pageIds, props);
+  const values = await loadValues(
+    rows.map((r) => r.id),
+    props,
+  );
   return rows.map((r) => toRowDTO(r, values.get(r.id) ?? {}, props));
 }
 
 export async function requireRowsOf(databaseId: string, pageIds: string[]): Promise<void> {
   const unique = [...new Set(pageIds)];
   let found = 0;
-  for (const slice of chunked(unique)) {
+  for (const slice of chunked(unique, 89)) {
     const counted = await all<{ n: number }>(
       `SELECT COUNT(*) AS n FROM pages WHERE database_id = ? AND id IN (${placeholders(slice)})`,
       [databaseId, ...slice],

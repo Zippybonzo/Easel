@@ -18,10 +18,12 @@ export const POST = route(async (request, { params }) => {
     user,
     page.parentType,
     page.parentType === "workspace_private" ? null : page.parentId,
+    "edit",
+    page.workspaceId,
   );
   const created = await importCsv(
     await file.text(),
-    { parentType: page.parentType as any, parentId: page.parentId },
+    { parentType: page.parentType as any, parentId: page.parentId, workspaceId: page.workspaceId },
     user.id,
     file.name,
   );

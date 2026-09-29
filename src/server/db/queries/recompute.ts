@@ -14,7 +14,7 @@ import {
 import { all, db } from "../client";
 import { databases, propertyValues } from "../schema";
 import { loadProperties, propertyMap } from "./database";
-import { lookupContext } from "./lookup";
+import { inSameWorkspace, lookupContext } from "./lookup";
 import { loadRows, loadValues } from "./rows";
 
 export function formulaTypeFor(prop: PropertyDTO): FType {
@@ -302,8 +302,10 @@ async function computeRollup(
   const relatedProp = await db().query.properties.findFirst({
     where: eq((await import("../schema")).properties.id, relationPropId),
   });
+  if (relatedProp && relatedProp.databaseId !== prop.databaseId) return null;
   const targetDatabaseId = (relatedProp?.configJson as any)?.targetDatabaseId as string | undefined;
   if (!targetDatabaseId || !targetPropId) return related.length;
+  if (!(await inSameWorkspace(prop.databaseId, targetDatabaseId))) return null;
 
   const cacheKey = `${targetDatabaseId}:${related.join(",")}:${targetPropId}:${fn}`;
   if (cache.has(cacheKey)) return cache.get(cacheKey);
@@ -347,7 +349,10 @@ export async function recomputeDatabase(databaseId: string): Promise<number> {
 
 export async function timeDependentDatabases(): Promise<string[]> {
   const rows = await all<{ page_id: string }>(
-    "SELECT page_id FROM databases WHERE time_dependent = 1",
+    `SELECT d.page_id FROM databases d
+     JOIN pages p ON p.id = d.page_id AND p.archived = 0
+     JOIN workspace w ON w.id = p.workspace_id AND w.status = 'active'
+     WHERE d.time_dependent = 1`,
   );
   return rows.map((r) => r.page_id);
 }

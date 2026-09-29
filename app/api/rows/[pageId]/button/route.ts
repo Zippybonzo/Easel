@@ -2,6 +2,7 @@ import { badRequest, notFound } from "@/lib/errors";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import type { SessionUser } from "@/server/auth/session";
 import { db } from "@/server/db/client";
+import { inSameWorkspace } from "@/server/db/queries/lookup";
 import {
   bulkUpdateRows,
   createRow,
@@ -14,11 +15,13 @@ import { requirePermission } from "@/server/permissions";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-async function requireDatabase(user: SessionUser, id: unknown) {
+async function requireDatabase(user: SessionUser, id: unknown, sourceDatabaseId: string) {
   if (typeof id !== "string" || !id) throw badRequest("This button has no target database");
   await requirePermission(user, id, "edit");
   const target = await db().query.pages.findFirst({ where: eq(pages.id, id) });
   if (target?.kind !== "database") throw notFound("Database not found");
+  if (!(await inSameWorkspace(sourceDatabaseId, id)))
+    throw badRequest("A button can only change databases in its own workspace");
 }
 
 export const POST = route(async (request, { params }) => {
@@ -36,7 +39,7 @@ export const POST = route(async (request, { params }) => {
   for (const action of actions) {
     const self = action.type === "edit_property" && action.target === "self";
     if (action.type === "add_page" || (action.type === "edit_property" && !self))
-      await requireDatabase(user, action.databaseId);
+      await requireDatabase(user, action.databaseId, row.databaseId);
     if (action.type === "add_page" || action.type === "edit_property")
       await requireLinkedValues(
         user,

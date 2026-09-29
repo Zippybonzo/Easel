@@ -71,12 +71,14 @@ export async function pageActivity(pageId: string, limit = 50) {
   );
 }
 
-export async function workspaceActivity(limit = 100, cursor?: string | null) {
+export async function workspaceActivity(workspaceId: string, limit = 100, cursor?: string | null) {
   return all<any>(
     `SELECT a.*, u.username, u.global_name, u.avatar_url, p.title AS page_title, p.icon_json AS page_icon
-     FROM activity a LEFT JOIN users u ON u.id = a.actor_id LEFT JOIN pages p ON p.id = a.page_id
-     WHERE (? IS NULL OR a.created_at < ?) ORDER BY a.created_at DESC LIMIT ?`,
-    [cursor ?? null, cursor ?? null, limit],
+     FROM activity a LEFT JOIN users u ON u.id = a.actor_id
+     LEFT JOIN pages p ON p.id = a.page_id AND p.workspace_id = a.workspace_id
+     WHERE a.workspace_id = ?${cursor ? " AND a.created_at < ?" : ""}
+     ORDER BY a.created_at DESC LIMIT ?`,
+    cursor ? [workspaceId, cursor, limit] : [workspaceId, limit],
   );
 }
 

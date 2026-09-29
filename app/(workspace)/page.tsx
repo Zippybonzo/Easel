@@ -15,6 +15,8 @@ export default async function HomePage() {
       auth.user,
       new Date().toISOString(),
       new Date(Date.now() + 14 * 86400000).toISOString(),
+      8,
+      auth.workspace.id,
     ),
   ]);
 

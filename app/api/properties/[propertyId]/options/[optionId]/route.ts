@@ -38,6 +38,6 @@ export const DELETE = route(async (_request, { params }) => {
   const { propertyId, optionId } = await params;
   const { user } = await requireAuthContext();
   await guard(propertyId, optionId, user);
-  await deleteSelectOption(optionId);
+  await deleteSelectOption(optionId, propertyId);
   return json({ ok: true });
 });

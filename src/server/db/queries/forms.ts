@@ -8,7 +8,7 @@ import {
   splitSections,
   visitedSections,
 } from "@/forms/sections";
-import { badRequest, notFound } from "@/lib/errors";
+import { AppError, badRequest, forbidden, notFound } from "@/lib/errors";
 import { hmacHex } from "@/lib/hash";
 import { newId, shortToken } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
@@ -18,11 +18,17 @@ import { env } from "../../cf";
 import { sessionUserById } from "../../files";
 import { enqueue } from "../../queue/producer";
 import { rateLimit } from "../../rate-limit";
+import {
+  activeMemberIds,
+  getMembership,
+  getWorkspaceById,
+  isUsable,
+} from "../../tenancy/workspaces";
 import { all, db } from "../client";
 import { type FormSettings, formSubmissions, forms, pages, views } from "../schema";
 import { recordActivity } from "./activity";
 import { loadProperties } from "./database";
-import { lookupContext } from "./lookup";
+import { inSameWorkspace, lookupContext, workspaceOfPage } from "./lookup";
 import { createRow, requireLinkedValues } from "./row-writes";
 import { requireRowsOf } from "./rows";
 
@@ -126,10 +132,21 @@ export async function submitForm(input: {
   if (!form) throw notFound("Form not found");
   const settings = form.settings;
 
+  const workspaceId = await workspaceOfPage(form.databaseId);
+  const workspace = workspaceId ? await getWorkspaceById(workspaceId) : null;
+  if (!workspaceId || !workspace || !isUsable(workspace)) throw notFound("Form not found");
+
   if (!settings.accepting) throw badRequest("This form is no longer accepting responses");
   if (settings.closesAt && new Date(settings.closesAt).getTime() < Date.now())
     throw badRequest("This form has closed");
   if (settings.requireLogin && !input.userId) throw badRequest("Please sign in to respond");
+  if (settings.requireLogin) {
+    const membership = await getMembership(workspaceId, input.userId!);
+    if (membership?.status !== "active" || membership.role === "guest")
+      throw forbidden(`This form is only open to members of ${workspace.name}`);
+  }
+  if (!input.userId && workspace.settingsJson.allowAnonymousForms === false)
+    throw forbidden(`${workspace.name} does not accept anonymous form responses`);
 
   if (settings.responseLimit) {
     const count = await all<{ n: number }>(
@@ -183,9 +200,13 @@ export async function submitForm(input: {
   await requireLinkedValues(await sessionUserById(input.userId ?? null), form.databaseId, values);
 
   const hiddenDefaults = settings.hiddenDefaults ?? {};
-  await requireDefaultTargets(byPropertyId, hiddenDefaults);
+  await requireDefaultTargets(byPropertyId, hiddenDefaults, workspaceId);
   for (const [propId, value] of Object.entries(hiddenDefaults)) values[propId] = value;
-  if (settings.submitterPropertyId && input.userId)
+  if (
+    settings.submitterPropertyId &&
+    input.userId &&
+    (await activeMemberIds(workspaceId, [input.userId])).has(input.userId)
+  )
     values[settings.submitterPropertyId] = [input.userId];
 
   const titleProp = form.properties.find((p) => p.type === "title");
@@ -199,6 +220,10 @@ export async function submitForm(input: {
     values,
     actorId: input.userId ?? "system",
     title,
+  }).catch((error) => {
+    if (error instanceof AppError && (error.details as any)?.quota === "pages")
+      throw badRequest("This form is not accepting responses right now");
+    throw error;
   });
 
   const ipHash = input.ip ? await hmacHex(env().SESSION_SECRET, input.ip) : null;
@@ -233,16 +258,24 @@ export async function submitForm(input: {
 async function requireDefaultTargets(
   byPropertyId: Map<string, PropertyDTO>,
   defaults: Record<string, unknown>,
+  workspaceId: string,
 ): Promise<void> {
   for (const [propId, value] of Object.entries(defaults)) {
     const prop = byPropertyId.get(propId);
-    if (prop?.type !== "relation" || !Array.isArray(value) || !value.length) continue;
+    if (!prop || !Array.isArray(value) || !value.length) continue;
+    const ids = value.filter((v): v is string => typeof v === "string");
+    if (prop.type === "person") {
+      const active = await activeMemberIds(workspaceId, ids);
+      if (ids.some((id) => !active.has(id)))
+        throw badRequest(`${prop.name} can only default to members of this workspace`);
+      continue;
+    }
+    if (prop.type !== "relation") continue;
     const target = prop.config?.targetDatabaseId;
     if (!target) throw badRequest(`${prop.name} is not linked to a database`);
-    await requireRowsOf(
-      target,
-      value.filter((v): v is string => typeof v === "string"),
-    );
+    if (!(await inSameWorkspace(prop.databaseId, target)))
+      throw badRequest(`${prop.name} can only link to a database in this workspace`);
+    await requireRowsOf(target, ids);
   }
 }
 

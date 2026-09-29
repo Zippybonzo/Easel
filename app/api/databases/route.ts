@@ -33,7 +33,15 @@ export const GET = route(async () => {
 export const POST = route(async (request) => {
   const { user } = await requireAuthContext();
   const input = await parseBody(request, body);
-  const { workspaceId } = await requireParentPermission(user, input.parentType, input.parentId);
+  const { workspaceId } = await requireParentPermission(
+    user,
+    input.parentType,
+    input.parentId,
+    "edit",
+    input.parentType === "workspace_private"
+      ? (await requireWorkspaceContext()).workspace.id
+      : null,
+  );
   const created = await createDatabase({
     ...input,
     title: input.title ?? "Untitled",

@@ -1,4 +1,4 @@
-import { notFound } from "@/lib/errors";
+import { badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -106,9 +106,12 @@ export async function deleteTeamspace(teamspaceId: string): Promise<void> {
 
 export async function teamspaceMemberList(teamspaceId: string) {
   return all<any>(
-    `SELECT m.*, u.username, u.global_name, u.avatar_url, u.role AS workspace_role
-     FROM teamspace_members m JOIN users u ON u.id = m.user_id WHERE m.teamspace_id = ?
-     ORDER BY u.username`,
+    `SELECT m.*, u.username, u.global_name, u.avatar_url, wm.role AS workspace_role
+     FROM teamspace_members m
+     JOIN teamspaces t ON t.id = m.teamspace_id
+     JOIN workspace_members wm ON wm.workspace_id = t.workspace_id AND wm.user_id = m.user_id
+     JOIN users u ON u.id = m.user_id
+     WHERE m.teamspace_id = ? ORDER BY u.username`,
     [teamspaceId],
   );
 }
@@ -119,6 +122,15 @@ export async function setTeamspaceMember(
   role: TeamspaceRole,
   actorId: string,
 ): Promise<void> {
+  const target = await first<{ role: string | null }>(
+    `SELECT m.role FROM teamspaces t
+     LEFT JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = ? AND m.status = 'active'
+     WHERE t.id = ?`,
+    [userId, teamspaceId],
+  );
+  if (!target) throw notFound("Teamspace not found");
+  if (!target.role) throw notFound("Member not found");
+  if (target.role === "guest") throw badRequest("Guests cannot be added to a teamspace");
   const now = nowIso();
   await db()
     .insert(teamspaceMembers)

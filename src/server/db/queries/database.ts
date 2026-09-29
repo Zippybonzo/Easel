@@ -11,9 +11,14 @@ export async function loadProperties(databaseId: string): Promise<PropertyDTO[]>
     .where(and(eq(properties.databaseId, databaseId), isNull(properties.deletedAt)))
     .orderBy(asc(properties.sortIndex));
   if (!rows.length) return [];
-  const optionRows = await db().select().from(selectOptions).orderBy(asc(selectOptions.sortIndex));
+  const optionRows = await db()
+    .select({ option: selectOptions })
+    .from(selectOptions)
+    .innerJoin(properties, eq(properties.id, selectOptions.propertyId))
+    .where(and(eq(properties.databaseId, databaseId), isNull(properties.deletedAt)))
+    .orderBy(asc(selectOptions.sortIndex));
   const byProp = new Map<string, SelectOptionDTO[]>();
-  for (const o of optionRows) {
+  for (const { option: o } of optionRows) {
     const list = byProp.get(o.propertyId) ?? [];
     list.push({
       id: o.id,

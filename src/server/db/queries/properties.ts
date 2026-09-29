@@ -7,10 +7,11 @@ import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { enqueue } from "../../queue/producer";
-import { all, db } from "../client";
+import { all, db, first } from "../client";
 import { databases, pages, properties, propertyValues, selectOptions, views } from "../schema";
 import { recordActivity } from "./activity";
 import { loadProperties, propertyMap } from "./database";
+import { inSameWorkspace } from "./lookup";
 import { rebuildDependencyGraph } from "./recompute";
 import { createView } from "./views";
 
@@ -153,6 +154,7 @@ export async function createProperty(input: {
   const existing = await loadProperties(input.databaseId);
   if (input.type === "title" && existing.some((p) => p.type === "title"))
     throw badRequest("A database can only have one title property");
+  if (input.type === "relation") await assertRelationTarget(input.databaseId, input.config);
 
   const name = uniqueName(
     input.name || core.label,
@@ -286,6 +288,26 @@ async function createSyncedRelation(
   });
 }
 
+async function assertRelationTarget(
+  sourceDatabaseId: string,
+  config: Record<string, any> | null | undefined,
+): Promise<void> {
+  const target = config?.targetDatabaseId;
+  if (!target) return;
+  const row = await first<{ kind: string }>("SELECT kind FROM pages WHERE id = ?", [target]);
+  if (row?.kind !== "database") throw badRequest("A relation must point at a database");
+  if (!(await inSameWorkspace(sourceDatabaseId, target)))
+    throw badRequest("A relation can only point at a database in the same workspace");
+  if (
+    config?.syncedPropertyId &&
+    !(await first("SELECT 1 AS ok FROM properties WHERE id = ? AND database_id = ?", [
+      config.syncedPropertyId,
+      target,
+    ]))
+  )
+    throw badRequest("The synced property is not part of the related database");
+}
+
 function uniqueName(base: string, taken: string[]): string {
   if (!taken.includes(base)) return base;
   let i = 2;
@@ -307,10 +329,13 @@ export async function updateProperty(
 ): Promise<PropertyDTO> {
   const existing = await db().query.properties.findFirst({ where: eq(properties.id, propertyId) });
   if (!existing) throw notFound("Property not found");
+  const merged =
+    patch.config !== undefined ? { ...(existing.configJson ?? {}), ...patch.config } : null;
+  if (merged && existing.type === "relation")
+    await assertRelationTarget(existing.databaseId, merged);
   const set: Record<string, unknown> = { updatedAt: nowIso() };
   if (patch.name !== undefined) set.name = patch.name;
-  if (patch.config !== undefined)
-    set.configJson = { ...(existing.configJson ?? {}), ...patch.config };
+  if (merged) set.configJson = merged;
   if (patch.description !== undefined) set.description = patch.description;
   if (patch.width !== undefined) set.width = patch.width;
   if (patch.hiddenByDefault !== undefined) set.hiddenByDefault = patch.hiddenByDefault ? 1 : 0;
@@ -523,7 +548,10 @@ export async function upsertSelectOption(input: {
     if (input.color !== undefined) set.color = input.color;
     if (input.group !== undefined) set.group = input.group;
     if (input.sortIndex !== undefined) set.sortIndex = input.sortIndex;
-    await db().update(selectOptions).set(set).where(eq(selectOptions.id, input.id));
+    await db()
+      .update(selectOptions)
+      .set(set)
+      .where(and(eq(selectOptions.id, input.id), eq(selectOptions.propertyId, input.propertyId)));
     return input.id;
   }
   const id = newId();
@@ -546,8 +574,10 @@ export async function upsertSelectOption(input: {
   return id;
 }
 
-export async function deleteSelectOption(optionId: string): Promise<void> {
-  await db().delete(selectOptions).where(eq(selectOptions.id, optionId));
+export async function deleteSelectOption(optionId: string, propertyId: string): Promise<void> {
+  await db()
+    .delete(selectOptions)
+    .where(and(eq(selectOptions.id, optionId), eq(selectOptions.propertyId, propertyId)));
 }
 
 export async function optionUsageCount(propertyId: string, optionId: string): Promise<number> {

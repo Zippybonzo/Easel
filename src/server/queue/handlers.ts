@@ -266,11 +266,16 @@ async function handleRepeatTemplates(): Promise<void> {
     if (!repeat?.enabled || !repeat.templateId) continue;
     const last = repeat.lastRunAt ? new Date(repeat.lastRunAt) : null;
     if (!isDue(repeat, now, last)) continue;
-    await createRow({
-      databaseId: view.database_id,
-      actorId: "system",
-      templateId: repeat.templateId,
-    });
+    try {
+      await createRow({
+        databaseId: view.database_id,
+        actorId: "system",
+        templateId: repeat.templateId,
+      });
+    } catch (error) {
+      console.warn("repeat template skipped", view.id, error);
+      continue;
+    }
     await run("UPDATE views SET options_json = ? WHERE id = ?", [
       JSON.stringify({ ...options, repeat: { ...repeat, lastRunAt: now.toISOString() } }),
       view.id,

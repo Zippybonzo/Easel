@@ -1,17 +1,16 @@
-import { getAuth } from "@/server/auth/current-user";
 import { trashedPages } from "@/server/db/queries/pages";
 import { filterVisiblePageIds } from "@/server/permissions";
+import { requireShellContext } from "@/server/tenancy/shell";
 import { PageChrome } from "@/ui/app/shell";
 import { TrashList } from "@/ui/app/trash-list";
 
 export const metadata = { title: "Trash" };
 
 export default async function TrashPage() {
-  const auth = await getAuth();
-  if (!auth) return null;
-  const pages = await trashedPages();
+  const ctx = await requireShellContext();
+  const pages = await trashedPages(ctx.workspace.id);
   const visible = await filterVisiblePageIds(
-    auth.user,
+    ctx.user,
     pages.map((p: any) => p.id),
   );
 

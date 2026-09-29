@@ -1,9 +1,10 @@
 import { rateLimited } from "@/lib/errors";
 import { httpUrl } from "@/lib/urls";
-import { json, requireAuthContext, route } from "@/server/api/handler";
+import { json, route } from "@/server/api/handler";
 import { edgeGetJson, edgePutJson } from "@/server/cache/edge";
 import { rateLimit } from "@/server/rate-limit";
 import { assertPublicHttpUrl, fetchPublicText } from "@/server/safe-fetch";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 
 function resolveImage(raw: string | null, base: string): string {
   if (!raw) return "";
@@ -15,7 +16,7 @@ function resolveImage(raw: string | null, base: string): string {
 }
 
 export const GET = route(async (request) => {
-  const { user } = await requireAuthContext();
+  const { user } = await requireWorkspaceContext();
   const url = assertPublicHttpUrl(new URL(request.url).searchParams.get("url") ?? "").href;
   const limit = await rateLimit(`bookmark:${user.id}`, 60, 60);
   if (!limit.ok) throw rateLimited();

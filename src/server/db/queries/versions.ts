@@ -1,7 +1,8 @@
 import { notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { dayKey, nowIso } from "@/lib/time";
-import { and, desc, eq, gte, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { defaultSettings } from "../../tenancy/workspaces";
 import { all, db } from "../client";
 import { type VersionReason, pageDocuments, pageVersions, pages } from "../schema";
 import { recordActivity } from "./activity";
@@ -114,25 +115,30 @@ export async function restoreVersion(
   return { pageId: version.pageId, snapshot: (version.snapshotJson ?? []) as any[] };
 }
 
-export async function compactVersions(retention: {
-  fullDays: number;
-  dailyDays: number;
-  weeklyDays: number;
-}): Promise<number> {
+export async function compactVersions(
+  retention: {
+    fullDays: number;
+    dailyDays: number;
+    weeklyDays: number;
+  },
+  workspaceId?: string,
+): Promise<number> {
   const now = Date.now();
   const fullCutoff = new Date(now - retention.fullDays * 86400000).toISOString();
   const dailyCutoff = new Date(now - retention.dailyDays * 86400000).toISOString();
   const weeklyCutoff = new Date(now - retention.weeklyDays * 86400000).toISOString();
+  const scope = workspaceId ? " AND page_id IN (SELECT id FROM pages WHERE workspace_id = ?)" : "";
+  const scoped = (...params: unknown[]) => (workspaceId ? [...params, workspaceId] : params);
 
   const deleted = await all<{ id: string }>(
-    `DELETE FROM page_versions WHERE created_at < ? AND reason = 'interval' RETURNING id`,
-    [weeklyCutoff],
+    `DELETE FROM page_versions WHERE created_at < ? AND reason = 'interval'${scope} RETURNING id`,
+    scoped(weeklyCutoff),
   );
 
   const dailyCandidates = await all<{ id: string; page_id: string; created_at: string }>(
     `SELECT id, page_id, created_at FROM page_versions
-     WHERE created_at < ? AND created_at >= ? AND reason = 'interval' ORDER BY page_id, created_at DESC`,
-    [fullCutoff, dailyCutoff],
+     WHERE created_at < ? AND created_at >= ? AND reason = 'interval'${scope} ORDER BY page_id, created_at DESC`,
+    scoped(fullCutoff, dailyCutoff),
   );
   const keepDaily = new Set<string>();
   const seenDay = new Set<string>();
@@ -147,8 +153,8 @@ export async function compactVersions(retention: {
 
   const weeklyCandidates = await all<{ id: string; page_id: string; created_at: string }>(
     `SELECT id, page_id, created_at FROM page_versions
-     WHERE created_at < ? AND created_at >= ? AND reason = 'interval' ORDER BY page_id, created_at DESC`,
-    [dailyCutoff, weeklyCutoff],
+     WHERE created_at < ? AND created_at >= ? AND reason = 'interval'${scope} ORDER BY page_id, created_at DESC`,
+    scoped(dailyCutoff, weeklyCutoff),
   );
   const keepWeekly = new Set<string>();
   const seenWeek = new Set<string>();
@@ -164,19 +170,37 @@ export async function compactVersions(retention: {
   const dropWeekly = weeklyCandidates.filter((v) => !keepWeekly.has(v.id)).map((v) => v.id);
 
   const toDrop = [...dropDaily, ...dropWeekly];
-  for (let i = 0; i < toDrop.length; i += 100) {
-    const slice = toDrop.slice(i, i + 100);
+  for (let i = 0; i < toDrop.length; i += 90) {
+    const slice = toDrop.slice(i, i + 90);
     await db()
       .delete(pageVersions)
       .where(
         and(
           gte(pageVersions.createdAt, "0"),
           eq(pageVersions.reason, "interval"),
-          (await import("drizzle-orm")).inArray(pageVersions.id, slice),
+          inArray(pageVersions.id, slice),
         ),
       );
   }
   return deleted.length + toDrop.length;
+}
+
+export async function compactAllVersions(): Promise<number> {
+  const workspaces = await all<{ id: string; settings_json: string | null }>(
+    "SELECT id, settings_json FROM workspace WHERE status <> 'deleted'",
+  );
+  let removed = 0;
+  for (const ws of workspaces) {
+    const settings = ws.settings_json ? JSON.parse(ws.settings_json) : null;
+    removed += await compactVersions(
+      settings?.versionRetention ?? defaultSettings().versionRetention,
+      ws.id,
+    );
+  }
+  const orphans = await all<{ id: string }>(
+    "DELETE FROM page_versions WHERE NOT EXISTS (SELECT 1 FROM pages WHERE pages.id = page_versions.page_id) RETURNING id",
+  );
+  return removed + orphans.length;
 }
 
 export { pageVersions, desc, lt };
