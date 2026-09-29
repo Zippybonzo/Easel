@@ -15,4 +15,6 @@ playwright-report/
 test-results/
 backups/
 wrangler.dev-local.jsonc
+wrangler.json
+wrangler.toml
 .DS_Store
