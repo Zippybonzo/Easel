@@ -1,7 +1,39 @@
+import { badRequest } from "@/lib/errors";
+import { httpUrl } from "@/lib/urls";
+import { zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { loadForm, updateForm } from "@/server/db/queries/forms";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
+
+const zRedirectUrl = z
+  .string()
+  .max(2000)
+  .refine((v) => v === "" || httpUrl(v) !== null, "Redirects must be an http(s) URL");
+
+const zSettings = z
+  .object({
+    title: z.string().max(500),
+    description: z.array(z.any()).max(500),
+    submitLabel: z.string().max(80),
+    confirmationType: z.enum(["message", "redirect"]),
+    confirmationMessage: z.string().max(5000),
+    redirectUrl: zRedirectUrl.nullable(),
+    requireLogin: z.boolean(),
+    onePerUser: z.boolean(),
+    accepting: z.boolean(),
+    allowAnother: z.boolean(),
+    closesAt: z.string().datetime({ offset: true }).nullable(),
+    responseLimit: z.number().int().min(0).max(1_000_000).nullable(),
+    notifyInApp: z.boolean(),
+    notifyDiscord: z.boolean(),
+    hiddenDefaults: z.record(z.string().max(64), z.unknown()).nullable(),
+    submitterPropertyId: z.string().max(64).nullable(),
+    coverJson: zPageCover.nullable(),
+    iconJson: zPageIcon.nullable(),
+  })
+  .partial()
+  .strict();
 
 export const GET = route(async (_request, { params }) => {
   const { viewId } = await params;
@@ -18,11 +50,20 @@ export const PATCH = route(async (request, { params }) => {
   await requirePermission(user, existing.databaseId, "edit");
   const body = await parseBody(
     request,
-    z.object({
-      document: z.array(z.any()).optional(),
-      settings: z.record(z.any()).optional(),
-      regenerateToken: z.boolean().optional(),
-    }),
+    z
+      .object({
+        document: z.array(z.any()).optional(),
+        settings: zSettings.optional(),
+        regenerateToken: z.boolean().optional(),
+      })
+      .strict(),
   );
+  const properties = new Map(existing.properties.map((p) => [p.id, p]));
+  const submitter = body.settings?.submitterPropertyId;
+  if (submitter && properties.get(submitter)?.type !== "person")
+    throw badRequest("Responders can only be recorded in a person property");
+  for (const propertyId of Object.keys(body.settings?.hiddenDefaults ?? {}))
+    if (!properties.has(propertyId))
+      throw badRequest("Hidden defaults must use this database's properties");
   return json(await updateForm(viewId, body as any));
 });

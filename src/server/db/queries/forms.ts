@@ -13,6 +13,7 @@ import { hmacHex } from "@/lib/hash";
 import { newId, shortToken } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
+import type { SessionUser } from "../../auth/session";
 import { env } from "../../cf";
 import { enqueue } from "../../queue/producer";
 import { rateLimit } from "../../rate-limit";
@@ -20,6 +21,7 @@ import { all, db } from "../client";
 import { type FormSettings, formSubmissions, forms, pages, views } from "../schema";
 import { recordActivity } from "./activity";
 import { loadProperties } from "./database";
+import { lookupContext } from "./lookup";
 import { createRow } from "./row-writes";
 
 export type FormQuestion = {
@@ -248,13 +250,39 @@ export async function formResponses(viewId: string, limit = 200) {
   );
 }
 
+async function submittedPageIds(viewId: string, databaseId: string): Promise<string[]> {
+  const submissions = await all<{ page_id: string }>(
+    `SELECT s.page_id FROM form_submissions s JOIN pages p ON p.id = s.page_id
+     WHERE s.form_view_id = ? AND p.database_id = ? AND p.archived = 0
+     ORDER BY s.submitted_at`,
+    [viewId, databaseId],
+  );
+  return [...new Set(submissions.map((s) => s.page_id))];
+}
+
+export async function formResponsesCsv(
+  viewId: string,
+  viewer: SessionUser | null,
+): Promise<string> {
+  const form = await loadForm(viewId);
+  const pageIds = await submittedPageIds(viewId, form.databaseId);
+  const { loadRows } = await import("./rows");
+  const { rowsToCsv } = await import("../../export/csv");
+  const order = new Map(pageIds.map((id, i) => [id, i]));
+  const rows = (await loadRows(pageIds, form.databaseId)).sort(
+    (a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0),
+  );
+  const lookup = await lookupContext(
+    new Map(rows.map((r) => [r.id, r.values])),
+    new Map(form.properties.map((p) => [p.id, p])),
+    viewer,
+  );
+  return rowsToCsv(rows, form.properties, lookup);
+}
+
 export async function formSummary(viewId: string) {
   const form = await loadForm(viewId);
-  const submissions = await all<{ page_id: string }>(
-    "SELECT page_id FROM form_submissions WHERE form_view_id = ?",
-    [viewId],
-  );
-  const pageIds = submissions.map((s) => s.page_id);
+  const pageIds = await submittedPageIds(viewId, form.databaseId);
   if (!pageIds.length) return { total: 0, questions: [] };
   const { loadRows } = await import("./rows");
   const rows = await loadRows(pageIds, form.databaseId);
