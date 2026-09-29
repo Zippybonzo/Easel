@@ -10,7 +10,7 @@ export const GET = route(async (request, { params }) => {
   const format = (url.searchParams.get("format") ?? "markdown") as "markdown" | "html";
 
   if (url.searchParams.get("zip") === "1") {
-    const bytes = await exportPageZip(pageId, { withSubpages: true, format });
+    const bytes = await exportPageZip(pageId, { withSubpages: true, format, viewer: user });
     return new Response(bytes as unknown as BodyInit, {
       headers: {
         "content-type": "application/zip",
@@ -19,7 +19,8 @@ export const GET = route(async (request, { params }) => {
     });
   }
 
-  const file = format === "html" ? await exportPageHtml(pageId) : await exportPageMarkdown(pageId);
+  const file =
+    format === "html" ? await exportPageHtml(pageId) : await exportPageMarkdown(pageId, user);
   return new Response(file.content, {
     headers: {
       "content-type":

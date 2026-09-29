@@ -20,7 +20,7 @@ export const POST = route(async (request, { params }) => {
       databaseId,
       filter: body.filter ?? null,
       options: body.options,
-      userId: auth?.user.id ?? null,
+      viewer: auth?.user ?? null,
     }),
   );
 });

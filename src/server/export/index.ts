@@ -1,10 +1,11 @@
 import { propertyType } from "@/database/properties/registry";
 import { eq } from "drizzle-orm";
+import type { SessionUser } from "../auth/session";
 import { all, db } from "../db/client";
 import { loadProperties } from "../db/queries/database";
 import { loadView } from "../db/queries/database";
 import { lookupContext } from "../db/queries/lookup";
-import { queryRows } from "../db/queries/rows";
+import { loadRows, queryRows } from "../db/queries/rows";
 import { pageDocuments, pages } from "../db/schema";
 import { rowsToCsv } from "./csv";
 import { blocksToHtml, pageToHtml } from "./html";
@@ -13,12 +14,15 @@ import { ZipWriter } from "./zip";
 
 export async function exportPageMarkdown(
   pageId: string,
+  viewer: SessionUser | null,
 ): Promise<{ name: string; content: string }> {
   const page = await db().query.pages.findFirst({ where: eq(pages.id, pageId) });
   const doc = await db().query.pageDocuments.findFirst({
     where: eq(pageDocuments.pageId, pageId),
   });
-  const properties = page?.databaseId ? await pagePropertyText(pageId, page.databaseId) : [];
+  const properties = page?.databaseId
+    ? await pagePropertyText(pageId, page.databaseId, viewer)
+    : [];
   return {
     name: `${(page?.title || "Untitled").replace(/[\\/:*?"<>|]/g, "-")}.md`,
     content: pageToMarkdown({
@@ -42,21 +46,38 @@ export async function exportPageHtml(pageId: string): Promise<{ name: string; co
   };
 }
 
-async function pagePropertyText(pageId: string, databaseId: string) {
+const LINKED_TYPES = new Set(["relation", "files"]);
+
+async function pagePropertyText(pageId: string, databaseId: string, viewer: SessionUser | null) {
   const props = await loadProperties(databaseId);
   const rows = await all<{ property_id: string; value_text: string | null }>(
     "SELECT property_id, value_text FROM property_values WHERE page_id = ?",
     [pageId],
   );
   const byId = new Map(rows.map((r) => [r.property_id, r.value_text ?? ""]));
+  const values = (await loadRows([pageId], databaseId))[0]?.values ?? {};
+  const lookup = await lookupContext(
+    new Map([[pageId, values]]),
+    new Map(props.map((p) => [p.id, p])),
+    viewer,
+  );
   return props
     .filter((p) => p.type !== "title")
-    .map((p) => ({ name: p.name, value: byId.get(p.id) ?? "" }));
+    .map((p) => ({
+      name: p.name,
+      value: LINKED_TYPES.has(p.type)
+        ? propertyType(p.type).toText(values[p.id] as any, p.config, {
+            ...lookup,
+            options: p.options,
+          })
+        : (byId.get(p.id) ?? ""),
+    }));
 }
 
 export async function exportDatabaseCsv(
   databaseId: string,
-  viewId?: string | null,
+  viewId: string | null,
+  viewer: SessionUser | null,
 ): Promise<{ name: string; content: string }> {
   const props = await loadProperties(databaseId);
   const view = viewId ? await loadView(viewId) : null;
@@ -66,6 +87,7 @@ export async function exportDatabaseCsv(
     sorts: view?.sorts ?? [],
     limit: 10000,
     includeAggregations: false,
+    viewer,
   });
   const visible = view?.visibleProperties
     ? props.filter((p) => view.visibleProperties!.includes(p.id) || p.type === "title")
@@ -73,6 +95,7 @@ export async function exportDatabaseCsv(
   const lookup = await lookupContext(
     new Map(result.rows.map((r) => [r.id, r.values])),
     new Map(props.map((p) => [p.id, p])),
+    viewer,
   );
   const page = await db().query.pages.findFirst({ where: eq(pages.id, databaseId) });
   return {
@@ -83,13 +106,20 @@ export async function exportDatabaseCsv(
 
 export async function exportDatabaseMarkdown(
   databaseId: string,
+  viewer: SessionUser | null,
 ): Promise<{ name: string; content: string }> {
   const props = await loadProperties(databaseId);
-  const result = await queryRows({ databaseId, limit: 10000, includeAggregations: false });
+  const result = await queryRows({
+    databaseId,
+    limit: 10000,
+    includeAggregations: false,
+    viewer,
+  });
   const page = await db().query.pages.findFirst({ where: eq(pages.id, databaseId) });
   const lookup = await lookupContext(
     new Map(result.rows.map((r) => [r.id, r.values])),
     new Map(props.map((p) => [p.id, p])),
+    viewer,
   );
   const header = `| ${props.map((p) => p.name).join(" | ")} |`;
   const sep = `| ${props.map(() => "---").join(" | ")} |`;
@@ -111,7 +141,7 @@ export async function exportDatabaseMarkdown(
 
 export async function exportPageZip(
   pageId: string,
-  options: { withSubpages?: boolean; format?: "markdown" | "html" } = {},
+  options: { withSubpages?: boolean; format?: "markdown" | "html"; viewer: SessionUser | null },
 ): Promise<Uint8Array> {
   const zip = new ZipWriter();
   const format = options.format ?? "markdown";
@@ -126,10 +156,11 @@ export async function exportPageZip(
     if (!page) continue;
 
     if (page.kind === "database") {
-      const csv = await exportDatabaseCsv(id);
+      const csv = await exportDatabaseCsv(id, null, options.viewer);
       zip.add(`${path}${csv.name}`, csv.content);
     }
-    const file = format === "html" ? await exportPageHtml(id) : await exportPageMarkdown(id);
+    const file =
+      format === "html" ? await exportPageHtml(id) : await exportPageMarkdown(id, options.viewer);
     zip.add(`${path}${file.name}`, file.content);
 
     if (options.withSubpages !== false) {
@@ -144,13 +175,13 @@ export async function exportPageZip(
   return zip.finish();
 }
 
-export async function exportWorkspaceZip(): Promise<Uint8Array> {
+export async function exportWorkspaceZip(viewer: SessionUser | null): Promise<Uint8Array> {
   const roots = await all<{ id: string }>(
     "SELECT id FROM pages WHERE archived = 0 AND parent_type IN ('teamspace','workspace_private')",
   );
   const zip = new ZipWriter();
   for (const root of roots) {
-    const bytes = await exportPageZip(root.id, { withSubpages: true });
+    const bytes = await exportPageZip(root.id, { withSubpages: true, viewer });
     zip.add(`${root.id}.zip`, bytes);
   }
   return zip.finish();

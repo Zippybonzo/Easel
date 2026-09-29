@@ -10,7 +10,7 @@ import { archiveSubtree } from "../db/queries/pages";
 import { recomputeDatabase, recomputeRows } from "../db/queries/recompute";
 import { createVersion, lastVersionAt } from "../db/queries/versions";
 import { files, importJobs, pageBlockIndex, pageDocuments, pages } from "../db/schema";
-import { deleteFile, syncClaimedFileRefs, unreferencedFiles } from "../files";
+import { deleteFile, sessionUserById, syncClaimedFileRefs, unreferencedFiles } from "../files";
 import { processFile } from "../files/variants";
 import { materialiseShares } from "../permissions/materialise";
 import { indexPage } from "../search";
@@ -275,12 +275,14 @@ async function handleImportStep(job: Extract<Job, { type: "import_step" }>): Pro
 
 async function handleExportBuild(job: Extract<Job, { type: "export_build" }>): Promise<void> {
   const { exportPageZip, exportWorkspaceZip } = await import("../export");
+  const viewer = await sessionUserById(job.userId);
   const bytes =
     job.scope === "workspace"
-      ? await exportWorkspaceZip()
+      ? await exportWorkspaceZip(viewer)
       : await exportPageZip(job.targetId!, {
           withSubpages: true,
           format: (job.format as any) ?? "markdown",
+          viewer,
         });
   const key = `exports/${job.exportId}.zip`;
   await env().FILES.put(key, bytes, { httpMetadata: { contentType: "application/zip" } });

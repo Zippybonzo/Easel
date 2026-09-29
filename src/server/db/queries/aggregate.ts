@@ -3,6 +3,7 @@ import { compileFilter, filterReferencedProperties } from "@/database/filters";
 import { bucketKeys } from "@/database/groups";
 import type { ChartOptions, FilterGroup, PropertyDTO } from "@/database/types";
 import { chartPalette, colorSchemes } from "@/lib/colors";
+import type { SessionUser } from "../../auth/session";
 import { propertyMap } from "./database";
 import { lookupContext } from "./lookup";
 import { queryRows } from "./rows";
@@ -28,7 +29,7 @@ export async function aggregateForChart(input: {
   databaseId: string;
   filter?: FilterGroup | null;
   options: ChartOptions;
-  userId?: string | null;
+  viewer: SessionUser | null;
 }): Promise<ChartResult> {
   const props = await propertyMap(input.databaseId);
   const { options } = input;
@@ -41,10 +42,15 @@ export async function aggregateForChart(input: {
     filter: input.filter ?? null,
     limit: 10000,
     includeAggregations: false,
-    userId: input.userId,
+    userId: input.viewer?.id ?? null,
+    viewer: input.viewer,
   });
 
-  const lookup = await lookupContext(new Map(result.rows.map((r) => [r.id, r.values])), props);
+  const lookup = await lookupContext(
+    new Map(result.rows.map((r) => [r.id, r.values])),
+    props,
+    input.viewer,
+  );
 
   const buckets = new Map<string, Map<string, typeof result.rows>>();
   const categoryLabels = new Map<string, { label: string; color?: string }>();
