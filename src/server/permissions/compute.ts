@@ -13,6 +13,7 @@ export type ComputeInput = {
     parentType: "teamspace" | "page" | "database" | "workspace_private";
     teamspaceId: string | null;
     createdBy: string | null;
+    privateRoot?: { createdBy: string | null } | null;
   };
   shares: ShareInput[];
   teamspace: {
@@ -46,7 +47,13 @@ export function computePermission(input: ComputeInput): PermissionLevel {
 
   if (user.role === "guest") return everyone ? shareRoleToLevel(everyone.role) : "none";
 
-  if (page.parentType === "workspace_private") return page.createdBy === user.id ? "full" : "none";
+  const privateOwner =
+    page.parentType === "workspace_private"
+      ? page.createdBy
+      : page.privateRoot
+        ? page.privateRoot.createdBy
+        : undefined;
+  if (privateOwner !== undefined) return privateOwner === user.id ? "full" : "none";
 
   const levels: PermissionLevel[] = [];
   const teamspaceOverride = shares.find(

@@ -63,6 +63,26 @@ export async function resolvePagePermission(
   return localCached(key, CACHE_TTL_MS, () => computeLevel(user, page));
 }
 
+const ROOT_ANCESTOR_SQL = `WITH RECURSIVE chain(id, parent_type, parent_id, created_by, depth) AS (
+  SELECT id, parent_type, parent_id, created_by, 0 FROM pages WHERE id = ?
+  UNION ALL
+  SELECT p.id, p.parent_type, p.parent_id, p.created_by, chain.depth + 1
+  FROM pages p JOIN chain ON p.id = chain.parent_id
+  WHERE chain.parent_type IN ('page','database') AND chain.depth < 64
+)
+SELECT parent_type AS parentType, created_by AS createdBy FROM chain ORDER BY depth DESC LIMIT 1`;
+
+export async function privateRootOf(
+  page: Pick<PageAccessRow, "id" | "parentType" | "teamspaceId">,
+): Promise<{ createdBy: string | null } | null> {
+  if (page.teamspaceId) return null;
+  if (page.parentType !== "page" && page.parentType !== "database") return null;
+  const root = await first<{ parentType: string; createdBy: string | null }>(ROOT_ANCESTOR_SQL, [
+    page.id,
+  ]);
+  return root?.parentType === "workspace_private" ? { createdBy: root.createdBy } : null;
+}
+
 async function computeLevel(user: SessionUser, page: PageAccessRow): Promise<PermissionLevel> {
   const explicit = await db().select().from(pageShares).where(eq(pageShares.pageId, page.id));
 
@@ -89,6 +109,7 @@ async function computeLevel(user: SessionUser, page: PageAccessRow): Promise<Per
       parentType: page.parentType as any,
       teamspaceId: page.teamspaceId,
       createdBy: page.createdBy,
+      privateRoot: await privateRootOf(page),
     },
     shares: explicit.map((s) => ({
       subjectType: s.subjectType,

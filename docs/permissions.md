@@ -12,7 +12,7 @@ resolver feeds; every row below is covered by `tests/unit/permissions.test.ts`.
 | 2 | Workspace `owner` | `full` everywhere |
 | 3 | Workspace `admin` | `full`, unless the page is in a private teamspace and the workspace setting *Admins can open private teamspaces* is off — then their teamspace membership, or `none` |
 | 4 | `guest` | only what is shared with them explicitly or workspace-wide; otherwise `none` |
-| 5 | Page under `workspace_private` | `full` for the creator, `none` for everyone else |
+| 5 | Page under `workspace_private`, or any sub-page, database or row beneath one | `full` for the creator of the private root page, `none` for everyone else |
 | 6 | Teamspace membership | owner→`full`, editor→`edit`, commenter→`comment`, viewer→`view` |
 | 7 | Non-member, `open` teamspace | the teamspace's default role |
 | 8 | Non-member, `closed` teamspace | `view` |
