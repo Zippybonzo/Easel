@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 .next/
 .open-next/
 .wrangler/
@@ -18,3 +18,4 @@ wrangler.dev-local.jsonc
 wrangler.json
 wrangler.toml
 .DS_Store
+.claude/worktrees/
