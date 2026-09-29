@@ -1,4 +1,4 @@
-import { AppError, badRequest, unauthorized } from "@/lib/errors";
+import { AppError, badRequest, forbidden, unauthorized } from "@/lib/errors";
 import { headers } from "next/headers";
 import { ZodError, type ZodSchema } from "zod";
 import { type AuthContext, getAuth } from "../auth/current-user";
@@ -51,6 +51,14 @@ export async function checkOrigin(): Promise<void> {
   }
 }
 
+async function requireWriteScope(): Promise<void> {
+  const h = await headers();
+  if (!h.get("authorization")?.startsWith("Bearer ")) return;
+  const auth = await getAuth();
+  if (auth?.scopes && !auth.scopes.includes("write"))
+    throw forbidden('This token is missing the "write" scope');
+}
+
 export async function requireAuthContext(): Promise<AuthContext> {
   const auth = await getAuth();
   if (!auth) throw unauthorized();
@@ -77,7 +85,10 @@ export type Handler = (request: Request, context: RouteContext<any>) => Promise<
 export function route(handler: Handler): Handler {
   return async (request, context) => {
     try {
-      if (request.method !== "GET") await checkOrigin();
+      if (request.method !== "GET") {
+        await checkOrigin();
+        await requireWriteScope();
+      }
       return await handler(request, context);
     } catch (error) {
       return errorResponse(error);

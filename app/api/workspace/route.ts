@@ -8,9 +8,10 @@ export const GET = route(async (request) => {
   const { user } = await requireAuthContext();
   const workspace = await getWorkspace();
   const includeStorage = new URL(request.url).searchParams.get("storage") === "1";
+  const isAdmin = ["owner", "admin"].includes(user.role);
   return json({
     workspace,
-    storage: includeStorage ? await storageStats() : undefined,
+    storage: includeStorage && isAdmin ? await storageStats() : undefined,
   });
 });
 

@@ -1,5 +1,5 @@
 import type { SessionUser } from "../../auth/session";
-import { visibleTeamspaceIds } from "../../permissions/resolve";
+import { filterVisiblePageIds, visibleTeamspaceIds } from "../../permissions/resolve";
 import { all } from "../client";
 import { favoritePages } from "./pages";
 import { listTeamspaces } from "./teamspaces";
@@ -58,14 +58,24 @@ const TOP_LEVEL_SQL = `
 export async function sidebarTree(user: SessionUser): Promise<SidebarTree> {
   const teamspaceIds = await visibleTeamspaceIds(user);
   const spaces = await listTeamspaces(teamspaceIds);
+  const visibleNodes = async (nodes: SidebarNode[]) => {
+    const visible = await filterVisiblePageIds(
+      user,
+      nodes.map((n) => n.id),
+    );
+    return nodes.filter((n) => visible.has(n.id));
+  };
   const teamspaceNodes = await Promise.all(
-    spaces.map(async (ts) => ({
-      id: ts.id,
-      name: ts.name,
-      icon: ts.icon,
-      access: ts.access,
-      pages: (await all<any>(TOP_LEVEL_SQL, ["teamspace", ts.id])).map(toNode),
-    })),
+    spaces.map(async (ts) => {
+      const nodes = (await all<any>(TOP_LEVEL_SQL, ["teamspace", ts.id])).map(toNode);
+      return {
+        id: ts.id,
+        name: ts.name,
+        icon: ts.icon,
+        access: ts.access,
+        pages: user.role === "guest" ? await visibleNodes(nodes) : nodes,
+      };
+    }),
   );
 
   const privatePages = (
@@ -89,7 +99,7 @@ export async function sidebarTree(user: SessionUser): Promise<SidebarTree> {
     )
   ).map(toNode);
 
-  const favorites = (await favoritePages(user.id)).map(toNode);
+  const favorites = await visibleNodes((await favoritePages(user.id)).map(toNode));
   const tree: SidebarTree = {
     favorites,
     teamspaces: teamspaceNodes,
