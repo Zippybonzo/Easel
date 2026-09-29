@@ -1,11 +1,14 @@
 import { badRequest, notFound } from "@/lib/errors";
-import { newId } from "@/lib/ids";
+import { isId, newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, eq, inArray } from "drizzle-orm";
+import type { SessionUser } from "../auth/session";
 import { env } from "../cf";
 import { all, db } from "../db/client";
 import { getWorkspace } from "../db/queries/workspace";
-import { fileRefs, files } from "../db/schema";
+import { fileRefs, files, users, workspace } from "../db/schema";
+import { resolvePagePermission } from "../permissions/resolve";
+import { atLeast } from "../permissions/types";
 import { enqueue } from "../queue/producer";
 import { deleteObject, headObject, presignGet, presignPut } from "./r2";
 
@@ -47,7 +50,11 @@ export async function presignUpload(input: {
     throw badRequest("The workspace storage quota is full");
 
   const existing = await db().query.files.findFirst({
-    where: and(eq(files.sha256, input.sha256), eq(files.status, "ready")),
+    where: and(
+      eq(files.sha256, input.sha256),
+      eq(files.status, "ready"),
+      eq(files.uploadedBy, input.userId),
+    ),
   });
   if (existing) return { fileId: existing.id, deduped: true, key: existing.r2Key };
 
@@ -81,9 +88,12 @@ export async function presignUpload(input: {
   };
 }
 
-export async function completeUpload(fileId: string): Promise<{ id: string; status: string }> {
+export async function completeUpload(
+  fileId: string,
+  userId: string,
+): Promise<{ id: string; status: string }> {
   const file = await db().query.files.findFirst({ where: eq(files.id, fileId) });
-  if (!file) throw notFound("File not found");
+  if (!file || file.uploadedBy !== userId) throw notFound("File not found");
   const head = await headObject(file.r2Key);
   if (!head) {
     await db()
@@ -184,6 +194,167 @@ export async function filePages(fileId: string): Promise<string[]> {
   return rows.map((r) => r.page_id).filter((v): v is string => !!v);
 }
 
+async function unindexedFilePages(fileId: string): Promise<string[]> {
+  const rows = await all<{ page_id: string }>(
+    `SELECT page_id FROM page_block_index WHERE ref_file_id = ?
+     UNION SELECT pv.page_id FROM properties p JOIN property_values pv ON pv.property_id = p.id
+     WHERE p.type = 'files' AND pv.value_json LIKE ?`,
+    [fileId, `%"${fileId}"%`],
+  );
+  return rows.map((r) => r.page_id);
+}
+
+async function sessionUserById(userId: string | null): Promise<SessionUser | null> {
+  if (!userId) return null;
+  const user = await db().query.users.findFirst({ where: eq(users.id, userId) });
+  if (!user || user.disabled) return null;
+  return {
+    id: user.id,
+    discordId: user.discordId,
+    username: user.username,
+    globalName: user.globalName,
+    avatarUrl: user.avatarUrl,
+    email: user.email,
+    role: user.role,
+    color: user.color,
+    discordRoles: user.discordRolesJson ?? [],
+    disabled: false,
+  };
+}
+
+async function uploaderCanEdit(uploadedBy: string | null, pageId: string): Promise<boolean> {
+  const uploader = await sessionUserById(uploadedBy);
+  return !!uploader && atLeast(await resolvePagePermission(uploader, pageId), "edit");
+}
+
+export type FileAccess = { allowed: boolean; publicPage: boolean };
+
+export async function canReadFile(
+  user: SessionUser | null,
+  file: { id: string; uploadedBy: string | null },
+): Promise<FileAccess> {
+  const indexed = await filePages(file.id);
+  const unindexed: string[] = [];
+  for (const pageId of await unindexedFilePages(file.id))
+    if (!indexed.includes(pageId) && (await uploaderCanEdit(file.uploadedBy, pageId)))
+      unindexed.push(pageId);
+  const candidates = [...indexed, ...unindexed];
+
+  for (const pageId of candidates)
+    if ((await resolvePagePermission(null, pageId)) !== "none")
+      return { allowed: true, publicPage: true };
+  if (!user) return { allowed: false, publicPage: false };
+  if (file.uploadedBy === user.id) return { allowed: true, publicPage: false };
+  const ws = await db().query.workspace.findFirst({ where: eq(workspace.iconFileId, file.id) });
+  if (ws) return { allowed: true, publicPage: false };
+  for (const pageId of candidates)
+    if ((await resolvePagePermission(user, pageId)) !== "none")
+      return { allowed: true, publicPage: false };
+  return { allowed: false, publicPage: false };
+}
+
+const FILE_URL = /\/api\/files\/([0-9A-HJKMNP-TV-Z]{26})/g;
+
+export function fileIdsInBlocks(blocks: unknown[]): { blockId: string; fileId: string }[] {
+  const out: { blockId: string; fileId: string }[] = [];
+  const walk = (list: any[]) => {
+    for (const block of list ?? []) {
+      if (!block || typeof block !== "object") continue;
+      const found = new Set<string>();
+      if (isId(block.props?.fileId)) found.add(block.props.fileId);
+      const text = JSON.stringify({ props: block.props ?? null, content: block.content ?? null });
+      for (const match of text.matchAll(FILE_URL)) found.add(match[1]!);
+      for (const fileId of found) out.push({ blockId: String(block.id ?? ""), fileId });
+      if (Array.isArray(block.children)) walk(block.children);
+    }
+  };
+  walk(blocks);
+  return out;
+}
+
+type RefSource = {
+  blocks?: unknown[] | null;
+  icon?: unknown;
+  cover?: unknown;
+};
+
+const fileIdOf = (value: unknown): string | null => {
+  const v = value as { type?: string; fileId?: unknown } | null;
+  return v?.type === "file" && isId(v.fileId) ? v.fileId : null;
+};
+
+export async function syncPageFileRefs(
+  pageId: string,
+  source: RefSource,
+  actor?: SessionUser | null,
+): Promise<void> {
+  const refTypes: ("block" | "icon" | "cover")[] = [];
+  const desired = new Map<
+    string,
+    { fileId: string; refType: "block" | "icon" | "cover"; refId: string }
+  >();
+  const want = (fileId: string, refType: "block" | "icon" | "cover", refId: string) =>
+    desired.set(`${fileId}|${refType}|${refId}`, { fileId, refType, refId });
+
+  if (source.blocks !== undefined) {
+    refTypes.push("block");
+    for (const ref of fileIdsInBlocks(source.blocks ?? []))
+      want(ref.fileId, "block", `${pageId}:${ref.blockId}`);
+  }
+  if (source.icon !== undefined) {
+    refTypes.push("icon");
+    const fileId = fileIdOf(source.icon);
+    if (fileId) want(fileId, "icon", pageId);
+  }
+  if (source.cover !== undefined) {
+    refTypes.push("cover");
+    const fileId = fileIdOf(source.cover);
+    if (fileId) want(fileId, "cover", pageId);
+  }
+  if (!refTypes.length) return;
+
+  const existing = await all<{ file_id: string; ref_type: string; ref_id: string }>(
+    `SELECT file_id, ref_type, ref_id FROM file_refs WHERE page_id = ? AND ref_type IN (${refTypes
+      .map(() => "?")
+      .join(",")})`,
+    [pageId, ...refTypes],
+  );
+  const have = new Set(existing.map((r) => `${r.file_id}|${r.ref_type}|${r.ref_id}`));
+
+  for (const r of existing)
+    if (!desired.has(`${r.file_id}|${r.ref_type}|${r.ref_id}`))
+      await removeFileRef(r.file_id, r.ref_type, r.ref_id);
+
+  for (const [key, ref] of desired) {
+    if (have.has(key)) continue;
+    const file = await getFile(ref.fileId);
+    if (!file) continue;
+    const trusted = actor
+      ? (await canReadFile(actor, file)).allowed
+      : await uploaderCanEdit(file.uploadedBy, pageId);
+    if (trusted) await addFileRef({ ...ref, pageId });
+  }
+}
+
+export async function copyPageFileRefs(fromPageId: string, toPageId: string): Promise<void> {
+  const refs = await all<{ file_id: string; ref_type: string; ref_id: string }>(
+    "SELECT file_id, ref_type, ref_id FROM file_refs WHERE page_id = ?",
+    [fromPageId],
+  );
+  for (const ref of refs)
+    await addFileRef({
+      fileId: ref.file_id,
+      refType: ref.ref_type as "block",
+      refId:
+        ref.ref_id === fromPageId
+          ? toPageId
+          : ref.ref_id.startsWith(`${fromPageId}:`)
+            ? `${toPageId}${ref.ref_id.slice(fromPageId.length)}`
+            : ref.ref_id,
+      pageId: toPageId,
+    });
+}
+
 export async function deleteFile(fileId: string): Promise<void> {
   const file = await db().query.files.findFirst({ where: eq(files.id, fileId) });
   if (!file) return;
@@ -201,7 +372,7 @@ export async function unreferencedFiles(graceMs = 7 * 86400000): Promise<string[
   const cutoff = new Date(Date.now() - graceMs).toISOString();
   const rows = await all<{ id: string }>(
     `SELECT f.id FROM files f LEFT JOIN file_refs r ON r.file_id = f.id
-     WHERE r.file_id IS NULL AND f.created_at < ? LIMIT 500`,
+     WHERE r.file_id IS NULL AND f.status <> 'ready' AND f.created_at < ? LIMIT 500`,
     [cutoff],
   );
   return rows.map((r) => r.id);

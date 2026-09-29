@@ -3,9 +3,13 @@ import { newId } from "@/lib/ids";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import type { SessionUser } from "../../auth/session";
+import { copyPageFileRefs } from "../../files";
 import { descendantPageIds } from "../../permissions/materialise";
+import { filterVisiblePageIds, resolvePagePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
 import { all, db, first } from "../client";
+import { chunked } from "../in-list";
 import {
   activity,
   databases,
@@ -23,6 +27,7 @@ import {
   views,
 } from "../schema";
 import { recordActivity } from "./activity";
+import { openThreadCount } from "./comments";
 
 export type PageRow = typeof pages.$inferSelect;
 
@@ -232,12 +237,8 @@ export async function movePage(
     .where(eq(pages.id, pageId));
 
   const descendants = await descendantPageIds(pageId, 20000);
-  if (descendants.length) {
-    for (let i = 0; i < descendants.length; i += 200) {
-      const slice = descendants.slice(i, i + 200);
-      await db().update(pages).set({ teamspaceId, updatedAt: now }).where(inArray(pages.id, slice));
-    }
-  }
+  for (const slice of chunked(descendants))
+    await db().update(pages).set({ teamspaceId, updatedAt: now }).where(inArray(pages.id, slice));
 
   await recordActivity({
     actorId,
@@ -292,8 +293,7 @@ export async function archiveSubtree(
   const ids = await descendantPageIds(pageId, 20000);
   if (!ids.length) return 0;
   const now = nowIso();
-  for (let i = 0; i < ids.length; i += 200) {
-    const slice = ids.slice(i, i + 200);
+  for (const slice of chunked(ids)) {
     await db()
       .update(pages)
       .set({
@@ -309,8 +309,7 @@ export async function archiveSubtree(
 
 export async function deletePagePermanently(pageId: string): Promise<void> {
   const ids = [pageId, ...(await descendantPageIds(pageId, 20000))];
-  for (let i = 0; i < ids.length; i += 100) {
-    const slice = ids.slice(i, i + 100);
+  for (const slice of chunked(ids)) {
     await db().batch([
       db().delete(pages).where(inArray(pages.id, slice)),
       db().delete(pageDocuments).where(inArray(pageDocuments.pageId, slice)),
@@ -399,6 +398,7 @@ export async function duplicatePage(
   }
 
   if (source.kind === "database") await duplicateDatabaseSchema(pageId, newPageId, actorId, now);
+  await copyPageFileRefs(pageId, newPageId);
 
   if (options.withChildren !== false) {
     const children = await all<{ id: string }>(
@@ -571,6 +571,63 @@ export async function favoritePages(userId: string) {
      JOIN pages p ON p.id = f.page_id WHERE f.user_id = ? AND p.archived = 0 ORDER BY f.sort_index`,
     [userId],
   );
+}
+
+export async function upcomingPages(
+  user: SessionUser,
+  from: string,
+  to: string,
+  limit = 8,
+): Promise<{ id: string; title: string; icon_json: string | null; value_date: string }[]> {
+  const rows = await all<{
+    id: string;
+    title: string;
+    icon_json: string | null;
+    value_date: string;
+  }>(
+    `SELECT p.id, p.title, p.icon_json, pv.value_date
+     FROM property_values pv
+     JOIN properties pr ON pr.id = pv.property_id AND pr.type = 'date'
+     JOIN pages p ON p.id = pv.page_id
+     WHERE p.archived = 0 AND pv.value_date >= ? AND pv.value_date <= ?
+     ORDER BY pv.value_date LIMIT ?`,
+    [from, to, limit * 8],
+  );
+  const visible = await filterVisiblePageIds(user, [...new Set(rows.map((r) => r.id))]);
+  return rows.filter((r) => visible.has(r.id)).slice(0, limit);
+}
+
+export async function onlyVisible<T extends { id: string }>(
+  user: SessionUser | null,
+  rows: T[],
+): Promise<T[]> {
+  const visible = await filterVisiblePageIds(user, [...new Set(rows.map((r) => r.id))]);
+  return rows.filter((r) => visible.has(r.id));
+}
+
+export async function visiblePageTitle(
+  user: SessionUser | null,
+  pageId: string,
+): Promise<string | null> {
+  if ((await resolvePagePermission(user, pageId)) === "none") return null;
+  const page = await getPage(pageId);
+  return page ? page.title || "Untitled" : null;
+}
+
+export async function pageChromeState(
+  userId: string | null,
+  pageId: string,
+): Promise<{ favorite: boolean; published: boolean; openThreads: number }> {
+  const [favorite, published, openThreads] = await Promise.all([
+    userId
+      ? db().query.pageFavorites.findFirst({
+          where: and(eq(pageFavorites.userId, userId), eq(pageFavorites.pageId, pageId)),
+        })
+      : null,
+    db().query.publishedPages.findFirst({ where: eq(publishedPages.pageId, pageId) }),
+    openThreadCount(pageId),
+  ]);
+  return { favorite: !!favorite, published: !!published, openThreads };
 }
 
 export async function trashedPages(limit = 200) {

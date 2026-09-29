@@ -3,6 +3,7 @@ import { db } from "@/server/db/client";
 import { getPage, pageChildren } from "@/server/db/queries/pages";
 import { pageBySlug } from "@/server/db/queries/shares";
 import { pageDocuments } from "@/server/db/schema";
+import { syncPageFileRefs } from "@/server/files";
 import { PublicDocument } from "@/ui/app/public-document";
 import { gradientCss } from "@/ui/gradients";
 import { PageIcon } from "@/ui/page-icon";
@@ -37,6 +38,11 @@ export default async function PublishedPage({ params }: { params: Promise<{ slug
     db().query.pageDocuments.findFirst({ where: eq(pageDocuments.pageId, page.id) }),
     pageChildren(page.id),
   ]);
+  await syncPageFileRefs(page.id, {
+    blocks: (doc?.snapshotJson ?? []) as unknown[],
+    icon: page.iconJson,
+    cover: page.coverJson,
+  }).catch(() => {});
 
   const cover = page.coverJson as any;
   const coverStyle =

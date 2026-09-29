@@ -5,6 +5,7 @@ import { getAuth } from "@/server/auth/current-user";
 import { archivePage, getPage, requirePage, updatePage } from "@/server/db/queries/pages";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import { setPageLock } from "@/server/durable-objects/client";
+import { syncPageFileRefs } from "@/server/files";
 import { requirePermission, resolvePagePermission } from "@/server/permissions/resolve";
 import { z } from "zod";
 
@@ -43,6 +44,8 @@ export const PATCH = route(async (request, { params }) => {
   await requirePermission(user, pageId, "edit");
   const patch = await parseBody(request, patchBody);
   const page = await updatePage(pageId, patch, user.id);
+  if (patch.icon !== undefined || patch.cover !== undefined)
+    await syncPageFileRefs(pageId, { icon: patch.icon, cover: patch.cover }, user);
   if (patch.locked !== undefined) await setPageLock(pageId, patch.locked);
   if (patch.title !== undefined || patch.icon !== undefined) await invalidateSidebar();
   return json({ page });
