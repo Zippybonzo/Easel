@@ -77,7 +77,7 @@ export async function createComment(input: {
   const workspaceId = await workspaceOfPage(input.pageId);
   if (!workspaceId) throw notFound("Page not found");
   const mentions = collectMentions(input.body);
-  const people = await requireMentionable(workspaceId, input.body, mentions);
+  const people = await requireMentionable(workspaceId, input.body);
   const id = newId();
   const now = nowIso();
   const threadId = input.threadId ?? id;
@@ -153,12 +153,14 @@ export function collectMentions(body: unknown, kind: "user" | "page" = "user"): 
 async function requireMentionable(
   workspaceId: string,
   body: unknown,
-  users: string[],
+  previous?: unknown,
 ): Promise<Set<string>> {
+  const known = new Set([...collectMentions(previous), ...collectMentions(previous, "page")]);
+  const users = collectMentions(body).filter((id) => !known.has(id));
   const people = await activeMemberIds(workspaceId, users);
   if (users.some((id) => !people.has(id)))
     throw badRequest("You can only mention people who are members of this workspace");
-  const linked = collectMentions(body, "page");
+  const linked = collectMentions(body, "page").filter((id) => !known.has(id));
   let found = 0;
   for (const slice of chunked(linked, 89)) {
     const rows = await all<{ n: number }>(
@@ -182,7 +184,7 @@ export async function updateComment(
   if (existing.authorId !== actorId) throw notFound("Comment not found");
   const workspaceId = await workspaceOfPage(existing.pageId);
   if (!workspaceId) throw notFound("Comment not found");
-  await requireMentionable(workspaceId, body, collectMentions(body));
+  await requireMentionable(workspaceId, body, existing.bodyJson);
   const now = nowIso();
   await db()
     .update(comments)

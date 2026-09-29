@@ -862,6 +862,25 @@ describe("comments", () => {
     expect((await post("abe", [mention("sue")])).status).toBe(400);
   });
 
+  it("lets an old mention of someone who left stay when the comment is edited", async () => {
+    await seedUser(env, "sue", "member", { workspaceId: null });
+    await seedMembership(env, A, "sue", "member");
+    const created = await post("abe", [mention("sue")]);
+    expect(created.status).toBe(201);
+    await seedMembership(env, A, "sue", "member", "removed");
+    asUser("abe");
+    const edit = (body: unknown[]) =>
+      call(commentRoute.PATCH, {
+        method: "PATCH",
+        params: { commentId: created.body.comment.id },
+        body: { body },
+      });
+    expect(
+      (await edit([mention("sue"), { type: "text", text: " thanks", styles: {} }])).status,
+    ).toBe(200);
+    expect((await edit([mention("sue"), mention("bea")])).status).toBe(400);
+  });
+
   it("only links pages from the same workspace", async () => {
     const page = (id: string) => ({ type: "mention", props: { kind: "page", id, label: id } });
     expect((await post("dee", [page("b-page")])).status).toBe(400);
