@@ -14,6 +14,7 @@ stamps `data-theme` before paint so there is no flash.
 | `--bg-primary` | `#ffffff` | `#191919` |
 | `--bg-sidebar` | `#f7f7f5` | `#202020` |
 | `--bg-hover` | `rgba(55,53,47,0.08)` | `rgba(255,255,255,0.055)` |
+| `--bg-active` | `rgba(55,53,47,0.12)` | `rgba(255,255,255,0.103)` |
 | `--border` | `rgba(55,53,47,0.09)` | `rgba(255,255,255,0.094)` |
 | `--accent` | `rgb(35,131,226)` | same |
 | `--selection` | `rgba(35,131,226,0.28)` | `rgba(35,131,226,0.35)` |
@@ -35,23 +36,28 @@ green, blue, purple, pink, red.
 | Sidebar, properties | 14px |
 | Captions, hints | 12px |
 
-Fonts: `--font-sans` (Inter), `--font-serif` (Georgia fallback), `--font-mono`.
+Fonts: `--font-sans` (Inter, loaded by `next/font` and exposed as `--font-inter`), `--font-serif` (Georgia fallback), `--font-mono`.
 
 ## Layout
 
 `--editor-width: 708px`, `--sidebar-width: 240px` (drag 180–480), `--topbar-height: 45px`,
-`--panel-width: 380px`. Block padding is 3px vertical with a 1px top margin. The drag handle
+`--panel-width: 380px`. Sidebar and menu rows are 30px tall. Block padding is 3px vertical with a 1px top margin. The drag handle
 and `+` sit at `left: -44px` and fade in over 100ms.
 
 ## Radius and shadow
 
-`--radius-sm: 4px`, `--radius-md: 6px`, `--radius-lg: 8px`.
-`--shadow-popover` is Notion's three-layer popover shadow; `--shadow-card` and
-`--shadow-card-hover` are the board and gallery card shadows.
+`--radius-sm: 6px`, `--radius-md: 8px`, `--radius-lg: 12px`. Buttons, inputs and menu rows are
+6px, popovers, menus and the editor's floating toolbars are 10px, dialogs are 14px, and chips
+and checkboxes stay at 3-4px. Nested radii shrink with the padding between them, so a menu
+with 4px padding has 10px corners around 6px rows.
+`--shadow-popover` is a soft three-layer shadow (hairline ring, tight contact shadow, wide
+diffuse shadow); `--shadow-card` and `--shadow-card-hover` are the board and gallery card
+shadows.
 
 ## Motion
 
-Reveals are 100–200ms ease-out and nothing bounces. Menus animate `opacity 0→1` with
+Reveals are 100–200ms ease-out and nothing bounces. Hover backgrounds ease in over
+`--dur-hover` (90ms). Menus animate `opacity 0→1` with
 `scale .96→1` over 100ms; modals fade and rise 12px over 150ms; panels slide in 150ms.
 Hover states never move layout — space is always reserved. Everything is disabled under
 `prefers-reduced-motion`.

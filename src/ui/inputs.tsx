@@ -14,7 +14,7 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
     <input
       ref={ref}
       className={cn(
-        "h-8 w-full rounded-[4px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:opacity-50",
+        "h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:opacity-50",
         className,
       )}
       {...props}
@@ -30,7 +30,7 @@ export const Textarea = forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "w-full resize-y rounded-[4px] bg-[var(--bg-input)] px-2 py-1.5 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]",
+      "w-full resize-y rounded-[6px] bg-[var(--bg-input)] px-2 py-1.5 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]",
       className,
     )}
     {...props}
@@ -112,7 +112,7 @@ export function Select({
     <SelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectPrimitive.Trigger
         className={cn(
-          "easel-hover flex h-7 items-center gap-1 rounded-[4px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[placeholder]:text-[var(--text-tertiary)] disabled:opacity-40",
+          "easel-hover flex h-7 items-center gap-1 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[placeholder]:text-[var(--text-tertiary)] disabled:opacity-40",
           className,
         )}
       >
@@ -126,7 +126,7 @@ export function Select({
           position="popper"
           sideOffset={4}
           collisionPadding={12}
-          className="easel-popper easel-scroll z-50 max-h-[min(320px,var(--radix-select-content-available-height))] overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1"
+          className="easel-popper easel-scroll z-50 max-h-[min(320px,var(--radix-select-content-available-height))] overflow-y-auto rounded-[10px] bg-[var(--bg-primary)] p-1"
           style={{ boxShadow: "var(--shadow-popover)" }}
         >
           <SelectPrimitive.Viewport>
@@ -134,7 +134,7 @@ export function Select({
               <SelectPrimitive.Item
                 key={o.value}
                 value={o.value}
-                className="easel-hover flex h-7 cursor-pointer select-none items-center gap-2 rounded-[4px] px-2 text-[14px] outline-none data-[highlighted]:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-7 cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 text-[14px] outline-none data-[highlighted]:bg-[var(--bg-hover)]"
               >
                 {o.icon}
                 <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>

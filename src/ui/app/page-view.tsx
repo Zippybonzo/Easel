@@ -76,7 +76,7 @@ const PageAction = forwardRef<
     ref={ref}
     type="button"
     {...props}
-    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[4px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
   >
     <span className="flex h-[15px] w-[15px] items-center justify-center">{icon}</span>
     {children}
@@ -369,7 +369,7 @@ export function PageView({
                 <PopoverTrigger asChild disabled={!canEdit}>
                   <button
                     type="button"
-                    className="easel-hover -ml-1 mt-0.5 shrink-0 rounded-[6px] p-1 hover:bg-[var(--bg-hover)]"
+                    className="easel-hover -ml-1 mt-0.5 shrink-0 rounded-[8px] p-1 hover:bg-[var(--bg-hover)]"
                     aria-label="Change page icon"
                   >
                     <PageIcon icon={icon} size={40} kind={page.kind} />
@@ -429,7 +429,7 @@ export function PageView({
                 <Link
                   key={link.id}
                   href={`/${link.id}`}
-                  className="easel-hover flex items-center gap-1.5 rounded-[4px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex items-center gap-1.5 rounded-[6px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
                 >
                   <PageIcon icon={link.icon_json ? JSON.parse(link.icon_json) : null} size={15} />
                   <span className="truncate">{link.title || "Untitled"}</span>

@@ -112,7 +112,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
             key={f}
             onClick={() => setFilter(f)}
             className={cn(
-              "easel-hover h-7 rounded-[6px] px-2.5 text-[13px] font-medium capitalize",
+              "easel-hover h-7 rounded-[8px] px-2.5 text-[13px] font-medium capitalize",
               filter === f
                 ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                 : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
@@ -209,7 +209,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Add a comment…"
-          className="h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2.5 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
+          className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2.5 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
         />
       </form>
     </div>
@@ -244,7 +244,7 @@ function ReplyBox({
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="Reply…"
-        className="h-7 w-full rounded-[6px] bg-[var(--bg-input)] px-2.5 text-[13px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
+        className="h-7 w-full rounded-[8px] bg-[var(--bg-input)] px-2.5 text-[13px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
       />
     </form>
   );
@@ -304,7 +304,7 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
           {group.versions.map((v) => (
             <div
               key={v.id}
-              className="easel-hover group flex items-center gap-2 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+              className="easel-hover group flex items-center gap-2 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
             >
               <Avatar
                 name={v.global_name || v.username || "System"}
@@ -324,14 +324,14 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
                 </div>
               </div>
               <a
-                className="easel-grip easel-hover rounded-[4px] px-1.5 py-0.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
+                className="easel-grip easel-hover rounded-[6px] px-1.5 py-0.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
                 href={`/${pageId}?version=${v.id}`}
               >
                 View
               </a>
               <button
                 type="button"
-                className="easel-grip easel-hover flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]"
+                className="easel-grip easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]"
                 aria-label="Restore this version"
                 onClick={async () => {
                   setRestoring(v.id);
@@ -394,7 +394,7 @@ export function UpdatesPanel({ pageId }: { pageId: string }) {
       {items.map((item) => (
         <div
           key={item.id}
-          className="easel-hover flex gap-2 rounded-[6px] px-2 py-2 hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex gap-2 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)]"
         >
           <Avatar
             name={item.global_name || item.username || "System"}

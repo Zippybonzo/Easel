@@ -55,7 +55,7 @@ export function IconPicker({
   };
 
   return (
-    <div className="w-[400px] overflow-hidden rounded-[8px] bg-[var(--bg-primary)]">
+    <div className="w-[400px] overflow-hidden rounded-[10px] bg-[var(--bg-primary)]">
       <div className="flex items-center gap-3 px-3 pt-2.5">
         {tabs.map((t) => (
           <button
@@ -96,11 +96,11 @@ export function IconPicker({
                   type="button"
                   onClick={() => setSelectedIcon(null)}
                   aria-label="Back to icons"
-                  className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                  className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                 >
                   <ArrowLeft size={14} />
                 </button>
-                <span className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-[var(--bg-hover)]">
+                <span className="flex h-8 w-8 items-center justify-center rounded-[6px] bg-[var(--bg-hover)]">
                   <Icon name={selectedIcon} size={18} />
                 </span>
                 <div className="min-w-0">
@@ -115,7 +115,7 @@ export function IconPicker({
                     type="button"
                     title={c}
                     onClick={() => onChange({ type: "lucide", name: selectedIcon, color: c })}
-                    className="flex flex-col items-center gap-1 rounded-[6px] py-2 hover:bg-[var(--bg-hover)]"
+                    className="flex flex-col items-center gap-1 rounded-[8px] py-2 hover:bg-[var(--bg-hover)]"
                   >
                     <Icon
                       name={selectedIcon}
@@ -130,7 +130,7 @@ export function IconPicker({
           ) : (
             <div>
               <div className="mb-2 flex items-center gap-1.5">
-                <div className="flex h-7 flex-1 items-center gap-1.5 rounded-[4px] bg-[var(--bg-hover)] px-2">
+                <div className="flex h-7 flex-1 items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-2">
                   <Search size={13} className="shrink-0 text-[var(--text-tertiary)]" />
                   <input
                     placeholder="Filter..."
@@ -156,7 +156,7 @@ export function IconPicker({
                   type="button"
                   onClick={randomIcon}
                   title="Random icon"
-                  className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]"
+                  className="flex h-7 w-7 items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]"
                 >
                   <Shuffle size={13} />
                 </button>
@@ -178,7 +178,7 @@ export function IconPicker({
                     key={name}
                     type="button"
                     title={name}
-                    className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                    className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                     onClick={() => setSelectedIcon(name)}
                   >
                     <Icon name={name} size={17} />
@@ -210,7 +210,7 @@ export function IconPicker({
 
       {tab === "Upload" ? (
         <div className="flex flex-col items-center gap-3 p-6">
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-[6px] border border-dashed border-[var(--border-strong)] px-6 py-8 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-[8px] border border-dashed border-[var(--border-strong)] px-6 py-8 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
             {uploading ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}
             {uploading ? "Uploading…" : "Choose an image"}
             <input

@@ -232,7 +232,7 @@ export function Sidebar({
           {mobile ? (
             <button
               type="button"
-              className="easel-hover easel-tap-target flex h-9 w-9 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover easel-tap-target flex h-9 w-9 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
               onClick={onMobileClose}
               aria-label="Close navigation"
             >
@@ -242,7 +242,7 @@ export function Sidebar({
             <Tooltip label="Close sidebar" shortcut="mod+\">
               <button
                 type="button"
-                className="easel-hover flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
                 onClick={() => onCollapsedChange(true)}
                 aria-label="Close sidebar"
               >
@@ -256,7 +256,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="easel-hover flex h-8 w-full items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-2 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+            className="easel-hover flex h-8 w-full items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
           >
             <Search size={14} className="shrink-0" />
             <span className="flex-1 text-left">Search</span>
@@ -402,7 +402,7 @@ export function Sidebar({
                   new CustomEvent("easel:open-settings", { detail: "teamspaces" }),
                 )
               }
-              className="easel-hover mt-1 flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover mt-1 flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
             >
               <Plus size={14} /> Add new
             </button>
@@ -410,7 +410,7 @@ export function Sidebar({
         </div>
 
         <div className="shrink-0 border-t border-[var(--border)] px-2 py-2">
-          <div className="easel-hover flex items-center gap-1 rounded-[6px] px-1 py-1 hover:bg-[var(--bg-hover)]">
+          <div className="easel-hover flex items-center gap-1 rounded-[8px] px-1 py-1 hover:bg-[var(--bg-hover)]">
             <Menu>
               <MenuTrigger asChild>
                 <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -425,7 +425,7 @@ export function Sidebar({
                       {workspace.name.slice(0, 1).toUpperCase()}
                     </span>
                   )}
-                  <span className="truncate text-[13px] font-medium">{workspace.name}</span>
+                  <span className="truncate text-[14px] font-medium">{workspace.name}</span>
                   <ChevronDown size={12} className="text-[var(--text-tertiary)]" />
                 </button>
               </MenuTrigger>
@@ -473,7 +473,7 @@ export function Sidebar({
             <Tooltip label="Settings">
               <button
                 type="button"
-                className="easel-hover flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)]"
+                className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)]"
                 aria-label="Settings"
                 onClick={() =>
                   window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "" }))
@@ -486,7 +486,7 @@ export function Sidebar({
               <MenuTrigger asChild>
                 <button
                   type="button"
-                  className="easel-hover flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)]"
+                  className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)]"
                   aria-label="More"
                 >
                   <Grid3X3 size={14} />
@@ -592,7 +592,7 @@ function SidebarRow({
   const router = useRouter();
   const { toast } = useToast();
   const className = cn(
-    "easel-hover flex h-[28px] w-full cursor-pointer select-none items-center gap-2 rounded-[4px] px-2 text-[13px]",
+    "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 text-[14px]",
     active
       ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
       : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
@@ -683,7 +683,7 @@ function Section({
     <div className="mb-3">
       <div
         className={cn(
-          "group easel-hover flex h-6 items-center gap-1 rounded-[4px] px-2 hover:bg-[var(--bg-hover)]",
+          "group easel-hover flex h-6 items-center gap-1 rounded-[6px] px-2 hover:bg-[var(--bg-hover)]",
           insideClass(active, zone),
         )}
         onDragOver={
@@ -728,7 +728,7 @@ function Section({
             <MenuTrigger asChild>
               <button
                 type="button"
-                className="easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover:opacity-100"
+                className="easel-hover flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover:opacity-100"
                 aria-label={`${title} options`}
               >
                 <MoreHorizontal size={13} />
@@ -742,7 +742,7 @@ function Section({
             label={`Add to ${title}`}
             onCreatePage={onCreatePage}
             onCreateDatabase={onCreateDatabase}
-            className="easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover:opacity-100"
+            className="easel-hover flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover:opacity-100"
           >
             <Plus size={13} />
           </AddMenu>
@@ -927,7 +927,7 @@ function TreeItem({
             onMouseLeave={() => setHovered(false)}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "group easel-hover relative flex h-[28px] cursor-pointer select-none items-center rounded-[4px] pr-1",
+              "group easel-hover relative flex h-[30px] cursor-pointer select-none items-center rounded-[6px] pr-1",
               active
                 ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
                 : "hover:bg-[var(--bg-hover)]",
@@ -942,7 +942,7 @@ function TreeItem({
               data-no-drag
               draggable={false}
               className={cn(
-                "easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] text-[var(--text-tertiary)]",
+                "easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)]",
                 expandable && "hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]",
               )}
               onClick={(e) => {
@@ -970,7 +970,7 @@ function TreeItem({
                 active ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]",
               )}
             >
-              <span className="truncate text-[13px]">{node.title || "Untitled"}</span>
+              <span className="truncate text-[14px]">{node.title || "Untitled"}</span>
             </Link>
             <Menu>
               <MenuTrigger asChild>
@@ -978,7 +978,7 @@ function TreeItem({
                   type="button"
                   data-no-drag
                   draggable={false}
-                  className="easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover:opacity-100"
+                  className="easel-hover flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover:opacity-100"
                   aria-label="Page options"
                 >
                   <MoreHorizontal size={13} />
@@ -990,7 +990,7 @@ function TreeItem({
               label="Add a page inside"
               onCreatePage={() => void addChild("page")}
               onCreateDatabase={() => void addChild("database")}
-              className="easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover:opacity-100"
+              className="easel-hover flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover:opacity-100"
             >
               <Plus size={13} />
             </AddMenu>

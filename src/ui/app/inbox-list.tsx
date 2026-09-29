@@ -38,7 +38,7 @@ export function InboxList({ notifications }: { notifications: any[] }) {
             type="button"
             key={t}
             onClick={() => setTab(t)}
-            className={`easel-hover h-7 rounded-[6px] px-2.5 text-[14px] font-medium capitalize ${
+            className={`easel-hover h-7 rounded-[8px] px-2.5 text-[14px] font-medium capitalize ${
               tab === t ? "bg-[var(--bg-hover)] font-medium" : "text-[var(--text-secondary)]"
             }`}
           >
@@ -74,7 +74,7 @@ export function InboxList({ notifications }: { notifications: any[] }) {
                 );
               }
             }}
-            className={`easel-hover flex gap-2.5 rounded-[6px] px-2 py-2.5 hover:bg-[var(--bg-hover)] ${
+            className={`easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)] ${
               n.read_at ? "" : "bg-[var(--accent-bg)]"
             }`}
           >

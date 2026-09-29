@@ -360,7 +360,8 @@
 }
 
 .easel-hover {
-  transition: background-color var(--dur-hover) ease-in, color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
 }
 
 .easel-grip {

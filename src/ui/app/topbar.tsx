@@ -61,7 +61,7 @@ export type PageMeta = {
 };
 
 const topbarIconClass =
-  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
+  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
 
 export function Topbar({
   breadcrumbs,
@@ -174,7 +174,7 @@ export function Topbar({
               ) : (
                 <Link
                   href={`/${entry.id}`}
-                  className="easel-hover flex min-w-0 items-center gap-1 rounded-[4px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                  className="easel-hover flex min-w-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                 >
                   <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
                   <span className="max-w-[140px] truncate sm:max-w-[220px]">
@@ -224,7 +224,7 @@ export function Topbar({
                 <button
                   type="button"
                   className={cn(
-                    "easel-hover easel-tap-target relative flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]",
+                    "easel-hover easel-tap-target relative flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]",
                     activePanel === "comments" && "bg-[var(--tb-hover)]",
                   )}
                   onClick={() => onTogglePanel(activePanel === "comments" ? null : "comments")}
