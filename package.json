@@ -30,6 +30,7 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@blocknote/code-block": "0.39.2",
     "@blocknote/core": "^0.39.1",
     "@blocknote/react": "^0.39.1",
     "@blocknote/shadcn": "^0.39.1",
@@ -74,16 +75,20 @@
     "dompurify": "^3.2.4",
     "drizzle-orm": "^0.40.0",
     "emoji-mart": "^5.6.0",
+    "ical.js": "^2",
     "katex": "^0.16.21",
+    "leaflet": "^1.9.4",
     "lib0": "^0.2.99",
     "lucide-react": "^0.487.0",
-    "next": "^15.2.4",
+    "mermaid": "^12.0.0",
+    "next": "^15.5.26",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "recharts": "^2.15.1",
     "shiki": "^3.2.1",
     "tailwind-merge": "^3.0.2",
     "ulid": "^2.3.0",
+    "y-indexeddb": "^9",
     "y-protocols": "^1.0.6",
     "yjs": "^13.6.24",
     "zod": "^3.24.2",
@@ -92,13 +97,14 @@
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
     "@cf-wasm/photon": "^0.1.29",
-    "@cloudflare/vitest-pool-workers": "^0.8.7",
+    "@cloudflare/vitest-pool-workers": "^0.12.21",
     "@cloudflare/workers-types": "^4.20250321.0",
-    "@opennextjs/cloudflare": "^1.0.0",
+    "@opennextjs/cloudflare": "^1.20.7",
     "@playwright/test": "^1.51.1",
     "@tailwindcss/postcss": "^4.0.17",
     "@types/diff-match-patch": "^1.0.36",
     "@types/katex": "^0.16.7",
+    "@types/leaflet": "^1.9.22",
     "@types/node": "^22.13.14",
     "@types/react": "^19.0.12",
     "@types/react-dom": "^19.0.4",
@@ -109,7 +115,19 @@
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "vitest": "^3.0.9",
-    "wrangler": "^4.7.0",
+    "wrangler": "^4.143.1",
     "y-prosemirror": "1.3.7"
+  },
+  "pnpm": {
+    "overrides": {
+      "esbuild@<0.25.0": "^0.25.0",
+      "esbuild@>=0.27.3 <0.28.1": "^0.28.1",
+      "lodash-es@<4.18.0": "^4.18.0",
+      "postcss@<8.5.23": "^8.5.23",
+      "sharp@<0.35.4": "^0.35.4",
+      "undici@>=7.0.0 <7.29.1": "^7.29.1",
+      "uuid@<11.1.1": "^11.1.1",
+      "ws@<8.21.0": "^8.21.0"
+    }
   }
 }
