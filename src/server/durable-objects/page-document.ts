@@ -18,6 +18,7 @@ const MESSAGE_CUSTOM = 5;
  */
 const COMPACT_EVERY = 50;
 const COMPACT_BYTES = 256 * 1024;
+const MAX_ROW_BYTES = 1024 * 1024;
 
 const SNAPSHOT_DEBOUNCE_MS = 2000;
 const VERSION_INTERVAL_MS = 10 * 60 * 1000;
@@ -41,6 +42,17 @@ type DocumentRow = { yjs_state: ArrayBuffer | null; snapshot_json: string | null
 
 const isSocket = (origin: unknown): origin is WebSocket =>
   !!origin && typeof origin === "object" && "serializeAttachment" in origin;
+
+const joinParts = (rows: Record<string, SqlStorageValue>[]): Uint8Array => {
+  const parts = rows.map((row) => new Uint8Array(row.bytes as ArrayBuffer));
+  const out = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.byteLength;
+  }
+  return out;
+};
 
 export class PageDocument extends DurableObject<EaselEnv> {
   private doc: Y.Doc | null = null;
@@ -66,6 +78,9 @@ export class PageDocument extends DurableObject<EaselEnv> {
     this.ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS updates (seq INTEGER PRIMARY KEY AUTOINCREMENT, bytes BLOB, ts TEXT, user_id TEXT)",
+      );
+      this.ctx.storage.sql.exec(
+        "CREATE TABLE IF NOT EXISTS base (part INTEGER PRIMARY KEY, bytes BLOB)",
       );
       this.ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)",
@@ -101,12 +116,14 @@ export class PageDocument extends DurableObject<EaselEnv> {
       await this.ctx.storage.put("pageId", pageId);
     }
     const { blocksToYDoc, repairYDoc } = await import("./yjs-blocks");
+    const parts = this.ctx.storage.sql.exec("SELECT bytes FROM base ORDER BY part").toArray();
     const rows = this.ctx.storage.sql.exec("SELECT bytes FROM updates ORDER BY seq").toArray();
     const doc = new Y.Doc();
     let rewrite = false;
-    if (rows.length) {
+    if (parts.length || rows.length) {
       let bytes = 0;
       Y.transact(doc, () => {
+        if (parts.length) Y.applyUpdate(doc, joinParts(parts));
         for (const row of rows) {
           const buffer = row.bytes as ArrayBuffer;
           bytes += buffer.byteLength;
@@ -116,7 +133,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       this.updatesSinceCompact = rows.length;
       this.bytesSinceCompact = bytes;
     }
-    if (!rows.length || !this.seeded) {
+    if ((!parts.length && !rows.length) || !this.seeded) {
       await this.mergeFromD1(doc, pageId);
       rewrite = true;
     }
@@ -125,8 +142,15 @@ export class PageDocument extends DurableObject<EaselEnv> {
       Y.applyUpdate(doc, Y.encodeStateAsUpdate(blocksToYDoc([])));
       rewrite = true;
     }
-    if (rewrite) this.writeBase(doc);
-    if (!this.seeded) {
+    let durable = true;
+    if (rewrite)
+      try {
+        this.writeBase(doc);
+      } catch (e) {
+        durable = false;
+        console.error("page document base could not be persisted", e);
+      }
+    if (!this.seeded && durable) {
       this.seeded = true;
       await this.ctx.storage.put("seeded", true);
     }
@@ -140,8 +164,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
         this.lastEditor = userId;
         this.hadEditors = true;
       }
-      this.persistUpdate(update, userId);
       this.broadcastUpdate(update, socket);
+      this.persistUpdate(update, userId);
     });
     this.doc = doc;
     this.awareness = new awarenessProtocol.Awareness(doc);
@@ -167,6 +191,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     }
     this.updatesSinceCompact = 0;
     this.bytesSinceCompact = 0;
+    this.lastEditor = null;
   }
 
   private onAwarenessUpdate = (
@@ -233,30 +258,39 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const state = Y.encodeStateAsUpdate(doc);
     this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec("DELETE FROM updates");
-      this.ctx.storage.sql.exec(
-        "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, ?)",
-        state.buffer as ArrayBuffer,
-        new Date().toISOString(),
-        this.lastEditor,
-      );
+      this.ctx.storage.sql.exec("DELETE FROM base");
+      for (let part = 0; part * MAX_ROW_BYTES < state.byteLength; part++)
+        this.ctx.storage.sql.exec(
+          "INSERT INTO base (part, bytes) VALUES (?, ?)",
+          part,
+          state.slice(part * MAX_ROW_BYTES, (part + 1) * MAX_ROW_BYTES).buffer,
+        );
     });
-    this.updatesSinceCompact = 1;
-    this.bytesSinceCompact = state.byteLength;
+    this.updatesSinceCompact = 0;
+    this.bytesSinceCompact = 0;
   }
 
   private persistUpdate(update: Uint8Array, userId: string | null): void {
-    this.ctx.storage.sql.exec(
-      "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, ?)",
-      update.buffer as ArrayBuffer,
-      new Date().toISOString(),
-      userId,
-    );
-    this.updatesSinceCompact++;
-    this.bytesSinceCompact += update.byteLength;
     this.markDirty();
-    if (this.updatesSinceCompact >= COMPACT_EVERY || this.bytesSinceCompact >= COMPACT_BYTES)
-      this.compact();
     this.scheduleSnapshot();
+    try {
+      if (update.byteLength <= MAX_ROW_BYTES) {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, ?)",
+          update.buffer as ArrayBuffer,
+          new Date().toISOString(),
+          userId,
+        );
+        this.updatesSinceCompact++;
+        this.bytesSinceCompact += update.byteLength;
+        if (this.updatesSinceCompact < COMPACT_EVERY && this.bytesSinceCompact < COMPACT_BYTES)
+          return;
+      }
+      this.compact();
+    } catch (e) {
+      this.updatesSinceCompact = COMPACT_EVERY;
+      console.error("page document update could not be persisted", e);
+    }
   }
 
   /**
@@ -284,8 +318,12 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const url = new URL(request.url);
 
     if (url.pathname.endsWith("/replace")) {
-      const body = (await request.json()) as { pageId: string; blocks: any[] };
-      await this.replaceDocument(body.pageId, body.blocks);
+      const body = (await request.json()) as {
+        pageId: string;
+        blocks: any[];
+        actorId?: string | null;
+      };
+      await this.replaceDocument(body.pageId, body.blocks, body.actorId ?? null);
       return Response.json({ ok: true });
     }
     if (url.pathname.endsWith("/broadcast")) {
@@ -481,10 +519,15 @@ export class PageDocument extends DurableObject<EaselEnv> {
     this.releaseDoc();
   }
 
-  async replaceDocument(pageId: string, blocks: any[]): Promise<void> {
+  async replaceDocument(
+    pageId: string,
+    blocks: any[],
+    actorId: string | null = null,
+  ): Promise<void> {
     const { blocksToYDoc } = await import("./yjs-blocks");
     const fresh = blocksToYDoc(blocks ?? []);
     const doc = await this.ensureDoc(pageId);
+    this.lastEditor = actorId;
     doc.transact(() => {
       const fragment = doc.getXmlFragment("document");
       fragment.delete(0, fragment.length);

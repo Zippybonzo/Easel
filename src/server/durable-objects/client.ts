@@ -10,10 +10,14 @@ export function presenceStub(): DurableObjectStub {
   return ns.get(ns.idFromName("workspace"));
 }
 
-export async function replaceDocument(pageId: string, blocks: any[]): Promise<void> {
+export async function replaceDocument(
+  pageId: string,
+  blocks: any[],
+  actorId: string | null = null,
+): Promise<void> {
   await pageDocStub(pageId).fetch("https://do/replace", {
     method: "POST",
-    body: JSON.stringify({ pageId, blocks }),
+    body: JSON.stringify({ pageId, blocks, actorId }),
     headers: { "content-type": "application/json" },
   });
 }

@@ -183,6 +183,50 @@ async function evict(pageId: string) {
 const forceSnapshot = (pageId: string) =>
   stubFor(pageId).fetch(`https://do/snapshot?pageId=${pageId}`);
 
+function storedDoc(state: DurableObjectState): Y.Doc {
+  const parts = state.storage.sql
+    .exec("SELECT bytes FROM base ORDER BY part")
+    .toArray()
+    .map((row) => new Uint8Array(row.bytes as ArrayBuffer));
+  const base = new Uint8Array(parts.reduce((n, part) => n + part.byteLength, 0));
+  parts.reduce((offset, part) => {
+    base.set(part, offset);
+    return offset + part.byteLength;
+  }, 0);
+  const doc = new Y.Doc();
+  if (parts.length) Y.applyUpdate(doc, base);
+  for (const row of state.storage.sql.exec("SELECT bytes FROM updates ORDER BY seq").toArray())
+    Y.applyUpdate(doc, new Uint8Array(row.bytes as ArrayBuffer));
+  return doc;
+}
+
+const hasText = (doc: Y.Doc, text: string) =>
+  doc.getXmlFragment("document").toString().includes(text);
+
+const replace = (pageId: string, blocks: unknown[], actorId?: string) =>
+  stubFor(pageId).fetch("https://do/replace", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pageId, blocks, actorId }),
+  });
+
+const lastEditedBy = async (pageId: string) =>
+  (
+    await env.DB.prepare("SELECT last_edited_by FROM pages WHERE id = ?")
+      .bind(pageId)
+      .first<{ last_edited_by: string | null }>()
+  )?.last_edited_by ?? null;
+
+const restoredBlocks = [
+  {
+    id: "restored-paragraph",
+    type: "paragraph",
+    props: {},
+    content: [{ type: "text", text: "restored", styles: {} }],
+    children: [],
+  },
+];
+
 const seededBlocks = [
   {
     id: "seed-heading",
@@ -287,8 +331,9 @@ describe("PageDocument durable object", () => {
   it("keeps its own SQLite log and compacts it", async () => {
     const stub = stubFor("page-sync");
     await runInDurableObject(stub, async (_instance: unknown, state: DurableObjectState) => {
+      const base = state.storage.sql.exec("SELECT COUNT(*) AS n FROM base").toArray();
       const rows = state.storage.sql.exec("SELECT COUNT(*) AS n FROM updates").toArray();
-      expect(Number(rows[0]!.n)).toBeGreaterThan(0);
+      expect(Number(base[0]!.n) + Number(rows[0]!.n)).toBeGreaterThan(0);
     });
   });
 
@@ -345,11 +390,7 @@ describe("PageDocument hydration", () => {
     await runInDurableObject(
       stubFor("page-hydrate-idle"),
       async (_i: unknown, state: DurableObjectState) => {
-        const rows = state.storage.sql.exec("SELECT bytes FROM updates").toArray();
-        expect(rows.length).toBeGreaterThan(0);
-        const doc = new Y.Doc();
-        for (const row of rows) Y.applyUpdate(doc, new Uint8Array(row.bytes as ArrayBuffer));
-        expect(plain(doc)).toContain("Seeded title");
+        expect(plain(storedDoc(state))).toContain("Seeded title");
       },
     );
   });
@@ -607,4 +648,128 @@ describe("PageDocument access control", () => {
       for (const client of clients) client.close();
     },
   );
+});
+
+describe("PageDocument large documents", () => {
+  beforeAll(async () => {
+    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
+  });
+
+  it("keeps relaying and persisting edits once the state outgrows a storage row", async () => {
+    await seedPage("page-large", JSON.stringify(seededBlocks));
+    const writer = await openClient("page-large", "edit", { userId: "writer" });
+    const reader = await openClient("page-large", "edit", { userId: "reader" });
+    const filler = "x".repeat(450_000);
+    for (let i = 0; i < 6; i++) {
+      appendToGroup(writer.doc, `big-${i}-${filler}`);
+      expect(await waitFor(async () => hasText(reader.doc, `big-${i}-`))).toBe(true);
+    }
+    appendToGroup(writer.doc, "small-after");
+    expect(await waitFor(async () => hasText(reader.doc, "small-after"))).toBe(true);
+
+    await runInDurableObject(
+      stubFor("page-large"),
+      async (_i: unknown, state: DurableObjectState) => {
+        const parts = state.storage.sql.exec("SELECT COUNT(*) AS n FROM base").toArray();
+        expect(Number(parts[0]!.n)).toBeGreaterThan(1);
+        expect(hasText(storedDoc(state), "small-after")).toBe(true);
+        expect(await state.storage.getAlarm()).not.toBeNull();
+      },
+    );
+    writer.close();
+    reader.close();
+    await sleep(300);
+    await evict("page-large");
+
+    const again = await openClient("page-large", "view");
+    expect(hasText(again.doc, "big-5-")).toBe(true);
+    expect(hasText(again.doc, "small-after")).toBe(true);
+    again.close();
+  });
+
+  it("opens a legacy log whose merged state no longer fits in one storage row", async () => {
+    const base = blocksToYDoc(seededBlocks);
+    const client = new Y.Doc();
+    Y.applyUpdate(client, Y.encodeStateAsUpdate(base));
+    const deltas: Uint8Array[] = [];
+    client.on("update", (update: Uint8Array) => deltas.push(update));
+    for (let i = 0; i < 5; i++) appendToGroup(client, `legacy-${i}-${"y".repeat(500_000)}`);
+    await seedPage("page-legacy-large", JSON.stringify(seededBlocks), Y.encodeStateAsUpdate(base));
+    await runInDurableObject(
+      stubFor("page-legacy-large"),
+      async (_i: unknown, state: DurableObjectState) => {
+        for (const delta of deltas)
+          state.storage.sql.exec(
+            "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, 'someone')",
+            delta.buffer as ArrayBuffer,
+            new Date().toISOString(),
+          );
+        await state.storage.put("pageId", "page-legacy-large");
+      },
+    );
+
+    const response = await upgrade("page-legacy-large", "view");
+    expect(response.status).toBe(101);
+    response.webSocket?.accept();
+    response.webSocket?.close();
+    await runInDurableObject(
+      stubFor("page-legacy-large"),
+      async (_i: unknown, state: DurableObjectState) => {
+        expect(await state.storage.get("seeded")).toBe(true);
+        const stored = storedDoc(state);
+        expect(plain(stored)).toContain("Seeded title");
+        expect(hasText(stored, "legacy-4-")).toBe(true);
+      },
+    );
+  });
+});
+
+describe("PageDocument attribution", () => {
+  beforeAll(async () => {
+    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
+  });
+
+  it("credits a restore to the person who ran it, not whoever typed last", async () => {
+    const pageId = "page-credit-restore";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const alice = await openClient(pageId, "edit", { userId: "alice" });
+    appendToGroup(alice.doc, "alice typed");
+    await waitFor(async () => !!(await documentRow(pageId))?.plain_text?.includes("alice typed"));
+    alice.close();
+    await sleep(300);
+
+    expect((await replace(pageId, restoredBlocks, "bob")).ok).toBe(true);
+    expect(await lastEditedBy(pageId)).toBe("bob");
+    await runInDurableObject(stubFor(pageId), async (_i: unknown, state: DurableObjectState) => {
+      const credited = state.storage.sql
+        .exec("SELECT user_id FROM updates WHERE user_id IS NOT NULL")
+        .toArray();
+      expect(credited).toEqual([]);
+    });
+  });
+
+  it("credits the restorer while another editor still has the page open", async () => {
+    const pageId = "page-credit-open";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const alice = await openClient(pageId, "edit", { userId: "alice" });
+    appendToGroup(alice.doc, "alice typed");
+    await waitFor(async () => !!(await documentRow(pageId))?.plain_text?.includes("alice typed"));
+    expect((await replace(pageId, restoredBlocks, "bob")).ok).toBe(true);
+    expect(await lastEditedBy(pageId)).toBe("bob");
+    alice.close();
+  });
+
+  it("leaves an existing credit alone when a server write names nobody", async () => {
+    const pageId = "page-credit-anonymous";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const alice = await openClient(pageId, "edit", { userId: "alice" });
+    appendToGroup(alice.doc, "alice typed");
+    await waitFor(async () => !!(await documentRow(pageId))?.plain_text?.includes("alice typed"));
+    alice.close();
+    await sleep(300);
+    await env.DB.prepare("UPDATE pages SET last_edited_by = 'bob' WHERE id = ?").bind(pageId).run();
+
+    expect((await replace(pageId, restoredBlocks)).ok).toBe(true);
+    expect(await lastEditedBy(pageId)).toBe("bob");
+  });
 });

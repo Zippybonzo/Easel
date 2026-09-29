@@ -32,7 +32,7 @@ export const PUT = route(async (request, { params }) => {
   const { user } = await requireAuthContext();
   await requirePermission(user, pageId, "edit");
   const { blocks } = await parseBody(request, z.object({ blocks: z.array(z.any()) }));
-  await replaceDocument(pageId, blocks);
+  await replaceDocument(pageId, blocks, user.id);
   await syncPageFileRefs(pageId, { blocks }, user);
   return json({ ok: true });
 });
