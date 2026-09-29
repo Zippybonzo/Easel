@@ -530,3 +530,81 @@ describe("PageDocument hydration", () => {
     reader.close();
   });
 });
+
+describe("PageDocument access control", () => {
+  beforeAll(async () => {
+    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
+  });
+
+  it("ignores document state a viewer pushes through sync step 2", async () => {
+    await seedPage("page-viewer-step2", JSON.stringify(seededBlocks));
+    const local = new Y.Doc();
+    appendParagraph(local, "smuggled by a viewer");
+    const viewer = await openClient("page-viewer-step2", "view", { doc: local });
+    await sleep(300);
+    viewer.close();
+
+    const editor = await openClient("page-viewer-step2", "edit");
+    expect(plain(editor.doc)).not.toContain("smuggled by a viewer");
+    editor.close();
+    await sleep(200);
+    await forceSnapshot("page-viewer-step2");
+    expect((await documentRow("page-viewer-step2"))?.plain_text ?? "").not.toContain("smuggled");
+  });
+
+  it("does not relay client custom events, so nobody can spoof server events", async () => {
+    await seedPage("page-events", JSON.stringify(seededBlocks));
+    const attacker = await openClient("page-events", "view");
+    const victim = await openClient("page-events", "edit");
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MESSAGE_CUSTOM);
+    encoding.writeVarString(encoder, "document_replaced");
+    attacker.socket.send(encoding.toUint8Array(encoder));
+    await sleep(300);
+    expect(victim.events).not.toContain("document_replaced");
+
+    await stubFor("page-events").fetch("https://do/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ event: "comments_changed" }),
+    });
+    expect(await waitFor(async () => victim.events.includes("comments_changed"))).toBe(true);
+    attacker.close();
+    victim.close();
+  });
+
+  it("relays an editor's sync step 2 to other connected clients", async () => {
+    await seedPage("page-step2-relay", JSON.stringify(seededBlocks));
+    const watcher = await openClient("page-step2-relay", "view");
+    const offline = new Y.Doc();
+    Y.applyUpdate(offline, Y.encodeStateAsUpdate(watcher.doc));
+    appendToGroup(offline, "offline edit");
+    const editor = await openClient("page-step2-relay", "edit", { doc: offline });
+    expect(await waitFor(async () => plain(watcher.doc).includes("offline edit"), 3000)).toBe(true);
+    watcher.close();
+    editor.close();
+  });
+
+  it.each([
+    ["first", 0],
+    ["second", 1],
+  ])(
+    "credits the editor who actually sent the last update when they connected %s",
+    async (_, writer) => {
+      const pageId = `page-last-editor-${writer}`;
+      await seedPage(pageId, JSON.stringify(seededBlocks));
+      const clients = [
+        await openClient(pageId, "edit", { userId: "editor-0" }),
+        await openClient(pageId, "edit", { userId: "editor-1" }),
+      ];
+      appendToGroup(clients[writer]!.doc, "active change");
+      await waitFor(async () => plain(clients[1 - writer]!.doc).includes("active change"), 3000);
+      await forceSnapshot(pageId);
+      const row = await env.DB.prepare("SELECT last_edited_by FROM pages WHERE id = ?")
+        .bind(pageId)
+        .first<{ last_edited_by: string | null }>();
+      expect(row?.last_edited_by).toBe(`editor-${writer}`);
+      for (const client of clients) client.close();
+    },
+  );
+});

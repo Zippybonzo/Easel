@@ -26,6 +26,8 @@ const PLAIN_TEXT_LIMIT = 100_000;
 const BLOCK_INDEX_LIMIT = 500;
 const BLOCK_INDEX_CHUNK = 100;
 
+const CLIENT_EVENTS: ReadonlySet<string> = new Set();
+
 type Attachment = {
   userId: string;
   role: string;
@@ -36,6 +38,9 @@ type Attachment = {
 };
 
 type DocumentRow = { yjs_state: ArrayBuffer | null; snapshot_json: string | null };
+
+const isSocket = (origin: unknown): origin is WebSocket =>
+  !!origin && typeof origin === "object" && "serializeAttachment" in origin;
 
 export class PageDocument extends DurableObject<EaselEnv> {
   private doc: Y.Doc | null = null;
@@ -49,6 +54,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
   private seeded = false;
   private lastVersionAt = 0;
   private hadEditors = false;
+  private lastEditor: string | null = null;
   /** Mirrors the scheduled alarm so the hot path never touches storage to check it. */
   private alarmAt = 0;
 
@@ -126,7 +132,16 @@ export class PageDocument extends DurableObject<EaselEnv> {
     }
 
     doc.on("update", (update: Uint8Array, origin: unknown) => {
-      this.persistUpdate(update, typeof origin === "string" ? origin : null);
+      const socket = isSocket(origin) ? origin : null;
+      const userId = socket
+        ? ((socket.deserializeAttachment() as Attachment | null)?.userId ?? null)
+        : null;
+      if (socket) {
+        this.lastEditor = userId;
+        this.hadEditors = true;
+      }
+      this.persistUpdate(update, userId);
+      this.broadcastUpdate(update, socket);
     });
     this.doc = doc;
     this.awareness = new awarenessProtocol.Awareness(doc);
@@ -160,14 +175,13 @@ export class PageDocument extends DurableObject<EaselEnv> {
   ) => {
     if (!this.awareness) return;
     const changed = [...added, ...updated, ...removed];
-    if (origin && typeof origin === "object" && "serializeAttachment" in (origin as object)) {
-      const socket = origin as WebSocket;
-      const attachment = (socket.deserializeAttachment() as Attachment | null) ?? null;
+    if (isSocket(origin)) {
+      const attachment = (origin.deserializeAttachment() as Attachment | null) ?? null;
       if (attachment) {
         const owned = new Set(attachment.clients ?? []);
         for (const id of [...added, ...updated]) owned.add(id);
         for (const id of removed) owned.delete(id);
-        socket.serializeAttachment({ ...attachment, clients: [...owned] } satisfies Attachment);
+        origin.serializeAttachment({ ...attachment, clients: [...owned] } satisfies Attachment);
       }
     }
     const encoder = encoding.createEncoder();
@@ -176,7 +190,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       encoder,
       awarenessProtocol.encodeAwarenessUpdate(this.awareness, changed),
     );
-    this.broadcast(encoding.toUint8Array(encoder), origin as WebSocket | null);
+    this.broadcast(encoding.toUint8Array(encoder), isSocket(origin) ? origin : null);
   };
 
   private async readDocumentRow(pageId: string): Promise<DocumentRow | null> {
@@ -223,7 +237,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
         "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, ?)",
         state.buffer as ArrayBuffer,
         new Date().toISOString(),
-        null,
+        this.lastEditor,
       );
     });
     this.updatesSinceCompact = 1;
@@ -358,20 +372,22 @@ export class PageDocument extends DurableObject<EaselEnv> {
 
     switch (messageType) {
       case MESSAGE_SYNC: {
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, MESSAGE_SYNC);
-        const syncType = decoding.readVarUint(decoder);
-        decoder.pos--;
-        if (syncType === syncProtocol.messageYjsUpdate && readOnly) {
-          this.sendDenied(ws, this.locked ? "This page is locked" : "You have view-only access");
+        const syncType = decoding.peekVarUint(decoder);
+        if (
+          syncType !== syncProtocol.messageYjsSyncStep1 &&
+          syncType !== syncProtocol.messageYjsSyncStep2 &&
+          syncType !== syncProtocol.messageYjsUpdate
+        )
+          return;
+        if (readOnly && syncType !== syncProtocol.messageYjsSyncStep1) {
+          if (syncType === syncProtocol.messageYjsUpdate)
+            this.sendDenied(ws, this.locked ? "This page is locked" : "You have view-only access");
           return;
         }
-        syncProtocol.readSyncMessage(decoder, encoder, doc, attachment?.userId ?? null);
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, MESSAGE_SYNC);
+        syncProtocol.readSyncMessage(decoder, encoder, doc, ws);
         if (encoding.length(encoder) > 1) ws.send(encoding.toUint8Array(encoder));
-        if (syncType === syncProtocol.messageYjsUpdate) {
-          this.broadcastRaw(new Uint8Array(message), ws);
-          this.hadEditors = true;
-        }
         break;
       }
       case MESSAGE_AWARENESS: {
@@ -384,7 +400,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       }
       case MESSAGE_CUSTOM: {
         const event = decoding.readVarString(decoder);
-        this.broadcastCustom(event, undefined, ws);
+        if (CLIENT_EVENTS.has(event)) this.broadcastCustom(event, undefined, ws);
         break;
       }
       default:
@@ -415,6 +431,14 @@ export class PageDocument extends DurableObject<EaselEnv> {
 
   private broadcast(data: Uint8Array, exclude?: WebSocket | null): void {
     this.broadcastRaw(data, exclude);
+  }
+
+  private broadcastUpdate(update: Uint8Array, exclude: WebSocket | null): void {
+    if (!this.ctx.getWebSockets().length) return;
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    syncProtocol.writeUpdate(encoder, update);
+    this.broadcastRaw(encoding.toUint8Array(encoder), exclude);
   }
 
   broadcastCustom(event: string, payload?: unknown, exclude?: WebSocket | null): void {
@@ -572,10 +596,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
   }
 
   private lastEditorId(): string | null {
-    for (const socket of this.ctx.getWebSockets()) {
-      const attachment = socket.deserializeAttachment() as Attachment | null;
-      if (attachment && ["edit", "full"].includes(attachment.role)) return attachment.userId;
-    }
+    if (this.lastEditor) return this.lastEditor;
     const row = this.ctx.storage.sql
       .exec("SELECT user_id FROM updates WHERE user_id IS NOT NULL ORDER BY seq DESC LIMIT 1")
       .toArray()[0];
