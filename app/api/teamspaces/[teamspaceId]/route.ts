@@ -1,4 +1,4 @@
-import { forbidden } from "@/lib/errors";
+import { forbidden, notFound } from "@/lib/errors";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import {
@@ -7,11 +7,14 @@ import {
   teamspaceMemberList,
   updateTeamspace,
 } from "@/server/db/queries/teamspaces";
+import { requireTeamspaceManager, resolveTeamspacePermission } from "@/server/permissions/targets";
 import { z } from "zod";
 
 export const GET = route(async (_request, { params }) => {
   const { teamspaceId } = await params;
-  await requireAuthContext();
+  const { user } = await requireAuthContext();
+  if ((await resolveTeamspacePermission(user, teamspaceId, { includeArchived: true })) === "none")
+    throw notFound("This teamspace does not exist, or you do not have access to it");
   return json({
     members: await teamspaceMemberList(teamspaceId),
     discordRoles: await teamspaceDiscordRoleList(teamspaceId),
@@ -21,6 +24,7 @@ export const GET = route(async (_request, { params }) => {
 export const PATCH = route(async (request, { params }) => {
   const { teamspaceId } = await params;
   const { user } = await requireAuthContext();
+  await requireTeamspaceManager(user, teamspaceId);
   const body = await parseBody(
     request,
     z.object({
@@ -41,6 +45,7 @@ export const DELETE = route(async (_request, { params }) => {
   const { teamspaceId } = await params;
   const { user } = await requireAuthContext();
   if (!["owner", "admin"].includes(user.role)) throw forbidden("Only admins can delete teamspaces");
+  await requireTeamspaceManager(user, teamspaceId);
   await deleteTeamspace(teamspaceId);
   await invalidateSidebar();
   return json({ ok: true });

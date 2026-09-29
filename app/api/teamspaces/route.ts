@@ -1,3 +1,4 @@
+import { forbidden } from "@/lib/errors";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import {
@@ -20,6 +21,7 @@ export const GET = route(async () => {
 
 export const POST = route(async (request) => {
   const { user } = await requireAuthContext();
+  if (user.role === "guest") throw forbidden("Guests cannot create teamspaces");
   const body = await parseBody(
     request,
     z.object({

@@ -2,7 +2,7 @@ import { json, requireAuthContext, route } from "@/server/api/handler";
 import { listMembers } from "@/server/db/queries/workspace";
 
 export const GET = route(async (request) => {
-  await requireAuthContext();
+  const { user } = await requireAuthContext();
   const url = new URL(request.url);
   const ids = url.searchParams.get("ids")?.split(",").filter(Boolean);
   const query = (url.searchParams.get("q") ?? "").toLowerCase();
@@ -14,7 +14,7 @@ export const GET = route(async (request) => {
       name: m.global_name || m.username,
       username: m.username,
       avatarUrl: m.avatar_url,
-      email: m.email,
+      email: user.role === "guest" ? null : m.email,
       role: m.role,
       discordRoles: m.discord_roles_json ? JSON.parse(m.discord_roles_json) : [],
       lastSeenAt: m.last_seen_at,
