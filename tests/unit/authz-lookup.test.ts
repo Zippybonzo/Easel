@@ -13,8 +13,12 @@ vi.mock("next/headers", () => import("./support/next-headers"));
 
 const { GET: lookupPages } = await import("@app/api/pages/lookup/route");
 const { GET: lookupFiles } = await import("@app/api/files/lookup/route");
-const { fetchPages, fetchUsers } = await import("@/server/db/queries/lookup");
+const { POST: queryDatabase } = await import("@app/api/databases/[databaseId]/query/route");
+const { fetchFiles, fetchPages, fetchUsers } = await import("@/server/db/queries/lookup");
 const { chunked } = await import("@/server/db/in-list");
+const { createDatabase, createProperty } = await import("@/server/db/queries/properties");
+const { createRow } = await import("@/server/db/queries/row-writes");
+const { setPropertyValues } = await import("@/server/db/queries/values");
 
 let env: TestEnv;
 
@@ -102,6 +106,75 @@ describe("file lookup", () => {
       mime: "",
       noAccess: true,
     });
+  });
+});
+
+describe("lookup cost", () => {
+  const statements = async (run: () => Promise<unknown>) => {
+    const spy = vi.spyOn(env.DB.sqlite, "prepare");
+    try {
+      await run();
+      return spy.mock.calls.length;
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  it("checks file access for a whole gallery page in a bounded number of queries", async () => {
+    const { databaseId } = await createDatabase({
+      parentType: "teamspace",
+      parentId: "ts-open",
+      title: "Gallery",
+      actorId: "alice",
+    });
+    const files = await createProperty({
+      databaseId,
+      name: "Files",
+      type: "files",
+      config: {},
+      actorId: "alice",
+    });
+    const fileIds: string[] = [];
+    for (let i = 0; i < 50; i++) {
+      const fileId = `01JF${String(i).padStart(22, "0")}`;
+      await seedFile(fileId, "alice");
+      fileIds.push(fileId);
+      const row = await createRow({ databaseId, actorId: "alice" });
+      await setPropertyValues(row.id, databaseId, { [files.id]: [fileId] }, "alice");
+    }
+    signIn("bob");
+    const bob = { id: "bob", role: "member" } as any;
+    let status = 0;
+    const cost = await statements(async () => {
+      status = (await call(queryDatabase, { params: { databaseId }, body: { limit: 50 } })).status;
+    });
+    expect(status).toBe(200);
+    expect(cost).toBeLessThan(60);
+    const named = await fetchFiles(fileIds, bob);
+    expect([...named.values()].filter((f) => f.noAccess)).toEqual([]);
+    const lookupCost = await statements(() =>
+      call(lookupFiles, { path: `/api/files/lookup?ids=${fileIds.join(",")}` }),
+    );
+    expect(lookupCost).toBeLessThan(30);
+  });
+
+  it("resolves page visibility for a full lookup in a bounded number of queries", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 200; i++)
+      ids.push(
+        await seedPage(env, `many-${i}`, {
+          teamspaceId: i % 2 ? "ts-open" : null,
+          createdBy: "alice",
+          parentType: i % 2 ? "teamspace" : "workspace_private",
+        }),
+      );
+    signIn("bob");
+    let body: any;
+    const cost = await statements(async () => {
+      body = (await call(lookupPages, { path: `/api/pages/lookup?ids=${ids.join(",")}` })).body;
+    });
+    expect(body.pages.filter((p: any) => !p.noAccess)).toHaveLength(100);
+    expect(cost).toBeLessThan(40);
   });
 });
 

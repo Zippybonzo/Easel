@@ -1,11 +1,12 @@
 import { propertyType } from "@/database/properties/registry";
-import type { RowDTO } from "@/database/types";
+import type { PropertyDTO, RowDTO } from "@/database/types";
 import { badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { eq, inArray } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
+import { fileAccess, filesById } from "../../files";
 import { filterVisiblePageIds, requirePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
 import { all, db } from "../client";
@@ -190,8 +191,8 @@ export async function requireRelationConfig(
   if (page?.kind !== "database") throw badRequest("A relation must point at a database");
 }
 
-export async function requireRelationValues(
-  user: SessionUser,
+export async function requireLinkedValues(
+  user: SessionUser | null,
   databaseId: string,
   values: Record<string, unknown>,
   pageIds: string[] = [],
@@ -199,27 +200,60 @@ export async function requireRelationValues(
   const props = await propertyMap(databaseId);
   for (const [propId, value] of Object.entries(values)) {
     const prop = props.get(propId);
-    if (prop?.type !== "relation" || !Array.isArray(value)) continue;
-    const existing = new Set<string>();
-    for (const slice of chunked(pageIds)) {
-      const linked = await all<{ to_page_id: string }>(
-        `SELECT to_page_id FROM relations WHERE from_property_id = ? AND from_page_id IN (${placeholders(slice)})`,
-        [propId, ...slice],
-      );
-      for (const r of linked) existing.add(r.to_page_id);
-    }
-    const added = [...new Set(value.filter((v): v is string => typeof v === "string"))].filter(
-      (id) => !existing.has(id),
-    );
-    if (!added.length) continue;
-    const target = prop.config?.targetDatabaseId;
-    if (!target) throw badRequest(`${prop.name} is not linked to a database`);
-    if (prop.config?.twoWay) await requirePermission(user, target, "edit");
-    await requireRowsOf(target, added);
-    const visible = await filterVisiblePageIds(user, added);
-    if (visible.size !== added.length)
-      throw notFound("Some of these pages do not exist, or you do not have access to them");
+    if (!prop || !Array.isArray(value)) continue;
+    const ids = [...new Set(value.filter((v): v is string => typeof v === "string"))];
+    if (prop.type === "relation") await requireRelationTargets(user, prop, ids, pageIds);
+    else if (prop.type === "files") await requireReadableFiles(user, prop.id, ids, pageIds);
   }
+}
+
+async function requireRelationTargets(
+  user: SessionUser | null,
+  prop: PropertyDTO,
+  ids: string[],
+  pageIds: string[],
+): Promise<void> {
+  const existing = new Set<string>();
+  for (const slice of chunked(pageIds)) {
+    const linked = await all<{ to_page_id: string }>(
+      `SELECT to_page_id FROM relations WHERE from_property_id = ? AND from_page_id IN (${placeholders(slice)})`,
+      [prop.id, ...slice],
+    );
+    for (const r of linked) existing.add(r.to_page_id);
+  }
+  const added = ids.filter((id) => !existing.has(id));
+  if (!added.length) return;
+  const target = prop.config?.targetDatabaseId;
+  if (!target) throw badRequest(`${prop.name} is not linked to a database`);
+  if (prop.config?.twoWay) await requirePermission(user, target, "edit");
+  await requireRowsOf(target, added);
+  const visible = await filterVisiblePageIds(user, added);
+  if (visible.size !== added.length)
+    throw notFound("Some of these pages do not exist, or you do not have access to them");
+}
+
+async function requireReadableFiles(
+  user: SessionUser | null,
+  propertyId: string,
+  ids: string[],
+  pageIds: string[],
+): Promise<void> {
+  const existing = new Set<string>();
+  for (const slice of chunked(pageIds)) {
+    const stored = await all<{ value_json: string | null }>(
+      `SELECT value_json FROM property_values WHERE property_id = ? AND page_id IN (${placeholders(slice)})`,
+      [propertyId, ...slice],
+    );
+    for (const r of stored)
+      for (const id of r.value_json ? (JSON.parse(r.value_json) as unknown[]) : [])
+        if (typeof id === "string") existing.add(id);
+  }
+  const added = ids.filter((id) => !existing.has(id));
+  if (!added.length) return;
+  const found = await filesById(added);
+  const access = await fileAccess(user, [...found.values()]);
+  if (added.some((id) => !access.get(id)?.allowed))
+    throw notFound("Some of these files do not exist, or you do not have access to them");
 }
 
 export async function emptyValuesFor(databaseId: string): Promise<Record<string, unknown>> {

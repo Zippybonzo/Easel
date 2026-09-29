@@ -1,14 +1,15 @@
 import { badRequest, notFound } from "@/lib/errors";
 import { isId, newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
+import { fileIdsInText } from "@/lib/urls";
 import { and, eq, inArray } from "drizzle-orm";
 import type { SessionUser } from "../auth/session";
 import { env } from "../cf";
 import { all, db } from "../db/client";
+import { chunked, placeholders } from "../db/in-list";
 import { getWorkspace } from "../db/queries/workspace";
-import { fileRefs, files, users, workspace } from "../db/schema";
-import { resolvePagePermission } from "../permissions/resolve";
-import { atLeast } from "../permissions/types";
+import { fileRefs, files, users } from "../db/schema";
+import { filterVisiblePageIds } from "../permissions/resolve";
 import { enqueue } from "../queue/producer";
 import { deleteObject, headObject, presignGet, presignPut } from "./r2";
 
@@ -194,17 +195,7 @@ export async function filePages(fileId: string): Promise<string[]> {
   return rows.map((r) => r.page_id).filter((v): v is string => !!v);
 }
 
-async function unindexedFilePages(fileId: string): Promise<string[]> {
-  const rows = await all<{ page_id: string }>(
-    `SELECT page_id FROM page_block_index WHERE ref_file_id = ?
-     UNION SELECT pv.page_id FROM properties p JOIN property_values pv ON pv.property_id = p.id
-     WHERE p.type = 'files' AND pv.value_json LIKE ?`,
-    [fileId, `%"${fileId}"%`],
-  );
-  return rows.map((r) => r.page_id);
-}
-
-async function sessionUserById(userId: string | null): Promise<SessionUser | null> {
+export async function sessionUserById(userId: string | null): Promise<SessionUser | null> {
   if (!userId) return null;
   const user = await db().query.users.findFirst({ where: eq(users.id, userId) });
   if (!user || user.disabled) return null;
@@ -222,38 +213,78 @@ async function sessionUserById(userId: string | null): Promise<SessionUser | nul
   };
 }
 
-async function uploaderCanEdit(uploadedBy: string | null, pageId: string): Promise<boolean> {
-  const uploader = await sessionUserById(uploadedBy);
-  return !!uploader && atLeast(await resolvePagePermission(uploader, pageId), "edit");
+type FileOwner = { id: string; uploadedBy: string | null };
+
+export async function filesById(ids: string[]): Promise<Map<string, FileOwner>> {
+  const out = new Map<string, FileOwner>();
+  for (const slice of chunked([...new Set(ids)]))
+    for (const row of await all<{ id: string; uploaded_by: string | null }>(
+      `SELECT id, uploaded_by FROM files WHERE id IN (${placeholders(slice)})`,
+      slice,
+    ))
+      out.set(row.id, { id: row.id, uploadedBy: row.uploaded_by });
+  return out;
+}
+
+async function referencingPages(fileIds: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (const slice of chunked([...new Set(fileIds)]))
+    for (const row of await all<{ file_id: string; page_id: string }>(
+      `SELECT DISTINCT file_id, page_id FROM file_refs WHERE page_id IS NOT NULL AND file_id IN (${placeholders(slice)})`,
+      slice,
+    ))
+      out.set(row.file_id, [...(out.get(row.file_id) ?? []), row.page_id]);
+  return out;
 }
 
 export type FileAccess = { allowed: boolean; publicPage: boolean };
 
-export async function canReadFile(
+export async function fileAccess(
   user: SessionUser | null,
-  file: { id: string; uploadedBy: string | null },
-): Promise<FileAccess> {
-  const indexed = await filePages(file.id);
-  const unindexed: string[] = [];
-  for (const pageId of await unindexedFilePages(file.id))
-    if (!indexed.includes(pageId) && (await uploaderCanEdit(file.uploadedBy, pageId)))
-      unindexed.push(pageId);
-  const candidates = [...indexed, ...unindexed];
-
-  for (const pageId of candidates)
-    if ((await resolvePagePermission(null, pageId)) !== "none")
-      return { allowed: true, publicPage: true };
-  if (!user) return { allowed: false, publicPage: false };
-  if (file.uploadedBy === user.id) return { allowed: true, publicPage: false };
-  const ws = await db().query.workspace.findFirst({ where: eq(workspace.iconFileId, file.id) });
-  if (ws) return { allowed: true, publicPage: false };
-  for (const pageId of candidates)
-    if ((await resolvePagePermission(user, pageId)) !== "none")
-      return { allowed: true, publicPage: false };
-  return { allowed: false, publicPage: false };
+  list: FileOwner[],
+): Promise<Map<string, FileAccess>> {
+  const out = new Map<string, FileAccess>();
+  if (!list.length) return out;
+  const pagesByFile = await referencingPages(list.map((f) => f.id));
+  const candidates = [...new Set([...pagesByFile.values()].flat())];
+  const publicPages = await filterVisiblePageIds(null, candidates);
+  const viewerPages = user
+    ? await filterVisiblePageIds(
+        user,
+        candidates.filter((id) => !publicPages.has(id)),
+      )
+    : new Set<string>();
+  let iconFileId: string | null | undefined;
+  for (const file of list) {
+    const pages = pagesByFile.get(file.id) ?? [];
+    if (pages.some((id) => publicPages.has(id))) {
+      out.set(file.id, { allowed: true, publicPage: true });
+      continue;
+    }
+    if (!user) {
+      out.set(file.id, { allowed: false, publicPage: false });
+      continue;
+    }
+    if (file.uploadedBy === user.id || pages.some((id) => viewerPages.has(id))) {
+      out.set(file.id, { allowed: true, publicPage: false });
+      continue;
+    }
+    if (iconFileId === undefined)
+      iconFileId = (await db().query.workspace.findFirst())?.iconFileId ?? null;
+    out.set(file.id, { allowed: iconFileId === file.id, publicPage: false });
+  }
+  return out;
 }
 
-const FILE_URL = /\/api\/files\/([0-9A-HJKMNP-TV-Z]{26})/g;
+export async function canReadFile(user: SessionUser | null, file: FileOwner): Promise<FileAccess> {
+  return (await fileAccess(user, [file])).get(file.id) ?? { allowed: false, publicPage: false };
+}
+
+async function readableBy(user: SessionUser | null, list: FileOwner[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const [id, access] of await fileAccess(user, list)) if (access.allowed) out.add(id);
+  return out;
+}
 
 export function fileIdsInBlocks(blocks: unknown[]): { blockId: string; fileId: string }[] {
   const out: { blockId: string; fileId: string }[] = [];
@@ -263,7 +294,7 @@ export function fileIdsInBlocks(blocks: unknown[]): { blockId: string; fileId: s
       const found = new Set<string>();
       if (isId(block.props?.fileId)) found.add(block.props.fileId);
       const text = JSON.stringify({ props: block.props ?? null, content: block.content ?? null });
-      for (const match of text.matchAll(FILE_URL)) found.add(match[1]!);
+      for (const fileId of fileIdsInText(text)) found.add(fileId);
       for (const fileId of found) out.push({ blockId: String(block.id ?? ""), fileId });
       if (Array.isArray(block.children)) walk(block.children);
     }
@@ -283,11 +314,38 @@ const fileIdOf = (value: unknown): string | null => {
   return v?.type === "file" && isId(v.fileId) ? v.fileId : null;
 };
 
+export type FileClaim = { userId: string; fileIds: string[] };
+
+type RefTrust = (list: FileOwner[]) => Promise<Set<string>>;
+
 export async function syncPageFileRefs(
   pageId: string,
   source: RefSource,
   actor?: SessionUser | null,
 ): Promise<void> {
+  await syncRefs(pageId, source, async (list) =>
+    actor ? readableBy(actor, list) : new Set<string>(),
+  );
+}
+
+export async function syncClaimedFileRefs(
+  pageId: string,
+  blocks: unknown[],
+  claims: FileClaim[],
+): Promise<void> {
+  await syncRefs(pageId, { blocks }, async (list) => {
+    const trusted = new Set<string>();
+    for (const claim of claims) {
+      const claimed = list.filter((f) => claim.fileIds.includes(f.id) && !trusted.has(f.id));
+      if (!claimed.length) continue;
+      const user = await sessionUserById(claim.userId);
+      if (user) for (const id of await readableBy(user, claimed)) trusted.add(id);
+    }
+    return trusted;
+  });
+}
+
+async function syncRefs(pageId: string, source: RefSource, trust: RefTrust): Promise<void> {
   const refTypes: ("block" | "icon" | "cover")[] = [];
   const desired = new Map<
     string,
@@ -325,15 +383,52 @@ export async function syncPageFileRefs(
     if (!desired.has(`${r.file_id}|${r.ref_type}|${r.ref_id}`))
       await removeFileRef(r.file_id, r.ref_type, r.ref_id);
 
-  for (const [key, ref] of desired) {
-    if (have.has(key)) continue;
-    const file = await getFile(ref.fileId);
-    if (!file) continue;
-    const trusted = actor
-      ? (await canReadFile(actor, file)).allowed
-      : await uploaderCanEdit(file.uploadedBy, pageId);
-    if (trusted) await addFileRef({ ...ref, pageId });
-  }
+  const missing = [...desired].filter(([key]) => !have.has(key)).map(([, ref]) => ref);
+  if (!missing.length) return;
+  const found = await filesById(missing.map((ref) => ref.fileId));
+  const trusted = await trust([...found.values()]);
+  for (const ref of missing) if (trusted.has(ref.fileId)) await addFileRef({ ...ref, pageId });
+}
+
+export async function propertyFileRefWrites(
+  pageId: string,
+  propertyId: string,
+  fileIds: string[],
+  actor: SessionUser | null,
+): Promise<any[]> {
+  const refId = `${pageId}:${propertyId}`;
+  const existing = await all<{ file_id: string }>(
+    "SELECT file_id FROM file_refs WHERE ref_type = 'property' AND ref_id = ?",
+    [refId],
+  );
+  const have = new Set(existing.map((r) => r.file_id));
+  const wanted = new Set(fileIds);
+  const writes: any[] = [];
+  for (const slice of chunked([...have].filter((id) => !wanted.has(id))))
+    writes.push(
+      db()
+        .delete(fileRefs)
+        .where(
+          and(
+            eq(fileRefs.refType, "property"),
+            eq(fileRefs.refId, refId),
+            inArray(fileRefs.fileId, slice),
+          ),
+        ),
+    );
+  const added = [...wanted].filter((id) => !have.has(id));
+  if (!added.length) return writes;
+  const trusted = await readableBy(actor, [...(await filesById(added)).values()]);
+  const now = nowIso();
+  for (const fileId of added)
+    if (trusted.has(fileId))
+      writes.push(
+        db()
+          .insert(fileRefs)
+          .values({ fileId, refType: "property", refId, pageId, createdAt: now })
+          .onConflictDoNothing(),
+      );
+  return writes;
 }
 
 export async function copyPageFileRefs(fromPageId: string, toPageId: string): Promise<void> {

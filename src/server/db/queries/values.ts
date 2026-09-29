@@ -5,6 +5,8 @@ import { newId } from "@/lib/ids";
 import { inlineToPlain } from "@/lib/rich-text";
 import { nowIso } from "@/lib/time";
 import { and, eq, inArray } from "drizzle-orm";
+import type { SessionUser } from "../../auth/session";
+import { propertyFileRefWrites, sessionUserById } from "../../files";
 import { enqueue } from "../../queue/producer";
 import { all, db } from "../client";
 import {
@@ -53,6 +55,7 @@ export async function setPropertyValues(
   const createdOptions: SelectOptionDTO[] = [];
   const applied: ValuePatch = {};
   let newTitle: string | undefined;
+  let actor: SessionUser | null | undefined;
 
   const existingRows = await all<{ property_id: string; value_json: string | null }>(
     "SELECT property_id, value_json FROM property_values WHERE page_id = ?",
@@ -129,6 +132,13 @@ export async function setPropertyValues(
 
     if (prop.type === "relation") {
       stmts.push(...(await relationStatements(pageId, prop, (value as string[]) ?? [], now)));
+    }
+
+    if (prop.type === "files") {
+      if (actor === undefined) actor = await sessionUserById(actorId);
+      stmts.push(
+        ...(await propertyFileRefWrites(pageId, propId, (value as string[]) ?? [], actor)),
+      );
     }
 
     if (prop.type === "title") {

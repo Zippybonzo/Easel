@@ -26,6 +26,7 @@ const VERSION_INTERVAL_MS = 10 * 60 * 1000;
 const PLAIN_TEXT_LIMIT = 100_000;
 const BLOCK_INDEX_LIMIT = 500;
 const BLOCK_INDEX_CHUNK = 100;
+const CLAIMS_PER_JOB = 500;
 
 const CLIENT_EVENTS: ReadonlySet<string> = new Set();
 
@@ -83,6 +84,9 @@ export class PageDocument extends DurableObject<EaselEnv> {
         "CREATE TABLE IF NOT EXISTS base (part INTEGER PRIMARY KEY, bytes BLOB)",
       );
       this.ctx.storage.sql.exec(
+        "CREATE TABLE IF NOT EXISTS file_claims (seq INTEGER PRIMARY KEY AUTOINCREMENT, file_id TEXT, user_id TEXT, UNIQUE (file_id, user_id))",
+      );
+      this.ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)",
       );
       const meta = await this.ctx.storage.get<any>([
@@ -115,7 +119,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       this.pageId = pageId;
       await this.ctx.storage.put("pageId", pageId);
     }
-    const { blocksToYDoc, repairYDoc } = await import("./yjs-blocks");
+    const { blocksToYDoc, fileIdsInUpdate, repairYDoc } = await import("./yjs-blocks");
     const parts = this.ctx.storage.sql.exec("SELECT bytes FROM base ORDER BY part").toArray();
     const rows = this.ctx.storage.sql.exec("SELECT bytes FROM updates ORDER BY seq").toArray();
     const doc = new Y.Doc();
@@ -166,6 +170,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       }
       this.broadcastUpdate(update, socket);
       this.persistUpdate(update, userId);
+      if (userId) this.claimFiles(userId, () => fileIdsInUpdate(update));
     });
     this.doc = doc;
     this.awareness = new awarenessProtocol.Awareness(doc);
@@ -291,6 +296,37 @@ export class PageDocument extends DurableObject<EaselEnv> {
       this.updatesSinceCompact = COMPACT_EVERY;
       console.error("page document update could not be persisted", e);
     }
+  }
+
+  private claimFiles(userId: string, fileIds: () => string[]): void {
+    try {
+      for (const fileId of fileIds())
+        this.ctx.storage.sql.exec(
+          "INSERT OR REPLACE INTO file_claims (file_id, user_id) VALUES (?, ?)",
+          fileId,
+          userId,
+        );
+    } catch (e) {
+      console.error("page document could not record file claims", e);
+    }
+  }
+
+  private async sendFileClaims(pageId: string, claimed: Record<string, SqlStorageValue>[]) {
+    if (!claimed.length) return;
+    const byUser = new Map<string, string[]>();
+    for (const row of claimed)
+      byUser.set(row.user_id as string, [
+        ...(byUser.get(row.user_id as string) ?? []),
+        row.file_id as string,
+      ]);
+    for (const [userId, fileIds] of byUser)
+      for (let i = 0; i < fileIds.length; i += CLAIMS_PER_JOB)
+        await this.env.JOBS.send({
+          type: "sync_file_refs",
+          pageId,
+          claims: [{ userId, fileIds: fileIds.slice(i, i + CLAIMS_PER_JOB) }],
+        });
+    this.ctx.storage.sql.exec("DELETE FROM file_claims WHERE seq <= ?", claimed.at(-1)!.seq);
   }
 
   /**
@@ -557,6 +593,9 @@ export class PageDocument extends DurableObject<EaselEnv> {
     if (!doc || !pageId) return;
     if (!this.dirty && !force) return;
     this.dirty = false;
+    const claimed = this.ctx.storage.sql
+      .exec("SELECT seq, file_id, user_id FROM file_claims ORDER BY seq")
+      .toArray();
     await this.ctx.storage.put("dirty", false);
 
     const { yDocToBlocks, blocksToPlainText, extractBlockIndex, isBlankDocument } = await import(
@@ -624,6 +663,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     if (chunk.length) await this.env.DB.batch(chunk);
 
     await this.env.JOBS.send({ type: "index_page", pageId });
+    await this.sendFileClaims(pageId, claimed);
 
     const elapsed = Date.now() - this.lastVersionAt;
     if (elapsed > VERSION_INTERVAL_MS) {

@@ -6,6 +6,7 @@ import {
   blocksToPlainText,
   blocksToYDoc,
   extractBlockIndex,
+  fileIdsInUpdate,
   repairYDoc,
   yDocToBlocks,
 } from "@/server/durable-objects/yjs-blocks";
@@ -792,5 +793,53 @@ describe("derived data", () => {
     expect(plain).toContain("Header");
     expect(plain).toContain("row header");
     expect(plain).toContain("In table");
+  });
+});
+
+describe("fileIdsInUpdate", () => {
+  const IMAGE = "01JAAAAAAAAAAAAAAAAAAAAAAA";
+  const LINKED = "01JBBBBBBBBBBBBBBBBBBBBBBB";
+  const ATTACHED = "01JCCCCCCCCCCCCCCCCCCCCCCC";
+
+  const capture = (doc: Y.Doc, change: () => void) => {
+    const updates: Uint8Array[] = [];
+    const listener = (update: Uint8Array) => updates.push(update);
+    doc.on("update", listener);
+    change();
+    doc.off("update", listener);
+    return updates.flatMap((update) => fileIdsInUpdate(update)).sort();
+  };
+
+  it("finds files placed through attributes, marks and pasted text", () => {
+    const doc = blocksToYDoc([]);
+    const group = doc.getXmlFragment("document").get(0) as Y.XmlElement;
+    const found = capture(doc, () =>
+      doc.transact(() => {
+        const container = new Y.XmlElement("blockContainer");
+        container.setAttribute("id", "img");
+        const image = new Y.XmlElement("image");
+        image.setAttribute("url", `https://easel.test/api/files/${IMAGE}?v=thumb`);
+        const file = new Y.XmlElement("file");
+        file.setAttribute("fileId", ATTACHED);
+        container.insert(0, [image, file]);
+        const paragraph = new Y.XmlElement("paragraph");
+        const text = new Y.XmlText();
+        text.insert(0, "see this", { link: { href: `/api/files/${LINKED}` } });
+        text.insert(0, `pasted /api/files/${IMAGE} `);
+        paragraph.insert(0, [text]);
+        group.insert(group.length, [container, paragraph]);
+      }),
+    );
+    expect(found).toEqual([IMAGE, LINKED, ATTACHED].sort());
+  });
+
+  it("finds nothing in an edit that does not mention a file", () => {
+    const doc = blocksToYDoc([
+      block({ type: "image", props: { url: `/api/files/${IMAGE}`, caption: "" } }),
+    ]);
+    const image = (
+      (doc.getXmlFragment("document").get(0) as Y.XmlElement).get(0) as Y.XmlElement
+    ).get(0) as Y.XmlElement;
+    expect(capture(doc, () => image.setAttribute("caption", "A caption"))).toEqual([]);
   });
 });

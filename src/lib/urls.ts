@@ -14,6 +14,11 @@ export const EMBED_ORIGINS = [
 
 export const FRAME_ALLOWLIST = [...EMBED_ORIGINS, "https://challenges.cloudflare.com"];
 
+const FILE_URL = /\/api\/files\/([0-9A-HJKMNP-TV-Z]{26})/g;
+
+export const fileIdsInText = (text: string): string[] =>
+  [...text.matchAll(FILE_URL)].map((match) => match[1]!);
+
 export function httpUrl(raw: unknown): string | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
   try {

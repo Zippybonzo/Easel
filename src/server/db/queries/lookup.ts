@@ -1,7 +1,7 @@
 import type { LookupCtx } from "@/database/properties/registry.types";
 import type { PropertyDTO } from "@/database/types";
 import type { SessionUser } from "../../auth/session";
-import { canReadFile } from "../../files";
+import { fileAccess } from "../../files";
 import { filterVisiblePageIds } from "../../permissions/resolve";
 import { all } from "../client";
 import { chunked, placeholders } from "../in-list";
@@ -88,20 +88,24 @@ export async function fetchPages(ids: string[], viewer?: SessionUser | null) {
 export async function fetchFiles(ids: string[], viewer?: SessionUser | null) {
   const map = new Map<string, FileRef>();
   const unique = [...new Set(ids)];
-  for (const slice of chunked(unique)) {
-    const rows = await all<{ id: string; name: string; mime: string; uploaded_by: string | null }>(
-      `SELECT id, name, mime, uploaded_by FROM files WHERE id IN (${placeholders(slice)})`,
-      slice,
+  const rows: { id: string; name: string; mime: string; uploaded_by: string | null }[] = [];
+  for (const slice of chunked(unique))
+    rows.push(
+      ...(await all<{ id: string; name: string; mime: string; uploaded_by: string | null }>(
+        `SELECT id, name, mime, uploaded_by FROM files WHERE id IN (${placeholders(slice)})`,
+        slice,
+      )),
     );
-    for (const r of rows) {
-      if (
-        viewer !== undefined &&
-        !(await canReadFile(viewer, { id: r.id, uploadedBy: r.uploaded_by })).allowed
-      )
-        continue;
+  const access =
+    viewer === undefined
+      ? null
+      : await fileAccess(
+          viewer,
+          rows.map((r) => ({ id: r.id, uploadedBy: r.uploaded_by })),
+        );
+  for (const r of rows)
+    if (!access || access.get(r.id)?.allowed)
       map.set(r.id, { id: r.id, name: r.name, mime: r.mime });
-    }
-  }
   if (viewer !== undefined)
     for (const id of unique)
       if (!map.has(id)) map.set(id, { id, name: NO_ACCESS_TITLE, mime: "", noAccess: true });

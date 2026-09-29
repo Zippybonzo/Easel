@@ -9,8 +9,8 @@ import { createNotification, getPrefs } from "../db/queries/notifications";
 import { archiveSubtree } from "../db/queries/pages";
 import { recomputeDatabase, recomputeRows } from "../db/queries/recompute";
 import { createVersion, lastVersionAt } from "../db/queries/versions";
-import { files, importJobs, pageBlockIndex, pages } from "../db/schema";
-import { deleteFile, unreferencedFiles } from "../files";
+import { files, importJobs, pageBlockIndex, pageDocuments, pages } from "../db/schema";
+import { deleteFile, syncClaimedFileRefs, unreferencedFiles } from "../files";
 import { processFile } from "../files/variants";
 import { materialiseShares } from "../permissions/materialise";
 import { indexPage } from "../search";
@@ -23,6 +23,8 @@ export async function handleJob(job: Job): Promise<void> {
   switch (job.type) {
     case "index_page":
       return void (await indexPage(job.pageId));
+    case "sync_file_refs":
+      return handleSyncFileRefs(job);
     case "maybe_version":
       return handleMaybeVersion(job);
     case "recompute":
@@ -57,6 +59,14 @@ export async function handleJob(job: Job): Promise<void> {
     default:
       return;
   }
+}
+
+async function handleSyncFileRefs(job: Extract<Job, { type: "sync_file_refs" }>): Promise<void> {
+  const doc = await db().query.pageDocuments.findFirst({
+    where: eq(pageDocuments.pageId, job.pageId),
+  });
+  if (!doc) return;
+  await syncClaimedFileRefs(job.pageId, (doc.snapshotJson ?? []) as unknown[], job.claims);
 }
 
 async function handleMaybeVersion(job: Extract<Job, { type: "maybe_version" }>): Promise<void> {

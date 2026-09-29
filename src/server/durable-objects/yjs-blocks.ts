@@ -16,6 +16,8 @@ import {
   normaliseInline,
   sameStyles,
 } from "../../lib/block-schema";
+import { isId } from "../../lib/ids";
+import { fileIdsInText } from "../../lib/urls";
 
 export type { BlockJson };
 export { isBlankDocument };
@@ -570,4 +572,23 @@ export function extractBlockIndex(blocks: BlockJson[]): BlockIndexEntry[] {
   };
   walk(blocks);
   return out;
+}
+
+export function fileIdsInUpdate(update: Uint8Array): string[] {
+  const found = new Set<string>();
+  const scan = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (isId(value)) found.add(value);
+      for (const id of fileIdsInText(value)) found.add(id);
+    } else if (value && typeof value === "object") for (const v of Object.values(value)) scan(v);
+  };
+  for (const struct of Y.decodeUpdate(update).structs) {
+    if (!(struct instanceof Y.Item)) continue;
+    const content = struct.content;
+    if (content instanceof Y.ContentString) scan(content.str);
+    else if (content instanceof Y.ContentAny || content instanceof Y.ContentJSON) scan(content.arr);
+    else if (content instanceof Y.ContentFormat) scan(content.value);
+    else if (content instanceof Y.ContentEmbed) scan(content.embed);
+  }
+  return [...found];
 }

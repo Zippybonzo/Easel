@@ -1,6 +1,11 @@
 export type Job =
   | { type: "index_page"; pageId: string; force?: boolean }
   | {
+      type: "sync_file_refs";
+      pageId: string;
+      claims: { userId: string; fileIds: string[] }[];
+    }
+  | {
       type: "maybe_version";
       pageId: string;
       reason?: "interval" | "manual";

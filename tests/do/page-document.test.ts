@@ -773,3 +773,48 @@ describe("PageDocument attribution", () => {
     expect(await lastEditedBy(pageId)).toBe("bob");
   });
 });
+
+describe("PageDocument file claims", () => {
+  beforeAll(async () => {
+    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
+  });
+
+  it("hands the file index the user who placed a file on the page", async () => {
+    const pageId = "page-claims";
+    const fileId = "01JAAAAAAAAAAAAAAAAAAAAAAA";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const editor = await openClient(pageId, "edit", { userId: "alice" });
+    const sent: any[] = [];
+    await runInDurableObject(stubFor(pageId), async (instance: unknown) => {
+      const target = instance as { env: Record<string, unknown> };
+      target.env = Object.assign(Object.create(target.env), {
+        JOBS: { send: async (body: unknown) => void sent.push(body) },
+      });
+    });
+    editor.doc.transact(() => {
+      const group = editor.doc.getXmlFragment("document").get(0) as Y.XmlElement;
+      const container = new Y.XmlElement("blockContainer");
+      container.setAttribute("id", "img");
+      const image = new Y.XmlElement("image");
+      image.setAttribute("url", `/api/files/${fileId}`);
+      container.insert(0, [image]);
+      group.insert(group.length, [container]);
+    });
+    appendToGroup(editor.doc, "no files here");
+    const claimed = async () =>
+      runInDurableObject(stubFor(pageId), async (_i: unknown, state: DurableObjectState) =>
+        state.storage.sql.exec("SELECT file_id, user_id FROM file_claims").toArray(),
+      );
+    expect(await waitFor(async () => (await claimed()).length > 0)).toBe(true);
+    expect(await claimed()).toEqual([{ file_id: fileId, user_id: "alice" }]);
+
+    await forceSnapshot(pageId);
+    expect(sent).toContainEqual({
+      type: "sync_file_refs",
+      pageId,
+      claims: [{ userId: "alice", fileIds: [fileId] }],
+    });
+    expect(await claimed()).toEqual([]);
+    editor.close();
+  });
+});
