@@ -155,6 +155,8 @@ function run(): boolean {
           "--exclude-dir=.next",
           "--exclude-dir=.open-next",
           "--exclude-dir=.git",
+          "--exclude-dir=.claude",
+          "--exclude-dir=.wrangler",
           "--exclude=pnpm-lock.yaml",
           needle,
           ".",
