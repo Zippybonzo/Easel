@@ -45,3 +45,9 @@ NEXT_PUBLIC_TURNSTILE_SITE_KEY=
 
 # Playwright only: "1" lets tests sign in with the x-easel-test-user header. Never set this in production.
 E2E_TEST_MODE=
+
+# Comma-separated Discord user ids that are always platform admins (break-glass access to /admin).
+PLATFORM_ADMIN_DISCORD_IDS=
+
+# "on" opens sign-in to everyone and lets server managers request workspaces. Leave unset until the rollout in docs/tenancy.md reaches step 5.
+MULTI_TENANCY=

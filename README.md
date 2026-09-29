@@ -63,7 +63,9 @@ Create an application at <https://discord.com/developers/applications>.
   invite it to your guild. Without a bot, roles refresh only when someone signs in; with one,
   the hourly cron keeps roles and teamspace membership in sync and disables people who leave.
 
-The first person to sign in becomes the workspace owner.
+The Discord server's owner becomes the workspace owner, and anyone with Manage Server becomes an
+admin. One deployment can host many workspaces, one per Discord server; see
+[docs/tenancy.md](docs/tenancy.md) for the model, the admin console and the rollout.
 
 ### 4. Secrets
 
@@ -158,6 +160,7 @@ opens the page.
 - [docs/architecture.md](docs/architecture.md) — how the Worker, Durable Objects and queues fit together
 - [docs/data-model.md](docs/data-model.md) — schema diagram and the shape of a page
 - [docs/permissions.md](docs/permissions.md) — the full permission matrix
+- [docs/tenancy.md](docs/tenancy.md) — workspaces, roles from Discord, quotas, rollout
 - [docs/formulas.md](docs/formulas.md) — the formula language reference
 - [docs/api.md](docs/api.md) — REST API, with OpenAPI generated from the same zod schemas
 - [docs/ui-tokens.md](docs/ui-tokens.md) — design tokens and the rules they encode
