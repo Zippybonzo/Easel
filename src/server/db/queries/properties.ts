@@ -32,6 +32,7 @@ export async function createDatabase(input: {
   parentId: string | null;
   title: string;
   actorId: string;
+  workspaceId?: string | null;
   isInline?: boolean;
   layout?: "table" | "board" | "gallery" | "list" | "calendar" | "timeline" | "chart" | "form";
   withDefaultProperties?: boolean;
@@ -45,6 +46,7 @@ export async function createDatabase(input: {
         kind: "database",
         title: input.title,
         actorId: input.actorId,
+        workspaceId: input.workspaceId ?? null,
       });
   if (!page) throw notFound("Page not found");
   if (page.kind !== "database")

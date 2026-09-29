@@ -1,17 +1,16 @@
 import { relativeTime } from "@/lib/time";
-import { getAuth } from "@/server/auth/current-user";
 import { favoritePages, onlyVisible, recentPages, upcomingPages } from "@/server/db/queries/pages";
+import { requireShellContext } from "@/server/tenancy/shell";
 import { PageChrome } from "@/ui/app/shell";
 import { PageIcon } from "@/ui/page-icon";
 import Link from "next/link";
 import { HomeGreeting } from "./home-greeting";
 
 export default async function HomePage() {
-  const auth = await getAuth();
-  if (!auth) return null;
+  const auth = await requireShellContext();
   const [recent, favorites, upcoming] = await Promise.all([
-    recentPages(auth.user.id, 12).then((rows) => onlyVisible(auth.user, rows)),
-    favoritePages(auth.user.id).then((rows) => onlyVisible(auth.user, rows)),
+    recentPages(auth.user.id, 12, auth.workspace.id).then((rows) => onlyVisible(auth.user, rows)),
+    favoritePages(auth.user.id, auth.workspace.id).then((rows) => onlyVisible(auth.user, rows)),
     upcomingPages(
       auth.user,
       new Date().toISOString(),

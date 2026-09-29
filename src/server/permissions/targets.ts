@@ -2,12 +2,31 @@ import { badRequest, forbidden, notFound } from "@/lib/errors";
 import { and, eq } from "drizzle-orm";
 import type { SessionUser } from "../auth/session";
 import { db, first } from "../db/client";
-import { teamspaceMembers, teamspaces } from "../db/schema";
+import { type WorkspaceRole, teamspaceMembers, teamspaces } from "../db/schema";
+import { fallbackWorkspaceId, requestedWorkspaceId } from "../tenancy/context";
+import {
+  type WorkspaceRecord,
+  getMembership,
+  getWorkspaceById,
+  isUsable,
+} from "../tenancy/workspaces";
 import { computePermission } from "./compute";
-import { requirePermission, workspaceSettings } from "./resolve";
+import { requirePermission } from "./resolve";
 import { type PermissionLevel, atLeast } from "./types";
 
 export type ParentType = "teamspace" | "page" | "database" | "workspace_private";
+
+export async function activeRoleIn(
+  user: Pick<SessionUser, "id">,
+  workspaceId: string | null | undefined,
+): Promise<{ workspace: WorkspaceRecord; role: WorkspaceRole } | null> {
+  if (!workspaceId) return null;
+  const ws = await getWorkspaceById(workspaceId);
+  if (!ws || !isUsable(ws)) return null;
+  const membership = await getMembership(ws.id, user.id);
+  if (!membership || membership.status !== "active") return null;
+  return { workspace: ws, role: membership.role };
+}
 
 export async function resolveTeamspacePermission(
   user: SessionUser,
@@ -18,18 +37,19 @@ export async function resolveTeamspacePermission(
     where: eq(teamspaces.id, teamspaceId),
   });
   if (!teamspace || (teamspace.archived && !options.includeArchived)) return "none";
+  const access = await activeRoleIn(user, teamspace.workspaceId);
+  if (!access) return "none";
   const membership = await db().query.teamspaceMembers.findFirst({
     where: and(eq(teamspaceMembers.teamspaceId, teamspaceId), eq(teamspaceMembers.userId, user.id)),
   });
-  const settings = await workspaceSettings();
   return computePermission({
-    user: { id: user.id, role: user.role },
+    user: { id: user.id, role: access.role },
     page: { id: "", parentType: "teamspace", teamspaceId, createdBy: null },
     shares: [],
     teamspace: { id: teamspace.id, access: teamspace.access, defaultRole: teamspace.defaultRole },
     membershipRole: membership ? membership.role : null,
     isPublished: false,
-    adminsSeePrivateTeamspaces: settings?.adminsSeePrivateTeamspaces ?? true,
+    adminsSeePrivateTeamspaces: access.workspace.settingsJson?.adminsSeePrivateTeamspaces ?? true,
   });
 }
 
@@ -45,6 +65,14 @@ export async function requireTeamspacePermission(
   return level;
 }
 
+export async function teamspaceWorkspaceId(teamspaceId: string): Promise<string | null> {
+  const row = await first<{ workspace_id: string | null }>(
+    "SELECT workspace_id FROM teamspaces WHERE id = ?",
+    [teamspaceId],
+  );
+  return row?.workspace_id ?? null;
+}
+
 export async function requireTeamspaceManager(
   user: SessionUser,
   teamspaceId: string,
@@ -52,11 +80,16 @@ export async function requireTeamspaceManager(
   const level = await resolveTeamspacePermission(user, teamspaceId, { includeArchived: true });
   if (level === "none")
     throw notFound("This teamspace does not exist, or you do not have access to it");
-  if (user.role === "owner" || user.role === "admin") return;
+  const access = await activeRoleIn(user, await teamspaceWorkspaceId(teamspaceId));
+  if (access && (access.role === "owner" || access.role === "admin")) return;
   const membership = await db().query.teamspaceMembers.findFirst({
     where: and(eq(teamspaceMembers.teamspaceId, teamspaceId), eq(teamspaceMembers.userId, user.id)),
   });
   if (membership?.role !== "owner") throw forbidden("Only teamspace owners can change this");
+}
+
+export async function currentWorkspaceId(user: Pick<SessionUser, "id">): Promise<string | null> {
+  return (await requestedWorkspaceId()) ?? (await fallbackWorkspaceId(user.id));
 }
 
 export async function requireParentPermission(
@@ -64,33 +97,30 @@ export async function requireParentPermission(
   parentType: ParentType,
   parentId: string | null,
   required: PermissionLevel = "edit",
-): Promise<void> {
+  workspaceId?: string | null,
+): Promise<{ workspaceId: string }> {
   if (parentType === "workspace_private") {
     if (parentId) throw badRequest("A private page cannot have a parent id");
-    const level = computePermission({
-      user: { id: user.id, role: user.role },
-      page: { id: "", parentType: "workspace_private", teamspaceId: null, createdBy: user.id },
-      shares: [],
-      teamspace: null,
-      membershipRole: null,
-      isPublished: false,
-      adminsSeePrivateTeamspaces: true,
-    });
-    if (!atLeast(level, required)) throw forbidden("You cannot create private pages");
-    return;
+    const access = await activeRoleIn(user, workspaceId ?? (await currentWorkspaceId(user)));
+    if (!access) throw notFound("Workspace not found");
+    if (access.role === "guest") throw forbidden("Guests cannot create private pages");
+    return { workspaceId: access.workspace.id };
   }
   if (!parentId) throw badRequest("A parent id is required");
   if (parentType === "teamspace") {
     await requireTeamspacePermission(user, parentId, required);
-    return;
+    const ws = await teamspaceWorkspaceId(parentId);
+    if (!ws) throw notFound();
+    return { workspaceId: ws };
   }
   await requirePermission(user, parentId, required);
-  const parent = await first<{ kind: string; archived: number }>(
-    "SELECT kind, archived FROM pages WHERE id = ?",
+  const parent = await first<{ kind: string; archived: number; workspace_id: string | null }>(
+    "SELECT kind, archived, workspace_id FROM pages WHERE id = ?",
     [parentId],
   );
-  if (!parent) throw notFound();
+  if (!parent?.workspace_id) throw notFound();
   if (parent.archived) throw badRequest("The destination is in the trash");
   if (parentType === "database" && parent.kind !== "database")
     throw badRequest("The destination is not a database");
+  return { workspaceId: parent.workspace_id };
 }

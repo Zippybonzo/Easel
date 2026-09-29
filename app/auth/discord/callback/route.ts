@@ -9,21 +9,35 @@ import {
   SESSION_COOKIE,
   SESSION_TTL_MS,
 } from "@/server/auth/constants";
-import {
-  avatarUrl,
-  discordClient,
-  fetchDiscordUser,
-  fetchGuildMember,
-} from "@/server/auth/discord";
-import { resolveWorkspaceRole, syncTeamspaceMembershipFromRoles } from "@/server/auth/roles";
+import { avatarUrl, discordClient, fetchDiscordUser, fetchUserGuilds } from "@/server/auth/discord";
 import { createSession } from "@/server/auth/session";
 import { env } from "@/server/cf";
-import { db } from "@/server/db/client";
-import { recordActivity } from "@/server/db/queries/activity";
-import { getWorkspace } from "@/server/db/queries/workspace";
+import { all, db } from "@/server/db/client";
+import { chunked, placeholders } from "@/server/db/in-list";
 import { users } from "@/server/db/schema";
+import { WORKSPACE_COOKIE } from "@/server/tenancy/context";
+import { tenancyEnabled } from "@/server/tenancy/flags";
+import { managedGuilds, managedGuildsKey, syncMembershipsAtLogin } from "@/server/tenancy/sync";
+import {
+  ensureDefaultWorkspace,
+  invalidateUserWorkspaces,
+  listUserWorkspaces,
+} from "@/server/tenancy/workspaces";
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
+
+const fail = (code: string) => Response.redirect(`${env().APP_URL}/login?error=${code}`, 302);
+
+async function hasWorkspaceForGuilds(guildIds: string[]): Promise<boolean> {
+  for (const slice of chunked(guildIds)) {
+    const rows = await all<{ id: string }>(
+      `SELECT id FROM workspace WHERE status <> 'deleted' AND discord_guild_id IN (${placeholders(slice)}) LIMIT 1`,
+      slice,
+    );
+    if (rows.length) return true;
+  }
+  return false;
+}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -38,48 +52,37 @@ export async function GET(request: Request) {
   store.delete(OAUTH_VERIFIER_COOKIE);
   store.delete(OAUTH_REDIRECT_COOKIE);
 
-  if (!code || !state || !storedState || state !== storedState || !verifier)
-    return Response.redirect(`${env().APP_URL}/login?error=state`, 302);
+  if (!code || !state || !storedState || state !== storedState || !verifier) return fail("state");
 
   let accessToken: string;
   try {
     const tokens = await discordClient().validateAuthorizationCode(code, verifier);
     accessToken = tokens.accessToken();
   } catch {
-    return Response.redirect(`${env().APP_URL}/login?error=token`, 302);
+    return fail("token");
   }
 
-  const discordUser = await fetchDiscordUser(accessToken);
-  if (!discordUser) return Response.redirect(`${env().APP_URL}/login?error=profile`, 302);
+  const [discordUser, guilds] = await Promise.all([
+    fetchDiscordUser(accessToken),
+    fetchUserGuilds(accessToken),
+    ensureDefaultWorkspace(),
+  ]);
+  if (!discordUser) return fail("profile");
+  if (!guilds) return fail("guilds");
 
-  const guildId = env().WORKSPACE_DISCORD_GUILD_ID;
-  const member = await fetchGuildMember(accessToken, guildId);
-  if (!member) return Response.redirect(`${env().APP_URL}/login?error=guild`, 302);
-
-  await getWorkspace();
   const existing = await db().query.users.findFirst({
     where: eq(users.discordId, discordUser.id),
   });
+  if (existing?.bannedAt) return fail("banned");
+
+  const followingInvite = !!redirect?.startsWith("/invite/");
+  const open = tenancyEnabled() || followingInvite;
+  if (!existing && !open && !(await hasWorkspaceForGuilds(guilds.map((g) => g.id))))
+    return fail("guild");
+
   const now = nowIso();
-  const memberCount = (await db().select({ id: users.id }).from(users)).length;
-  const roles = member.roles ?? [];
-
-  if (memberCount !== 0) {
-    const { db: dbClient } = await import("@/server/db/client");
-    const { discordRoleMappings } = await import("@/server/db/schema");
-    const allMappings = await dbClient().select().from(discordRoleMappings);
-    if (allMappings.length > 0) {
-      const hasRequiredRole = roles.some((r) => allMappings.some((m) => m.discordRoleId === r));
-      if (!hasRequiredRole) {
-        return Response.redirect(`${env().APP_URL}/login?error=role`, 302);
-      }
-    }
-  }
-
-  const mappedRole = await resolveWorkspaceRole(roles, memberCount === 0 ? "owner" : "member");
-
   const userId = existing?.id ?? newId();
-  if (existing) {
+  if (existing)
     await db()
       .update(users)
       .set({
@@ -87,13 +90,11 @@ export async function GET(request: Request) {
         globalName: discordUser.global_name,
         avatarUrl: avatarUrl(discordUser),
         email: discordUser.email,
-        discordRolesJson: roles,
-        role: existing.role === "owner" ? "owner" : mappedRole,
-        disabled: 0,
+        lastSeenAt: now,
         updatedAt: now,
       })
       .where(eq(users.id, existing.id));
-  } else {
+  else
     await db()
       .insert(users)
       .values({
@@ -103,35 +104,52 @@ export async function GET(request: Request) {
         globalName: discordUser.global_name,
         avatarUrl: avatarUrl(discordUser),
         email: discordUser.email,
-        role: memberCount === 0 ? "owner" : mappedRole,
-        discordRolesJson: roles,
+        role: "member",
+        discordRolesJson: [],
         color: colorForUser(userId),
         lastSeenAt: now,
         disabled: 0,
         createdAt: now,
         updatedAt: now,
       });
-    await recordActivity({
-      actorId: userId,
-      kind: "member.joined",
-      payload: { username: discordUser.username },
-    });
-  }
 
-  await syncTeamspaceMembershipFromRoles(userId, roles);
+  await syncMembershipsAtLogin({ userId, accessToken, guilds });
+  await env().SESSIONS.put(managedGuildsKey(userId), JSON.stringify(managedGuilds(guilds)), {
+    expirationTtl: 86_400,
+  });
+
+  invalidateUserWorkspaces(userId);
+  const memberships = await listUserWorkspaces(userId);
+  const active = memberships.filter(
+    (m) => m.membership.status === "active" && m.workspace.status === "active",
+  );
+  if (!active.length && !open) {
+    const paused = memberships.find((m) => m.membership.statusReason === "no_mapped_role");
+    return fail(paused ? "role" : "guild");
+  }
 
   const session = await createSession(userId, {
     ip: await clientIp(),
     ua: request.headers.get("user-agent"),
   });
 
+  const secure = url.protocol === "https:";
   store.set(SESSION_COOKIE, session.id, {
     httpOnly: true,
-    secure: url.protocol === "https:",
+    secure,
     sameSite: "lax",
     path: "/",
     maxAge: Math.floor(SESSION_TTL_MS / 1000),
   });
+  const last = store.get(WORKSPACE_COOKIE)?.value;
+  if (!active.some((m) => m.workspace.id === last) && active[0])
+    store.set(WORKSPACE_COOKIE, active[0].workspace.id, {
+      httpOnly: false,
+      secure,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 365 * 86_400,
+    });
 
   return Response.redirect(`${env().APP_URL}${redirect ?? "/"}`, 302);
 }

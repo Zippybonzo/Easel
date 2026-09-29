@@ -3,14 +3,14 @@ import { isId, newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { fileIdsInText } from "@/lib/urls";
 import { and, eq, inArray } from "drizzle-orm";
-import type { SessionUser } from "../auth/session";
+import { type SessionUser, toSessionUser } from "../auth/session";
 import { env } from "../cf";
 import { all, db } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
-import { getWorkspace } from "../db/queries/workspace";
 import { fileRefs, files, users } from "../db/schema";
 import { filterVisiblePageIds } from "../permissions/resolve";
 import { enqueue } from "../queue/producer";
+import { getQuotas } from "../tenancy/workspaces";
 import { deleteObject, headObject, presignGet, presignPut } from "./r2";
 
 const SAFE_NAME = /[^A-Za-z0-9._ -]/g;
@@ -23,12 +23,18 @@ export const isVideo = (mime: string) => mime.startsWith("video/");
 export const isAudio = (mime: string) => mime.startsWith("audio/");
 export const isPdf = (mime: string) => mime === "application/pdf";
 
+const formatLimit = (bytes: number): string =>
+  bytes >= 1024 ** 3
+    ? `${Math.round(bytes / 1024 ** 3)} GB`
+    : `${Math.round(bytes / 1024 ** 2)} MB`;
+
 export async function presignUpload(input: {
   name: string;
   mime: string;
   size: number;
   sha256: string;
   userId: string;
+  workspaceId: string;
   teamspaceId?: string | null;
 }): Promise<{
   fileId: string;
@@ -37,21 +43,20 @@ export async function presignUpload(input: {
   deduped: boolean;
   key: string;
 }> {
-  const ws = await getWorkspace();
-  const settings = ws.settingsJson;
-  if (input.size > settings.perFileLimitBytes)
-    throw badRequest(
-      `Files must be under ${Math.round(settings.perFileLimitBytes / 1024 / 1024 / 1024)} GB`,
-    );
+  const quotas = await getQuotas(input.workspaceId);
+  if (input.size > quotas.perFileBytes)
+    throw badRequest(`Files must be under ${formatLimit(quotas.perFileBytes)}`);
 
   const used = await all<{ bytes: number }>(
-    "SELECT COALESCE(SUM(size),0) AS bytes FROM files WHERE status = 'ready'",
+    "SELECT COALESCE(SUM(size),0) AS bytes FROM files WHERE workspace_id = ? AND kind = 'upload' AND status = 'ready'",
+    [input.workspaceId],
   );
-  if ((used[0]?.bytes ?? 0) + input.size > settings.storageQuotaBytes)
+  if ((used[0]?.bytes ?? 0) + input.size > quotas.storageBytes)
     throw badRequest("The workspace storage quota is full");
 
   const existing = await db().query.files.findFirst({
     where: and(
+      eq(files.workspaceId, input.workspaceId),
       eq(files.sha256, input.sha256),
       eq(files.status, "ready"),
       eq(files.uploadedBy, input.userId),
@@ -61,7 +66,7 @@ export async function presignUpload(input: {
 
   const id = newId();
   const name = sanitiseName(input.name);
-  const key = `uploads/${id}/${name}`;
+  const key = `ws/${input.workspaceId}/uploads/${id}/${name}`;
   const now = nowIso();
   await db()
     .insert(files)
@@ -74,6 +79,8 @@ export async function presignUpload(input: {
       sha256: input.sha256,
       uploadedBy: input.userId,
       status: "pending",
+      workspaceId: input.workspaceId,
+      kind: "upload",
       teamspaceId: input.teamspaceId ?? null,
       createdAt: now,
       updatedAt: now,
@@ -198,19 +205,8 @@ export async function filePages(fileId: string): Promise<string[]> {
 export async function sessionUserById(userId: string | null): Promise<SessionUser | null> {
   if (!userId) return null;
   const user = await db().query.users.findFirst({ where: eq(users.id, userId) });
-  if (!user || user.disabled) return null;
-  return {
-    id: user.id,
-    discordId: user.discordId,
-    username: user.username,
-    globalName: user.globalName,
-    avatarUrl: user.avatarUrl,
-    email: user.email,
-    role: user.role,
-    color: user.color,
-    discordRoles: user.discordRolesJson ?? [],
-    disabled: false,
-  };
+  if (!user || user.bannedAt) return null;
+  return toSessionUser(user);
 }
 
 type FileOwner = { id: string; uploadedBy: string | null };

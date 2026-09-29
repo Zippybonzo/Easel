@@ -20,7 +20,7 @@ export const POST = route(async (request) => {
   });
   if (!parsed.success) throw badRequest("Choose where to import into");
   const { parentType, parentId } = parsed.data;
-  await requireParentPermission(user, parentType, parentId);
+  const { workspaceId } = await requireParentPermission(user, parentType, parentId);
   const kind = file.name.endsWith(".zip")
     ? "notion_zip"
     : file.name.endsWith(".csv")
@@ -33,7 +33,7 @@ export const POST = route(async (request) => {
     userId: user.id,
     kind: kind as any,
     bytes: await file.arrayBuffer(),
-    target: { parentType, parentId },
+    target: { parentType, parentId, workspaceId },
     filename: file.name,
   });
   return json({ importJobId: id }, { status: 202 });

@@ -1,25 +1,35 @@
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { first } from "@/server/db/client";
 import { listShares, removeShare, setShare } from "@/server/db/queries/shares";
 import { listTeamspaces } from "@/server/db/queries/teamspaces";
 import { listMembers } from "@/server/db/queries/workspace";
 import { requirePermission, visibleTeamspaceIds } from "@/server/permissions";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
 
 export const GET = route(async (_request, { params }) => {
   const { pageId } = await params;
   const { user } = await requireAuthContext();
-  await requirePermission(user, pageId, "view");
+  const level = await requirePermission(user, pageId, "view");
+  const page = await first<{ workspace_id: string }>(
+    "SELECT workspace_id FROM pages WHERE id = ?",
+    [pageId],
+  );
+  const ctx = await requireWorkspaceContext({ workspaceId: page?.workspace_id });
+  const candidatesAllowed = level === "full" && ctx.role !== "guest";
   const [shares, members, teamspaces] = await Promise.all([
     listShares(pageId),
-    listMembers(),
-    listTeamspaces(await visibleTeamspaceIds(user)),
+    candidatesAllowed ? listMembers(ctx.workspace.id) : Promise.resolve([]),
+    candidatesAllowed
+      ? listTeamspaces(ctx.workspace.id, await visibleTeamspaceIds(ctx))
+      : Promise.resolve([]),
   ]);
   return json({
     shares,
     candidates: [
       ...members
-        .filter((m: any) => !m.disabled)
-        .map((m: any) => ({
+        .filter((m) => !m.disabled)
+        .map((m) => ({
           id: m.id,
           name: m.global_name || m.username,
           avatarUrl: m.avatar_url,

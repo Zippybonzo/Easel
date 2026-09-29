@@ -1,8 +1,8 @@
-import { getAuth } from "@/server/auth/current-user";
 import { listTeamspaces } from "@/server/db/queries/teamspaces";
 import { listMembers } from "@/server/db/queries/workspace";
 import { visibleTeamspaceIds } from "@/server/permissions";
 import { searchPages } from "@/server/search";
+import { requireShellContext } from "@/server/tenancy/shell";
 import { SearchResults } from "@/ui/app/search-results";
 import { PageChrome } from "@/ui/app/shell";
 
@@ -13,15 +13,21 @@ export default async function SearchPage({
 }: {
   searchParams: Promise<{ q?: string; teamspaceId?: string; createdBy?: string }>;
 }) {
-  const auth = await getAuth();
-  if (!auth) return null;
+  const auth = await requireShellContext();
   const { q = "", teamspaceId, createdBy } = await searchParams;
   const [result, members, teamspaces] = await Promise.all([
     q
-      ? searchPages({ query: q, user: auth.user, teamspaceId, createdBy, limit: 30 })
+      ? searchPages({
+          query: q,
+          user: auth.user,
+          workspaceId: auth.workspace.id,
+          teamspaceId,
+          createdBy,
+          limit: 30,
+        })
       : { hits: [], nextOffset: null },
-    listMembers(),
-    listTeamspaces(await visibleTeamspaceIds(auth.user)),
+    listMembers(auth.workspace.id),
+    listTeamspaces(auth.workspace.id, await visibleTeamspaceIds(auth)),
   ]);
 
   return (

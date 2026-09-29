@@ -63,6 +63,7 @@ beforeEach(async () => {
   privateDb = (
     await createDatabase({
       parentType: "workspace_private",
+      workspaceId: "ws-default",
       parentId: null,
       title: "Alice private",
       actorId: "alice",

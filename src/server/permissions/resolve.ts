@@ -1,10 +1,10 @@
 import { forbidden, notFound } from "@/lib/errors";
-import { eq, inArray } from "drizzle-orm";
 import type { SessionUser } from "../auth/session";
 import { localDeletePrefix, localGet, localSet } from "../cache/local";
-import { all, db } from "../db/client";
+import { all } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
-import { teamspaceMembers, teamspaces, workspace } from "../db/schema";
+import type { WorkspaceRole } from "../db/schema";
+import { getMembership, getWorkspaceById, isUsable } from "../tenancy/workspaces";
 import { type ComputeInput, type ShareInput, computePermission } from "./compute";
 import { type PermissionLevel, atLeast } from "./types";
 
@@ -27,6 +27,7 @@ export async function bumpPermissionVersion(userId?: string): Promise<void> {
 
 export type PageAccessRow = {
   id: string;
+  workspaceId: string | null;
   parentType: string;
   parentId: string | null;
   teamspaceId: string | null;
@@ -44,7 +45,7 @@ export async function resolvePagePermission(
 }
 
 const PAGE_ACCESS_SQL =
-  "SELECT id, parent_type as parentType, parent_id as parentId, teamspace_id as teamspaceId, archived, kind, created_by as createdBy FROM pages WHERE id IN";
+  "SELECT id, workspace_id as workspaceId, parent_type as parentType, parent_id as parentId, teamspace_id as teamspaceId, archived, kind, created_by as createdBy FROM pages WHERE id IN";
 
 async function pageAccessRows(pageIds: string[]): Promise<Map<string, PageAccessRow>> {
   const out = new Map<string, PageAccessRow>();
@@ -82,13 +83,13 @@ async function publishedPageIds(pageIds: string[]): Promise<Set<string>> {
   return out;
 }
 
-type TeamspaceAccess = NonNullable<ComputeInput["teamspace"]>;
+type TeamspaceAccess = NonNullable<ComputeInput["teamspace"]> & { workspaceId: string | null };
 
 async function teamspacesById(ids: string[]): Promise<Map<string, TeamspaceAccess>> {
   const out = new Map<string, TeamspaceAccess>();
   for (const slice of chunked(ids))
     for (const row of await all<TeamspaceAccess>(
-      `SELECT id, access, default_role AS defaultRole FROM teamspaces WHERE id IN (${placeholders(slice)})`,
+      `SELECT id, access, default_role AS defaultRole, workspace_id AS workspaceId FROM teamspaces WHERE id IN (${placeholders(slice)})`,
       slice,
     ))
       out.set(row.id, row);
@@ -169,27 +170,52 @@ export async function resolvePagePermissions(
   if (!pending.length) return levels;
 
   const ids = pending.map((p) => p.id);
-  const [shares, published] = await Promise.all([sharesByPage(ids), publishedPageIds(ids)]);
+  const workspaceIds = [
+    ...new Set(pending.map((p) => p.workspaceId).filter((id): id is string => !!id)),
+  ];
+  const [shares, published, workspaces] = await Promise.all([
+    sharesByPage(ids),
+    publishedPageIds(ids),
+    Promise.all(workspaceIds.map((id) => getWorkspaceById(id))),
+  ]);
+  const usableWorkspaces = new Map(
+    workspaces.filter((w) => w && isUsable(w)).map((w) => [w!.id, w!]),
+  );
   const isPublished = (id: string) =>
     published.has(id) || (shares.get(id) ?? []).some((s) => s.subjectType === "public");
+  const inUsableWorkspace: PageAccessRow[] = [];
+  for (const page of pending)
+    if (page.workspaceId && usableWorkspaces.has(page.workspaceId)) inUsableWorkspace.push(page);
+    else levels.set(page.id, "none");
   if (!user) {
-    for (const page of pending) levels.set(page.id, isPublished(page.id) ? "view" : "none");
+    for (const page of inUsableWorkspace)
+      levels.set(page.id, isPublished(page.id) ? "view" : "none");
     return levels;
   }
 
+  const roles = new Map<string, WorkspaceRole | null>();
+  await Promise.all(
+    [...usableWorkspaces.keys()].map(async (wsId) => {
+      const membership = await getMembership(wsId, user.id);
+      roles.set(wsId, membership?.status === "active" ? membership.role : null);
+    }),
+  );
+
   const teamspaceIds = [
-    ...new Set(pending.map((p) => p.teamspaceId).filter((id): id is string => !!id)),
+    ...new Set(inUsableWorkspace.map((p) => p.teamspaceId).filter((id): id is string => !!id)),
   ];
-  const [teamspaceRows, memberships, ws, roots] = await Promise.all([
+  const [teamspaceRows, memberships, roots] = await Promise.all([
     teamspacesById(teamspaceIds),
     membershipRoles(user.id, teamspaceIds),
-    db().query.workspace.findFirst(),
-    privateRoots(pending),
+    privateRoots(inUsableWorkspace),
   ]);
-  for (const page of pending) {
-    const teamspace = page.teamspaceId ? (teamspaceRows.get(page.teamspaceId) ?? null) : null;
+  for (const page of inUsableWorkspace) {
+    const ws = usableWorkspaces.get(page.workspaceId!)!;
+    const role = roles.get(ws.id) ?? null;
+    const row = page.teamspaceId ? (teamspaceRows.get(page.teamspaceId) ?? null) : null;
+    const teamspace = row && row.workspaceId === page.workspaceId ? row : null;
     const level = computePermission({
-      user: { id: user.id, role: user.role },
+      user: role ? { id: user.id, role } : null,
       page: {
         id: page.id,
         parentType: page.parentType as ComputeInput["page"]["parentType"],
@@ -201,7 +227,7 @@ export async function resolvePagePermissions(
       teamspace,
       membershipRole: teamspace ? (memberships.get(teamspace.id) ?? null) : null,
       isPublished: isPublished(page.id),
-      adminsSeePrivateTeamspaces: ws?.settingsJson?.adminsSeePrivateTeamspaces ?? true,
+      adminsSeePrivateTeamspaces: ws.settingsJson?.adminsSeePrivateTeamspaces ?? true,
     });
     localSet(cacheKey(user.id, page.id), level, CACHE_TTL_MS);
     levels.set(page.id, level);
@@ -230,37 +256,19 @@ export async function filterVisiblePageIds(
   return out;
 }
 
-export async function visibleTeamspaceIds(user: SessionUser): Promise<string[]> {
-  if (user.role === "owner" || user.role === "admin") {
-    const ws = await db().query.workspace.findFirst();
-    const all = await db()
-      .select({ id: teamspaces.id, access: teamspaces.access })
-      .from(teamspaces);
-    if (ws?.settingsJson?.adminsSeePrivateTeamspaces !== false) return all.map((t) => t.id);
-    const memberships = await db()
-      .select({ id: teamspaceMembers.teamspaceId })
-      .from(teamspaceMembers)
-      .where(eq(teamspaceMembers.userId, user.id));
-    const mine = new Set(memberships.map((m) => m.id));
-    return all.filter((t) => t.access !== "private" || mine.has(t.id)).map((t) => t.id);
-  }
-  const memberships = await db()
-    .select({ id: teamspaceMembers.teamspaceId })
-    .from(teamspaceMembers)
-    .where(eq(teamspaceMembers.userId, user.id));
-  const mine = new Set(memberships.map((m) => m.id));
-  if (user.role === "guest") return [...mine];
-  const open = await db()
-    .select({ id: teamspaces.id })
-    .from(teamspaces)
-    .where(inArray(teamspaces.access, ["open", "closed"]));
-  for (const t of open) mine.add(t.id);
-  return [...mine];
+export async function visibleTeamspaceIds(ctx: {
+  user: { id: string };
+  workspace: { id: string; settingsJson: { adminsSeePrivateTeamspaces?: boolean } | null };
+  role: WorkspaceRole;
+}): Promise<string[]> {
+  if (ctx.role === "guest") return [];
+  const all_ = await all<{ id: string; access: string; mine: number }>(
+    `SELECT t.id, t.access, EXISTS (SELECT 1 FROM teamspace_members m WHERE m.teamspace_id = t.id AND m.user_id = ?) AS mine
+     FROM teamspaces t WHERE t.workspace_id = ?`,
+    [ctx.user.id, ctx.workspace.id],
+  );
+  const adminSeesAll =
+    (ctx.role === "owner" || ctx.role === "admin") &&
+    ctx.workspace.settingsJson?.adminsSeePrivateTeamspaces !== false;
+  return all_.filter((t) => adminSeesAll || t.access !== "private" || t.mine).map((t) => t.id);
 }
-
-export async function workspaceSettings() {
-  const ws = await db().query.workspace.findFirst();
-  return ws?.settingsJson ?? null;
-}
-
-export { workspace };

@@ -5,9 +5,9 @@ export function pageDocStub(pageId: string): DurableObjectStub {
   return ns.get(ns.idFromName(pageId));
 }
 
-export function presenceStub(): DurableObjectStub {
+export function presenceStub(workspaceId: string): DurableObjectStub {
   const ns = env().PRESENCE;
-  return ns.get(ns.idFromName("workspace"));
+  return ns.get(ns.idFromName(`ws:${workspaceId}`));
 }
 
 export async function replaceDocument(
@@ -46,7 +46,10 @@ export async function forceSnapshot(pageId: string): Promise<void> {
   await pageDocStub(pageId).fetch(`https://do/snapshot?pageId=${pageId}`);
 }
 
-export async function presenceState(pageId?: string): Promise<{
+export async function presenceState(
+  workspaceId: string,
+  pageId?: string,
+): Promise<{
   online: {
     userId: string;
     name: string;
@@ -56,6 +59,8 @@ export async function presenceState(pageId?: string): Promise<{
   }[];
   onPage: { userId: string; name: string; avatarUrl: string | null; color: string }[];
 }> {
-  const res = await presenceStub().fetch(`https://do/state${pageId ? `?pageId=${pageId}` : ""}`);
+  const res = await presenceStub(workspaceId).fetch(
+    `https://do/state${pageId ? `?pageId=${pageId}` : ""}`,
+  );
   return res.json();
 }

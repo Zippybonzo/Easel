@@ -222,6 +222,7 @@ describe("database schema", () => {
     privateDb = (
       await createDatabase({
         parentType: "workspace_private",
+        workspaceId: "ws-default",
         parentId: null,
         title: "P",
         actorId: "alice",
@@ -385,14 +386,14 @@ describe("workspace members", () => {
     expect(await roleOf("olivia")).toEqual({ role: "owner", disabled: 0 });
   });
 
-  it("does not show member emails to guests", async () => {
+  it("never shows member emails, to guests or members", async () => {
     await env.DB.prepare("UPDATE users SET email = 'alice@example.com' WHERE id = 'alice'").run();
     signIn("gus");
     const guest = await call(members.GET);
     expect(JSON.stringify(guest.body)).not.toContain("alice@example.com");
     signIn("bob");
     const member = await call(members.GET);
-    expect(JSON.stringify(member.body)).toContain("alice@example.com");
+    expect(JSON.stringify(member.body)).not.toContain("alice@example.com");
   });
 });
 
@@ -476,12 +477,15 @@ describe("sidebar", () => {
     const { toggleFavorite } = await import("@/server/db/queries/pages");
     await toggleFavorite("bob", "alice-private");
     await toggleFavorite("bob", "team-page");
-    const tree = await sidebarTree({ id: "bob", role: "member" } as any);
+    const { requireWorkspaceContext } = await import("@/server/tenancy/context");
+    signIn("bob");
+    const tree = await sidebarTree(await requireWorkspaceContext());
     expect(tree.favorites.map((f) => f.id)).toEqual(["team-page"]);
     await env.DB.prepare(
       "INSERT INTO teamspace_members (teamspace_id, user_id, role, created_at, updated_at) VALUES ('ts-open', 'gus', 'viewer', '2026', '2026')",
     ).run();
-    const guestTree = await sidebarTree({ id: "gus", role: "guest" } as any);
-    expect(guestTree.teamspaces.find((t) => t.id === "ts-open")?.pages).toEqual([]);
+    signIn("gus");
+    const guestTree = await sidebarTree(await requireWorkspaceContext());
+    expect(guestTree.teamspaces).toEqual([]);
   });
 });

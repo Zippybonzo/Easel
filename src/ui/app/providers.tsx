@@ -1,10 +1,12 @@
 "use client";
 
+import { setApiWorkspace } from "@/lib/fetcher";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -24,6 +26,7 @@ export type CurrentUser = {
 
 export type WorkspaceInfo = {
   id: string;
+  slug: string;
   name: string;
   iconFileId: string | null;
   startWeekOn: 0 | 1;
@@ -113,12 +116,19 @@ export function WorkspaceProvider({
   const [unreadCount, setUnreadCount] = useState(initialUnread);
   const [workspaceState, setWorkspace] = useState<WorkspaceInfo>(workspace);
   const socketRef = useRef<WebSocket | null>(null);
+  if (typeof window !== "undefined") setApiWorkspace(workspace.id);
+
+  useLayoutEffect(() => {
+    setApiWorkspace(workspace.id);
+    document.cookie = `easel_ws=${workspace.id}; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
+  }, [workspace.id]);
 
   useEffect(() => {
     setWorkspace(workspace);
   }, [workspace.id, workspace.name, workspace.iconFileId]);
 
   useEffect(() => {
+    if (user.role === "guest") return;
     let closed = false;
     let retry = 0;
     let timer: ReturnType<typeof setTimeout>;
@@ -126,7 +136,9 @@ export function WorkspaceProvider({
     const connect = () => {
       if (closed) return;
       const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(`${protocol}//${location.host}/ws/presence`);
+      const socket = new WebSocket(
+        `${protocol}//${location.host}/ws/presence?ws=${encodeURIComponent(workspace.id)}`,
+      );
       socketRef.current = socket;
       socket.onopen = () => {
         retry = 0;
@@ -158,7 +170,7 @@ export function WorkspaceProvider({
       clearInterval(heartbeat);
       socketRef.current?.close();
     };
-  }, []);
+  }, [workspace.id, user.role]);
 
   useEffect(() => {
     const send = () =>

@@ -27,7 +27,8 @@ export type RoleSource =
   | "mapping"
   | "default"
   | "invite"
-  | "legacy";
+  | "legacy"
+  | "manual";
 
 export const workspaceMembers = sqliteTable(
   "workspace_members",

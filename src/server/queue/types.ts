@@ -40,11 +40,14 @@ export type Job =
       type: "export_build";
       exportId: string;
       userId: string;
+      workspaceId?: string;
       scope: "page" | "database" | "workspace";
       targetId?: string;
       format?: string;
     }
   | { type: "gc_files" }
+  | { type: "sync_workspace"; workspaceId: string }
+  | { type: "usage_rollup"; day: string }
   | { type: "repeat_templates" }
   | { type: "archive_subtree"; pageId: string; archived: boolean; actorId?: string | null }
   | { type: "reindex_database"; databaseId: string }

@@ -2,17 +2,34 @@ import { unauthorized } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
+import { localGet, localSet } from "../cache/local";
 import { env, waitUntil } from "../cf";
 import { db } from "../db/client";
 import { apiTokens, users } from "../db/schema";
 import { SESSION_COOKIE, SESSION_REFRESH_MS } from "./constants";
-import { type SessionUser, hashToken, readSession, refreshSession } from "./session";
+import { type SessionUser, hashToken, readSession, refreshSession, toSessionUser } from "./session";
 
 export type AuthContext = {
   user: SessionUser;
   sessionId: string | null;
   scopes: string[] | null;
+  tokenWorkspaceId: string | null;
 };
+
+const SEEN_WRITE_INTERVAL_MS = 5 * 60_000;
+
+function touchLastSeen(userId: string): void {
+  const key = `seen:${userId}`;
+  if (localGet<boolean>(key)) return;
+  localSet(key, true, SEEN_WRITE_INTERVAL_MS);
+  waitUntil(
+    db()
+      .update(users)
+      .set({ lastSeenAt: nowIso() })
+      .where(eq(users.id, userId))
+      .then(() => undefined),
+  );
+}
 
 export async function getAuth(): Promise<AuthContext | null> {
   const store = await cookies();
@@ -22,14 +39,8 @@ export async function getAuth(): Promise<AuthContext | null> {
     if (found) {
       const remaining = new Date(found.session.expiresAt).getTime() - Date.now();
       if (remaining < SESSION_REFRESH_MS * 29) waitUntil(refreshSession(found.session));
-      waitUntil(
-        db()
-          .update(users)
-          .set({ lastSeenAt: nowIso() })
-          .where(eq(users.id, found.user.id))
-          .then(() => undefined),
-      );
-      return { user: found.user, sessionId, scopes: null };
+      touchLastSeen(found.user.id);
+      return { user: found.user, sessionId, scopes: null, tokenWorkspaceId: null };
     }
   }
 
@@ -39,31 +50,25 @@ export async function getAuth(): Promise<AuthContext | null> {
     const token = bearer.slice(7).trim();
     const tokenHash = await hashToken(token);
     const row = await db().query.apiTokens.findFirst({ where: eq(apiTokens.tokenHash, tokenHash) });
-    if (row && !row.revokedAt) {
+    if (row && !row.revokedAt && row.workspaceId) {
       const user = await db().query.users.findFirst({ where: eq(users.id, row.userId) });
-      if (user && !user.disabled) {
-        waitUntil(
-          db()
-            .update(apiTokens)
-            .set({ lastUsedAt: nowIso() })
-            .where(eq(apiTokens.id, row.id))
-            .then(() => undefined),
-        );
+      if (user && !user.bannedAt) {
+        const key = `tok:${row.id}`;
+        if (!localGet<boolean>(key)) {
+          localSet(key, true, SEEN_WRITE_INTERVAL_MS);
+          waitUntil(
+            db()
+              .update(apiTokens)
+              .set({ lastUsedAt: nowIso() })
+              .where(eq(apiTokens.id, row.id))
+              .then(() => undefined),
+          );
+        }
         return {
           sessionId: null,
           scopes: row.scopes,
-          user: {
-            id: user.id,
-            discordId: user.discordId,
-            username: user.username,
-            globalName: user.globalName,
-            avatarUrl: user.avatarUrl,
-            email: user.email,
-            role: user.role,
-            color: user.color,
-            discordRoles: user.discordRolesJson ?? [],
-            disabled: false,
-          },
+          tokenWorkspaceId: row.workspaceId,
+          user: toSessionUser(user),
         };
       }
     }
@@ -73,23 +78,8 @@ export async function getAuth(): Promise<AuthContext | null> {
     const testUser = h.get("x-easel-test-user");
     if (testUser) {
       const user = await db().query.users.findFirst({ where: eq(users.id, testUser) });
-      if (user)
-        return {
-          sessionId: null,
-          scopes: null,
-          user: {
-            id: user.id,
-            discordId: user.discordId,
-            username: user.username,
-            globalName: user.globalName,
-            avatarUrl: user.avatarUrl,
-            email: user.email,
-            role: user.role,
-            color: user.color,
-            discordRoles: user.discordRolesJson ?? [],
-            disabled: false,
-          },
-        };
+      if (user && !user.bannedAt)
+        return { sessionId: null, scopes: null, tokenWorkspaceId: null, user: toSessionUser(user) };
     }
   }
 

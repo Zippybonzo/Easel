@@ -4,8 +4,16 @@ import * as schema from "./schema";
 
 export type Db = ReturnType<typeof drizzle<typeof schema>>;
 
+const clients = new WeakMap<D1Database, Db>();
+
 export function db(): Db {
-  return drizzle(env().DB, { schema, logger: false });
+  const binding = env().DB;
+  let client = clients.get(binding);
+  if (!client) {
+    client = drizzle(binding, { schema, logger: false });
+    clients.set(binding, client);
+  }
+  return client;
 }
 
 export function raw(): D1Database {

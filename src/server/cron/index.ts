@@ -1,19 +1,19 @@
 import { nowIso } from "@/lib/time";
 import { eq, lt } from "drizzle-orm";
-import { resyncAllRoles } from "../auth/roles";
 import { purgeExpiredSessions } from "../auth/session";
 import { all, db, run } from "../db/client";
 import { createNotification } from "../db/queries/notifications";
 import { deletePagePermanently } from "../db/queries/pages";
 import { recomputeDatabase, timeDependentDatabases } from "../db/queries/recompute";
 import { compactVersions } from "../db/queries/versions";
-import { getWorkspace } from "../db/queries/workspace";
 import { pages } from "../db/schema";
 import { enqueue } from "../queue/producer";
+import { usageDayFor } from "../tenancy/usage";
+import { defaultSettings, defaultWorkspace } from "../tenancy/workspaces";
 
 export async function runDailyCron(): Promise<Record<string, number>> {
-  const ws = await getWorkspace();
-  const retention = ws.settingsJson.versionRetention;
+  const ws = await defaultWorkspace();
+  const retention = ws?.settingsJson.versionRetention ?? defaultSettings().versionRetention;
   const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
 
   const toPurge = await all<{ id: string }>(
@@ -25,6 +25,7 @@ export async function runDailyCron(): Promise<Record<string, number>> {
   const versionsRemoved = await compactVersions(retention);
   const sessionsRemoved = await purgeExpiredSessions();
   await enqueue({ type: "gc_files" });
+  await enqueue({ type: "usage_rollup", day: usageDayFor(new Date()) });
   await run("DELETE FROM jobs_dedup WHERE expires_at < ?", [nowIso()]);
 
   return {
@@ -35,13 +36,16 @@ export async function runDailyCron(): Promise<Record<string, number>> {
 }
 
 export async function runHourlyCron(): Promise<Record<string, number>> {
-  const roles = await resyncAllRoles();
+  const syncable = await all<{ id: string }>(
+    "SELECT id FROM workspace WHERE status = 'active' AND discord_guild_id IS NOT NULL",
+  );
+  for (const ws of syncable) await enqueue({ type: "sync_workspace", workspaceId: ws.id });
   const databaseIds = await timeDependentDatabases();
   let recomputed = 0;
   for (const id of databaseIds) recomputed += await recomputeDatabase(id);
   await enqueue({ type: "repeat_templates" });
   const reminders = await sendDueReminders();
-  return { synced: roles.synced, removed: roles.removed, recomputed, reminders };
+  return { workspacesQueued: syncable.length, recomputed, reminders };
 }
 
 async function sendDueReminders(): Promise<number> {

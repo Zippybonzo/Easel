@@ -11,7 +11,9 @@ export type EaselEnv = {
   RATE_LIMIT?: DurableObjectNamespace;
   ASSETS: Fetcher;
   APP_URL: string;
-  WORKSPACE_DISCORD_GUILD_ID: string;
+  WORKSPACE_DISCORD_GUILD_ID?: string;
+  PLATFORM_ADMIN_DISCORD_IDS?: string;
+  MULTI_TENANCY?: string;
   CF_IMAGES_ENABLED: string;
   DISCORD_CLIENT_ID?: string;
   DISCORD_CLIENT_SECRET?: string;

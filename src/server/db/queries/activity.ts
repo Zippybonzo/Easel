@@ -1,7 +1,7 @@
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { desc, eq } from "drizzle-orm";
-import { all, db } from "../client";
+import { all, db, run } from "../client";
 import { activity } from "../schema";
 
 export type ActivityKind =
@@ -34,24 +34,32 @@ export type ActivityKind =
 
 export async function recordActivity(input: {
   actorId: string | null;
+  workspaceId?: string | null;
   pageId?: string | null;
   databaseId?: string | null;
   teamspaceId?: string | null;
   kind: ActivityKind | string;
   payload?: Record<string, unknown>;
 }): Promise<void> {
-  await db()
-    .insert(activity)
-    .values({
-      id: newId(),
-      actorId: input.actorId,
-      pageId: input.pageId ?? null,
-      databaseId: input.databaseId ?? null,
-      teamspaceId: input.teamspaceId ?? null,
-      kind: input.kind,
-      payloadJson: input.payload ?? {},
-      createdAt: nowIso(),
-    });
+  const pageId = input.pageId ?? null;
+  const teamspaceId = input.teamspaceId ?? null;
+  await run(
+    `INSERT INTO activity (id, actor_id, page_id, database_id, teamspace_id, kind, payload_json, created_at, workspace_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT workspace_id FROM pages WHERE id = ?), (SELECT workspace_id FROM teamspaces WHERE id = ?)))`,
+    [
+      newId(),
+      input.actorId,
+      pageId,
+      input.databaseId ?? null,
+      teamspaceId,
+      input.kind,
+      JSON.stringify(input.payload ?? {}),
+      nowIso(),
+      input.workspaceId ?? null,
+      pageId,
+      teamspaceId,
+    ],
+  );
 }
 
 export async function pageActivity(pageId: string, limit = 50) {

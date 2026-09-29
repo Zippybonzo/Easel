@@ -2,6 +2,7 @@ import { propertyType } from "@/database/properties/registry";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
+import { toSessionUser } from "../auth/session";
 import { env } from "../cf";
 import { all, db, run } from "../db/client";
 import { loadProperties } from "../db/queries/database";
@@ -19,6 +20,7 @@ import { extractTitle, markdownToBlocks } from "./markdown-parser";
 export type ImportTarget = {
   parentType: "teamspace" | "page" | "workspace_private";
   parentId: string | null;
+  workspaceId?: string | null;
 };
 
 export async function createImportJob(input: {
@@ -57,23 +59,14 @@ export async function importStatus(id: string, userId: string) {
 
 async function canWriteTarget(userId: string, target: ImportTarget): Promise<boolean> {
   const user = await db().query.users.findFirst({ where: eq(users.id, userId) });
-  if (!user || user.disabled) return false;
+  if (!user || user.bannedAt) return false;
   try {
     await requireParentPermission(
-      {
-        id: user.id,
-        discordId: user.discordId,
-        username: user.username,
-        globalName: user.globalName,
-        avatarUrl: user.avatarUrl,
-        email: user.email,
-        role: user.role,
-        color: user.color,
-        discordRoles: user.discordRolesJson ?? [],
-        disabled: false,
-      },
+      toSessionUser(user),
       target.parentType,
       target.parentId,
+      "edit",
+      target.workspaceId,
     );
     return true;
   } catch {
@@ -193,6 +186,7 @@ async function importNotionZip(
       parentId,
       title: title || cleanName(segments[segments.length - 1]!),
       actorId: userId,
+      workspaceId: target.workspaceId ?? null,
     });
     await db()
       .update(pageDocuments)
@@ -366,6 +360,7 @@ export async function importMarkdownFile(
     parentId: target.parentId,
     title: title || cleanName(filename),
     actorId: userId,
+    workspaceId: target.workspaceId ?? null,
   });
   await db()
     .update(pageDocuments)

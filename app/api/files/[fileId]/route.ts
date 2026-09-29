@@ -2,6 +2,7 @@ import { forbidden, notFound } from "@/lib/errors";
 import { requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
 import { canReadFile, deleteFile, fileUrl, getFile } from "@/server/files";
+import { activeRoleIn } from "@/server/permissions/targets";
 
 export const GET = route(async (request, { params }) => {
   const { fileId } = await params;
@@ -40,7 +41,9 @@ export const DELETE = route(async (_request, { params }) => {
   const { user } = await requireAuthContext();
   const file = await getFile(fileId);
   if (!file) throw notFound("File not found");
-  if (file.uploadedBy !== user.id && !["owner", "admin"].includes(user.role))
+  const access = await activeRoleIn(user, file.workspaceId);
+  if (!access) throw notFound("File not found");
+  if (file.uploadedBy !== user.id && access.role !== "owner" && access.role !== "admin")
     throw forbidden("Only the uploader or an admin can delete this file");
   await deleteFile(fileId);
   return new Response(null, { status: 204 });

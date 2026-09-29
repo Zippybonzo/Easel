@@ -1,10 +1,10 @@
 import { newId } from "@/lib/ids";
 import { nowIso, plusMs } from "@/lib/time";
 import { eq } from "drizzle-orm";
-import { sendDiscordDm, sendDiscordWebhook } from "../auth/discord";
+import { sendDiscordDm, sendDiscordWebhook, workspaceWebhookUrl } from "../auth/discord";
 import { edgePutJson } from "../cache/edge";
 import { env } from "../cf";
-import { db, first, run } from "../db/client";
+import { all, db, first, run } from "../db/client";
 import { createNotification, getPrefs } from "../db/queries/notifications";
 import { archiveSubtree } from "../db/queries/pages";
 import { recomputeDatabase, recomputeRows } from "../db/queries/recompute";
@@ -14,6 +14,9 @@ import { deleteFile, sessionUserById, syncClaimedFileRefs, unreferencedFiles } f
 import { processFile } from "../files/variants";
 import { materialiseShares } from "../permissions/materialise";
 import { indexPage } from "../search";
+import { syncWorkspaceMembers } from "../tenancy/sync";
+import { rollupUsage } from "../tenancy/usage";
+import { activeMemberIds, getWorkspaceById } from "../tenancy/workspaces";
 import { enqueue } from "./producer";
 import type { Job } from "./types";
 
@@ -46,6 +49,14 @@ export async function handleJob(job: Job): Promise<void> {
       return handleMaterialiseShares(job);
     case "archive_subtree":
       return void (await archiveSubtree(job.pageId, job.archived, job.actorId ?? null));
+    case "sync_workspace": {
+      const ws = await getWorkspaceById(job.workspaceId);
+      if (ws) await syncWorkspaceMembers(ws);
+      return;
+    }
+    case "usage_rollup":
+      await rollupUsage(job.day);
+      return;
     case "gc_files":
       return handleGcFiles();
     case "repeat_templates":
@@ -158,20 +169,33 @@ async function handleFormSubmission(
     notifyDiscord?: boolean;
     title?: string;
   };
-  const page = await first<{ title: string }>("SELECT title FROM pages WHERE id = ?", [job.pageId]);
+  const page = await first<{ title: string; workspace_id: string | null }>(
+    "SELECT title, workspace_id FROM pages WHERE id = ?",
+    [job.pageId],
+  );
+  const ws = page?.workspace_id ? await getWorkspaceById(page.workspace_id) : null;
+  if (!ws || ws.status !== "active") return;
 
   if (settings.notifyInApp) {
-    const owners = await db()
-      .select({ id: (await import("../db/schema")).users.id })
-      .from((await import("../db/schema")).users);
-    const recipients = await first<{ created_by: string }>(
+    const creator = await first<{ created_by: string | null }>(
       "SELECT created_by FROM views WHERE id = ?",
       [job.formViewId],
     );
-    const targets = recipients?.created_by ? [recipients.created_by] : owners.map((o) => o.id);
+    const creatorActive = creator?.created_by
+      ? (await activeMemberIds(ws.id, [creator.created_by])).has(creator.created_by)
+      : false;
+    const targets = creatorActive
+      ? [creator!.created_by!]
+      : (
+          await all<{ user_id: string }>(
+            "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND status = 'active' AND role IN ('owner','admin')",
+            [ws.id],
+          )
+        ).map((r) => r.user_id);
     for (const userId of targets)
       await createNotification({
         userId,
+        workspaceId: ws.id,
         kind: "form_submission",
         pageId: job.pageId,
         actorId: job.submittedBy ?? null,
@@ -181,6 +205,7 @@ async function handleFormSubmission(
 
   if (settings.notifyDiscord)
     await sendDiscordWebhook(
+      workspaceWebhookUrl(ws),
       `**New response** to ${settings.title ?? form.name}: ${(page?.title ?? "Untitled").slice(0, 140)}`,
     );
 }

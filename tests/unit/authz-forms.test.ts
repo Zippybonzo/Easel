@@ -137,6 +137,7 @@ describe("form values that point at other pages and files", () => {
     privateDb = (
       await createDatabase({
         parentType: "workspace_private",
+        workspaceId: "ws-default",
         parentId: null,
         title: "Alice private",
         actorId: "alice",

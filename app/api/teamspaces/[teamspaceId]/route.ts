@@ -7,7 +7,12 @@ import {
   teamspaceMemberList,
   updateTeamspace,
 } from "@/server/db/queries/teamspaces";
-import { requireTeamspaceManager, resolveTeamspacePermission } from "@/server/permissions/targets";
+import {
+  requireTeamspaceManager,
+  resolveTeamspacePermission,
+  teamspaceWorkspaceId,
+} from "@/server/permissions/targets";
+import { requireWorkspaceAdmin } from "@/server/tenancy/context";
 import { z } from "zod";
 
 export const GET = route(async (_request, { params }) => {
@@ -43,8 +48,9 @@ export const PATCH = route(async (request, { params }) => {
 
 export const DELETE = route(async (_request, { params }) => {
   const { teamspaceId } = await params;
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden("Only admins can delete teamspaces");
+  const { user } = await requireWorkspaceAdmin({
+    workspaceId: await teamspaceWorkspaceId(teamspaceId),
+  });
   await requireTeamspaceManager(user, teamspaceId);
   await deleteTeamspace(teamspaceId);
   await invalidateSidebar();

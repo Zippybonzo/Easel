@@ -4,6 +4,7 @@ import { createDatabase } from "@/server/db/queries/properties";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import { filterVisiblePageIds } from "@/server/permissions";
 import { requireParentPermission } from "@/server/permissions/targets";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
 
 const body = z.object({
@@ -17,9 +18,10 @@ const body = z.object({
 });
 
 export const GET = route(async () => {
-  const { user } = await requireAuthContext();
+  const { user, workspace } = await requireWorkspaceContext();
   const rows = await all<{ id: string; title: string }>(
-    "SELECT id, title FROM pages WHERE kind = 'database' AND archived = 0 ORDER BY title LIMIT 200",
+    "SELECT id, title FROM pages WHERE workspace_id = ? AND kind = 'database' AND archived = 0 ORDER BY title LIMIT 200",
+    [workspace.id],
   );
   const visible = await filterVisiblePageIds(
     user,
@@ -31,11 +33,12 @@ export const GET = route(async () => {
 export const POST = route(async (request) => {
   const { user } = await requireAuthContext();
   const input = await parseBody(request, body);
-  await requireParentPermission(user, input.parentType, input.parentId);
+  const { workspaceId } = await requireParentPermission(user, input.parentType, input.parentId);
   const created = await createDatabase({
     ...input,
     title: input.title ?? "Untitled",
     actorId: user.id,
+    workspaceId,
   });
   await invalidateSidebar();
   return json(created, { status: 201 });

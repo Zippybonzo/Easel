@@ -1,6 +1,6 @@
 import { getAuth } from "@/server/auth/current-user";
+import { first } from "@/server/db/client";
 import { loadFormByToken } from "@/server/db/queries/forms";
-import { getWorkspace } from "@/server/db/queries/workspace";
 import { FormPage } from "@/ui/app/form-page";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -24,12 +24,13 @@ export default async function PublicFormPage({
 }) {
   const { token } = await params;
   const { embed } = await searchParams;
-  const [form, auth, workspace] = await Promise.all([
-    loadFormByToken(token),
-    getAuth(),
-    getWorkspace(),
-  ]);
+  const [form, auth] = await Promise.all([loadFormByToken(token), getAuth()]);
   if (!form) notFound();
+  const workspace = await first<{ name: string; status: string }>(
+    "SELECT w.name, w.status FROM workspace w JOIN pages p ON p.workspace_id = w.id WHERE p.id = ?",
+    [form.databaseId],
+  );
+  if (!workspace || workspace.status !== "active") notFound();
 
   if (form.settings.requireLogin && !auth)
     return (

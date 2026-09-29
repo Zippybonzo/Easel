@@ -107,6 +107,7 @@ export async function removeFromIndex(pageId: string): Promise<void> {
 export type SearchOptions = {
   query: string;
   user: SessionUser | null;
+  workspaceId: string;
   teamspaceId?: string | null;
   createdBy?: string | null;
   kinds?: ("page" | "database")[];
@@ -126,8 +127,8 @@ export async function searchPages(
 
   const overfetch = limit * 3;
   const matchExpr = options.titleOnly ? `title : (${term})` : term;
-  const conditions: string[] = ["p.archived = 0"];
-  const params: unknown[] = [matchExpr];
+  const conditions: string[] = ["p.archived = 0", "p.workspace_id = ?"];
+  const params: unknown[] = [matchExpr, options.workspaceId];
 
   if (options.teamspaceId) {
     conditions.push("p.teamspace_id = ?");

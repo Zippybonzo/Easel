@@ -10,6 +10,15 @@ export class ApiError extends Error {
   }
 }
 
+let currentWorkspaceId: string | null = null;
+
+export const setApiWorkspace = (id: string | null) => {
+  currentWorkspaceId = id;
+};
+
+export const workspaceHeaders = (): Record<string, string> =>
+  currentWorkspaceId ? { "x-easel-workspace": currentWorkspaceId } : {};
+
 export async function api<T = any>(
   url: string,
   init?: RequestInit & { json?: unknown },
@@ -18,6 +27,7 @@ export async function api<T = any>(
   const res = await fetch(url, {
     ...rest,
     headers: {
+      ...workspaceHeaders(),
       ...(json !== undefined ? { "content-type": "application/json" } : {}),
       ...(rest.headers ?? {}),
     },

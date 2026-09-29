@@ -3,6 +3,8 @@ import { type EaselEnv, setEnvOverride } from "@/server/cf";
 import { type TestD1, createD1 } from "./d1";
 import { setRequestHeaders } from "./next-headers";
 
+const NOW = "2026-01-01T00:00:00.000Z";
+
 export type SentJob = { body: any };
 
 export type TestEnv = EaselEnv & {
@@ -92,8 +94,81 @@ export function installTestEnv(): TestEnv {
   } as unknown as TestEnv;
   setEnvOverride(env);
   localClear();
+  seedWorkspaceSync(env, DEFAULT_WORKSPACE, { isDefault: true, slug: "easel" });
   signIn(null);
   return env;
+}
+
+export const DEFAULT_WORKSPACE = "ws-default";
+
+function seedWorkspaceSync(
+  env: TestEnv,
+  id: string,
+  options: { isDefault?: boolean; slug?: string; status?: string; guildId?: string | null } = {},
+): void {
+  void env.DB.prepare(
+    "INSERT INTO workspace (id, name, slug, settings_json, status, is_default, discord_guild_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  )
+    .bind(
+      id,
+      id,
+      options.slug ?? id,
+      JSON.stringify({
+        versionRetention: { fullDays: 30, dailyDays: 90, weeklyDays: 365 },
+        storageQuotaBytes: 10 * 1024 ** 3,
+        perFileLimitBytes: 1024 ** 3,
+        adminsSeePrivateTeamspaces: true,
+        startWeekOn: 1,
+        allowAnonymousForms: true,
+      }),
+      options.status ?? "active",
+      options.isDefault ? 1 : 0,
+      options.guildId ?? null,
+      NOW,
+      NOW,
+    )
+    .run();
+  void env.DB.prepare(
+    "INSERT INTO workspace_quotas (workspace_id, storage_bytes, per_file_bytes, max_pages, max_members, max_guests, guest_invites_per_day, exports_per_day, api_tokens_per_user, created_at, updated_at) VALUES (?, ?, ?, 100000, 1000, 200, 50, 5, 10, ?, ?)",
+  )
+    .bind(id, 10 * 1024 ** 3, 1024 ** 3, NOW, NOW)
+    .run();
+}
+
+export async function seedWorkspace(
+  env: TestEnv,
+  id: string,
+  options: { slug?: string; status?: string; guildId?: string | null } = {},
+): Promise<string> {
+  seedWorkspaceSync(env, id, options);
+  localClear();
+  return id;
+}
+
+export async function seedMembership(
+  env: TestEnv,
+  workspaceId: string,
+  userId: string,
+  role: "owner" | "admin" | "member" | "guest" = "member",
+  status: "active" | "suspended" | "removed" = "active",
+): Promise<void> {
+  await env.DB.prepare(
+    "INSERT OR REPLACE INTO workspace_members (workspace_id, user_id, role, role_source, status, status_reason, source, discord_roles_json, joined_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?)",
+  )
+    .bind(
+      workspaceId,
+      userId,
+      role,
+      role === "guest" ? "invite" : "legacy",
+      status,
+      status === "active" ? null : status === "removed" ? "removed_by_admin" : "legacy_disabled",
+      role === "guest" ? "invite" : "discord",
+      NOW,
+      NOW,
+      NOW,
+    )
+    .run();
+  localClear();
 }
 
 export function signIn(userId: string | null): void {
@@ -101,18 +176,19 @@ export function signIn(userId: string | null): void {
   localClear();
 }
 
-const NOW = "2026-01-01T00:00:00.000Z";
-
 export async function seedUser(
   env: TestEnv,
   id: string,
   role: "owner" | "admin" | "member" | "guest" = "member",
+  options: { workspaceId?: string | null } = {},
 ): Promise<string> {
   await env.DB.prepare(
     "INSERT INTO users (id, discord_id, username, role, discord_roles_json, color, disabled, created_at, updated_at) VALUES (?, ?, ?, ?, '[]', '#000000', 0, ?, ?)",
   )
     .bind(id, `d-${id}`, id, role, NOW, NOW)
     .run();
+  const workspaceId = options.workspaceId === undefined ? DEFAULT_WORKSPACE : options.workspaceId;
+  if (workspaceId) await seedMembership(env, workspaceId, id, role);
   return id;
 }
 
@@ -124,10 +200,11 @@ export async function seedTeamspace(
     defaultRole?: "editor" | "commenter" | "viewer";
     archived?: boolean;
     members?: Record<string, "owner" | "editor" | "commenter" | "viewer">;
+    workspaceId?: string;
   } = {},
 ): Promise<string> {
   await env.DB.prepare(
-    "INSERT INTO teamspaces (id, name, access, default_role, archived, sort_index, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1024, ?, ?)",
+    "INSERT INTO teamspaces (id, name, access, default_role, archived, sort_index, workspace_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1024, ?, ?, ?)",
   )
     .bind(
       id,
@@ -135,6 +212,7 @@ export async function seedTeamspace(
       options.access ?? "open",
       options.defaultRole ?? "editor",
       options.archived ? 1 : 0,
+      options.workspaceId ?? DEFAULT_WORKSPACE,
       NOW,
       NOW,
     )
@@ -163,6 +241,7 @@ export async function seedPage(
     archived?: boolean;
     template?: boolean;
     snapshot?: unknown[];
+    workspaceId?: string;
   } = {},
 ): Promise<string> {
   const parentType =
@@ -174,7 +253,7 @@ export async function seedPage(
         ? (options.teamspaceId ?? null)
         : null;
   await env.DB.prepare(
-    "INSERT INTO pages (id, kind, parent_type, parent_id, database_id, teamspace_id, title, icon_json, created_by, archived, sort_index, properties_cache_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1024, ?, ?, ?)",
+    "INSERT INTO pages (id, kind, parent_type, parent_id, database_id, teamspace_id, title, icon_json, created_by, archived, sort_index, properties_cache_json, workspace_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1024, ?, ?, ?, ?)",
   )
     .bind(
       id,
@@ -188,6 +267,7 @@ export async function seedPage(
       options.createdBy ?? null,
       options.archived ? 1 : 0,
       JSON.stringify(options.template ? { __is_template: true } : {}),
+      options.workspaceId ?? DEFAULT_WORKSPACE,
       NOW,
       NOW,
     )

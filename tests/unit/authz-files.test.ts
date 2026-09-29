@@ -26,7 +26,11 @@ const { syncPageFileRefs, unreferencedFiles, fileIdsInBlocks, canReadFile } = aw
   "@/server/files"
 );
 const { handleJob } = await import("@/server/queue/handlers");
-const { getWorkspace } = await import("@/server/db/queries/workspace");
+const { defaultWorkspace, invalidateWorkspace } = await import("@/server/tenancy/workspaces");
+const getWorkspace = async () => {
+  invalidateWorkspace();
+  return (await defaultWorkspace())!;
+};
 
 const ALICE_FILE = "01JAAAAAAAAAAAAAAAAAAAAAAA";
 const OTHER_FILE = "01JCCCCCCCCCCCCCCCCCCCCCCC";
@@ -338,7 +342,9 @@ describe("planted file references", () => {
 
 describe("files after their uploader is disabled", () => {
   const disableAlice = () =>
-    env.DB.prepare("UPDATE users SET disabled = 1 WHERE id = 'alice'").run();
+    env.DB.prepare(
+      "UPDATE workspace_members SET status = 'removed', status_reason = 'removed_by_admin' WHERE user_id = 'alice'",
+    ).run();
 
   it("keeps a file in a shared database cell readable", async () => {
     const prop = await seedFilesDatabase("db", "row");

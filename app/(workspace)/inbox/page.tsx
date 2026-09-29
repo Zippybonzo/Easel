@@ -1,14 +1,13 @@
-import { getAuth } from "@/server/auth/current-user";
 import { listNotifications } from "@/server/db/queries/notifications";
+import { requireShellContext } from "@/server/tenancy/shell";
 import { InboxList } from "@/ui/app/inbox-list";
 import { PageChrome } from "@/ui/app/shell";
 
 export const metadata = { title: "Inbox" };
 
 export default async function InboxPage() {
-  const auth = await getAuth();
-  if (!auth) return null;
-  const notifications = await listNotifications(auth.user.id, false, 100);
+  const auth = await requireShellContext();
+  const notifications = await listNotifications(auth.user.id, auth.workspace.id, false, 100);
   return (
     <>
       <PageChrome breadcrumbs={[{ id: "inbox", title: "Inbox" }]} meta={null} />

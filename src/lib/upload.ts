@@ -1,4 +1,4 @@
-import { apiPost } from "./fetcher";
+import { apiPost, workspaceHeaders } from "./fetcher";
 
 export async function hashFile(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
@@ -33,7 +33,7 @@ export async function uploadFile(
   } else {
     await fetch(`/api/files/${presigned.fileId}/upload`, {
       method: "PUT",
-      headers: { "content-type": file.type || "application/octet-stream" },
+      headers: { ...workspaceHeaders(), "content-type": file.type || "application/octet-stream" },
       body: file,
     });
   }

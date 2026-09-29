@@ -42,6 +42,7 @@ export type CreatePageInput = {
   sortIndex?: number;
   id?: string;
   isTemplate?: boolean;
+  workspaceId?: string | null;
 };
 
 export async function getPage(pageId: string): Promise<PageRow | null> {
@@ -54,18 +55,29 @@ export async function requirePage(pageId: string): Promise<PageRow> {
   return page;
 }
 
-async function resolveTeamspace(
+async function resolveParent(
   parentType: string,
   parentId: string | null,
-): Promise<{ teamspaceId: string | null; databaseId: string | null }> {
-  if (parentType === "teamspace") return { teamspaceId: parentId, databaseId: null };
-  if (parentType === "workspace_private") return { teamspaceId: null, databaseId: null };
-  if (!parentId) return { teamspaceId: null, databaseId: null };
+  workspaceId: string | null = null,
+): Promise<{ teamspaceId: string | null; databaseId: string | null; workspaceId: string | null }> {
+  if (parentType === "teamspace") {
+    const row = parentId
+      ? await first<{ workspace_id: string | null }>(
+          "SELECT workspace_id FROM teamspaces WHERE id = ?",
+          [parentId],
+        )
+      : null;
+    return { teamspaceId: parentId, databaseId: null, workspaceId: row?.workspace_id ?? null };
+  }
+  if (parentType === "workspace_private")
+    return { teamspaceId: null, databaseId: null, workspaceId };
+  if (!parentId) return { teamspaceId: null, databaseId: null, workspaceId: null };
   const parent = await getPage(parentId);
-  if (!parent) return { teamspaceId: null, databaseId: null };
+  if (!parent) return { teamspaceId: null, databaseId: null, workspaceId: null };
   return {
     teamspaceId: parent.teamspaceId,
     databaseId: parentType === "database" ? parentId : null,
+    workspaceId: parent.workspaceId,
   };
 }
 
@@ -80,7 +92,12 @@ async function nextSortIndex(parentType: string, parentId: string | null): Promi
 export async function createPage(input: CreatePageInput): Promise<PageRow> {
   const id = input.id ?? newId();
   const now = nowIso();
-  const { teamspaceId, databaseId } = await resolveTeamspace(input.parentType, input.parentId);
+  const { teamspaceId, databaseId, workspaceId } = await resolveParent(
+    input.parentType,
+    input.parentId,
+    input.workspaceId ?? null,
+  );
+  if (!workspaceId) throw badRequest("The destination does not belong to a workspace");
   const sortIndex = input.sortIndex ?? (await nextSortIndex(input.parentType, input.parentId));
 
   const row: typeof pages.$inferInsert = {
@@ -90,6 +107,7 @@ export async function createPage(input: CreatePageInput): Promise<PageRow> {
     parentId: input.parentId,
     databaseId,
     teamspaceId,
+    workspaceId,
     title: input.title ?? "",
     iconJson: input.icon ?? null,
     coverJson: input.cover ?? null,
@@ -120,6 +138,7 @@ export async function createPage(input: CreatePageInput): Promise<PageRow> {
 
   await recordActivity({
     actorId: input.actorId,
+    workspaceId,
     pageId: id,
     teamspaceId,
     kind: "page.created",
@@ -221,7 +240,13 @@ export async function movePage(
   const next = index < siblings.length ? (siblings[index]?.sort_index ?? null) : null;
   const sortIndex = between(prev, next);
 
-  const { teamspaceId, databaseId } = await resolveTeamspace(target.parentType, target.parentId);
+  const { teamspaceId, databaseId, workspaceId } = await resolveParent(
+    target.parentType,
+    target.parentId,
+    page.workspaceId,
+  );
+  if (!workspaceId || workspaceId !== page.workspaceId)
+    throw badRequest("Pages cannot be moved to another workspace");
   const now = nowIso();
 
   await db()
@@ -340,7 +365,13 @@ export async function duplicatePage(
   const newPageId = newId();
   const parentType = options.parentType ?? source.parentType;
   const parentId = options.parentId ?? source.parentId;
-  const { teamspaceId, databaseId } = await resolveTeamspace(parentType, parentId);
+  const { teamspaceId, databaseId, workspaceId } = await resolveParent(
+    parentType,
+    parentId,
+    source.workspaceId,
+  );
+  if (!workspaceId || workspaceId !== source.workspaceId)
+    throw badRequest("Pages cannot be copied to another workspace");
   const doc = await db().query.pageDocuments.findFirst({
     where: eq(pageDocuments.pageId, pageId),
   });
@@ -535,13 +566,13 @@ export async function recordVisit(userId: string, pageId: string): Promise<void>
     });
 }
 
-export async function recentPages(userId: string, limit = 20) {
+export async function recentPages(userId: string, limit: number, workspaceId: string) {
   return all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.teamspace_id, v.visited_at
+    `SELECT p.id, p.title, p.icon_json, p.kind, p.teamspace_id, v.visited_at
      FROM page_visits v JOIN pages p ON p.id = v.page_id
-     WHERE v.user_id = ? AND p.archived = 0
+     WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0
      ORDER BY v.visited_at DESC LIMIT ?`,
-    [userId, limit],
+    [userId, workspaceId, limit],
   );
 }
 
@@ -565,11 +596,12 @@ export async function toggleFavorite(userId: string, pageId: string): Promise<bo
   return true;
 }
 
-export async function favoritePages(userId: string) {
+export async function favoritePages(userId: string, workspaceId: string) {
   return all<any>(
     `SELECT p.id, p.title, p.icon_json, p.kind, f.sort_index FROM page_favorites f
-     JOIN pages p ON p.id = f.page_id WHERE f.user_id = ? AND p.archived = 0 ORDER BY f.sort_index`,
-    [userId],
+     JOIN pages p ON p.id = f.page_id
+     WHERE f.user_id = ? AND p.workspace_id = ? AND p.archived = 0 ORDER BY f.sort_index`,
+    [userId, workspaceId],
   );
 }
 

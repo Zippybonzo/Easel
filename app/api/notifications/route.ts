@@ -1,11 +1,12 @@
-import { json, requireAuthContext, route } from "@/server/api/handler";
+import { json, route } from "@/server/api/handler";
 import { listNotifications, unreadCount } from "@/server/db/queries/notifications";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 
 export const GET = route(async (request) => {
-  const { user } = await requireAuthContext();
+  const ctx = await requireWorkspaceContext();
   const unreadOnly = new URL(request.url).searchParams.get("unread") === "1";
   return json({
-    notifications: await listNotifications(user.id, unreadOnly),
-    unread: await unreadCount(user.id),
+    notifications: await listNotifications(ctx.user.id, ctx.workspace.id, unreadOnly),
+    unread: await unreadCount(ctx.user.id, ctx.workspace.id),
   });
 });

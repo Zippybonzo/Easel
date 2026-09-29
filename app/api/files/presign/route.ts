@@ -1,11 +1,13 @@
 import { rateLimited } from "@/lib/errors";
-import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { json, parseBody, route } from "@/server/api/handler";
 import { presignUpload } from "@/server/files";
 import { rateLimit } from "@/server/rate-limit";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
 
 export const POST = route(async (request) => {
-  const { user } = await requireAuthContext();
+  const ctx = await requireWorkspaceContext();
+  const { user } = ctx;
   const limit = await rateLimit(`presign:${user.id}`, 120, 60);
   if (!limit.ok) throw rateLimited("Too many uploads — please wait a minute");
   const body = await parseBody(
@@ -18,5 +20,5 @@ export const POST = route(async (request) => {
       teamspaceId: z.string().nullable().optional(),
     }),
   );
-  return json(await presignUpload({ ...body, userId: user.id }));
+  return json(await presignUpload({ ...body, userId: user.id, workspaceId: ctx.workspace.id }));
 });

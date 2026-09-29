@@ -1,7 +1,8 @@
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { all, db } from "../client";
+import { activeMemberIds } from "../../tenancy/workspaces";
+import { all, db, first } from "../client";
 import { type NotificationKind, notificationPrefs, notifications } from "../schema";
 
 export const defaultPrefs = () => ({
@@ -59,9 +60,22 @@ export async function createNotification(input: {
   userId: string;
   kind: NotificationKind | string;
   payload: Record<string, unknown>;
+  workspaceId?: string | null;
   pageId?: string | null;
   actorId?: string | null;
 }): Promise<string | null> {
+  const workspaceId =
+    input.workspaceId ??
+    (input.pageId
+      ? ((
+          await first<{ workspace_id: string | null }>(
+            "SELECT workspace_id FROM pages WHERE id = ?",
+            [input.pageId],
+          )
+        )?.workspace_id ?? null)
+      : null);
+  if (!workspaceId) return null;
+  if (!(await activeMemberIds(workspaceId, [input.userId])).has(input.userId)) return null;
   const prefs = await getPrefs(input.userId);
   if (prefs.inApp?.[input.kind] === false) return null;
   const id = newId();
@@ -70,6 +84,7 @@ export async function createNotification(input: {
     .values({
       id,
       userId: input.userId,
+      workspaceId,
       kind: input.kind as NotificationKind,
       payloadJson: input.payload,
       pageId: input.pageId ?? null,
@@ -79,22 +94,27 @@ export async function createNotification(input: {
   return id;
 }
 
-export async function listNotifications(userId: string, unreadOnly = false, limit = 50) {
+export async function listNotifications(
+  userId: string,
+  workspaceId: string,
+  unreadOnly = false,
+  limit = 50,
+) {
   return all<any>(
     `SELECT n.*, p.title AS page_title, p.icon_json AS page_icon,
             u.username, u.global_name, u.avatar_url
      FROM notifications n LEFT JOIN pages p ON p.id = n.page_id
      LEFT JOIN users u ON u.id = n.actor_id
-     WHERE n.user_id = ? ${unreadOnly ? "AND n.read_at IS NULL" : ""}
+     WHERE n.user_id = ? AND n.workspace_id = ? ${unreadOnly ? "AND n.read_at IS NULL" : ""}
      ORDER BY n.created_at DESC LIMIT ?`,
-    [userId, limit],
+    [userId, workspaceId, limit],
   );
 }
 
-export async function unreadCount(userId: string): Promise<number> {
+export async function unreadCount(userId: string, workspaceId: string): Promise<number> {
   const rows = await all<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL",
-    [userId],
+    "SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND workspace_id = ? AND read_at IS NULL",
+    [userId, workspaceId],
   );
   return rows[0]?.n ?? 0;
 }

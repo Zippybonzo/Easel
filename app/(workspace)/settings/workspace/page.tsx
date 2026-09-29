@@ -1,13 +1,12 @@
-import { getAuth } from "@/server/auth/current-user";
-import { getWorkspace } from "@/server/db/queries/workspace";
+import { isWorkspaceAdmin } from "@/server/tenancy/context";
+import { requireShellContext } from "@/server/tenancy/shell";
 import { WorkspaceSettingsForm } from "@/ui/app/settings/workspace";
 
 export const metadata = { title: "Workspace" };
 
 export default async function WorkspaceSettingsPage() {
-  const auth = await getAuth();
-  if (!auth) return null;
-  const workspace = await getWorkspace();
+  const auth = await requireShellContext();
+  const workspace = auth.workspace;
   return (
     <WorkspaceSettingsForm
       workspace={{
@@ -16,7 +15,7 @@ export default async function WorkspaceSettingsPage() {
         slug: workspace.slug,
         settings: workspace.settingsJson,
       }}
-      canManage={["owner", "admin"].includes(auth.user.role)}
+      canManage={isWorkspaceAdmin(auth)}
     />
   );
 }

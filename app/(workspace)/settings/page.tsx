@@ -1,11 +1,10 @@
-import { getAuth } from "@/server/auth/current-user";
+import { requireShellContext } from "@/server/tenancy/shell";
 import { AccountSettings } from "@/ui/app/settings/account";
 
 export const metadata = { title: "My account" };
 
 export default async function AccountPage() {
-  const auth = await getAuth();
-  if (!auth) return null;
+  const auth = await requireShellContext();
   return (
     <AccountSettings
       user={{
@@ -14,7 +13,7 @@ export default async function AccountPage() {
         username: auth.user.username,
         avatarUrl: auth.user.avatarUrl,
         email: auth.user.email,
-        role: auth.user.role,
+        role: auth.role,
       }}
     />
   );

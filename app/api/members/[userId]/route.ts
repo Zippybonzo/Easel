@@ -1,37 +1,36 @@
 import { badRequest, forbidden, notFound } from "@/lib/errors";
-import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
-import type { SessionUser } from "@/server/auth/session";
+import { json, parseBody, route } from "@/server/api/handler";
 import { invalidateSessionCache } from "@/server/auth/session";
-import { all, db } from "@/server/db/client";
+import { all } from "@/server/db/client";
 import { recordActivity } from "@/server/db/queries/activity";
-import { setMemberDisabled, setMemberRole } from "@/server/db/queries/workspace";
-import { users } from "@/server/db/schema";
-import { bumpPermissionVersion } from "@/server/permissions";
-import { eq } from "drizzle-orm";
+import { setMemberRole, setMemberStatus } from "@/server/db/queries/workspace";
+import { type WorkspaceContext, requireWorkspaceAdmin } from "@/server/tenancy/context";
+import { getMembership } from "@/server/tenancy/workspaces";
 import { z } from "zod";
 
 async function requireManageable(
-  actor: SessionUser,
+  ctx: WorkspaceContext,
   userId: string,
   change: { role?: string; disabled?: boolean },
 ) {
-  const target = await db().query.users.findFirst({ where: eq(users.id, userId) });
+  const target = await getMembership(ctx.workspace.id, userId);
   if (!target) throw notFound("Member not found");
-  if (target.role !== "owner") return;
-  if (actor.role !== "owner") throw forbidden("Only an owner can change another owner");
+  if (userId === ctx.user.id && change.disabled) throw badRequest("You cannot remove yourself");
+  if (target.role !== "owner") return target;
+  if (ctx.role !== "owner") throw forbidden("Only an owner can change another owner");
   const losesOwner = (change.role && change.role !== "owner") || change.disabled === true;
-  if (!losesOwner) return;
+  if (!losesOwner) return target;
   const owners = await all<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM users WHERE role = 'owner' AND disabled = 0 AND id <> ?",
-    [userId],
+    "SELECT COUNT(*) AS n FROM workspace_members WHERE workspace_id = ? AND role = 'owner' AND status = 'active' AND user_id <> ?",
+    [ctx.workspace.id, userId],
   );
   if (!owners[0]?.n) throw badRequest("A workspace needs at least one owner");
+  return target;
 }
 
 export const PATCH = route(async (request, { params }) => {
   const { userId } = await params;
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden("Only admins can change roles");
+  const ctx = await requireWorkspaceAdmin();
   const body = await parseBody(
     request,
     z.object({
@@ -39,29 +38,31 @@ export const PATCH = route(async (request, { params }) => {
       disabled: z.boolean().optional(),
     }),
   );
-  await requireManageable(user, userId, body);
+  const target = await requireManageable(ctx, userId, body);
   if (body.role) {
-    if (body.role === "owner" && user.role !== "owner")
+    if (body.role === "owner" && ctx.role !== "owner")
       throw forbidden("Only an owner can make someone an owner");
-    await setMemberRole(userId, body.role);
+    if (target.source === "invite" && body.role !== "guest")
+      throw badRequest("Guests join through the workspace's Discord server to become members");
+    await setMemberRole(ctx.workspace.id, userId, body.role, ctx.user.id);
     await recordActivity({
-      actorId: user.id,
+      actorId: ctx.user.id,
+      workspaceId: ctx.workspace.id,
       kind: "member.role_changed",
       payload: { userId, role: body.role },
     });
   }
-  if (body.disabled !== undefined) await setMemberDisabled(userId, body.disabled);
+  if (body.disabled !== undefined)
+    await setMemberStatus(ctx.workspace.id, userId, !body.disabled, ctx.user.id);
   await invalidateSessionCache(userId);
-  await bumpPermissionVersion(userId);
   return json({ ok: true });
 });
 
 export const DELETE = route(async (_request, { params }) => {
   const { userId } = await params;
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden("Only admins can remove members");
-  await requireManageable(user, userId, { disabled: true });
-  await setMemberDisabled(userId, true);
+  const ctx = await requireWorkspaceAdmin();
+  await requireManageable(ctx, userId, { disabled: true });
+  await setMemberStatus(ctx.workspace.id, userId, false, ctx.user.id);
   await invalidateSessionCache(userId);
   return json({ ok: true });
 });

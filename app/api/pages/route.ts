@@ -18,8 +18,8 @@ const body = z.object({
 export const POST = route(async (request) => {
   const { user } = await requireAuthContext();
   const input = await parseBody(request, body);
-  await requireParentPermission(user, input.parentType, input.parentId);
-  const page = await createPage({ ...input, actorId: user.id });
+  const { workspaceId } = await requireParentPermission(user, input.parentType, input.parentId);
+  const page = await createPage({ ...input, actorId: user.id, workspaceId });
   if (input.icon || input.cover)
     await syncPageFileRefs(page.id, { icon: input.icon ?? null, cover: input.cover ?? null }, user);
   await invalidateSidebar();

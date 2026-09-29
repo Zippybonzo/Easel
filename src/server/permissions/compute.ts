@@ -1,4 +1,10 @@
-import { type PermissionLevel, highest, shareRoleToLevel, teamspaceRoleToLevel } from "./types";
+import {
+  type PermissionLevel,
+  highest,
+  lowest,
+  shareRoleToLevel,
+  teamspaceRoleToLevel,
+} from "./types";
 
 export type ShareInput = {
   subjectType: "user" | "teamspace" | "everyone" | "public";
@@ -29,9 +35,15 @@ export type ComputeInput = {
 export function computePermission(input: ComputeInput): PermissionLevel {
   const { user, page, shares, teamspace, membershipRole } = input;
 
-  if (!user) return input.isPublished ? "view" : "none";
+  const publicLevel: PermissionLevel = input.isPublished ? "view" : "none";
+  if (!user) return publicLevel;
 
   const userShare = shares.find((s) => s.subjectType === "user" && s.subjectId === user.id);
+  if (user.role === "guest")
+    return highest(
+      userShare ? lowest(shareRoleToLevel(userShare.role), "edit") : "none",
+      publicLevel,
+    );
   if (userShare) return shareRoleToLevel(userShare.role);
 
   if (user.role === "owner") return "full";
@@ -39,13 +51,10 @@ export function computePermission(input: ComputeInput): PermissionLevel {
   if (user.role === "admin") {
     if (!teamspace || teamspace.access !== "private") return "full";
     if (input.adminsSeePrivateTeamspaces) return "full";
-    if (membershipRole) return teamspaceRoleToLevel(membershipRole);
-    return "none";
+    return highest(membershipRole ? teamspaceRoleToLevel(membershipRole) : "none", publicLevel);
   }
 
   const everyone = shares.find((s) => s.subjectType === "everyone");
-
-  if (user.role === "guest") return everyone ? shareRoleToLevel(everyone.role) : "none";
 
   const privateOwner =
     page.parentType === "workspace_private"
@@ -53,7 +62,7 @@ export function computePermission(input: ComputeInput): PermissionLevel {
       : page.privateRoot
         ? page.privateRoot.createdBy
         : undefined;
-  if (privateOwner !== undefined) return privateOwner === user.id ? "full" : "none";
+  if (privateOwner !== undefined) return privateOwner === user.id ? "full" : publicLevel;
 
   const levels: PermissionLevel[] = [];
   const teamspaceOverride = shares.find(
@@ -78,7 +87,6 @@ export function computePermission(input: ComputeInput): PermissionLevel {
   }
 
   if (everyone) levels.push(shareRoleToLevel(everyone.role));
-  if (!levels.length && input.isPublished) levels.push("view");
 
-  return highest(...levels);
+  return highest(publicLevel, ...levels);
 }
