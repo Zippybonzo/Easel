@@ -1,3 +1,5 @@
+import { EASEL_BLOCK_SCHEMA, type Styles, normaliseInline, normaliseStyles } from "./block-schema";
+
 export type StyledText = {
   type: "text";
   text: string;
@@ -25,17 +27,22 @@ export function plainToInline(text: string): StyledText[] {
   return text ? [{ type: "text", text, styles: {} }] : [];
 }
 
+export const textStyles = (styles: unknown): Styles => normaliseStyles(styles, EASEL_BLOCK_SCHEMA);
+
+export const mergeRuns = (content: unknown[]): InlineNode[] =>
+  normaliseInline(content, EASEL_BLOCK_SCHEMA);
+
 export function inlineToMarkdown(content: unknown): string {
   if (content == null) return "";
   if (typeof content === "string") return content;
-  if (Array.isArray(content)) return content.map(inlineToMarkdown).join("");
+  if (Array.isArray(content)) return mergeRuns(content).map(inlineToMarkdown).join("");
   const n = content as any;
   if (n.type === "link") return `[${inlineToMarkdown(n.content)}](${n.href})`;
   if (n.type === "inlineEquation") return `$${n.props?.latex ?? ""}$`;
   if (n.type === "mention") return `@${n.props?.label ?? ""}`;
   if (n.type !== "text") return inlineToMarkdown(n.content);
   let t = String(n.text ?? "");
-  const s = (n.styles ?? {}) as Record<string, unknown>;
+  const s = textStyles(n.styles);
   if (s.code) t = `\`${t}\``;
   if (s.bold) t = `**${t}**`;
   if (s.italic) t = `*${t}*`;

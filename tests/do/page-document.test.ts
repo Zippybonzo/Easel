@@ -1,4 +1,4 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { blocksToYDoc, yDocToBlocks } from "@/server/durable-objects/yjs-blocks";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
@@ -8,6 +8,7 @@ import * as Y from "yjs";
 
 const MESSAGE_SYNC = 0;
 const MESSAGE_AUTH = 2;
+const MESSAGE_CUSTOM = 5;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, last_edited_at TEXT, last_edited_by TEXT, updated_at TEXT)`,
@@ -17,19 +18,86 @@ const SCHEMA = [
 
 const stubFor = (pageId: string) => env.PAGE_DOC.get(env.PAGE_DOC.idFromName(pageId));
 
-async function connect(pageId: string, role: string): Promise<WebSocket> {
-  const response = await stubFor(pageId).fetch(`https://do/ws?pageId=${pageId}`, {
+async function upgrade(pageId: string, role: string, userId = `user-${role}`): Promise<Response> {
+  return stubFor(pageId).fetch(`https://do/ws?pageId=${pageId}`, {
     headers: {
       upgrade: "websocket",
-      "x-easel-user": `user-${role}`,
+      "x-easel-user": userId,
       "x-easel-role": role,
       "x-easel-name": "Tester",
       "x-easel-color": "#2383e2",
     },
   });
-  const socket = response.webSocket!;
+}
+
+async function connect(pageId: string, role: string): Promise<WebSocket> {
+  const socket = (await upgrade(pageId, role)).webSocket!;
   socket.accept();
   return socket;
+}
+
+type Client = {
+  socket: WebSocket;
+  doc: Y.Doc;
+  denied: string[];
+  events: string[];
+  close: () => void;
+};
+
+async function openClient(
+  pageId: string,
+  role: string,
+  options: { userId?: string; doc?: Y.Doc } = {},
+): Promise<Client> {
+  const response = await upgrade(pageId, role, options.userId);
+  const socket = response.webSocket;
+  if (!socket) throw new Error(`upgrade refused with ${response.status}`);
+  socket.accept();
+  const doc = options.doc ?? new Y.Doc();
+  const denied: string[] = [];
+  const events: string[] = [];
+  let markSynced = () => {};
+  const synced = new Promise<void>((resolve) => {
+    markSynced = resolve;
+  });
+  socket.addEventListener("message", (event) => {
+    if (typeof event.data === "string") return;
+    const decoder = decoding.createDecoder(new Uint8Array(event.data as ArrayBuffer));
+    const type = decoding.readVarUint(decoder);
+    if (type === MESSAGE_SYNC) {
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, MESSAGE_SYNC);
+      const syncType = syncProtocol.readSyncMessage(decoder, encoder, doc, "remote");
+      if (encoding.length(encoder) > 1) socket.send(encoding.toUint8Array(encoder));
+      if (syncType === syncProtocol.messageYjsSyncStep2) markSynced();
+    } else if (type === MESSAGE_AUTH) {
+      decoding.readVarUint(decoder);
+      denied.push(decoding.readVarString(decoder));
+    } else if (type === MESSAGE_CUSTOM) events.push(decoding.readVarString(decoder));
+  });
+  const onUpdate = (update: Uint8Array, origin: unknown) => {
+    if (origin === "remote") return;
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    syncProtocol.writeUpdate(encoder, update);
+    socket.send(encoding.toUint8Array(encoder));
+  };
+  doc.on("update", onUpdate);
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, MESSAGE_SYNC);
+  syncProtocol.writeSyncStep1(encoder, doc);
+  socket.send(encoding.toUint8Array(encoder));
+  await Promise.race([synced, new Promise((r) => setTimeout(r, 4000))]);
+  return {
+    socket,
+    doc,
+    denied,
+    events,
+    close: () => {
+      doc.off("update", onUpdate);
+      socket.close();
+    },
+  };
 }
 
 function syncUpdate(doc: Y.Doc): Uint8Array {
@@ -39,19 +107,33 @@ function syncUpdate(doc: Y.Doc): Uint8Array {
   return encoding.toUint8Array(encoder);
 }
 
+function paragraphContainer(text: string): Y.XmlElement {
+  const container = new Y.XmlElement("blockContainer");
+  container.setAttribute("id", `b-${text}`);
+  const content = new Y.XmlElement("paragraph");
+  const node = new Y.XmlText();
+  node.insert(0, text);
+  content.insert(0, [node]);
+  container.insert(0, [content]);
+  return container;
+}
+
 function appendParagraph(doc: Y.Doc, text: string) {
   doc.transact(() => {
     const fragment = doc.getXmlFragment("document");
-    const container = new Y.XmlElement("blockContainer");
-    container.setAttribute("id", `b-${text}`);
-    const content = new Y.XmlElement("paragraph");
-    const node = new Y.XmlText();
-    node.insert(0, text);
-    content.insert(0, [node]);
-    container.insert(0, [content]);
-    fragment.insert(fragment.length, [container]);
+    fragment.insert(fragment.length, [paragraphContainer(text)]);
   });
 }
+
+function appendToGroup(doc: Y.Doc, text: string) {
+  doc.transact(() => {
+    const group = doc.getXmlFragment("document").get(0) as Y.XmlElement;
+    group.insert(group.length, [paragraphContainer(text)]);
+  });
+}
+
+const plain = (doc: Y.Doc) =>
+  JSON.stringify(yDocToBlocks(doc).map((block) => [block.type, block.content]));
 
 const waitFor = async (check: () => Promise<boolean>, ms = 5000) => {
   const started = Date.now();
@@ -61,6 +143,62 @@ const waitFor = async (check: () => Promise<boolean>, ms = 5000) => {
   }
   return false;
 };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const documentRow = (pageId: string) =>
+  env.DB.prepare(
+    "SELECT snapshot_json, plain_text, yjs_state FROM page_documents WHERE page_id = ?",
+  )
+    .bind(pageId)
+    .first<{
+      snapshot_json: string | null;
+      plain_text: string | null;
+      yjs_state: ArrayBuffer | null;
+    }>();
+
+async function seedPage(pageId: string, snapshot: string, state: Uint8Array | null = null) {
+  await env.DB.prepare(
+    "INSERT OR REPLACE INTO pages (id, title, updated_at) VALUES (?, 'Seeded', '2026-01-01')",
+  )
+    .bind(pageId)
+    .run();
+  await env.DB.prepare(
+    "INSERT OR REPLACE INTO page_documents (page_id, snapshot_json, yjs_state, plain_text, snapshot_version, updated_at) VALUES (?, ?, ?, '', '1', '2026-01-01')",
+  )
+    .bind(pageId, snapshot, state ? (state.buffer as ArrayBuffer) : null)
+    .run();
+}
+
+async function evict(pageId: string) {
+  await runInDurableObject(stubFor(pageId), async (instance: unknown) => {
+    const target = instance as { awareness: { destroy(): void } | null; doc: Y.Doc | null };
+    target.awareness?.destroy();
+    target.awareness = null;
+    target.doc?.destroy();
+    target.doc = null;
+  });
+}
+
+const forceSnapshot = (pageId: string) =>
+  stubFor(pageId).fetch(`https://do/snapshot?pageId=${pageId}`);
+
+const seededBlocks = [
+  {
+    id: "seed-heading",
+    type: "heading",
+    props: { level: 2 },
+    content: [{ type: "text", text: "Seeded title", styles: {} }],
+    children: [],
+  },
+  {
+    id: "seed-todo",
+    type: "checkListItem",
+    props: { checked: false },
+    content: [{ type: "text", text: "Seeded body", styles: {} }],
+    children: [],
+  },
+];
 
 describe("PageDocument durable object", () => {
   beforeAll(async () => {
@@ -164,4 +302,309 @@ describe("PageDocument durable object", () => {
     Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
     expect(JSON.stringify(yDocToBlocks(a))).toEqual(JSON.stringify(yDocToBlocks(b)));
   });
+});
+
+describe("PageDocument hydration", () => {
+  beforeAll(async () => {
+    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
+  });
+
+  it("keeps content that only existed in page_documents after the first editing session", async () => {
+    await seedPage("page-hydrate", JSON.stringify(seededBlocks));
+
+    const first = await openClient("page-hydrate", "edit");
+    expect(plain(first.doc)).toContain("Seeded title");
+    appendToGroup(first.doc, "typed on first open");
+    const written = await waitFor(
+      async () =>
+        !!(await documentRow("page-hydrate"))?.plain_text?.includes("typed on first open"),
+    );
+    expect(written).toBe(true);
+    first.close();
+    await sleep(200);
+    await evict("page-hydrate");
+
+    const second = await openClient("page-hydrate", "edit");
+    expect(plain(second.doc)).toContain("Seeded title");
+    expect(plain(second.doc)).toContain("typed on first open");
+    second.close();
+    await sleep(200);
+
+    await forceSnapshot("page-hydrate");
+    const row = await documentRow("page-hydrate");
+    expect(row?.plain_text).toContain("Seeded title");
+    expect(row?.plain_text).toContain("typed on first open");
+  });
+
+  it("persists the hydrated base even when nobody edits", async () => {
+    await seedPage("page-hydrate-idle", JSON.stringify(seededBlocks));
+    const viewer = await openClient("page-hydrate-idle", "view");
+    expect(plain(viewer.doc)).toContain("Seeded title");
+    viewer.close();
+    await sleep(200);
+    await runInDurableObject(
+      stubFor("page-hydrate-idle"),
+      async (_i: unknown, state: DurableObjectState) => {
+        const rows = state.storage.sql.exec("SELECT bytes FROM updates").toArray();
+        expect(rows.length).toBeGreaterThan(0);
+        const doc = new Y.Doc();
+        for (const row of rows) Y.applyUpdate(doc, new Uint8Array(row.bytes as ArrayBuffer));
+        expect(plain(doc)).toContain("Seeded title");
+      },
+    );
+  });
+
+  it("serves the same hydrated lineage to concurrent first connections", async () => {
+    await seedPage("page-hydrate-race", JSON.stringify(seededBlocks));
+    const [a, b] = await Promise.all([
+      openClient("page-hydrate-race", "edit"),
+      openClient("page-hydrate-race", "edit"),
+    ]);
+    const merged = new Y.Doc();
+    Y.applyUpdate(merged, Y.encodeStateAsUpdate(a.doc));
+    Y.applyUpdate(merged, Y.encodeStateAsUpdate(b.doc));
+    const titles = yDocToBlocks(merged).filter((block) => block.id === "seed-heading");
+    expect(titles).toHaveLength(1);
+    a.close();
+    b.close();
+  });
+
+  it("serves an empty page with its first block already in place", async () => {
+    await seedPage("page-empty", "[]");
+    const [a, b] = await Promise.all([
+      openClient("page-empty", "edit"),
+      openClient("page-empty", "edit"),
+    ]);
+    for (const client of [a, b]) {
+      expect(client.doc.getXmlFragment("document").length).toBe(1);
+      expect(yDocToBlocks(client.doc)).toHaveLength(1);
+    }
+    expect(yDocToBlocks(a.doc)[0]!.id).toBe(yDocToBlocks(b.doc)[0]!.id);
+    a.close();
+    b.close();
+  });
+
+  it("keeps typed props when hydrating from a snapshot", async () => {
+    await seedPage("page-hydrate-props", JSON.stringify(seededBlocks));
+    const client = await openClient("page-hydrate-props", "view");
+    const [heading, todo] = yDocToBlocks(client.doc);
+    expect(heading!.props.level).toBe(2);
+    expect(todo!.props.checked).toBe(false);
+    const group = client.doc.getXmlFragment("document").get(0) as Y.XmlElement;
+    const todoContent = (group.get(1) as Y.XmlElement).get(0) as Y.XmlElement;
+    expect(todoContent.getAttribute("checked")).toBe(false);
+    client.close();
+  });
+
+  it("never replaces D1 content with a blank document when hydration fails", async () => {
+    const corrupt = '[{"id":"x","type":"paragraph","content":[{"type":"text","text":"Keep me"';
+    await seedPage("page-hydrate-corrupt", corrupt);
+
+    const response = await upgrade("page-hydrate-corrupt", "edit");
+    if (response.webSocket) {
+      response.webSocket.accept();
+      const doc = new Y.Doc();
+      appendParagraph(doc, "blank overwrite");
+      response.webSocket.send(syncUpdate(doc));
+      await sleep(300);
+      response.webSocket.close();
+    } else expect(response.status).toBe(503);
+    await sleep(200);
+    await forceSnapshot("page-hydrate-corrupt").catch(() => null);
+    await runDurableObjectAlarm(stubFor("page-hydrate-corrupt")).catch(() => null);
+
+    const row = await documentRow("page-hydrate-corrupt");
+    expect(row?.snapshot_json).toBe(corrupt);
+  });
+
+  it("recovers a legacy log that lost its hydrated base", async () => {
+    const base = blocksToYDoc(seededBlocks);
+    const client = new Y.Doc();
+    Y.applyUpdate(client, Y.encodeStateAsUpdate(base));
+    appendToGroup(client, "legacy trailing edit");
+    const delta = Y.encodeStateAsUpdate(client, Y.encodeStateVector(base));
+    await seedPage("page-legacy", JSON.stringify(seededBlocks), Y.encodeStateAsUpdate(client));
+    await runInDurableObject(
+      stubFor("page-legacy"),
+      async (_i: unknown, state: DurableObjectState) => {
+        state.storage.sql.exec(
+          "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, 'someone')",
+          delta.buffer as ArrayBuffer,
+          new Date().toISOString(),
+        );
+        await state.storage.put("pageId", "page-legacy");
+      },
+    );
+
+    const reader = await openClient("page-legacy", "view");
+    const blocks = yDocToBlocks(reader.doc);
+    expect(blocks[0]!.id).toBe("seed-heading");
+    expect(plain(reader.doc)).toContain("Seeded body");
+    expect(plain(reader.doc)).toContain("legacy trailing edit");
+    reader.close();
+  });
+
+  it("merges a stray filler group left by a blank legacy load instead of adding a leading block", async () => {
+    const base = blocksToYDoc(seededBlocks);
+    const filler = new Y.Doc();
+    filler.getXmlFragment("document").insert(0, [new Y.XmlElement("blockGroup")]);
+    (filler.getXmlFragment("document").get(0) as Y.XmlElement).insert(0, [
+      (() => {
+        const container = new Y.XmlElement("blockContainer");
+        container.setAttribute("id", "filler");
+        container.insert(0, [new Y.XmlElement("paragraph")]);
+        return container;
+      })(),
+    ]);
+    await seedPage("page-legacy-filler", JSON.stringify(seededBlocks), Y.encodeStateAsUpdate(base));
+    await runInDurableObject(
+      stubFor("page-legacy-filler"),
+      async (_i: unknown, state: DurableObjectState) => {
+        state.storage.sql.exec(
+          "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, 'someone')",
+          Y.encodeStateAsUpdate(filler).buffer as ArrayBuffer,
+          new Date().toISOString(),
+        );
+        await state.storage.put("pageId", "page-legacy-filler");
+      },
+    );
+
+    const reader = await openClient("page-legacy-filler", "view");
+    const fragment = reader.doc.getXmlFragment("document");
+    expect(fragment.length).toBe(1);
+    const blocks = yDocToBlocks(reader.doc);
+    expect(blocks.map((block) => block.id)).toEqual(["seed-heading", "seed-todo"]);
+    reader.close();
+  });
+
+  it("refuses to write a blank snapshot over D1 content the document never contained", async () => {
+    await seedPage("page-guard", JSON.stringify(seededBlocks));
+    const filler = blocksToYDoc([]);
+    await runInDurableObject(
+      stubFor("page-guard"),
+      async (_i: unknown, state: DurableObjectState) => {
+        state.storage.sql.exec(
+          "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, NULL)",
+          Y.encodeStateAsUpdate(filler).buffer as ArrayBuffer,
+          new Date().toISOString(),
+        );
+        await state.storage.put("pageId", "page-guard");
+        await state.storage.put("seeded", true);
+      },
+    );
+    await forceSnapshot("page-guard");
+    const row = await documentRow("page-guard");
+    expect(row?.snapshot_json).toContain("Seeded title");
+  });
+
+  it("keeps restored content across an eviction", async () => {
+    await seedPage("page-replace", JSON.stringify(seededBlocks));
+    const editor = await openClient("page-replace", "edit");
+    const response = await stubFor("page-replace").fetch("https://do/replace", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        pageId: "page-replace",
+        blocks: [
+          {
+            id: "restored-todo",
+            type: "checkListItem",
+            props: { checked: false },
+            content: [{ type: "text", text: "restored", styles: {} }],
+            children: [],
+          },
+        ],
+      }),
+    });
+    expect(response.ok).toBe(true);
+    const replaced = await waitFor(async () => editor.events.includes("document_replaced"));
+    expect(replaced).toBe(true);
+    editor.close();
+    await sleep(200);
+    await evict("page-replace");
+
+    const reader = await openClient("page-replace", "view");
+    const blocks = yDocToBlocks(reader.doc);
+    expect(blocks.map((block) => block.id)).toEqual(["restored-todo"]);
+    expect(blocks[0]!.props.checked).toBe(false);
+    reader.close();
+  });
+});
+
+describe("PageDocument access control", () => {
+  beforeAll(async () => {
+    for (const statement of SCHEMA) await env.DB.prepare(statement).run();
+  });
+
+  it("ignores document state a viewer pushes through sync step 2", async () => {
+    await seedPage("page-viewer-step2", JSON.stringify(seededBlocks));
+    const local = new Y.Doc();
+    appendParagraph(local, "smuggled by a viewer");
+    const viewer = await openClient("page-viewer-step2", "view", { doc: local });
+    await sleep(300);
+    viewer.close();
+
+    const editor = await openClient("page-viewer-step2", "edit");
+    expect(plain(editor.doc)).not.toContain("smuggled by a viewer");
+    editor.close();
+    await sleep(200);
+    await forceSnapshot("page-viewer-step2");
+    expect((await documentRow("page-viewer-step2"))?.plain_text ?? "").not.toContain("smuggled");
+  });
+
+  it("does not relay client custom events, so nobody can spoof server events", async () => {
+    await seedPage("page-events", JSON.stringify(seededBlocks));
+    const attacker = await openClient("page-events", "view");
+    const victim = await openClient("page-events", "edit");
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MESSAGE_CUSTOM);
+    encoding.writeVarString(encoder, "document_replaced");
+    attacker.socket.send(encoding.toUint8Array(encoder));
+    await sleep(300);
+    expect(victim.events).not.toContain("document_replaced");
+
+    await stubFor("page-events").fetch("https://do/broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ event: "comments_changed" }),
+    });
+    expect(await waitFor(async () => victim.events.includes("comments_changed"))).toBe(true);
+    attacker.close();
+    victim.close();
+  });
+
+  it("relays an editor's sync step 2 to other connected clients", async () => {
+    await seedPage("page-step2-relay", JSON.stringify(seededBlocks));
+    const watcher = await openClient("page-step2-relay", "view");
+    const offline = new Y.Doc();
+    Y.applyUpdate(offline, Y.encodeStateAsUpdate(watcher.doc));
+    appendToGroup(offline, "offline edit");
+    const editor = await openClient("page-step2-relay", "edit", { doc: offline });
+    expect(await waitFor(async () => plain(watcher.doc).includes("offline edit"), 3000)).toBe(true);
+    watcher.close();
+    editor.close();
+  });
+
+  it.each([
+    ["first", 0],
+    ["second", 1],
+  ])(
+    "credits the editor who actually sent the last update when they connected %s",
+    async (_, writer) => {
+      const pageId = `page-last-editor-${writer}`;
+      await seedPage(pageId, JSON.stringify(seededBlocks));
+      const clients = [
+        await openClient(pageId, "edit", { userId: "editor-0" }),
+        await openClient(pageId, "edit", { userId: "editor-1" }),
+      ];
+      appendToGroup(clients[writer]!.doc, "active change");
+      await waitFor(async () => plain(clients[1 - writer]!.doc).includes("active change"), 3000);
+      await forceSnapshot(pageId);
+      const row = await env.DB.prepare("SELECT last_edited_by FROM pages WHERE id = ?")
+        .bind(pageId)
+        .first<{ last_edited_by: string | null }>();
+      expect(row?.last_edited_by).toBe(`editor-${writer}`);
+      for (const client of clients) client.close();
+    },
+  );
 });

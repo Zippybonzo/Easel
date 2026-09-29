@@ -26,6 +26,8 @@ const PLAIN_TEXT_LIMIT = 100_000;
 const BLOCK_INDEX_LIMIT = 500;
 const BLOCK_INDEX_CHUNK = 100;
 
+const CLIENT_EVENTS: ReadonlySet<string> = new Set();
+
 type Attachment = {
   userId: string;
   role: string;
@@ -35,16 +37,24 @@ type Attachment = {
   clients?: number[];
 };
 
+type DocumentRow = { yjs_state: ArrayBuffer | null; snapshot_json: string | null };
+
+const isSocket = (origin: unknown): origin is WebSocket =>
+  !!origin && typeof origin === "object" && "serializeAttachment" in origin;
+
 export class PageDocument extends DurableObject<EaselEnv> {
   private doc: Y.Doc | null = null;
+  private loading: Promise<Y.Doc> | null = null;
   private awareness: awarenessProtocol.Awareness | null = null;
   private pageId: string | null = null;
   private updatesSinceCompact = 0;
   private bytesSinceCompact = 0;
   private dirty = false;
   private locked = false;
+  private seeded = false;
   private lastVersionAt = 0;
   private hadEditors = false;
+  private lastEditor: string | null = null;
   /** Mirrors the scheduled alarm so the hot path never touches storage to check it. */
   private alarmAt = 0;
 
@@ -60,21 +70,40 @@ export class PageDocument extends DurableObject<EaselEnv> {
       this.ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)",
       );
-      const meta = await this.ctx.storage.get<any>(["pageId", "lastVersionAt", "dirty", "locked"]);
+      const meta = await this.ctx.storage.get<any>([
+        "pageId",
+        "lastVersionAt",
+        "dirty",
+        "locked",
+        "seeded",
+      ]);
       this.pageId = (meta.get("pageId") as string | undefined) ?? null;
       this.lastVersionAt = (meta.get("lastVersionAt") as number | undefined) ?? 0;
       this.dirty = (meta.get("dirty") as boolean | undefined) ?? false;
       this.locked = (meta.get("locked") as boolean | undefined) ?? false;
+      this.seeded = (meta.get("seeded") as boolean | undefined) ?? false;
       this.alarmAt = (await this.ctx.storage.getAlarm()) ?? 0;
     });
   }
 
   private async ensureDoc(pageId: string): Promise<Y.Doc> {
     if (this.doc) return this.doc;
-    this.pageId = pageId;
-    await this.ctx.storage.put("pageId", pageId);
-    const doc = new Y.Doc();
+    if (!this.loading)
+      this.loading = this.loadDoc(pageId).finally(() => {
+        this.loading = null;
+      });
+    return this.loading;
+  }
+
+  private async loadDoc(pageId: string): Promise<Y.Doc> {
+    if (this.pageId !== pageId) {
+      this.pageId = pageId;
+      await this.ctx.storage.put("pageId", pageId);
+    }
+    const { blocksToYDoc, repairYDoc } = await import("./yjs-blocks");
     const rows = this.ctx.storage.sql.exec("SELECT bytes FROM updates ORDER BY seq").toArray();
+    const doc = new Y.Doc();
+    let rewrite = false;
     if (rows.length) {
       let bytes = 0;
       Y.transact(doc, () => {
@@ -86,11 +115,33 @@ export class PageDocument extends DurableObject<EaselEnv> {
       });
       this.updatesSinceCompact = rows.length;
       this.bytesSinceCompact = bytes;
-    } else {
-      await this.hydrateFromD1(doc, pageId);
     }
+    if (!rows.length || !this.seeded) {
+      await this.mergeFromD1(doc, pageId);
+      rewrite = true;
+    }
+    if (repairYDoc(doc)) rewrite = true;
+    if (!doc.getXmlFragment("document").length) {
+      Y.applyUpdate(doc, Y.encodeStateAsUpdate(blocksToYDoc([])));
+      rewrite = true;
+    }
+    if (rewrite) this.writeBase(doc);
+    if (!this.seeded) {
+      this.seeded = true;
+      await this.ctx.storage.put("seeded", true);
+    }
+
     doc.on("update", (update: Uint8Array, origin: unknown) => {
-      this.persistUpdate(update, typeof origin === "string" ? origin : null);
+      const socket = isSocket(origin) ? origin : null;
+      const userId = socket
+        ? ((socket.deserializeAttachment() as Attachment | null)?.userId ?? null)
+        : null;
+      if (socket) {
+        this.lastEditor = userId;
+        this.hadEditors = true;
+      }
+      this.persistUpdate(update, userId);
+      this.broadcastUpdate(update, socket);
     });
     this.doc = doc;
     this.awareness = new awarenessProtocol.Awareness(doc);
@@ -104,7 +155,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
    * evicts it, which is pure GB-s for state we can rebuild from one compacted blob.
    */
   private releaseDoc(): void {
-    if (this.dirty || this.ctx.getWebSockets().length > 0) return;
+    if (this.dirty || this.loading || this.ctx.getWebSockets().length > 0) return;
     if (this.awareness) {
       this.awareness.off("update", this.onAwarenessUpdate);
       this.awareness.destroy();
@@ -124,14 +175,13 @@ export class PageDocument extends DurableObject<EaselEnv> {
   ) => {
     if (!this.awareness) return;
     const changed = [...added, ...updated, ...removed];
-    if (origin && typeof origin === "object" && "serializeAttachment" in (origin as object)) {
-      const socket = origin as WebSocket;
-      const attachment = (socket.deserializeAttachment() as Attachment | null) ?? null;
+    if (isSocket(origin)) {
+      const attachment = (origin.deserializeAttachment() as Attachment | null) ?? null;
       if (attachment) {
         const owned = new Set(attachment.clients ?? []);
         for (const id of [...added, ...updated]) owned.add(id);
         for (const id of removed) owned.delete(id);
-        socket.serializeAttachment({ ...attachment, clients: [...owned] } satisfies Attachment);
+        origin.serializeAttachment({ ...attachment, clients: [...owned] } satisfies Attachment);
       }
     }
     const encoder = encoding.createEncoder();
@@ -140,32 +190,58 @@ export class PageDocument extends DurableObject<EaselEnv> {
       encoder,
       awarenessProtocol.encodeAwarenessUpdate(this.awareness, changed),
     );
-    this.broadcast(encoding.toUint8Array(encoder), origin as WebSocket | null);
+    this.broadcast(encoding.toUint8Array(encoder), isSocket(origin) ? origin : null);
   };
 
-  private async hydrateFromD1(doc: Y.Doc, pageId: string): Promise<void> {
-    const row = await this.env.DB.prepare(
+  private async readDocumentRow(pageId: string): Promise<DocumentRow | null> {
+    return this.env.DB.prepare(
       "SELECT yjs_state, snapshot_json FROM page_documents WHERE page_id = ?",
     )
       .bind(pageId)
-      .first<{ yjs_state: ArrayBuffer | null; snapshot_json: string | null }>();
+      .first<DocumentRow>();
+  }
+
+  private parseSnapshot(row: DocumentRow | null): unknown[] {
+    if (!row?.snapshot_json) return [];
+    const blocks = JSON.parse(row.snapshot_json);
+    return Array.isArray(blocks) ? blocks : [];
+  }
+
+  private async mergeFromD1(doc: Y.Doc, pageId: string): Promise<void> {
+    const row = await this.readDocumentRow(pageId);
     if (row?.yjs_state) {
-      Y.applyUpdate(doc, new Uint8Array(row.yjs_state));
-      return;
-    }
-    if (row?.snapshot_json) {
+      const state = new Uint8Array(row.yjs_state);
       try {
-        const blocks = JSON.parse(row.snapshot_json);
-        if (Array.isArray(blocks) && blocks.length) {
-          const { blocksToYDoc } = await import("./yjs-blocks");
-          const seeded = blocksToYDoc(blocks);
-          Y.applyUpdate(doc, Y.encodeStateAsUpdate(seeded));
-          seeded.destroy();
-        }
+        Y.decodeUpdate(state);
+        Y.applyUpdate(doc, state);
       } catch (e) {
-        console.error("hydrate failed", e);
+        console.error("stored yjs_state is unreadable, falling back to the snapshot", e);
       }
     }
+    const { blocksToYDoc, isBlankDocument, normaliseSnapshot, yDocToBlocks } = await import(
+      "./yjs-blocks"
+    );
+    if (!isBlankDocument(yDocToBlocks(doc))) return;
+    const blocks = normaliseSnapshot(this.parseSnapshot(row));
+    if (isBlankDocument(blocks)) return;
+    const seeded = blocksToYDoc(blocks);
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(seeded));
+    seeded.destroy();
+  }
+
+  private writeBase(doc: Y.Doc): void {
+    const state = Y.encodeStateAsUpdate(doc);
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("DELETE FROM updates");
+      this.ctx.storage.sql.exec(
+        "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, ?)",
+        state.buffer as ArrayBuffer,
+        new Date().toISOString(),
+        this.lastEditor,
+      );
+    });
+    this.updatesSinceCompact = 1;
+    this.bytesSinceCompact = state.byteLength;
   }
 
   private persistUpdate(update: Uint8Array, userId: string | null): void {
@@ -179,7 +255,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     this.bytesSinceCompact += update.byteLength;
     this.markDirty();
     if (this.updatesSinceCompact >= COMPACT_EVERY || this.bytesSinceCompact >= COMPACT_BYTES)
-      void this.compact();
+      this.compact();
     this.scheduleSnapshot();
   }
 
@@ -200,17 +276,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
     void this.ctx.storage.put("dirty", true);
   }
 
-  private async compact(): Promise<void> {
-    if (!this.doc) return;
-    const state = Y.encodeStateAsUpdate(this.doc);
-    this.ctx.storage.sql.exec("DELETE FROM updates");
-    this.ctx.storage.sql.exec(
-      "INSERT INTO updates (bytes, ts, user_id) VALUES (?, ?, NULL)",
-      state.buffer as ArrayBuffer,
-      new Date().toISOString(),
-    );
-    this.updatesSinceCompact = 1;
-    this.bytesSinceCompact = state.byteLength;
+  private compact(): void {
+    if (this.doc) this.writeBase(this.doc);
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -230,7 +297,12 @@ export class PageDocument extends DurableObject<EaselEnv> {
     }
     if (url.pathname.endsWith("/snapshot")) {
       const pageId = url.searchParams.get("pageId") ?? this.pageId;
-      if (pageId) await this.ensureDoc(pageId);
+      try {
+        if (pageId) await this.ensureDoc(pageId);
+      } catch (e) {
+        console.error("page document failed to load", e);
+        return new Response("Document unavailable", { status: 503 });
+      }
       await this.writeSnapshot(true);
       this.releaseDoc();
       return Response.json({ ok: true });
@@ -253,7 +325,13 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const color = request.headers.get("x-easel-color") ?? "#2383e2";
     if (!pageId) return new Response("Missing pageId", { status: 400 });
 
-    const doc = await this.ensureDoc(pageId);
+    let doc: Y.Doc;
+    try {
+      doc = await this.ensureDoc(pageId);
+    } catch (e) {
+      console.error("page document failed to load", e);
+      return new Response("Document unavailable", { status: 503 });
+    }
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server);
@@ -294,20 +372,22 @@ export class PageDocument extends DurableObject<EaselEnv> {
 
     switch (messageType) {
       case MESSAGE_SYNC: {
-        const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, MESSAGE_SYNC);
-        const syncType = decoding.readVarUint(decoder);
-        decoder.pos--;
-        if (syncType === syncProtocol.messageYjsUpdate && readOnly) {
-          this.sendDenied(ws, this.locked ? "This page is locked" : "You have view-only access");
+        const syncType = decoding.peekVarUint(decoder);
+        if (
+          syncType !== syncProtocol.messageYjsSyncStep1 &&
+          syncType !== syncProtocol.messageYjsSyncStep2 &&
+          syncType !== syncProtocol.messageYjsUpdate
+        )
+          return;
+        if (readOnly && syncType !== syncProtocol.messageYjsSyncStep1) {
+          if (syncType === syncProtocol.messageYjsUpdate)
+            this.sendDenied(ws, this.locked ? "This page is locked" : "You have view-only access");
           return;
         }
-        syncProtocol.readSyncMessage(decoder, encoder, doc, attachment?.userId ?? null);
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, MESSAGE_SYNC);
+        syncProtocol.readSyncMessage(decoder, encoder, doc, ws);
         if (encoding.length(encoder) > 1) ws.send(encoding.toUint8Array(encoder));
-        if (syncType === syncProtocol.messageYjsUpdate) {
-          this.broadcastRaw(new Uint8Array(message), ws);
-          this.hadEditors = true;
-        }
         break;
       }
       case MESSAGE_AWARENESS: {
@@ -320,7 +400,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       }
       case MESSAGE_CUSTOM: {
         const event = decoding.readVarString(decoder);
-        this.broadcastCustom(event, undefined, ws);
+        if (CLIENT_EVENTS.has(event)) this.broadcastCustom(event, undefined, ws);
         break;
       }
       default:
@@ -351,6 +431,14 @@ export class PageDocument extends DurableObject<EaselEnv> {
 
   private broadcast(data: Uint8Array, exclude?: WebSocket | null): void {
     this.broadcastRaw(data, exclude);
+  }
+
+  private broadcastUpdate(update: Uint8Array, exclude: WebSocket | null): void {
+    if (!this.ctx.getWebSockets().length) return;
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    syncProtocol.writeUpdate(encoder, update);
+    this.broadcastRaw(encoding.toUint8Array(encoder), exclude);
   }
 
   broadcastCustom(event: string, payload?: unknown, exclude?: WebSocket | null): void {
@@ -400,22 +488,37 @@ export class PageDocument extends DurableObject<EaselEnv> {
     doc.transact(() => {
       const fragment = doc.getXmlFragment("document");
       fragment.delete(0, fragment.length);
+      Y.applyUpdate(doc, Y.encodeStateAsUpdate(fresh));
     });
-    Y.applyUpdate(doc, Y.encodeStateAsUpdate(fresh));
     fresh.destroy();
-    await this.compact();
+    this.compact();
     await this.writeSnapshot(true);
     this.broadcastCustom("document_replaced", { pageId });
     this.releaseDoc();
   }
 
+  private async wouldBlankStoredContent(doc: Y.Doc, pageId: string): Promise<boolean> {
+    if (Y.snapshot(doc).ds.clients.size > 0) return false;
+    const { isBlankDocument, normaliseSnapshot } = await import("./yjs-blocks");
+    const row = await this.readDocumentRow(pageId);
+    try {
+      return !isBlankDocument(normaliseSnapshot(this.parseSnapshot(row)));
+    } catch {
+      return !!row?.snapshot_json;
+    }
+  }
+
   async writeSnapshot(force: boolean): Promise<void> {
-    if (!this.doc || !this.pageId) return;
+    const doc = this.doc;
+    const pageId = this.pageId;
+    if (!doc || !pageId) return;
     if (!this.dirty && !force) return;
     this.dirty = false;
     await this.ctx.storage.put("dirty", false);
 
-    const { yDocToBlocks, blocksToPlainText, extractBlockIndex } = await import("./yjs-blocks");
+    const { yDocToBlocks, blocksToPlainText, extractBlockIndex, isBlankDocument } = await import(
+      "./yjs-blocks"
+    );
     const now = new Date().toISOString();
     const lastEditor = this.lastEditorId();
 
@@ -425,13 +528,19 @@ export class PageDocument extends DurableObject<EaselEnv> {
     let snapshotJson: string;
     let plainText: string;
     let entries: ReturnType<typeof extractBlockIndex>;
+    let blank: boolean;
     {
-      const blocks = yDocToBlocks(this.doc);
+      const blocks = yDocToBlocks(doc);
+      blank = isBlankDocument(blocks);
       snapshotJson = JSON.stringify(blocks);
       plainText = blocksToPlainText(blocks).slice(0, PLAIN_TEXT_LIMIT);
       entries = extractBlockIndex(blocks).slice(0, BLOCK_INDEX_LIMIT);
     }
-    const state = Y.encodeStateAsUpdate(this.doc);
+    if (blank && (await this.wouldBlankStoredContent(doc, pageId))) {
+      console.error("refusing to replace stored content with a blank document", pageId);
+      return;
+    }
+    const state = Y.encodeStateAsUpdate(doc);
 
     await this.env.DB.batch([
       this.env.DB.prepare(
@@ -439,26 +548,23 @@ export class PageDocument extends DurableObject<EaselEnv> {
          VALUES (?, ?, ?, ?, '1', ?)
          ON CONFLICT(page_id) DO UPDATE SET snapshot_json = excluded.snapshot_json,
            yjs_state = excluded.yjs_state, plain_text = excluded.plain_text, updated_at = excluded.updated_at`,
-      ).bind(this.pageId, snapshotJson, state.buffer as ArrayBuffer, plainText, now),
-      this.env.DB.prepare("DELETE FROM page_block_index WHERE page_id = ?").bind(this.pageId),
+      ).bind(pageId, snapshotJson, state.buffer as ArrayBuffer, plainText, now),
+      this.env.DB.prepare("DELETE FROM page_block_index WHERE page_id = ?").bind(pageId),
       this.env.DB.prepare(
         "UPDATE pages SET last_edited_at = ?, last_edited_by = COALESCE(?, last_edited_by), updated_at = ? WHERE id = ?",
-      ).bind(now, lastEditor, now, this.pageId),
+      ).bind(now, lastEditor, now, pageId),
     ]);
 
     // Index rows go out in chunks so we never hold one enormous statement array
     // alongside the encoded document.
-    const seen = new Set<string>();
     let chunk: D1PreparedStatement[] = [];
     for (const entry of entries) {
-      if (seen.has(entry.blockId)) continue;
-      seen.add(entry.blockId);
       chunk.push(
         this.env.DB.prepare(
           `INSERT OR REPLACE INTO page_block_index (page_id, block_id, block_type, ref_page_id, ref_database_id, ref_view_id, ref_file_id)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
         ).bind(
-          this.pageId,
+          pageId,
           entry.blockId,
           entry.blockType,
           entry.refPageId ?? null,
@@ -474,7 +580,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     }
     if (chunk.length) await this.env.DB.batch(chunk);
 
-    await this.env.JOBS.send({ type: "index_page", pageId: this.pageId });
+    await this.env.JOBS.send({ type: "index_page", pageId });
 
     const elapsed = Date.now() - this.lastVersionAt;
     if (elapsed > VERSION_INTERVAL_MS) {
@@ -482,7 +588,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       await this.ctx.storage.put("lastVersionAt", this.lastVersionAt);
       await this.env.JOBS.send({
         type: "maybe_version",
-        pageId: this.pageId,
+        pageId,
         reason: "interval",
         actorId: lastEditor,
       });
@@ -490,10 +596,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
   }
 
   private lastEditorId(): string | null {
-    for (const socket of this.ctx.getWebSockets()) {
-      const attachment = socket.deserializeAttachment() as Attachment | null;
-      if (attachment && ["edit", "full"].includes(attachment.role)) return attachment.userId;
-    }
+    if (this.lastEditor) return this.lastEditor;
     const row = this.ctx.storage.sql
       .exec("SELECT user_id FROM updates WHERE user_id IS NOT NULL ORDER BY seq DESC LIMIT 1")
       .toArray()[0];
