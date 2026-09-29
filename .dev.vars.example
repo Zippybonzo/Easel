@@ -1,0 +1,47 @@
+# Copy to .dev.vars for local development. .dev.vars is gitignored; never commit real values.
+# In production, set the secrets with `npx wrangler secret put <NAME>` and the vars in wrangler.jsonc.
+
+# Public origin of the app, no trailing slash. http://localhost:3000 for pnpm dev, http://localhost:8787 for pnpm preview.
+APP_URL=http://localhost:8787
+
+# Id of the Discord server whose members may sign in. Right-click the server with Developer Mode on and copy its id.
+WORKSPACE_DISCORD_GUILD_ID=000000000000000000
+
+# "true" serves resized image variants through Cloudflare Images; leave "false" unless Images is enabled on the zone.
+CF_IMAGES_ENABLED=false
+
+# Discord application client id (https://discord.com/developers/applications, OAuth2).
+DISCORD_CLIENT_ID=your-discord-client-id
+
+# Discord application client secret, from the same OAuth2 page.
+DISCORD_CLIENT_SECRET=your-discord-client-secret
+
+# Any long random string that signs session cookies. Generate one with `openssl rand -hex 32`.
+SESSION_SECRET=replace-with-a-long-random-string
+
+# Optional: Discord bot token; enables the hourly role and teamspace membership sync.
+DISCORD_BOT_TOKEN=
+
+# Optional: Discord webhook URL that receives form-submission notifications.
+DISCORD_WEBHOOK_URL=
+
+# Optional: Cloudflare account id, used with the next three values for presigned direct-to-R2 uploads.
+R2_ACCOUNT_ID=
+
+# Optional: R2 API token access key id.
+R2_ACCESS_KEY_ID=
+
+# Optional: R2 API token secret access key.
+R2_SECRET_ACCESS_KEY=
+
+# Optional: R2 bucket name for presigned uploads; defaults to easel-files.
+R2_BUCKET=easel-files
+
+# Optional: Cloudflare Turnstile secret key that protects anonymous forms.
+TURNSTILE_SECRET_KEY=
+
+# Optional: Turnstile site key rendered on anonymous forms; read at build time, so set it in the build environment too.
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=
+
+# Playwright only: "1" lets tests sign in with the x-easel-test-user header. Never set this in production.
+E2E_TEST_MODE=

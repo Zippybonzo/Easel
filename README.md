@@ -7,8 +7,9 @@ KV, Queues and Cron Triggers.
 
 Sign-in is Discord only, and workspace roles follow Discord guild roles.
 
-**Easel has no AI features.** `pnpm audit:no-ai` fails the build if an AI dependency or an
-"Ask AI" string appears anywhere in the repo, and CI runs it on every push.
+**Easel has no AI features.** `pnpm audit:no-ai` fails the build if an AI dependency, an `ai`
+binding in a `wrangler*.json*` config, or an "Ask AI" string appears anywhere in the repo, and CI
+runs it on every push and pull request.
 
 ## What is in the box
 
@@ -75,11 +76,15 @@ npx wrangler secret put SESSION_SECRET           # any long random string
 npx wrangler secret put R2_ACCOUNT_ID            # for presigned direct uploads
 npx wrangler secret put R2_ACCESS_KEY_ID
 npx wrangler secret put R2_SECRET_ACCESS_KEY
+npx wrangler secret put R2_BUCKET                # defaults to easel-files
 npx wrangler secret put TURNSTILE_SECRET_KEY     # optional, for anonymous forms
 ```
 
-Locally the same names go in `.dev.vars`. R2 credentials are optional: without them uploads
-are proxied through the Worker instead of going straight to R2.
+Locally the same names go in `.dev.vars`; `.dev.vars.example` lists every variable with a
+placeholder value and a one-line hint, so `cp .dev.vars.example .dev.vars` is the whole setup.
+R2 credentials are optional: without them uploads are proxied through the Worker instead of
+going straight to R2. Turnstile on anonymous forms also needs `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
+set at build time.
 
 ### 5. Migrate, seed, run
 
@@ -110,11 +115,20 @@ pnpm run deploy
 | `pnpm db:migrate:local` / `:remote` | apply migrations |
 | `pnpm db:seed` | demo workspace, teamspace, database with every property type, and a form |
 | `pnpm db:verify` | recompute denormalised columns and report drift |
+| `pnpm lint` | Biome lint and format check (`pnpm lint:fix` to apply fixes) |
+| `pnpm typecheck` | `tsc --noEmit` |
 | `pnpm test` | unit tests (properties, filters, formulas, permissions, aggregations) |
 | `pnpm test:do` | Durable Object and Yjs convergence tests |
 | `pnpm test:e2e` | Playwright against the preview build |
 | `pnpm audit:no-ai` | fail if anything AI-shaped appears |
 | `pnpm docs:api` | regenerate `docs/openapi.json` |
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request: `pnpm install --frozen-lockfile`,
+then `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:do` and `pnpm audit:no-ai`. The pnpm
+version comes from `packageManager` in `package.json` and Node is 22. Playwright is not part of
+CI; run `pnpm test:e2e` locally against a preview build.
 
 ## Backup and restore
 
