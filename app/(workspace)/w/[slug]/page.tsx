@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import { favoritePages, onlyVisible, recentPages, upcomingPages } from "@/server/db/queries/pages";
 import { requireShellContext } from "@/server/tenancy/shell";
@@ -22,7 +23,10 @@ export default async function HomePage() {
 
   return (
     <>
-      <PageChrome breadcrumbs={[{ id: "home", title: "Home" }]} meta={null} />
+      <PageChrome
+        breadcrumbs={[{ id: "home", title: "Home", href: workspacePath(auth.workspace.slug) }]}
+        meta={null}
+      />
       <div className="mx-auto w-full max-w-[900px] px-12 py-16">
         <HomeGreeting name={auth.user.globalName || auth.user.username} />
 

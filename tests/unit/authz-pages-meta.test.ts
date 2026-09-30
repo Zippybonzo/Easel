@@ -16,7 +16,7 @@ const { upcomingPages, visiblePageTitle, pageChromeState, onlyVisible, toggleFav
   await import("@/server/db/queries/pages");
 const { GET: recent } = await import("@app/api/pages/recent/route");
 const { GET: breadcrumbs } = await import("@app/api/pages/[pageId]/breadcrumbs/route");
-const { greetingFor } = await import("@app/(workspace)/home-greeting");
+const { greetingFor } = await import("@app/(workspace)/w/[slug]/home-greeting");
 
 let env: TestEnv;
 const user = (id: string, role: "owner" | "admin" | "member" | "guest" = "member") =>

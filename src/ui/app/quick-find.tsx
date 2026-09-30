@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { debounce } from "@/lib/debounce";
 import { apiGet, apiPost } from "@/lib/fetcher";
+import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import type { SearchHit } from "@/server/search";
 import { Command } from "cmdk";
@@ -457,19 +458,19 @@ export function QuickFind({
                   id="settings"
                   icon={<Settings size={14} />}
                   title="Go to settings"
-                  onSelect={() => go("/settings")}
+                  onSelect={() => go(workspacePath(workspace.slug, "settings"))}
                 />
                 <ActionItem
                   id="trash"
                   icon={<Trash2 size={14} />}
                   title="Go to trash"
-                  onSelect={() => go("/trash")}
+                  onSelect={() => go(workspacePath(workspace.slug, "trash"))}
                 />
                 <ActionItem
                   id="updates"
                   icon={<Clock size={14} />}
                   title="All updates"
-                  onSelect={() => go("/updates")}
+                  onSelect={() => go(workspacePath(workspace.slug, "updates"))}
                 />
               </Command.Group>
             ) : null}

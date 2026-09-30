@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/paths";
 import { listTeamspaces } from "@/server/db/queries/teamspaces";
 import { listMembers } from "@/server/db/queries/workspace";
 import { visibleTeamspaceIds } from "@/server/permissions";
@@ -32,7 +33,12 @@ export default async function SearchPage({
 
   return (
     <>
-      <PageChrome breadcrumbs={[{ id: "search", title: "Search" }]} meta={null} />
+      <PageChrome
+        breadcrumbs={[
+          { id: "search", title: "Search", href: workspacePath(auth.workspace.slug, "search") },
+        ]}
+        meta={null}
+      />
       <div className="mx-auto w-full max-w-[760px] px-12 py-12">
         <SearchResults
           initialQuery={q}

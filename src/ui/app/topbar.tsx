@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
+import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
   ChevronsRight,
@@ -40,7 +41,13 @@ import { Tooltip } from "../tooltip";
 import { useWorkspace } from "./providers";
 import { ShareDialog } from "./share-dialog";
 
-export type BreadcrumbEntry = { id: string; title: string; icon?: any; kind?: "page" | "database" };
+export type BreadcrumbEntry = {
+  id: string;
+  title: string;
+  icon?: any;
+  kind?: "page" | "database";
+  href?: string;
+};
 
 export type PageMeta = {
   id: string;
@@ -87,7 +94,7 @@ export function Topbar({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const { presence, user } = useWorkspace();
+  const { presence, user, workspace } = useWorkspace();
   const [favorite, setFavorite] = useState(page?.favorite ?? false);
   const [shareOpen, setShareOpen] = useState(false);
 
@@ -173,7 +180,7 @@ export function Topbar({
                 <span className="px-1 text-[var(--tb-text)] opacity-50">…</span>
               ) : (
                 <Link
-                  href={`/${entry.id}`}
+                  href={entry.href ?? `/${entry.id}`}
                   className="easel-hover flex min-w-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                 >
                   <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
@@ -398,7 +405,7 @@ export function Topbar({
                       await apiDelete(`/api/pages/${page.id}`);
                       window.dispatchEvent(new Event("easel:sidebar-refresh"));
                       toast("Moved to Trash");
-                      router.push("/");
+                      router.push(workspacePath(workspace.slug));
                     }}
                   >
                     Move to Trash

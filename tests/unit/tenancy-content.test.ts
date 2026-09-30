@@ -70,9 +70,9 @@ const { GET: listMembersRoute } = await import("@app/api/members/route");
 const { PUT: putTeamspaceMember } = await import(
   "@app/api/teamspaces/[teamspaceId]/members/[userId]/route"
 );
-const { default: UpdatesPage } = await import("@app/(workspace)/updates/page");
-const { default: TrashPage } = await import("@app/(workspace)/trash/page");
-const { default: TemplatesPage } = await import("@app/(workspace)/templates/page");
+const { default: UpdatesPage } = await import("@app/(workspace)/w/[slug]/updates/page");
+const { default: TrashPage } = await import("@app/(workspace)/w/[slug]/trash/page");
+const { default: TemplatesPage } = await import("@app/(workspace)/w/[slug]/templates/page");
 
 const A = DEFAULT_WORKSPACE;
 const B = "ws-b";

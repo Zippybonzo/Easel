@@ -113,14 +113,18 @@ export function SettingsDialog({
   initialTab?: string;
 }) {
   const { user, workspace } = useWorkspace();
+  const tabs = useMemo(
+    () => (user.role === "guest" ? TABS.filter((t) => t.group === "Account") : TABS),
+    [user.role],
+  );
   const [tab, setTab] = useState<TabId>(
-    TABS.some((t) => t.id === initialTab) ? (initialTab as TabId) : "account",
+    tabs.some((t) => t.id === initialTab) ? (initialTab as TabId) : "account",
   );
   const [query, setQuery] = useState("");
   const [data, setData] = useState<any>({});
 
   useEffect(() => {
-    if (open && initialTab && TABS.some((t) => t.id === initialTab)) setTab(initialTab as TabId);
+    if (open && initialTab && tabs.some((t) => t.id === initialTab)) setTab(initialTab as TabId);
   }, [open, initialTab]);
 
   useEffect(() => {
@@ -146,9 +150,9 @@ export function SettingsDialog({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return TABS;
-    return TABS.filter((t) => t.label.toLowerCase().includes(q));
-  }, [query]);
+    if (!q) return tabs;
+    return tabs.filter((t) => t.label.toLowerCase().includes(q));
+  }, [query, tabs]);
 
   const groups = useMemo(() => {
     const out: { name: string; items: typeof TABS }[] = [];
@@ -160,7 +164,7 @@ export function SettingsDialog({
     return out;
   }, [filtered]);
 
-  const active = TABS.find((t) => t.id === tab) ?? TABS[0]!;
+  const active = tabs.find((t) => t.id === tab) ?? tabs[0]!;
   const isMobile = useIsMobile();
   // On a phone the two panes become a drill-down: the tab list, then the
   // selected pane with a back control.
@@ -283,7 +287,7 @@ export function SettingsDialog({
               {active.description}
             </DialogPrimitive.Description>
             <div className="pb-10">
-              {tab === "account" ? (
+              {active.id === "account" ? (
                 <AccountSettings
                   user={{
                     id: user.id,
