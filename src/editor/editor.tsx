@@ -2,6 +2,7 @@
 
 import { useCreateBlockNote } from "@blocknote/react";
 import {
+  AddCommentButton,
   BasicTextStyleButton,
   BlockTypeSelect,
   ColorStyleButton,
@@ -11,10 +12,9 @@ import {
   FileReplaceButton,
   FormattingToolbar,
   FormattingToolbarController,
-  NestBlockButton,
+  SideMenu,
+  SideMenuController,
   SuggestionMenuController,
-  TextAlignButton,
-  UnnestBlockButton,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { Copy, Scissors, SquareSlash, Trash2, WifiOff } from "lucide-react";
@@ -35,6 +35,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/ui/context-menu";
+import { BlockHandleMenu, blockLink } from "./block-menu";
 import { type ConnectionStatus, EaselProvider } from "./collab/provider";
 import { EaselThreadStore } from "./comments-store";
 import { createFilePanel } from "./file-panel";
@@ -221,6 +222,18 @@ function CollaborativeEditor({
       editor.setTextCursorPosition(firstBlock, "start");
     };
     window.addEventListener("easel:focus-editor-start", focusStart);
+    const hash = location.hash.startsWith("#block-") ? location.hash.slice(7) : "";
+    if (hash) {
+      requestAnimationFrame(() => {
+        const el = document.querySelector(
+          `[data-node-type="blockContainer"][data-id="${CSS.escape(hash)}"]`,
+        );
+        if (!el) return;
+        el.scrollIntoView({ block: "center" });
+        el.classList.add("easel-block-flash");
+        setTimeout(() => el.classList.remove("easel-block-flash"), 2000);
+      });
+    }
     return () => window.removeEventListener("easel:focus-editor-start", focusStart);
   }, [editor]);
 
@@ -281,6 +294,24 @@ function CollaborativeEditor({
     }
   };
 
+  const onShortcut = (e: React.KeyboardEvent) => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
+      e.preventDefault();
+      doDuplicateBlocks();
+    } else if (e.altKey && e.shiftKey && e.code === "KeyL") {
+      const block = getTargetBlocks()[0];
+      if (!block) return;
+      e.preventDefault();
+      void navigator.clipboard.writeText(blockLink(block.id)).catch(() => {});
+    } else if (mod && e.shiftKey && e.code === "KeyM" && !readOnly) {
+      const comments = (editor as any).comments;
+      if (!comments) return;
+      e.preventDefault();
+      comments.startPendingComment();
+    }
+  };
+
   return (
     <EditorBoundary pageId={pageId}>
       <div
@@ -313,9 +344,14 @@ function CollaborativeEditor({
                 theme={undefined}
                 slashMenu={false}
                 formattingToolbar={false}
+                sideMenu={false}
                 filePanel={false}
                 className="easel-blocknote"
+                onKeyDownCapture={onShortcut}
               >
+                <SideMenuController
+                  sideMenu={(p) => <SideMenu {...p} dragHandleMenu={BlockHandleMenu} />}
+                />
                 <FilePanelController filePanel={FilePanel} />
                 <SuggestionMenuController<(query: string) => Promise<SlashItem[]>>
                   triggerCharacter="/"
@@ -393,18 +429,14 @@ function CollaborativeEditor({
                       <BlockTypeSelect key="blockTypeSelect" />
                       <FileCaptionButton key="fileCaptionButton" />
                       <FileReplaceButton key="fileReplaceButton" />
+                      <CreateLinkButton key="createLinkButton" />
+                      <AddCommentButton key="addCommentButton" />
                       <BasicTextStyleButton basicTextStyle="bold" key="boldStyleButton" />
                       <BasicTextStyleButton basicTextStyle="italic" key="italicStyleButton" />
                       <BasicTextStyleButton basicTextStyle="underline" key="underlineStyleButton" />
                       <BasicTextStyleButton basicTextStyle="strike" key="strikeStyleButton" />
                       <BasicTextStyleButton basicTextStyle="code" key="codeStyleButton" />
-                      <TextAlignButton textAlignment="left" key="textAlignLeftButton" />
-                      <TextAlignButton textAlignment="center" key="textAlignCenterButton" />
-                      <TextAlignButton textAlignment="right" key="textAlignRightButton" />
                       <ColorStyleButton key="colorStyleButton" />
-                      <NestBlockButton key="nestBlockButton" />
-                      <UnnestBlockButton key="unnestBlockButton" />
-                      <CreateLinkButton key="createLinkButton" />
                     </FormattingToolbar>
                   )}
                 />

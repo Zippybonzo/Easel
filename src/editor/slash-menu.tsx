@@ -23,6 +23,7 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
   Image,
   Info,
   LayoutGrid,
@@ -115,13 +116,14 @@ export function buildSlashItems(
     <Type size={ICON_SIZE} strokeWidth={STROKE} />,
     () => insert(editor, { type: "paragraph", content: [] }),
   );
-  const headingIcons = [Heading1, Heading2, Heading3];
-  for (const level of [1, 2, 3] as const) {
+  const headingIcons = [Heading1, Heading2, Heading3, Heading4];
+  const headingSizes = ["Big", "Medium", "Small", "Smallest"];
+  for (const level of [1, 2, 3, 4] as const) {
     const HeadingIcon = headingIcons[level - 1]!;
     add(
       `Heading ${level}`,
       GROUPS.basic,
-      `${level === 1 ? "Big" : level === 2 ? "Medium" : "Small"} section heading.`,
+      `${headingSizes[level - 1]} section heading.`,
       [`h${level}`, `heading${level}`, level === 1 ? "title" : "subtitle"],
       <HeadingIcon size={ICON_SIZE} strokeWidth={STROKE} />,
       () => insert(editor, { type: "heading", props: { level }, content: [] }),
@@ -220,9 +222,9 @@ export function buildSlashItems(
       `Toggle heading ${level}`,
       GROUPS.basic,
       "A heading that hides its content.",
-      [`toggleh${level}`],
+      [`toggleh${level}`, `toggle heading ${level}`],
       <HeadingIcon size={ICON_SIZE} strokeWidth={STROKE} />,
-      () => insert(editor, { type: "toggleHeading", props: { level }, content: [] }),
+      () => insert(editor, { type: "heading", props: { level, isToggleable: true }, content: [] }),
     );
   }
   add(
@@ -503,6 +505,7 @@ export function buildSlashItems(
     ["Turn into heading 1", "heading", { level: 1 }, Heading1],
     ["Turn into heading 2", "heading", { level: 2 }, Heading2],
     ["Turn into heading 3", "heading", { level: 3 }, Heading3],
+    ["Turn into heading 4", "heading", { level: 4 }, Heading4],
     ["Turn into bulleted list", "bulletListItem", {}, List],
     ["Turn into numbered list", "numberedListItem", {}, ListOrdered],
     ["Turn into to-do", "checkListItem", {}, CheckSquare],
