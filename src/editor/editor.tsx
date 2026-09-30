@@ -10,6 +10,7 @@ import {
   FileCaptionButton,
   FilePanelController,
   FileReplaceButton,
+  FloatingComposerController,
   FormattingToolbar,
   FormattingToolbarController,
   SideMenu,
@@ -18,13 +19,16 @@ import {
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { Copy, Scissors, SquareSlash, Trash2, WifiOff } from "lucide-react";
-import { Component, useCallback, useEffect, useMemo, useState } from "react";
+import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/shadcn/style.css";
 import { type SchemaSource, describeSchema, normaliseBlocks } from "@/lib/block-schema";
 import { apiGet } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
 import { uploadFile } from "@/lib/upload";
+import { useTheme } from "@/ui/app/providers";
+import { useShell } from "@/ui/app/shell";
+import { requestComment } from "@/ui/comments/compose-request";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -36,14 +40,36 @@ import {
   ContextMenuTrigger,
 } from "@/ui/context-menu";
 import { BlockHandleMenu, blockLink } from "./block-menu";
+import { EaselEditorContext } from "./blocks/editor-context";
 import { codeHighlightExtension } from "./code-highlight";
 import { type ConnectionStatus, EaselProvider } from "./collab/provider";
 import { EaselThreadStore } from "./comments-store";
+import { singlePastedUrl } from "./embed-url";
 import { createFilePanel } from "./file-panel";
+import { markdownShortcutsExtension } from "./markdown-shortcuts";
+import { atMenuItems, pageLinkItems } from "./mention-items";
 import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
+import { PasteUrlMenu, type PastedUrl } from "./paste-url-menu";
 import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
 import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
 import { type MentionItem, MentionMenu, SlashMenu } from "./suggestion-menu";
+import { parseSyncedClipboard } from "./synced";
+
+const NO_URL_MENU_BLOCKS = new Set(["codeBlock", "table"]);
+
+function pasteSyncedCopy(editor: any, html: string): boolean {
+  const ref = parseSyncedClipboard(html);
+  if (!ref) return false;
+  const current = editor.getTextCursorPosition().block;
+  const copy = {
+    type: "syncedBlock",
+    props: { sourcePageId: ref.pageId, sourceBlockId: ref.blockId },
+  };
+  const empty = Array.isArray(current.content) && current.content.length === 0;
+  if (empty && current.type === "paragraph") editor.replaceBlocks([current.id], [copy]);
+  else editor.insertBlocks([copy], current.id, "after");
+  return true;
+}
 
 const snapshotSchema = describeSchema(easelSchemaWithColumns as unknown as SchemaSource);
 
@@ -92,6 +118,19 @@ export function PageEditor(props: PageEditorProps) {
   const [synced, setSynced] = useState(false);
 
   const provider = useMemo(() => new EaselProvider(pageId), [pageId]);
+  const threadStore = useMemo(() => new EaselThreadStore(pageId, user.id), [pageId, user.id]);
+  const [threadsReady, setThreadsReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setThreadsReady(false);
+    threadStore.ready().finally(() => {
+      if (!cancelled) setThreadsReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [threadStore]);
 
   useEffect(() => {
     setSynced(false);
@@ -124,7 +163,7 @@ export function PageEditor(props: PageEditorProps) {
     };
   }, [provider, user.avatarUrl, user.color, user.id, user.name]);
 
-  if (!synced) {
+  if (!synced || !threadsReady) {
     if (status === "disconnected")
       return (
         <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
@@ -145,6 +184,7 @@ export function PageEditor(props: PageEditorProps) {
     <CollaborativeEditor
       {...props}
       provider={provider}
+      threadStore={threadStore}
       status={status}
       readOnlyReason={readOnlyReason}
     />
@@ -160,14 +200,20 @@ function CollaborativeEditor({
   teamspaceId = null,
   onReady,
   provider,
+  threadStore,
   status,
   readOnlyReason,
 }: PageEditorProps & {
   provider: EaselProvider;
+  threadStore: EaselThreadStore;
   status: ConnectionStatus;
   readOnlyReason: string | null;
 }) {
-  const threadStore = useMemo(() => new EaselThreadStore(pageId, user.id), [pageId, user.id]);
+  const { openPanel } = useShell();
+  const { theme } = useTheme();
+  const [pastedUrl, setPastedUrl] = useState<PastedUrl | null>(null);
+  const closePasteMenu = useCallback(() => setPastedUrl(null), []);
+  const editorContext = useMemo(() => ({ pageId, teamspaceId }), [pageId, teamspaceId]);
   const fragment = useMemo(() => provider.doc.getXmlFragment("document"), [provider]);
 
   const resolveUsers = useCallback(async (userIds: string[]) => {
@@ -199,17 +245,65 @@ function CollaborativeEditor({
         return `/api/files/${fileId}`;
       },
       pasteHandler: ({ event, editor: ed, defaultPasteHandler }) => {
-        if (!shouldPasteAsFiles(event)) return defaultPasteHandler();
+        if (shouldPasteAsFiles(event)) {
+          event.preventDefault();
+          void pasteFiles(ed, Array.from(event.clipboardData?.files ?? []), { teamspaceId });
+          return true;
+        }
+        const html = event.clipboardData?.getData("text/html") ?? "";
+        if (html && pasteSyncedCopy(ed, html)) {
+          event.preventDefault();
+          return true;
+        }
+        const url = singlePastedUrl(event.clipboardData?.getData("text/plain"));
+        const view = (ed as any).prosemirrorView;
+        if (!url || !view || !view.state.selection.empty) return defaultPasteHandler();
+        const block = ed.getTextCursorPosition().block as any;
+        if (NO_URL_MENU_BLOCKS.has(block.type)) return defaultPasteHandler();
+        if (ed.schema.blockSchema[block.type]?.content !== "inline") return defaultPasteHandler();
         event.preventDefault();
-        void pasteFiles(ed, Array.from(event.clipboardData?.files ?? []), { teamspaceId });
+        const from = view.state.selection.from;
+        ed.insertInlineContent([{ type: "link", href: url, content: url }] as any);
+        const coords = view.coordsAtPos(Math.min(from + url.length, view.state.doc.content.size));
+        setPastedUrl({
+          url,
+          from,
+          to: from + url.length,
+          blockId: block.id,
+          left: coords.left,
+          top: coords.bottom,
+        });
         return true;
       },
+      tables: { headers: true, cellBackgroundColor: true, cellTextColor: true, splitCells: true },
       trailingBlock: true,
       animations: false,
-      extensions: [codeHighlightExtension()],
+      extensions: [codeHighlightExtension(), markdownShortcutsExtension()],
     },
     [pageId],
   );
+
+  useEffect(() => {
+    if (!editor) return;
+    threadStore.anchorBlock = () => {
+      try {
+        return (editor.getTextCursorPosition().block as any)?.id ?? null;
+      } catch {
+        return null;
+      }
+    };
+  }, [editor, threadStore]);
+
+  const onCommentClick = useRef<(e: React.MouseEvent) => void>(() => {});
+  onCommentClick.current = (e: React.MouseEvent) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const mark = (e.target as Element | null)?.closest?.("[data-bn-thread-id]");
+    if (!mark || mark.getAttribute("data-orphan") === "true") return;
+    const threadId = mark.getAttribute("data-bn-thread-id");
+    if (!threadId) return;
+    openPanel("comments");
+    requestComment({ kind: "focus", pageId, threadId });
+  };
 
   useEffect(() => {
     if (editor) onReady?.(editor);
@@ -310,203 +404,179 @@ function CollaborativeEditor({
       const comments = (editor as any).comments;
       if (!comments) return;
       e.preventDefault();
-      comments.startPendingComment();
+      const selection = (editor as any).prosemirrorView?.state.selection;
+      if (selection && !selection.empty) {
+        comments.startPendingComment();
+        return;
+      }
+      const block = getTargetBlocks()[0];
+      openPanel("comments");
+      requestComment({
+        kind: "compose",
+        pageId,
+        blockId: block?.id ?? null,
+        quote: block ? inlineToPlain(block.content) : "",
+      });
     }
   };
 
   return (
     <EditorBoundary pageId={pageId}>
-      <div
-        key={pageId}
-        className="easel-editor relative"
-        data-font={font}
-        data-small-text={smallText}
-      >
-        {status === "disconnected" ? (
-          <div
-            className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[var(--bg-tooltip)] px-3 py-1.5 text-[13px] text-white/90 easel-fade-up"
-            role="status"
-          >
-            <WifiOff size={14} />
-            Offline — changes will sync when reconnected
-          </div>
-        ) : null}
-        {readOnlyReason && status === "readonly" ? (
-          <div className="mb-3 rounded-[4px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]">
-            {readOnlyReason}
-          </div>
-        ) : null}
-
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
-            <div>
-              <BlockNoteView
-                editor={editor}
-                editable={!readOnly}
-                theme={undefined}
-                slashMenu={false}
-                formattingToolbar={false}
-                sideMenu={false}
-                filePanel={false}
-                className="easel-blocknote"
-                onKeyDownCapture={onShortcut}
-              >
-                <SideMenuController
-                  sideMenu={(p) => <SideMenu {...p} dragHandleMenu={BlockHandleMenu} />}
-                />
-                <FilePanelController filePanel={FilePanel} />
-                <SuggestionMenuController<(query: string) => Promise<SlashItem[]>>
-                  triggerCharacter="/"
-                  suggestionMenuComponent={SlashMenu}
-                  getItems={async (query): Promise<SlashItem[]> => {
-                    try {
-                      return filterSlashItems(slashItems, query);
-                    } catch {
-                      return [];
-                    }
-                  }}
-                />
-                <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
-                  triggerCharacter="@"
-                  suggestionMenuComponent={MentionMenu}
-                  getItems={async (query): Promise<MentionItem[]> => {
-                    const res = await apiGet<{
-                      users: { id: string; name: string; avatarUrl: string | null }[];
-                    }>(`/api/members?q=${encodeURIComponent(query)}`);
-                    return res.users.map((u) => ({
-                      title: u.name,
-                      kind: "user" as const,
-                      userId: u.id,
-                      avatarUrl: u.avatarUrl,
-                      onItemClick: () => {
-                        editor.insertInlineContent([
-                          {
-                            type: "mention",
-                            props: {
-                              kind: "user",
-                              id: u.id,
-                              label: u.name,
-                              date: "",
-                              reminder: "",
-                            },
-                          },
-                          " ",
-                        ]);
-                      },
-                    }));
-                  }}
-                />
-                <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
-                  triggerCharacter="["
-                  suggestionMenuComponent={MentionMenu}
-                  getItems={async (query): Promise<MentionItem[]> => {
-                    if (!query) return [];
-                    const res = await apiGet<{ hits: { pageId: string; title: string }[] }>(
-                      `/api/search?q=${encodeURIComponent(query)}&limit=10&titleOnly=1`,
-                    );
-                    return res.hits.map((hit) => ({
-                      title: hit.title,
-                      kind: "page" as const,
-                      onItemClick: () => {
-                        editor.insertInlineContent([
-                          {
-                            type: "mention",
-                            props: {
-                              kind: "page",
-                              id: hit.pageId,
-                              label: hit.title,
-                              date: "",
-                              reminder: "",
-                            },
-                          },
-                          " ",
-                        ]);
-                      },
-                    }));
-                  }}
-                />
-                <FormattingToolbarController
-                  formattingToolbar={() => (
-                    <FormattingToolbar>
-                      <BlockTypeSelect key="blockTypeSelect" />
-                      <FileCaptionButton key="fileCaptionButton" />
-                      <FileReplaceButton key="fileReplaceButton" />
-                      <CreateLinkButton key="createLinkButton" />
-                      <AddCommentButton key="addCommentButton" />
-                      <BasicTextStyleButton basicTextStyle="bold" key="boldStyleButton" />
-                      <BasicTextStyleButton basicTextStyle="italic" key="italicStyleButton" />
-                      <BasicTextStyleButton basicTextStyle="underline" key="underlineStyleButton" />
-                      <BasicTextStyleButton basicTextStyle="strike" key="strikeStyleButton" />
-                      <BasicTextStyleButton basicTextStyle="code" key="codeStyleButton" />
-                      <ColorStyleButton key="colorStyleButton" />
-                    </FormattingToolbar>
-                  )}
-                />
-              </BlockNoteView>
+      <EaselEditorContext.Provider value={editorContext}>
+        <div
+          key={pageId}
+          onClickCapture={(e) => onCommentClick.current(e)}
+          className="easel-editor relative"
+          data-font={font}
+          data-small-text={smallText}
+        >
+          {status === "disconnected" ? (
+            <div
+              className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[var(--bg-tooltip)] px-3 py-1.5 text-[13px] text-white/90 easel-fade-up"
+              role="status"
+            >
+              <WifiOff size={14} />
+              Offline — changes will sync when reconnected
             </div>
-          </ContextMenuTrigger>
-          <ContextMenuContent>
-            <ContextMenuItem icon={<Copy size={15} />} onSelect={() => void doCopyBlocks(false)}>
-              Copy
-            </ContextMenuItem>
-            {!readOnly ? (
-              <>
-                <ContextMenuItem
-                  icon={<Scissors size={15} />}
-                  onSelect={() => void doCopyBlocks(true)}
+          ) : null}
+          {readOnlyReason && status === "readonly" ? (
+            <div className="mb-3 rounded-[4px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]">
+              {readOnlyReason}
+            </div>
+          ) : null}
+
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <div>
+                <BlockNoteView
+                  editor={editor}
+                  editable={!readOnly}
+                  theme={theme === "system" ? undefined : theme}
+                  slashMenu={false}
+                  comments={false}
+                  formattingToolbar={false}
+                  sideMenu={false}
+                  filePanel={false}
+                  className="easel-blocknote"
+                  onKeyDownCapture={onShortcut}
                 >
-                  Cut
-                </ContextMenuItem>
-                <ContextMenuItem icon={<Copy size={15} />} onSelect={() => doDuplicateBlocks()}>
-                  Duplicate
-                </ContextMenuItem>
-                <ContextMenuSub>
-                  <ContextMenuSubTrigger icon={<SquareSlash size={15} />}>
-                    Turn into
-                  </ContextMenuSubTrigger>
-                  <ContextMenuSubContent>
-                    <ContextMenuItem onSelect={() => doTurnInto("paragraph", {})}>
-                      Text
-                    </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => doTurnInto("heading", { level: 1 })}>
-                      Heading 1
-                    </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => doTurnInto("heading", { level: 2 })}>
-                      Heading 2
-                    </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => doTurnInto("heading", { level: 3 })}>
-                      Heading 3
-                    </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => doTurnInto("bulletListItem", {})}>
-                      Bulleted list
-                    </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => doTurnInto("numberedListItem", {})}>
-                      Numbered list
-                    </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => doTurnInto("checkListItem", {})}>
-                      To-do list
-                    </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => doTurnInto("quote", {})}>
-                      Quote
-                    </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => doTurnInto("codeBlock", {})}>
-                      Code
-                    </ContextMenuItem>
-                  </ContextMenuSubContent>
-                </ContextMenuSub>
-                <ContextMenuSeparator />
-                <ContextMenuItem
-                  icon={<Trash2 size={15} />}
-                  destructive
-                  onSelect={() => doDeleteBlocks()}
-                >
-                  Delete
-                </ContextMenuItem>
-              </>
-            ) : null}
-          </ContextMenuContent>
-        </ContextMenu>
-      </div>
+                  <SideMenuController
+                    sideMenu={(p) => <SideMenu {...p} dragHandleMenu={BlockHandleMenu} />}
+                  />
+                  <FilePanelController filePanel={FilePanel} />
+                  {!readOnly ? <FloatingComposerController /> : null}
+                  <SuggestionMenuController<(query: string) => Promise<SlashItem[]>>
+                    triggerCharacter="/"
+                    suggestionMenuComponent={SlashMenu}
+                    getItems={async (query): Promise<SlashItem[]> => {
+                      try {
+                        return filterSlashItems(slashItems, query);
+                      } catch {
+                        return [];
+                      }
+                    }}
+                  />
+                  <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
+                    triggerCharacter="@"
+                    suggestionMenuComponent={MentionMenu}
+                    getItems={async (query): Promise<MentionItem[]> => atMenuItems(editor, query)}
+                  />
+                  <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
+                    triggerCharacter="[["
+                    suggestionMenuComponent={MentionMenu}
+                    getItems={async (query): Promise<MentionItem[]> =>
+                      pageLinkItems(editor, query, { pageId })
+                    }
+                  />
+                  <FormattingToolbarController
+                    formattingToolbar={() => (
+                      <FormattingToolbar>
+                        <BlockTypeSelect key="blockTypeSelect" />
+                        <FileCaptionButton key="fileCaptionButton" />
+                        <FileReplaceButton key="fileReplaceButton" />
+                        <CreateLinkButton key="createLinkButton" />
+                        <AddCommentButton key="addCommentButton" />
+                        <BasicTextStyleButton basicTextStyle="bold" key="boldStyleButton" />
+                        <BasicTextStyleButton basicTextStyle="italic" key="italicStyleButton" />
+                        <BasicTextStyleButton
+                          basicTextStyle="underline"
+                          key="underlineStyleButton"
+                        />
+                        <BasicTextStyleButton basicTextStyle="strike" key="strikeStyleButton" />
+                        <BasicTextStyleButton basicTextStyle="code" key="codeStyleButton" />
+                        <ColorStyleButton key="colorStyleButton" />
+                      </FormattingToolbar>
+                    )}
+                  />
+                </BlockNoteView>
+              </div>
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              <ContextMenuItem icon={<Copy size={15} />} onSelect={() => void doCopyBlocks(false)}>
+                Copy
+              </ContextMenuItem>
+              {!readOnly ? (
+                <>
+                  <ContextMenuItem
+                    icon={<Scissors size={15} />}
+                    onSelect={() => void doCopyBlocks(true)}
+                  >
+                    Cut
+                  </ContextMenuItem>
+                  <ContextMenuItem icon={<Copy size={15} />} onSelect={() => doDuplicateBlocks()}>
+                    Duplicate
+                  </ContextMenuItem>
+                  <ContextMenuSub>
+                    <ContextMenuSubTrigger icon={<SquareSlash size={15} />}>
+                      Turn into
+                    </ContextMenuSubTrigger>
+                    <ContextMenuSubContent>
+                      <ContextMenuItem onSelect={() => doTurnInto("paragraph", {})}>
+                        Text
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => doTurnInto("heading", { level: 1 })}>
+                        Heading 1
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => doTurnInto("heading", { level: 2 })}>
+                        Heading 2
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => doTurnInto("heading", { level: 3 })}>
+                        Heading 3
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => doTurnInto("bulletListItem", {})}>
+                        Bulleted list
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => doTurnInto("numberedListItem", {})}>
+                        Numbered list
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => doTurnInto("checkListItem", {})}>
+                        To-do list
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => doTurnInto("quote", {})}>
+                        Quote
+                      </ContextMenuItem>
+                      <ContextMenuItem onSelect={() => doTurnInto("codeBlock", {})}>
+                        Code
+                      </ContextMenuItem>
+                    </ContextMenuSubContent>
+                  </ContextMenuSub>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem
+                    icon={<Trash2 size={15} />}
+                    destructive
+                    onSelect={() => doDeleteBlocks()}
+                  >
+                    Delete
+                  </ContextMenuItem>
+                </>
+              ) : null}
+            </ContextMenuContent>
+          </ContextMenu>
+          {pastedUrl ? (
+            <PasteUrlMenu editor={editor} pasted={pastedUrl} onClose={closePasteMenu} />
+          ) : null}
+        </div>
+      </EaselEditorContext.Provider>
     </EditorBoundary>
   );
 }

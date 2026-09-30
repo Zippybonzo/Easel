@@ -132,7 +132,7 @@ describe("normaliseBlocks for read-only rendering", () => {
       { type: "text", text: "odd inline", styles: {} },
       {
         type: "mention",
-        props: { kind: "user", id: "5", label: "", date: "", reminder: "" },
+        props: { kind: "user", id: "5", label: "", date: "", reminder: "", url: "" },
       },
     ]);
     expect(byId.typed!.props.checked).toBe(false);

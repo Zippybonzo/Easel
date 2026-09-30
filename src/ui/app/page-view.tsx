@@ -5,6 +5,7 @@ import { debounce } from "@/lib/debounce";
 import { apiPatch } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
 import { isEmptyDocument } from "@/templates/empty";
+import { requestComment } from "@/ui/comments/compose-request";
 import { ImagePlus, Info, Lock, MessageSquarePlus, Smile } from "lucide-react";
 import dynamic from "next/dynamic";
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
@@ -384,7 +385,10 @@ export function PageView({
                 ) : null}
                 <PageAction
                   icon={<MessageSquarePlus size={15} />}
-                  onClick={() => openPanel("comments")}
+                  onClick={() => {
+                    openPanel("comments");
+                    requestComment({ kind: "compose", pageId: page.id, blockId: null, quote: "" });
+                  }}
                 >
                   Add comment
                 </PageAction>

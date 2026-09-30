@@ -12,6 +12,13 @@ import { EmptyState } from "../empty-state";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { CommentRow } from "./comment-item";
+import {
+  COMMENT_REQUEST_EVENT,
+  type CommentRequest,
+  blockQuote,
+  revealAnchor,
+  takePendingComment,
+} from "./compose-request";
 import { Composer, type Member } from "./composer";
 import { type ThreadFilter, filterThreads, groupThreads } from "./draft";
 
@@ -29,6 +36,25 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
   const [pendingDelete, setPendingDelete] = useState<CommentDTO | null>(null);
   const { toast } = useToast();
   const moderator = user.role === "owner" || user.role === "admin";
+  const [compose, setCompose] = useState<{
+    blockId: string | null;
+    quote: string;
+    nonce: number;
+  } | null>(null);
+  const [focusThread, setFocusThread] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handle = (request: CommentRequest | null) => {
+      if (!request || request.pageId !== pageId) return;
+      if (request.kind === "compose")
+        setCompose({ blockId: request.blockId, quote: request.quote, nonce: Date.now() });
+      else setFocusThread(request.threadId);
+    };
+    handle(takePendingComment(pageId));
+    const listener = () => handle(takePendingComment(pageId));
+    window.addEventListener(COMMENT_REQUEST_EVENT, listener);
+    return () => window.removeEventListener(COMMENT_REQUEST_EVENT, listener);
+  }, [pageId]);
 
   const load = useCallback(
     () =>
@@ -75,6 +101,22 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
     });
   }, [comments]);
 
+  useEffect(() => {
+    if (!comments || !focusThread) return;
+    const root = comments.find((c) => c.threadId === focusThread);
+    if (!root) return;
+    if (root.resolved) setFilter("all");
+    const id = focusThread;
+    setFocusThread(null);
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`thread-${id}`);
+      if (!el) return;
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.classList.add("easel-comment-flash");
+      setTimeout(() => el.classList.remove("easel-comment-flash"), 2000);
+    });
+  }, [comments, focusThread]);
+
   const threads = useMemo(() => groupThreads(comments ?? []), [comments]);
   const list = useMemo(() => filterThreads(threads, filter), [threads, filter]);
 
@@ -86,8 +128,12 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
       </div>
     );
 
-  const post = (body: any[], threadId?: string) =>
-    apiPost(`/api/pages/${pageId}/comments`, { body, ...(threadId ? { threadId } : {}) });
+  const post = (body: any[], threadId?: string, blockId?: string | null) =>
+    apiPost(`/api/pages/${pageId}/comments`, {
+      body,
+      ...(threadId ? { threadId } : {}),
+      ...(blockId ? { blockId } : {}),
+    });
 
   const copyLink = async (id: string) => {
     try {
@@ -128,15 +174,51 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
         ))}
       </div>
 
+      {compose ? (
+        <div className="mx-2 mb-2 rounded-[10px] bg-[var(--bg-sidebar)] px-2 py-2">
+          {compose.quote ? (
+            <div className="mb-1.5 line-clamp-2 border-l-2 border-[var(--color-text-orange)] pl-2 text-[13px] text-[var(--text-secondary)]">
+              {compose.quote}
+            </div>
+          ) : null}
+          <Composer
+            key={compose.nonce}
+            autoFocus
+            members={members}
+            placeholder={compose.blockId ? "Comment on this block…" : "Add a comment…"}
+            onCancel={() => setCompose(null)}
+            onSubmit={async (body) => {
+              const target = compose;
+              setCompose(null);
+              await attempt(
+                () => post(body, undefined, target.blockId),
+                "Could not add the comment",
+              );
+            }}
+          />
+        </div>
+      ) : null}
+
       <div className="flex-1">
         {list.length ? (
           list.map((thread) => {
             const root = thread[0]!;
+            const quote = blockQuote(root.blockId, root.threadId);
             return (
               <div
                 key={root.threadId}
+                id={`thread-${root.threadId}`}
                 className="mx-2 mb-1 rounded-[10px] px-2 py-1.5 transition-colors duration-100 hover:bg-[var(--bg-sidebar)]"
               >
+                {quote ? (
+                  <button
+                    type="button"
+                    className="mb-1 line-clamp-2 w-full border-l-2 border-[var(--color-text-orange)] pl-2 text-left text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    onClick={() => revealAnchor(root.blockId, root.threadId)}
+                  >
+                    {quote}
+                  </button>
+                ) : null}
                 {thread.map((c) => (
                   <CommentRow
                     key={c.id}

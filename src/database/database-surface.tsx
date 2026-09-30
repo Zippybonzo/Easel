@@ -30,6 +30,7 @@ export function DatabaseSurface({
   chartOnly,
   ownerBlockId,
   readOnly: forcedReadOnly,
+  onViewChange,
 }: {
   databaseId: string;
   initialViewId?: string;
@@ -38,6 +39,7 @@ export function DatabaseSurface({
   chartOnly?: boolean;
   ownerBlockId?: string | null;
   readOnly?: boolean;
+  onViewChange?: (viewId: string) => void;
 }) {
   const router = useRouter();
   const { user } = useWorkspace();
@@ -51,6 +53,12 @@ export function DatabaseSurface({
 
   const { database, view, loading, error, members, updateValue, refresh } = store;
   const deepLinked = useRef(false);
+  const viewChanged = useRef(onViewChange);
+  viewChanged.current = onViewChange;
+
+  useEffect(() => {
+    if (view?.id) viewChanged.current?.(view.id);
+  }, [view?.id]);
 
   const registerPageRefs = useCallback(
     (ids: string[]) => {

@@ -20,7 +20,7 @@ export const GET = route(async (request, { params }) => {
   }
 
   const file =
-    format === "html" ? await exportPageHtml(pageId) : await exportPageMarkdown(pageId, user);
+    format === "html" ? await exportPageHtml(pageId, user) : await exportPageMarkdown(pageId, user);
   return new Response(file.content, {
     headers: {
       "content-type":

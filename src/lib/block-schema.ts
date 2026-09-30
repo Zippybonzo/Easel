@@ -138,6 +138,8 @@ const notionColours = [
   "pink",
   "red",
 ];
+export const MENTION_KINDS = ["user", "page", "date", "link"] as const;
+
 const defaultProps: PropSchema = {
   backgroundColor: colour,
   textColor: colour,
@@ -213,7 +215,12 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
     childDatabase: atomBlock(databaseProps),
     linkedDatabase: atomBlock(databaseProps),
     chart: atomBlock(databaseProps),
-    embed: atomBlock({ ...defaultProps, url: text(), height: { type: "number", default: 420 } }),
+    embed: atomBlock({
+      ...defaultProps,
+      url: text(),
+      height: { type: "number", default: 420 },
+      provider: text(),
+    }),
     bookmark: atomBlock({
       ...defaultProps,
       url: text(),
@@ -228,7 +235,7 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
     syncedBlock: atomBlock({ ...defaultProps, sourceBlockId: text(), sourcePageId: text() }),
     button: atomBlock({
       ...defaultProps,
-      label: text("Click me"),
+      label: text("New button"),
       actions: text("[]"),
       style: { type: "string", default: "default", values: ["default", "primary"] },
     }),
@@ -244,11 +251,12 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
     mention: {
       content: "none",
       props: {
-        kind: { type: "string", default: "user", values: ["user", "page", "date"] },
+        kind: { type: "string", default: "user", values: MENTION_KINDS },
         id: text(),
         label: text(),
         date: text(),
         reminder: text(),
+        url: text(),
       },
     },
     inlineEquation: { content: "none", props: { latex: text() } },
@@ -546,3 +554,41 @@ export const isBlankBlock = (block: BlockJson): boolean =>
   !block.children?.length;
 
 export const isBlankDocument = (blocks: BlockJson[]): boolean => blocks.every(isBlankBlock);
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+export function mentionDateText(value: unknown): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(typeof value === "string" ? value : "");
+  if (!match) return "";
+  const month = MONTH_NAMES[Number(match[2]) - 1];
+  return month ? `${month} ${Number(match[3])}, ${match[1]}` : "";
+}
+
+export function mentionText(props: Record<string, unknown> | undefined): string {
+  const p = props ?? {};
+  const label = typeof p.label === "string" ? p.label : "";
+  if (p.kind === "date") return `@${mentionDateText(p.date) || label || "date"}`;
+  if (p.kind === "link") return label || (typeof p.url === "string" ? p.url : "");
+  if (p.kind === "page") return label || "Untitled";
+  return `@${label || (typeof p.id === "string" ? p.id : "")}`;
+}
+
+export function mentionHref(props: Record<string, unknown> | undefined): string | null {
+  const p = props ?? {};
+  if (p.kind === "page" && typeof p.id === "string" && p.id) return `/${p.id}`;
+  if (p.kind === "link" && typeof p.url === "string" && /^https?:\/\//i.test(p.url)) return p.url;
+  return null;
+}
