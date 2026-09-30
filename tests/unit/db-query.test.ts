@@ -18,8 +18,6 @@ let selectId: string;
 let createdById: string;
 let statusOptions: string[];
 
-const text = (t: string) => [{ type: "text", text: t, styles: {} }];
-
 async function addRow(title: string, values: Record<string, unknown> = {}) {
   const row = await createRow({ databaseId, actorId: "alice", title });
   if (Object.keys(values).length)
@@ -119,6 +117,20 @@ describe("query pagination", () => {
     expect(more.groups![0]!.rows).toHaveLength(2);
     const firstIds = new Set(groupA.rows!.map((r) => r.id));
     for (const r of more.groups![0]!.rows!) expect(firstIds.has(r.id)).toBe(false);
+  });
+});
+
+describe("hidden groups", () => {
+  it("reports hidden groups separately without loading their rows", async () => {
+    await addRow("a", { [statusId]: statusOptions[0] });
+    await addRow("b", { [statusId]: statusOptions[1] });
+    const result = await queryRows({
+      databaseId,
+      groupBy: { propertyId: statusId, hidden: [statusOptions[1]!] },
+    });
+    expect(result.groups!.some((g) => g.key === statusOptions[1])).toBe(false);
+    expect(result.hiddenGroups!.find((g) => g.key === statusOptions[1])?.count).toBe(1);
+    expect(result.rows.map((r) => r.title)).toEqual(["a"]);
   });
 });
 
@@ -228,5 +240,3 @@ describe("date window", () => {
     expect(result.rows.map((r) => r.title).sort()).toEqual(["in", "spans"]);
   });
 });
-
-export { text };

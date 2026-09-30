@@ -2,7 +2,7 @@
 
 import { Icon } from "@/ui/icon";
 import { MenuItem, MenuLabel, MenuSeparator } from "@/ui/menu";
-import { groupableTypes } from "../groups";
+import { boardGroupableTypes, groupableTypes } from "../groups";
 import type { DatabaseStore } from "../store";
 import { propertyIcons } from "./layout-meta";
 
@@ -16,7 +16,9 @@ export function GroupEditor({
   const { database, view, updateView } = store;
   if (!database || !view) return null;
   const current = field === "group" ? view.group : view.subGroup;
-  const candidates = database.properties.filter((p) => groupableTypes().includes(p.type));
+  const allowed =
+    view.layout === "board" && field === "group" ? boardGroupableTypes : groupableTypes();
+  const candidates = database.properties.filter((p) => allowed.includes(p.type));
 
   return (
     <>

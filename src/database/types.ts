@@ -89,6 +89,7 @@ export type TableOptions = {
   showRowNumbers?: boolean;
   manualOrder?: Record<string, string[]>;
   columnOrder?: string[];
+  columnWidths?: Record<string, number>;
   loadLimit?: number;
   repeat?: RepeatConfig | null;
   defaultTemplateId?: string | null;
@@ -260,6 +261,7 @@ export type DateWindow = {
 export type QueryResult = {
   rows: RowDTO[];
   groups?: GroupResult[];
+  hiddenGroups?: GroupResult[];
   aggregations?: Record<string, unknown>;
   nextCursor?: string | null;
   total: number;

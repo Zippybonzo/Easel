@@ -533,6 +533,114 @@ export async function updateProperty(
   return (await propertyMap(existing.databaseId)).get(propertyId)!;
 }
 
+const NO_VALUE_COPY = new Set([
+  "title",
+  "formula",
+  "rollup",
+  "unique_id",
+  "created_time",
+  "last_edited_time",
+  "created_by",
+  "last_edited_by",
+  "button",
+  "files",
+]);
+
+export async function duplicateProperty(
+  propertyId: string,
+  actorId: string,
+  options: { withValues?: boolean } = {},
+): Promise<PropertyDTO> {
+  const existing = await db().query.properties.findFirst({ where: eq(properties.id, propertyId) });
+  if (!existing || existing.deletedAt) throw notFound("Property not found");
+  if (existing.type === "title") throw badRequest("The title property cannot be duplicated");
+  const source = (await propertyMap(existing.databaseId)).get(propertyId)!;
+  const config = { ...source.config };
+  if (existing.type === "relation") {
+    config.twoWay = false;
+    config.syncedPropertyId = null;
+  }
+  const created = await createProperty({
+    databaseId: existing.databaseId,
+    name: `${source.name} (copy)`,
+    type: existing.type,
+    config,
+    actorId,
+    options: (source.options ?? []).map((o) => ({
+      name: o.name,
+      color: o.color,
+      group: (o.group ?? undefined) as "todo" | "in_progress" | "complete" | undefined,
+    })),
+  });
+
+  if (["formula", "rollup"].includes(existing.type))
+    await enqueue({ type: "reindex_database", databaseId: existing.databaseId });
+
+  if (options.withValues && !NO_VALUE_COPY.has(existing.type)) {
+    const optionMap = new Map<string, string>();
+    (source.options ?? []).forEach((o, i) => {
+      const twin = created.options?.[i];
+      if (twin) optionMap.set(o.id, twin.id);
+    });
+    const remap = (value: unknown): unknown =>
+      Array.isArray(value)
+        ? value.map((v) => (typeof v === "string" ? (optionMap.get(v) ?? v) : v))
+        : typeof value === "string"
+          ? (optionMap.get(value) ?? value)
+          : value;
+    const valueRows = await all<{
+      page_id: string;
+      value_json: string | null;
+      value_text: string | null;
+      value_number: number | null;
+      value_date: string | null;
+      value_date_end: string | null;
+    }>(
+      "SELECT page_id, value_json, value_text, value_number, value_date, value_date_end FROM property_values WHERE property_id = ?",
+      [propertyId],
+    );
+    const now = nowIso();
+    const isOptionType = ["select", "multi_select", "status"].includes(existing.type);
+    const stmts: any[] = valueRows.map((r) => {
+      const parsed = r.value_json ? JSON.parse(r.value_json) : null;
+      return db()
+        .insert(propertyValues)
+        .values({
+          pageId: r.page_id,
+          propertyId: created.id,
+          valueJson: isOptionType ? remap(parsed) : parsed,
+          valueText: r.value_text,
+          valueNumber: r.value_number,
+          valueDate: r.value_date,
+          valueDateEnd: r.value_date_end,
+          updatedAt: now,
+        });
+    });
+    if (existing.type === "relation") {
+      const links = await all<{ from_page_id: string; to_page_id: string; sort_index: number }>(
+        "SELECT from_page_id, to_page_id, sort_index FROM relations WHERE from_property_id = ?",
+        [propertyId],
+      );
+      for (const l of links)
+        stmts.push(
+          db()
+            .insert(relations)
+            .values({
+              fromPageId: l.from_page_id,
+              fromPropertyId: created.id,
+              toPageId: l.to_page_id,
+              sortIndex: l.sort_index,
+            })
+            .onConflictDoNothing(),
+        );
+    }
+    for (let i = 0; i < stmts.length; i += 50)
+      await db().batch(stmts.slice(i, i + 50) as [any, ...any[]]);
+  }
+
+  return (await propertyMap(existing.databaseId)).get(created.id)!;
+}
+
 export async function convertProperty(
   propertyId: string,
   targetType: PropertyTypeId,

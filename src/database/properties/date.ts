@@ -104,6 +104,20 @@ function timeParts(d: Date, tz: string): { h: number; mi: number } {
   }
 }
 
+export function formatLooseDate(
+  iso: string,
+  cfg: { dateFormat?: string; timeFormat?: string } | undefined,
+): string {
+  const hasTime = iso.includes("T") && !iso.endsWith("T00:00:00.000Z");
+  return formatDateValue(
+    { start: iso, hasTime },
+    {
+      dateFormat: (cfg?.dateFormat ?? "day_month_year") as DateConfig["dateFormat"],
+      timeFormat: (cfg?.timeFormat ?? "24") as DateConfig["timeFormat"],
+    },
+  );
+}
+
 export const dateProperty: PropertyCore<DateConfig, DateValue> = {
   id: "date",
   label: "Date",

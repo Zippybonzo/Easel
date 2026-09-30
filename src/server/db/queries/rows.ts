@@ -1,6 +1,6 @@
 import { aggregateRows, sqlAggregation } from "@/database/aggregate";
 import { compileFilter, evaluateFilter, filterReferencedProperties } from "@/database/filters";
-import { groupRows } from "@/database/groups";
+import { groupRowsWithHidden } from "@/database/groups";
 import { propertyType } from "@/database/properties/registry";
 import type { LookupCtx } from "@/database/properties/registry.types";
 import { sortRows, sortsNeedJs, sqlSortTerm } from "@/database/sorts";
@@ -280,7 +280,14 @@ export async function queryRows(options: QueryOptions): Promise<QueryResult> {
     };
   }
 
-  let groups = groupRows(candidates, options.groupBy!, props, lookup);
+  const split = groupRowsWithHidden(candidates, options.groupBy!, props, lookup);
+  let groups = split.groups;
+  const hiddenGroups = split.hidden.map((g) => ({
+    key: g.key,
+    label: g.label,
+    color: g.color,
+    count: g.count,
+  }));
   if (options.aggregations)
     for (const g of groups) g.aggregations = aggregateGroup(g.rows ?? [], props, aggSpecs, lookup);
   const single = options.groupKey !== undefined;
@@ -298,11 +305,13 @@ export async function queryRows(options: QueryOptions): Promise<QueryResult> {
   const fullById = new Map(full.map((r) => [r.id, r]));
   for (const g of groups) {
     g.rows = (g.rows ?? []).map((r) => fullById.get(r.id) ?? r);
-    if (options.subGroupBy) g.subGroups = groupRows(g.rows, options.subGroupBy, props, lookup);
+    if (options.subGroupBy)
+      g.subGroups = groupRowsWithHidden(g.rows, options.subGroupBy, props, lookup).groups;
   }
   return {
     rows: groups.flatMap((g) => g.rows ?? []),
     groups,
+    hiddenGroups,
     aggregations,
     nextCursor: single ? (groups[0]?.nextCursor ?? null) : null,
     total,

@@ -42,7 +42,7 @@ export function defaultOptionsFor(layout: ViewLayout): ViewOptions {
     case "list":
       return { openAs: "side", loadLimit: 50 };
     case "calendar":
-      return { showWeekends: true, startWeekOn: 1, mode: "month", openAs: "side" };
+      return { showWeekends: true, mode: "month", openAs: "side" };
     case "timeline":
       return { zoom: "week", showTable: false, tablePropertyIds: [], openAs: "side" };
     case "chart":

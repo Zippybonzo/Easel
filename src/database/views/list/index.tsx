@@ -21,9 +21,10 @@ import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
+import { LoadMore } from "../../ui/load-more";
 
 export function ListView({ store }: { store: DatabaseStore }) {
-  const { database, view, rows, groups, createRow, refresh } = store;
+  const { database, view, rows, groups, createRow } = store;
   const { openRow, readOnly, updateValue } = useDatabase();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
@@ -56,7 +57,7 @@ export function ListView({ store }: { store: DatabaseStore }) {
       groupKey: owner?.key ?? null,
       viewId: view.id,
     });
-    await refresh();
+    await store.reloadRows();
   };
 
   const renderRows = (list: RowDTO[]) => (
@@ -104,9 +105,18 @@ export function ListView({ store }: { store: DatabaseStore }) {
                   <span className="text-[12px] text-[var(--text-tertiary)]">{group.count}</span>
                 </div>
                 {renderRows(group.rows ?? [])}
+                {group.nextCursor ? (
+                  <LoadMore
+                    onLoad={() => store.loadMoreGroup(group.key)}
+                    loading={store.loadingMore}
+                  />
+                ) : null}
               </div>
             ))
           : renderRows(rows)}
+        {!groups && store.hasMore ? (
+          <LoadMore onLoad={store.loadMore} loading={store.loadingMore} />
+        ) : null}
         {!readOnly ? (
           <button
             type="button"

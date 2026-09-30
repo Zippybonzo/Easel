@@ -3,7 +3,7 @@ import { type TestEnv, installTestEnv, rows, seedTeamspace, seedUser } from "./s
 
 vi.mock("next/headers", () => import("./support/next-headers"));
 
-const { createDatabase, createProperty, updateProperty } = await import(
+const { createDatabase, createProperty, duplicateProperty, updateProperty } = await import(
   "@/server/db/queries/properties"
 );
 const { createRow } = await import("@/server/db/queries/row-writes");
@@ -191,5 +191,32 @@ describe("rollups across databases", () => {
       depth: queued.depth,
     });
     expect((await loadRow(project.id, projects))!.values[total.id]).toBe(10);
+  });
+});
+
+describe("duplicate property", () => {
+  it("copies options and, on request, values", async () => {
+    const databaseId = await newDatabase("Tasks");
+    const select = await createProperty({
+      databaseId,
+      name: "Size",
+      type: "select",
+      actorId: "alice",
+      options: [{ name: "Small" }, { name: "Large" }],
+    });
+    const row = await createRow({ databaseId, actorId: "alice", title: "r" });
+    const large = select.options!.find((o) => o.name === "Large")!;
+    await setPropertyValues(row.id, databaseId, { [select.id]: large.id }, "alice", {
+      skipRecompute: true,
+    });
+
+    const bare = await duplicateProperty(select.id, "alice");
+    expect(bare.options!.map((o) => o.name)).toEqual(["Small", "Large"]);
+    expect(bare.options![0]!.id).not.toBe(select.options![0]!.id);
+    expect((await loadRow(row.id, databaseId))!.values[bare.id]).toBeNull();
+
+    const full = await duplicateProperty(select.id, "alice", { withValues: true });
+    const copied = (await loadRow(row.id, databaseId))!.values[full.id];
+    expect(full.options!.find((o) => o.id === copied)?.name).toBe("Large");
   });
 });

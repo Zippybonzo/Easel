@@ -4,6 +4,7 @@ import { formatDateValue } from "@/database/properties/date";
 import { propertyType } from "@/database/properties/registry";
 import { sortRows, sqlSortTerm } from "@/database/sorts";
 import type { PropertyDTO, RowDTO } from "@/database/types";
+import { eventSpan, layoutWeek, shiftedDate } from "@/database/views/calendar/spans";
 import { sortCategories } from "@/server/db/queries/aggregate";
 import { renamePropReference } from "@/server/formulas/rename";
 import { describe, expect, it } from "vitest";
@@ -227,5 +228,48 @@ describe("unique id display", () => {
   it("uses the configured prefix over the stored one", () => {
     const core = propertyType("unique_id");
     expect(core.toText({ prefix: "OLD", number: 4 }, { prefix: "NEW" })).toBe("NEW-4");
+  });
+});
+
+describe("calendar spans", () => {
+  const date = prop({ id: "d", type: "date" });
+  const end = prop({ id: "e", type: "date" });
+
+  it("keeps the time of day and duration when an event is moved", () => {
+    const moved = shiftedDate(
+      { start: "2026-06-10T14:30:00.000Z", end: "2026-06-12T16:00:00.000Z", hasTime: true },
+      3,
+    );
+    expect(moved.start).toBe("2026-06-13T14:30:00.000Z");
+    expect(moved.end).toBe("2026-06-15T16:00:00.000Z");
+    expect(moved.hasTime).toBe(true);
+  });
+
+  it("reads the end from the configured end date property", () => {
+    const r = row("r", {
+      d: { start: "2026-06-10T00:00:00.000Z" },
+      e: { start: "2026-06-13T00:00:00.000Z" },
+    });
+    const span = eventSpan(r, date, end)!;
+    expect(span.end - span.start).toBe(3);
+    expect(eventSpan(r, date, null)!.end - eventSpan(r, date, null)!.start).toBe(0);
+  });
+
+  it("lays multi-day events out as spanning bars in separate lanes", () => {
+    const days = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2026, 5, 8 + i)));
+    const rows = [
+      row("long", { d: { start: "2026-06-09T00:00:00.000Z", end: "2026-06-12T00:00:00.000Z" } }),
+      row("short", { d: { start: "2026-06-10T00:00:00.000Z" } }),
+      row("before", { d: { start: "2026-06-01T00:00:00.000Z", end: "2026-06-09T00:00:00.000Z" } }),
+    ];
+    const spans = new Map(rows.map((r) => [r.id, eventSpan(r, date, null)!]));
+    const segments = layoutWeek(days, rows, spans);
+    const long = segments.find((s) => s.row.id === "long")!;
+    expect(long.colStart).toBe(1);
+    expect(long.colSpan).toBe(4);
+    expect(segments.find((s) => s.row.id === "short")!.lane).not.toBe(long.lane);
+    const before = segments.find((s) => s.row.id === "before")!;
+    expect(before.continuesBefore).toBe(true);
+    expect(before.colSpan).toBe(2);
   });
 });

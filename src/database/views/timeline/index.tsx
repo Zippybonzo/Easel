@@ -26,7 +26,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell } from "../../ui/cells";
@@ -48,7 +48,7 @@ type ZoomKey = (typeof ZOOM_ORDER)[number];
 const BAR_HEIGHT = 24;
 
 export function TimelineView({ store }: { store: DatabaseStore }) {
-  const { database, view, rows, updateView } = store;
+  const { database, view, rows, updateView, setDateWindow } = store;
   const { openRow, updateValue, readOnly } = useDatabase();
   const isMobile = useIsMobile();
   const [origin, setOrigin] = useState(() => new Date(Date.now() - 7 * 86400000));
@@ -63,6 +63,19 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
     [database, view?.options.dateProperty],
   );
   const endProperty = database?.properties.find((p) => p.id === view?.options.endDateProperty);
+
+  const windowZoom = ZOOMS[(view?.options.zoom ?? "week") as ZoomKey];
+  const windowFrom = origin.getTime();
+  useEffect(() => {
+    if (!view || !dateProperty) return;
+    setDateWindow({
+      viewId: view.id,
+      propertyId: dateProperty.id,
+      endPropertyId: endProperty?.id ?? null,
+      from: new Date(windowFrom).toISOString(),
+      to: new Date(windowFrom + 90 * windowZoom.unitMs).toISOString(),
+    });
+  }, [view?.id, dateProperty?.id, endProperty?.id, windowFrom, windowZoom.unitMs, setDateWindow]);
 
   if (!database || !view) return null;
   if (!dateProperty)

@@ -106,6 +106,17 @@ function PropertyTypeConfig({
             { value: "ring", label: "Show as ring" },
           ]}
         />
+        <Select
+          value={config.precision == null ? "auto" : String(config.precision)}
+          onValueChange={(v) => patch({ precision: v === "auto" ? null : Number(v) })}
+          options={[
+            { value: "auto", label: "Automatic precision" },
+            ...[0, 1, 2, 3, 4].map((n) => ({
+              value: String(n),
+              label: n === 0 ? "No decimals" : `${n} decimal${n === 1 ? "" : "s"}`,
+            })),
+          ]}
+        />
         {config.showAs !== "number" ? (
           <Input
             type="number"

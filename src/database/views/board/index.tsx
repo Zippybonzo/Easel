@@ -5,7 +5,16 @@ import { apiPost } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
 import { iconButtonSmClass } from "@/ui/button";
 import { Input } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import {
   DndContext,
@@ -22,14 +31,17 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight, MoreHorizontal, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
+import { aggregationShortLabel, formatAggregation } from "../../aggregate";
+import { boardGroupableTypes } from "../../groups";
+import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
-import type { GroupResult, PropertyDTO, RowDTO } from "../../types";
+import type { AggregationId, GroupResult, PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
+import { LoadMore } from "../../ui/load-more";
 
 export function BoardView({ store }: { store: DatabaseStore }) {
-  const { database, view, groups, rows, updateView, refresh } = store;
+  const { database, view, groups, rows, updateView, refresh, hiddenGroups } = store;
   const { readOnly, openRow, updateValue } = useDatabase();
   const [dragging, setDragging] = useState<RowDTO | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
@@ -64,9 +76,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
           </MenuTrigger>
           <MenuContent>
             {database.properties
-              .filter((p) =>
-                ["select", "status", "multi_select", "person", "checkbox"].includes(p.type),
-              )
+              .filter((p) => boardGroupableTypes.includes(p.type))
               .map((p) => (
                 <MenuItem key={p.id} onSelect={() => updateView({ group: { propertyId: p.id } })}>
                   {p.name}
@@ -77,7 +87,10 @@ export function BoardView({ store }: { store: DatabaseStore }) {
       </div>
     );
 
-  const columns = groups ?? [];
+  const columns = (groups ?? []).filter(
+    (g) => !(view.options.hideEmptyGroups || view.group?.hideEmpty) || g.count > 0,
+  );
+  const droppable = boardGroupableTypes.includes(groupProperty.type);
 
   const onDragEnd = async (event: DragEndEvent) => {
     setDragging(null);
@@ -91,19 +104,8 @@ export function BoardView({ store }: { store: DatabaseStore }) {
     const row = rows.find((r) => r.id === rowId);
     if (!row) return;
     const currentKey = findColumnOf(columns, rowId);
-    if (currentKey !== targetKey) {
-      const value =
-        groupProperty.type === "multi_select"
-          ? targetKey
-            ? [targetKey]
-            : []
-          : groupProperty.type === "person"
-            ? targetKey
-              ? [targetKey]
-              : []
-            : groupProperty.type === "checkbox"
-              ? targetKey === "true"
-              : targetKey || null;
+    if (currentKey !== targetKey && droppable) {
+      const value = dropValue(groupProperty, row.values[groupProperty.id], currentKey, targetKey);
       await updateValue(rowId, groupProperty.id, value);
     }
     if (!overId.startsWith("column:")) {
@@ -114,7 +116,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
         groupKey: targetKey,
         viewId: view.id,
       });
-      refresh();
+      await store.reloadRows();
     }
   };
 
@@ -138,6 +140,19 @@ export function BoardView({ store }: { store: DatabaseStore }) {
             cardProps={cardProps}
           />
         ))}
+        {hiddenGroups.length ? (
+          <HiddenGroups
+            hidden={hiddenGroups}
+            onShow={(key) =>
+              updateView({
+                group: {
+                  ...(view.group ?? { propertyId: groupProperty.id }),
+                  hidden: (view.group?.hidden ?? []).filter((k) => k !== key),
+                },
+              })
+            }
+          />
+        ) : null}
         {!readOnly ? (
           <AddGroup
             onAdd={async (name) => {
@@ -173,8 +188,25 @@ function BoardColumn({
   const { view, updateView, createRow } = store;
   const { readOnly } = useDatabase();
   const { setNodeRef, isOver } = useDroppable({ id: `column:${column.key}` });
-  const [collapsed, setCollapsed] = useState(false);
-  const aggregation = view?.options.aggregation ?? "count_all";
+  const collapsed = !!view?.group?.collapsed?.includes(column.key);
+  const setCollapsed = (next: boolean) => {
+    if (!view) return;
+    const current = view.group?.collapsed ?? [];
+    updateView({
+      group: {
+        ...(view.group ?? { propertyId: groupProperty.id }),
+        collapsed: next
+          ? [...new Set([...current, column.key])]
+          : current.filter((k) => k !== column.key),
+      },
+    });
+  };
+  const calculation = calculationOf(view, store.database?.properties ?? []);
+  const calculated = calculation
+    ? calculation.property
+      ? (column.aggregations?.[calculation.property.id] ?? null)
+      : column.count
+    : null;
 
   if (collapsed)
     return (
@@ -202,6 +234,16 @@ function BoardColumn({
           {column.label}
         </span>
         <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
+        {calculation && calculation.aggregation !== "count_all" ? (
+          <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+            {aggregationShortLabel[calculation.aggregation] ?? calculation.aggregation}{" "}
+            <span className="font-medium text-[var(--text-secondary)]">
+              {calculation.property
+                ? formatAggregation(calculation.aggregation, calculated, calculation.property)
+                : String(calculated ?? "")}
+            </span>
+          </span>
+        ) : null}
         <Menu>
           <MenuTrigger asChild>
             <button
@@ -226,12 +268,49 @@ function BoardColumn({
             >
               Hide group
             </MenuItem>
-            <MenuLabel>Calculate</MenuLabel>
-            {(["count_all", "count_not_empty", "percent_not_empty"] as const).map((a) => (
-              <MenuItem key={a} onSelect={() => updateView({ options: { aggregation: a } })}>
-                {aggregationShortLabel[a] ?? a}
-              </MenuItem>
-            ))}
+            <MenuSub>
+              <MenuSubTrigger>Calculate</MenuSubTrigger>
+              <MenuSubContent>
+                <MenuItem
+                  onSelect={() =>
+                    updateView({ options: { aggregation: "none", aggregations: {} } })
+                  }
+                >
+                  None
+                </MenuItem>
+                <MenuItem
+                  onSelect={() =>
+                    updateView({ options: { aggregation: "count_all", aggregations: {} } })
+                  }
+                >
+                  Count
+                </MenuItem>
+                <MenuLabel>Property</MenuLabel>
+                {(store.database?.properties ?? [])
+                  .filter((p) => p.type !== "title")
+                  .map((p) => (
+                    <MenuSub key={p.id}>
+                      <MenuSubTrigger>{p.name}</MenuSubTrigger>
+                      <MenuSubContent>
+                        {propertyType(p.type)
+                          .aggregations.filter((a) => a !== "none" && a !== "percent_per_group")
+                          .map((a) => (
+                            <MenuItem
+                              key={a}
+                              onSelect={() =>
+                                updateView({
+                                  options: { aggregation: a, aggregations: { [p.id]: a } },
+                                })
+                              }
+                            >
+                              {aggregationShortLabel[a] ?? a}
+                            </MenuItem>
+                          ))}
+                      </MenuSubContent>
+                    </MenuSub>
+                  ))}
+              </MenuSubContent>
+            </MenuSub>
           </MenuContent>
         </Menu>
         {!readOnly ? (
@@ -254,6 +333,11 @@ function BoardColumn({
           "flex min-h-[80px] flex-col gap-2 rounded-[8px] p-1 transition-colors duration-150",
           isOver ? "bg-[var(--accent-bg)]" : "bg-[var(--bg-sidebar)]",
         )}
+        style={
+          view?.options.colorColumns && column.color && !isOver
+            ? { background: `color-mix(in srgb, var(--chip-${column.color}) 45%, transparent)` }
+            : undefined
+        }
       >
         <SortableContext
           items={(column.rows ?? []).map((r) => r.id)}
@@ -263,6 +347,13 @@ function BoardColumn({
             <SortableCard key={row.id} row={row} store={store} cardProps={cardProps} />
           ))}
         </SortableContext>
+        {column.nextCursor ? (
+          <LoadMore
+            onLoad={() => store.loadMoreGroup(column.key)}
+            loading={store.loadingMore}
+            className="px-1"
+          />
+        ) : null}
         {!readOnly ? (
           <button
             type="button"
@@ -316,6 +407,73 @@ function AddGroup({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
     >
       <Plus size={15} /> Add a group
     </button>
+  );
+}
+
+function calculationOf(
+  view: DatabaseStore["view"],
+  properties: PropertyDTO[],
+): { aggregation: AggregationId; property: PropertyDTO | null } | null {
+  const options = view?.options;
+  if (!options) return null;
+  const [entry] = Object.entries(options.aggregations ?? {});
+  if (entry) {
+    const property = properties.find((p) => p.id === entry[0]);
+    if (property) return { aggregation: entry[1], property };
+  }
+  if (options.aggregation && options.aggregation !== "none")
+    return { aggregation: options.aggregation, property: null };
+  return null;
+}
+
+function dropValue(
+  property: PropertyDTO,
+  current: unknown,
+  fromKey: string | null,
+  toKey: string,
+): unknown {
+  if (property.type === "multi_select" || property.type === "person") {
+    const kept = ((current as string[]) ?? []).filter((k) => k !== fromKey && k !== toKey);
+    return toKey ? [...kept, toKey] : kept;
+  }
+  if (property.type === "checkbox") return toKey === "true";
+  return toKey || null;
+}
+
+function HiddenGroups({
+  hidden,
+  onShow,
+}: {
+  hidden: GroupResult[];
+  onShow: (key: string) => void;
+}) {
+  return (
+    <div className="flex w-[220px] shrink-0 flex-col gap-1">
+      <div className="px-1 py-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+        Hidden groups
+      </div>
+      {hidden.map((g) => (
+        <div
+          key={g.key}
+          className="flex h-8 items-center gap-1.5 rounded-[6px] px-2 hover:bg-[var(--bg-hover)]"
+        >
+          <span
+            className="truncate rounded-[3px] px-1.5 text-[13px]"
+            style={{ background: g.color ? `var(--chip-${g.color})` : "var(--bg-hover)" }}
+          >
+            {g.label}
+          </span>
+          <span className="text-[12px] text-[var(--text-tertiary)]">{g.count}</span>
+          <button
+            type="button"
+            className="ml-auto text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+            onClick={() => onShow(g.key)}
+          >
+            Show
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }
 
