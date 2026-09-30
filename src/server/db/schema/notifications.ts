@@ -11,7 +11,8 @@ export type NotificationKind =
   | "form_submission"
   | "date_reminder"
   | "teamspace_invite"
-  | "export_ready";
+  | "export_ready"
+  | "verification_expired";
 
 export const notifications = sqliteTable(
   "notifications",

@@ -24,6 +24,7 @@ import { textProperty } from "./text";
 import { titleProperty } from "./title";
 import { uniqueIdProperty } from "./unique_id";
 import { urlProperty } from "./url";
+import { verificationProperty } from "./verification";
 
 export const propertyRegistry: Record<PropertyTypeId, PropertyCore<any, any>> = {
   title: titleProperty,
@@ -49,6 +50,7 @@ export const propertyRegistry: Record<PropertyTypeId, PropertyCore<any, any>> = 
   unique_id: uniqueIdProperty,
   button: buttonProperty,
   place: placeProperty,
+  verification: verificationProperty,
 };
 
 export const propertyType = (id: PropertyTypeId): PropertyCore<any, any> => {

@@ -24,6 +24,7 @@ export const propertyTypeIds = [
   "unique_id",
   "button",
   "place",
+  "verification",
 ] as const;
 
 export type PropertyTypeId = (typeof propertyTypeIds)[number];

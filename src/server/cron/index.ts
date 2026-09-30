@@ -12,6 +12,7 @@ import { enqueue } from "../queue/producer";
 import { sweepOrphanedIndex } from "../search";
 import { usageDayFor } from "../tenancy/usage";
 import { activeMemberIds, defaultSettings } from "../tenancy/workspaces";
+import { notifyExpiredVerifications } from "../wiki/verification";
 
 export type VersionRetention = { fullDays: number; dailyDays: number; weeklyDays: number };
 
@@ -113,7 +114,8 @@ export async function runHourlyCron(): Promise<Record<string, number>> {
   for (const id of databaseIds) recomputed += await recomputeDatabase(id);
   await enqueue({ type: "repeat_templates" });
   const reminders = await sendDueReminders();
-  return { workspacesQueued: syncable.length, recomputed, reminders };
+  const verificationsExpired = await notifyExpiredVerifications();
+  return { workspacesQueued: syncable.length, recomputed, reminders, verificationsExpired };
 }
 
 export async function sendDueReminders(): Promise<number> {

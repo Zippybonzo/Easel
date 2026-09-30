@@ -24,6 +24,9 @@ export type PageCover =
   | { type: "file"; fileId: string; position?: number }
   | { type: "external"; url: string; position?: number };
 
+export type BacklinksMode = "expanded" | "popover" | "off";
+export type PageSettings = { backlinks?: BacklinksMode; wiki?: boolean };
+
 export const pages = sqliteTable(
   "pages",
   {
@@ -51,9 +54,16 @@ export const pages = sqliteTable(
     deletedPermanentlyAt: text("deleted_permanently_at"),
     propertiesCacheJson: json<Record<string, unknown>>("properties_cache_json"),
     workspaceId: text("workspace_id"),
+    verifiedBy: text("verified_by"),
+    verifiedAt: text("verified_at"),
+    verificationExpiresAt: text("verification_expires_at"),
+    pageSettingsJson: json<PageSettings>("page_settings_json"),
     ...timestamps,
   },
   (t) => [
+    index("pages_verification_expiry_idx")
+      .on(t.verificationExpiresAt)
+      .where(sql`verification_expires_at IS NOT NULL`),
     index("pages_ws_parent_idx").on(t.workspaceId, t.parentType, t.parentId, t.sortIndex),
     index("pages_ws_archived_idx").on(t.workspaceId, t.archived, t.archivedAt),
     index("pages_ws_kind_idx").on(t.workspaceId, t.kind, t.archived),
