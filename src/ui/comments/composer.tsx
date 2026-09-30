@@ -91,6 +91,8 @@ export function Composer({
         setDraft(emptyDraft);
         setCaret(0);
       }
+    } catch {
+      // The caller reports the failure; keep the draft so nothing typed is lost.
     } finally {
       setBusy(false);
     }
