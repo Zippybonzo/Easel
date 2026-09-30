@@ -223,7 +223,10 @@ function CollaborativeEditor({
   const { theme } = useTheme();
   const [pastedUrl, setPastedUrl] = useState<PastedUrl | null>(null);
   const closePasteMenu = useCallback(() => setPastedUrl(null), []);
-  const editorContext = useMemo(() => ({ pageId, teamspaceId }), [pageId, teamspaceId]);
+  const editorContext = useMemo(
+    () => ({ pageId, teamspaceId, userId: user.id }),
+    [pageId, teamspaceId, user.id],
+  );
   const fragment = useMemo(() => provider.doc.getXmlFragment("document"), [provider]);
 
   const resolveUsers = useCallback(async (userIds: string[]) => {
@@ -489,7 +492,9 @@ function CollaborativeEditor({
                   <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
                     triggerCharacter="@"
                     suggestionMenuComponent={MentionMenu}
-                    getItems={async (query): Promise<MentionItem[]> => atMenuItems(editor, query)}
+                    getItems={async (query): Promise<MentionItem[]> =>
+                      atMenuItems(editor, query, user.id)
+                    }
                   />
                   <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
                     triggerCharacter="[["

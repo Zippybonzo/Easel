@@ -508,6 +508,7 @@ export function buildSlashItems(
             label: formatLongDate(new Date()),
             date: isoDay(new Date()),
             reminder: "",
+            remindUser: "",
             url: "",
           },
         },

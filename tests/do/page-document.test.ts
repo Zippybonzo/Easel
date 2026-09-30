@@ -16,6 +16,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS page_documents (page_id TEXT PRIMARY KEY, snapshot_json TEXT, yjs_state BLOB, plain_text TEXT, snapshot_version TEXT, updated_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS workspace_members (workspace_id TEXT, user_id TEXT, status TEXT, PRIMARY KEY (workspace_id, user_id))`,
   `CREATE TABLE IF NOT EXISTS page_block_index (page_id TEXT, block_id TEXT, block_type TEXT, ref_page_id TEXT, ref_database_id TEXT, ref_view_id TEXT, ref_file_id TEXT, PRIMARY KEY (page_id, block_id))`,
+  `CREATE TABLE IF NOT EXISTS page_reminders (page_id TEXT NOT NULL, block_id TEXT NOT NULL, mention_key TEXT NOT NULL, user_id TEXT NOT NULL, remind_at TEXT NOT NULL, workspace_id TEXT NOT NULL, sent_at TEXT, PRIMARY KEY (page_id, mention_key))`,
 ];
 
 async function prepareSchema() {
@@ -344,6 +345,66 @@ describe("PageDocument durable object", () => {
       .bind("page-restore")
       .first<{ snapshot_json: string }>();
     expect(row?.snapshot_json).toContain("restored content");
+  });
+
+  it("indexes inline date reminders on save, keeping sent_at until the time changes", async () => {
+    await seedPage("page-reminders", "[]");
+    const replace = (reminder: string | null) =>
+      stubFor("page-reminders").fetch("https://do/replace", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pageId: "page-reminders",
+          blocks: [
+            {
+              id: "rb",
+              type: "paragraph",
+              props: {},
+              content: reminder
+                ? [
+                    {
+                      type: "mention",
+                      props: {
+                        kind: "date",
+                        date: "2026-10-01",
+                        reminder,
+                        remindUser: "user-edit",
+                      },
+                    },
+                  ]
+                : [{ type: "text", text: "no reminder", styles: {} }],
+              children: [],
+            },
+          ],
+        }),
+      });
+    const reminderRows = () =>
+      env.DB.prepare(
+        "SELECT user_id, remind_at, workspace_id, sent_at FROM page_reminders WHERE page_id = 'page-reminders'",
+      ).all<{ user_id: string; remind_at: string; workspace_id: string; sent_at: string | null }>();
+
+    expect((await replace("2026-10-01T09:00:00.000Z")).ok).toBe(true);
+    let { results } = await reminderRows();
+    expect(results).toEqual([
+      {
+        user_id: "user-edit",
+        remind_at: "2026-10-01T09:00:00.000Z",
+        workspace_id: "ws-a",
+        sent_at: null,
+      },
+    ]);
+
+    await env.DB.prepare("UPDATE page_reminders SET sent_at = '2026-10-01T09:05:00.000Z'").run();
+    await replace("2026-10-01T09:00:00.000Z");
+    expect((await reminderRows()).results[0]!.sent_at).toBe("2026-10-01T09:05:00.000Z");
+
+    await replace("2026-10-01T15:00:00.000Z");
+    results = (await reminderRows()).results;
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ remind_at: "2026-10-01T15:00:00.000Z", sent_at: null });
+
+    await replace(null);
+    expect((await reminderRows()).results).toHaveLength(0);
   });
 
   it("keeps its own SQLite log and compacts it", async () => {

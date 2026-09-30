@@ -18,6 +18,7 @@ import {
 } from "../../lib/block-schema";
 import { isId } from "../../lib/ids";
 import { fileIdsInText } from "../../lib/urls";
+import { type ReminderRow, collectReminder } from "../reminders/extract";
 
 export type { BlockJson };
 export { isBlankDocument };
@@ -524,7 +525,10 @@ const INDEXED_BLOCKS = new Set([
 
 const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
 
-export function extractBlockIndex(blocks: BlockJson[]): BlockIndexEntry[] {
+export function extractBlockIndex(
+  blocks: BlockJson[],
+  reminders?: ReminderRow[],
+): BlockIndexEntry[] {
   const out: BlockIndexEntry[] = [];
   const seen = new Set<string>();
   const add = (entry: BlockIndexEntry) => {
@@ -547,6 +551,8 @@ export function extractBlockIndex(blocks: BlockJson[]): BlockIndexEntry[] {
         blockType: "mention",
         refPageId: content.props.id,
       });
+    if (reminders && content.type === "mention" && content.props?.kind === "date")
+      return collectReminder(reminders, blockId, content.props);
     if (content.content) walkInline(content.content, blockId);
   };
   const walk = (list: BlockJson[]) => {

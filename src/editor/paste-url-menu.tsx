@@ -81,8 +81,8 @@ async function applyChoice(editor: any, pasted: PastedUrl, choice: Choice) {
     {
       type: "mention",
       props: pageId
-        ? { kind: "page", id: pageId, label: "", date: "", reminder: "", url: "" }
-        : { kind: "link", id: "", label, date: "", reminder: "", url: pasted.url },
+        ? { kind: "page", id: pageId, label: "", date: "", reminder: "", remindUser: "", url: "" }
+        : { kind: "link", id: "", label, date: "", reminder: "", remindUser: "", url: pasted.url },
     },
   ]);
 }

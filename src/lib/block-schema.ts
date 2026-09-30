@@ -256,6 +256,7 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
         label: text(),
         date: text(),
         reminder: text(),
+        remindUser: text(),
         url: text(),
       },
     },

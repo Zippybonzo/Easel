@@ -5,6 +5,7 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
 import type { EaselEnv } from "../cf";
+import { type ReminderRow, reminderStatements } from "../reminders/extract";
 
 const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
@@ -691,13 +692,14 @@ export class PageDocument extends DurableObject<EaselEnv> {
     let snapshotJson: string;
     let plainText: string;
     let entries: ReturnType<typeof extractBlockIndex>;
+    const reminders: ReminderRow[] = [];
     let blank: boolean;
     {
       const blocks = yDocToBlocks(doc);
       blank = isBlankDocument(blocks);
       snapshotJson = JSON.stringify(blocks);
       plainText = blocksToPlainText(blocks).slice(0, PLAIN_TEXT_LIMIT);
-      entries = extractBlockIndex(blocks).slice(0, BLOCK_INDEX_LIMIT);
+      entries = extractBlockIndex(blocks, reminders).slice(0, BLOCK_INDEX_LIMIT);
     }
     if (blank && (await this.wouldBlankStoredContent(doc, pageId))) {
       console.error("refusing to replace stored content with a blank document", pageId);
@@ -719,6 +721,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
         `UPDATE pages SET last_edited_at = ?, last_edited_by = COALESCE(?, last_edited_by), updated_at = ?
          WHERE id = ? AND workspace_id IN (SELECT id FROM workspace WHERE status = 'active')`,
       ).bind(now, lastEditor, now, pageId),
+      ...reminderStatements(this.env.DB, pageId, reminders),
     ]);
     if (!written[0]?.meta?.changes) {
       this.dirty = true;
