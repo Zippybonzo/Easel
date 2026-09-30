@@ -29,6 +29,7 @@ export type WorkspaceInfo = {
   slug: string;
   name: string;
   iconFileId: string | null;
+  guildIcon?: string | null;
   startWeekOn: 0 | 1;
 };
 
@@ -125,7 +126,7 @@ export function WorkspaceProvider({
 
   useEffect(() => {
     setWorkspace(workspace);
-  }, [workspace.id, workspace.name, workspace.iconFileId]);
+  }, [workspace.id, workspace.name, workspace.iconFileId, workspace.guildIcon]);
 
   useEffect(() => {
     if (user.role === "guest") return;

@@ -10,6 +10,7 @@ import {
 import { atLeast, resolvePagePermission } from "@/server/permissions";
 import { PageView } from "@/ui/app/page-view";
 import { PageChrome } from "@/ui/app/shell";
+import { WorkspaceGuard } from "@/ui/app/workspace-guard";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -45,6 +46,7 @@ export default async function ViewRoute({
 
   return (
     <>
+      <WorkspaceGuard workspaceId={page.workspaceId} />
       <PageChrome
         breadcrumbs={[
           ...ancestors.map((a) => ({ id: a.id, title: a.title, icon: a.iconJson })),

@@ -2,6 +2,7 @@ import { getAuth } from "@/server/auth/current-user";
 import { unreadCount } from "@/server/db/queries/notifications";
 import { sidebarTree } from "@/server/db/queries/sidebar";
 import { resolveShellWorkspace } from "@/server/tenancy/shell";
+import { INSPECT_BANNER_HEIGHT, InspectBanner } from "@/ui/app/inspect-banner";
 import { WorkspaceProvider } from "@/ui/app/providers";
 import { Shell } from "@/ui/app/shell";
 import { redirect } from "next/navigation";
@@ -17,12 +18,13 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
     unreadCount(auth.user.id, ctx.workspace.id),
   ]);
 
-  return (
+  const name = auth.user.globalName || auth.user.username;
+  const shell = (
     <WorkspaceProvider
       key={ctx.workspace.id}
       user={{
         id: auth.user.id,
-        name: auth.user.globalName || auth.user.username,
+        name,
         username: auth.user.username,
         avatarUrl: auth.user.avatarUrl,
         email: auth.user.email,
@@ -34,11 +36,26 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         slug: ctx.workspace.slug,
         name: ctx.workspace.name,
         iconFileId: ctx.workspace.iconFileId,
+        guildIcon: ctx.workspace.discordGuildIcon,
         startWeekOn: ctx.workspace.settingsJson.startWeekOn,
       }}
       initialUnread={unread}
     >
       <Shell tree={tree}>{children}</Shell>
     </WorkspaceProvider>
+  );
+
+  const inspect = auth.user.inspect;
+  if (!inspect) return shell;
+
+  return (
+    <div style={{ "--easel-banner-height": `${INSPECT_BANNER_HEIGHT}px` } as React.CSSProperties}>
+      <InspectBanner
+        subjectName={name}
+        workspaceName={ctx.workspace.name}
+        expiresAt={inspect.expiresAt}
+      />
+      {shell}
+    </div>
   );
 }
