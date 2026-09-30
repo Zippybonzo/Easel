@@ -1,9 +1,14 @@
 import { getAuth } from "@/server/auth/current-user";
-import { first } from "@/server/db/client";
-import { loadFormByToken } from "@/server/db/queries/forms";
+import { resolvePublicForm } from "@/server/db/queries/forms";
 import { FormPage } from "@/ui/app/form-page";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
+
+const loadAccess = cache(async (token: string) => {
+  const auth = await getAuth();
+  return { auth, access: await resolvePublicForm(token, auth?.user.id ?? null) };
+});
 
 export async function generateMetadata({
   params,
@@ -11,8 +16,20 @@ export async function generateMetadata({
   params: Promise<{ token: string }>;
 }): Promise<Metadata> {
   const { token } = await params;
-  const form = await loadFormByToken(token);
-  return { title: form?.settings.title ?? "Form", robots: { index: false } };
+  const { access } = await loadAccess(token);
+  if (access.state === "missing") return { title: "Not found", robots: { index: false } };
+  return { title: access.form.settings.title ?? "Form", robots: { index: false } };
+}
+
+function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <main className="flex min-h-screen items-center justify-center px-6">
+      <div className="text-center">
+        <h1 className="mb-2 text-[24px] font-bold">{title}</h1>
+        {children}
+      </div>
+    </main>
+  );
 }
 
 export default async function PublicFormPage({
@@ -24,30 +41,32 @@ export default async function PublicFormPage({
 }) {
   const { token } = await params;
   const { embed } = await searchParams;
-  const [form, auth] = await Promise.all([loadFormByToken(token), getAuth()]);
-  if (!form) notFound();
-  const workspace = await first<{ name: string; status: string }>(
-    "SELECT w.name, w.status FROM workspace w JOIN pages p ON p.workspace_id = w.id WHERE p.id = ?",
-    [form.databaseId],
-  );
-  if (!workspace || workspace.status !== "active") notFound();
+  const { auth, access } = await loadAccess(token);
+  if (access.state === "missing") notFound();
+  const { form, workspaceName } = access;
 
-  if (form.settings.requireLogin && !auth)
+  if (access.state === "signin")
     return (
-      <main className="flex min-h-screen items-center justify-center px-6">
-        <div className="text-center">
-          <h1 className="mb-2 text-[24px] font-bold">{form.settings.title}</h1>
-          <p className="mb-4 text-[15px] text-[var(--text-secondary)]">
-            You need to sign in to respond to this form.
-          </p>
-          <a
-            href={`/login?redirect=${encodeURIComponent(`/f/${token}`)}`}
-            className="inline-flex h-10 items-center rounded-[6px] bg-[var(--accent)] px-4 text-[15px] font-medium text-white"
-          >
-            Sign in with Discord
-          </a>
-        </div>
-      </main>
+      <Notice title={form.settings.title ?? "Form"}>
+        <p className="mb-4 text-[15px] text-[var(--text-secondary)]">
+          You need to sign in to respond to this form.
+        </p>
+        <a
+          href={`/login?redirect=${encodeURIComponent(`/f/${token}`)}`}
+          className="inline-flex h-10 items-center rounded-[6px] bg-[var(--accent)] px-4 text-[15px] font-medium text-white"
+        >
+          Sign in with Discord
+        </a>
+      </Notice>
+    );
+
+  if (access.state === "members_only")
+    return (
+      <Notice title={form.settings.title ?? "Form"}>
+        <p className="text-[15px] text-[var(--text-secondary)]">
+          Only members of {workspaceName} can respond to this form.
+        </p>
+      </Notice>
     );
 
   return (
@@ -65,7 +84,7 @@ export default async function PublicFormPage({
         />
         {!embed ? (
           <footer className="mt-12 text-[12px] text-[var(--text-tertiary)]">
-            Powered by {workspace.name}
+            Powered by {workspaceName}
           </footer>
         ) : null}
       </div>

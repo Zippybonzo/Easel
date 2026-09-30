@@ -68,6 +68,107 @@ export async function loadForm(viewId: string): Promise<FormDTO> {
   };
 }
 
+const PUBLIC_SETTINGS = [
+  "title",
+  "description",
+  "submitLabel",
+  "confirmationType",
+  "confirmationMessage",
+  "redirectUrl",
+  "requireLogin",
+  "accepting",
+  "allowAnother",
+  "closesAt",
+] as const;
+
+const PUBLIC_CONFIG = [
+  "format",
+  "numberFormat",
+  "decimals",
+  "precision",
+  "min",
+  "max",
+  "includeTime",
+  "dateFormat",
+  "timeFormat",
+  "multiple",
+  "maxLength",
+] as const;
+
+export type PublicFormDTO = {
+  viewId: string;
+  document: any[];
+  settings: Partial<FormSettings> & { allowAnother?: boolean };
+  publicToken: string;
+  properties: PropertyDTO[];
+};
+
+export function toPublicForm(form: FormDTO): PublicFormDTO {
+  const asked = new Set(extractQuestions(form.document).map((q) => q.propertyId));
+  const settings: Record<string, unknown> = {};
+  for (const key of PUBLIC_SETTINGS)
+    if ((form.settings as any)[key] !== undefined) settings[key] = (form.settings as any)[key];
+  return {
+    viewId: form.viewId,
+    document: form.document,
+    settings,
+    publicToken: form.publicToken,
+    properties: form.properties
+      .filter((p) => asked.has(p.id) && propertyType(p.type).formSupported)
+      .map((p) => {
+        const config: Record<string, unknown> = {};
+        for (const key of PUBLIC_CONFIG)
+          if (p.config?.[key] !== undefined) config[key] = p.config[key];
+        return {
+          id: p.id,
+          databaseId: "",
+          name: p.name,
+          type: p.type,
+          description: p.description ?? null,
+          config,
+          sortIndex: p.sortIndex,
+          hiddenByDefault: false,
+          options: p.options?.map((o) => ({
+            id: o.id,
+            name: o.name,
+            color: o.color,
+            sortIndex: o.sortIndex,
+            group: o.group ?? null,
+          })),
+        };
+      }),
+  };
+}
+
+export type PublicFormAccess =
+  | { state: "missing" }
+  | { state: "signin"; form: PublicFormDTO; workspaceName: string }
+  | { state: "members_only"; form: PublicFormDTO; workspaceName: string }
+  | { state: "ok"; form: PublicFormDTO; workspaceName: string };
+
+export async function resolvePublicForm(
+  token: string,
+  userId: string | null,
+): Promise<PublicFormAccess> {
+  const full = await loadFormByToken(token);
+  if (!full) return { state: "missing" };
+  const workspaceId = await workspaceOfPage(full.databaseId);
+  const workspace = workspaceId ? await getWorkspaceById(workspaceId) : null;
+  if (!workspaceId || !workspace || !isUsable(workspace)) return { state: "missing" };
+  const form = toPublicForm(full);
+  const workspaceName = workspace.name;
+  if (full.settings.requireLogin) {
+    if (!userId) return { state: "signin", form, workspaceName };
+    const membership = await getMembership(workspaceId, userId);
+    if (membership?.status !== "active" || membership.role === "guest")
+      return { state: "members_only", form, workspaceName };
+    return { state: "ok", form, workspaceName };
+  }
+  if (!userId && workspace.settingsJson.allowAnonymousForms === false)
+    return { state: "signin", form, workspaceName };
+  return { state: "ok", form, workspaceName };
+}
+
 export async function loadFormByToken(token: string): Promise<FormDTO | null> {
   const form = await db().query.forms.findFirst({ where: eq(forms.publicToken, token) });
   if (!form) return null;
@@ -168,7 +269,9 @@ export async function submitForm(input: {
   }
 
   if (!input.userId) {
-    const limited = await rateLimit(`form:${input.ip ?? "unknown"}`, 10, 60, { durable: true });
+    const limited = await rateLimit(`form:${form.viewId}:${input.ip ?? "unknown"}`, 10, 60, {
+      durable: true,
+    });
     if (!limited.ok) throw badRequest("Too many submissions — please wait a minute");
     const secret = env().TURNSTILE_SECRET_KEY;
     if (secret) {
@@ -294,13 +397,13 @@ async function verifyTurnstile(secret: string, token: string, ip?: string): Prom
   return data.success;
 }
 
-export async function formResponses(viewId: string, limit = 200) {
+export async function formResponses(viewId: string, databaseId: string, limit = 200) {
   return all<any>(
     `SELECT s.*, p.title, p.properties_cache_json, u.username, u.global_name, u.avatar_url
      FROM form_submissions s JOIN pages p ON p.id = s.page_id
      LEFT JOIN users u ON u.id = s.submitted_by
-     WHERE s.form_view_id = ? ORDER BY s.submitted_at DESC LIMIT ?`,
-    [viewId, limit],
+     WHERE s.form_view_id = ? AND p.database_id = ? ORDER BY s.submitted_at DESC LIMIT ?`,
+    [viewId, databaseId, limit],
   );
 }
 

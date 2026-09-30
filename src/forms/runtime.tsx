@@ -21,7 +21,6 @@ import {
 
 export type FormPayload = {
   viewId: string;
-  databaseId: string;
   document: any[];
   settings: any;
   publicToken: string;
