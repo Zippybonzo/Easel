@@ -9,6 +9,8 @@ import {
   textMatches,
   textOperators,
 } from "./_util";
+import { formatLooseDate } from "./date";
+import { formatLooseNumber } from "./number";
 import type { PropertyCore } from "./registry.types";
 
 export type FormulaResultType = "number" | "string" | "boolean" | "date" | "list" | "null";
@@ -16,6 +18,9 @@ export type FormulaConfig = {
   expression: string;
   resultType: FormulaResultType;
   numberFormat?: string;
+  precision?: number | null;
+  divideBy?: number;
+  color?: string;
   dateFormat?: string;
   timeFormat?: string;
   showAs?: "number" | "bar" | "ring";
@@ -31,11 +36,15 @@ export const formulaProperty: PropertyCore<FormulaConfig, FormulaValue> = {
   defaultConfig: () => ({ expression: "", resultType: "null" }),
   empty: () => null,
   isEmpty: (v) => v === null || v === undefined || v === "",
-  toText: (v) => {
+  toText: (v, cfg) => {
     if (v === null || v === undefined) return "";
     if (typeof v === "boolean") return v ? "Yes" : "No";
     if (Array.isArray(v)) return v.map((x) => String(x ?? "")).join(", ");
     if (v instanceof Date) return v.toISOString();
+    if (typeof v === "number" && cfg?.numberFormat)
+      return formatLooseNumber(v, cfg as { numberFormat?: string; precision?: number | null });
+    if (cfg?.resultType === "date" && typeof v === "string" && cfg.dateFormat)
+      return formatLooseDate(v, cfg);
     return String(v);
   },
   toNumber: (v) => (typeof v === "number" ? v : typeof v === "boolean" ? (v ? 1 : 0) : null),

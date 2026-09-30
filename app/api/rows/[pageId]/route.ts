@@ -12,5 +12,5 @@ export const GET = route(async (_request, { params }) => {
   await requirePermission(user, pageId, "view");
   const page = await db().query.pages.findFirst({ where: eq(pages.id, pageId) });
   if (!page?.databaseId) throw notFound("This page is not a database row");
-  return json({ row: await loadRow(pageId, page.databaseId) });
+  return json({ row: await loadRow(pageId, page.databaseId), databaseId: page.databaseId });
 });

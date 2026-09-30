@@ -15,39 +15,52 @@ export type FilterEnv = {
   now: Date;
   userId?: string | null;
   timezone?: string;
+  weekStart?: 0 | 1;
   aliasFor(propertyId: string): string;
 };
 
-export function compileFilter(
-  node: FilterGroup | FilterCondition | null | undefined,
-  env: FilterEnv,
-  depth = 0,
-): { sql: SqlFragment | null; jsOnly: FilterCondition[] } {
-  const jsOnly: FilterCondition[] = [];
-  if (!node) return { sql: null, jsOnly };
-  if (depth > MAX_FILTER_DEPTH) return { sql: null, jsOnly };
+export type CompiledFilter = {
+  sql: SqlFragment | null;
+  jsOnly: FilterCondition[];
+  residual: FilterGroup | FilterCondition | null;
+};
+
+type Part = { sql: SqlFragment | null; residual: FilterGroup | FilterCondition | null };
+
+function compileNode(node: FilterGroup | FilterCondition, env: FilterEnv, depth: number): Part {
+  if (depth > MAX_FILTER_DEPTH) return { sql: null, residual: null };
 
   if (isGroup(node)) {
-    const parts: SqlFragment[] = [];
-    for (const child of node.conditions) {
-      const r = compileFilter(child, env, depth + 1);
-      if (r.sql) parts.push(r.sql);
-      jsOnly.push(...r.jsOnly);
+    if (!node.conditions.length) return { sql: null, residual: null };
+    const children = node.conditions.map((child) => compileNode(child, env, depth + 1));
+    if (node.op === "or") {
+      if (children.some((c) => !c.sql && !c.residual)) return { sql: null, residual: null };
+      if (children.some((c) => c.residual)) return { sql: null, residual: node };
+      return {
+        sql: {
+          sql: `(${children.map((c) => c.sql!.sql).join(" OR ")})`,
+          params: children.flatMap((c) => c.sql!.params),
+        },
+        residual: null,
+      };
     }
-    if (!parts.length) return { sql: null, jsOnly };
-    const joiner = node.op === "or" ? " OR " : " AND ";
-    if (node.op === "or" && jsOnly.length) return { sql: null, jsOnly: collectConditions(node) };
+    const sqlParts = children.map((c) => c.sql).filter((p): p is SqlFragment => !!p);
+    const residuals = children
+      .map((c) => c.residual)
+      .filter((r): r is NonNullable<typeof r> => !!r);
     return {
-      sql: {
-        sql: `(${parts.map((p) => p.sql).join(joiner)})`,
-        params: parts.flatMap((p) => p.params),
-      },
-      jsOnly,
+      sql: sqlParts.length
+        ? {
+            sql: `(${sqlParts.map((p) => p.sql).join(" AND ")})`,
+            params: sqlParts.flatMap((p) => p.params),
+          }
+        : null,
+      residual: residuals.length ? { op: "and", conditions: residuals } : null,
     };
   }
 
   const prop = env.properties.get(node.property);
-  if (!prop) return { sql: null, jsOnly };
+  if (!prop) return { sql: null, residual: null };
   const core = propertyType(prop.type);
   const ctx: CompileCtx = {
     alias: env.aliasFor(prop.id),
@@ -58,15 +71,27 @@ export function compileFilter(
     now: env.now,
     userId: env.userId,
     timezone: env.timezone,
+    weekStart: env.weekStart,
   };
   const frag = core.compile(ctx);
-  if (!frag) {
-    jsOnly.push(node);
-    return { sql: null, jsOnly };
-  }
+  if (!frag) return { sql: null, residual: node };
   return {
     sql: { sql: `(${ctx.alias}.page_id IS NOT NULL OR 1) AND ${frag.sql}`, params: frag.params },
-    jsOnly,
+    residual: null,
+  };
+}
+
+export function compileFilter(
+  node: FilterGroup | FilterCondition | null | undefined,
+  env: FilterEnv,
+  depth = 0,
+): CompiledFilter {
+  if (!node) return { sql: null, jsOnly: [], residual: null };
+  const part = compileNode(node, env, depth);
+  return {
+    sql: part.sql,
+    jsOnly: part.residual ? collectConditions(part.residual) : [],
+    residual: part.residual,
   };
 }
 
@@ -100,6 +125,7 @@ export function evaluateFilter(
     now: env.now,
     userId: env.userId,
     timezone: env.timezone,
+    weekStart: env.weekStart,
   };
   return core.matches(row.values[prop.id] ?? core.empty(), ctx);
 }

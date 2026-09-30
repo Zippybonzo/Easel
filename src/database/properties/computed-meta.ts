@@ -5,7 +5,9 @@ import {
   dateOperators,
   jsonArrayFrag,
   multiOperators,
+  resolveMe,
 } from "./_util";
+import { formatDateValue } from "./date";
 import type { PropertyCore } from "./registry.types";
 
 export type TimeMetaConfig = { dateFormat: string; timeFormat: string };
@@ -21,7 +23,16 @@ const timeMeta = (id: "created_time" | "last_edited_time", label: string, icon: 
     defaultConfig: () => ({ dateFormat: "full", timeFormat: "24" }),
     empty: () => null,
     isEmpty: (v: TimeMetaValue) => !v,
-    toText: (v: TimeMetaValue) => (v ? new Date(v).toLocaleString("en-GB") : ""),
+    toText: (v: TimeMetaValue, cfg?: Partial<TimeMetaConfig>) =>
+      v
+        ? formatDateValue(
+            { start: v, hasTime: true },
+            {
+              dateFormat: (cfg?.dateFormat ?? "full") as any,
+              timeFormat: (cfg?.timeFormat ?? "24") as any,
+            },
+          )
+        : "",
     toDate: (v: TimeMetaValue) => (v ? { start: v } : null),
     toNumber: (v: TimeMetaValue) => (v ? new Date(v).getTime() : null),
     parse: () => undefined,
@@ -78,8 +89,9 @@ const userMeta = (id: "created_by" | "last_edited_by", label: string, icon: stri
       dateEnd: null,
     }),
     filterOperators: multiOperators,
-    compile: (ctx: any) => jsonArrayFrag(ctx),
-    matches: (v: UserMetaValue, ctx: any) => arrayMatches(v, ctx),
+    compile: (ctx: any) => jsonArrayFrag({ ...ctx, operand: resolveMe(ctx.operand, ctx.userId) }),
+    matches: (v: UserMetaValue, ctx: any) =>
+      arrayMatches(v, { ...ctx, operand: resolveMe(ctx.operand, ctx.userId) }),
     sortKey: (v: UserMetaValue, _c: any, ctx: any) =>
       (v ?? []).map((uid) => ctx?.users?.get(uid)?.name ?? uid).join(","),
     aggregations: ["none", "count_all", "count_values", "count_unique_values"],

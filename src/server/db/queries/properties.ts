@@ -6,9 +6,18 @@ import { badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { renamePropReference } from "../../formulas/rename";
 import { enqueue } from "../../queue/producer";
-import { all, db, first } from "../client";
-import { databases, pages, properties, propertyValues, selectOptions, views } from "../schema";
+import { all, db, first, run } from "../client";
+import {
+  databases,
+  pages,
+  properties,
+  propertyValues,
+  relations,
+  selectOptions,
+  views,
+} from "../schema";
 import { recordActivity } from "./activity";
 import { loadProperties, propertyMap } from "./database";
 import { inSameWorkspace } from "./lookup";
@@ -221,6 +230,9 @@ export async function createProperty(input: {
     ) as [any, ...any[]],
   );
 
+  if (input.type === "unique_id")
+    await backfillUniqueIds(input.databaseId, id, input.config?.prefix ?? "");
+
   await rebuildDependencyGraph(input.databaseId);
   await recordActivity({
     actorId: input.actorId,
@@ -243,6 +255,9 @@ async function createSyncedRelation(
   const now = nowIso();
   const mirrorId = newId();
   const sourcePage = await db().query.pages.findFirst({ where: eq(pages.id, sourceDatabaseId) });
+  const sourceConfig = (
+    await db().query.properties.findFirst({ where: eq(properties.id, sourcePropertyId) })
+  )?.configJson;
   const targetProps = await loadProperties(targetDatabaseId);
   await db().batch([
     db()
@@ -270,15 +285,17 @@ async function createSyncedRelation(
       .update(properties)
       .set({
         configJson: {
+          ...(sourceConfig ?? {}),
           targetDatabaseId,
           twoWay: true,
           syncedPropertyId: mirrorId,
-          limit: "multiple",
         },
         updatedAt: now,
       })
       .where(eq(properties.id, sourcePropertyId)),
   ] as [any, ...any[]]);
+  await mirrorExistingLinks(sourcePropertyId, mirrorId);
+  await rebuildDependencyGraph(targetDatabaseId);
   await recordActivity({
     actorId,
     pageId: targetDatabaseId,
@@ -315,6 +332,124 @@ function uniqueName(base: string, taken: string[]): string {
   return `${base} ${i}`;
 }
 
+async function backfillUniqueIds(
+  databaseId: string,
+  propertyId: string,
+  prefix: string,
+): Promise<void> {
+  const pageRows = await all<{ id: string }>(
+    "SELECT id FROM pages WHERE database_id = ? AND archived = 0 ORDER BY created_at ASC, id ASC",
+    [databaseId],
+  );
+  if (!pageRows.length) return;
+  const counter = await first<{ next_id: number }>(
+    "SELECT next_id FROM databases WHERE page_id = ?",
+    [databaseId],
+  );
+  const start = Math.round(counter?.next_id ?? 1);
+  const now = nowIso();
+  const stmts: any[] = pageRows.map((r, i) => {
+    const value = { prefix, number: start + i };
+    return db()
+      .insert(propertyValues)
+      .values({
+        pageId: r.id,
+        propertyId,
+        valueJson: value,
+        valueText: prefix ? `${prefix}-${value.number}` : String(value.number),
+        valueNumber: value.number,
+        valueDate: null,
+        valueDateEnd: null,
+        updatedAt: now,
+      })
+      .onConflictDoNothing();
+  });
+  stmts.push(
+    db()
+      .update(databases)
+      .set({ nextId: start + pageRows.length })
+      .where(eq(databases.pageId, databaseId)),
+  );
+  for (let i = 0; i < stmts.length; i += 50)
+    await db().batch(stmts.slice(i, i + 50) as [any, ...any[]]);
+}
+
+async function mirrorExistingLinks(sourcePropertyId: string, mirrorId: string): Promise<void> {
+  const links = await all<{ from_page_id: string; to_page_id: string; sort_index: number }>(
+    "SELECT from_page_id, to_page_id, sort_index FROM relations WHERE from_property_id = ? ORDER BY sort_index",
+    [sourcePropertyId],
+  );
+  if (!links.length) return;
+  const byTarget = new Map<string, string[]>();
+  for (const l of links)
+    byTarget.set(l.to_page_id, [...(byTarget.get(l.to_page_id) ?? []), l.from_page_id]);
+  const now = nowIso();
+  const stmts: any[] = [];
+  for (const l of links)
+    stmts.push(
+      db()
+        .insert(relations)
+        .values({
+          fromPageId: l.to_page_id,
+          fromPropertyId: mirrorId,
+          toPageId: l.from_page_id,
+          sortIndex: 0,
+        })
+        .onConflictDoNothing(),
+    );
+  for (const [targetPage, sources] of byTarget)
+    stmts.push(
+      db()
+        .insert(propertyValues)
+        .values({
+          pageId: targetPage,
+          propertyId: mirrorId,
+          valueJson: sources,
+          valueText: null,
+          valueNumber: sources.length,
+          valueDate: null,
+          valueDateEnd: null,
+          updatedAt: now,
+        })
+        .onConflictDoNothing(),
+    );
+  for (let i = 0; i < stmts.length; i += 50)
+    await db().batch(stmts.slice(i, i + 50) as [any, ...any[]]);
+}
+
+async function removeSyncedRelation(mirrorId: string): Promise<void> {
+  const mirror = await db().query.properties.findFirst({ where: eq(properties.id, mirrorId) });
+  if (!mirror || mirror.type !== "relation") return;
+  const now = nowIso();
+  await db().batch([
+    db().delete(relations).where(eq(relations.fromPropertyId, mirrorId)),
+    db().delete(propertyValues).where(eq(propertyValues.propertyId, mirrorId)),
+    db()
+      .update(properties)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(properties.id, mirrorId)),
+  ] as [any, ...any[]]);
+  await rebuildDependencyGraph(mirror.databaseId);
+}
+
+async function renameInFormulas(databaseId: string, oldName: string, newName: string) {
+  const formulas = (await loadProperties(databaseId)).filter((p) => p.type === "formula");
+  const now = nowIso();
+  const stmts: any[] = [];
+  for (const f of formulas) {
+    const before = String(f.config?.expression ?? "");
+    const after = renamePropReference(before, oldName, newName);
+    if (after !== before)
+      stmts.push(
+        db()
+          .update(properties)
+          .set({ configJson: { ...f.config, expression: after }, updatedAt: now })
+          .where(eq(properties.id, f.id)),
+      );
+  }
+  if (stmts.length) await db().batch(stmts as [any, ...any[]]);
+}
+
 export async function updateProperty(
   propertyId: string,
   patch: Partial<{
@@ -329,10 +464,13 @@ export async function updateProperty(
 ): Promise<PropertyDTO> {
   const existing = await db().query.properties.findFirst({ where: eq(properties.id, propertyId) });
   if (!existing) throw notFound("Property not found");
-  const merged =
-    patch.config !== undefined ? { ...(existing.configJson ?? {}), ...patch.config } : null;
-  if (merged && existing.type === "relation")
+  const previousConfig = (existing.configJson ?? {}) as Record<string, any>;
+  const merged = patch.config !== undefined ? { ...previousConfig, ...patch.config } : null;
+  if (merged && existing.type === "relation") {
     await assertRelationTarget(existing.databaseId, merged);
+    if (!merged.twoWay) merged.syncedPropertyId = null;
+  }
+  const renamed = patch.name !== undefined && patch.name !== existing.name;
   const set: Record<string, unknown> = { updatedAt: nowIso() };
   if (patch.name !== undefined) set.name = patch.name;
   if (merged) set.configJson = merged;
@@ -341,6 +479,40 @@ export async function updateProperty(
   if (patch.hiddenByDefault !== undefined) set.hiddenByDefault = patch.hiddenByDefault ? 1 : 0;
   if (patch.sortIndex !== undefined) set.sortIndex = patch.sortIndex;
   await db().update(properties).set(set).where(eq(properties.id, propertyId));
+
+  if (renamed) {
+    await renameInFormulas(existing.databaseId, existing.name, patch.name!);
+    await rebuildDependencyGraph(existing.databaseId);
+  }
+
+  if (merged && existing.type === "relation") {
+    const wasTwoWay = !!previousConfig.twoWay && !!previousConfig.syncedPropertyId;
+    const targetChanged = previousConfig.targetDatabaseId !== merged.targetDatabaseId;
+    if (wasTwoWay && (!merged.twoWay || targetChanged))
+      await removeSyncedRelation(previousConfig.syncedPropertyId);
+    if (merged.twoWay && merged.targetDatabaseId && (!wasTwoWay || targetChanged)) {
+      await db()
+        .update(properties)
+        .set({ configJson: { ...merged, syncedPropertyId: null } })
+        .where(eq(properties.id, propertyId));
+      await createSyncedRelation(
+        propertyId,
+        existing.databaseId,
+        merged.targetDatabaseId,
+        patch.name ?? existing.name,
+        actorId,
+      );
+    }
+    await rebuildDependencyGraph(existing.databaseId);
+  }
+
+  if (merged && existing.type === "unique_id" && merged.prefix !== previousConfig.prefix) {
+    const prefix = String(merged.prefix ?? "");
+    await run(
+      `UPDATE property_values SET value_text = CASE WHEN ? = '' THEN CAST(value_number AS TEXT) ELSE ? || '-' || CAST(CAST(value_number AS INTEGER) AS TEXT) END, value_json = json_set(value_json, '$.prefix', ?) WHERE property_id = ? AND value_number IS NOT NULL`,
+      [prefix, prefix, prefix, propertyId],
+    );
+  }
 
   if (patch.config && existing.type === "formula") {
     await rebuildDependencyGraph(existing.databaseId);
@@ -359,6 +531,114 @@ export async function updateProperty(
     payload: { property: propertyId, action: "updated" },
   });
   return (await propertyMap(existing.databaseId)).get(propertyId)!;
+}
+
+const NO_VALUE_COPY = new Set([
+  "title",
+  "formula",
+  "rollup",
+  "unique_id",
+  "created_time",
+  "last_edited_time",
+  "created_by",
+  "last_edited_by",
+  "button",
+  "files",
+]);
+
+export async function duplicateProperty(
+  propertyId: string,
+  actorId: string,
+  options: { withValues?: boolean } = {},
+): Promise<PropertyDTO> {
+  const existing = await db().query.properties.findFirst({ where: eq(properties.id, propertyId) });
+  if (!existing || existing.deletedAt) throw notFound("Property not found");
+  if (existing.type === "title") throw badRequest("The title property cannot be duplicated");
+  const source = (await propertyMap(existing.databaseId)).get(propertyId)!;
+  const config = { ...source.config };
+  if (existing.type === "relation") {
+    config.twoWay = false;
+    config.syncedPropertyId = null;
+  }
+  const created = await createProperty({
+    databaseId: existing.databaseId,
+    name: `${source.name} (copy)`,
+    type: existing.type,
+    config,
+    actorId,
+    options: (source.options ?? []).map((o) => ({
+      name: o.name,
+      color: o.color,
+      group: (o.group ?? undefined) as "todo" | "in_progress" | "complete" | undefined,
+    })),
+  });
+
+  if (["formula", "rollup"].includes(existing.type))
+    await enqueue({ type: "reindex_database", databaseId: existing.databaseId });
+
+  if (options.withValues && !NO_VALUE_COPY.has(existing.type)) {
+    const optionMap = new Map<string, string>();
+    (source.options ?? []).forEach((o, i) => {
+      const twin = created.options?.[i];
+      if (twin) optionMap.set(o.id, twin.id);
+    });
+    const remap = (value: unknown): unknown =>
+      Array.isArray(value)
+        ? value.map((v) => (typeof v === "string" ? (optionMap.get(v) ?? v) : v))
+        : typeof value === "string"
+          ? (optionMap.get(value) ?? value)
+          : value;
+    const valueRows = await all<{
+      page_id: string;
+      value_json: string | null;
+      value_text: string | null;
+      value_number: number | null;
+      value_date: string | null;
+      value_date_end: string | null;
+    }>(
+      "SELECT page_id, value_json, value_text, value_number, value_date, value_date_end FROM property_values WHERE property_id = ?",
+      [propertyId],
+    );
+    const now = nowIso();
+    const isOptionType = ["select", "multi_select", "status"].includes(existing.type);
+    const stmts: any[] = valueRows.map((r) => {
+      const parsed = r.value_json ? JSON.parse(r.value_json) : null;
+      return db()
+        .insert(propertyValues)
+        .values({
+          pageId: r.page_id,
+          propertyId: created.id,
+          valueJson: isOptionType ? remap(parsed) : parsed,
+          valueText: r.value_text,
+          valueNumber: r.value_number,
+          valueDate: r.value_date,
+          valueDateEnd: r.value_date_end,
+          updatedAt: now,
+        });
+    });
+    if (existing.type === "relation") {
+      const links = await all<{ from_page_id: string; to_page_id: string; sort_index: number }>(
+        "SELECT from_page_id, to_page_id, sort_index FROM relations WHERE from_property_id = ?",
+        [propertyId],
+      );
+      for (const l of links)
+        stmts.push(
+          db()
+            .insert(relations)
+            .values({
+              fromPageId: l.from_page_id,
+              fromPropertyId: created.id,
+              toPageId: l.to_page_id,
+              sortIndex: l.sort_index,
+            })
+            .onConflictDoNothing(),
+        );
+    }
+    for (let i = 0; i < stmts.length; i += 50)
+      await db().batch(stmts.slice(i, i + 50) as [any, ...any[]]);
+  }
+
+  return (await propertyMap(existing.databaseId)).get(created.id)!;
 }
 
 export async function convertProperty(

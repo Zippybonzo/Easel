@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiPatch, apiPost } from "@/lib/fetcher";
+import { apiPost } from "@/lib/fetcher";
 import { Icon } from "@/ui/icon";
 import { Checkbox } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
@@ -20,7 +20,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, GripVertical, Maximize2, Plus } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
@@ -29,17 +29,22 @@ import { BulkActionBar } from "../../ui/bulk-actions";
 import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { propertyIcons } from "../../ui/layout-meta";
+import { LoadMore } from "../../ui/load-more";
 import { NewPropertyMenu } from "../../ui/new-property-menu";
 import { PropertyMenu } from "../../ui/property-menu";
 
 const ROW_HEIGHTS = { small: 32, medium: 44, large: 60 };
 
 export function TableView({ store }: { store: DatabaseStore }) {
-  const { database, view, rows, groups, aggregations, updateView, refresh } = store;
+  const { database, view, rows, groups, aggregations, updateView } = store;
   const { readOnly } = useDatabase();
   const parentRef = useRef<HTMLDivElement | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [collapsedLocal, setCollapsedLocal] = useState<Set<string> | null>(null);
+  const collapsed = useMemo(
+    () => collapsedLocal ?? new Set(view?.group?.collapsed ?? []),
+    [collapsedLocal, view?.group?.collapsed],
+  );
   const [dragging, setDragging] = useState<RowDTO | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
@@ -84,7 +89,7 @@ export function TableView({ store }: { store: DatabaseStore }) {
       groupKey,
       viewId: view.id,
     });
-    await refresh();
+    await store.reloadRows();
   };
 
   if (!database || !view) return null;
@@ -177,24 +182,37 @@ export function TableView({ store }: { store: DatabaseStore }) {
                   store={store}
                   properties={visibleProps}
                   collapsed={collapsed.has(group.key)}
-                  onToggle={() =>
-                    setCollapsed((prev) => {
-                      const next = new Set(prev);
-                      next.has(group.key) ? next.delete(group.key) : next.add(group.key);
-                      localStorage.setItem(`easel-collapsed-${view.id}`, JSON.stringify([...next]));
-                      return next;
-                    })
-                  }
+                  onToggle={() => {
+                    const next = new Set(collapsed);
+                    next.has(group.key) ? next.delete(group.key) : next.add(group.key);
+                    setCollapsedLocal(next);
+                    if (!readOnly && view.group)
+                      updateView({ group: { ...view.group, collapsed: [...next] } });
+                  }}
                 >
                   {renderRows(
                     group.rows ?? [],
                     view.group?.propertyId ? { [view.group.propertyId]: group.key || null } : {},
                   )}
+                  {group.nextCursor ? (
+                    <LoadMore
+                      onLoad={() => store.loadMoreGroup(group.key)}
+                      loading={store.loadingMore}
+                      className="sticky left-0 border-b border-[var(--border)] px-1"
+                    />
+                  ) : null}
                 </GroupSection>
               ))
             ) : (
               <>
                 {renderRows(rows)}
+                {store.hasMore ? (
+                  <LoadMore
+                    onLoad={store.loadMore}
+                    loading={store.loadingMore}
+                    className="sticky left-0 border-b border-[var(--border)] px-1"
+                  />
+                ) : null}
                 {!readOnly ? (
                   <button
                     type="button"
@@ -234,8 +252,13 @@ export function TableView({ store }: { store: DatabaseStore }) {
   );
 }
 
+const columnWidth = (property: PropertyDTO, store: DatabaseStore): number =>
+  store.view?.options.columnWidths?.[property.id] ??
+  property.width ??
+  (property.type === "title" ? 280 : 180);
+
 function ColumnHeader({ property, store }: { property: PropertyDTO; store: DatabaseStore }) {
-  const width = property.width ?? (property.type === "title" ? 280 : 180);
+  const width = columnWidth(property, store);
   const [resizing, setResizing] = useState(false);
   const isTitle = property.type === "title";
 
@@ -263,8 +286,11 @@ function ColumnHeader({ property, store }: { property: PropertyDTO; store: Datab
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       setResizing(false);
-      await apiPatch(`/api/properties/${property.id}`, { width: next });
-      store.refresh();
+      store.updateView({
+        options: {
+          columnWidths: { ...(store.view?.options.columnWidths ?? {}), [property.id]: next },
+        },
+      });
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
@@ -394,7 +420,7 @@ function TableRow({
                 "sticky left-0 z-[5] bg-[var(--bg-primary)] group-hover:bg-[var(--bg-sidebar)]",
               isTitle && selected && "bg-[var(--accent-bg)] group-hover:bg-[var(--accent-bg)]",
             )}
-            style={{ width: property.width ?? (isTitle ? 280 : 180) }}
+            style={{ width: columnWidth(property, store) }}
             role="gridcell"
           >
             <PropertyCell
@@ -498,7 +524,7 @@ function FooterRow({
             key={property.id}
             data-col={property.id}
             className="group flex shrink-0 items-center justify-end px-2 py-1"
-            style={{ width: property.width ?? (property.type === "title" ? 280 : 180) }}
+            style={{ width: columnWidth(property, store) }}
           >
             <Menu>
               <MenuTrigger asChild>

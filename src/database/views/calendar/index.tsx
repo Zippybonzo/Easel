@@ -1,26 +1,32 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { useWorkspace } from "@/ui/app/providers";
 import { Button, iconButtonClass, iconButtonSmClass } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DatabaseStore } from "../../store";
-import type { RowDTO } from "../../types";
 import { useDatabase } from "../../ui/context";
+import { dayNumber, eventSpan, layoutWeek, shiftedDate } from "./spans";
 
-const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_MS = 86400000;
+const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const LANE_HEIGHT = 24;
+const HEADER_HEIGHT = 28;
+const MAX_LANES = 3;
 
 const startOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
-const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86400000);
+const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 
 export function CalendarView({ store }: { store: DatabaseStore }) {
-  const { database, view, rows, updateView, createRow } = store;
+  const { database, view, rows, updateView, createRow, setDateWindow } = store;
   const { openRow, updateValue, readOnly } = useDatabase();
+  const { workspace } = useWorkspace();
   const [cursor, setCursor] = useState(() => new Date());
   const [overflowDay, setOverflowDay] = useState<string | null>(null);
 
@@ -30,6 +36,47 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
       database?.properties.find((p) => p.type === "date"),
     [database, view?.options.dateProperty],
   );
+  const endProperty = useMemo(
+    () =>
+      view?.options.endDateProperty
+        ? (database?.properties.find((p) => p.id === view.options.endDateProperty) ?? null)
+        : null,
+    [database, view?.options.endDateProperty],
+  );
+
+  const startWeekOn = view?.options.startWeekOn ?? workspace.startWeekOn ?? 1;
+  const mode = view?.options.mode ?? "month";
+  const showWeekends = view?.options.showWeekends !== false;
+
+  const first = mode === "month" ? startOfMonth(cursor) : cursor;
+  const offset = (first.getUTCDay() - startWeekOn + 7) % 7;
+  const gridStart = new Date(
+    Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), first.getUTCDate() - offset),
+  );
+  const dayCount = mode === "month" ? 42 : 7;
+  const gridStartKey = dayKey(gridStart);
+
+  useEffect(() => {
+    if (!view || !dateProperty) return;
+    const from = new Date(`${gridStartKey}T00:00:00.000Z`);
+    setDateWindow({
+      viewId: view.id,
+      propertyId: dateProperty.id,
+      endPropertyId: endProperty?.id ?? null,
+      from: addDays(from, -1).toISOString(),
+      to: addDays(from, dayCount + 1).toISOString(),
+    });
+  }, [view?.id, dateProperty?.id, endProperty?.id, gridStartKey, dayCount, setDateWindow]);
+
+  const spans = useMemo(() => {
+    const map = new Map<string, { start: number; end: number }>();
+    if (!dateProperty) return map;
+    for (const row of rows) {
+      const span = eventSpan(row, dateProperty, endProperty);
+      if (span) map.set(row.id, span);
+    }
+    return map;
+  }, [rows, dateProperty, endProperty]);
 
   if (!database || !view) return null;
 
@@ -42,39 +89,43 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
       />
     );
 
-  const startWeekOn = view.options.startWeekOn ?? 1;
-  const mode = view.options.mode ?? "month";
-  const showWeekends = view.options.showWeekends !== false;
+  const orderedLabels = Array.from({ length: 7 }, (_, i) => (i + startWeekOn) % 7);
+  const shownLabels = showWeekends
+    ? orderedLabels
+    : orderedLabels.filter((d) => d !== 0 && d !== 6);
+  const columns = shownLabels.length;
 
-  const first = mode === "month" ? startOfMonth(cursor) : cursor;
-  const offset = (first.getUTCDay() - startWeekOn + 7) % 7;
-  const gridStart = addDays(first, -offset);
-  const dayCount = mode === "month" ? 42 : 7;
-  const days = Array.from({ length: dayCount }, (_, i) => addDays(gridStart, i));
-  const visibleDays = showWeekends
-    ? days
-    : days.filter((d) => d.getUTCDay() !== 0 && d.getUTCDay() !== 6);
-
-  const byDay = new Map<string, RowDTO[]>();
-  for (const row of rows) {
-    const value = row.values[dateProperty.id] as { start?: string; end?: string } | null;
-    if (!value?.start) continue;
-    const start = new Date(value.start);
-    const end = value.end ? new Date(value.end) : start;
-    for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
-      const key = dayKey(d);
-      byDay.set(key, [...(byDay.get(key) ?? []), row]);
-    }
-  }
+  const weeks = Array.from({ length: dayCount / 7 }, (_, w) =>
+    Array.from({ length: 7 }, (_, i) => addDays(gridStart, w * 7 + i)).filter(
+      (d) => showWeekends || (d.getUTCDay() !== 0 && d.getUTCDay() !== 6),
+    ),
+  );
 
   const today = dayKey(new Date());
-  const columns = showWeekends ? 7 : 5;
+  const eventsOn = (day: Date) => {
+    const n = dayNumber(day.toISOString());
+    return rows.filter((r) => {
+      const span = spans.get(r.id);
+      return span && span.start <= n && span.end >= n;
+    });
+  };
+
+  const moveEvent = async (rowId: string, fromDay: number, toDay: number) => {
+    const row = rows.find((r) => r.id === rowId);
+    const delta = toDay - fromDay;
+    if (!row || !delta) return;
+    await updateValue(rowId, dateProperty.id, shiftedDate(row.values[dateProperty.id], delta));
+    if (endProperty && endProperty.id !== dateProperty.id) {
+      const endValue = row.values[endProperty.id];
+      if (endValue) await updateValue(rowId, endProperty.id, shiftedDate(endValue, delta));
+    }
+  };
 
   return (
     <div className="flex flex-col">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="text-[16px] font-semibold">
-          {cursor.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
+          {cursor.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}
         </span>
         <div className="ml-auto flex items-center gap-0.5">
           <Button
@@ -141,6 +192,20 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                     {p.name}
                   </MenuItem>
                 ))}
+              <MenuLabel>End date property</MenuLabel>
+              <MenuItem onSelect={() => updateView({ options: { endDateProperty: null } })}>
+                None
+              </MenuItem>
+              {database.properties
+                .filter((p) => p.type === "date" && p.id !== dateProperty.id)
+                .map((p) => (
+                  <MenuItem
+                    key={p.id}
+                    onSelect={() => updateView({ options: { endDateProperty: p.id } })}
+                  >
+                    {p.name}
+                  </MenuItem>
+                ))}
             </MenuContent>
           </Menu>
         </div>
@@ -148,115 +213,165 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
 
       <div className="easel-scroll easel-touch-scroll -mx-1 overflow-x-auto px-1">
         <div
-          className="grid overflow-hidden rounded-[8px] border-l border-t border-[var(--border)]"
-          style={{
-            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-            minWidth: `${columns * 96}px`,
-          }}
+          className="overflow-hidden rounded-[8px] border-l border-t border-[var(--border)]"
+          style={{ minWidth: `${columns * 96}px` }}
         >
-          {DAY_LABELS.slice(0, showWeekends ? 7 : 5).map((label) => (
-            <div
-              key={label}
-              className="border-b border-r border-[var(--border)] bg-[var(--bg-sidebar)] px-2 py-1.5 text-[12px] font-medium text-[var(--text-tertiary)]"
-            >
-              {label}
-            </div>
-          ))}
-          {visibleDays.map((day) => {
-            const key = dayKey(day);
-            const events = byDay.get(key) ?? [];
-            const shown = events.slice(0, 3);
-            const overflow = events.length - shown.length;
-            const inMonth = mode === "week" || day.getUTCMonth() === first.getUTCMonth();
+          <div
+            className="grid"
+            style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+          >
+            {shownLabels.map((d) => (
+              <div
+                key={d}
+                className="border-b border-r border-[var(--border)] bg-[var(--bg-sidebar)] px-2 py-1.5 text-[12px] font-medium text-[var(--text-tertiary)]"
+              >
+                {DAY_LABELS[d]}
+              </div>
+            ))}
+          </div>
+          {weeks.map((weekDays) => {
+            const segments = layoutWeek(weekDays, rows, spans);
+            const laneCount = Math.min(MAX_LANES, Math.max(0, ...segments.map((s) => s.lane + 1)));
+            const weekKey = dayKey(weekDays[0]!);
             return (
               <div
-                key={key}
-                className={cn(
-                  "group min-h-[120px] border-b border-r border-[var(--border)] p-1 transition-colors duration-100",
-                  !inMonth && "bg-[var(--bg-sidebar)] text-[var(--text-tertiary)]",
-                  key === today && "bg-[var(--accent-bg)]",
-                )}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={async (e) => {
-                  e.preventDefault();
-                  const rowId = e.dataTransfer.getData("text/easel-row");
-                  if (!rowId) return;
-                  const row = rows.find((r) => r.id === rowId);
-                  const existing = row?.values[dateProperty.id] as any;
-                  await updateValue(rowId, dateProperty.id, {
-                    ...(existing ?? {}),
-                    start: new Date(`${key}T09:00:00Z`).toISOString(),
-                  });
-                }}
+                key={weekKey}
+                className="relative"
+                style={{ minHeight: HEADER_HEIGHT + laneCount * LANE_HEIGHT + 28 }}
               >
-                <div className="flex items-center justify-between px-1">
-                  <span
-                    className={cn(
-                      "flex h-5 w-5 items-center justify-center rounded-full text-[12px]",
-                      key === today
-                        ? "bg-[var(--accent)] font-semibold text-white"
-                        : "text-[var(--text-secondary)]",
-                    )}
-                  >
-                    {day.getUTCDate()}
-                  </span>
-                  {!readOnly ? (
-                    <button
-                      type="button"
-                      className={cn(iconButtonSmClass, "opacity-0 group-hover:opacity-100")}
-                      onClick={() =>
-                        createRow({
-                          [dateProperty.id]: { start: new Date(`${key}T09:00:00Z`).toISOString() },
-                        })
-                      }
-                      aria-label="Add on this day"
-                    >
-                      <Plus size={13} />
-                    </button>
-                  ) : null}
-                </div>
-                <div className="mt-1 flex flex-col gap-1">
-                  {shown.map((row) => (
-                    <button
-                      type="button"
-                      key={row.id}
-                      draggable={!readOnly}
-                      onDragStart={(e) => e.dataTransfer.setData("text/easel-row", row.id)}
-                      onClick={() => openRow(row.id)}
-                      className="easel-hover flex h-[22px] cursor-grab items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-left text-[12px] hover:bg-[var(--bg-active)] active:cursor-grabbing"
-                    >
-                      <PageIcon icon={row.icon} size={12} fallback={false} />
-                      <span className="truncate">{row.title || "Untitled"}</span>
-                    </button>
-                  ))}
-                  {overflow > 0 ? (
-                    <Popover
-                      open={overflowDay === key}
-                      onOpenChange={(open) => setOverflowDay(open ? key : null)}
-                    >
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          className="easel-hover rounded-[4px] px-1.5 py-0.5 text-left text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-                        >
-                          +{overflow} more
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-[240px] p-2">
-                        {events.map((row) => (
-                          <button
-                            type="button"
-                            key={row.id}
-                            onClick={() => openRow(row.id)}
-                            className="easel-hover flex h-7 w-full items-center gap-1.5 rounded-[4px] px-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]"
+                <div
+                  className="grid h-full"
+                  style={{
+                    gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                    minHeight: HEADER_HEIGHT + laneCount * LANE_HEIGHT + 28,
+                  }}
+                >
+                  {weekDays.map((day) => {
+                    const key = dayKey(day);
+                    const inMonth = mode === "week" || day.getUTCMonth() === first.getUTCMonth();
+                    const dayEvents = eventsOn(day);
+                    const columnIndex = weekDays.indexOf(day);
+                    const hiddenCount = segments.filter(
+                      (s) =>
+                        s.lane >= MAX_LANES &&
+                        columnIndex >= s.colStart &&
+                        columnIndex < s.colStart + s.colSpan,
+                    ).length;
+                    return (
+                      <div
+                        key={key}
+                        className={cn(
+                          "group border-b border-r border-[var(--border)] p-1 transition-colors duration-100",
+                          !inMonth && "bg-[var(--bg-sidebar)] text-[var(--text-tertiary)]",
+                          key === today && "bg-[var(--accent-bg)]",
+                        )}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={async (e) => {
+                          e.preventDefault();
+                          const payload = e.dataTransfer.getData("text/easel-row");
+                          if (!payload) return;
+                          const [rowId, grabbed] = payload.split("|");
+                          await moveEvent(rowId!, Number(grabbed), dayNumber(day.toISOString()));
+                        }}
+                      >
+                        <div className="flex items-center justify-between px-1">
+                          <span
+                            className={cn(
+                              "flex h-5 w-5 items-center justify-center rounded-full text-[12px]",
+                              key === today
+                                ? "bg-[var(--accent)] font-semibold text-white"
+                                : "text-[var(--text-secondary)]",
+                            )}
                           >
-                            <PageIcon icon={row.icon} size={14} fallback={false} />
-                            <span className="truncate">{row.title || "Untitled"}</span>
-                          </button>
-                        ))}
-                      </PopoverContent>
-                    </Popover>
-                  ) : null}
+                            {day.getUTCDate()}
+                          </span>
+                          {!readOnly ? (
+                            <button
+                              type="button"
+                              className={cn(iconButtonSmClass, "opacity-0 group-hover:opacity-100")}
+                              onClick={() =>
+                                createRow({
+                                  [dateProperty.id]: { start: `${key}T00:00:00.000Z` },
+                                })
+                              }
+                              aria-label="Add on this day"
+                            >
+                              <Plus size={13} />
+                            </button>
+                          ) : null}
+                        </div>
+                        {hiddenCount > 0 ? (
+                          <Popover
+                            open={overflowDay === key}
+                            onOpenChange={(open) => setOverflowDay(open ? key : null)}
+                          >
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                className="easel-hover absolute rounded-[4px] px-1.5 py-0.5 text-left text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                                style={{
+                                  top: HEADER_HEIGHT + MAX_LANES * LANE_HEIGHT,
+                                  left: `calc(${(columnIndex / columns) * 100}% + 4px)`,
+                                }}
+                              >
+                                +{hiddenCount} more
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-[240px] p-2">
+                              {dayEvents.map((row) => (
+                                <button
+                                  type="button"
+                                  key={row.id}
+                                  onClick={() => openRow(row.id)}
+                                  className="easel-hover flex h-7 w-full items-center gap-1.5 rounded-[4px] px-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]"
+                                >
+                                  <PageIcon icon={row.icon} size={14} fallback={false} />
+                                  <span className="truncate">{row.title || "Untitled"}</span>
+                                </button>
+                              ))}
+                            </PopoverContent>
+                          </Popover>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="pointer-events-none absolute inset-0">
+                  {segments
+                    .filter((s) => s.lane < MAX_LANES)
+                    .map((s) => (
+                      <button
+                        type="button"
+                        key={`${s.row.id}:${weekKey}`}
+                        draggable={!readOnly}
+                        onDragStart={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const cell = rect.width / s.colSpan;
+                          const index = Math.min(
+                            s.colSpan - 1,
+                            Math.max(0, Math.floor((e.clientX - rect.left) / cell)),
+                          );
+                          const grabbed = dayNumber(weekDays[s.colStart + index]!.toISOString());
+                          e.dataTransfer.setData("text/easel-row", `${s.row.id}|${grabbed}`);
+                        }}
+                        onClick={() => openRow(s.row.id)}
+                        className={cn(
+                          "easel-hover pointer-events-auto absolute flex h-[22px] cursor-grab items-center gap-1 bg-[var(--bg-hover)] px-1.5 text-left text-[12px] hover:bg-[var(--bg-active)] active:cursor-grabbing",
+                          s.continuesBefore ? "rounded-l-none" : "rounded-l-[4px]",
+                          s.continuesAfter ? "rounded-r-none" : "rounded-r-[4px]",
+                        )}
+                        style={{
+                          top: HEADER_HEIGHT + s.lane * LANE_HEIGHT,
+                          left: `calc(${(s.colStart / columns) * 100}% + ${s.continuesBefore ? 0 : 4}px)`,
+                          width: `calc(${(s.colSpan / columns) * 100}% - ${
+                            (s.continuesBefore ? 0 : 4) + (s.continuesAfter ? 0 : 4)
+                          }px)`,
+                        }}
+                      >
+                        <PageIcon icon={s.row.icon} size={12} fallback={false} />
+                        <span className="truncate">{s.row.title || "Untitled"}</span>
+                      </button>
+                    ))}
                 </div>
               </div>
             );

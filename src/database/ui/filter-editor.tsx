@@ -13,6 +13,7 @@ import {
 import { verificationStatuses } from "../properties/verification";
 import type { DatabaseStore } from "../store";
 import type { FilterCondition, FilterGroup, PropertyDTO } from "../types";
+import { useDatabase } from "./context";
 import { propertyIcons } from "./layout-meta";
 
 const RELATIVE_DATES = [
@@ -289,14 +290,7 @@ function OperandInput({
     );
 
   if (["person", "created_by", "last_edited_by"].includes(property.type))
-    return (
-      <Select
-        className="min-w-0 flex-1"
-        value={String(value ?? "@me")}
-        onValueChange={onChange}
-        options={[{ value: "@me", label: "Me" }]}
-      />
-    );
+    return <PersonOperand value={value} onChange={onChange} />;
 
   if (property.type === "verification")
     return (
@@ -372,6 +366,30 @@ function OperandInput({
   );
 }
 
+function PersonOperand({
+  value,
+  onChange,
+}: {
+  value: unknown;
+  onChange: (value: unknown) => void;
+}) {
+  const { members, currentUserId } = useDatabase();
+  const others = members.filter((m) => m.id !== currentUserId);
+  const known = value === "@me" || members.some((m) => m.id === value);
+  return (
+    <Select
+      className="min-w-0 flex-1"
+      value={String(value ?? "@me")}
+      onValueChange={onChange}
+      options={[
+        { value: "@me", label: "Me" },
+        ...others.map((m) => ({ value: m.id, label: m.name })),
+        ...(known || !value ? [] : [{ value: String(value), label: "Former member" }]),
+      ]}
+    />
+  );
+}
+
 function defaultOperand(property: PropertyDTO): unknown {
   switch (property.type) {
     case "checkbox":
@@ -383,6 +401,8 @@ function defaultOperand(property: PropertyDTO): unknown {
     case "multi_select":
       return property.options?.[0]?.id ?? "";
     case "person":
+    case "created_by":
+    case "last_edited_by":
       return "@me";
     case "verification":
       return "verified";

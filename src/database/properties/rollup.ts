@@ -7,6 +7,8 @@ import {
   textMatches,
   textOperators,
 } from "./_util";
+import { formatLooseDate } from "./date";
+import { formatLooseNumber } from "./number";
 import type { PropertyCore } from "./registry.types";
 
 export type RollupFunction =
@@ -32,6 +34,9 @@ export type RollupConfig = {
   targetPropertyId: string | null;
   function: RollupFunction;
   numberFormat?: string;
+  precision?: number | null;
+  dateFormat?: string;
+  timeFormat?: string;
 };
 export type RollupValue = any;
 
@@ -72,10 +77,17 @@ export const rollupProperty: PropertyCore<RollupConfig, RollupValue> = {
   }),
   empty: () => null,
   isEmpty: (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0),
-  toText: (v) => {
+  toText: (v, cfg) => {
     if (v === null || v === undefined) return "";
     if (Array.isArray(v)) return v.map((x) => String(x ?? "")).join(", ");
     if (typeof v === "boolean") return v ? "Yes" : "No";
+    if (typeof v === "number" && cfg?.numberFormat)
+      return formatLooseNumber(v, cfg as { numberFormat?: string; precision?: number | null });
+    if (
+      typeof v === "string" &&
+      (cfg?.function === "earliest_date" || cfg?.function === "latest_date")
+    )
+      return formatLooseDate(v, { dateFormat: cfg.dateFormat, timeFormat: cfg.timeFormat });
     return String(v);
   },
   toNumber: (v) => (typeof v === "number" ? v : null),

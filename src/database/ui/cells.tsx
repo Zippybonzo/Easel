@@ -91,7 +91,9 @@ export function PropertyCell(props: CellProps) {
       return <TimeCell {...props} />;
     case "unique_id":
       return (
-        <span className="truncate text-[var(--text-secondary)]">{formatUniqueId(props.value)}</span>
+        <span className="truncate text-[var(--text-secondary)]">
+          {formatUniqueId(props.value, props.property.config)}
+        </span>
       );
     case "button":
       return <ButtonCell {...props} />;
@@ -151,7 +153,7 @@ function AutoTextarea({
       readOnly={readOnly}
       placeholder="Empty"
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => onCommit(draft)}
+      onBlur={() => draft !== value && onCommit(draft)}
       onKeyDown={(e) => {
         if (e.key === "Escape") e.currentTarget.blur();
       }}
@@ -182,7 +184,9 @@ function TitleCell({ property, value, row, readOnly, onChange, variant }: CellPr
           readOnly={readOnly}
           placeholder="Untitled"
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => onChange(plainToInline(draft))}
+          onBlur={() => {
+            if (draft !== (inlineToPlain(value) || row.title)) onChange(plainToInline(draft));
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.currentTarget.blur();
@@ -191,15 +195,6 @@ function TitleCell({ property, value, row, readOnly, onChange, variant }: CellPr
           }}
         />
       )}
-      {variant === "cell" ? (
-        <button
-          type="button"
-          className="easel-grip shrink-0 rounded-[3px] border border-[var(--border-strong)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover/title:opacity-100"
-          onClick={() => openRow(row.id)}
-        >
-          Open
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -222,7 +217,9 @@ function TextCell({ property, value, readOnly, onChange, variant }: CellProps) {
       readOnly={readOnly}
       placeholder="Empty"
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => onChange(plainToInline(draft))}
+      onBlur={() => {
+        if (draft !== inlineToPlain(value)) onChange(plainToInline(draft));
+      }}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
     />
   );
@@ -235,11 +232,38 @@ function SimpleTextCell({
   onChange,
   variant,
   type,
-}: CellProps & { type: string }) {
+}: CellProps & { type: "email" | "tel" }) {
   const [draft, setDraft] = useState(String(value ?? ""));
+  const [editing, setEditing] = useState(false);
   useEffect(() => setDraft(String(value ?? "")), [value]);
   if (isMultilineField(property, variant))
     return <AutoTextarea value={String(value ?? "")} readOnly={readOnly} onCommit={onChange} />;
+
+  if (!editing && value) {
+    const text = String(value).trim();
+    const href = type === "email" ? `mailto:${text}` : `tel:${text.replace(/[^\d+*#]/g, "")}`;
+    return (
+      <span className={cn(cellBase, "group/link")}>
+        <a
+          href={href}
+          className="truncate underline decoration-[var(--text-quaternary)] underline-offset-2"
+        >
+          {text}
+        </a>
+        {!readOnly ? (
+          <button
+            type="button"
+            className="ml-auto shrink-0 opacity-0 group-hover/link:opacity-60"
+            onClick={() => setEditing(true)}
+            aria-label="Edit"
+          >
+            <ExternalLink size={12} />
+          </button>
+        ) : null}
+      </span>
+    );
+  }
+
   return (
     <input
       type={type}
@@ -247,10 +271,54 @@ function SimpleTextCell({
       value={draft}
       readOnly={readOnly}
       placeholder="Empty"
+      autoFocus={editing}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => onChange(draft)}
+      onFocus={() => setEditing(true)}
+      onBlur={() => {
+        setEditing(false);
+        if (draft !== String(value ?? "")) onChange(draft);
+      }}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
     />
+  );
+}
+
+function NumberMeter({
+  value,
+  config,
+}: {
+  value: number;
+  config: { showAs?: string; divideBy?: number; color?: string };
+}) {
+  const ratio = Math.min(1, Math.max(0, value / (config.divideBy || 100)));
+  const color = `var(--color-text-${config.color ?? "blue"})`;
+  if (config.showAs === "ring") {
+    const radius = 7;
+    const circumference = 2 * Math.PI * radius;
+    return (
+      <svg width={18} height={18} viewBox="0 0 18 18" className="shrink-0" aria-hidden>
+        <circle cx={9} cy={9} r={radius} fill="none" stroke="var(--bg-active)" strokeWidth={2.5} />
+        <circle
+          cx={9}
+          cy={9}
+          r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          strokeDasharray={`${circumference * ratio} ${circumference}`}
+          transform="rotate(-90 9 9)"
+        />
+      </svg>
+    );
+  }
+  return (
+    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-active)]">
+      <span
+        className="block h-full rounded-full"
+        style={{ width: `${ratio * 100}%`, background: color }}
+      />
+    </span>
   );
 }
 
@@ -262,22 +330,18 @@ function NumberCell({ property, value, readOnly, onChange }: CellProps) {
   }, [value, editing]);
 
   const config = property.config as any;
-  if (!editing && config.showAs === "bar" && typeof value === "number")
+  if (
+    !editing &&
+    (config.showAs === "bar" || config.showAs === "ring") &&
+    typeof value === "number"
+  )
     return (
       <button
         type="button"
         className="flex w-full items-center gap-2"
         onClick={() => !readOnly && setEditing(true)}
       >
-        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-active)]">
-          <span
-            className="block h-full rounded-full"
-            style={{
-              width: `${Math.min(100, Math.max(0, (value / (config.divideBy || 100)) * 100))}%`,
-              background: `var(--color-text-${config.color ?? "blue"})`,
-            }}
-          />
-        </span>
+        <NumberMeter value={value} config={config} />
         <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">
           {formatNumber(value, config)}
         </span>
@@ -291,12 +355,14 @@ function NumberCell({ property, value, readOnly, onChange }: CellProps) {
       value={editing ? draft : formatNumber(value ?? null, config)}
       readOnly={readOnly}
       placeholder="Empty"
+      autoFocus={editing && (config.showAs === "bar" || config.showAs === "ring")}
       onFocus={() => setEditing(true)}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {
         setEditing(false);
         const parsed = propertyType("number").parse(draft, config);
-        onChange(parsed === undefined ? null : parsed);
+        const next = parsed === undefined ? (value ?? null) : parsed;
+        if (next !== (value ?? null)) onChange(next);
       }}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
     />
@@ -805,7 +871,7 @@ function UrlCell({ property, value, readOnly, onChange, variant }: CellProps) {
       onFocus={() => setEditing(true)}
       onBlur={() => {
         setEditing(false);
-        onChange(draft);
+        if (draft !== String(value ?? "")) onChange(draft);
       }}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
     />
@@ -910,10 +976,18 @@ function ComputedCell({ property, value, variant }: CellProps) {
   const core = propertyType(property.type);
   const multiline = isMultilineField(property, variant);
   const text = core.toText(value, property.config, { options: property.options });
-  if (property.config?.resultType === "boolean" || typeof value === "boolean")
+  const config = property.config as any;
+  if (config?.resultType === "boolean" || typeof value === "boolean")
     return (
       <span className={cellBase}>
         <Checkbox checked={!!value} onCheckedChange={() => {}} disabled />
+      </span>
+    );
+  if (typeof value === "number" && (config?.showAs === "bar" || config?.showAs === "ring"))
+    return (
+      <span className={cn(cellBase, "gap-2")}>
+        <NumberMeter value={value} config={{ ...config, divideBy: config.divideBy ?? 100 }} />
+        <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">{text}</span>
       </span>
     );
   return (
@@ -930,17 +1004,10 @@ function ComputedCell({ property, value, variant }: CellProps) {
 }
 
 function TimeCell({ property, value }: CellProps) {
+  const core = propertyType(property.type);
   return (
     <span className={cn(cellBase, "truncate text-[var(--text-secondary)]")}>
-      {value
-        ? new Date(String(value)).toLocaleString("en-GB", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          })
-        : ""}
+      {value ? core.toText(value as any, property.config) : ""}
     </span>
   );
 }

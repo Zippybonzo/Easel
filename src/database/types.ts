@@ -89,6 +89,7 @@ export type TableOptions = {
   showRowNumbers?: boolean;
   manualOrder?: Record<string, string[]>;
   columnOrder?: string[];
+  columnWidths?: Record<string, number>;
   loadLimit?: number;
   repeat?: RepeatConfig | null;
   defaultTemplateId?: string | null;
@@ -247,11 +248,20 @@ export type GroupResult = {
   aggregations?: Record<string, unknown>;
   rows?: RowDTO[];
   subGroups?: GroupResult[];
+  nextCursor?: string | null;
+};
+
+export type DateWindow = {
+  propertyId: string;
+  endPropertyId?: string | null;
+  from: string;
+  to: string;
 };
 
 export type QueryResult = {
   rows: RowDTO[];
   groups?: GroupResult[];
+  hiddenGroups?: GroupResult[];
   aggregations?: Record<string, unknown>;
   nextCursor?: string | null;
   total: number;

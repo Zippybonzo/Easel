@@ -1,7 +1,6 @@
 "use client";
 
 import { apiPatch } from "@/lib/fetcher";
-import { formulaTypeFor, propTypeMap, toFormulaValue } from "@/server/db/queries/recompute";
 import {
   FUNCTIONS,
   compileFormula,
@@ -9,6 +8,7 @@ import {
   resultTypeName,
   runFormula,
 } from "@/server/formulas";
+import { propTypeMap, toFormulaValue } from "@/server/formulas/bridge";
 import { Button } from "@/ui/button";
 import { type CompletionContext, autocompletion, closeBrackets } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";

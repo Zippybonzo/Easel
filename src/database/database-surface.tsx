@@ -7,7 +7,7 @@ import { TableSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { Loader2, Lock } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDatabaseData } from "./store";
 import { DatabaseContext, type DatabaseContextValue, type PageRefLite } from "./ui/context";
 import { RowPeek } from "./ui/row-peek";
@@ -48,6 +48,7 @@ export function DatabaseSurface({
   );
 
   const { database, view, loading, error, members, updateValue, refresh } = store;
+  const deepLinked = useRef(false);
 
   const registerPageRefs = useCallback(
     (ids: string[]) => {
@@ -105,6 +106,20 @@ export function DatabaseSurface({
     },
     [router, view?.options.openAs],
   );
+
+  useEffect(() => {
+    if (deepLinked.current || !database || !view) return;
+    deepLinked.current = true;
+    const rowId = new URLSearchParams(location.search).get("p");
+    if (!rowId) return;
+    apiGet<{ databaseId: string }>(`/api/rows/${rowId}`)
+      .then((r) => {
+        if (r.databaseId !== databaseId) return;
+        const openAs = view.options.openAs === "center" ? "center" : "side";
+        setPeek({ pageId: rowId, mode: openAs });
+      })
+      .catch(() => {});
+  }, [database, view, databaseId]);
 
   const closePeek = useCallback(() => {
     setPeek(null);
