@@ -39,7 +39,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { propertyType } from "../properties/registry";
 import { filterOperatorLabels, unaryOperators } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
@@ -71,6 +71,15 @@ export function DatabaseToolbar({
   const [searchOpen, setSearchOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [subscribeOpen, setSubscribeOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+
+  useEffect(() => {
+    const open = (e: Event) => {
+      if ((e as CustomEvent<{ viewId?: string }>).detail?.viewId === view?.id) setFilterOpen(true);
+    };
+    window.addEventListener("easel:open-filter", open);
+    return () => window.removeEventListener("easel:open-filter", open);
+  }, [view?.id]);
 
   if (!database || !view) return null;
 
@@ -134,7 +143,7 @@ export function DatabaseToolbar({
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 pb-1">
-          <Popover>
+          <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <PopoverTrigger asChild>
               <button
                 type="button"

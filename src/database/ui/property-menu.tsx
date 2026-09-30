@@ -44,10 +44,12 @@ export function PropertyMenu({
   property,
   store,
   children,
+  extra,
 }: {
   property: PropertyDTO;
   store: DatabaseStore;
   children: React.ReactNode;
+  extra?: React.ReactNode;
 }) {
   const { refresh, view, updateView, database } = store;
   const { toast } = useToast();
@@ -103,6 +105,7 @@ export function PropertyMenu({
             <PropertyConfigEditor property={property} store={store} />
           </MenuSubContent>
         </MenuSub>
+        {extra}
         <MenuSeparator />
         <MenuItem
           icon={<EyeOff size={15} />}

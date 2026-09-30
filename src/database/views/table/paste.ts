@@ -1,0 +1,376 @@
+import { inlineToPlain, plainToInline } from "@/lib/rich-text";
+import { parseDateInput } from "@/ui/date-picker";
+import { zonedMidnight } from "../../properties/_util";
+import { type DateValue, formatDateValue } from "../../properties/date";
+import { propertyType } from "../../properties/registry";
+import type { LookupCtx } from "../../properties/registry.types";
+import type { PropertyDTO, RowDTO } from "../../types";
+import { type CellPos, type GridRange, tileMatrix } from "./grid";
+
+export type GridMember = { id: string; name: string; username?: string | null };
+
+export type GridTextCtx = {
+  members: GridMember[];
+  pages?: Map<string, { id: string; title: string }>;
+  files?: Map<string, { id: string; name: string; mime: string }>;
+  timezone?: string | null;
+};
+
+export type CellValues = { pageId: string; values: Record<string, unknown> };
+
+export type PastePlan = {
+  updates: CellValues[];
+  creates: Record<string, unknown>[];
+  skipped: number;
+  range: GridRange;
+};
+
+const PASTEABLE = new Set([
+  "title",
+  "text",
+  "number",
+  "select",
+  "multi_select",
+  "status",
+  "date",
+  "person",
+  "checkbox",
+  "url",
+  "email",
+  "phone",
+]);
+
+const CLEARABLE_EXTRA = new Set(["relation", "files", "place"]);
+
+export const isPasteable = (property: PropertyDTO) => PASTEABLE.has(property.type);
+
+export const isClearable = (property: PropertyDTO) =>
+  PASTEABLE.has(property.type) || CLEARABLE_EXTRA.has(property.type);
+
+const lookupOf = (property: PropertyDTO, ctx: GridTextCtx): LookupCtx => ({
+  options: property.options,
+  users: new Map(ctx.members.map((m) => [m.id, { id: m.id, name: m.name }])),
+  pages: ctx.pages,
+  files: ctx.files,
+  property,
+});
+
+export function cellToText(property: PropertyDTO, value: unknown, ctx: GridTextCtx): string {
+  if (value === null || value === undefined) return "";
+  if (property.type === "title" || property.type === "text") return inlineToPlain(value);
+  if (property.type === "date")
+    return formatDateValue(
+      value as DateValue,
+      {
+        dateFormat: "full",
+        timeFormat: property.config?.timeFormat === "12" ? "12" : "24",
+        timezone: property.config?.timezone ?? null,
+      },
+      { timezone: ctx.timezone ?? undefined },
+    );
+  if (property.type === "number") return typeof value === "number" ? String(value) : "";
+  if (property.type === "relation")
+    return (Array.isArray(value) ? value : [])
+      .map((id) => ctx.pages?.get(String(id))?.title || "Untitled")
+      .join(", ");
+  try {
+    return propertyType(property.type).toText(value, property.config, lookupOf(property, ctx));
+  } catch {
+    return typeof value === "string" ? value : "";
+  }
+}
+
+const RANGE_SPLIT = /\s*(?:→|->|–|—)\s*|\s+to\s+/i;
+const TIME_TAIL =
+  /^(.*?)[\sT,@]+(\d{1,2})(?::(\d{2}))?(?::\d{2}(?:\.\d+)?)?\s*(?:([ap])\.?m\.?)?$/i;
+const WEEKDAY_PREFIX = /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/i;
+
+type DatePoint = { iso: string; hasTime: boolean };
+
+const parseDay = (text: string) =>
+  parseDateInput(text.trim().replace(WEEKDAY_PREFIX, "").replace(/,$/, ""));
+
+function parseDatePoint(input: string, timezone?: string | null): DatePoint | null {
+  const text = input.trim().replace(/\s+/g, " ");
+  if (!text) return null;
+
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) {
+    const at = new Date(text);
+    if (Number.isNaN(at.getTime())) return null;
+    const midnight = /T00:00(?::00(?:\.0+)?)?(?:Z|[+-]00:?00)?$/.test(text);
+    return { iso: at.toISOString(), hasTime: !midnight };
+  }
+
+  const day = parseDay(text);
+  if (day)
+    return { iso: new Date(Date.UTC(day.y, day.m - 1, day.d)).toISOString(), hasTime: false };
+
+  const tail = TIME_TAIL.exec(text);
+  if (tail && (tail[3] !== undefined || tail[4])) {
+    const date = parseDay(tail[1] ?? "");
+    let hh = Number(tail[2]);
+    const mm = Number(tail[3] ?? 0);
+    const meridiem = tail[4]?.toLowerCase();
+    if (meridiem) {
+      if (hh < 1 || hh > 12) return null;
+      hh = (hh % 12) + (meridiem === "p" ? 12 : 0);
+    }
+    if (!date || hh > 23 || mm > 59) return null;
+    const base = zonedMidnight(date.y, date.m - 1, date.d, timezone ?? "UTC").getTime();
+    return { iso: new Date(base + (hh * 60 + mm) * 60000).toISOString(), hasTime: true };
+  }
+
+  const loose = Date.parse(text);
+  if (!Number.isNaN(loose) && /[a-z]/i.test(text) && /\d{4}/.test(text)) {
+    const at = new Date(loose);
+    return {
+      iso: new Date(Date.UTC(at.getFullYear(), at.getMonth(), at.getDate())).toISOString(),
+      hasTime: false,
+    };
+  }
+  return null;
+}
+
+export function parseDateText(text: string, timezone?: string | null): DateValue | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split(RANGE_SPLIT).filter(Boolean);
+  const start = parseDatePoint(parts[0] ?? "", timezone);
+  if (!start) return undefined;
+  const end = parts[1] ? parseDatePoint(parts[1], timezone) : null;
+  if (parts[1] && !end) return undefined;
+  const hasTime = start.hasTime || !!end?.hasTime;
+  return { start: start.iso, ...(end ? { end: end.iso } : {}), hasTime };
+}
+
+const splitList = (text: string) => [
+  ...new Set(
+    text
+      .split(/\s*[,;\n]\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean),
+  ),
+];
+
+function optionRef(property: PropertyDTO, name: string): string {
+  const found = property.options?.find((o) => o.name.toLowerCase() === name.toLowerCase());
+  return found ? found.id : `new:${name}`;
+}
+
+export type ParsedCell = { ok: true; value: unknown } | { ok: false };
+
+export function parseCellText(property: PropertyDTO, text: string, ctx: GridTextCtx): ParsedCell {
+  const raw = text.replace(/\r\n?/g, "\n");
+  const trimmed = raw.trim();
+  switch (property.type) {
+    case "title":
+      return { ok: true, value: plainToInline(raw.replace(/\s*\n\s*/g, " ").trim()) };
+    case "text":
+      return { ok: true, value: plainToInline(raw) };
+    case "number": {
+      if (!trimmed) return { ok: true, value: null };
+      const value = propertyType("number").parse(trimmed, property.config);
+      return value === undefined ? { ok: false } : { ok: true, value };
+    }
+    case "select":
+    case "status":
+      return { ok: true, value: trimmed ? optionRef(property, trimmed) : null };
+    case "multi_select":
+      return {
+        ok: true,
+        value: [...new Set(splitList(trimmed).map((name) => optionRef(property, name)))],
+      };
+    case "date": {
+      const value = parseDateText(trimmed, ctx.timezone);
+      return value === undefined ? { ok: false } : { ok: true, value };
+    }
+    case "person": {
+      const ids: string[] = [];
+      for (const token of splitList(trimmed)) {
+        const needle = token.replace(/^@/, "").toLowerCase();
+        const member =
+          ctx.members.find((m) => m.name.toLowerCase() === needle) ??
+          ctx.members.find((m) => m.username?.toLowerCase() === needle) ??
+          ctx.members.find((m) => m.id === token);
+        if (member && !ids.includes(member.id)) ids.push(member.id);
+      }
+      if (trimmed && !ids.length) return { ok: false };
+      return {
+        ok: true,
+        value: property.config?.limit === "single" ? ids.slice(0, 1) : ids,
+      };
+    }
+    case "checkbox": {
+      const lower = trimmed.toLowerCase();
+      if (["true", "yes", "y", "1", "checked", "✓", "✔", "x", "on"].includes(lower))
+        return { ok: true, value: true };
+      if (["false", "no", "n", "0", "", "unchecked", "off"].includes(lower))
+        return { ok: true, value: false };
+      return { ok: false };
+    }
+    case "url":
+    case "email":
+    case "phone": {
+      if (!trimmed) return { ok: true, value: "" };
+      const checked = propertyType(property.type).validate(trimmed, property.config);
+      return checked.ok ? { ok: true, value: checked.value } : { ok: false };
+    }
+    default:
+      return { ok: false };
+  }
+}
+
+export function planPaste(input: {
+  matrix: string[][];
+  anchor: CellPos;
+  selection?: GridRange | null;
+  rowIds: string[];
+  properties: PropertyDTO[];
+  ctx: GridTextCtx;
+  allowCreate?: boolean;
+  maxNewRows?: number;
+  newRowValues?: Record<string, unknown>;
+}): PastePlan {
+  const matrix = tileMatrix(input.matrix, input.selection ?? null);
+  const maxNew = input.allowCreate === false ? 0 : (input.maxNewRows ?? 500);
+  const byRow = new Map<string, Record<string, unknown>>();
+  const creates: Record<string, unknown>[] = [];
+  let skipped = 0;
+  let lastRow = input.anchor.r;
+  let lastCol = input.anchor.c;
+
+  matrix.forEach((cells, i) => {
+    const r = input.anchor.r + i;
+    const creating = r >= input.rowIds.length;
+    const createIndex = r - input.rowIds.length;
+    if (creating && createIndex >= maxNew) {
+      skipped += cells.length;
+      return;
+    }
+    let target: Record<string, unknown> | undefined;
+    cells.forEach((text, j) => {
+      const c = input.anchor.c + j;
+      const property = input.properties[c];
+      if (!property) return;
+      if (!isPasteable(property)) {
+        skipped++;
+        return;
+      }
+      const parsed = parseCellText(property, text, input.ctx);
+      if (!parsed.ok) {
+        skipped++;
+        return;
+      }
+      if (!target) {
+        if (creating) {
+          while (creates.length <= createIndex) creates.push({ ...(input.newRowValues ?? {}) });
+          target = creates[createIndex]!;
+        } else {
+          const id = input.rowIds[r]!;
+          target = byRow.get(id) ?? {};
+          byRow.set(id, target);
+        }
+      }
+      target[property.id] = parsed.value;
+      lastRow = Math.max(lastRow, r);
+      lastCol = Math.max(lastCol, c);
+    });
+  });
+
+  return {
+    updates: [...byRow].map(([pageId, values]) => ({ pageId, values })),
+    creates,
+    skipped,
+    range: { r0: input.anchor.r, r1: lastRow, c0: input.anchor.c, c1: lastCol },
+  };
+}
+
+export function planClear(input: {
+  range: GridRange;
+  rowIds: string[];
+  properties: PropertyDTO[];
+}): CellValues[] {
+  const out: CellValues[] = [];
+  for (let r = input.range.r0; r <= input.range.r1; r++) {
+    const pageId = input.rowIds[r];
+    if (!pageId) continue;
+    const values: Record<string, unknown> = {};
+    for (let c = input.range.c0; c <= input.range.c1; c++) {
+      const property = input.properties[c];
+      if (property && isClearable(property))
+        values[property.id] = propertyType(property.type).empty();
+    }
+    if (Object.keys(values).length) out.push({ pageId, values });
+  }
+  return out;
+}
+
+export function copyMatrix(input: {
+  range: GridRange;
+  rows: RowDTO[];
+  properties: PropertyDTO[];
+  ctx: GridTextCtx;
+}): string[][] {
+  const out: string[][] = [];
+  for (let r = input.range.r0; r <= input.range.r1; r++) {
+    const row = input.rows[r];
+    if (!row) continue;
+    const line: string[] = [];
+    for (let c = input.range.c0; c <= input.range.c1; c++) {
+      const property = input.properties[c];
+      if (!property) continue;
+      const value =
+        property.type === "title"
+          ? (row.values[property.id] ?? plainToInline(row.title))
+          : row.values[property.id];
+      line.push(cellToText(property, value, input.ctx));
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+export function inverseOf(updates: CellValues[], rows: Map<string, RowDTO>): CellValues[] {
+  return updates.map(({ pageId, values }) => {
+    const row = rows.get(pageId);
+    const previous: Record<string, unknown> = {};
+    for (const propertyId of Object.keys(values))
+      previous[propertyId] = row?.values[propertyId] ?? null;
+    return { pageId, values: previous };
+  });
+}
+
+export type BulkCell = { pageId: string; propertyId: string; value: unknown };
+
+export const flattenCells = (updates: CellValues[]): BulkCell[] =>
+  updates.flatMap(({ pageId, values }) =>
+    Object.entries(values).map(([propertyId, value]) => ({ pageId, propertyId, value })),
+  );
+
+export function chunkBulk(
+  cells: BulkCell[],
+  creates: Record<string, unknown>[],
+  limit = 500,
+): { cells: BulkCell[]; creates: Record<string, unknown>[] }[] {
+  const out: { cells: BulkCell[]; creates: Record<string, unknown>[] }[] = [];
+  let current = { cells: [] as BulkCell[], creates: [] as Record<string, unknown>[] };
+  let weight = 0;
+  const flush = () => {
+    if (current.cells.length || current.creates.length) out.push(current);
+    current = { cells: [], creates: [] };
+    weight = 0;
+  };
+  for (const cell of cells) {
+    if (weight + 1 > limit) flush();
+    current.cells.push(cell);
+    weight++;
+  }
+  for (const values of creates) {
+    const w = Math.max(1, Object.keys(values).length);
+    if (weight + w > limit) flush();
+    current.creates.push(values);
+    weight += w;
+  }
+  flush();
+  return out;
+}

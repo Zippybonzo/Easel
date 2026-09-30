@@ -14,6 +14,7 @@ import type {
   ViewDTO,
   ViewOptions,
 } from "./types";
+import { chunkBulk, flattenCells } from "./views/table/paste";
 
 export type QueryState = {
   filter: FilterGroup | null;
@@ -311,6 +312,105 @@ export function useDatabaseData(
     [updateValues],
   );
 
+  const writeCells = useCallback(
+    async (
+      updates: { pageId: string; values: Record<string, unknown> }[],
+      creates: Record<string, unknown>[] = [],
+    ): Promise<{ created: RowDTO[] }> => {
+      if (!updates.length && !creates.length) return { created: [] };
+      const patches = new Map(updates.map((u) => [u.pageId, u.values]));
+      const patchAll = (list: RowDTO[] | undefined, next: Map<string, Partial<RowDTO>>) =>
+        list?.map((r) => {
+          const p = next.get(r.id);
+          return p ? { ...r, ...p } : r;
+        });
+      const apply = (next: Map<string, Partial<RowDTO>>) =>
+        setResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                rows: patchAll(prev.rows, next)!,
+                groups: prev.groups?.map((g) => ({ ...g, rows: patchAll(g.rows, next) })),
+              }
+            : prev,
+        );
+      const current = resultRef.current;
+      const optimistic = new Map<string, Partial<RowDTO>>();
+      for (const row of current?.groups
+        ? current.groups.flatMap((g) => g.rows ?? [])
+        : (current?.rows ?? [])) {
+        const values = patches.get(row.id);
+        if (values) optimistic.set(row.id, { values: { ...row.values, ...values } });
+      }
+      apply(optimistic);
+      for (const id of patches.keys())
+        inflightEdits.current.set(id, (inflightEdits.current.get(id) ?? 0) + 1);
+      const created: RowDTO[] = [];
+      const touched = new Set(updates.flatMap((u) => Object.keys(u.values)));
+      for (const values of creates) for (const key of Object.keys(values)) touched.add(key);
+      try {
+        for (const chunk of chunkBulk(flattenCells(updates), creates)) {
+          const res = await apiPost<{ rows: RowDTO[]; created: string[] }>(
+            `/api/databases/${databaseId}/rows/bulk`,
+            chunk,
+          );
+          const fresh = new Set(res.created);
+          const server = new Map<string, Partial<RowDTO>>();
+          for (const row of res.rows) {
+            if (fresh.has(row.id)) created.push(row);
+            else if ((inflightEdits.current.get(row.id) ?? 1) <= 1) server.set(row.id, row);
+          }
+          if (server.size) apply(server);
+        }
+      } catch (e) {
+        scheduleQuietReload();
+        throw e;
+      } finally {
+        for (const id of patches.keys()) {
+          const left = (inflightEdits.current.get(id) ?? 1) - 1;
+          if (left <= 0) inflightEdits.current.delete(id);
+          else inflightEdits.current.set(id, left);
+        }
+      }
+      const createsOptions = [...updates.map((u) => u.values), ...creates].some((values) =>
+        Object.values(values).some((v) =>
+          Array.isArray(v)
+            ? v.some((x) => typeof x === "string" && x.startsWith("new:"))
+            : typeof v === "string" && v.startsWith("new:"),
+        ),
+      );
+      if (createsOptions) void loadSchema();
+      const latest = resultRef.current;
+      const sorted = !!(view?.sorts.length || localState.sorts?.length);
+      if (created.length && latest && !latest.groups && !sorted && !latest.nextCursor)
+        setResult({
+          ...latest,
+          rows: [...latest.rows, ...created],
+          total: latest.total + created.length,
+        });
+      else if (created.length && view) {
+        const loaded = latest?.groups
+          ? Math.max(0, ...latest.groups.map((g) => g.rows?.length ?? 0))
+          : (latest?.rows.length ?? 0);
+        void loadRows(view, { limit: Math.min(10000, loaded + created.length) }, "quiet");
+      }
+      const affectsQuery = [...touched].some((propertyId) => {
+        const property = database?.properties.find((p) => p.id === propertyId);
+        return (
+          !!view &&
+          (view.group?.propertyId === propertyId ||
+            view.sorts.some((s) => s.property === propertyId) ||
+            JSON.stringify(view.filter ?? {}).includes(propertyId) ||
+            (view.options.aggregations && propertyId in view.options.aggregations) ||
+            property?.type === "relation")
+        );
+      });
+      if (affectsQuery && !created.length) scheduleQuietReload();
+      return { created };
+    },
+    [databaseId, view, database, localState.sorts, loadRows, loadSchema, scheduleQuietReload],
+  );
+
   const createRow = useCallback(
     async (values: Record<string, unknown> = {}, index?: number, templateId?: string) => {
       const created = await apiPost<{ row: RowDTO }>(`/api/databases/${databaseId}/rows`, {
@@ -421,6 +521,7 @@ export function useDatabaseData(
     updateView,
     updateValue,
     updateValues,
+    writeCells,
     createRow,
     loadMore,
     loadMoreGroup,
