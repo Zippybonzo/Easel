@@ -53,10 +53,14 @@ export async function requestedWorkspaceId(): Promise<string | null> {
 
 export async function fallbackWorkspaceId(userId: string): Promise<string | null> {
   const mine = await listUserWorkspaces(userId);
-  const active = mine.find(
-    (m) => m.membership.status === "active" && m.workspace.status === "active",
-  );
-  return active?.workspace.id ?? null;
+  const usable = mine
+    .filter((m) => m.membership.status === "active" && m.workspace.status === "active")
+    .sort(
+      (a, b) =>
+        b.workspace.isDefault - a.workspace.isDefault ||
+        (b.membership.lastActiveAt ?? "").localeCompare(a.membership.lastActiveAt ?? ""),
+    );
+  return usable[0]?.workspace.id ?? null;
 }
 
 export type WorkspaceAccessError = "not_member" | "membership_inactive" | "workspace_unavailable";

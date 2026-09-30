@@ -28,7 +28,7 @@ const { publishPage } = await import("@/server/db/queries/shares");
 const { default: PublishedPage, generateMetadata } = await import(
   "@app/(public)/p/[ws]/[slug]/page"
 );
-const { default: LegacyPage } = await import("@app/(public)/p/[slug]/page");
+const { default: LegacyPage } = await import("@app/(public)/p/[ws]/page");
 const { default: PublicFormPage, generateMetadata: formMetadata } = await import(
   "@app/(public)/f/[token]/page"
 );
@@ -131,18 +131,16 @@ describe("public page urls", () => {
     await publish("a-road", { slug: "roadmap" });
     await env.DB.prepare("UPDATE published_pages SET legacy_slug = 'old-roadmap'").run();
     const redirect = await rejection(() =>
-      LegacyPage({ params: Promise.resolve({ slug: "old-roadmap" }) }),
+      LegacyPage({ params: Promise.resolve({ ws: "old-roadmap" }) }),
     );
     expect(redirect?.digest).toContain("NEXT_REDIRECT");
     expect(redirect?.digest).toContain("/p/easel/roadmap");
     expect(redirect?.digest).toContain(";308");
     expect(
-      isNotFound(await rejection(() => LegacyPage({ params: Promise.resolve({ slug: "nope" }) }))),
+      isNotFound(await rejection(() => LegacyPage({ params: Promise.resolve({ ws: "nope" }) }))),
     ).toBe(true);
     expect(
-      isNotFound(
-        await rejection(() => LegacyPage({ params: Promise.resolve({ slug: "roadmap" }) })),
-      ),
+      isNotFound(await rejection(() => LegacyPage({ params: Promise.resolve({ ws: "roadmap" }) }))),
     ).toBe(true);
   });
 
@@ -156,7 +154,7 @@ describe("public page urls", () => {
       expect((await generateMetadata({ params })).title).toBe("Not found");
       expect(
         isNotFound(
-          await rejection(() => LegacyPage({ params: Promise.resolve({ slug: "old-roadmap" }) })),
+          await rejection(() => LegacyPage({ params: Promise.resolve({ ws: "old-roadmap" }) })),
         ),
       ).toBe(true);
     }

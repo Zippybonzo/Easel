@@ -7,10 +7,10 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 export default async function LegacyPublishedPage({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ ws: string }>;
 }) {
-  const { slug } = await params;
-  const found = await pageByLegacySlug(slug);
+  const { ws: legacySlug } = await params;
+  const found = await pageByLegacySlug(legacySlug);
   if (!found) notFound();
   permanentRedirect(`/p/${found.workspace.slug}/${found.published.slug}`);
 }
