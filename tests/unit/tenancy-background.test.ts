@@ -35,6 +35,7 @@ const { GET: searchRoute } = await import("@app/api/search/route");
 const { GET: readFile } = await import("@app/api/files/[fileId]/route");
 const { PUT: uploadFile } = await import("@app/api/files/[fileId]/upload/route");
 const { POST: presign } = await import("@app/api/files/presign/route");
+const { PATCH: patchTeamspace } = await import("@app/api/teamspaces/[teamspaceId]/route");
 const { POST: exportWorkspace } = await import("@app/api/export/workspace.zip/route");
 const { POST: importRoute, GET: importStatusRoute } = await import("@app/api/import/notion/route");
 const { POST: importIntoDatabase } = await import("@app/api/databases/[databaseId]/import/route");
@@ -539,6 +540,24 @@ describe("file reads", () => {
     expect(await canRead(null, "icon-a")).toBe(false);
     await seedMembership(env, A, "abe", "member", "suspended");
     expect(await canRead("abe", "icon-a")).toBe(false);
+  });
+
+  it("serves a teamspace's icon to its workspace's members, when its setter could read it", async () => {
+    await fileRow("ts-icon", "amy", A);
+    await fileRow("ts-secret", "amy", A);
+    await fileRow("ts-foreign", "bob", B);
+    const setIcon = (icon: string) =>
+      call(patchTeamspace, { method: "PATCH", params: { teamspaceId: "a-open" }, body: { icon } });
+    expect(await canRead("abe", "ts-icon")).toBe(false);
+    asUserIn("amy", A);
+    expect((await setIcon("file:ts-icon")).status).toBe(200);
+    expect(await canRead("abe", "ts-icon")).toBe(true);
+    expect(await canRead("bob", "ts-icon")).toBe(false);
+    expect(await canRead(null, "ts-icon")).toBe(false);
+    asUserIn("ann", A);
+    expect((await setIcon("file:ts-secret")).status).toBe(404);
+    expect((await setIcon("file:ts-foreign")).status).toBe(404);
+    expect(await canRead("abe", "ts-secret")).toBe(false);
   });
 
   it("keeps workspace exports to the person who requested them", async () => {

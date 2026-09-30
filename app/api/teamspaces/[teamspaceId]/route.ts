@@ -7,6 +7,7 @@ import {
   teamspaceMemberList,
   updateTeamspace,
 } from "@/server/db/queries/teamspaces";
+import { requireIconFile } from "@/server/files";
 import {
   requireTeamspaceManager,
   resolveTeamspacePermission,
@@ -41,6 +42,7 @@ export const PATCH = route(async (request, { params }) => {
       archived: z.boolean().optional(),
     }),
   );
+  await requireIconFile(body.icon, user, await teamspaceWorkspaceId(teamspaceId));
   const teamspace = await updateTeamspace(teamspaceId, body);
   await invalidateSidebar();
   return json({ teamspace });

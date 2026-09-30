@@ -43,7 +43,7 @@ export const fileRefs = sqliteTable(
   {
     fileId: text("file_id").notNull(),
     refType: text("ref_type")
-      .$type<"block" | "property" | "icon" | "cover" | "comment" | "workspace">()
+      .$type<"block" | "property" | "icon" | "cover" | "comment" | "workspace" | "form">()
       .notNull(),
     refId: text("ref_id").notNull(),
     pageId: text("page_id"),

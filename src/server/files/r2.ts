@@ -56,8 +56,8 @@ export async function putObject(
   await env().FILES.put(key, body as any, { httpMetadata: { contentType } });
 }
 
-export async function getObject(key: string): Promise<R2ObjectBody | null> {
-  return env().FILES.get(key);
+export async function getObject(key: string, options?: R2GetOptions): Promise<R2ObjectBody | null> {
+  return env().FILES.get(key, options) as Promise<R2ObjectBody | null>;
 }
 
 export async function headObject(key: string): Promise<R2Object | null> {

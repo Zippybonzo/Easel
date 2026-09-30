@@ -58,6 +58,26 @@ npx wrangler secret put TURNSTILE_SECRET_KEY    # optional: anonymous forms
 Without the R2 keys, uploads are proxied through the Worker instead of going straight to R2.
 Everything still works; large files are just slower.
 
+With the keys, browsers upload straight to the bucket, so it needs a CORS rule for your
+origin. Save this as `r2-cors.json` and run `npx wrangler r2 bucket cors set easel-files --file r2-cors.json`:
+
+```json
+{
+  "rules": [
+    {
+      "allowed": {
+        "origins": ["https://<your domain>"],
+        "methods": ["PUT"],
+        "headers": ["content-type"]
+      },
+      "maxAgeSeconds": 3600
+    }
+  ]
+}
+```
+
+Without it, each upload falls back to the Worker after the direct attempt is refused.
+
 ## 5. Migrate and seed production
 
 ```bash

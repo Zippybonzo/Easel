@@ -26,7 +26,7 @@ function coverStyle(raw: string | null): React.CSSProperties | undefined {
   if (cover.type === "gradient") return { background: gradientCss(cover.id) };
   const url =
     cover.type === "file"
-      ? fileSrc(cover.fileId, "small")
+      ? fileSrc(cover.fileId, "thumb")
       : cover.type === "external"
         ? cover.url
         : null;

@@ -18,25 +18,39 @@ function memoryBucket(objects: Map<string, Uint8Array>) {
     if (value instanceof Uint8Array) return value;
     if (value instanceof ArrayBuffer) return new Uint8Array(value);
     if (typeof value === "string") return new TextEncoder().encode(value);
+    // Like R2, which only takes a stream whose length it knows up front (there is no
+    // FixedLengthStream outside workerd, so no stream qualifies here).
     if (value && typeof (value as ReadableStream).getReader === "function")
-      return new Uint8Array(await new Response(value as ReadableStream).arrayBuffer());
+      throw new TypeError("Provided readable stream must have a known length");
     return new Uint8Array();
   };
-  const object = (key: string, bytes: Uint8Array) => ({
-    key,
-    size: bytes.byteLength,
-    body: new Response(bytes as unknown as BodyInit).body,
-    arrayBuffer: async () => bytes.slice().buffer,
-    text: async () => new TextDecoder().decode(bytes),
-  });
+  const object = (key: string, bytes: Uint8Array, range?: { offset: number; length: number }) => {
+    const served = range ? bytes.slice(range.offset, range.offset + range.length) : bytes;
+    return {
+      key,
+      size: bytes.byteLength,
+      range,
+      body: new Response(served as unknown as BodyInit).body,
+      arrayBuffer: async () => served.slice().buffer,
+      text: async () => new TextDecoder().decode(served),
+    };
+  };
+  const rangeOf = (header: string | null | undefined, size: number) => {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(header ?? "");
+    if (!match || (!match[1] && !match[2])) return undefined;
+    const offset = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+    const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+    return { offset, length: end - offset + 1 };
+  };
   return {
     async put(key: string, value: unknown) {
       objects.set(key, await toBytes(value));
       return { key };
     },
-    async get(key: string) {
+    async get(key: string, options: { range?: Headers } = {}) {
       const bytes = objects.get(key);
-      return bytes ? object(key, bytes) : null;
+      if (!bytes) return null;
+      return object(key, bytes, rangeOf(options.range?.get("range"), bytes.byteLength));
     },
     async head(key: string) {
       const bytes = objects.get(key);

@@ -13,6 +13,7 @@ export async function uploadFile(
   options: { onProgress?: UploadProgress; teamspaceId?: string | null } = {},
 ): Promise<string> {
   const sha256 = await hashFile(file);
+  const mime = file.type || "application/octet-stream";
   const presigned = await apiPost<{
     fileId: string;
     url?: string;
@@ -20,7 +21,7 @@ export async function uploadFile(
     deduped: boolean;
   }>("/api/files/presign", {
     name: file.name,
-    mime: file.type || "application/octet-stream",
+    mime,
     size: file.size,
     sha256,
     teamspaceId: options.teamspaceId ?? null,
@@ -28,17 +29,25 @@ export async function uploadFile(
 
   if (presigned.deduped) return presigned.fileId;
 
+  const viaWorker = () =>
+    putWithProgress(
+      `/api/files/${presigned.fileId}/upload`,
+      file,
+      { ...workspaceHeaders(), "content-type": mime },
+      options.onProgress,
+    );
   if (presigned.url) {
-    await putWithProgress(presigned.url, file, presigned.headers ?? {}, options.onProgress);
+    // A bucket with no CORS rule for this origin refuses the direct PUT; the Worker can
+    // still take the file.
+    await putWithProgress(presigned.url, file, presigned.headers ?? {}, options.onProgress).catch(
+      viaWorker,
+    );
   } else {
-    await fetch(`/api/files/${presigned.fileId}/upload`, {
-      method: "PUT",
-      headers: { ...workspaceHeaders(), "content-type": file.type || "application/octet-stream" },
-      body: file,
-    });
+    await viaWorker();
   }
 
-  await apiPost(`/api/files/${presigned.fileId}/complete`);
+  const { status } = await apiPost<{ status: string }>(`/api/files/${presigned.fileId}/complete`);
+  if (status !== "ready") throw new Error("That upload failed. Try again.");
   return presigned.fileId;
 }
 
@@ -55,8 +64,14 @@ function putWithProgress(
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress?.(e.loaded, e.total);
     };
-    xhr.onload = () =>
-      xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status})`));
+    xhr.onload = () => {
+      if (xhr.status < 300) return resolve();
+      let message = `Upload failed (${xhr.status})`;
+      try {
+        message = JSON.parse(xhr.responseText).error?.message ?? message;
+      } catch {}
+      reject(new Error(message));
+    };
     xhr.onerror = () => reject(new Error("Upload failed"));
     xhr.send(file);
   });
