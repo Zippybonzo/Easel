@@ -44,4 +44,5 @@ export const propertyIcons: Record<string, string> = {
   unique_id: "Fingerprint",
   button: "MousePointerClick",
   place: "MapPin",
+  verification: "BadgeCheck",
 };

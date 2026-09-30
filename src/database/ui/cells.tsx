@@ -21,6 +21,7 @@ import {
 import { Checkbox, Input, Switch, Select as UiSelect } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { VerificationCell } from "@/ui/wiki/verification-cell";
 import {
   Check,
   ChevronDown,
@@ -96,9 +97,16 @@ export function PropertyCell(props: CellProps) {
       return <ButtonCell {...props} />;
     case "place":
       return <PlaceCell {...props} />;
+    case "verification":
+      return <VerificationField {...props} />;
     default:
       return <span className="truncate">{String(props.value ?? "")}</span>;
   }
+}
+
+function VerificationField({ row, value, readOnly }: CellProps) {
+  const { refresh } = useDatabase();
+  return <VerificationCell pageId={row.id} value={value} readOnly={readOnly} onChanged={refresh} />;
 }
 
 const cellBase =

@@ -23,6 +23,7 @@ const LABELS: Record<string, string> = {
   date_reminder: "Reminder",
   teamspace_invite: "invited you to a teamspace",
   export_ready: "Your export is ready",
+  verification_expired: "Page verification expired",
 };
 
 export function InboxList({ notifications }: { notifications: any[] }) {

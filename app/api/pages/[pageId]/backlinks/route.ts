@@ -1,15 +1,30 @@
-import { json, requireAuthContext, route } from "@/server/api/handler";
-import { backlinks } from "@/server/db/queries/pages";
-import { filterVisiblePageIds, requirePermission } from "@/server/permissions";
+import { json, parseBody, route } from "@/server/api/handler";
+import {
+  backlinksMode,
+  backlinksModes,
+  listBacklinks,
+  setBacklinksMode,
+} from "@/server/wiki/backlinks";
+import { requirePageContext } from "@/server/wiki/context";
+import { z } from "zod";
 
 export const GET = route(async (_request, { params }) => {
   const { pageId } = await params;
-  const { user } = await requireAuthContext();
-  await requirePermission(user, pageId, "view");
-  const links = await backlinks(pageId);
-  const visible = await filterVisiblePageIds(
-    user,
-    links.map((l: any) => l.id),
+  const { user, workspaceId } = await requirePageContext(pageId, "view");
+  const [backlinks, mode] = await Promise.all([
+    listBacklinks(user, pageId, workspaceId),
+    backlinksMode(pageId, workspaceId),
+  ]);
+  return json({ backlinks, mode });
+});
+
+export const PATCH = route(async (request, { params }) => {
+  const { pageId } = await params;
+  const { workspaceId } = await requirePageContext(pageId, "edit");
+  const body = await parseBody(
+    request,
+    z.object({ mode: z.enum(backlinksModes as [string, ...string[]]) }),
   );
-  return json({ backlinks: links.filter((l: any) => visible.has(l.id)) });
+  await setBacklinksMode(pageId, workspaceId, body.mode as never);
+  return json({ mode: body.mode });
 });

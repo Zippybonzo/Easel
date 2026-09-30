@@ -193,6 +193,7 @@ function labelFor(kind: string): string {
     date_reminder: "Reminder",
     teamspace_invite: "Teamspace invite",
     export_ready: "Export ready",
+    verification_expired: "Verification expired",
   };
   return labels[kind] ?? kind;
 }

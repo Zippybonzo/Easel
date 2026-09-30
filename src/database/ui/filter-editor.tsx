@@ -10,6 +10,7 @@ import {
   filterOperatorLabels,
   unaryOperators,
 } from "../properties/registry.types";
+import { verificationStatuses } from "../properties/verification";
 import type { DatabaseStore } from "../store";
 import type { FilterCondition, FilterGroup, PropertyDTO } from "../types";
 import { propertyIcons } from "./layout-meta";
@@ -297,6 +298,16 @@ function OperandInput({
       />
     );
 
+  if (property.type === "verification")
+    return (
+      <Select
+        className="min-w-0 flex-1"
+        value={String(value ?? "verified")}
+        onValueChange={onChange}
+        options={verificationStatuses.map((s) => ({ value: s.id, label: s.label }))}
+      />
+    );
+
   if (property.type === "checkbox")
     return (
       <Select
@@ -373,6 +384,8 @@ function defaultOperand(property: PropertyDTO): unknown {
       return property.options?.[0]?.id ?? "";
     case "person":
       return "@me";
+    case "verification":
+      return "verified";
     case "date":
     case "created_time":
     case "last_edited_time":

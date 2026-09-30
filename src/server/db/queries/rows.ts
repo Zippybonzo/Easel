@@ -21,7 +21,13 @@ import { chunked, placeholders } from "../in-list";
 import { propertyMap } from "./database";
 import { lookupContext } from "./lookup";
 
-const META_TYPES = new Set(["created_time", "last_edited_time", "created_by", "last_edited_by"]);
+const META_TYPES = new Set([
+  "created_time",
+  "last_edited_time",
+  "created_by",
+  "last_edited_by",
+  "verification",
+]);
 
 const metaSubquery = (type: string): string => {
   switch (type) {
@@ -29,6 +35,8 @@ const metaSubquery = (type: string): string => {
       return "SELECT id AS page_id, created_at AS value_text, created_at AS value_date, NULL AS value_date_end, NULL AS value_number, json_quote(created_at) AS value_json FROM pages";
     case "last_edited_time":
       return "SELECT id AS page_id, COALESCE(last_edited_at, updated_at) AS value_text, COALESCE(last_edited_at, updated_at) AS value_date, NULL AS value_date_end, NULL AS value_number, json_quote(COALESCE(last_edited_at, updated_at)) AS value_json FROM pages";
+    case "verification":
+      return "SELECT id AS page_id, CASE WHEN verified_at IS NULL THEN 'unverified' WHEN verification_expires_at IS NOT NULL AND verification_expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now') THEN 'expired' ELSE 'verified' END AS value_text, verified_at AS value_date, verification_expires_at AS value_date_end, CASE WHEN verified_at IS NULL THEN NULL ELSE 1 END AS value_number, CASE WHEN verified_at IS NULL THEN NULL ELSE json_object('verifiedBy', verified_by, 'verifiedAt', verified_at, 'expiresAt', verification_expires_at) END AS value_json FROM pages";
     case "created_by":
       return "SELECT id AS page_id, created_by AS value_text, NULL AS value_date, NULL AS value_date_end, NULL AS value_number, json_array(created_by) AS value_json FROM pages";
     default:
@@ -151,7 +159,7 @@ export async function queryRows(options: QueryOptions): Promise<QueryResult> {
 
   const fetchLimit =
     needsJsFilter || options.groupBy ? Math.min(10000, Math.max(limit, total)) : limit;
-  const rowsSql = `SELECT DISTINCT p.id, p.title, p.icon_json, p.cover_json, p.sort_index, p.created_at, p.created_by, p.last_edited_at, p.last_edited_by, p.archived, p.properties_cache_json ${baseSql} ORDER BY ${orderParts.join(", ")} LIMIT ? OFFSET ?`;
+  const rowsSql = `SELECT DISTINCT p.id, p.title, p.icon_json, p.cover_json, p.sort_index, p.created_at, p.created_by, p.last_edited_at, p.last_edited_by, p.archived, p.properties_cache_json, p.verified_by, p.verified_at, p.verification_expires_at ${baseSql} ORDER BY ${orderParts.join(", ")} LIMIT ? OFFSET ?`;
   const pageRows = await all<any>(rowsSql, [
     ...baseParams,
     fetchLimit + 1,
@@ -269,6 +277,14 @@ export function toRowDTO(
     else if (prop.type === "created_by") merged[id] = r.created_by ? [r.created_by] : [];
     else if (prop.type === "last_edited_by")
       merged[id] = r.last_edited_by ? [r.last_edited_by] : [];
+    else if (prop.type === "verification")
+      merged[id] = r.verified_at
+        ? {
+            verifiedBy: r.verified_by,
+            verifiedAt: r.verified_at,
+            expiresAt: r.verification_expires_at ?? null,
+          }
+        : null;
     else merged[id] = values[id] ?? propertyType(prop.type).empty();
   }
   return {
@@ -320,7 +336,7 @@ export async function loadValues(
 export async function loadRow(pageId: string, databaseId: string): Promise<RowDTO | null> {
   const props = await propertyMap(databaseId);
   const rows = await all<any>(
-    "SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json FROM pages WHERE id = ? AND database_id = ?",
+    "SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json, verified_by, verified_at, verification_expires_at FROM pages WHERE id = ? AND database_id = ?",
     [pageId, databaseId],
   );
   if (!rows.length) return null;
@@ -335,7 +351,7 @@ export async function loadRows(pageIds: string[], databaseId: string): Promise<R
   for (const slice of chunked([...new Set(pageIds)], 89))
     rows.push(
       ...(await all<any>(
-        `SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json FROM pages WHERE database_id = ? AND id IN (${placeholders(slice)})`,
+        `SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json, verified_by, verified_at, verification_expires_at FROM pages WHERE database_id = ? AND id IN (${placeholders(slice)})`,
         [databaseId, ...slice],
       )),
     );

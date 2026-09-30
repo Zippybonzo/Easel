@@ -6,7 +6,6 @@ import { apiPatch } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
 import { ImagePlus, Info, Lock, MessageSquarePlus, Smile } from "lucide-react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../button";
 import { CoverPicker, type CoverValue, gradientCss } from "../cover-picker";
@@ -16,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { PageExtras } from "../wiki/page-extras";
 import { useWorkspace } from "./providers";
 import { useShell } from "./shell";
 
@@ -424,6 +424,8 @@ export function PageView({
           <div className="mb-2" />
         </div>
 
+        <PageExtras pageId={page.id} backlinks={backlinks} />
+
         {page.databaseId ? (
           <div className="mb-6">
             <PropertiesStripStandalone
@@ -432,26 +434,6 @@ export function PageView({
               readOnly={!canEdit}
             />
           </div>
-        ) : null}
-
-        {backlinks.length ? (
-          <details className="mb-4 text-[14px]">
-            <summary className="cursor-pointer text-[var(--text-tertiary)]">
-              {backlinks.length} {backlinks.length === 1 ? "backlink" : "backlinks"}
-            </summary>
-            <div className="mt-2 flex flex-col gap-1 pl-2">
-              {backlinks.map((link) => (
-                <Link
-                  key={link.id}
-                  href={`/${link.id}`}
-                  className="easel-hover flex items-center gap-1.5 rounded-[6px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
-                >
-                  <PageIcon icon={link.icon_json ? JSON.parse(link.icon_json) : null} size={15} />
-                  <span className="truncate">{link.title || "Untitled"}</span>
-                </Link>
-              ))}
-            </div>
-          </details>
         ) : null}
 
         {page.kind === "database" ? (

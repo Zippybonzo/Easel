@@ -38,6 +38,7 @@ import {
 import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { PageMenuExtras } from "../wiki/page-menu";
 import { useWorkspace } from "./providers";
 import { ShareDialog } from "./share-dialog";
 
@@ -304,6 +305,12 @@ export function Topbar({
                       <MenuSeparator />
                     </>
                   ) : null}
+                  <PageMenuExtras
+                    pageId={page.id}
+                    kind={page.kind}
+                    canEdit={page.canEdit}
+                    canShare={page.canShare}
+                  />
                   <MenuCheckboxItem
                     checked={page.smallText}
                     onCheckedChange={(v) => patch({ smallText: v })}
