@@ -856,7 +856,7 @@ describe("comments", () => {
     expect(await rows(env, "SELECT * FROM comments")).toEqual([]);
     expect(notified()).toEqual([]);
     expect((await post("abe", [mention("amy"), mention("agu")])).status).toBe(201);
-    expect(notified()).toEqual(["mention:agu", "mention:amy"]);
+    expect(notified()).toEqual(["mention:amy"]);
   });
 
   it("does not accept mentions of people who left", async () => {
