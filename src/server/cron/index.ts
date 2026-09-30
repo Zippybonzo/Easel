@@ -110,9 +110,9 @@ export async function runHourlyCron(): Promise<Record<string, number>> {
   return { workspacesQueued: syncable.length, recomputed, reminders };
 }
 
-async function sendDueReminders(): Promise<number> {
+export async function sendDueReminders(): Promise<number> {
   const now = Date.now();
-  const horizon = new Date(now + 3600_000).toISOString();
+  const horizon = new Date(now + 5 * 604_800_000).toISOString();
   const rows = await all<{
     page_id: string;
     property_id: string;
@@ -126,6 +126,7 @@ async function sendDueReminders(): Promise<number> {
      JOIN pages pg ON pg.id = pv.page_id
      JOIN workspace w ON w.id = pg.workspace_id
      WHERE p.type = 'date' AND pv.value_date IS NOT NULL AND pv.value_date <= ? AND pv.value_date >= ?
+       AND json_extract(pv.value_json, '$.reminder') IS NOT NULL
        AND pg.archived = 0 AND w.status = 'active'`,
     [horizon, new Date(now - 3600_000).toISOString()],
   );

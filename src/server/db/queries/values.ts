@@ -19,6 +19,7 @@ import {
   selectOptions,
 } from "../schema";
 import { propertyMap } from "./database";
+import { filesInWorkspace, workspaceOfPage } from "./lookup";
 import { lookupContext } from "./lookup";
 
 export type ValuePatch = Record<string, unknown>;
@@ -81,6 +82,14 @@ export async function setPropertyValues(
     const validated = core.validate(value, prop.config);
     if (!validated.ok) throw badRequest(`${prop.name}: ${validated.error}`);
     value = validated.value;
+
+    if (prop.type === "files" && Array.isArray(value) && value.length) {
+      const workspaceId = await workspaceOfPage(pageId);
+      const allowed = workspaceId
+        ? await filesInWorkspace(value as string[], workspaceId)
+        : new Set<string>();
+      value = (value as string[]).filter((id) => allowed.has(id));
+    }
 
     if (prop.type === "unique_id" && !value) {
       value = await nextUniqueId(databaseId, prop.config.prefix ?? "");
