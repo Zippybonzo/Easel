@@ -42,7 +42,16 @@ export default async function UpdatesPage() {
 
   return (
     <>
-      <PageChrome breadcrumbs={[{ id: "updates", title: "All updates", href: workspacePath(ctx.workspace.slug, "updates") }]} meta={null} />
+      <PageChrome
+        breadcrumbs={[
+          {
+            id: "updates",
+            title: "All updates",
+            href: workspacePath(ctx.workspace.slug, "updates"),
+          },
+        ]}
+        meta={null}
+      />
       <div className="mx-auto w-full max-w-[760px] px-12 py-12">
         <h1 className="mb-6 text-[28px] font-bold">All updates</h1>
         <div className="flex flex-col">

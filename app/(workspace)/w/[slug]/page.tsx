@@ -23,7 +23,10 @@ export default async function HomePage() {
 
   return (
     <>
-      <PageChrome breadcrumbs={[{ id: "home", title: "Home", href: workspacePath(auth.workspace.slug) }]} meta={null} />
+      <PageChrome
+        breadcrumbs={[{ id: "home", title: "Home", href: workspacePath(auth.workspace.slug) }]}
+        meta={null}
+      />
       <div className="mx-auto w-full max-w-[900px] px-12 py-16">
         <HomeGreeting name={auth.user.globalName || auth.user.username} />
 

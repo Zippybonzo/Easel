@@ -1,6 +1,7 @@
 "use client";
 
 import { apiPost } from "@/lib/fetcher";
+import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import { Inbox } from "lucide-react";
 import Link from "next/link";
@@ -25,7 +26,7 @@ const LABELS: Record<string, string> = {
 };
 
 export function InboxList({ notifications }: { notifications: any[] }) {
-  const { setUnreadCount } = useWorkspace();
+  const { setUnreadCount, workspace } = useWorkspace();
   const [items, setItems] = useState(notifications);
   const [tab, setTab] = useState<"unread" | "all">("unread");
   const shown = tab === "unread" ? items.filter((n) => !n.read_at) : items;
@@ -63,7 +64,7 @@ export function InboxList({ notifications }: { notifications: any[] }) {
         shown.map((n) => (
           <Link
             key={n.id}
-            href={n.page_id ? `/${n.page_id}` : "/"}
+            href={n.page_id ? `/${n.page_id}` : workspacePath(workspace.slug)}
             onClick={async () => {
               if (!n.read_at) {
                 await apiPost("/api/notifications/read", { ids: [n.id] });

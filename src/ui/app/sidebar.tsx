@@ -2,9 +2,9 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
+import { isWorkspaceHome, isWorkspaceScreen, workspacePath } from "@/lib/paths";
 import type { SidebarNode, SidebarTree } from "@/server/db/queries/sidebar";
 import {
-  Calendar,
   ChevronDown,
   ChevronRight,
   ChevronsLeft,
@@ -13,23 +13,21 @@ import {
   FileText,
   Grid3X3,
   Home,
+  Inbox,
   LayoutTemplate,
-  LogOut,
   MoreHorizontal,
   Pencil,
   Plus,
   Search,
   Settings,
-  Settings2,
+  SquarePen,
   Star,
   Trash2,
-  Users,
   X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Avatar } from "../avatar";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -51,6 +49,7 @@ import {
   useSidebarDnd,
   zoneFromEvent,
 } from "./sidebar-dnd";
+import { WorkspaceSwitcher } from "./workspace-switcher";
 
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
@@ -80,7 +79,8 @@ export function Sidebar({
   mobileOpen?: boolean;
   onMobileClose?: () => void;
 }) {
-  const { user, workspace } = useWorkspace();
+  const { user, workspace, unreadCount } = useWorkspace();
+  const guest = user.role === "guest";
   const { toast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
@@ -228,7 +228,9 @@ export function Sidebar({
         aria-hidden={!visible}
         {...(mobile ? { role: "dialog", "aria-modal": true, "aria-label": "Navigation" } : {})}
       >
-        <div className="flex h-[var(--topbar-height)] shrink-0 items-center justify-end px-2">
+        <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-0.5 px-2">
+          <WorkspaceSwitcher />
+          <div className="flex-1" />
           {mobile ? (
             <button
               type="button"
@@ -242,7 +244,7 @@ export function Sidebar({
             <Tooltip label="Close sidebar" shortcut="mod+\">
               <button
                 type="button"
-                className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
                 onClick={() => onCollapsedChange(true)}
                 aria-label="Close sidebar"
               >
@@ -250,27 +252,39 @@ export function Sidebar({
               </button>
             </Tooltip>
           )}
-        </div>
-
-        <div className="px-2 pb-2">
-          <button
-            type="button"
-            onClick={onOpenSearch}
-            className="easel-hover flex h-8 w-full items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
-          >
-            <Search size={14} className="shrink-0" />
-            <span className="flex-1 text-left">Search</span>
-            <span className="rounded-[4px] bg-[var(--bg-active)] px-1 py-0.5 text-[11px] font-medium leading-none text-[var(--text-tertiary)]">
-              ⌘K
-            </span>
-            <span className="flex items-center gap-1 text-[var(--text-quaternary)]">
-              <Calendar size={13} />
-            </span>
-          </button>
+          <Tooltip label="New page" shortcut="mod+shift+n">
+            <button
+              type="button"
+              className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              onClick={() => createPage({ parentType: "workspace_private", parentId: null })}
+              aria-label="New page"
+            >
+              <SquarePen size={15} />
+            </button>
+          </Tooltip>
         </div>
 
         <nav className="flex shrink-0 flex-col gap-0.5 px-2 pb-3">
-          <SidebarRow icon={<Home size={16} />} label="Home" href="/" active={pathname === "/"} />
+          <SidebarRow icon={<Search size={16} />} label="Search" onClick={onOpenSearch} />
+          <SidebarRow
+            icon={<Home size={16} />}
+            label="Home"
+            href={workspacePath(workspace.slug)}
+            active={isWorkspaceHome(pathname, workspace.slug)}
+          />
+          <SidebarRow
+            icon={<Inbox size={16} />}
+            label="Inbox"
+            href={workspacePath(workspace.slug, "inbox")}
+            active={isWorkspaceScreen(pathname, workspace.slug, "inbox")}
+            trailing={
+              unreadCount > 0 ? (
+                <span className="rounded-full bg-[var(--accent)] px-1.5 text-[11px] font-medium leading-[16px] text-white">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              ) : null
+            }
+          />
         </nav>
 
         <div className="easel-scroll easel-scroll-hover flex-1 overflow-y-auto px-2 pb-2">
@@ -336,176 +350,104 @@ export function Sidebar({
             )}
           </Section>
 
-          <div className="mb-3">
-            <div className="flex h-6 w-full items-center gap-1 px-2 text-left text-[12px] font-medium text-[var(--text-tertiary)]">
-              <span className="w-3 shrink-0" />
-              Teamspaces
-            </div>
-            {data.teamspaces.map((ts) => (
-              <Section
-                key={ts.id}
-                title={ts.name}
-                container={{ parentType: "teamspace", parentId: ts.id }}
-                icon={
-                  ts.icon ? (
-                    <TeamspaceIconDisplay icon={ts.icon} size={13} />
-                  ) : (
-                    <Grid3X3 size={13} className="text-[var(--text-tertiary)]" />
-                  )
-                }
-                onCreatePage={() => createPage({ parentType: "teamspace", parentId: ts.id })}
-                onCreateDatabase={() =>
-                  createDatabase({ parentType: "teamspace", parentId: ts.id })
-                }
-                menu={
-                  <>
-                    <MenuItem
-                      icon={<Settings size={15} />}
-                      onSelect={() =>
-                        window.dispatchEvent(
-                          new CustomEvent("easel:open-settings", { detail: "teamspaces" }),
-                        )
-                      }
-                    >
-                      Teamspace settings
-                    </MenuItem>
-                    <MenuItem
-                      icon={<Plus size={15} />}
-                      onSelect={() => createPage({ parentType: "teamspace", parentId: ts.id })}
-                    >
-                      Add a page
-                    </MenuItem>
-                  </>
-                }
-              >
-                {ts.pages.length ? (
-                  ts.pages.map((node, index) => (
-                    <TreeItem
-                      key={node.id}
-                      node={node}
-                      depth={0}
-                      index={index}
-                      siblings={ts.pages}
-                      container={{ parentType: "teamspace", parentId: ts.id }}
-                      onRefresh={refresh}
-                    />
-                  ))
-                ) : (
-                  <EmptyHint>No pages inside</EmptyHint>
-                )}
-              </Section>
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent("easel:open-settings", { detail: "teamspaces" }),
-                )
-              }
-              className="easel-hover mt-1 flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-            >
-              <Plus size={14} /> Add new
-            </button>
-          </div>
-        </div>
-
-        <div className="shrink-0 border-t border-[var(--border)] px-2 py-2">
-          <div className="easel-hover flex items-center gap-1 rounded-[8px] px-1 py-1 hover:bg-[var(--bg-hover)]">
-            <Menu>
-              <MenuTrigger asChild>
-                <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5">
-                  {workspace.iconFileId ? (
-                    <img
-                      src={`/api/files/${workspace.iconFileId}?v=thumb`}
-                      alt=""
-                      className="h-5 w-5 shrink-0 rounded-[4px] object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-[var(--accent)] text-[11px] font-bold text-white">
-                      {workspace.name.slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                  <span className="truncate text-[14px] font-medium">{workspace.name}</span>
-                  <ChevronDown size={12} className="text-[var(--text-tertiary)]" />
-                </button>
-              </MenuTrigger>
-              <MenuContent className="w-[260px]">
-                <div className="flex items-center gap-2 px-2 py-1.5">
-                  <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={28} />
-                  <div className="min-w-0">
-                    <div className="truncate text-[14px] font-medium">{user.name}</div>
-                    <div className="truncate text-[12px] text-[var(--text-secondary)]">
-                      @{user.username}
-                    </div>
-                  </div>
-                </div>
-                <MenuSeparator />
-                <MenuItem
-                  icon={<Settings size={15} />}
-                  onSelect={() =>
-                    window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "" }))
-                  }
-                >
-                  Settings
-                </MenuItem>
-                <MenuItem
-                  icon={<Users size={15} />}
-                  onSelect={() =>
-                    window.dispatchEvent(
-                      new CustomEvent("easel:open-settings", { detail: "members" }),
+          {guest ? null : (
+            <div className="mb-3">
+              <div className="flex h-6 w-full items-center gap-1 px-2 text-left text-[12px] font-medium text-[var(--text-tertiary)]">
+                <span className="w-3 shrink-0" />
+                Teamspaces
+              </div>
+              {data.teamspaces.map((ts) => (
+                <Section
+                  key={ts.id}
+                  title={ts.name}
+                  container={{ parentType: "teamspace", parentId: ts.id }}
+                  icon={
+                    ts.icon ? (
+                      <TeamspaceIconDisplay icon={ts.icon} size={13} />
+                    ) : (
+                      <Grid3X3 size={13} className="text-[var(--text-tertiary)]" />
                     )
                   }
+                  onCreatePage={() => createPage({ parentType: "teamspace", parentId: ts.id })}
+                  onCreateDatabase={() =>
+                    createDatabase({ parentType: "teamspace", parentId: ts.id })
+                  }
+                  menu={
+                    <>
+                      <MenuItem
+                        icon={<Settings size={15} />}
+                        onSelect={() =>
+                          window.dispatchEvent(
+                            new CustomEvent("easel:open-settings", { detail: "teamspaces" }),
+                          )
+                        }
+                      >
+                        Teamspace settings
+                      </MenuItem>
+                      <MenuItem
+                        icon={<Plus size={15} />}
+                        onSelect={() => createPage({ parentType: "teamspace", parentId: ts.id })}
+                      >
+                        Add a page
+                      </MenuItem>
+                    </>
+                  }
                 >
-                  Members
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  icon={<LogOut size={15} />}
-                  onSelect={async () => {
-                    await apiPost("/api/auth/logout");
-                    router.push("/login");
-                  }}
-                >
-                  Log out
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-            <Tooltip label="Settings">
+                  {ts.pages.length ? (
+                    ts.pages.map((node, index) => (
+                      <TreeItem
+                        key={node.id}
+                        node={node}
+                        depth={0}
+                        index={index}
+                        siblings={ts.pages}
+                        container={{ parentType: "teamspace", parentId: ts.id }}
+                        onRefresh={refresh}
+                      />
+                    ))
+                  ) : (
+                    <EmptyHint>No pages inside</EmptyHint>
+                  )}
+                </Section>
+              ))}
               <button
                 type="button"
-                className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)]"
-                aria-label="Settings"
                 onClick={() =>
-                  window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "" }))
+                  window.dispatchEvent(
+                    new CustomEvent("easel:open-settings", { detail: "teamspaces" }),
+                  )
                 }
+                className="easel-hover mt-1 flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
               >
-                <Settings2 size={14} />
+                <Plus size={14} /> Add new
               </button>
-            </Tooltip>
-            <Menu>
-              <MenuTrigger asChild>
-                <button
-                  type="button"
-                  className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)]"
-                  aria-label="More"
-                >
-                  <Grid3X3 size={14} />
-                </button>
-              </MenuTrigger>
-              <MenuContent align="end" className="w-[200px]">
-                <MenuItem icon={<Trash2 size={15} />} onSelect={() => router.push("/trash")}>
-                  Trash
-                </MenuItem>
-                <MenuItem
-                  icon={<LayoutTemplate size={15} />}
-                  onSelect={() => router.push("/templates")}
-                >
-                  Templates
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-          </div>
+            </div>
+          )}
         </div>
+
+        <nav className="flex shrink-0 flex-col gap-0.5 px-2 pb-2 pt-1">
+          <SidebarRow
+            icon={<Settings size={16} />}
+            label="Settings"
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "" }))
+            }
+          />
+          {guest ? null : (
+            <SidebarRow
+              icon={<LayoutTemplate size={16} />}
+              label="Templates"
+              href={workspacePath(workspace.slug, "templates")}
+              active={isWorkspaceScreen(pathname, workspace.slug, "templates")}
+            />
+          )}
+          <SidebarRow
+            icon={<Trash2 size={16} />}
+            label="Trash"
+            href={workspacePath(workspace.slug, "trash")}
+            active={isWorkspaceScreen(pathname, workspace.slug, "trash")}
+          />
+        </nav>
 
         {mobile ? null : (
           <div
@@ -581,6 +523,7 @@ function SidebarRow({
   onClick,
   active,
   pageId,
+  trailing,
 }: {
   icon: React.ReactNode;
   label: string;
@@ -588,8 +531,10 @@ function SidebarRow({
   onClick?: () => void;
   active?: boolean;
   pageId?: string;
+  trailing?: React.ReactNode;
 }) {
   const router = useRouter();
+  const { workspace } = useWorkspace();
   const { toast } = useToast();
   const className = cn(
     "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 text-[14px]",
@@ -601,6 +546,7 @@ function SidebarRow({
     <>
       <span className="flex h-4 w-4 shrink-0 items-center justify-center">{icon}</span>
       <span className="flex-1 truncate text-left">{label}</span>
+      {trailing}
     </>
   );
   const row = href ? (
@@ -645,7 +591,7 @@ function SidebarRow({
             await apiDelete(`/api/pages/${pageId}`);
             refreshAll();
             toast("Moved to Trash");
-            if (location.pathname === `/${pageId}`) router.push("/");
+            if (location.pathname === `/${pageId}`) router.push(workspacePath(workspace.slug));
           }}
         >
           Move to Trash

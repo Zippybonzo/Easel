@@ -33,7 +33,12 @@ export default async function SearchPage({
 
   return (
     <>
-      <PageChrome breadcrumbs={[{ id: "search", title: "Search", href: workspacePath(auth.workspace.slug, "search") }]} meta={null} />
+      <PageChrome
+        breadcrumbs={[
+          { id: "search", title: "Search", href: workspacePath(auth.workspace.slug, "search") },
+        ]}
+        meta={null}
+      />
       <div className="mx-auto w-full max-w-[760px] px-12 py-12">
         <SearchResults
           initialQuery={q}

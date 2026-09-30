@@ -17,7 +17,12 @@ export default async function TrashPage() {
 
   return (
     <>
-      <PageChrome breadcrumbs={[{ id: "trash", title: "Trash", href: workspacePath(ctx.workspace.slug, "trash") }]} meta={null} />
+      <PageChrome
+        breadcrumbs={[
+          { id: "trash", title: "Trash", href: workspacePath(ctx.workspace.slug, "trash") },
+        ]}
+        meta={null}
+      />
       <div className="mx-auto w-full max-w-[760px] px-12 py-12">
         <h1 className="mb-1 text-[28px] font-bold">Trash</h1>
         <p className="mb-6 text-[14px] text-[var(--text-secondary)]">
