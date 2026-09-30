@@ -1,10 +1,12 @@
 "use client";
 
 import { verificationExpiryOptions } from "@/database/properties/verification";
-import { apiPatch } from "@/lib/fetcher";
-import { BadgeCheck, BookMarked, Link2, SlidersHorizontal } from "lucide-react";
+import { apiGet, apiPatch, apiPut } from "@/lib/fetcher";
+import { BadgeCheck, BookMarked, LayoutTemplate, Link2, SlidersHorizontal } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useWorkspace } from "../app/providers";
 import {
+  MenuCheckboxItem,
   MenuItem,
   MenuLabel,
   MenuRadioGroup,
@@ -45,6 +47,14 @@ export function PageMenuExtras({
   const { user } = useWorkspace();
   const { extras } = usePageExtras(pageId);
   const member = user.role !== "guest";
+  const [isTemplate, setIsTemplate] = useState(false);
+  const templatable = canShare && member && kind === "page";
+  useEffect(() => {
+    if (!templatable) return;
+    apiGet<{ isTemplate: boolean }>(`/api/pages/${pageId}/template`)
+      .then((r) => setIsTemplate(r.isTemplate))
+      .catch(() => {});
+  }, [pageId, templatable]);
   const fail = (error: unknown) =>
     toast(error instanceof Error ? error.message : "Something went wrong");
 
@@ -85,6 +95,22 @@ export function PageMenuExtras({
             >
               Remove verification
             </MenuItem>
+          ) : null}
+          {templatable ? (
+            <MenuCheckboxItem
+              checked={isTemplate}
+              icon={<LayoutTemplate size={15} />}
+              onCheckedChange={(next) =>
+                apiPut(`/api/pages/${pageId}/template`, { isTemplate: next })
+                  .then(() => {
+                    setIsTemplate(next);
+                    toast(next ? "Saved as a workspace template" : "Removed from templates");
+                  })
+                  .catch(fail)
+              }
+            >
+              Use as template
+            </MenuCheckboxItem>
           ) : null}
           {kind === "page" && !extras.wiki ? (
             <MenuItem

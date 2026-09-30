@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { debounce } from "@/lib/debounce";
 import { apiPatch } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
+import { isEmptyDocument } from "@/templates/empty";
 import { ImagePlus, Info, Lock, MessageSquarePlus, Smile } from "lucide-react";
 import dynamic from "next/dynamic";
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +14,8 @@ import { IconPicker } from "../emoji-picker";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
+import { EmptyPageStarter } from "../templates/empty-starter";
+import { useEmptyDocument } from "../templates/use-empty-document";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { PageExtras } from "../wiki/page-extras";
@@ -106,6 +109,13 @@ export function PageView({
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const coverRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const showStarter = useEmptyDocument(
+    page.id,
+    isEmptyDocument(initialDocument),
+    canEdit && !page.locked && page.kind === "page" && !page.databaseId,
+    editorRef,
+  );
 
   useEffect(() => {
     setTitle(page.title);
@@ -429,6 +439,8 @@ export function PageView({
           <div className="mb-2" />
         </div>
 
+        {showStarter ? <EmptyPageStarter pageId={page.id} /> : null}
+
         <PageExtras pageId={page.id} backlinks={backlinks} />
 
         {page.databaseId ? (
@@ -443,16 +455,23 @@ export function PageView({
 
         {page.kind !== "database" || page.wiki ? (
           canEdit && !page.locked ? (
-            <PageEditor
-              key={page.id}
-              pageId={page.id}
-              user={{ id: user.id, name: user.name, color: user.color, avatarUrl: user.avatarUrl }}
-              initialContent={initialDocument}
-              editable
-              font={page.font}
-              smallText={page.smallText}
-              teamspaceId={page.teamspaceId}
-            />
+            <div ref={editorRef}>
+              <PageEditor
+                key={page.id}
+                pageId={page.id}
+                user={{
+                  id: user.id,
+                  name: user.name,
+                  color: user.color,
+                  avatarUrl: user.avatarUrl,
+                }}
+                initialContent={initialDocument}
+                editable
+                font={page.font}
+                smallText={page.smallText}
+                teamspaceId={page.teamspaceId}
+              />
+            </div>
           ) : (
             <ReadOnlyEditor
               key={page.id}

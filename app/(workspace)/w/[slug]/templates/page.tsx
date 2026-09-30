@@ -4,6 +4,7 @@ import { filterVisiblePageIds } from "@/server/permissions";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { PageChrome } from "@/ui/app/shell";
 import { PageIcon } from "@/ui/page-icon";
+import { TemplateGallery } from "@/ui/templates/gallery";
 import Link from "next/link";
 
 export const metadata = { title: "Templates" };
@@ -29,11 +30,18 @@ export default async function TemplatesPage() {
         ]}
         meta={null}
       />
-      <div className="mx-auto w-full max-w-[760px] px-12 py-12">
+      <div className="mx-auto w-full max-w-[1080px] px-6 py-12 sm:px-12">
         <h1 className="mb-1 text-[28px] font-bold">Templates</h1>
         <p className="mb-6 text-[14px] text-[var(--text-secondary)]">
-          Templates live inside databases. Use the New button in any database to start from one.
+          Start a new page from a template. Database templates live inside their database.
         </p>
+        <TemplateGallery
+          target={{ parentType: "workspace_private", parentId: null }}
+          className="mb-10 h-[min(680px,80vh)] overflow-hidden rounded-[10px] border border-[var(--border)]"
+        />
+        <h2 className="mb-2 text-[14px] font-medium text-[var(--text-secondary)]">
+          Database templates
+        </h2>
         <div className="flex flex-col">
           {shown.map((t: any) => (
             <Link
@@ -52,7 +60,7 @@ export default async function TemplatesPage() {
           ))}
           {!shown.length ? (
             <p className="py-12 text-center text-[14px] text-[var(--text-tertiary)]">
-              No templates yet
+              No database templates yet
             </p>
           ) : null}
         </div>

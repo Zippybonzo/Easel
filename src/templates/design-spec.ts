@@ -1,0 +1,42 @@
+import { bullet, callout, columns, divider, h, numbered, p, todo } from "./build";
+import type { BuiltInTemplate } from "./types";
+
+export const designSpec: BuiltInTemplate = {
+  id: "design-spec",
+  category: "design",
+  name: "Design spec",
+  description: "Problem, goals, solution, states and open questions for a design.",
+  emoji: "🎨",
+  title: "Design spec",
+  blocks: [
+    callout("Link the mockups or prototype here so reviewers can find them.", "🎨", "pink"),
+    columns(
+      [p([{ text: "Designer", bold: true }]), p("Name")],
+      [p([{ text: "Status", bold: true }]), p("Draft")],
+      [p([{ text: "Review by", bold: true }]), p("Date")],
+    ),
+    divider(),
+    h(2, "Problem"),
+    p("What is broken or missing for people today?"),
+    h(2, "Goals"),
+    bullet("What this design should achieve"),
+    h(2, "Non-goals"),
+    bullet("What is deliberately out of scope"),
+    h(2, "Proposed solution"),
+    p("Explain the approach and attach screenshots or a prototype."),
+    h(3, "States to cover"),
+    todo("Empty"),
+    todo("Loading"),
+    todo("Error"),
+    todo("Populated"),
+    todo("Light and dark mode"),
+    h(3, "Accessibility"),
+    bullet("Keyboard navigation"),
+    bullet("Contrast and focus"),
+    bullet("Screen reader labels"),
+    h(2, "Open questions"),
+    numbered("Question for the team"),
+    h(2, "Decision log"),
+    bullet("Date: decision and reason"),
+  ],
+};

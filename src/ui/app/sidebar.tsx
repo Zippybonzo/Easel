@@ -39,6 +39,7 @@ import {
 import { TeamspaceIconDisplay } from "../emoji-picker";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../menu";
 import { PageIcon } from "../page-icon";
+import { TemplatesHost, openTemplates } from "../templates/host";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useWorkspace } from "./providers";
@@ -438,6 +439,7 @@ export function Sidebar({
             <span className="absolute inset-y-0 left-1 w-px bg-[var(--accent)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100" />
           </div>
         )}
+        <TemplatesHost />
       </aside>
     </SidebarDndProvider>
   );
@@ -446,12 +448,14 @@ export function Sidebar({
 function AddMenu({
   onCreatePage,
   onCreateDatabase,
+  onCreateFromTemplate,
   label,
   className,
   children,
 }: {
   onCreatePage: () => void;
   onCreateDatabase: () => void;
+  onCreateFromTemplate?: () => void;
   label: string;
   className?: string;
   children: React.ReactNode;
@@ -480,6 +484,15 @@ function AddMenu({
         >
           Database
         </MenuItem>
+        {onCreateFromTemplate ? (
+          <MenuItem
+            icon={<LayoutTemplate size={15} />}
+            description="Start from a ready-made page"
+            onSelect={onCreateFromTemplate}
+          >
+            From template
+          </MenuItem>
+        ) : null}
       </MenuContent>
     </Menu>
   );
@@ -657,6 +670,15 @@ function Section({
             label={`Add to ${title}`}
             onCreatePage={onCreatePage}
             onCreateDatabase={onCreateDatabase}
+            onCreateFromTemplate={
+              container && container.parentType !== "database"
+                ? () =>
+                    openTemplates({
+                      parentType: container.parentType as "teamspace" | "workspace_private",
+                      parentId: container.parentId,
+                    })
+                : undefined
+            }
             className="easel-hover flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover:opacity-100"
           >
             <Plus size={13} />
@@ -901,6 +923,11 @@ function TreeItem({
               label="Add a page inside"
               onCreatePage={() => void addChild("page")}
               onCreateDatabase={() => void addChild("database")}
+              onCreateFromTemplate={
+                node.kind === "database"
+                  ? undefined
+                  : () => openTemplates({ parentType: "page", parentId: node.id })
+              }
               className="easel-hover flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] group-hover:opacity-100"
             >
               <Plus size={13} />
