@@ -97,8 +97,10 @@
 }
 
 .easel-editor .bn-inline-content:has(> .bn-inline-content-placeholder)::before,
-.easel-editor [data-is-empty-and-focused] [data-inline-content-type]::before {
+.easel-editor [data-is-empty-and-focused] [data-inline-content-type]::before,
+.easel-editor .bn-inline-content::before {
   color: var(--text-tertiary);
+  font-style: normal;
 }
 
 .easel-editor .bn-block-content[data-is-empty-and-focused]::before {
@@ -814,4 +816,23 @@
 
 .easel-editor .bn-thread-mark:not([data-orphan="true"]) {
   cursor: pointer;
+}
+
+.easel-editor .bn-block-content[data-content-type="checkListItem"] > div > div {
+  min-width: 26px;
+  padding-right: 6px;
+  align-items: center;
+}
+
+.easel-editor .bn-block-content[data-content-type="checkListItem"] > div > div > input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="checkListItem"][data-checked="true"]
+  .bn-inline-content {
+  color: var(--text-tertiary);
+  text-decoration-color: var(--text-quaternary);
 }

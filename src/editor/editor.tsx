@@ -1,5 +1,6 @@
 "use client";
 
+import { en } from "@blocknote/core/locales";
 import { useCreateBlockNote } from "@blocknote/react";
 import {
   AddCommentButton,
@@ -70,6 +71,15 @@ function pasteSyncedCopy(editor: any, html: string): boolean {
   else editor.insertBlocks([copy], current.id, "after");
   return true;
 }
+
+const dictionary = {
+  ...en,
+  placeholders: {
+    ...en.placeholders,
+    default: "Press '/' for commands",
+    emptyDocument: "Press '/' for commands",
+  },
+};
 
 const snapshotSchema = describeSchema(easelSchemaWithColumns as unknown as SchemaSource);
 
