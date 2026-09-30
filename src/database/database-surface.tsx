@@ -7,7 +7,7 @@ import { TableSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { Loader2, Lock } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDatabaseData } from "./store";
 import { DatabaseContext, type DatabaseContextValue, type PageRefLite } from "./ui/context";
 import { RowPeek } from "./ui/row-peek";
@@ -15,8 +15,10 @@ import { DatabaseToolbar } from "./ui/toolbar";
 import { BoardView } from "./views/board";
 import { CalendarView } from "./views/calendar";
 import { ChartView } from "./views/chart";
+import { FeedView } from "./views/feed";
 import { GalleryView } from "./views/gallery";
 import { ListView } from "./views/list";
+import { MapView } from "./views/map";
 import { TableView } from "./views/table";
 import { TimelineView } from "./views/timeline";
 
@@ -28,6 +30,7 @@ export function DatabaseSurface({
   chartOnly,
   ownerBlockId,
   readOnly: forcedReadOnly,
+  onViewChange,
 }: {
   databaseId: string;
   initialViewId?: string;
@@ -36,6 +39,7 @@ export function DatabaseSurface({
   chartOnly?: boolean;
   ownerBlockId?: string | null;
   readOnly?: boolean;
+  onViewChange?: (viewId: string) => void;
 }) {
   const router = useRouter();
   const { user } = useWorkspace();
@@ -48,6 +52,13 @@ export function DatabaseSurface({
   );
 
   const { database, view, loading, error, members, updateValue, refresh } = store;
+  const deepLinked = useRef(false);
+  const viewChanged = useRef(onViewChange);
+  viewChanged.current = onViewChange;
+
+  useEffect(() => {
+    if (view?.id) viewChanged.current?.(view.id);
+  }, [view?.id]);
 
   const registerPageRefs = useCallback(
     (ids: string[]) => {
@@ -105,6 +116,20 @@ export function DatabaseSurface({
     },
     [router, view?.options.openAs],
   );
+
+  useEffect(() => {
+    if (deepLinked.current || !database || !view) return;
+    deepLinked.current = true;
+    const rowId = new URLSearchParams(location.search).get("p");
+    if (!rowId) return;
+    apiGet<{ databaseId: string }>(`/api/rows/${rowId}`)
+      .then((r) => {
+        if (r.databaseId !== databaseId) return;
+        const openAs = view.options.openAs === "center" ? "center" : "side";
+        setPeek({ pageId: rowId, mode: openAs });
+      })
+      .catch(() => {});
+  }, [database, view, databaseId]);
 
   const closePeek = useCallback(() => {
     setPeek(null);
@@ -188,6 +213,8 @@ export function DatabaseSurface({
           {view.layout === "calendar" ? <CalendarView store={store} /> : null}
           {view.layout === "timeline" ? <TimelineView store={store} /> : null}
           {view.layout === "chart" ? <ChartView store={store} /> : null}
+          {view.layout === "map" ? <MapView store={store} /> : null}
+          {view.layout === "feed" ? <FeedView store={store} /> : null}
           {view.layout === "form" ? <FormBuilder viewId={view.id} store={store} /> : null}
         </div>
 

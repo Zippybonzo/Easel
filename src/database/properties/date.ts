@@ -1,4 +1,4 @@
-import { dateFrag, dateMatches, dateOperators } from "./_util";
+import { calendarDaysFromToday, dateFrag, dateMatches, dateOperators, zonedYmd } from "./_util";
 import type { PropertyCore } from "./registry.types";
 
 export type DateConfig = {
@@ -15,28 +15,45 @@ export type DateValue = {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-export function formatDateValue(v: DateValue, cfg: DateConfig): string {
+export function viewerTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+export function formatDateValue(
+  v: DateValue,
+  cfg: DateConfig,
+  options: { timezone?: string | null; now?: Date } = {},
+): string {
   if (!v?.start) return "";
+  const tz = options.timezone ?? cfg.timezone ?? viewerTimezone();
+  const now = options.now ?? new Date();
   const fmtOne = (iso: string) => {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "";
-    const y = d.getUTCFullYear();
-    const m = d.getUTCMonth() + 1;
-    const day = d.getUTCDate();
-    const months = [
-      "January",
-      "February",
-      "March",
-      "April",
-      "May",
-      "June",
-      "July",
-      "August",
-      "September",
-      "October",
-      "November",
-      "December",
-    ];
+    const allDay = !v.hasTime;
+    const p = zonedYmd(d, allDay ? "UTC" : tz);
+    const y = p.y;
+    const m = p.m + 1;
+    const day = p.d;
     let base: string;
     switch (cfg.dateFormat) {
       case "month_day_year":
@@ -46,31 +63,59 @@ export function formatDateValue(v: DateValue, cfg: DateConfig): string {
         base = `${y}/${pad(m)}/${pad(day)}`;
         break;
       case "full":
-        base = `${months[m - 1]} ${day}, ${y}`;
+        base = `${MONTHS[m - 1]} ${day}, ${y}`;
         break;
       case "relative": {
-        const now = new Date();
-        const diffDays = Math.round((d.getTime() - now.getTime()) / 86400000);
-        if (diffDays === 0) base = "Today";
-        else if (diffDays === 1) base = "Tomorrow";
-        else if (diffDays === -1) base = "Yesterday";
-        else base = `${months[m - 1]!.slice(0, 3)} ${day}, ${y}`;
+        const diff = calendarDaysFromToday(iso, now, tz);
+        if (diff === 0) base = "Today";
+        else if (diff === 1) base = "Tomorrow";
+        else if (diff === -1) base = "Yesterday";
+        else base = `${MONTHS[m - 1]!.slice(0, 3)} ${day}, ${y}`;
         break;
       }
       default:
         base = `${pad(day)}/${pad(m)}/${y}`;
     }
     if (v.hasTime) {
-      const h = d.getUTCHours();
-      const mi = d.getUTCMinutes();
+      const hm = timeParts(d, tz);
       base +=
         cfg.timeFormat === "24"
-          ? ` ${pad(h)}:${pad(mi)}`
-          : ` ${((h + 11) % 12) + 1}:${pad(mi)} ${h < 12 ? "AM" : "PM"}`;
+          ? ` ${pad(hm.h)}:${pad(hm.mi)}`
+          : ` ${((hm.h + 11) % 12) + 1}:${pad(hm.mi)} ${hm.h < 12 ? "AM" : "PM"}`;
     }
     return base;
   };
   return v.end ? `${fmtOne(v.start)} → ${fmtOne(v.end)}` : fmtOne(v.start);
+}
+
+function timeParts(d: Date, tz: string): { h: number; mi: number } {
+  if (tz === "UTC") return { h: d.getUTCHours(), mi: d.getUTCMinutes() };
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      hourCycle: "h23",
+      hour: "numeric",
+      minute: "numeric",
+    }).formatToParts(d);
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+    return { h: get("hour") % 24, mi: get("minute") };
+  } catch {
+    return { h: d.getUTCHours(), mi: d.getUTCMinutes() };
+  }
+}
+
+export function formatLooseDate(
+  iso: string,
+  cfg: { dateFormat?: string; timeFormat?: string } | undefined,
+): string {
+  const hasTime = iso.includes("T") && !iso.endsWith("T00:00:00.000Z");
+  return formatDateValue(
+    { start: iso, hasTime },
+    {
+      dateFormat: (cfg?.dateFormat ?? "day_month_year") as DateConfig["dateFormat"],
+      timeFormat: (cfg?.timeFormat ?? "24") as DateConfig["timeFormat"],
+    },
+  );
 }
 
 export const dateProperty: PropertyCore<DateConfig, DateValue> = {

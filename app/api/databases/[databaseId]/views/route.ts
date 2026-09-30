@@ -28,12 +28,15 @@ export const POST = route(async (request, { params }) => {
         "calendar",
         "timeline",
         "chart",
+        "map",
+        "feed",
         "form",
       ]),
       ownerBlockId: z.string().nullable().optional(),
       ownerPageId: z.string().nullable().optional(),
     }),
   );
+  if (body.ownerPageId) await requirePermission(user, body.ownerPageId, "edit");
   const view = await createView({ databaseId, actorId: user.id, ...body });
   return json({ view }, { status: 201 });
 });

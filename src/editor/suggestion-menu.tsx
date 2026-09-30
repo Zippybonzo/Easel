@@ -4,18 +4,32 @@ import { cn } from "@/lib/cn";
 import { Avatar } from "@/ui/avatar";
 import { PageIcon } from "@/ui/page-icon";
 import type { SuggestionMenuProps } from "@blocknote/react";
+import { AlarmClock, CalendarDays, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { SlashItem } from "./slash-menu";
 
 export type MentionItem = {
   title: string;
   onItemClick: () => void;
-  kind: "user" | "page";
+  kind: "user" | "page" | "date" | "reminder" | "new-page";
+  group?: string;
   userId?: string;
   avatarUrl?: string | null;
-  icon_json?: string | null;
+  pageIcon?: any;
+  pageKind?: "page" | "database";
   subtitle?: string;
 };
+
+function MentionIcon({ item }: { item: MentionItem }) {
+  if (item.kind === "user")
+    return <Avatar name={item.title} src={item.avatarUrl} userId={item.userId} size={20} />;
+  if (item.kind === "date")
+    return <CalendarDays size={16} className="text-[var(--text-secondary)]" />;
+  if (item.kind === "reminder")
+    return <AlarmClock size={16} className="text-[var(--text-secondary)]" />;
+  if (item.kind === "new-page") return <Plus size={16} className="text-[var(--text-secondary)]" />;
+  return <PageIcon icon={item.pageIcon ?? null} size={16} kind={item.pageKind ?? "page"} />;
+}
 
 function useScrollIntoView(selectedIndex: number | undefined) {
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -105,7 +119,7 @@ export function MentionMenu({
   const items = rawItems;
   const listRef = useScrollIntoView(selectedIndex);
   return (
-    <div className="easel-suggestion-menu w-[280px] overflow-hidden rounded-[10px] bg-[var(--bg-primary)] easel-popper">
+    <div className="easel-suggestion-menu w-[320px] overflow-hidden rounded-[10px] bg-[var(--bg-primary)] easel-popper">
       <div
         ref={listRef}
         className="easel-scroll max-h-[300px] overflow-y-auto py-1.5"
@@ -117,33 +131,35 @@ export function MentionMenu({
           </div>
         ) : null}
         {items.map((item, index) => (
-          <button
-            key={`${item.kind}:${item.title}:${index}`}
-            type="button"
-            role="option"
-            data-index={index}
-            aria-selected={index === selectedIndex}
-            className={cn(
-              "mx-1.5 flex h-[32px] w-[calc(100%-12px)] cursor-pointer items-center gap-2 rounded-[6px] px-1.5 text-left text-[14px]",
-              index === selectedIndex && "bg-[var(--bg-hover)]",
-            )}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onItemClick?.(item)}
-          >
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-              {item.kind === "user" ? (
-                <Avatar name={item.title} src={item.avatarUrl} userId={item.userId} size={20} />
-              ) : (
-                <PageIcon icon={item.icon_json ? JSON.parse(item.icon_json) : null} size={16} />
-              )}
-            </span>
-            <span className="min-w-0 flex-1 truncate">{item.title || "Untitled"}</span>
-            {item.subtitle ? (
-              <span className="shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
-                {item.subtitle}
-              </span>
+          <div key={`${item.kind}:${item.title}:${index}`}>
+            {item.group && item.group !== items[index - 1]?.group ? (
+              <div className="px-3 pb-1 pt-1.5 text-[11px] font-medium tracking-wide text-[var(--text-tertiary)]">
+                {item.group}
+              </div>
             ) : null}
-          </button>
+            <button
+              type="button"
+              role="option"
+              data-index={index}
+              aria-selected={index === selectedIndex}
+              className={cn(
+                "mx-1.5 flex h-[32px] w-[calc(100%-12px)] cursor-pointer items-center gap-2 rounded-[6px] px-1.5 text-left text-[14px]",
+                index === selectedIndex && "bg-[var(--bg-hover)]",
+              )}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onItemClick?.(item)}
+            >
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                <MentionIcon item={item} />
+              </span>
+              <span className="min-w-0 flex-1 truncate">{item.title || "Untitled"}</span>
+              {item.subtitle ? (
+                <span className="shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
+                  {item.subtitle}
+                </span>
+              ) : null}
+            </button>
+          </div>
         ))}
       </div>
     </div>

@@ -1,10 +1,12 @@
 "use client";
 
+import { workspaceHeaders } from "@/lib/fetcher";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
+import { OfflineDoc } from "./offline";
 
 const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
@@ -26,10 +28,16 @@ export class EaselProvider {
   private statusListeners = new Set<(status: ConnectionStatus, reason?: string) => void>();
   private customListeners = new Set<CustomEventHandler>();
   private syncedListeners = new Set<() => void>();
+  private offline: OfflineDoc | null = null;
+  private pageId: string;
+  private opened = false;
+  private probing = false;
+  private authSeen = false;
   status: ConnectionStatus = "connecting";
   synced = false;
 
-  constructor(pageId: string, doc?: Y.Doc) {
+  constructor(pageId: string, doc?: Y.Doc, userId?: string) {
+    this.pageId = pageId;
     this.doc = doc ?? new Y.Doc();
     this.awareness = new awarenessProtocol.Awareness(this.doc);
     const protocol =
@@ -41,7 +49,37 @@ export class EaselProvider {
     this.awareness.on("update", this.onAwarenessUpdate);
     if (typeof window !== "undefined") {
       window.addEventListener("beforeunload", this.onUnload);
-      this.connect();
+      if (userId) {
+        this.offline = new OfflineDoc(pageId, this.doc, userId);
+        void this.offline.ready.then(() => this.connect());
+      } else this.connect();
+    }
+  }
+
+  get hasLocal() {
+    return !!this.offline?.hasLocal && !this.offline.localReadOnly;
+  }
+
+  private revoke() {
+    this.closed = true;
+    if (this.timer) clearTimeout(this.timer);
+    void this.offline?.wipe();
+    this.socket?.close();
+    this.setStatus("readonly", "Your access to this page has ended");
+  }
+
+  private async probeAccess() {
+    if (this.probing || typeof fetch === "undefined") return;
+    this.probing = true;
+    try {
+      const res = await fetch(`/api/pages/${this.pageId}?summary=1`, {
+        headers: workspaceHeaders(),
+        credentials: "same-origin",
+      });
+      if (!this.closed && (res.status === 403 || res.status === 404)) this.revoke();
+    } catch {
+    } finally {
+      this.probing = false;
     }
   }
 
@@ -92,6 +130,8 @@ export class EaselProvider {
   private markSynced() {
     if (this.synced) return;
     this.synced = true;
+    if (!this.authSeen) this.offline?.setReadOnly(false);
+    this.offline?.markSynced();
     for (const listener of this.syncedListeners) listener();
   }
 
@@ -106,8 +146,11 @@ export class EaselProvider {
     const socket = new WebSocket(this.url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
+    this.opened = false;
+    this.authSeen = false;
 
     socket.onopen = () => {
+      this.opened = true;
       this.retries = 0;
       this.setStatus("connected");
       const encoder = encoding.createEncoder();
@@ -144,6 +187,8 @@ export class EaselProvider {
         );
       } else if (type === MESSAGE_AUTH) {
         decoding.readVarUint(decoder);
+        this.authSeen = true;
+        this.offline?.setReadOnly(true);
         this.setStatus("readonly", decoding.readVarString(decoder));
       } else if (type === MESSAGE_CUSTOM) {
         const name = decoding.readVarString(decoder);
@@ -155,8 +200,14 @@ export class EaselProvider {
       }
     };
 
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (this.closed) return;
+      if (event.code === 4403) {
+        this.revoke();
+        return;
+      }
+      if (!this.opened && typeof navigator !== "undefined" && navigator.onLine !== false)
+        void this.probeAccess();
       this.setStatus("disconnected");
       this.retries++;
       this.timer = setTimeout(
@@ -184,6 +235,7 @@ export class EaselProvider {
     if (typeof window !== "undefined") window.removeEventListener("beforeunload", this.onUnload);
     awarenessProtocol.removeAwarenessStates(this.awareness, [this.doc.clientID], "destroy");
     this.socket?.close();
+    this.offline?.destroy();
     this.awareness.destroy();
   }
 }

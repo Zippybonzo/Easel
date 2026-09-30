@@ -1,10 +1,9 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiPatch, apiPost } from "@/lib/fetcher";
-import { Icon } from "@/ui/icon";
-import { Checkbox } from "@/ui/inputs";
+import { apiPost } from "@/lib/fetcher";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
+import { useToast } from "@/ui/toast";
 import {
   DndContext,
   type DragEndEvent,
@@ -16,30 +15,119 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight, GripVertical, Maximize2, Plus } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { ChevronDown, ChevronRight, GripVertical, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
+import { viewerTimezone } from "../../properties/date";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
-import type { AggregationId, GroupResult, PropertyDTO, RowDTO } from "../../types";
-import { BulkActionBar } from "../../ui/bulk-actions";
-import { PropertyCell } from "../../ui/cells";
+import type { AggregationId, GroupResult, PropertyDTO, RowDTO, ViewDTO } from "../../types";
 import { useDatabase } from "../../ui/context";
-import { propertyIcons } from "../../ui/layout-meta";
-import { NewPropertyMenu } from "../../ui/new-property-menu";
-import { PropertyMenu } from "../../ui/property-menu";
+import { LoadMore } from "../../ui/load-more";
+import {
+  type ColumnLayout,
+  EMPTY_ROW_STATE,
+  type GridHandlers,
+  type RowState,
+  TableRow,
+  stickyStyle,
+} from "./cell";
+import { clipboardMatrix, serialiseHTML, serialiseTSV } from "./clipboard";
+import { copyText, inPopper, isTextField, scrollHostBy, viewportOf } from "./dom";
+import {
+  type CellPos,
+  type GridRange,
+  type MoveKey,
+  isPrintableKey,
+  isSingleCell,
+  moveKeyOf,
+  movePos,
+  rangeOf,
+  toggleRowSelection,
+} from "./grid";
+import { TableHeader } from "./header";
+import {
+  ADD_COLUMN_WIDTH,
+  GROUP_HEIGHT,
+  GUTTER_WIDTH,
+  type GridItem,
+  type GridSection,
+  buildItems,
+  buildSections,
+  frozenCount,
+  itemSizes,
+} from "./layout";
+import { tableOptions, wrapOf } from "./options";
+import {
+  type CellValues,
+  type GridTextCtx,
+  copyMatrix,
+  inverseOf,
+  planClear,
+  planPaste,
+} from "./paste";
+import { RowActionBar } from "./row-actions";
+import { useColumnWindow, useRowWindow } from "./use-window";
+import { prefixOffsets, scrollToReveal, stickyLefts } from "./virtual";
 
-const ROW_HEIGHTS = { small: 32, medium: 44, large: 60 };
+const ROW_HEIGHTS = { small: 33, medium: 44, large: 60 };
+const HEADER_HEIGHT = 34;
+const PASTE_ROW_LIMIT = 500;
+const UNDO_LIMIT = 20;
+const TYPE_TO_EDIT = new Set([
+  "title",
+  "text",
+  "number",
+  "url",
+  "email",
+  "phone",
+  "select",
+  "multi_select",
+  "status",
+  "person",
+  "relation",
+]);
+const CLICK_TOGGLES = new Set(["checkbox", "button"]);
+
+type Selection = {
+  section: string;
+  anchorRow: string;
+  anchorCol: string;
+  focusRow: string;
+  focusCol: string;
+};
+type Editing = { rowId: string; colId: string; initial: string | null };
+type UndoEntry = { restore: CellValues[]; created: string[] };
+type Resolved = { section: string; anchor: CellPos; focus: CellPos; range: GridRange };
+
+const columnWidth = (property: PropertyDTO, view: ViewDTO | null): number =>
+  view?.options.columnWidths?.[property.id] ??
+  property.width ??
+  (property.type === "title" ? 280 : 180);
 
 export function TableView({ store }: { store: DatabaseStore }) {
-  const { database, view, rows, groups, aggregations, updateView, refresh } = store;
-  const { readOnly } = useDatabase();
-  const parentRef = useRef<HTMLDivElement | null>(null);
+  const { database, view, rows, groups, aggregations, updateView } = store;
+  const { readOnly, openRow, members, pageRefs, fileRefs, updateValue } = useDatabase();
+  const { toast } = useToast();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const rowAnchor = useRef<string | null>(null);
+  const [sel, setSel] = useState<Selection | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const undoStack = useRef<UndoEntry[]>([]);
+  const cancelEdit = useRef(false);
+  const drag = useRef<{ section: string } | null>(null);
+  const pendingEdit = useRef(false);
+  const [collapsedLocal, setCollapsedLocal] = useState<Set<string> | null>(null);
+  const collapsed = useMemo(
+    () => collapsedLocal ?? new Set(view?.group?.collapsed ?? []),
+    [collapsedLocal, view?.group?.collapsed],
+  );
   const [dragging, setDragging] = useState<RowDTO | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
@@ -54,9 +142,661 @@ export function TableView({ store }: { store: DatabaseStore }) {
     return ordered.filter((p) => ids.includes(p.id) || p.type === "title");
   }, [database, view?.visibleProperties]);
 
+  const options = useMemo(() => (view ? tableOptions(view) : {}), [view]);
+  const widths = useMemo(
+    () => visibleProps.map((p) => columnWidth(p, view)),
+    [visibleProps, view?.options.columnWidths],
+  );
+  const wrapFlags = useMemo(
+    () => visibleProps.map((p) => wrapOf(options, p.id)),
+    [visibleProps, options],
+  );
+  const anyWrap = wrapFlags.some(Boolean);
+  const titleId = database?.properties.find((p) => p.type === "title")?.id ?? null;
+  const frozen = frozenCount(
+    visibleProps.map((p) => p.id),
+    options.frozenPropertyId,
+    titleId,
+  );
+  const lefts = useMemo(() => stickyLefts(widths, frozen, GUTTER_WIDTH), [widths, frozen]);
+  const colOffsets = useMemo(() => prefixOffsets(widths), [widths]);
+  const colWin = useColumnWindow(scrollerRef, headerRef, widths, frozen);
   const rowHeight = ROW_HEIGHTS[view?.options.rowHeight ?? "small"];
+  const layout = useMemo<ColumnLayout>(
+    () => ({
+      properties: visibleProps,
+      widths,
+      lefts,
+      frozen,
+      win: colWin,
+      wrap: wrapFlags,
+      rowHeight,
+      measured: anyWrap,
+    }),
+    [visibleProps, widths, lefts, frozen, colWin, wrapFlags, rowHeight, anyWrap],
+  );
 
-  const sortable = !readOnly && !(view?.sorts.length ?? 0);
+  const sections = useMemo(
+    () => buildSections(rows, groups, store.hasMore),
+    [rows, groups, store.hasMore],
+  );
+  const sectionMap = useMemo(() => new Map(sections.map((s) => [s.key, s])), [sections]);
+  const rowIndex = useMemo(() => {
+    const out = new Map<string, Map<string, number>>();
+    for (const s of sections) out.set(s.key, new Map(s.rows.map((r, i) => [r.id, i])));
+    return out;
+  }, [sections]);
+  const rowById = useMemo(
+    () => new Map(sections.flatMap((s) => s.rows.map((r) => [r.id, r] as const))),
+    [sections],
+  );
+  const colIndex = useMemo(() => new Map(visibleProps.map((p, i) => [p.id, i])), [visibleProps]);
+
+  const items = useMemo(
+    () => buildItems({ sections, groups, collapsed, canCreate: !readOnly }),
+    [sections, groups, collapsed, readOnly],
+  );
+  const itemIndex = useMemo(() => new Map(items.map((item, i) => [item.key, i])), [items]);
+  const [measured, setMeasured] = useState<Map<string, number>>(() => new Map());
+  const offsets = useMemo(
+    () => prefixOffsets(itemSizes(items, rowHeight, anyWrap ? measured : undefined)),
+    [items, rowHeight, anyWrap, measured],
+  );
+  const { span, hostRef, printing } = useRowWindow(bodyRef, offsets, Math.min(items.length, 100));
+
+  const measureObserver = useRef<ResizeObserver | null>(null);
+  const measureNodes = useRef(new Map<string, HTMLElement>());
+  const measurePending = useRef(new Map<string, number>());
+  const measureFrame = useRef(0);
+  useEffect(() => {
+    if (!anyWrap || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const id = (entry.target as HTMLElement).dataset.rowId;
+        if (!id) continue;
+        const height =
+          entry.borderBoxSize?.[0]?.blockSize ?? entry.target.getBoundingClientRect().height;
+        measurePending.current.set(id, Math.round(height));
+      }
+      if (measureFrame.current) return;
+      measureFrame.current = requestAnimationFrame(() => {
+        measureFrame.current = 0;
+        const pending = measurePending.current;
+        measurePending.current = new Map();
+        setMeasured((prev) => {
+          let changed = false;
+          for (const [id, h] of pending) if (prev.get(id) !== h) changed = true;
+          if (!changed) return prev;
+          const next = new Map(prev);
+          for (const [id, h] of pending) next.set(id, h);
+          return next;
+        });
+      });
+    });
+    measureObserver.current = observer;
+    for (const node of measureNodes.current.values()) observer.observe(node);
+    return () => {
+      observer.disconnect();
+      measureObserver.current = null;
+      if (measureFrame.current) cancelAnimationFrame(measureFrame.current);
+      measureFrame.current = 0;
+    };
+  }, [anyWrap]);
+  const measure = useCallback((rowId: string, node: HTMLElement | null) => {
+    const previous = measureNodes.current.get(rowId);
+    if (previous === node) return;
+    if (previous) measureObserver.current?.unobserve(previous);
+    if (node) {
+      measureNodes.current.set(rowId, node);
+      measureObserver.current?.observe(node);
+    } else measureNodes.current.delete(rowId);
+  }, []);
+
+  const resolved = useMemo<Resolved | null>(() => {
+    if (!sel) return null;
+    const index = rowIndex.get(sel.section);
+    const ar = index?.get(sel.anchorRow);
+    const fr = index?.get(sel.focusRow);
+    const ac = colIndex.get(sel.anchorCol);
+    const fc = colIndex.get(sel.focusCol);
+    if (ar === undefined || fr === undefined || ac === undefined || fc === undefined) return null;
+    const anchor = { r: ar, c: ac };
+    const focus = { r: fr, c: fc };
+    return { section: sel.section, anchor, focus, range: rangeOf(anchor, focus) };
+  }, [sel, rowIndex, colIndex]);
+
+  const textCtx = useMemo<GridTextCtx>(
+    () => ({
+      members: members as GridTextCtx["members"],
+      pages: pageRefs,
+      files: fileRefs,
+      timezone: viewerTimezone(),
+    }),
+    [members, pageRefs, fileRefs],
+  );
+
+  const groupValues = useCallback(
+    (sectionKey: string): Record<string, unknown> =>
+      groups && view?.group?.propertyId ? { [view.group.propertyId]: sectionKey || null } : {},
+    [groups, view?.group?.propertyId],
+  );
+
+  const focusRoot = () => rootRef.current?.focus({ preventScroll: true });
+
+  const cellNode = (rowId: string, colId: string) =>
+    rootRef.current?.querySelector<HTMLElement>(
+      `[data-cell][data-row="${CSS.escape(rowId)}"][data-col="${CSS.escape(colId)}"]`,
+    ) ?? null;
+
+  const reveal = (section: string, pos: CellPos) => {
+    const row = sectionMap.get(section)?.rows[pos.r];
+    const index = row ? itemIndex.get(row.id) : undefined;
+    const host = hostRef.current;
+    const body = bodyRef.current;
+    if (index !== undefined && host && body) {
+      const viewport = viewportOf(host);
+      const top = body.getBoundingClientRect().top - viewport.top;
+      scrollHostBy(
+        host,
+        scrollToReveal({
+          start: top + offsets[index]!,
+          end: top + offsets[index + 1]!,
+          viewStart: 0,
+          viewEnd: viewport.height,
+          padStart: HEADER_HEIGHT,
+          padEnd: 8,
+        }),
+      );
+    }
+    const scroller = scrollerRef.current;
+    if (scroller && pos.c >= frozen) {
+      const left = scroller.scrollLeft;
+      scroller.scrollLeft += scrollToReveal({
+        start: GUTTER_WIDTH + colOffsets[pos.c]!,
+        end: GUTTER_WIDTH + colOffsets[pos.c + 1]!,
+        viewStart: left,
+        viewEnd: left + scroller.clientWidth,
+        padStart: GUTTER_WIDTH + colOffsets[frozen]!,
+        padEnd: 8,
+      });
+    }
+  };
+
+  const select = (section: string, anchor: CellPos, focus: CellPos = anchor) => {
+    const list = sectionMap.get(section)?.rows ?? [];
+    const a = list[anchor.r];
+    const f = list[focus.r];
+    const ac = visibleProps[anchor.c];
+    const fc = visibleProps[focus.c];
+    if (!a || !f || !ac || !fc) return;
+    setSel({ section, anchorRow: a.id, anchorCol: ac.id, focusRow: f.id, focusCol: fc.id });
+  };
+
+  const neighbourSection = (section: string, direction: 1 | -1): GridSection | null => {
+    if (!groups) return null;
+    let at = sections.findIndex((s) => s.key === section) + direction;
+    while (at >= 0 && at < sections.length) {
+      const candidate = sections[at]!;
+      if (!collapsed.has(candidate.key) && candidate.rows.length) return candidate;
+      at += direction;
+    }
+    return null;
+  };
+
+  const move = (key: MoveKey, extend: boolean, jump: boolean, from?: Resolved | null) => {
+    const current = from ?? resolved;
+    if (!current) return;
+    const count = sectionMap.get(current.section)?.rows.length ?? 0;
+    const cols = visibleProps.length;
+    if (extend) {
+      const next = movePos(current.focus, key, count, cols, { jump });
+      select(current.section, current.anchor, next);
+      reveal(current.section, next);
+      return;
+    }
+    const next = movePos(current.anchor, key, count, cols, { jump });
+    const vertical = key === "ArrowDown" || key === "ArrowUp" || key === "Enter";
+    if (vertical && !jump && next.r === current.anchor.r) {
+      const other = neighbourSection(current.section, key === "ArrowUp" ? -1 : 1);
+      if (other) {
+        const pos = { r: key === "ArrowUp" ? other.rows.length - 1 : 0, c: next.c };
+        select(other.key, pos);
+        reveal(other.key, pos);
+        return;
+      }
+    }
+    select(current.section, next);
+    reveal(current.section, next);
+  };
+
+  const startEdit = (initial: string | null) => {
+    if (readOnly || !resolved) return;
+    const property = visibleProps[resolved.anchor.c];
+    const row = sectionMap.get(resolved.section)?.rows[resolved.anchor.r];
+    if (!property || !row) return;
+    if (propertyType(property.type).isComputed) return;
+    if (initial !== null && !TYPE_TO_EDIT.has(property.type)) return;
+    cancelEdit.current = false;
+    select(resolved.section, resolved.anchor);
+    setEditing({ rowId: row.id, colId: property.id, initial });
+    reveal(resolved.section, resolved.anchor);
+  };
+
+  const finishEdit = (next: MoveKey | null) => {
+    const from = resolved;
+    setEditing(null);
+    focusRoot();
+    if (next && from) move(next, false, false, { ...from, focus: from.anchor });
+  };
+
+  const commitOpenEditor = () => {
+    if (!editing) return;
+    const node = cellNode(editing.rowId, editing.colId);
+    const active = document.activeElement;
+    if (node && active instanceof HTMLElement && node.contains(active)) active.blur();
+  };
+
+  const pushUndo = (entry: UndoEntry) => {
+    if (!entry.restore.length && !entry.created.length) return;
+    undoStack.current.push(entry);
+    if (undoStack.current.length > UNDO_LIMIT) undoStack.current.shift();
+  };
+
+  const undo = async () => {
+    const entry = undoStack.current.pop();
+    if (!entry || !database) return;
+    try {
+      if (entry.restore.length) await store.writeCells(entry.restore);
+      if (entry.created.length) {
+        await apiPost(`/api/databases/${database.pageId}/delete-rows`, {
+          pageIds: entry.created,
+        });
+        await store.reloadRows();
+      }
+      toast("Undone");
+    } catch (e) {
+      toast((e as Error).message || "That could not be undone");
+    }
+  };
+
+  const write = async (updates: CellValues[], creates: Record<string, unknown>[] = []) => {
+    const restore = inverseOf(updates, rowById);
+    const result = await store.writeCells(updates, creates);
+    pushUndo({ restore, created: result.created.map((r) => r.id) });
+    return result;
+  };
+
+  const clearRange = async () => {
+    if (readOnly || !resolved) return;
+    const list = sectionMap.get(resolved.section)?.rows ?? [];
+    const updates = planClear({
+      range: resolved.range,
+      rowIds: list.map((r) => r.id),
+      properties: visibleProps,
+    });
+    if (!updates.length) return;
+    try {
+      await write(updates);
+    } catch (e) {
+      toast((e as Error).message || "Those cells could not be cleared");
+    }
+  };
+
+  const copyCells = (): string[][] | null => {
+    if (resolved) {
+      return copyMatrix({
+        range: resolved.range,
+        rows: sectionMap.get(resolved.section)?.rows ?? [],
+        properties: visibleProps,
+        ctx: textCtx,
+      });
+    }
+    return null;
+  };
+
+  const selectedRowsMatrix = () => {
+    const list = [...rowById.values()].filter((r) => selected.has(r.id));
+    return copyMatrix({
+      range: { r0: 0, r1: list.length - 1, c0: 0, c1: visibleProps.length - 1 },
+      rows: list,
+      properties: visibleProps,
+      ctx: textCtx,
+    });
+  };
+
+  const pasteMatrix = async (matrix: string[][]) => {
+    if (!resolved || readOnly) return;
+    const section = sectionMap.get(resolved.section);
+    if (!section) return;
+    const anchor = { r: resolved.range.r0, c: resolved.range.c0 };
+    const plan = planPaste({
+      matrix,
+      anchor,
+      selection: resolved.range,
+      rowIds: section.rows.map((r) => r.id),
+      properties: visibleProps,
+      ctx: textCtx,
+      allowCreate: !section.hasMore,
+      maxNewRows: PASTE_ROW_LIMIT,
+      newRowValues: groupValues(section.key),
+    });
+    const truncated = section.hasMore && anchor.r + matrix.length > section.rows.length;
+    if (!plan.updates.length && !plan.creates.length) {
+      toast("Nothing here can take that paste");
+      return;
+    }
+    try {
+      const { created } = await write(plan.updates, plan.creates);
+      const lastRow =
+        plan.range.r1 < section.rows.length
+          ? section.rows[plan.range.r1]?.id
+          : (created[created.length - 1]?.id ?? section.rows[section.rows.length - 1]?.id);
+      const firstRow = section.rows[anchor.r]?.id ?? created[0]?.id;
+      if (firstRow && lastRow)
+        setSel({
+          section: section.key,
+          anchorRow: firstRow,
+          anchorCol: visibleProps[plan.range.c0]!.id,
+          focusRow: lastRow,
+          focusCol: visibleProps[plan.range.c1]!.id,
+        });
+      const cells =
+        plan.updates.reduce((n, u) => n + Object.keys(u.values).length, 0) +
+        plan.creates.reduce((n, c) => n + Object.keys(c).length, 0);
+      const notes = [
+        created.length ? `${created.length} new ${created.length === 1 ? "row" : "rows"}` : "",
+        plan.skipped ? `${plan.skipped} skipped` : "",
+        truncated ? "load all rows to paste further" : "",
+      ].filter(Boolean);
+      toast(
+        `Pasted ${cells} ${cells === 1 ? "cell" : "cells"}${notes.length ? ` · ${notes.join(" · ")}` : ""}`,
+        {
+          action: { label: "Undo", onClick: () => void undo() },
+        },
+      );
+    } catch (e) {
+      toast((e as Error).message || "That paste could not be saved");
+    }
+  };
+
+  const toggleRow = (rowId: string, shift: boolean) => {
+    const order = items.flatMap((item) => (item.kind === "row" ? [item.key] : []));
+    setSelected((prev) => toggleRowSelection(order, prev, rowId, rowAnchor.current, shift));
+    rowAnchor.current = rowId;
+  };
+
+  const addBelow = (row: RowDTO, section: string) => {
+    if (groups) return void store.createRow(groupValues(section));
+    const at = rows.findIndex((r) => r.id === row.id);
+    void store.createRow({}, at < 0 ? undefined : at + 1);
+  };
+
+  const latest = useRef({
+    commit: (_rowId: string, _propertyId: string, _value: unknown) => {},
+    endEdit: () => {},
+    toggleRow,
+    addBelow,
+    openRow,
+  });
+  latest.current = {
+    commit: (rowId, propertyId, value) => {
+      if (cancelEdit.current) return;
+      updateValue(rowId, propertyId, value).catch((e: Error) =>
+        toast(e.message || "That change could not be saved"),
+      );
+    },
+    endEdit: () => {
+      setEditing(null);
+      focusRoot();
+      setTimeout(() => {
+        if (
+          !rootRef.current?.contains(document.activeElement) ||
+          isTextField(document.activeElement)
+        )
+          return;
+        focusRoot();
+      }, 0);
+    },
+    toggleRow,
+    addBelow,
+    openRow,
+  };
+  const handlers = useMemo<GridHandlers>(
+    () => ({
+      commit: (rowId, propertyId, value) => latest.current.commit(rowId, propertyId, value),
+      endEdit: () => latest.current.endEdit(),
+      toggleRow: (rowId, shift) => latest.current.toggleRow(rowId, shift),
+      addBelow: readOnly ? undefined : (row, section) => latest.current.addBelow(row, section),
+      openRow: (rowId) => latest.current.openRow(rowId),
+      measure: anyWrap ? measure : undefined,
+    }),
+    [readOnly, anyWrap, measure],
+  );
+
+  const clipboard = useRef({
+    copy: (_e: ClipboardEvent, _cut: boolean) => {},
+    paste: (_e: ClipboardEvent) => {},
+  });
+  clipboard.current = {
+    copy: (e, cut) => {
+      if (editing) return;
+      const matrix = copyCells() ?? (selected.size ? selectedRowsMatrix() : null);
+      if (!matrix?.length || !e.clipboardData) return;
+      e.preventDefault();
+      e.clipboardData.setData("text/plain", serialiseTSV(matrix));
+      e.clipboardData.setData("text/html", serialiseHTML(matrix));
+      if (cut && resolved) void clearRange();
+    },
+    paste: (e) => {
+      if (editing || !resolved || readOnly || !e.clipboardData) return;
+      const matrix = clipboardMatrix({
+        text: e.clipboardData.getData("text/plain"),
+        html: e.clipboardData.getData("text/html"),
+      });
+      if (!matrix.length) return;
+      e.preventDefault();
+      void pasteMatrix(matrix);
+    },
+  };
+
+  useEffect(() => {
+    const owns = () => document.activeElement === rootRef.current;
+    const onCopy = (e: ClipboardEvent) => owns() && clipboard.current.copy(e, false);
+    const onCut = (e: ClipboardEvent) => owns() && clipboard.current.copy(e, true);
+    const onPaste = (e: ClipboardEvent) => owns() && clipboard.current.paste(e);
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target || rootRef.current?.contains(target) || inPopper(target)) return;
+      if (target.closest("[role=toolbar]")) return;
+      setSel(null);
+    };
+    const onUp = () => {
+      drag.current = null;
+    };
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCut);
+    document.addEventListener("paste", onPaste);
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCut);
+      document.removeEventListener("paste", onPaste);
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selected.size) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.key !== "Escape" ||
+        isTextField(document.activeElement) ||
+        inPopper(e.target as Element)
+      )
+        return;
+      if (document.activeElement === rootRef.current && sel) return;
+      setSelected(new Set());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected.size, sel]);
+
+  useEffect(() => {
+    setSel(null);
+    setEditing(null);
+    setSelected(new Set());
+    undoStack.current = [];
+  }, [view?.id]);
+
+  useEffect(() => {
+    if (store.loadingMore || printing) return;
+    for (let i = span.start; i < Math.min(items.length, span.end + 20); i++) {
+      const item = items[i]!;
+      if (item.kind !== "load") continue;
+      if (groups) void store.loadMoreGroup(item.section);
+      else void store.loadMore();
+      return;
+    }
+  }, [span.start, span.end, items, store.loadingMore, printing]);
+
+  const onKeyDownCapture = (e: React.KeyboardEvent) => {
+    if (!editing) return;
+    const node = cellNode(editing.rowId, editing.colId);
+    const target = e.target as HTMLElement;
+    if (!node?.contains(target)) return;
+    const field = isTextField(target) ? target : null;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (field) {
+        cancelEdit.current = true;
+        field.blur();
+        cancelEdit.current = false;
+      }
+      finishEdit(null);
+      return;
+    }
+    if (!field) return;
+    const enter = e.key === "Enter" && !e.shiftKey && !(field instanceof HTMLTextAreaElement);
+    if (enter || e.key === "Tab") {
+      e.preventDefault();
+      e.stopPropagation();
+      field.blur();
+      finishEdit(e.key === "Tab" ? (e.shiftKey ? "ShiftTab" : "Tab") : null);
+    }
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (editing || e.target !== rootRef.current) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    if (e.key === "Escape") {
+      if (resolved && !isSingleCell(resolved.range)) select(resolved.section, resolved.anchor);
+      else if (resolved) setSel(null);
+      else if (selected.size) setSelected(new Set());
+      return;
+    }
+    if (mod && key === "z" && !e.shiftKey) {
+      e.preventDefault();
+      void undo();
+      return;
+    }
+    if (!resolved) return;
+    if (mod && key === "a") {
+      e.preventDefault();
+      const count = sectionMap.get(resolved.section)?.rows.length ?? 0;
+      select(resolved.section, { r: 0, c: 0 }, { r: count - 1, c: visibleProps.length - 1 });
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey && !mod) {
+      e.preventDefault();
+      startEdit(null);
+      return;
+    }
+    const moveKey = moveKeyOf(e);
+    if (moveKey) {
+      e.preventDefault();
+      const extend = e.shiftKey && moveKey !== "ShiftTab" && moveKey !== "ShiftEnter";
+      move(moveKey, extend, mod);
+      return;
+    }
+    if (mod || e.altKey) return;
+    if (e.key === "Backspace" || e.key === "Delete") {
+      e.preventDefault();
+      void clearRange();
+      return;
+    }
+    if (isPrintableKey(e)) {
+      e.preventDefault();
+      startEdit(e.key);
+    }
+  };
+
+  const cellFromEvent = (target: EventTarget | null) => {
+    const node = (target as Element | null)?.closest?.<HTMLElement>("[data-cell]");
+    if (!node || !rootRef.current?.contains(node)) return null;
+    const { row, section, col } = node.dataset;
+    if (!row || section === undefined || !col) return null;
+    const r = rowIndex.get(section)?.get(row);
+    const c = colIndex.get(col);
+    if (r === undefined || c === undefined) return null;
+    return { section, rowId: row, colId: col, pos: { r, c } };
+  };
+
+  const onMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    const hit = cellFromEvent(e.target);
+    if (!hit) return;
+    if (editing && editing.rowId === hit.rowId && editing.colId === hit.colId) return;
+    if (editing) {
+      commitOpenEditor();
+      setEditing(null);
+    }
+    const property = visibleProps[hit.pos.c];
+    if (!property || !CLICK_TOGGLES.has(property.type)) e.preventDefault();
+    focusRoot();
+    const same =
+      !!resolved &&
+      !e.shiftKey &&
+      resolved.section === hit.section &&
+      isSingleCell(resolved.range) &&
+      resolved.anchor.r === hit.pos.r &&
+      resolved.anchor.c === hit.pos.c;
+    pendingEdit.current = same && !!property && !CLICK_TOGGLES.has(property.type);
+    if (e.shiftKey && resolved && resolved.section === hit.section)
+      select(hit.section, resolved.anchor, hit.pos);
+    else select(hit.section, hit.pos);
+    drag.current = { section: hit.section };
+  };
+
+  const onMouseOver = (e: React.MouseEvent) => {
+    if (!drag.current || !(e.buttons & 1) || !resolved) return;
+    const hit = cellFromEvent(e.target);
+    if (!hit || hit.section !== drag.current.section || hit.section !== resolved.section) return;
+    if (hit.pos.r === resolved.focus.r && hit.pos.c === resolved.focus.c) return;
+    pendingEdit.current = false;
+    select(hit.section, resolved.anchor, hit.pos);
+  };
+
+  const onMouseUp = () => {
+    if (!pendingEdit.current) return;
+    pendingEdit.current = false;
+    startEdit(null);
+  };
+
+  const onBlur = (e: React.FocusEvent) => {
+    if (!editing) return;
+    const next = e.relatedTarget as Element | null;
+    const node = cellNode(editing.rowId, editing.colId);
+    if (next && (node?.contains(next) || inPopper(next))) return;
+    if (node?.querySelector("[aria-expanded=true]")) return;
+    if (next === rootRef.current) return;
+    setEditing(null);
+  };
+
+  const sortable = !readOnly && !(view?.sorts.length ?? 0) && !editing;
 
   const onDragEnd = async (event: DragEndEvent) => {
     setDragging(null);
@@ -64,164 +804,202 @@ export function TableView({ store }: { store: DatabaseStore }) {
     const activeId = String(event.active.id);
     const overId = event.over?.id ? String(event.over.id) : null;
     if (!overId || overId === activeId) return;
-
-    const list = groups
-      ? (groups.find((g) => (g.rows ?? []).some((r) => r.id === activeId))?.rows ?? [])
-      : rows;
+    const group = groups?.find((g) => (g.rows ?? []).some((r) => r.id === activeId));
+    const list = groups ? (group?.rows ?? []) : rows;
     const from = list.findIndex((r) => r.id === activeId);
     const to = list.findIndex((r) => r.id === overId);
     if (from < 0 || to < 0) return;
-
-    const groupKey = groups
-      ? (groups.find((g) => (g.rows ?? []).some((r) => r.id === activeId))?.key ?? null)
-      : null;
-
     await apiPost("/api/rows/reorder", {
       databaseId: database.pageId,
       pageId: activeId,
       beforeId: from < to ? (list[to + 1]?.id ?? null) : overId,
       afterId: from < to ? overId : (list[to - 1]?.id ?? null),
-      groupKey,
+      groupKey: group?.key ?? null,
       viewId: view.id,
     });
-    await refresh();
+    await store.reloadRows();
   };
+
+  const allIds = useMemo(() => items.flatMap((i) => (i.kind === "row" ? [i.key] : [])), [items]);
 
   if (!database || !view) return null;
 
-  const toggleSelected = (id: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
+  const stateFor = (item: Extract<GridItem, { kind: "row" }>): RowState => {
+    const r = resolved;
+    const editingHere = editing?.rowId === item.key ? (colIndex.get(editing.colId) ?? -1) : -1;
+    if ((!r || r.section !== item.section) && editingHere < 0) return EMPTY_ROW_STATE;
+    const inRows =
+      !!r && r.section === item.section && item.index >= r.range.r0 && item.index <= r.range.r1;
+    if (!inRows && editingHere < 0) return EMPTY_ROW_STATE;
+    const single = !r || isSingleCell(r.range);
+    return {
+      activeCol: r && item.index === r.anchor.r && r.section === item.section ? r.anchor.c : -1,
+      rangeC0: inRows && !single ? r!.range.c0 : -1,
+      rangeC1: inRows && !single ? r!.range.c1 : -1,
+      editingCol: editingHere,
+      editInitial: editingHere >= 0 ? (editing?.initial ?? null) : null,
+    };
+  };
 
-  const header = (
-    <div
-      className="sticky top-0 z-20 flex h-[34px] items-stretch border-b border-[var(--border)] bg-[var(--bg-primary)] text-[14px] text-[var(--text-secondary)]"
-      role="row"
-    >
-      <div className="flex w-[72px] shrink-0 items-center justify-end pr-1.5">
-        <Checkbox
-          checked={selected.size > 0 && selected.size === rows.length}
-          onCheckedChange={(v) => setSelected(v ? new Set(rows.map((r) => r.id)) : new Set())}
-        />
-      </div>
-      {visibleProps.map((property) => (
-        <ColumnHeader key={property.id} property={property} store={store} />
-      ))}
-      <div className="flex w-10 shrink-0 items-center justify-center">
-        <NewPropertyMenu store={store}>
-          <button
-            type="button"
-            className="flex h-6 w-6 items-center justify-center rounded-[4px] hover:bg-[var(--bg-hover)]"
-            aria-label="Add a property"
-          >
-            <Plus size={15} />
-          </button>
-        </NewPropertyMenu>
-      </div>
-    </div>
-  );
+  const renderItem = (item: GridItem) => {
+    switch (item.kind) {
+      case "row":
+        return (
+          <TableRow
+            key={item.key}
+            row={item.row}
+            section={item.section}
+            layout={layout}
+            state={stateFor(item)}
+            selected={selected.has(item.key)}
+            selecting={selected.size > 0}
+            sortable={sortable}
+            readOnly={readOnly}
+            handlers={handlers}
+          />
+        );
+      case "group":
+        return (
+          <GroupHeader
+            key={item.key}
+            group={item.group}
+            collapsed={item.collapsed}
+            readOnly={readOnly}
+            onToggle={() => {
+              const next = new Set(collapsed);
+              if (next.has(item.group.key)) next.delete(item.group.key);
+              else next.add(item.group.key);
+              setCollapsedLocal(next);
+              if (!readOnly && view.group)
+                updateView({ group: { ...view.group, collapsed: [...next] } });
+            }}
+            onCreate={() => void store.createRow(groupValues(item.group.key))}
+          />
+        );
+      case "load":
+        return (
+          <LoadMore
+            key={item.key}
+            onLoad={() => (groups ? void store.loadMoreGroup(item.section) : void store.loadMore())}
+            loading={store.loadingMore}
+            className="sticky left-0 h-[33px] min-h-[33px] w-max border-b border-[var(--border)] pl-[60px]"
+          />
+        );
+      case "new":
+        return (
+          <div key={item.key} className="h-[33px] border-b border-[var(--border)]">
+            <button
+              type="button"
+              className="easel-hover sticky left-0 flex h-full items-center gap-1.5 rounded-[6px] pl-[66px] pr-3 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              onClick={() => void store.createRow(groupValues(item.section))}
+            >
+              <Plus size={15} /> New
+            </button>
+          </div>
+        );
+    }
+  };
 
-  const renderRows = (list: RowDTO[], groupValues?: Record<string, unknown>) => (
-    <SortableContext
-      items={list.map((r) => r.id)}
-      strategy={verticalListSortingStrategy}
-      disabled={!sortable}
-    >
-      {list.map((row, i) => (
-        <TableRow
-          key={row.id}
-          row={row}
-          properties={visibleProps}
-          store={store}
-          height={rowHeight}
-          selected={selected.has(row.id)}
-          onToggleSelect={() => toggleSelected(row.id)}
-          sortable={sortable}
-          onAddBelow={
-            readOnly
-              ? undefined
-              : () => {
-                  if (groupValues) return void store.createRow(groupValues);
-                  const at = rows.findIndex((r) => r.id === row.id);
-                  void store.createRow({}, at < 0 ? i + 1 : at + 1);
-                }
-          }
-        />
-      ))}
-    </SortableContext>
-  );
+  const total = offsets[items.length] ?? 0;
+  const top = offsets[span.start] ?? 0;
+  const bottom = total - (offsets[span.end] ?? total);
+  const visible = items.slice(span.start, span.end);
+  const selectedIds = [...selected];
 
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
       modifiers={[restrictToVerticalAxis]}
-      onDragStart={(e: DragStartEvent) =>
-        setDragging(rows.find((r) => r.id === String(e.active.id)) ?? null)
-      }
+      onDragStart={(e: DragStartEvent) => setDragging(rowById.get(String(e.active.id)) ?? null)}
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <div className="relative w-full">
-        <div ref={parentRef} className="w-full overflow-x-auto easel-scroll" role="grid">
+      <div
+        ref={rootRef}
+        className="relative w-full outline-none"
+        role="grid"
+        aria-rowcount={store.total}
+        aria-colcount={visibleProps.length}
+        aria-multiselectable
+        tabIndex={-1}
+        onKeyDownCapture={onKeyDownCapture}
+        onKeyDown={onKeyDown}
+        onMouseDown={onMouseDown}
+        onMouseMove={onMouseOver}
+        onMouseUp={onMouseUp}
+        onDoubleClick={(e) => {
+          const hit = cellFromEvent(e.target);
+          const type = hit ? visibleProps[hit.pos.c]?.type : undefined;
+          if (!editing && type && !CLICK_TOGGLES.has(type)) startEdit(null);
+        }}
+        onBlur={onBlur}
+      >
+        <TableHeader
+          ref={headerRef}
+          store={store}
+          layout={layout}
+          allSelected={selected.size > 0 && selected.size === allIds.length}
+          someSelected={selected.size > 0}
+          onSelectAll={(on) => setSelected(on ? new Set(allIds) : new Set())}
+          onWheelX={(dx) => {
+            if (scrollerRef.current) scrollerRef.current.scrollLeft += dx;
+          }}
+        />
+        <div ref={scrollerRef} className="easel-scroll w-full overflow-x-auto overflow-y-hidden">
           <div className="min-w-max">
-            {header}
-            {groups ? (
-              groups.map((group) => (
-                <GroupSection
-                  key={group.key}
-                  group={group}
-                  store={store}
-                  properties={visibleProps}
-                  collapsed={collapsed.has(group.key)}
-                  onToggle={() =>
-                    setCollapsed((prev) => {
-                      const next = new Set(prev);
-                      next.has(group.key) ? next.delete(group.key) : next.add(group.key);
-                      localStorage.setItem(`easel-collapsed-${view.id}`, JSON.stringify([...next]));
-                      return next;
-                    })
-                  }
-                >
-                  {renderRows(
-                    group.rows ?? [],
-                    view.group?.propertyId ? { [view.group.propertyId]: group.key || null } : {},
-                  )}
-                </GroupSection>
-              ))
-            ) : (
-              <>
-                {renderRows(rows)}
-                {!readOnly ? (
-                  <button
-                    type="button"
-                    className="easel-hover sticky left-0 flex h-[32px] w-full items-center gap-2 border-b border-[var(--border)] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-                    onClick={() => store.createRow()}
-                  >
-                    <Plus size={15} /> New
-                  </button>
-                ) : null}
-                <FooterRow
-                  store={store}
-                  properties={visibleProps}
-                  rows={rows}
-                  aggregations={aggregations}
-                />
-              </>
-            )}
+            <div ref={bodyRef} className="relative">
+              <SortableContext
+                items={allIds}
+                strategy={verticalListSortingStrategy}
+                disabled={!sortable}
+              >
+                {top ? <div style={{ height: top }} /> : null}
+                {visible.map(renderItem)}
+                {bottom ? <div style={{ height: bottom }} /> : null}
+              </SortableContext>
+            </div>
+            {!groups ? (
+              <FooterRow store={store} layout={layout} rows={rows} aggregations={aggregations} />
+            ) : null}
           </div>
         </div>
-        {selected.size ? (
-          <BulkActionBar
-            store={store}
-            selected={[...selected]}
-            onClear={() => setSelected(new Set())}
-          />
-        ) : null}
       </div>
+      {selected.size ? (
+        <RowActionBar
+          count={selected.size}
+          properties={visibleProps}
+          sample={rowById.get(selectedIds[0]!) ?? null}
+          readOnly={readOnly}
+          onClear={() => setSelected(new Set())}
+          onSelectAll={() => setSelected(new Set(allIds))}
+          onCopy={() => void copyText(serialiseTSV(selectedRowsMatrix()))}
+          onApply={(property, value) =>
+            void write(selectedIds.map((pageId) => ({ pageId, values: { [property.id]: value } })))
+              .then(() => undefined)
+              .catch((e: Error) => toast(e.message || "Those rows could not be updated"))
+          }
+          onDuplicate={async () => {
+            await apiPost(`/api/databases/${database.pageId}/duplicate-rows`, {
+              pageIds: selectedIds,
+            });
+            await store.reloadRows();
+            setSelected(new Set());
+            toast(`Duplicated ${selectedIds.length} ${selectedIds.length === 1 ? "row" : "rows"}`);
+          }}
+          onDelete={async () => {
+            await apiPost(`/api/databases/${database.pageId}/delete-rows`, {
+              pageIds: selectedIds,
+            });
+            await store.reloadRows();
+            setSelected(new Set());
+            setSel(null);
+            toast(
+              `Moved ${selectedIds.length} ${selectedIds.length === 1 ? "row" : "rows"} to trash`,
+            );
+          }}
+        />
+      ) : null}
       <DragOverlay>
         {dragging ? (
           <div className="flex items-center gap-2 rounded-[6px] bg-[var(--bg-primary)] px-2 py-1 text-[14px] shadow-[var(--shadow-popover)]">
@@ -234,310 +1012,149 @@ export function TableView({ store }: { store: DatabaseStore }) {
   );
 }
 
-function ColumnHeader({ property, store }: { property: PropertyDTO; store: DatabaseStore }) {
-  const width = property.width ?? (property.type === "title" ? 280 : 180);
-  const [resizing, setResizing] = useState(false);
-  const isTitle = property.type === "title";
-
-  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const handle = e.currentTarget;
-    handle.setPointerCapture(e.pointerId);
-    const startX = e.clientX;
-    let next = width;
-    setResizing(true);
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-
-    const apply = (value: number) => {
-      next = Math.max(80, value);
-      for (const node of document.querySelectorAll<HTMLElement>(`[data-col="${property.id}"]`))
-        node.style.width = `${next}px`;
-    };
-
-    const move = (ev: PointerEvent) => apply(width + ev.clientX - startX);
-    const up = async () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", up);
-      handle.removeEventListener("pointercancel", up);
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-      setResizing(false);
-      await apiPatch(`/api/properties/${property.id}`, { width: next });
-      store.refresh();
-    };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up);
-    handle.addEventListener("pointercancel", up);
-  };
-
-  return (
-    <div
-      data-col={property.id}
-      className={cn(
-        "group relative flex shrink-0 items-center gap-1.5 border-r border-[var(--border)] px-2",
-        isTitle && "sticky left-0 z-10 bg-[var(--bg-primary)]",
-      )}
-      style={{ width }}
-      role="columnheader"
-    >
-      <PropertyMenu property={property} store={store}>
-        <button
-          type="button"
-          className="easel-hover flex min-w-0 flex-1 items-center gap-1.5 rounded-[3px] px-1 py-1 text-left hover:bg-[var(--bg-hover)]"
-        >
-          <Icon name={propertyIcons[property.type] ?? "Square"} size={14} className="shrink-0" />
-          <span className="truncate">{property.name}</span>
-        </button>
-      </PropertyMenu>
-      <div
-        onPointerDown={startResize}
-        className="absolute -right-1 top-0 z-20 h-full w-2 cursor-col-resize"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={`Resize ${property.name}`}
-      >
-        <span
-          className={cn(
-            "absolute inset-y-0 left-1 w-0.5 bg-[var(--accent)] transition-opacity duration-150",
-            resizing ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-          )}
-        />
-      </div>
-    </div>
-  );
-}
-
-function TableRow({
-  row,
-  properties,
-  store,
-  height,
-  selected,
-  onToggleSelect,
-  sortable,
-  onAddBelow,
-}: {
-  row: RowDTO;
-  properties: PropertyDTO[];
-  store: DatabaseStore;
-  height: number;
-  selected: boolean;
-  onToggleSelect: () => void;
-  sortable: boolean;
-  onAddBelow?: () => void;
-}) {
-  const { readOnly, updateValue, openRow } = useDatabase();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: row.id,
-    disabled: !sortable,
-  });
-
-  return (
-    <div
-      ref={setNodeRef}
-      className={cn(
-        "group flex items-stretch border-b border-[var(--border)] text-[14px]",
-        selected ? "bg-[var(--accent-bg)]" : "hover:bg-[var(--bg-hover)]",
-        isDragging && "opacity-40",
-      )}
-      style={{
-        minHeight: height,
-        transform: CSS.Transform.toString(transform),
-        transition,
-      }}
-      role="row"
-    >
-      <div className="flex w-[72px] shrink-0 items-center justify-end gap-0.5 pr-1.5">
-        {onAddBelow ? (
-          <button
-            type="button"
-            className="easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100"
-            aria-label="Add a row below"
-            onClick={onAddBelow}
-          >
-            <Plus size={15} />
-          </button>
-        ) : null}
-        {sortable ? (
-          <button
-            type="button"
-            className={cn(
-              "easel-hover flex h-5 w-5 cursor-grab items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 active:cursor-grabbing",
-              isDragging && "opacity-100",
-            )}
-            aria-label={`Reorder ${row.title || "Untitled"}`}
-            {...attributes}
-            {...listeners}
-          >
-            <GripVertical size={14} />
-          </button>
-        ) : null}
-        <span
-          className={cn(
-            "flex h-5 w-5 items-center justify-center transition-opacity duration-100 group-hover:opacity-100",
-            selected ? "opacity-100" : "opacity-0",
-          )}
-        >
-          <Checkbox checked={selected} onCheckedChange={onToggleSelect} />
-        </span>
-      </div>
-      {properties.map((property) => {
-        const isTitle = property.type === "title";
-        return (
-          <div
-            key={property.id}
-            data-col={property.id}
-            className={cn(
-              "relative flex shrink-0 items-center overflow-hidden border-r border-[var(--border)] px-2 py-[5px]",
-              isTitle &&
-                "sticky left-0 z-[5] bg-[var(--bg-primary)] group-hover:bg-[var(--bg-sidebar)]",
-              isTitle && selected && "bg-[var(--accent-bg)] group-hover:bg-[var(--accent-bg)]",
-            )}
-            style={{ width: property.width ?? (isTitle ? 280 : 180) }}
-            role="gridcell"
-          >
-            <PropertyCell
-              property={property}
-              row={row}
-              value={row.values[property.id]}
-              readOnly={readOnly}
-              variant="cell"
-              onChange={(value) => updateValue(row.id, property.id, value)}
-            />
-            {isTitle ? (
-              <button
-                type="button"
-                onClick={() => openRow(row.id)}
-                className="easel-hover pointer-events-none absolute inset-y-0 right-1.5 my-auto flex h-[22px] items-center gap-1 rounded-[4px] border border-[var(--border-strong)] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 transition-opacity duration-100 group-hover:pointer-events-auto group-hover:opacity-100 hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              >
-                <Maximize2 size={11} /> Open
-              </button>
-            ) : null}
-          </div>
-        );
-      })}
-      <div className="w-10 shrink-0" />
-    </div>
-  );
-}
-
-function GroupSection({
+function GroupHeader({
   group,
-  store,
-  properties,
   collapsed,
+  readOnly,
   onToggle,
-  children,
+  onCreate,
 }: {
   group: GroupResult;
-  store: DatabaseStore;
-  properties: PropertyDTO[];
   collapsed: boolean;
+  readOnly: boolean;
   onToggle: () => void;
-  children: React.ReactNode;
+  onCreate: () => void;
 }) {
-  const { view } = store;
   return (
-    <div>
-      <div className="sticky left-0 flex h-[36px] items-center gap-2 border-b border-[var(--border)] bg-[var(--bg-primary)] px-2">
+    <div
+      className="flex items-end border-b border-[var(--border)]"
+      style={{ height: GROUP_HEIGHT }}
+    >
+      <div className="group/grp sticky left-0 flex h-[36px] items-center gap-1.5 pl-[36px] pr-2">
         <button
           type="button"
-          className="flex h-5 w-5 items-center justify-center rounded-[3px] hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           onClick={onToggle}
           aria-label={collapsed ? "Expand group" : "Collapse group"}
         >
-          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+          {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
         </button>
         <span
-          className="rounded-[3px] px-1.5 text-[13px] font-medium"
+          className="rounded-[4px] px-1.5 text-[14px] font-medium leading-[22px]"
           style={{ background: group.color ? `var(--chip-${group.color})` : "var(--bg-hover)" }}
         >
           {group.label}
         </span>
-        <span className="text-[12px] text-[var(--text-tertiary)]">{group.count}</span>
-        <button
-          type="button"
-          className="ml-auto flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-          onClick={() =>
-            store.createRow(
-              view?.group?.propertyId ? { [view.group.propertyId]: group.key || null } : {},
-            )
-          }
-        >
-          <Plus size={13} /> New
-        </button>
+        <span className="px-1 text-[13px] text-[var(--text-tertiary)]">{group.count}</span>
+        {!readOnly ? (
+          <button
+            type="button"
+            className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/grp:opacity-100"
+            onClick={onCreate}
+            aria-label={`New row in ${group.label}`}
+          >
+            <Plus size={15} />
+          </button>
+        ) : null}
       </div>
-      {!collapsed ? children : null}
     </div>
   );
 }
 
 function FooterRow({
   store,
-  properties,
+  layout,
   rows,
   aggregations,
 }: {
   store: DatabaseStore;
-  properties: PropertyDTO[];
+  layout: ColumnLayout;
   rows: RowDTO[];
   aggregations: Record<string, unknown>;
 }) {
   const { view, updateView } = store;
   const configured = view?.options.aggregations ?? {};
+  const { properties, widths, lefts, frozen, win } = layout;
+  const values = useMemo(() => {
+    const out = new Map<string, unknown>();
+    for (const property of properties) {
+      const agg = (configured[property.id] ?? "none") as AggregationId;
+      if (agg === "none") continue;
+      out.set(property.id, aggregations[property.id] ?? aggregateRows(rows, property, agg));
+    }
+    return out;
+  }, [properties, configured, aggregations, rows]);
+
+  const cell = (i: number) => {
+    const property = properties[i]!;
+    const agg = (configured[property.id] ?? "none") as AggregationId;
+    const core = propertyType(property.type);
+    return (
+      <div
+        key={property.id}
+        data-col={property.id}
+        className={cn(
+          "group/calc flex h-[33px] shrink-0 items-center justify-end px-1",
+          i < frozen && "z-[5] bg-[var(--bg-primary)]",
+        )}
+        style={{ width: widths[i], ...(i < frozen ? stickyStyle(lefts[i]!) : {}) }}
+      >
+        <Menu>
+          <MenuTrigger asChild>
+            <button
+              type="button"
+              className="easel-hover flex h-[26px] max-w-full items-center truncate rounded-[6px] px-1.5 text-[12px] text-[var(--text-tertiary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover/calc:opacity-100 data-[has-value=true]:opacity-100 data-[state=open]:opacity-100"
+              data-has-value={agg !== "none"}
+            >
+              {agg === "none" ? (
+                <>
+                  Calculate <ChevronDown size={12} className="ml-0.5" />
+                </>
+              ) : (
+                <>
+                  <span className="mr-1 uppercase tracking-wide text-[11px]">
+                    {aggregationShortLabel[agg] ?? agg}
+                  </span>
+                  <span className="font-medium text-[var(--text-primary)]">
+                    {formatAggregation(agg, values.get(property.id), property)}
+                  </span>
+                </>
+              )}
+            </button>
+          </MenuTrigger>
+          <MenuContent align="end">
+            <MenuLabel>Calculate</MenuLabel>
+            {core.aggregations.map((a) => (
+              <MenuItem
+                key={a}
+                onSelect={() =>
+                  updateView({ options: { aggregations: { ...configured, [property.id]: a } } })
+                }
+              >
+                {a === "none" ? "None" : (aggregationShortLabel[a] ?? a)}
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
+      </div>
+    );
+  };
+
+  const cells = [];
+  for (let i = 0; i < frozen; i++) cells.push(cell(i));
+  if (win.before)
+    cells.push(<div key="before" className="shrink-0" style={{ width: win.before }} />);
+  for (let i = win.start; i < win.end; i++) cells.push(cell(i));
+  if (win.after) cells.push(<div key="after" className="shrink-0" style={{ width: win.after }} />);
+
   return (
-    <div className="flex items-stretch text-[12px] text-[var(--text-tertiary)]">
-      <div className="w-[72px] shrink-0" />
-      {properties.map((property) => {
-        const agg = (configured[property.id] ?? "none") as AggregationId;
-        const core = propertyType(property.type);
-        const value = aggregations[property.id] ?? aggregateRows(rows, property, agg);
-        return (
-          <div
-            key={property.id}
-            data-col={property.id}
-            className="group flex shrink-0 items-center justify-end px-2 py-1"
-            style={{ width: property.width ?? (property.type === "title" ? 280 : 180) }}
-          >
-            <Menu>
-              <MenuTrigger asChild>
-                <button
-                  type="button"
-                  className="truncate rounded-[3px] px-1 opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover:opacity-100 data-[has-value=true]:opacity-100"
-                  data-has-value={agg !== "none"}
-                >
-                  {agg === "none" ? (
-                    "Calculate"
-                  ) : (
-                    <>
-                      <span className="mr-1">{aggregationShortLabel[agg] ?? agg}</span>
-                      <span className="font-medium text-[var(--text-primary)]">
-                        {formatAggregation(agg, value, property)}
-                      </span>
-                    </>
-                  )}
-                </button>
-              </MenuTrigger>
-              <MenuContent align="end">
-                <MenuLabel>Calculate</MenuLabel>
-                {core.aggregations.map((a) => (
-                  <MenuItem
-                    key={a}
-                    onSelect={() =>
-                      updateView({
-                        options: { aggregations: { ...configured, [property.id]: a } },
-                      })
-                    }
-                  >
-                    {a === "none" ? "None" : (aggregationShortLabel[a] ?? a)}
-                  </MenuItem>
-                ))}
-              </MenuContent>
-            </Menu>
-          </div>
-        );
-      })}
+    <div className="flex items-stretch [--row-tint:transparent]">
+      <div
+        className="z-[6] shrink-0 bg-[var(--bg-primary)]"
+        style={{ ...stickyStyle(0), width: GUTTER_WIDTH }}
+      />
+      {cells}
+      <div className="shrink-0" style={{ width: ADD_COLUMN_WIDTH }} />
     </div>
   );
 }

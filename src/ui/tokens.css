@@ -1,6 +1,6 @@
 :root {
-  --font-sans: Inter, ui-sans-serif, -apple-system, system-ui, "Segoe UI", Helvetica, Arial,
-    sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-sans: var(--font-inter, Inter), ui-sans-serif, -apple-system, system-ui, "Segoe UI",
+    Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --font-serif: Lyon-Text, Georgia, ui-serif, serif;
   --font-mono: iawriter-mono, Nitti, Menlo, Courier, monospace;
 
@@ -12,7 +12,10 @@
   --bg-sidebar: #f7f7f5;
   --bg-secondary: #f7f7f5;
   --bg-hover: rgba(55, 53, 47, 0.08);
-  --bg-active: rgba(55, 53, 47, 0.16);
+  --bg-active: rgba(55, 53, 47, 0.12);
+  --sidebar-text: rgb(95, 94, 91);
+  --sidebar-hover: rgba(0, 0, 0, 0.04);
+  --sidebar-active: rgba(0, 0, 0, 0.055);
   --bg-overlay: rgba(15, 15, 15, 0.6);
   --border: rgba(55, 53, 47, 0.09);
   --border-strong: rgba(55, 53, 47, 0.16);
@@ -25,13 +28,13 @@
   --bg-input: rgba(242, 241, 238, 0.6);
   --accent-ring: rgba(35, 131, 226, 0.35);
   --shadow-focus: rgba(35, 131, 226, 0.57) 0 0 0 1px inset, rgba(35, 131, 226, 0.35) 0 0 0 2px;
-  --shadow-popover: rgba(15, 15, 15, 0.05) 0 0 0 1px, rgba(15, 15, 15, 0.1) 0 3px 6px,
-    rgba(15, 15, 15, 0.2) 0 9px 24px;
-  --shadow-card: rgba(15, 15, 15, 0.1) 0 1px 2px, rgba(15, 15, 15, 0.05) 0 0 0 1px;
-  --shadow-card-hover: rgba(15, 15, 15, 0.16) 0 2px 6px, rgba(15, 15, 15, 0.05) 0 0 0 1px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --shadow-popover: rgba(15, 15, 15, 0.05) 0 0 0 1px, rgba(15, 15, 15, 0.05) 0 2px 4px,
+    rgba(15, 15, 15, 0.1) 0 12px 28px -6px;
+  --shadow-card: rgba(15, 15, 15, 0.08) 0 1px 3px, rgba(15, 15, 15, 0.05) 0 0 0 1px;
+  --shadow-card-hover: rgba(15, 15, 15, 0.12) 0 4px 10px -2px, rgba(15, 15, 15, 0.05) 0 0 0 1px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
 
   --color-text-default: rgb(55, 53, 47);
   --color-text-gray: #787774;
@@ -96,7 +99,7 @@
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --dur-hover: 20ms;
+  --dur-hover: 90ms;
   --dur-pop-in: 110ms;
   --dur-pop-out: 80ms;
   --dur-modal: 180ms;
@@ -152,6 +155,9 @@
   --bg-secondary: #252525;
   --bg-hover: rgba(255, 255, 255, 0.055);
   --bg-active: rgba(255, 255, 255, 0.103);
+  --sidebar-text: rgba(255, 255, 255, 0.54);
+  --sidebar-hover: rgba(255, 255, 255, 0.045);
+  --sidebar-active: rgba(255, 255, 255, 0.07);
   --bg-overlay: rgba(15, 15, 15, 0.8);
   --border: rgba(255, 255, 255, 0.094);
   --border-strong: rgba(255, 255, 255, 0.16);
@@ -163,31 +169,31 @@
   --bg-input: rgba(255, 255, 255, 0.055);
   --accent-ring: rgba(35, 131, 226, 0.45);
   --shadow-focus: rgba(35, 131, 226, 0.65) 0 0 0 1px inset, rgba(35, 131, 226, 0.35) 0 0 0 2px;
-  --shadow-popover: rgba(15, 15, 15, 0.2) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 3px 6px,
-    rgba(15, 15, 15, 0.4) 0 9px 24px;
+  --shadow-popover: rgba(255, 255, 255, 0.07) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 2px 4px,
+    rgba(15, 15, 15, 0.4) 0 12px 28px -6px;
   --shadow-card: rgba(15, 15, 15, 0.4) 0 1px 2px, rgba(255, 255, 255, 0.06) 0 0 0 1px;
   --shadow-card-hover: rgba(15, 15, 15, 0.6) 0 2px 6px, rgba(255, 255, 255, 0.08) 0 0 0 1px;
 
   --color-text-default: rgba(255, 255, 255, 0.81);
-  --color-text-gray: #979a9b;
-  --color-text-brown: #937264;
-  --color-text-orange: #ffa344;
-  --color-text-yellow: #ffdc49;
-  --color-text-green: #4dab9a;
-  --color-text-blue: #529cca;
-  --color-text-purple: #9a6dd7;
-  --color-text-pink: #e255a1;
-  --color-text-red: #ff7369;
+  --color-text-gray: #9b9b9b;
+  --color-text-brown: #ba856f;
+  --color-text-orange: #c77d48;
+  --color-text-yellow: #ca9849;
+  --color-text-green: #529e72;
+  --color-text-blue: #5e87c9;
+  --color-text-purple: #9d68d3;
+  --color-text-pink: #d15796;
+  --color-text-red: #df5452;
 
-  --color-bg-gray: #2f3437;
+  --color-bg-gray: #2f2f2f;
   --color-bg-brown: #4a3228;
   --color-bg-orange: #5c3b23;
   --color-bg-yellow: #564328;
-  --color-bg-green: #354c4b;
-  --color-bg-blue: #364954;
-  --color-bg-purple: #443f57;
-  --color-bg-pink: #533b4c;
-  --color-bg-red: #594141;
+  --color-bg-green: #243d30;
+  --color-bg-blue: #143a4e;
+  --color-bg-purple: #3c2d49;
+  --color-bg-pink: #4e2c3c;
+  --color-bg-red: #522e2a;
 
   --callout-icon-default: rgba(255, 255, 255, 0.81);
   --callout-icon-gray: #989b9c;

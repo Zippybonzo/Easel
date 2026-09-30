@@ -1,10 +1,11 @@
 import { rateLimited } from "@/lib/errors";
-import { json, requireAuthContext, route } from "@/server/api/handler";
+import { json, route } from "@/server/api/handler";
 import { edgeCachedJson } from "@/server/cache/edge";
 import { rateLimit } from "@/server/rate-limit";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 
 export const GET = route(async (request) => {
-  const { user } = await requireAuthContext();
+  const { user } = await requireWorkspaceContext();
   const query = new URL(request.url).searchParams.get("q") ?? "";
   if (query.length < 3) return json({ places: [] });
   const limit = await rateLimit(`places:${user.id}`, 30, 60);

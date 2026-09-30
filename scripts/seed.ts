@@ -5,6 +5,36 @@ import { join } from "node:path";
 import { ulid } from "ulid";
 
 const remote = process.argv.includes("--remote");
+const force = process.argv.includes("--force");
+
+function existingWorkspaces(): number {
+  try {
+    const out = execFileSync(
+      "npx",
+      [
+        "wrangler",
+        "d1",
+        "execute",
+        "easel",
+        remote ? "--remote" : "--local",
+        "--json",
+        "--command",
+        "SELECT COUNT(*) AS n FROM workspace",
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, CI: "1" } },
+    );
+    return Number(JSON.parse(out)[0]?.results?.[0]?.n ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+if (!force && existingWorkspaces() > 0) {
+  console.error(
+    "The database already has a workspace. Seeding would replace it and orphan its pages. Pass --force to seed anyway.",
+  );
+  process.exit(1);
+}
 const now = new Date().toISOString();
 const statements: string[] = [];
 
@@ -27,6 +57,7 @@ const insert = (table: string, row: Record<string, unknown>) => {
 const json = (value: unknown) => JSON.stringify(value);
 
 const workspaceId = ulid();
+const guildId = process.env.WORKSPACE_DISCORD_GUILD_ID?.trim() || null;
 insert("workspace", {
   id: workspaceId,
   name: "Easel",
@@ -39,6 +70,22 @@ insert("workspace", {
     startWeekOn: 1,
     allowAnonymousForms: true,
   }),
+  discord_guild_id: guildId,
+  status: "active",
+  is_default: 1,
+  created_at: now,
+  updated_at: now,
+});
+insert("workspace_quotas", {
+  workspace_id: workspaceId,
+  storage_bytes: 200 * 1024 ** 3,
+  per_file_bytes: 5 * 1024 ** 3,
+  max_pages: 250000,
+  max_members: 1000,
+  max_guests: 200,
+  guest_invites_per_day: 50,
+  exports_per_day: 5,
+  api_tokens_per_user: 10,
   created_at: now,
   updated_at: now,
 });
@@ -65,6 +112,18 @@ users.forEach((user, i) => {
     created_at: now,
     updated_at: now,
   });
+  insert("workspace_members", {
+    workspace_id: workspaceId,
+    user_id: userIds[i],
+    role: user.role,
+    role_source: "legacy",
+    status: "active",
+    source: "discord",
+    discord_roles_json: json([]),
+    joined_at: now,
+    created_at: now,
+    updated_at: now,
+  });
 });
 
 const teamspaceId = ulid();
@@ -77,6 +136,7 @@ insert("teamspaces", {
   default_role: "editor",
   archived: 0,
   sort_index: 1024,
+  workspace_id: workspaceId,
   created_at: now,
   updated_at: now,
 });
@@ -97,6 +157,7 @@ insert("pages", {
   parent_id: teamspaceId,
   database_id: null,
   teamspace_id: teamspaceId,
+  workspace_id: workspaceId,
   title: "Welcome to Easel",
   icon_json: json({ type: "emoji", emoji: "👋" }),
   cover_json: json({ type: "gradient", id: "dusk", position: 50 }),
@@ -167,6 +228,7 @@ insert("pages", {
   parent_id: teamspaceId,
   database_id: null,
   teamspace_id: teamspaceId,
+  workspace_id: workspaceId,
   title: "Art tasks",
   icon_json: json({ type: "emoji", emoji: "🖌️" }),
   cover_json: null,
@@ -490,6 +552,7 @@ rows.forEach((row, i) => {
     parent_id: databaseId,
     database_id: databaseId,
     teamspace_id: teamspaceId,
+    workspace_id: workspaceId,
     title: row.title,
     icon_json: null,
     cover_json: null,
@@ -584,12 +647,15 @@ const searchRows: { pageId: string; title: string; plainText: string; properties
   })),
 ];
 
+const searchToken = `w${workspaceId.toLowerCase()}`;
+
 searchRows.forEach((entry, i) => {
+  statements.push(`DELETE FROM search_fts WHERE rowid = ${i + 1};`);
   statements.push(
-    `INSERT OR REPLACE INTO search_rowmap (rowid, page_id) VALUES (${i + 1}, ${q(entry.pageId)});`,
+    `INSERT OR REPLACE INTO search_rowmap (rowid, page_id, workspace_id) VALUES (${i + 1}, ${q(entry.pageId)}, ${q(workspaceId)});`,
   );
   statements.push(
-    `INSERT INTO search_pages (rowid, title, plain_text, properties_text) VALUES (${i + 1}, ${q(entry.title)}, ${q(entry.plainText)}, ${q(entry.properties)});`,
+    `INSERT INTO search_fts (rowid, ws, title, plain_text, properties_text) VALUES (${i + 1}, ${q(searchToken)}, ${q(entry.title)}, ${q(entry.plainText)}, ${q(entry.properties)});`,
   );
 });
 

@@ -9,3 +9,8 @@ export * from "./history";
 export * from "./files";
 export * from "./notifications";
 export * from "./jobs";
+export * from "./tenancy";
+export * from "./analytics";
+export * from "./calendar";
+export * from "./automations";
+export * from "./reminders";

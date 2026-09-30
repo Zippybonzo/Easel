@@ -1,24 +1,38 @@
 import { propertyType } from "@/database/properties/registry";
+import { badRequest } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { toSessionUser } from "../auth/session";
 import { env } from "../cf";
 import { all, db, run } from "../db/client";
 import { loadProperties } from "../db/queries/database";
 import { createPage } from "../db/queries/pages";
 import { createDatabase, createProperty } from "../db/queries/properties";
 import { createRow } from "../db/queries/row-writes";
-import { importJobs, pageDocuments, pages } from "../db/schema";
+import { importJobs, pageDocuments, pages, users } from "../db/schema";
 import { blocksToPlainText } from "../durable-objects/yjs-blocks";
 import { inferPropertyType, parseCsv } from "../export/csv";
 import { inflateRaw, readZip } from "../export/zip";
+import { workspaceKeyPrefix } from "../files";
+import { requireParentPermission } from "../permissions/targets";
 import { enqueue } from "../queue/producer";
+import { getQuotas, getWorkspaceById, isUsable } from "../tenancy/workspaces";
 import { extractTitle, markdownToBlocks } from "./markdown-parser";
 
 export type ImportTarget = {
   parentType: "teamspace" | "page" | "workspace_private";
   parentId: string | null;
+  workspaceId: string;
 };
+
+async function workspaceIsActive(workspaceId: string): Promise<boolean> {
+  const ws = await getWorkspaceById(workspaceId);
+  return !!ws && isUsable(ws);
+}
+
+const importKey = (workspaceId: string, jobId: string) =>
+  `${workspaceKeyPrefix(workspaceId)}imports/${jobId}`;
 
 export async function createImportJob(input: {
   userId: string;
@@ -27,20 +41,26 @@ export async function createImportJob(input: {
   target: ImportTarget;
   filename: string;
 }): Promise<string> {
+  const { workspaceId } = input.target;
+  const quotas = await getQuotas(workspaceId);
+  if (input.bytes.byteLength > quotas.perFileBytes)
+    throw badRequest("This file is larger than the workspace allows");
   const id = newId();
   const now = nowIso();
-  await env().FILES.put(`imports/${id}`, input.bytes);
+  const objectKey = importKey(workspaceId, id);
+  await env().FILES.put(objectKey, input.bytes);
   await db()
     .insert(importJobs)
     .values({
       id,
       userId: input.userId,
+      workspaceId,
       kind: input.kind,
       status: "queued",
       progress: "0",
       total: "0",
       message: input.filename,
-      resultJson: { target: input.target, filename: input.filename },
+      resultJson: { target: input.target, filename: input.filename, objectKey },
       createdAt: now,
       updatedAt: now,
     });
@@ -48,16 +68,50 @@ export async function createImportJob(input: {
   return id;
 }
 
-export async function importStatus(id: string) {
-  return db().query.importJobs.findFirst({ where: eq(importJobs.id, id) });
+export async function importStatus(id: string, userId: string, workspaceId?: string) {
+  return db().query.importJobs.findFirst({
+    where: and(
+      eq(importJobs.id, id),
+      eq(importJobs.userId, userId),
+      workspaceId ? eq(importJobs.workspaceId, workspaceId) : undefined,
+    ),
+  });
+}
+
+async function canWriteTarget(
+  userId: string,
+  target: ImportTarget,
+  workspaceId: string,
+): Promise<boolean> {
+  const user = await db().query.users.findFirst({ where: eq(users.id, userId) });
+  if (!user || user.bannedAt) return false;
+  try {
+    const destination = await requireParentPermission(
+      toSessionUser(user),
+      target.parentType,
+      target.parentId,
+      "edit",
+      workspaceId,
+    );
+    return destination.workspaceId === workspaceId;
+  } catch {
+    return false;
+  }
 }
 
 export async function runImportStep(importJobId: string, step: number): Promise<void> {
   const job = await db().query.importJobs.findFirst({ where: eq(importJobs.id, importJobId) });
   if (!job || job.status === "done" || job.status === "failed") return;
-  const target = (job.resultJson as any)?.target as ImportTarget;
-  const object = await env().FILES.get(`imports/${importJobId}`);
+  const stored = job.resultJson as { target?: ImportTarget; objectKey?: string } | null;
+  const workspaceId = job.workspaceId ?? stored?.target?.workspaceId ?? null;
+  const target = stored?.target && workspaceId ? { ...stored.target, workspaceId } : null;
+  const objectKey = stored?.objectKey ?? `imports/${importJobId}`;
+  const object = await env().FILES.get(objectKey);
   if (!object) return fail(importJobId, "Upload expired");
+  if (!target || !workspaceId || !(await workspaceIsActive(workspaceId)))
+    return fail(importJobId, "This workspace is unavailable");
+  if (!(await canWriteTarget(job.userId, target, workspaceId)))
+    return fail(importJobId, "You no longer have access to the destination");
 
   try {
     await db()
@@ -101,7 +155,7 @@ export async function runImportStep(importJobId: string, step: number): Promise<
         updatedAt: nowIso(),
       })
       .where(eq(importJobs.id, importJobId));
-    await env().FILES.delete(`imports/${importJobId}`);
+    await env().FILES.delete(objectKey);
   } catch (error) {
     await fail(importJobId, String((error as Error).message ?? error));
   }
@@ -162,6 +216,7 @@ async function importNotionZip(
       parentId,
       title: title || cleanName(segments[segments.length - 1]!),
       actorId: userId,
+      workspaceId: target.workspaceId,
     });
     await db()
       .update(pageDocuments)
@@ -190,7 +245,7 @@ async function importNotionZip(
     const parentType = folderPageId.has(parentFolder) ? "page" : target.parentType;
     await importCsv(
       file.text,
-      { parentType: parentType as any, parentId },
+      { parentType: parentType as any, parentId, workspaceId: target.workspaceId },
       userId,
       cleanName(segments[segments.length - 1]!),
     );
@@ -203,16 +258,19 @@ async function importNotionZip(
     for (const asset of assets.slice(0, 200)) {
       const name = asset.path.split("/").pop() ?? "file";
       const mime = mimeFor(name);
-      await uploadDirect({
-        name,
-        mime,
-        bytes: asset.bytes.buffer.slice(
-          asset.bytes.byteOffset,
-          asset.bytes.byteOffset + asset.bytes.byteLength,
-        ) as ArrayBuffer,
-        sha256: await sha256Hex(asset.bytes.buffer as ArrayBuffer),
-        userId,
-      });
+      try {
+        await uploadDirect({
+          name,
+          mime,
+          bytes: asset.bytes.buffer.slice(
+            asset.bytes.byteOffset,
+            asset.bytes.byteOffset + asset.bytes.byteLength,
+          ) as ArrayBuffer,
+          sha256: await sha256Hex(asset.bytes.buffer as ArrayBuffer),
+          userId,
+          workspaceId: target.workspaceId,
+        });
+      } catch {}
     }
   }
 
@@ -265,6 +323,7 @@ export async function importCsv(
     parentId: target.parentId,
     title: cleanName(title),
     actorId: userId,
+    workspaceId: target.workspaceId,
     withDefaultProperties: false,
   });
 
@@ -315,6 +374,7 @@ export async function importCsv(
       values,
       actorId: userId,
       title: row[0] ?? "",
+      skipAutomations: true,
     });
   }
 
@@ -335,6 +395,7 @@ export async function importMarkdownFile(
     parentId: target.parentId,
     title: title || cleanName(filename),
     actorId: userId,
+    workspaceId: target.workspaceId,
   });
   await db()
     .update(pageDocuments)

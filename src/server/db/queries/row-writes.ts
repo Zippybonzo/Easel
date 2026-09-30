@@ -1,16 +1,42 @@
 import { propertyType } from "@/database/properties/registry";
-import type { RowDTO } from "@/database/types";
+import type { PropertyDTO, RowDTO } from "@/database/types";
+import { badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import type { SessionUser } from "../../auth/session";
+import { emitAutomationEvent } from "../../automations/emit";
+import { fileAccess, filesById } from "../../files";
+import { filterVisiblePageIds, requirePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
-import { all, db } from "../client";
+import { activeMemberIds } from "../../tenancy/workspaces";
+import { all, db, first } from "../client";
+import { chunked, placeholders } from "../in-list";
 import { databases, pages, propertyValues } from "../schema";
-import { loadProperties } from "./database";
+import { loadProperties, propertyMap } from "./database";
+import { filesInWorkspace, inSameWorkspace, workspaceOfPage } from "./lookup";
 import { archivePage, createPage, duplicatePage } from "./pages";
-import { loadRow } from "./rows";
+import { loadRow, requireRowsOf } from "./rows";
 import { setPropertyValues } from "./values";
+
+async function sortSlot(databaseId: string, index: number | undefined): Promise<number> {
+  if (index === undefined) {
+    const last = await first<{ mx: number | null }>(
+      "SELECT MAX(sort_index) AS mx FROM pages WHERE database_id = ? AND archived = 0",
+      [databaseId],
+    );
+    return between(last?.mx ?? null, null);
+  }
+  const at = Math.max(index, 0);
+  const near = await all<{ sort_index: number }>(
+    "SELECT sort_index FROM pages WHERE database_id = ? AND archived = 0 ORDER BY sort_index LIMIT 2 OFFSET ?",
+    [databaseId, Math.max(at - 1, 0)],
+  );
+  return at > 0
+    ? between(near[0]?.sort_index ?? null, near[1]?.sort_index ?? null)
+    : between(null, near[0]?.sort_index ?? null);
+}
 
 export async function createRow(input: {
   databaseId: string;
@@ -20,8 +46,24 @@ export async function createRow(input: {
   templateId?: string;
   isTemplate?: boolean;
   title?: string;
+  automationDepth?: number;
+  skipAutomations?: boolean;
 }): Promise<RowDTO> {
+  const row = await insertRow(input);
+  if (!input.isTemplate && !input.skipAutomations && row)
+    await emitAutomationEvent({
+      databaseId: input.databaseId,
+      pageId: row.id,
+      event: "page_added",
+      actorId: input.actorId,
+      depth: input.automationDepth,
+    });
+  return row;
+}
+
+async function insertRow(input: Parameters<typeof createRow>[0]): Promise<RowDTO> {
   if (input.templateId) {
+    await requireRowsOf(input.databaseId, [input.templateId]);
     const copy = await duplicatePage(input.templateId, input.actorId, {
       parentType: "database",
       parentId: input.databaseId,
@@ -32,17 +74,11 @@ export async function createRow(input: {
       .set({ propertiesCacheJson: { __is_template: false }, updatedAt: nowIso() })
       .where(eq(pages.id, copy.id));
     if (input.values)
-      await setPropertyValues(copy.id, input.databaseId, input.values, input.actorId);
+      await setPropertyValues(copy.id, input.databaseId, input.values, input.actorId, {
+        skipAutomations: true,
+      });
     return (await loadRow(copy.id, input.databaseId))!;
   }
-
-  const siblings = await all<{ sort_index: number }>(
-    "SELECT sort_index FROM pages WHERE database_id = ? AND archived = 0 ORDER BY sort_index",
-    [input.databaseId],
-  );
-  const index = input.index ?? siblings.length;
-  const prev = index > 0 ? (siblings[index - 1]?.sort_index ?? null) : null;
-  const next = index < siblings.length ? (siblings[index]?.sort_index ?? null) : null;
 
   const page = await createPage({
     parentType: "database",
@@ -50,7 +86,7 @@ export async function createRow(input: {
     kind: "page",
     title: input.title ?? "",
     actorId: input.actorId,
-    sortIndex: between(prev, next),
+    sortIndex: await sortSlot(input.databaseId, input.index),
     isTemplate: input.isTemplate,
   });
 
@@ -70,7 +106,9 @@ export async function createRow(input: {
     initial[dbRow.titlePropertyId] = [{ type: "text", text: input.title, styles: {} }];
 
   if (Object.keys(initial).length)
-    await setPropertyValues(page.id, input.databaseId, initial, input.actorId);
+    await setPropertyValues(page.id, input.databaseId, initial, input.actorId, {
+      skipAutomations: true,
+    });
 
   return (await loadRow(page.id, input.databaseId))!;
 }
@@ -141,7 +179,7 @@ export async function reorderRows(input: {
   await db()
     .update(pages)
     .set({ sortIndex, updatedAt: nowIso() })
-    .where(eq(pages.id, input.pageId));
+    .where(and(eq(pages.id, input.pageId), eq(pages.databaseId, input.databaseId)));
   return sortIndex;
 }
 
@@ -173,6 +211,119 @@ export async function databaseTemplates(databaseId: string) {
      AND json_extract(properties_cache_json, '$.__is_template') = 1 AND archived = 0 ORDER BY created_at`,
     [databaseId],
   );
+}
+
+export async function requireRelationConfig(
+  user: SessionUser,
+  config: Record<string, any> | null | undefined,
+  sourceDatabaseId: string,
+): Promise<void> {
+  const target = config?.targetDatabaseId;
+  if (!target) return;
+  await requirePermission(user, target, config?.twoWay ? "edit" : "view");
+  const page = await db().query.pages.findFirst({ where: eq(pages.id, target) });
+  if (page?.kind !== "database") throw badRequest("A relation must point at a database");
+  if (!(await inSameWorkspace(sourceDatabaseId, target)))
+    throw badRequest("A relation can only point at a database in the same workspace");
+  if (
+    config?.syncedPropertyId &&
+    !(await first("SELECT 1 AS ok FROM properties WHERE id = ? AND database_id = ?", [
+      config.syncedPropertyId,
+      target,
+    ]))
+  )
+    throw badRequest("The synced property is not part of the related database");
+}
+
+export async function requireLinkedValues(
+  user: SessionUser | null,
+  databaseId: string,
+  values: Record<string, unknown>,
+  pageIds: string[] = [],
+): Promise<void> {
+  const props = await propertyMap(databaseId);
+  for (const [propId, value] of Object.entries(values)) {
+    const prop = props.get(propId);
+    if (!prop || !Array.isArray(value)) continue;
+    const ids = [...new Set(value.filter((v): v is string => typeof v === "string"))];
+    if (prop.type === "relation") await requireRelationTargets(user, prop, ids, pageIds);
+    else if (prop.type === "files")
+      await requireReadableFiles(user, databaseId, prop.id, ids, pageIds);
+    else if (prop.type === "person") await requireWorkspacePeople(prop, ids, pageIds);
+  }
+}
+
+async function storedIds(propertyId: string, pageIds: string[]): Promise<Set<string>> {
+  const existing = new Set<string>();
+  for (const slice of chunked(pageIds)) {
+    const stored = await all<{ value_json: string | null }>(
+      `SELECT value_json FROM property_values WHERE property_id = ? AND page_id IN (${placeholders(slice)})`,
+      [propertyId, ...slice],
+    );
+    for (const r of stored)
+      for (const id of r.value_json ? (JSON.parse(r.value_json) as unknown[]) : [])
+        if (typeof id === "string") existing.add(id);
+  }
+  return existing;
+}
+
+async function requireWorkspacePeople(
+  prop: PropertyDTO,
+  ids: string[],
+  pageIds: string[],
+): Promise<void> {
+  const existing = await storedIds(prop.id, pageIds);
+  const added = ids.filter((id) => !existing.has(id));
+  if (!added.length) return;
+  const workspaceId = await workspaceOfPage(prop.databaseId);
+  const active = workspaceId ? await activeMemberIds(workspaceId, added) : new Set<string>();
+  if (added.some((id) => !active.has(id)))
+    throw notFound("Some of these people do not exist, or are not members of this workspace");
+}
+
+async function requireRelationTargets(
+  user: SessionUser | null,
+  prop: PropertyDTO,
+  ids: string[],
+  pageIds: string[],
+): Promise<void> {
+  const existing = new Set<string>();
+  for (const slice of chunked(pageIds)) {
+    const linked = await all<{ to_page_id: string }>(
+      `SELECT to_page_id FROM relations WHERE from_property_id = ? AND from_page_id IN (${placeholders(slice)})`,
+      [prop.id, ...slice],
+    );
+    for (const r of linked) existing.add(r.to_page_id);
+  }
+  const added = ids.filter((id) => !existing.has(id));
+  if (!added.length) return;
+  const target = prop.config?.targetDatabaseId;
+  if (!target) throw badRequest(`${prop.name} is not linked to a database`);
+  if (!(await inSameWorkspace(prop.databaseId, target)))
+    throw badRequest(`${prop.name} can only link to a database in the same workspace`);
+  if (prop.config?.twoWay) await requirePermission(user, target, "edit");
+  await requireRowsOf(target, added);
+  const visible = await filterVisiblePageIds(user, added);
+  if (visible.size !== added.length)
+    throw notFound("Some of these pages do not exist, or you do not have access to them");
+}
+
+async function requireReadableFiles(
+  user: SessionUser | null,
+  databaseId: string,
+  propertyId: string,
+  ids: string[],
+  pageIds: string[],
+): Promise<void> {
+  const existing = await storedIds(propertyId, pageIds);
+  const added = ids.filter((id) => !existing.has(id));
+  if (!added.length) return;
+  const workspaceId = await workspaceOfPage(databaseId);
+  const inWorkspace = workspaceId ? await filesInWorkspace(added, workspaceId) : new Set<string>();
+  const found = await filesById(added.filter((id) => inWorkspace.has(id)));
+  const access = await fileAccess(user, [...found.values()]);
+  if (added.some((id) => !access.get(id)?.allowed))
+    throw notFound("Some of these files do not exist, or you do not have access to them");
 }
 
 export async function emptyValuesFor(databaseId: string): Promise<Record<string, unknown>> {

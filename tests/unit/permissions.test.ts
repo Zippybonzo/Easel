@@ -131,7 +131,7 @@ describe("permission matrix", () => {
     ).toBe("comment");
   });
 
-  it("gives guests only what is shared with them", () => {
+  it("gives guests only what is shared with them, capped at edit", () => {
     expect(computePermission(withInput({ user: { id: "u1", role: "guest" } }))).toBe("none");
     expect(
       computePermission(
@@ -145,9 +145,20 @@ describe("permission matrix", () => {
       computePermission(
         withInput({
           user: { id: "u1", role: "guest" },
+          shares: [{ subjectType: "user", subjectId: "u1", role: "full" }],
+        }),
+      ),
+    ).toBe("edit");
+    expect(
+      computePermission(
+        withInput({
+          user: { id: "u1", role: "guest" },
           shares: [{ subjectType: "everyone", subjectId: "", role: "view" }],
         }),
       ),
+    ).toBe("none");
+    expect(
+      computePermission(withInput({ user: { id: "u1", role: "guest" }, isPublished: true })),
     ).toBe("view");
   });
 
@@ -162,6 +173,40 @@ describe("permission matrix", () => {
     expect(
       computePermission(withInput({ page: { ...privatePage, createdBy: "u1" }, teamspace: null })),
     ).toBe("full");
+  });
+
+  it("keeps every page under a private root to the root's creator", () => {
+    const subPage = {
+      id: "p2",
+      parentType: "page" as const,
+      teamspaceId: null,
+      createdBy: "u2",
+      privateRoot: { createdBy: "u1" },
+    };
+    expect(computePermission(withInput({ page: subPage, teamspace: null }))).toBe("full");
+    expect(
+      computePermission(
+        withInput({ page: { ...subPage, privateRoot: { createdBy: "u2" } }, teamspace: null }),
+      ),
+    ).toBe("none");
+    expect(
+      computePermission(
+        withInput({
+          page: { ...subPage, privateRoot: { createdBy: "u2" } },
+          teamspace: null,
+          shares: [{ subjectType: "user", subjectId: "u1", role: "edit" }],
+        }),
+      ),
+    ).toBe("edit");
+    expect(
+      computePermission(
+        withInput({
+          user: { id: "u1", role: "guest" },
+          page: { ...subPage, privateRoot: { createdBy: "u1" } },
+          teamspace: null,
+        }),
+      ),
+    ).toBe("none");
   });
 
   it("gives anonymous visitors view access to published pages only", () => {

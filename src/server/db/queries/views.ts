@@ -8,6 +8,7 @@ import type { ViewLayout } from "../schema";
 import { forms, views } from "../schema";
 import { recordActivity } from "./activity";
 import { loadProperties, toViewDTO } from "./database";
+import { inSameWorkspace } from "./lookup";
 
 export function defaultOptionsFor(layout: ViewLayout): ViewOptions {
   switch (layout) {
@@ -41,7 +42,7 @@ export function defaultOptionsFor(layout: ViewLayout): ViewOptions {
     case "list":
       return { openAs: "side", loadLimit: 50 };
     case "calendar":
-      return { showWeekends: true, startWeekOn: 1, mode: "month", openAs: "side" };
+      return { showWeekends: true, mode: "month", openAs: "side" };
     case "timeline":
       return { zoom: "week", showTable: false, tablePropertyIds: [], openAs: "side" };
     case "chart":
@@ -57,6 +58,10 @@ export function defaultOptionsFor(layout: ViewLayout): ViewOptions {
         gridLines: true,
         smoothLines: false,
       };
+    case "map":
+      return { openAs: "side", loadLimit: 200 };
+    case "feed":
+      return { openAs: "side", loadLimit: 20, feedTime: "created", showPageContent: false };
     default:
       return { openAs: "center" };
   }
@@ -70,6 +75,8 @@ export const layoutDisplayName: Record<ViewLayout, string> = {
   calendar: "Calendar",
   timeline: "Timeline",
   chart: "Chart",
+  map: "Map",
+  feed: "Feed",
   form: "Form",
 };
 
@@ -83,6 +90,8 @@ export async function createView(input: {
   isDefault?: boolean;
   options?: ViewOptions;
 }): Promise<ViewDTO> {
+  if (input.ownerPageId && !(await inSameWorkspace(input.ownerPageId, input.databaseId)))
+    throw notFound("Page not found");
   const id = newId();
   const now = nowIso();
   const existing = await db()
@@ -97,6 +106,8 @@ export async function createView(input: {
     options.dateProperty = props.find((p) => p.type === "date")?.id;
   if (input.layout === "timeline" && !options.dateProperty)
     options.dateProperty = props.find((p) => p.type === "date")?.id;
+  if (input.layout === "map" && !options.placeProperty)
+    options.placeProperty = props.find((p) => p.type === "place")?.id;
   if (input.layout === "chart" && options.xAxis && !options.xAxis.propertyId)
     options.xAxis.propertyId =
       props.find((p) => ["select", "status", "date"].includes(p.type))?.id ?? props[0]?.id ?? "";
@@ -119,7 +130,13 @@ export async function createView(input: {
       layout: input.layout,
       sortIndex,
       filterJson: null,
-      sortsJson: [],
+      sortsJson:
+        input.layout === "feed"
+          ? (() => {
+              const created = props.find((p) => p.type === "created_time");
+              return created ? [{ property: created.id, direction: "desc" as const }] : [];
+            })()
+          : [],
       groupJson,
       subGroupJson: null,
       visiblePropertiesJson: props.filter((p) => !p.hiddenByDefault).map((p) => p.id),

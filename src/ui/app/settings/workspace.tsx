@@ -1,6 +1,6 @@
 "use client";
 
-import { apiPatch, apiPost } from "@/lib/fetcher";
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
 import { formatBytes } from "@/lib/upload";
 import { Button } from "@/ui/button";
 import { IconPicker } from "@/ui/emoji-picker";
@@ -8,8 +8,25 @@ import { Field, Input, Select, Stack, Switch } from "@/ui/inputs";
 import type { PageIconValue } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
+
+type WorkspaceOverview = {
+  configured: boolean;
+  hint: string | null;
+  guildName: string | null;
+  slug: string;
+  quotas: {
+    storageBytes: number;
+    perFileBytes: number;
+    maxPages: number;
+    maxMembers: number;
+    maxGuests: number;
+    guestInvitesPerDay: number;
+    exportsPerDay: number;
+    apiTokensPerUser: number;
+  };
+};
 
 export function WorkspaceSettingsForm({
   workspace,
@@ -22,6 +39,19 @@ export function WorkspaceSettingsForm({
   const { setWorkspace } = useWorkspace();
   const [settings, setSettings] = useState(workspace.settings);
   const [iconFileId, setIconFileId] = useState<string | null>(workspace.iconFileId ?? null);
+  const [overview, setOverview] = useState<WorkspaceOverview | null>(null);
+  const [hook, setHook] = useState<{ configured: boolean; hint: string | null } | null>(null);
+  const [hookUrl, setHookUrl] = useState("");
+
+  useEffect(() => {
+    if (!canManage) return;
+    apiGet<WorkspaceOverview>("/api/workspace/webhook")
+      .then((o) => {
+        setOverview(o);
+        setHook({ configured: o.configured, hint: o.hint });
+      })
+      .catch(() => {});
+  }, [canManage]);
 
   const patch = async (body: Record<string, unknown>) => {
     const res = await apiPatch<{ workspace: any }>("/api/workspace", body);
@@ -41,8 +71,6 @@ export function WorkspaceSettingsForm({
 
   return (
     <div>
-      <h1 className="mb-6 text-[24px] font-bold">Workspace</h1>
-
       <Stack label="Icon">
         <Popover>
           <PopoverTrigger asChild disabled={!canManage}>
@@ -91,12 +119,11 @@ export function WorkspaceSettingsForm({
         />
       </Stack>
 
-      <Stack label="Public page prefix" description="Published pages live at /p/<slug>.">
-        <Input
-          defaultValue={workspace.slug}
-          disabled={!canManage}
-          onBlur={(e) => patch({ slug: e.target.value })}
-        />
+      <Stack label="Discord server" description="This workspace is bound to one Discord server.">
+        <div className="text-[14px]">
+          {overview?.guildName ?? "Connected server"}{" "}
+          <span className="text-[var(--text-tertiary)]">· /w/{workspace.slug}</span>
+        </div>
       </Stack>
 
       <Stack
@@ -203,6 +230,19 @@ export function WorkspaceSettingsForm({
             }}
           />
         </Field>
+        <Field
+          label="Page analytics"
+          description="Record page views and show view counts to members."
+        >
+          <Switch
+            checked={settings.pageAnalyticsEnabled !== false}
+            disabled={!canManage}
+            onCheckedChange={(v) => {
+              setSettings((s: any) => ({ ...s, pageAnalyticsEnabled: v }));
+              patch({ settings: { pageAnalyticsEnabled: v } });
+            }}
+          />
+        </Field>
         <Field label="Week starts on">
           <Select
             value={String(settings.startWeekOn ?? 1)}
@@ -216,33 +256,96 @@ export function WorkspaceSettingsForm({
         </Field>
       </section>
 
-      <section className="mt-6 border-t border-[var(--border)] pt-4">
-        <h2 className="mb-1 text-[15px] font-semibold">Storage limits</h2>
-        <Field label="Per-file limit" description={formatBytes(settings.perFileLimitBytes)}>
-          <Input
-            type="number"
-            className="w-32"
-            disabled={!canManage}
-            defaultValue={Math.round(settings.perFileLimitBytes / 1024 / 1024)}
-            onBlur={(e) =>
-              patch({ settings: { perFileLimitBytes: Number(e.target.value) * 1024 * 1024 } })
-            }
-          />
-        </Field>
-        <Field label="Workspace quota" description={formatBytes(settings.storageQuotaBytes)}>
-          <Input
-            type="number"
-            className="w-32"
-            disabled={!canManage}
-            defaultValue={Math.round(settings.storageQuotaBytes / 1024 / 1024 / 1024)}
-            onBlur={(e) =>
-              patch({
-                settings: { storageQuotaBytes: Number(e.target.value) * 1024 * 1024 * 1024 },
-              })
-            }
-          />
-        </Field>
-      </section>
+      {canManage ? (
+        <section className="mt-6 border-t border-[var(--border)] pt-4">
+          <h2 className="mb-1 text-[15px] font-semibold">Discord notifications</h2>
+          <p className="mb-2 text-[12px] text-[var(--text-secondary)]">
+            Form responses can post to a Discord channel through a webhook. The address is never
+            shown again after you save it.
+          </p>
+          {hook?.configured ? (
+            <div className="mb-2 flex items-center gap-2 text-[14px]">
+              <span className="text-[var(--text-secondary)]">Configured</span>
+              <code className="rounded-[4px] bg-[var(--bg-hover)] px-1.5 py-0.5 font-mono text-[12px]">
+                {hook.hint}
+              </code>
+              <Button
+                size="xs"
+                variant="subtle"
+                onClick={async () => {
+                  const res = await apiPost<{ ok: boolean }>("/api/workspace/webhook/test").catch(
+                    () => ({ ok: false }),
+                  );
+                  toast(res.ok ? "Test message sent" : "Discord did not accept the message", {
+                    tone: res.ok ? "success" : "error",
+                  });
+                }}
+              >
+                Send a test
+              </Button>
+              <Button
+                size="xs"
+                variant="danger"
+                onClick={async () => {
+                  await apiDelete("/api/workspace/webhook");
+                  setHook({ configured: false, hint: null });
+                  toast("Webhook removed");
+                }}
+              >
+                Remove
+              </Button>
+            </div>
+          ) : null}
+          <div className="flex items-center gap-2">
+            <Input
+              type="password"
+              autoComplete="off"
+              placeholder="https://discord.com/api/webhooks/…"
+              value={hookUrl}
+              onChange={(e) => setHookUrl(e.target.value)}
+            />
+            <Button
+              size="md"
+              variant="outline"
+              disabled={!hookUrl.trim()}
+              onClick={async () => {
+                try {
+                  const res = await apiPut<{ configured: boolean; hint: string }>(
+                    "/api/workspace/webhook",
+                    { url: hookUrl.trim() },
+                  );
+                  setHook({ configured: res.configured, hint: res.hint });
+                  setHookUrl("");
+                  toast("Webhook saved");
+                } catch (e) {
+                  toast(e instanceof ApiError ? e.message : "Could not save the webhook", {
+                    tone: "error",
+                  });
+                }
+              }}
+            >
+              {hook?.configured ? "Replace" : "Save"}
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
+      {canManage && overview?.quotas ? (
+        <section className="mt-6 border-t border-[var(--border)] pt-4">
+          <h2 className="mb-1 text-[15px] font-semibold">Limits</h2>
+          <p className="mb-2 text-[12px] text-[var(--text-secondary)]">
+            Set by the Easel platform admins. Ask them if you need more room.
+          </p>
+          <Field label="Storage">{formatBytes(overview.quotas.storageBytes)}</Field>
+          <Field label="Largest file">{formatBytes(overview.quotas.perFileBytes)}</Field>
+          <Field label="Pages">{overview.quotas.maxPages.toLocaleString()}</Field>
+          <Field label="Members">{overview.quotas.maxMembers}</Field>
+          <Field label="Guests">{overview.quotas.maxGuests}</Field>
+          <Field label="Guest invites per day">{overview.quotas.guestInvitesPerDay}</Field>
+          <Field label="Exports per day">{overview.quotas.exportsPerDay}</Field>
+          <Field label="API tokens per person">{overview.quotas.apiTokensPerUser}</Field>
+        </section>
+      ) : null}
 
       {canManage ? (
         <section className="mt-6 border-t border-[var(--border)] pt-4">

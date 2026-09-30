@@ -1,8 +1,8 @@
 import { notFound } from "@/lib/errors";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
-import { createRow } from "@/server/db/queries/row-writes";
-import { queryRows } from "@/server/db/queries/rows";
+import { createRow, requireLinkedValues } from "@/server/db/queries/row-writes";
+import { queryRows, requireRowsOf } from "@/server/db/queries/rows";
 import { requirePermission, resolvePagePermission } from "@/server/permissions";
 import { z } from "zod";
 
@@ -18,6 +18,7 @@ export const GET = route(async (request, { params }) => {
     limit: Number(url.searchParams.get("limit") ?? 50),
     includeAggregations: false,
     userId: auth?.user.id ?? null,
+    viewer: auth?.user ?? null,
   });
   return json({ rows: result.rows, total: result.total });
 });
@@ -36,6 +37,8 @@ export const POST = route(async (request, { params }) => {
       isTemplate: z.boolean().optional(),
     }),
   );
+  if (body.templateId) await requireRowsOf(databaseId, [body.templateId]);
+  if (body.values) await requireLinkedValues(user, databaseId, body.values);
   const row = await createRow({ databaseId, actorId: user.id, ...body });
   return json({ row }, { status: 201 });
 });

@@ -1,18 +1,29 @@
-import { badRequest, notFound } from "@/lib/errors";
+import { AppError, badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { recordPageView } from "../../analytics";
+import type { SessionUser } from "../../auth/session";
+import { localGet, localSet } from "../../cache/local";
+import { copyPageFileRefs } from "../../files";
 import { descendantPageIds } from "../../permissions/materialise";
+import { filterVisiblePageIds, resolvePagePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
+import { getQuotas } from "../../tenancy/workspaces";
 import { all, db, first } from "../client";
+import { chunked } from "../in-list";
 import {
   activity,
+  calendarFeeds,
   databases,
   pageBlockIndex,
   pageDocuments,
   pageFavorites,
+  pageReminders,
   pageShares,
+  pageViewDaily,
+  pageViewerDaily,
   pageVisits,
   pages,
   properties,
@@ -23,6 +34,7 @@ import {
   views,
 } from "../schema";
 import { recordActivity } from "./activity";
+import { openThreadCount } from "./comments";
 
 export type PageRow = typeof pages.$inferSelect;
 
@@ -37,6 +49,8 @@ export type CreatePageInput = {
   sortIndex?: number;
   id?: string;
   isTemplate?: boolean;
+  workspaceId?: string | null;
+  skipQuota?: boolean;
 };
 
 export async function getPage(pageId: string): Promise<PageRow | null> {
@@ -49,34 +63,83 @@ export async function requirePage(pageId: string): Promise<PageRow> {
   return page;
 }
 
-async function resolveTeamspace(
+async function resolveParent(
   parentType: string,
   parentId: string | null,
-): Promise<{ teamspaceId: string | null; databaseId: string | null }> {
-  if (parentType === "teamspace") return { teamspaceId: parentId, databaseId: null };
-  if (parentType === "workspace_private") return { teamspaceId: null, databaseId: null };
-  if (!parentId) return { teamspaceId: null, databaseId: null };
+  workspaceId: string | null = null,
+): Promise<{ teamspaceId: string | null; databaseId: string | null; workspaceId: string | null }> {
+  if (parentType === "teamspace") {
+    const row = parentId
+      ? await first<{ workspace_id: string | null }>(
+          "SELECT workspace_id FROM teamspaces WHERE id = ?",
+          [parentId],
+        )
+      : null;
+    return { teamspaceId: parentId, databaseId: null, workspaceId: row?.workspace_id ?? null };
+  }
+  if (parentType === "workspace_private")
+    return { teamspaceId: null, databaseId: null, workspaceId };
+  if (!parentId) return { teamspaceId: null, databaseId: null, workspaceId: null };
   const parent = await getPage(parentId);
-  if (!parent) return { teamspaceId: null, databaseId: null };
+  if (!parent) return { teamspaceId: null, databaseId: null, workspaceId: null };
   return {
     teamspaceId: parent.teamspaceId,
     databaseId: parentType === "database" ? parentId : null,
+    workspaceId: parent.workspaceId,
   };
 }
 
-async function nextSortIndex(parentType: string, parentId: string | null): Promise<number> {
+async function nextSortIndex(
+  workspaceId: string,
+  parentType: string,
+  parentId: string | null,
+): Promise<number> {
   const rows = await all<{ mx: number | null }>(
-    "SELECT MAX(sort_index) AS mx FROM pages WHERE parent_type = ? AND parent_id IS ?",
-    [parentType, parentId],
+    "SELECT MAX(sort_index) AS mx FROM pages WHERE workspace_id = ? AND parent_type = ? AND parent_id IS ?",
+    [workspaceId, parentType, parentId],
   );
   return (rows[0]?.mx ?? 0) + 1024;
+}
+
+const PAGE_COUNT_TTL_MS = 5 * 60_000;
+
+async function livePageCount(workspaceId: string, cap: number): Promise<number> {
+  const counted = await first<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM (SELECT 1 FROM pages WHERE workspace_id = ? AND kind IN ('page','database') AND archived = 0 LIMIT ?)",
+    [workspaceId, cap],
+  );
+  return counted?.n ?? 0;
+}
+
+export async function assertPageCapacity(workspaceId: string, adding = 1): Promise<void> {
+  const { maxPages } = await getQuotas(workspaceId);
+  const key = `pagecount:${workspaceId}`;
+  let count = localGet<number>(key);
+  if (count === undefined || count + adding > maxPages * 0.95) {
+    count = await livePageCount(workspaceId, Math.max(maxPages, 1) + 1);
+    localSet(key, count, PAGE_COUNT_TTL_MS);
+  }
+  if (count + adding > maxPages)
+    throw new AppError(
+      "forbidden",
+      `This workspace has reached its limit of ${maxPages.toLocaleString("en-US")} pages. Move some pages to the trash, or ask a platform admin to raise the limit.`,
+      { quota: "pages", limit: maxPages },
+    );
+  localSet(key, count + adding, PAGE_COUNT_TTL_MS);
 }
 
 export async function createPage(input: CreatePageInput): Promise<PageRow> {
   const id = input.id ?? newId();
   const now = nowIso();
-  const { teamspaceId, databaseId } = await resolveTeamspace(input.parentType, input.parentId);
-  const sortIndex = input.sortIndex ?? (await nextSortIndex(input.parentType, input.parentId));
+  const { teamspaceId, databaseId, workspaceId } = await resolveParent(
+    input.parentType,
+    input.parentId,
+    input.workspaceId ?? null,
+  );
+  if (!workspaceId) throw badRequest("The destination does not belong to a workspace");
+  if (!input.skipQuota) await assertPageCapacity(workspaceId);
+  const sortIndex =
+    input.sortIndex ?? (await nextSortIndex(workspaceId, input.parentType, input.parentId));
 
   const row: typeof pages.$inferInsert = {
     id,
@@ -85,6 +148,7 @@ export async function createPage(input: CreatePageInput): Promise<PageRow> {
     parentId: input.parentId,
     databaseId,
     teamspaceId,
+    workspaceId,
     title: input.title ?? "",
     iconJson: input.icon ?? null,
     coverJson: input.cover ?? null,
@@ -115,6 +179,7 @@ export async function createPage(input: CreatePageInput): Promise<PageRow> {
 
   await recordActivity({
     actorId: input.actorId,
+    workspaceId,
     pageId: id,
     teamspaceId,
     kind: "page.created",
@@ -201,6 +266,13 @@ export async function movePage(
 ): Promise<PageRow> {
   const page = await requirePage(pageId);
   if (target.parentId === pageId) throw badRequest("A page cannot be moved inside itself");
+  const { teamspaceId, databaseId, workspaceId } = await resolveParent(
+    target.parentType,
+    target.parentId,
+    page.workspaceId,
+  );
+  if (!workspaceId || workspaceId !== page.workspaceId)
+    throw badRequest("Pages cannot be moved to another workspace");
   if (target.parentId) {
     const descendants = await descendantPageIds(pageId, 5000);
     if (descendants.includes(target.parentId))
@@ -208,15 +280,13 @@ export async function movePage(
   }
 
   const siblings = await all<{ id: string; sort_index: number }>(
-    "SELECT id, sort_index FROM pages WHERE parent_type = ? AND parent_id IS ? AND id <> ? ORDER BY sort_index",
-    [target.parentType, target.parentId, pageId],
+    "SELECT id, sort_index FROM pages WHERE workspace_id = ? AND parent_type = ? AND parent_id IS ? AND id <> ? ORDER BY sort_index",
+    [workspaceId, target.parentType, target.parentId, pageId],
   );
   const index = target.index ?? siblings.length;
   const prev = index > 0 ? (siblings[index - 1]?.sort_index ?? null) : null;
   const next = index < siblings.length ? (siblings[index]?.sort_index ?? null) : null;
   const sortIndex = between(prev, next);
-
-  const { teamspaceId, databaseId } = await resolveTeamspace(target.parentType, target.parentId);
   const now = nowIso();
 
   await db()
@@ -232,12 +302,8 @@ export async function movePage(
     .where(eq(pages.id, pageId));
 
   const descendants = await descendantPageIds(pageId, 20000);
-  if (descendants.length) {
-    for (let i = 0; i < descendants.length; i += 200) {
-      const slice = descendants.slice(i, i + 200);
-      await db().update(pages).set({ teamspaceId, updatedAt: now }).where(inArray(pages.id, slice));
-    }
-  }
+  for (const slice of chunked(descendants))
+    await db().update(pages).set({ teamspaceId, updatedAt: now }).where(inArray(pages.id, slice));
 
   await recordActivity({
     actorId,
@@ -250,20 +316,36 @@ export async function movePage(
 }
 
 export async function reorderPages(
+  workspaceId: string,
   parentType: PageRow["parentType"],
   parentId: string | null,
   orderedIds: string[],
 ): Promise<void> {
+  if (!orderedIds.length) return;
   const now = nowIso();
   const numbered = renumber(orderedIds);
   await db().batch(
     numbered.map(({ item, sortIndex }) =>
-      db().update(pages).set({ sortIndex, updatedAt: now }).where(eq(pages.id, item)),
+      db()
+        .update(pages)
+        .set({ sortIndex, updatedAt: now })
+        .where(
+          and(
+            eq(pages.id, item),
+            eq(pages.workspaceId, workspaceId),
+            eq(pages.parentType, parentType),
+            parentId === null ? isNull(pages.parentId) : eq(pages.parentId, parentId),
+          ),
+        ),
     ) as [any, ...any[]],
   );
 }
 
 export async function archivePage(pageId: string, actorId: string, archived = true): Promise<void> {
+  if (!archived) {
+    const target = await getPage(pageId);
+    if (target?.workspaceId && target.archived) await assertPageCapacity(target.workspaceId);
+  }
   const now = nowIso();
   await db()
     .update(pages)
@@ -292,8 +374,7 @@ export async function archiveSubtree(
   const ids = await descendantPageIds(pageId, 20000);
   if (!ids.length) return 0;
   const now = nowIso();
-  for (let i = 0; i < ids.length; i += 200) {
-    const slice = ids.slice(i, i + 200);
+  for (const slice of chunked(ids)) {
     await db()
       .update(pages)
       .set({
@@ -309,19 +390,22 @@ export async function archiveSubtree(
 
 export async function deletePagePermanently(pageId: string): Promise<void> {
   const ids = [pageId, ...(await descendantPageIds(pageId, 20000))];
-  for (let i = 0; i < ids.length; i += 100) {
-    const slice = ids.slice(i, i + 100);
+  for (const slice of chunked(ids)) {
     await db().batch([
       db().delete(pages).where(inArray(pages.id, slice)),
       db().delete(pageDocuments).where(inArray(pageDocuments.pageId, slice)),
       db().delete(propertyValues).where(inArray(propertyValues.pageId, slice)),
       db().delete(pageBlockIndex).where(inArray(pageBlockIndex.pageId, slice)),
+      db().delete(pageReminders).where(inArray(pageReminders.pageId, slice)),
       db().delete(pageShares).where(inArray(pageShares.pageId, slice)),
       db().delete(publishedPages).where(inArray(publishedPages.pageId, slice)),
       db().delete(pageFavorites).where(inArray(pageFavorites.pageId, slice)),
       db().delete(pageVisits).where(inArray(pageVisits.pageId, slice)),
+      db().delete(pageViewDaily).where(inArray(pageViewDaily.pageId, slice)),
+      db().delete(pageViewerDaily).where(inArray(pageViewerDaily.pageId, slice)),
       db().delete(relations).where(inArray(relations.fromPageId, slice)),
       db().delete(relations).where(inArray(relations.toPageId, slice)),
+      db().delete(calendarFeeds).where(inArray(calendarFeeds.databaseId, slice)),
     ] as [any, ...any[]]);
   }
 }
@@ -337,11 +421,49 @@ export async function duplicatePage(
   } = {},
 ): Promise<PageRow> {
   const source = await requirePage(pageId);
+  if (source.workspaceId)
+    await assertPageCapacity(
+      source.workspaceId,
+      options.withChildren === false ? 1 : await copyableCount(pageId),
+    );
+  return copyPage(source, actorId, options);
+}
+
+async function copyableCount(rootId: string): Promise<number> {
+  const row = await first<{ n: number }>(
+    `WITH RECURSIVE tree(id, depth) AS (
+       SELECT id, 0 FROM pages WHERE id = ?
+       UNION ALL
+       SELECT c.id, tree.depth + 1 FROM pages c JOIN tree ON c.parent_id = tree.id
+       WHERE c.parent_type IN ('page','database') AND c.archived = 0 AND tree.depth < 64
+     ) SELECT COUNT(*) AS n FROM tree`,
+    [rootId],
+  );
+  return row?.n ?? 1;
+}
+
+async function copyPage(
+  source: PageRow,
+  actorId: string,
+  options: {
+    parentType?: PageRow["parentType"];
+    parentId?: string | null;
+    withChildren?: boolean;
+    titleSuffix?: string;
+  },
+): Promise<PageRow> {
+  const pageId = source.id;
   const now = nowIso();
   const newPageId = newId();
   const parentType = options.parentType ?? source.parentType;
   const parentId = options.parentId ?? source.parentId;
-  const { teamspaceId, databaseId } = await resolveTeamspace(parentType, parentId);
+  const { teamspaceId, databaseId, workspaceId } = await resolveParent(
+    parentType,
+    parentId,
+    source.workspaceId,
+  );
+  if (!workspaceId || workspaceId !== source.workspaceId)
+    throw badRequest("Pages cannot be copied to another workspace");
   const doc = await db().query.pageDocuments.findFirst({
     where: eq(pageDocuments.pageId, pageId),
   });
@@ -356,6 +478,7 @@ export async function duplicatePage(
         parentId,
         teamspaceId,
         databaseId,
+        workspaceId,
         title: `${source.title}${options.titleSuffix ?? " (copy)"}`,
         sortIndex: source.sortIndex + 1,
         createdBy: actorId,
@@ -399,14 +522,22 @@ export async function duplicatePage(
   }
 
   if (source.kind === "database") await duplicateDatabaseSchema(pageId, newPageId, actorId, now);
+  await copyPageFileRefs(pageId, newPageId);
 
   if (options.withChildren !== false) {
-    const children = await all<{ id: string }>(
-      "SELECT id FROM pages WHERE parent_id = ? AND parent_type IN ('page','database') AND archived = 0 ORDER BY sort_index",
-      [pageId],
-    );
+    const children = await db()
+      .select()
+      .from(pages)
+      .where(
+        and(
+          eq(pages.parentId, pageId),
+          inArray(pages.parentType, ["page", "database"]),
+          eq(pages.archived, 0),
+        ),
+      )
+      .orderBy(asc(pages.sortIndex));
     for (const child of children)
-      await duplicatePage(child.id, actorId, {
+      await copyPage(child, actorId, {
         parentType: source.kind === "database" ? "database" : "page",
         parentId: newPageId,
         titleSuffix: "",
@@ -415,6 +546,7 @@ export async function duplicatePage(
 
   await recordActivity({
     actorId,
+    workspaceId,
     pageId: newPageId,
     kind: "page.created",
     payload: { duplicatedFrom: pageId },
@@ -518,9 +650,11 @@ export async function pageAncestors(pageId: string): Promise<PageRow[]> {
 export async function backlinks(pageId: string) {
   return all<any>(
     `SELECT DISTINCT p.id, p.title, p.icon_json, p.teamspace_id
-     FROM page_block_index b JOIN pages p ON p.id = b.page_id
-     WHERE b.ref_page_id = ? AND p.archived = 0 AND p.id <> ?`,
-    [pageId, pageId],
+     FROM pages me
+     JOIN page_block_index b ON b.ref_page_id = me.id
+     JOIN pages p ON p.id = b.page_id AND p.workspace_id = me.workspace_id
+     WHERE me.id = ? AND p.archived = 0 AND p.id <> me.id`,
+    [pageId],
   );
 }
 
@@ -533,15 +667,16 @@ export async function recordVisit(userId: string, pageId: string): Promise<void>
       target: [pageVisits.userId, pageVisits.pageId],
       set: { visitedAt: now },
     });
+  await recordPageView(userId, pageId);
 }
 
-export async function recentPages(userId: string, limit = 20) {
+export async function recentPages(userId: string, limit: number, workspaceId: string) {
   return all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.teamspace_id, v.visited_at
+    `SELECT p.id, p.title, p.icon_json, p.cover_json, p.kind, p.teamspace_id, v.visited_at
      FROM page_visits v JOIN pages p ON p.id = v.page_id
-     WHERE v.user_id = ? AND p.archived = 0
+     WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0
      ORDER BY v.visited_at DESC LIMIT ?`,
-    [userId, limit],
+    [userId, workspaceId, limit],
   );
 }
 
@@ -565,21 +700,99 @@ export async function toggleFavorite(userId: string, pageId: string): Promise<bo
   return true;
 }
 
-export async function favoritePages(userId: string) {
+export async function favoritePages(userId: string, workspaceId: string) {
   return all<any>(
     `SELECT p.id, p.title, p.icon_json, p.kind, f.sort_index FROM page_favorites f
-     JOIN pages p ON p.id = f.page_id WHERE f.user_id = ? AND p.archived = 0 ORDER BY f.sort_index`,
-    [userId],
+     JOIN pages p ON p.id = f.page_id
+     WHERE f.user_id = ? AND p.workspace_id = ? AND p.archived = 0 ORDER BY f.sort_index`,
+    [userId, workspaceId],
   );
 }
 
-export async function trashedPages(limit = 200) {
+const UPCOMING_SCAN_LIMIT = 2048;
+
+export async function upcomingPages(
+  user: SessionUser,
+  from: string,
+  to: string,
+  limit = 8,
+  workspaceId?: string | null,
+): Promise<{ id: string; title: string; icon_json: string | null; value_date: string }[]> {
+  type Upcoming = { id: string; title: string; icon_json: string | null; value_date: string };
+  const out: Upcoming[] = [];
+  let offset = 0;
+  let batch = limit * 8;
+  while (out.length < limit && offset < UPCOMING_SCAN_LIMIT) {
+    const rows = await all<Upcoming>(
+      `SELECT p.id, p.title, p.icon_json, pv.value_date
+       FROM property_values pv
+       JOIN properties pr ON pr.id = pv.property_id AND pr.type = 'date'
+       JOIN pages p ON p.id = pv.page_id
+       WHERE p.archived = 0 AND pv.value_date >= ? AND pv.value_date <= ?${workspaceId ? " AND p.workspace_id = ?" : ""}
+       ORDER BY pv.value_date, pv.page_id, pv.property_id LIMIT ? OFFSET ?`,
+      workspaceId ? [from, to, workspaceId, batch, offset] : [from, to, batch, offset],
+    );
+    const visible = await filterVisiblePageIds(user, [...new Set(rows.map((r) => r.id))]);
+    out.push(...rows.filter((r) => visible.has(r.id)));
+    if (rows.length < batch) break;
+    offset += batch;
+    batch = Math.min(batch * 2, UPCOMING_SCAN_LIMIT - offset);
+  }
+  return out.slice(0, limit);
+}
+
+export async function onlyVisible<T extends { id: string }>(
+  user: SessionUser | null,
+  rows: T[],
+): Promise<T[]> {
+  const visible = await filterVisiblePageIds(user, [...new Set(rows.map((r) => r.id))]);
+  return rows.filter((r) => visible.has(r.id));
+}
+
+export async function visiblePageTitle(
+  user: SessionUser | null,
+  pageId: string,
+): Promise<string | null> {
+  if ((await resolvePagePermission(user, pageId)) === "none") return null;
+  const page = await getPage(pageId);
+  return page ? page.title || "Untitled" : null;
+}
+
+export async function pageChromeState(
+  userId: string | null,
+  pageId: string,
+): Promise<{ favorite: boolean; published: boolean; openThreads: number }> {
+  const [favorite, published, openThreads] = await Promise.all([
+    userId
+      ? db().query.pageFavorites.findFirst({
+          where: and(eq(pageFavorites.userId, userId), eq(pageFavorites.pageId, pageId)),
+        })
+      : null,
+    db().query.publishedPages.findFirst({ where: eq(publishedPages.pageId, pageId) }),
+    openThreadCount(pageId),
+  ]);
+  return { favorite: !!favorite, published: !!published, openThreads };
+}
+
+export async function trashedPages(workspaceId: string, limit = 200) {
   return all<any>(
     `SELECT p.id, p.title, p.icon_json, p.kind, p.archived_at, p.archived_by, p.teamspace_id, p.parent_id, p.parent_type
-     FROM pages p WHERE p.archived = 1 AND p.deleted_permanently_at IS NULL
-     AND (p.parent_id IS NULL OR p.parent_id NOT IN (SELECT id FROM pages WHERE archived = 1))
+     FROM pages p WHERE p.workspace_id = ? AND p.archived = 1 AND p.deleted_permanently_at IS NULL
+     AND (p.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM pages pp WHERE pp.id = p.parent_id AND pp.archived = 1))
      ORDER BY p.archived_at DESC LIMIT ?`,
-    [limit],
+    [workspaceId, limit],
+  );
+}
+
+export async function workspaceTemplates(workspaceId: string, limit = 200) {
+  return all<any>(
+    `SELECT p.id, p.title, p.icon_json, p.database_id, dp.title AS database_title
+     FROM pages p
+     JOIN pages dp ON dp.id = p.database_id AND dp.workspace_id = p.workspace_id AND dp.archived = 0
+     WHERE p.workspace_id = ? AND p.archived = 0 AND p.database_id IS NOT NULL
+     AND json_extract(p.properties_cache_json, '$.__is_template') = 1
+     ORDER BY p.created_at DESC LIMIT ?`,
+    [workspaceId, limit],
   );
 }
 

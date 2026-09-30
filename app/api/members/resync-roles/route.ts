@@ -1,9 +1,9 @@
-import { forbidden } from "@/lib/errors";
-import { json, requireAuthContext, route } from "@/server/api/handler";
-import { resyncAllRoles } from "@/server/auth/roles";
+import { json, route } from "@/server/api/handler";
+import { requireWorkspaceAdmin } from "@/server/tenancy/context";
+import { syncWorkspaceMembers } from "@/server/tenancy/sync";
 
 export const POST = route(async () => {
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden("Only admins can resync roles");
-  return json(await resyncAllRoles());
+  const ctx = await requireWorkspaceAdmin();
+  const result = await syncWorkspaceMembers(ctx.workspace);
+  return json(result ?? { synced: 0, left: 0, added: 0, skipped: true });
 });

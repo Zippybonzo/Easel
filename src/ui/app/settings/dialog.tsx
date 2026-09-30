@@ -13,17 +13,21 @@ import {
   LayoutGrid,
   Search,
   Settings,
+  ShieldCheck,
   User,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../providers";
 import { AccountSettings } from "./account";
+import { GuestsSettings } from "./guests";
 import { ImportSettings } from "./import";
 import { JobsSettings } from "./jobs";
 import { MembersSettings } from "./members";
 import { NotificationSettings } from "./notifications";
+import { SecuritySettings } from "./security";
 import { StorageSettings } from "./storage";
 import { TeamspaceSettings } from "./teamspaces";
 import { WorkspaceSettingsForm } from "./workspace";
@@ -33,6 +37,8 @@ type TabId =
   | "notifications"
   | "workspace"
   | "members"
+  | "guests"
+  | "security"
   | "teamspaces"
   | "import"
   | "storage"
@@ -74,6 +80,20 @@ const TABS: {
     description: "Manage workspace members and roles.",
   },
   {
+    id: "guests",
+    label: "Guests",
+    group: "Workspace",
+    icon: <UserPlus size={15} />,
+    description: "See who was invited to individual pages.",
+  },
+  {
+    id: "security",
+    label: "Security",
+    group: "Workspace",
+    icon: <ShieldCheck size={15} />,
+    description: "Review when the platform inspected your workspace.",
+  },
+  {
     id: "teamspaces",
     label: "Teamspaces",
     group: "Workspace",
@@ -113,14 +133,23 @@ export function SettingsDialog({
   initialTab?: string;
 }) {
   const { user, workspace } = useWorkspace();
+  const tabs = useMemo(
+    () =>
+      user.role === "guest"
+        ? TABS.filter((t) => t.group === "Account")
+        : ["owner", "admin"].includes(user.role)
+          ? TABS
+          : TABS.filter((t) => t.id !== "guests" && t.id !== "security"),
+    [user.role],
+  );
   const [tab, setTab] = useState<TabId>(
-    TABS.some((t) => t.id === initialTab) ? (initialTab as TabId) : "account",
+    tabs.some((t) => t.id === initialTab) ? (initialTab as TabId) : "account",
   );
   const [query, setQuery] = useState("");
   const [data, setData] = useState<any>({});
 
   useEffect(() => {
-    if (open && initialTab && TABS.some((t) => t.id === initialTab)) setTab(initialTab as TabId);
+    if (open && initialTab && tabs.some((t) => t.id === initialTab)) setTab(initialTab as TabId);
   }, [open, initialTab]);
 
   useEffect(() => {
@@ -146,9 +175,9 @@ export function SettingsDialog({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return TABS;
-    return TABS.filter((t) => t.label.toLowerCase().includes(q));
-  }, [query]);
+    if (!q) return tabs;
+    return tabs.filter((t) => t.label.toLowerCase().includes(q));
+  }, [query, tabs]);
 
   const groups = useMemo(() => {
     const out: { name: string; items: typeof TABS }[] = [];
@@ -160,7 +189,7 @@ export function SettingsDialog({
     return out;
   }, [filtered]);
 
-  const active = TABS.find((t) => t.id === tab) ?? TABS[0]!;
+  const active = tabs.find((t) => t.id === tab) ?? tabs[0]!;
   const isMobile = useIsMobile();
   // On a phone the two panes become a drill-down: the tab list, then the
   // selected pane with a back control.
@@ -205,9 +234,6 @@ export function SettingsDialog({
                   placeholder="Search settings"
                   className="w-full bg-transparent text-[13px] outline-none placeholder:text-[var(--text-tertiary)]"
                 />
-                <span className="rounded-[4px] bg-[var(--bg-active)] px-1 py-0.5 text-[10px] font-medium text-[var(--text-tertiary)]">
-                  Beta
-                </span>
               </div>
             </div>
             <div className="mt-1 flex items-center gap-2 px-3.5 py-2">
@@ -276,14 +302,14 @@ export function SettingsDialog({
             >
               <X size={16} />
             </DialogPrimitive.Close>
-            <DialogPrimitive.Title className="text-[22px] font-bold">
+            <DialogPrimitive.Title className="pr-10 text-[22px] font-semibold tracking-[-0.01em]">
               {active.label === "General" ? "Preferences" : active.label}
             </DialogPrimitive.Title>
-            <DialogPrimitive.Description className="mb-6 mt-1 text-[14px] text-[var(--text-secondary)]">
+            <DialogPrimitive.Description className="mb-6 mt-1 border-b border-[var(--border)] pb-4 text-[14px] text-[var(--text-secondary)]">
               {active.description}
             </DialogPrimitive.Description>
             <div className="pb-10">
-              {tab === "account" ? (
+              {active.id === "account" ? (
                 <AccountSettings
                   user={{
                     id: user.id,
@@ -339,6 +365,12 @@ export function SettingsDialog({
                 ) : (
                   <SettingsSkeleton />
                 )
+              ) : null}
+              {tab === "guests" ? (
+                <GuestsSettings canManage={["owner", "admin"].includes(user.role)} />
+              ) : null}
+              {tab === "security" ? (
+                <SecuritySettings canManage={["owner", "admin"].includes(user.role)} />
               ) : null}
               {tab === "teamspaces" ? (
                 data.ts?.teamspaces ? (

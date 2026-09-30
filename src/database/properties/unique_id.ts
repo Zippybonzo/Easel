@@ -4,8 +4,11 @@ import type { PropertyCore } from "./registry.types";
 export type UniqueIdConfig = { prefix: string };
 export type UniqueIdValue = { prefix: string; number: number } | null;
 
-export const formatUniqueId = (v: UniqueIdValue) =>
-  !v ? "" : v.prefix ? `${v.prefix}-${v.number}` : String(v.number);
+export const formatUniqueId = (v: UniqueIdValue, cfg?: Partial<UniqueIdConfig> | null) => {
+  if (!v) return "";
+  const prefix = cfg?.prefix ?? v.prefix;
+  return prefix ? `${prefix}-${v.number}` : String(v.number);
+};
 
 export const uniqueIdProperty: PropertyCore<UniqueIdConfig, UniqueIdValue> = {
   id: "unique_id",
@@ -16,7 +19,7 @@ export const uniqueIdProperty: PropertyCore<UniqueIdConfig, UniqueIdValue> = {
   defaultConfig: () => ({ prefix: "" }),
   empty: () => null,
   isEmpty: (v) => !v,
-  toText: (v) => formatUniqueId(v),
+  toText: (v, cfg) => formatUniqueId(v, cfg),
   toNumber: (v) => v?.number ?? null,
   parse: (input, cfg) => {
     const n = Number(input.replace(/^.*-/, ""));
@@ -29,9 +32,9 @@ export const uniqueIdProperty: PropertyCore<UniqueIdConfig, UniqueIdValue> = {
       ? { ok: true, value: { prefix: String(o.prefix ?? ""), number: o.number } }
       : { ok: false, error: "ID must have a number" };
   },
-  serialise: (v) => ({
+  serialise: (v, cfg) => ({
     json: v,
-    text: formatUniqueId(v),
+    text: formatUniqueId(v, cfg),
     number: v?.number ?? null,
     date: null,
     dateEnd: null,
@@ -41,7 +44,7 @@ export const uniqueIdProperty: PropertyCore<UniqueIdConfig, UniqueIdValue> = {
   matches: (v, ctx) =>
     typeof ctx.operand === "number"
       ? numberMatches(v?.number ?? null, ctx)
-      : textMatches(formatUniqueId(v), ctx),
+      : textMatches(formatUniqueId(v, ctx.config), ctx),
   sortKey: (v) => v?.number ?? null,
   aggregations: ["none", "count_all", "count_values", "min", "max", "range"],
 };

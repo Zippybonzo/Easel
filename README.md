@@ -7,8 +7,9 @@ KV, Queues and Cron Triggers.
 
 Sign-in is Discord only, and workspace roles follow Discord guild roles.
 
-**Easel has no AI features.** `pnpm audit:no-ai` fails the build if an AI dependency or an
-"Ask AI" string appears anywhere in the repo, and CI runs it on every push.
+**Easel has no AI features.** `pnpm audit:no-ai` fails the build if an AI dependency, an `ai`
+binding in a `wrangler*.json*` config, or an "Ask AI" string appears anywhere in the repo, and CI
+runs it on every push and pull request.
 
 ## What is in the box
 
@@ -62,7 +63,9 @@ Create an application at <https://discord.com/developers/applications>.
   invite it to your guild. Without a bot, roles refresh only when someone signs in; with one,
   the hourly cron keeps roles and teamspace membership in sync and disables people who leave.
 
-The first person to sign in becomes the workspace owner.
+The Discord server's owner becomes the workspace owner, and anyone with Manage Server becomes an
+admin. One deployment can host many workspaces, one per Discord server; see
+[docs/tenancy.md](docs/tenancy.md) for the model, the admin console and the rollout.
 
 ### 4. Secrets
 
@@ -75,11 +78,15 @@ npx wrangler secret put SESSION_SECRET           # any long random string
 npx wrangler secret put R2_ACCOUNT_ID            # for presigned direct uploads
 npx wrangler secret put R2_ACCESS_KEY_ID
 npx wrangler secret put R2_SECRET_ACCESS_KEY
+npx wrangler secret put R2_BUCKET                # defaults to easel-files
 npx wrangler secret put TURNSTILE_SECRET_KEY     # optional, for anonymous forms
 ```
 
-Locally the same names go in `.dev.vars`. R2 credentials are optional: without them uploads
-are proxied through the Worker instead of going straight to R2.
+Locally the same names go in `.dev.vars`; `.dev.vars.example` lists every variable with a
+placeholder value and a one-line hint, so `cp .dev.vars.example .dev.vars` is the whole setup.
+R2 credentials are optional: without them uploads are proxied through the Worker instead of
+going straight to R2. Turnstile on anonymous forms also needs `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
+set at build time.
 
 ### 5. Migrate, seed, run
 
@@ -110,11 +117,20 @@ pnpm run deploy
 | `pnpm db:migrate:local` / `:remote` | apply migrations |
 | `pnpm db:seed` | demo workspace, teamspace, database with every property type, and a form |
 | `pnpm db:verify` | recompute denormalised columns and report drift |
+| `pnpm lint` | Biome lint and format check (`pnpm lint:fix` to apply fixes) |
+| `pnpm typecheck` | `tsc --noEmit` |
 | `pnpm test` | unit tests (properties, filters, formulas, permissions, aggregations) |
 | `pnpm test:do` | Durable Object and Yjs convergence tests |
 | `pnpm test:e2e` | Playwright against the preview build |
 | `pnpm audit:no-ai` | fail if anything AI-shaped appears |
 | `pnpm docs:api` | regenerate `docs/openapi.json` |
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request: `pnpm install --frozen-lockfile`,
+then `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:do` and `pnpm audit:no-ai`. The pnpm
+version comes from `packageManager` in `package.json` and Node is 22. Playwright is not part of
+CI; run `pnpm test:e2e` locally against a preview build.
 
 ## Backup and restore
 
@@ -144,6 +160,7 @@ opens the page.
 - [docs/architecture.md](docs/architecture.md) — how the Worker, Durable Objects and queues fit together
 - [docs/data-model.md](docs/data-model.md) — schema diagram and the shape of a page
 - [docs/permissions.md](docs/permissions.md) — the full permission matrix
+- [docs/tenancy.md](docs/tenancy.md) — workspaces, roles from Discord, quotas, rollout
 - [docs/formulas.md](docs/formulas.md) — the formula language reference
 - [docs/api.md](docs/api.md) — REST API, with OpenAPI generated from the same zod schemas
 - [docs/ui-tokens.md](docs/ui-tokens.md) — design tokens and the rules they encode

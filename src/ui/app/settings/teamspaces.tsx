@@ -30,8 +30,6 @@ export function TeamspaceSettings({
 
   return (
     <div>
-      <h1 className="mb-6 text-[24px] font-bold">Teamspaces</h1>
-
       {canManage ? (
         <form
           className="mb-6 flex gap-2"

@@ -15,6 +15,55 @@
       "when": 1789263755871,
       "tag": "0001_page_description",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1790710000000,
+      "tag": "0002_file_refs_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1790713677992,
+      "tag": "0003_multi_tenancy",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1790749810768,
+      "tag": "0004_wiki_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1790750807836,
+      "tag": "0005_page_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1790752132633,
+      "tag": "0006_calendar_feeds",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1790754240358,
+      "tag": "0007_database_automations",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1790756812777,
+      "tag": "0008_page_reminders",
+      "breakpoints": true
     }
   ]
 }

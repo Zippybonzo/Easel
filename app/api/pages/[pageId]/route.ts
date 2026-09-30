@@ -1,10 +1,11 @@
-import { notFound } from "@/lib/errors";
+import { forbidden, notFound } from "@/lib/errors";
 import { zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
 import { archivePage, getPage, requirePage, updatePage } from "@/server/db/queries/pages";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import { setPageLock } from "@/server/durable-objects/client";
+import { syncPageFileRefs } from "@/server/files";
 import { requirePermission, resolvePagePermission } from "@/server/permissions/resolve";
 import { z } from "zod";
 
@@ -40,9 +41,13 @@ export const GET = route(async (request, { params }) => {
 export const PATCH = route(async (request, { params }) => {
   const { pageId } = await params;
   const { user } = await requireAuthContext();
-  await requirePermission(user, pageId, "edit");
+  const level = await requirePermission(user, pageId, "edit");
   const patch = await parseBody(request, patchBody);
+  if (patch.locked !== undefined && level !== "full")
+    throw forbidden("Only people with full access can lock a page");
   const page = await updatePage(pageId, patch, user.id);
+  if (patch.icon !== undefined || patch.cover !== undefined)
+    await syncPageFileRefs(pageId, { icon: patch.icon, cover: patch.cover }, user);
   if (patch.locked !== undefined) await setPageLock(pageId, patch.locked);
   if (patch.title !== undefined || patch.icon !== undefined) await invalidateSidebar();
   return json({ page });

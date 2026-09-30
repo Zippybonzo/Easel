@@ -1,6 +1,6 @@
 "use client";
 
-import { apiGet } from "@/lib/fetcher";
+import { apiGet, workspaceHeaders } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
@@ -30,7 +30,6 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
 
   return (
     <div>
-      <h1 className="mb-2 text-[24px] font-bold">Import</h1>
       <p className="mb-6 text-[14px] text-[var(--text-secondary)]">
         Import a Notion export (.zip of Markdown and CSV), or a single Markdown, CSV or HTML file.
         Folder structure becomes the page hierarchy and CSVs become databases.
@@ -65,7 +64,11 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
               form.append("file", file);
               form.append("parentType", target ? "teamspace" : "workspace_private");
               if (target) form.append("parentId", target);
-              const res = await fetch("/api/import/notion", { method: "POST", body: form });
+              const res = await fetch("/api/import/notion", {
+                method: "POST",
+                body: form,
+                headers: workspaceHeaders(),
+              });
               const data = (await res.json()) as { importJobId: string };
               setJobId(data.importJobId);
               toast("Import started");

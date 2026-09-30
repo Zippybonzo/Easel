@@ -1,37 +1,49 @@
-import { forbidden } from "@/lib/errors";
-import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { json, parseBody, route } from "@/server/api/handler";
 import { fetchGuildRoles } from "@/server/auth/discord";
-import { env } from "@/server/cf";
 import { listRoleMappings, removeRoleMapping, setRoleMapping } from "@/server/db/queries/workspace";
+import { requireWorkspaceAdmin } from "@/server/tenancy/context";
 import { z } from "zod";
 
 export const GET = route(async () => {
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden();
+  const ctx = await requireWorkspaceAdmin();
   return json({
-    mappings: await listRoleMappings(),
-    guildRoles: await fetchGuildRoles(env().WORKSPACE_DISCORD_GUILD_ID),
+    mappings: await listRoleMappings(ctx.workspace.id),
+    guildRoles: ctx.workspace.discordGuildId
+      ? (await fetchGuildRoles(ctx.workspace.discordGuildId)).map((r) => ({
+          id: r.id,
+          name: r.name,
+          color: r.color,
+          position: r.position,
+        }))
+      : [],
   });
 });
 
 export const PUT = route(async (request) => {
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden();
+  const ctx = await requireWorkspaceAdmin();
   const body = await parseBody(
     request,
     z.object({
-      discordRoleId: z.string(),
-      workspaceRole: z.enum(["owner", "admin", "member", "guest"]),
-      label: z.string().optional(),
+      discordRoleId: z.string().regex(/^\d{5,25}$/),
+      workspaceRole: z.enum(["admin", "member", "guest"]),
+      label: z.string().max(100).optional(),
     }),
   );
-  await setRoleMapping(body.discordRoleId, body.workspaceRole, body.label);
+  await setRoleMapping(
+    ctx.workspace.id,
+    body.discordRoleId,
+    body.workspaceRole,
+    body.label,
+    ctx.user.id,
+  );
   return json({ ok: true });
 });
 
 export const DELETE = route(async (request) => {
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden();
-  await removeRoleMapping(new URL(request.url).searchParams.get("discordRoleId") ?? "");
+  const ctx = await requireWorkspaceAdmin();
+  await removeRoleMapping(
+    ctx.workspace.id,
+    new URL(request.url).searchParams.get("discordRoleId") ?? "",
+  );
   return json({ ok: true });
 });

@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
+import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
 import { Chip } from "@/ui/chip";
 import { Icon } from "@/ui/icon";
 import { Input, Select, Switch } from "@/ui/inputs";
@@ -22,6 +23,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import {
   ArrowDownUp,
+  CalendarPlus,
   ChevronDown,
   Copy,
   Filter,
@@ -37,10 +39,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { propertyType } from "../properties/registry";
 import { filterOperatorLabels, unaryOperators } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
+import { AutomationsButton } from "./automations";
 import { useDatabase } from "./context";
 import { FilterEditor } from "./filter-editor";
 import { GroupEditor } from "./group-editor";
@@ -65,9 +68,20 @@ export function DatabaseToolbar({
   onOpenFullPage?: () => void;
 }) {
   const { database, view, setViewId, updateView, createRow, refresh } = store;
+  const { readOnly } = useDatabase();
   const { toast } = useToast();
   const [searchOpen, setSearchOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [subscribeOpen, setSubscribeOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+
+  useEffect(() => {
+    const open = (e: Event) => {
+      if ((e as CustomEvent<{ viewId?: string }>).detail?.viewId === view?.id) setFilterOpen(true);
+    };
+    window.addEventListener("easel:open-filter", open);
+    return () => window.removeEventListener("easel:open-filter", open);
+  }, [view?.id]);
 
   if (!database || !view) return null;
 
@@ -79,7 +93,7 @@ export function DatabaseToolbar({
       <div className="flex items-center gap-2 border-b border-[var(--border)]">
         <div className="easel-scroll easel-touch-scroll flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pb-1">
           {database.views.map((v) => (
-            <div key={v.id} className="group/tab relative flex items-center">
+            <div key={v.id} className="group/tab relative flex shrink-0 items-center">
               {renaming === v.id ? (
                 <input
                   autoFocus
@@ -96,7 +110,7 @@ export function DatabaseToolbar({
                 <button
                   type="button"
                   className={cn(
-                    "easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[14px] font-medium",
+                    "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[14px] font-medium",
                     v.id === view.id
                       ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                       : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
@@ -131,7 +145,7 @@ export function DatabaseToolbar({
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 pb-1">
-          <Popover>
+          <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <PopoverTrigger asChild>
               <button
                 type="button"
@@ -168,6 +182,8 @@ export function DatabaseToolbar({
               <SortEditor store={store} />
             </PopoverContent>
           </Popover>
+
+          {readOnly ? null : <AutomationsButton databaseId={database.pageId} />}
 
           {searchOpen ? (
             <span className="flex items-center gap-1">
@@ -280,6 +296,11 @@ export function DatabaseToolbar({
               >
                 Copy link to view
               </MenuItem>
+              {view.layout === "calendar" ? (
+                <MenuItem icon={<CalendarPlus size={15} />} onSelect={() => setSubscribeOpen(true)}>
+                  Subscribe
+                </MenuItem>
+              ) : null}
               <MenuItem
                 icon={<Copy size={15} />}
                 onSelect={async () => {
@@ -306,6 +327,10 @@ export function DatabaseToolbar({
           <NewRowButton store={store} />
         </div>
       </div>
+
+      {view.layout === "calendar" ? (
+        <CalendarFeedDialog viewId={view.id} open={subscribeOpen} onOpenChange={setSubscribeOpen} />
+      ) : null}
 
       {filterCount ? <FilterChips store={store} /> : null}
     </div>

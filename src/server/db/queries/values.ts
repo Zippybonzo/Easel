@@ -5,6 +5,9 @@ import { newId } from "@/lib/ids";
 import { inlineToPlain } from "@/lib/rich-text";
 import { nowIso } from "@/lib/time";
 import { and, eq, inArray } from "drizzle-orm";
+import type { SessionUser } from "../../auth/session";
+import { emitAutomationEvent } from "../../automations/emit";
+import { propertyFileRefWrites, sessionUserById } from "../../files";
 import { enqueue } from "../../queue/producer";
 import { all, db } from "../client";
 import {
@@ -17,6 +20,7 @@ import {
   selectOptions,
 } from "../schema";
 import { propertyMap } from "./database";
+import { filesInWorkspace, workspaceOfPage } from "./lookup";
 import { lookupContext } from "./lookup";
 
 export type ValuePatch = Record<string, unknown>;
@@ -45,14 +49,21 @@ export async function setPropertyValues(
   databaseId: string,
   patch: ValuePatch,
   actorId: string | null,
-  options: { skipHistory?: boolean; skipRecompute?: boolean } = {},
+  options: {
+    skipHistory?: boolean;
+    skipRecompute?: boolean;
+    skipAutomations?: boolean;
+    automationDepth?: number;
+  } = {},
 ): Promise<SetValuesResult> {
   const props = await propertyMap(databaseId);
   const now = nowIso();
   const stmts: any[] = [];
   const createdOptions: SelectOptionDTO[] = [];
   const applied: ValuePatch = {};
+  const changed: ValuePatch = {};
   let newTitle: string | undefined;
+  let actor: SessionUser | null | undefined;
 
   const existingRows = await all<{ property_id: string; value_json: string | null }>(
     "SELECT property_id, value_json FROM property_values WHERE page_id = ?",
@@ -78,6 +89,14 @@ export async function setPropertyValues(
     const validated = core.validate(value, prop.config);
     if (!validated.ok) throw badRequest(`${prop.name}: ${validated.error}`);
     value = validated.value;
+
+    if (prop.type === "files" && Array.isArray(value) && value.length) {
+      const workspaceId = await workspaceOfPage(pageId);
+      const allowed = workspaceId
+        ? await filesInWorkspace(value as string[], workspaceId)
+        : new Set<string>();
+      value = (value as string[]).filter((id) => allowed.has(id));
+    }
 
     if (prop.type === "unique_id" && !value) {
       value = await nextUniqueId(databaseId, prop.config.prefix ?? "");
@@ -113,7 +132,9 @@ export async function setPropertyValues(
     );
 
     const old = existing.get(propId) ?? null;
-    if (!options.skipHistory && JSON.stringify(old) !== JSON.stringify(s.json)) {
+    const differs = JSON.stringify(old) !== JSON.stringify(s.json);
+    if (differs) changed[propId] = s.json;
+    if (!options.skipHistory && differs) {
       stmts.push(
         db().insert(propertyHistory).values({
           id: newId(),
@@ -129,6 +150,13 @@ export async function setPropertyValues(
 
     if (prop.type === "relation") {
       stmts.push(...(await relationStatements(pageId, prop, (value as string[]) ?? [], now)));
+    }
+
+    if (prop.type === "files") {
+      if (actor === undefined) actor = await sessionUserById(actorId);
+      stmts.push(
+        ...(await propertyFileRefWrites(pageId, propId, (value as string[]) ?? [], actor)),
+      );
     }
 
     if (prop.type === "title") {
@@ -164,6 +192,16 @@ export async function setPropertyValues(
       propertyIds: Object.keys(applied),
     });
   }
+
+  if (!options.skipAutomations && Object.keys(changed).length)
+    await emitAutomationEvent({
+      databaseId,
+      pageId,
+      event: "property_edited",
+      changes: changed,
+      actorId,
+      depth: options.automationDepth,
+    });
 
   return { applied, createdOptions, title: newTitle };
 }

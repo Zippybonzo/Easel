@@ -1,19 +1,24 @@
 import { env } from "../cf";
+import { first } from "../db/client";
 
 export function pageDocStub(pageId: string): DurableObjectStub {
   const ns = env().PAGE_DOC;
   return ns.get(ns.idFromName(pageId));
 }
 
-export function presenceStub(): DurableObjectStub {
+export function presenceStub(workspaceId: string): DurableObjectStub {
   const ns = env().PRESENCE;
-  return ns.get(ns.idFromName("workspace"));
+  return ns.get(ns.idFromName(`ws:${workspaceId}`));
 }
 
-export async function replaceDocument(pageId: string, blocks: any[]): Promise<void> {
+export async function replaceDocument(
+  pageId: string,
+  blocks: any[],
+  actorId: string | null = null,
+): Promise<void> {
   await pageDocStub(pageId).fetch("https://do/replace", {
     method: "POST",
-    body: JSON.stringify({ pageId, blocks }),
+    body: JSON.stringify({ pageId, blocks, actorId }),
     headers: { "content-type": "application/json" },
   });
 }
@@ -42,7 +47,10 @@ export async function forceSnapshot(pageId: string): Promise<void> {
   await pageDocStub(pageId).fetch(`https://do/snapshot?pageId=${pageId}`);
 }
 
-export async function presenceState(pageId?: string): Promise<{
+export async function presenceState(
+  workspaceId: string,
+  pageId?: string,
+): Promise<{
   online: {
     userId: string;
     name: string;
@@ -52,6 +60,14 @@ export async function presenceState(pageId?: string): Promise<{
   }[];
   onPage: { userId: string; name: string; avatarUrl: string | null; color: string }[];
 }> {
-  const res = await presenceStub().fetch(`https://do/state${pageId ? `?pageId=${pageId}` : ""}`);
+  const inWorkspace = pageId
+    ? await first<{ id: string }>("SELECT id FROM pages WHERE id = ? AND workspace_id = ?", [
+        pageId,
+        workspaceId,
+      ])
+    : null;
+  const res = await presenceStub(workspaceId).fetch(
+    `https://do/state${inWorkspace ? `?pageId=${encodeURIComponent(inWorkspace.id)}` : ""}`,
+  );
   return res.json();
 }

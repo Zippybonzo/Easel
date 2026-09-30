@@ -2,6 +2,7 @@
 
 import type { DatabaseStore } from "@/database/store";
 import type { PropertyDTO } from "@/database/types";
+import { propertyIcons } from "@/database/ui/layout-meta";
 import { createFilePanel } from "@/editor/file-panel";
 import { pasteFiles, shouldPasteAsFiles } from "@/editor/paste-files";
 import { type SlashItem, filterSlashItems } from "@/editor/slash-menu";
@@ -10,7 +11,7 @@ import { debounce } from "@/lib/debounce";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
-import { Input, Select, Switch, Textarea } from "@/ui/inputs";
+import { Icon } from "@/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
@@ -29,7 +30,52 @@ import { FormRuntime } from "./runtime";
 import { type FormQuestionRef, FormSchemaProvider } from "./schema-context";
 import { SectionBlock, ensureOpeningSection, newSectionBlock } from "./section-block";
 import { splitSections } from "./sections";
+import { FormHeaderEditor, FormSettingsPanel } from "./settings-panel";
 import { QUESTION_PROPERTY_TYPES, buildFormSlashItems } from "./slash-menu";
+
+type NewQuestionKind = {
+  key: string;
+  label: string;
+  name: string;
+  type: string;
+  long?: boolean;
+  config?: Record<string, unknown>;
+  options?: { name: string; color?: string }[];
+};
+
+const NEW_QUESTION_KINDS: NewQuestionKind[] = [
+  { key: "short", label: "Short answer", name: "Question", type: "text" },
+  {
+    key: "long",
+    label: "Long answer",
+    name: "Long answer",
+    type: "text",
+    long: true,
+    config: { multiline: true },
+  },
+  { key: "number", label: "Number", name: "Number", type: "number" },
+  {
+    key: "select",
+    label: "Select",
+    name: "Choice",
+    type: "select",
+    options: [{ name: "Option 1" }, { name: "Option 2" }, { name: "Option 3" }],
+  },
+  {
+    key: "multi",
+    label: "Multi-select",
+    name: "Choices",
+    type: "multi_select",
+    options: [{ name: "Option 1" }, { name: "Option 2" }, { name: "Option 3" }],
+  },
+  { key: "date", label: "Date", name: "Date", type: "date" },
+  { key: "checkbox", label: "Checkbox", name: "Checkbox", type: "checkbox" },
+  { key: "url", label: "URL", name: "Link", type: "url" },
+  { key: "email", label: "Email", name: "Email", type: "email" },
+  { key: "phone", label: "Phone", name: "Phone", type: "phone" },
+  { key: "person", label: "Person (signed-in forms)", name: "Person", type: "person" },
+  { key: "files", label: "File upload (signed-in forms)", name: "Files", type: "files" },
+];
 
 const formFilePanel = createFilePanel({ teamspaceId: null });
 
@@ -83,6 +129,15 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
     save(document);
   };
 
+  const updateSettings = async (settings: Record<string, unknown>) => {
+    try {
+      const next = await apiPatch<FormDTO>(`/api/forms/${viewId}`, { settings });
+      setForm(next);
+    } catch (e) {
+      toast((e as Error).message || "Could not save the form settings", { tone: "error" });
+    }
+  };
+
   if (!form) return <Skeleton className="h-64 w-full" />;
 
   return (
@@ -119,18 +174,20 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
                 <Settings2 size={14} /> Settings
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[320px] p-3">
-              <FormSettings
-                form={form}
-                onChange={async (settings) => {
-                  const next = await apiPatch<FormDTO>(`/api/forms/${viewId}`, { settings });
-                  setForm(next);
-                }}
+            <PopoverContent className="w-[340px] p-3">
+              <FormSettingsPanel
+                settings={form.settings ?? {}}
+                properties={form.properties}
+                onChange={updateSettings}
               />
             </PopoverContent>
           </Popover>
         </div>
       </div>
+
+      {tab === "build" ? (
+        <FormHeaderEditor settings={form.settings ?? {}} onChange={updateSettings} />
+      ) : null}
 
       {tab === "build" ? (
         <BuilderCanvas form={form} doc={doc} store={store} onDocumentChange={onDocumentChange} />
@@ -160,9 +217,7 @@ function BuilderCanvas({
   const editor = useCreateBlockNote(
     {
       schema: builderSchema,
-      initialContent: form.document?.length
-        ? form.document
-        : [{ type: "heading", props: { level: 1 }, content: form.settings.title ?? "Form" }],
+      initialContent: form.document?.length ? form.document : undefined,
       uploadFile: async (file: File) => `/api/files/${await uploadFile(file)}`,
       pasteHandler: ({ event, editor: ed, defaultPasteHandler }) => {
         if (!shouldPasteAsFiles(event)) return defaultPasteHandler();
@@ -173,6 +228,12 @@ function BuilderCanvas({
     },
     [form.viewId],
   );
+
+  const [extraProperties, setExtraProperties] = useState<PropertyDTO[]>([]);
+  const properties = useMemo(() => {
+    const known = new Set(form.properties.map((p) => p.id));
+    return [...form.properties, ...extraProperties.filter((p) => !known.has(p.id))];
+  }, [form.properties, extraProperties]);
 
   const sections = useMemo(() => splitSections(doc), [doc]);
 
@@ -207,17 +268,23 @@ function BuilderCanvas({
     return out;
   }, [sections]);
 
-  const createQuestionProperty = async (long?: boolean): Promise<string | null> => {
+  const createQuestionProperty = async (
+    long?: boolean,
+    kind?: NewQuestionKind,
+  ): Promise<string | null> => {
+    const spec = kind ?? (long ? NEW_QUESTION_KINDS[1]! : NEW_QUESTION_KINDS[0]!);
     try {
       const created = await apiPost<{ property: PropertyDTO }>(
         `/api/databases/${form.databaseId}/properties`,
         {
-          name: long ? "Long answer" : "Question",
-          type: "text",
-          config: long ? { multiline: true } : {},
+          name: spec.name,
+          type: spec.type,
+          config: spec.config ?? {},
+          options: spec.options,
         },
       );
       store.refresh();
+      setExtraProperties((prev) => [...prev, created.property]);
       return created.property.id;
     } catch (e) {
       toast((e as Error).message || "Could not add the question", { tone: "error" });
@@ -231,10 +298,10 @@ function BuilderCanvas({
     onDocumentChange(editor.document as any[]);
   };
 
-  const addQuestion = async (property?: PropertyDTO, long?: boolean) => {
-    const targetId = property?.id ?? (await createQuestionProperty(long));
+  const addQuestion = async (property?: PropertyDTO, kind?: NewQuestionKind) => {
+    const targetId = property?.id ?? (await createQuestionProperty(kind?.long, kind));
     if (!targetId) return;
-    appendBlock(newQuestionBlock(targetId, property ? prefersLongAnswer(property) : long));
+    appendBlock(newQuestionBlock(targetId, property ? prefersLongAnswer(property) : kind?.long));
   };
 
   const addSection = () => {
@@ -242,20 +309,26 @@ function BuilderCanvas({
     appendBlock(newSectionBlock(`Section ${sections.length + 1}`));
   };
 
+  const asked = useMemo(() => new Set(questions.map((q) => q.propertyId)), [questions]);
+  const unaskedProperties = useMemo(
+    () => properties.filter((p) => QUESTION_PROPERTY_TYPES.includes(p.type) && !asked.has(p.id)),
+    [properties, asked],
+  );
+
   const slashItems = useMemo(
     () =>
       editor
         ? buildFormSlashItems(editor, {
-            properties: form.properties,
+            properties,
             onCreateQuestion: createQuestionProperty,
             sectionCount: sections.length,
           })
         : [],
-    [editor, form.properties, form.databaseId, sections.length],
+    [editor, properties, form.databaseId, sections.length],
   );
 
   return (
-    <FormSchemaProvider value={{ properties: form.properties, questions, sections: sectionRefs }}>
+    <FormSchemaProvider value={{ properties, questions, sections: sectionRefs }}>
       <div className="easel-editor rounded-[8px] border border-[var(--border)] p-4">
         <BlockNoteView
           editor={editor}
@@ -283,33 +356,39 @@ function BuilderCanvas({
                 <Plus size={14} /> Add a question
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[240px] p-1.5">
-              <button
-                type="button"
-                className="flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
-                onClick={() => addQuestion()}
-              >
-                <Plus size={14} /> Short answer
-              </button>
-              <button
-                type="button"
-                className="flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
-                onClick={() => addQuestion(undefined, true)}
-              >
-                <AlignLeft size={14} /> Long answer
-              </button>
-              {form.properties
-                .filter((p) => QUESTION_PROPERTY_TYPES.includes(p.type))
-                .map((p) => (
-                  <button
-                    type="button"
-                    key={p.id}
-                    className="flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
-                    onClick={() => addQuestion(p)}
-                  >
-                    {p.name}
-                  </button>
-                ))}
+            <PopoverContent className="max-h-[360px] w-[260px] overflow-y-auto p-1.5">
+              {unaskedProperties.length ? (
+                <>
+                  <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
+                    From an existing property
+                  </div>
+                  {unaskedProperties.map((p) => (
+                    <button
+                      type="button"
+                      key={p.id}
+                      className="flex h-7 w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+                      onClick={() => addQuestion(p)}
+                    >
+                      <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />
+                      <span className="truncate">{p.name}</span>
+                    </button>
+                  ))}
+                </>
+              ) : null}
+              <div className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
+                New property
+              </div>
+              {NEW_QUESTION_KINDS.map((kind) => (
+                <button
+                  type="button"
+                  key={kind.key}
+                  className="flex h-7 w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+                  onClick={() => addQuestion(undefined, kind)}
+                >
+                  <Icon name={propertyIcons[kind.type] ?? "Square"} size={14} />
+                  {kind.label}
+                </button>
+              ))}
             </PopoverContent>
           </Popover>
           <Button size="sm" variant="outline" onClick={addSection}>
@@ -323,104 +402,5 @@ function BuilderCanvas({
         </div>
       </div>
     </FormSchemaProvider>
-  );
-}
-
-function FormSettings({
-  form,
-  onChange,
-}: {
-  form: FormDTO;
-  onChange: (settings: Record<string, unknown>) => Promise<void>;
-}) {
-  const s = form.settings ?? {};
-  return (
-    <div className="flex flex-col gap-2">
-      <Input
-        placeholder="Form title"
-        defaultValue={s.title ?? ""}
-        onBlur={(e) => onChange({ title: e.target.value })}
-      />
-      <Input
-        placeholder="Submit button label"
-        defaultValue={s.submitLabel ?? "Submit"}
-        onBlur={(e) => onChange({ submitLabel: e.target.value })}
-      />
-      <Select
-        value={s.confirmationType ?? "message"}
-        onValueChange={(confirmationType) => onChange({ confirmationType })}
-        options={[
-          { value: "message", label: "Show a message" },
-          { value: "redirect", label: "Redirect to a URL" },
-        ]}
-      />
-      {s.confirmationType === "redirect" ? (
-        <Input
-          placeholder="https://…"
-          defaultValue={s.redirectUrl ?? ""}
-          onBlur={(e) => onChange({ redirectUrl: e.target.value })}
-        />
-      ) : (
-        <Textarea
-          rows={2}
-          placeholder="Thanks — your response has been recorded."
-          defaultValue={s.confirmationMessage ?? ""}
-          onBlur={(e) => onChange({ confirmationMessage: e.target.value })}
-        />
-      )}
-      <label className="flex items-center justify-between text-[13px]">
-        Accepting responses
-        <Switch
-          checked={s.accepting !== false}
-          onCheckedChange={(v) => onChange({ accepting: v })}
-        />
-      </label>
-      <label className="flex items-center justify-between text-[13px]">
-        Require sign in
-        <Switch checked={!!s.requireLogin} onCheckedChange={(v) => onChange({ requireLogin: v })} />
-      </label>
-      <label className="flex items-center justify-between text-[13px]">
-        One response per person
-        <Switch checked={!!s.onePerUser} onCheckedChange={(v) => onChange({ onePerUser: v })} />
-      </label>
-      <label className="flex items-center justify-between text-[13px]">
-        Notify in app
-        <Switch
-          checked={s.notifyInApp !== false}
-          onCheckedChange={(v) => onChange({ notifyInApp: v })}
-        />
-      </label>
-      <label className="flex items-center justify-between text-[13px]">
-        Notify on Discord
-        <Switch
-          checked={!!s.notifyDiscord}
-          onCheckedChange={(v) => onChange({ notifyDiscord: v })}
-        />
-      </label>
-      <Input
-        type="datetime-local"
-        defaultValue={s.closesAt ? new Date(s.closesAt).toISOString().slice(0, 16) : ""}
-        onBlur={(e) =>
-          onChange({ closesAt: e.target.value ? new Date(e.target.value).toISOString() : null })
-        }
-      />
-      <Input
-        type="number"
-        placeholder="Response limit"
-        defaultValue={s.responseLimit ?? ""}
-        onBlur={(e) => onChange({ responseLimit: e.target.value ? Number(e.target.value) : null })}
-      />
-      <Select
-        value={s.submitterPropertyId ?? ""}
-        onValueChange={(submitterPropertyId) => onChange({ submitterPropertyId })}
-        placeholder="Record the responder in…"
-        options={[
-          { value: "", label: "Do not record" },
-          ...form.properties
-            .filter((p) => p.type === "person")
-            .map((p) => ({ value: p.id, label: p.name })),
-        ]}
-      />
-    </div>
   );
 }

@@ -14,7 +14,6 @@ export function StorageSettings({ stats }: { stats: any }) {
 
   return (
     <div>
-      <h1 className="mb-6 text-[24px] font-bold">Storage</h1>
       <p className="mb-6 text-[15px]">
         <span className="text-[24px] font-semibold">{formatBytes(stats.totalBytes)}</span>{" "}
         <span className="text-[var(--text-secondary)]">across {stats.fileCount} files</span>

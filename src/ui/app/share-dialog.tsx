@@ -1,13 +1,17 @@
 "use client";
 
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
-import { Check, Copy, Globe, Link2, Loader2, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
+import { relativeTime } from "@/lib/time";
+import { useIsMobile } from "@/lib/use-media-query";
+import { Check, Copy, Globe, Link2, Loader2, Search, UserPlus } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";
-import { Dialog, DialogBody, DialogContent, DialogHeader } from "../dialog";
+import { Dialog, DialogBody, DialogContent } from "../dialog";
 import { Input, Select, Switch } from "../inputs";
+import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { useToast } from "../toast";
+import { useWorkspace } from "./providers";
 
 type ShareRow = {
   subjectType: "user" | "teamspace" | "everyone" | "public";
@@ -28,18 +32,52 @@ const ROLE_OPTIONS = [
   { value: "none", label: "Remove" },
 ];
 
+function ShareShell({
+  open,
+  onOpenChange,
+  anchor,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  anchor?: ReactNode;
+  children: ReactNode;
+}) {
+  if (anchor)
+    return (
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger asChild>{anchor}</PopoverTrigger>
+        <PopoverContent align="end" sideOffset={6} className="w-[480px] overflow-hidden p-0">
+          {children}
+        </PopoverContent>
+      </Popover>
+    );
+  return (
+    <>
+      {anchor}
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent maxWidth={480}>{children}</DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 export function ShareDialog({
   pageId,
   open,
   onOpenChange,
   canShare,
+  anchor,
 }: {
   pageId: string;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   canShare: boolean;
+  anchor?: ReactNode;
 }) {
+  const mobile = useIsMobile();
   const { toast } = useToast();
+  const { user: viewer } = useWorkspace();
   const [tab, setTab] = useState<"share" | "publish">("share");
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
@@ -47,10 +85,11 @@ export function ShareDialog({
   const [loading, setLoading] = useState(true);
   const [publish, setPublish] = useState<{
     slug: string;
+    path: string;
     allowSearchEngines: boolean;
     allowDuplicate: boolean;
     published: boolean;
-  }>({ slug: "", allowSearchEngines: false, allowDuplicate: false, published: false });
+  }>({ slug: "", path: "", allowSearchEngines: false, allowDuplicate: false, published: false });
 
   useEffect(() => {
     if (!open) return;
@@ -65,6 +104,7 @@ export function ShareDialog({
         if (p)
           setPublish({
             slug: p.slug ?? "",
+            path: p.path ?? "",
             allowSearchEngines: !!p.allowSearchEngines,
             allowDuplicate: !!p.allowDuplicate,
             published: !!p.published,
@@ -94,227 +134,376 @@ export function ShareDialog({
   const everyone = shares.find((s) => s.subjectType === "everyone");
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent maxWidth={480}>
-        <div className="flex items-center gap-1 border-b border-[var(--border)] px-4 pt-3">
-          {(["share", "publish"] as const).map((t) => (
-            <button
-              type="button"
-              key={t}
-              className={`easel-hover relative h-8 rounded-[6px] px-2.5 text-[14px] font-medium capitalize ${
-                tab === t ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]"
-              }`}
-              onClick={() => setTab(t)}
-            >
-              {t}
-              {tab === t ? (
-                <span className="absolute inset-x-1 -bottom-[13px] h-0.5 rounded-full bg-[var(--text-primary)]" />
-              ) : null}
-            </button>
-          ))}
+    <ShareShell open={open} onOpenChange={onOpenChange} anchor={mobile ? undefined : anchor}>
+      <div className="flex items-center gap-1 border-b border-[var(--border)] px-4 pt-3">
+        {(["share", "publish"] as const).map((t) => (
           <button
             type="button"
-            className="easel-hover mb-1 ml-auto flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            onClick={() => {
-              navigator.clipboard.writeText(`${location.origin}/${pageId}`);
-              toast("Link copied");
-            }}
+            key={t}
+            className={`easel-hover relative h-8 rounded-[8px] px-2.5 text-[14px] font-medium capitalize ${
+              tab === t ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]"
+            }`}
+            onClick={() => setTab(t)}
           >
-            <Link2 size={14} /> Copy link
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="flex h-40 items-center justify-center">
-            <Loader2 size={18} className="easel-spin text-[var(--text-tertiary)]" />
-          </div>
-        ) : tab === "share" ? (
-          <DialogBody className="px-4 py-3">
-            {canShare ? (
-              <div className="relative mb-3">
-                <Search
-                  size={14}
-                  className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
-                />
-                <Input
-                  placeholder="Search people and teamspaces…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="pl-7"
-                />
-                {query && filtered.length ? (
-                  <div
-                    className="easel-scroll easel-fade absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto rounded-[8px] bg-[var(--bg-primary)] p-1.5"
-                    style={{ boxShadow: "var(--shadow-popover)" }}
-                  >
-                    {filtered.slice(0, 20).map((c) => (
-                      <button
-                        type="button"
-                        key={c.id}
-                        className="easel-hover flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-left hover:bg-[var(--bg-hover)]"
-                        onClick={async () => {
-                          await setRole({ subjectType: c.kind, subjectId: c.id }, "edit");
-                          setQuery("");
-                        }}
-                      >
-                        <Avatar name={c.name} src={c.avatarUrl} userId={c.id} size={20} />
-                        <span className="truncate text-[14px]">{c.name}</span>
-                        <span className="ml-auto text-[12px] text-[var(--text-tertiary)]">
-                          {c.kind}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+            {t}
+            {tab === t ? (
+              <span className="absolute inset-x-1 -bottom-[13px] h-0.5 rounded-full bg-[var(--text-primary)]" />
             ) : null}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="easel-hover mb-1 ml-auto flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          onClick={() => {
+            navigator.clipboard.writeText(`${location.origin}/${pageId}`);
+            toast("Link copied");
+          }}
+        >
+          <Link2 size={14} /> Copy link
+        </button>
+      </div>
 
-            <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
-              General access
-            </div>
-            <div className="mb-3 flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--bg-hover)]">
-                <Globe size={15} className="text-[var(--text-secondary)]" />
-              </span>
-              <span className="flex-1 text-[14px]">Everyone in the workspace</span>
-              <Select
-                value={everyone?.role ?? "none"}
-                onValueChange={(v) => setRole({ subjectType: "everyone", subjectId: "" }, v)}
-                options={ROLE_OPTIONS.map((o) => ({
-                  ...o,
-                  label: o.value === "none" ? "No access" : o.label,
-                }))}
-                disabled={!canShare}
+      {loading ? (
+        <div className="flex h-40 items-center justify-center">
+          <Loader2 size={18} className="easel-spin text-[var(--text-tertiary)]" />
+        </div>
+      ) : tab === "share" ? (
+        <DialogBody className="px-4 py-3">
+          {canShare ? (
+            <div className="relative mb-3">
+              <Search
+                size={14}
+                className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
               />
-            </div>
-
-            <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
-              People with access
-            </div>
-            <div className="flex flex-col">
-              {shares
-                .filter((s) => s.subjectType !== "everyone" && s.subjectType !== "public")
-                .map((s) => (
-                  <div
-                    key={`${s.subjectType}:${s.subjectId}`}
-                    className="easel-hover -mx-1 flex items-center gap-2 rounded-[6px] px-1 py-1.5 hover:bg-[var(--bg-hover)]"
-                  >
-                    <Avatar
-                      name={s.name ?? "Unknown"}
-                      src={s.avatarUrl}
-                      userId={s.subjectId}
-                      size={26}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px]">{s.name ?? s.subjectId}</div>
-                      {s.inherited ? (
-                        <div className="text-[12px] text-[var(--text-tertiary)]">
-                          Inherited from a parent page
-                        </div>
-                      ) : null}
-                    </div>
-                    <Select
-                      value={s.role}
-                      onValueChange={(v) =>
-                        setRole({ subjectType: s.subjectType, subjectId: s.subjectId }, v)
-                      }
-                      options={ROLE_OPTIONS}
-                      disabled={!canShare || s.inherited}
-                    />
-                  </div>
-                ))}
-              {!shares.filter((s) => s.subjectType === "user").length ? (
-                <p className="py-2 text-[13px] text-[var(--text-tertiary)]">
-                  Only people with teamspace access can open this page.
-                </p>
+              <Input
+                placeholder="Search people and teamspaces…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="pl-7"
+              />
+              {query && filtered.length ? (
+                <div
+                  className="easel-scroll easel-fade absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto rounded-[10px] bg-[var(--bg-primary)] p-1.5"
+                  style={{ boxShadow: "var(--shadow-popover)" }}
+                >
+                  {filtered.slice(0, 20).map((c) => (
+                    <button
+                      type="button"
+                      key={c.id}
+                      className="easel-hover flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left hover:bg-[var(--bg-hover)]"
+                      onClick={async () => {
+                        await setRole({ subjectType: c.kind, subjectId: c.id }, "edit");
+                        setQuery("");
+                      }}
+                    >
+                      <Avatar name={c.name} src={c.avatarUrl} userId={c.id} size={20} />
+                      <span className="truncate text-[14px]">{c.name}</span>
+                      <span className="ml-auto text-[12px] text-[var(--text-tertiary)]">
+                        {c.kind}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               ) : null}
             </div>
-          </DialogBody>
-        ) : (
-          <DialogBody className="px-4 py-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-[14px] font-medium">Publish to the web</div>
-                <div className="text-[12px] text-[var(--text-secondary)]">
-                  Anyone with the link can read this page.
+          ) : null}
+
+          <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+            General access
+          </div>
+          <div className="mb-3 flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--bg-hover)]">
+              <Globe size={15} className="text-[var(--text-secondary)]" />
+            </span>
+            <span className="flex-1 text-[14px]">Everyone in the workspace</span>
+            <Select
+              value={everyone?.role ?? "none"}
+              onValueChange={(v) => setRole({ subjectType: "everyone", subjectId: "" }, v)}
+              options={ROLE_OPTIONS.map((o) => ({
+                ...o,
+                label: o.value === "none" ? "No access" : o.label,
+              }))}
+              disabled={!canShare}
+            />
+          </div>
+
+          <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+            People with access
+          </div>
+          <div className="flex flex-col">
+            {shares
+              .filter((s) => s.subjectType !== "everyone" && s.subjectType !== "public")
+              .map((s) => (
+                <div
+                  key={`${s.subjectType}:${s.subjectId}`}
+                  className="easel-hover -mx-1 flex items-center gap-2 rounded-[8px] px-1 py-1.5 hover:bg-[var(--bg-hover)]"
+                >
+                  <Avatar
+                    name={s.name ?? "Unknown"}
+                    src={s.avatarUrl}
+                    userId={s.subjectId}
+                    size={26}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[14px]">{s.name ?? s.subjectId}</div>
+                    {s.inherited ? (
+                      <div className="text-[12px] text-[var(--text-tertiary)]">
+                        Inherited from a parent page
+                      </div>
+                    ) : null}
+                  </div>
+                  <Select
+                    value={s.role}
+                    onValueChange={(v) =>
+                      setRole({ subjectType: s.subjectType, subjectId: s.subjectId }, v)
+                    }
+                    options={ROLE_OPTIONS}
+                    disabled={!canShare || s.inherited}
+                  />
                 </div>
+              ))}
+            {!shares.filter((s) => s.subjectType === "user").length ? (
+              <p className="py-2 text-[13px] text-[var(--text-tertiary)]">
+                Only people with teamspace access can open this page.
+              </p>
+            ) : null}
+          </div>
+          {canShare && viewer.role !== "guest" ? <GuestInvites pageId={pageId} /> : null}
+        </DialogBody>
+      ) : (
+        <DialogBody className="px-4 py-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-[14px] font-medium">Publish to the web</div>
+              <div className="text-[12px] text-[var(--text-secondary)]">
+                Anyone with the link can read this page.
               </div>
-              <Switch
-                checked={publish.published}
-                onCheckedChange={async (v) => {
-                  if (v) {
-                    const res = await apiPost<{ slug: string }>(`/api/pages/${pageId}/publish`, {
+            </div>
+            <Switch
+              checked={publish.published}
+              onCheckedChange={async (v) => {
+                if (v) {
+                  const res = await apiPost<{ slug: string; path?: string }>(
+                    `/api/pages/${pageId}/publish`,
+                    {
                       allowSearchEngines: publish.allowSearchEngines,
                       allowDuplicate: publish.allowDuplicate,
-                    });
-                    setPublish((p) => ({ ...p, published: true, slug: res.slug }));
-                  } else {
-                    await apiDelete(`/api/pages/${pageId}/publish`);
-                    setPublish((p) => ({ ...p, published: false }));
-                  }
-                }}
-              />
-            </div>
+                    },
+                  );
+                  setPublish((p) => ({
+                    ...p,
+                    published: true,
+                    slug: res.slug,
+                    path: res.path ?? p.path,
+                  }));
+                } else {
+                  await apiDelete(`/api/pages/${pageId}/publish`);
+                  setPublish((p) => ({ ...p, published: false }));
+                }
+              }}
+            />
+          </div>
 
-            {publish.published ? (
-              <div className="mt-4 flex flex-col gap-3">
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={publish.slug}
-                    onChange={(e) => setPublish((p) => ({ ...p, slug: e.target.value }))}
-                    onBlur={async () => {
-                      const res = await apiPost<{ slug: string }>(`/api/pages/${pageId}/publish`, {
+          {publish.published ? (
+            <div className="mt-4 flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <Input
+                  value={publish.slug}
+                  onChange={(e) => setPublish((p) => ({ ...p, slug: e.target.value }))}
+                  onBlur={async () => {
+                    const res = await apiPost<{ slug: string; path?: string }>(
+                      `/api/pages/${pageId}/publish`,
+                      {
                         slug: publish.slug,
                         allowSearchEngines: publish.allowSearchEngines,
                         allowDuplicate: publish.allowDuplicate,
-                      });
-                      setPublish((p) => ({ ...p, slug: res.slug }));
-                    }}
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      navigator.clipboard.writeText(`${location.origin}/p/${publish.slug}`);
-                      toast("Public link copied");
-                    }}
-                  >
-                    <Copy size={14} /> Copy
-                  </Button>
-                </div>
-                <label className="flex items-center justify-between text-[14px]">
-                  Allow search engines
-                  <Switch
-                    checked={publish.allowSearchEngines}
-                    onCheckedChange={async (v) => {
-                      setPublish((p) => ({ ...p, allowSearchEngines: v }));
-                      await apiPost(`/api/pages/${pageId}/publish`, {
-                        slug: publish.slug,
-                        allowSearchEngines: v,
-                        allowDuplicate: publish.allowDuplicate,
-                      });
-                    }}
-                  />
-                </label>
-                <label className="flex items-center justify-between text-[14px]">
-                  Allow duplicate as template
-                  <Switch
-                    checked={publish.allowDuplicate}
-                    onCheckedChange={async (v) => {
-                      setPublish((p) => ({ ...p, allowDuplicate: v }));
-                      await apiPost(`/api/pages/${pageId}/publish`, {
-                        slug: publish.slug,
-                        allowSearchEngines: publish.allowSearchEngines,
-                        allowDuplicate: v,
-                      });
-                    }}
-                  />
-                </label>
+                      },
+                    );
+                    setPublish((p) => ({ ...p, slug: res.slug, path: res.path ?? p.path }));
+                  }}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    navigator.clipboard.writeText(`${location.origin}${publish.path}`);
+                    toast("Public link copied");
+                  }}
+                >
+                  <Copy size={14} /> Copy
+                </Button>
               </div>
-            ) : null}
-          </DialogBody>
-        )}
-      </DialogContent>
-    </Dialog>
+              <label className="flex items-center justify-between text-[14px]">
+                Allow search engines
+                <Switch
+                  checked={publish.allowSearchEngines}
+                  onCheckedChange={async (v) => {
+                    setPublish((p) => ({ ...p, allowSearchEngines: v }));
+                    await apiPost(`/api/pages/${pageId}/publish`, {
+                      slug: publish.slug,
+                      allowSearchEngines: v,
+                      allowDuplicate: publish.allowDuplicate,
+                    });
+                  }}
+                />
+              </label>
+              <label className="flex items-center justify-between text-[14px]">
+                Allow duplicate as template
+                <Switch
+                  checked={publish.allowDuplicate}
+                  onCheckedChange={async (v) => {
+                    setPublish((p) => ({ ...p, allowDuplicate: v }));
+                    await apiPost(`/api/pages/${pageId}/publish`, {
+                      slug: publish.slug,
+                      allowSearchEngines: publish.allowSearchEngines,
+                      allowDuplicate: v,
+                    });
+                  }}
+                />
+              </label>
+            </div>
+          ) : null}
+        </DialogBody>
+      )}
+    </ShareShell>
+  );
+}
+
+type InviteRow = {
+  id: string;
+  role: "view" | "comment" | "edit";
+  targetDiscordId: string | null;
+  maxUses: number;
+  uses: number;
+  expiresAt: string;
+};
+
+const INVITE_ROLES = [
+  { value: "view", label: "Can view" },
+  { value: "comment", label: "Can comment" },
+  { value: "edit", label: "Can edit" },
+];
+
+function GuestInvites({ pageId }: { pageId: string }) {
+  const { toast } = useToast();
+  const [invites, setInvites] = useState<InviteRow[]>([]);
+  const [open, setOpen] = useState(false);
+  const [role, setRole] = useState("view");
+  const [discordId, setDiscordId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+
+  const load = () =>
+    apiGet<{ invites: InviteRow[] }>(`/api/pages/${pageId}/invites`)
+      .then((r) => setInvites(r.invites))
+      .catch(() => {});
+
+  useEffect(() => {
+    load();
+  }, [pageId]);
+
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiPost<{ link: string }>(`/api/pages/${pageId}/invites`, {
+        role,
+        targetDiscordId: discordId.trim() || null,
+      });
+      setLink(res.link);
+      setDiscordId("");
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not create the invite");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 border-t border-[var(--border)] pt-3">
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-[12px] font-medium text-[var(--text-tertiary)]">Guests</span>
+        <Button
+          size="xs"
+          variant="subtle"
+          onClick={() => {
+            setOpen((v) => !v);
+            setLink(null);
+          }}
+        >
+          <UserPlus size={13} /> Invite a guest
+        </Button>
+      </div>
+
+      {open ? (
+        <div className="mt-2 flex flex-col gap-2 rounded-[8px] bg-[var(--bg-hover)] p-3">
+          <p className="text-[12px] text-[var(--text-secondary)]">
+            Guests sign in with Discord and only see this page. They do not need to be in your
+            server.
+          </p>
+          <div className="flex items-center gap-2">
+            <Select value={role} onValueChange={setRole} options={INVITE_ROLES} />
+            <Input
+              placeholder="Discord user id (optional)"
+              value={discordId}
+              inputMode="numeric"
+              onChange={(e) => setDiscordId(e.target.value)}
+            />
+            <Button size="sm" variant="primary" disabled={busy} onClick={create}>
+              {busy ? <Loader2 size={14} className="easel-spin" /> : null}
+              Create
+            </Button>
+          </div>
+          {error ? <p className="text-[12px] text-[var(--danger)]">{error}</p> : null}
+          {link ? (
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-[6px] bg-[var(--bg-primary)] px-2 py-1 font-mono text-[12px]">
+                {link}
+              </code>
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(link);
+                  toast("Invite link copied. It will not be shown again");
+                }}
+              >
+                <Copy size={13} /> Copy
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {invites.length ? (
+        <div className="mt-2 flex flex-col">
+          {invites.map((i) => (
+            <div key={i.id} className="flex items-center gap-2 py-1.5">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px]">
+                  {INVITE_ROLES.find((r) => r.value === i.role)?.label}
+                  {i.targetDiscordId ? ` · for ${i.targetDiscordId}` : ""}
+                </div>
+                <div className="text-[12px] text-[var(--text-tertiary)]">
+                  Used {i.uses} of {i.maxUses} · expires {relativeTime(i.expiresAt)}
+                </div>
+              </div>
+              <Button
+                size="xs"
+                variant="danger"
+                onClick={async () => {
+                  await apiDelete(`/api/pages/${pageId}/invites/${i.id}`);
+                  setInvites((prev) => prev.filter((x) => x.id !== i.id));
+                }}
+              >
+                Revoke
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { debounce } from "@/lib/debounce";
 import { apiGet, apiPost } from "@/lib/fetcher";
+import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import type { SearchHit } from "@/server/search";
 import { Command } from "cmdk";
@@ -186,7 +187,7 @@ export function QuickFind({
         value={value}
         onValueChange={setValue}
         loop
-        className="easel-fade-up flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-auto sm:max-h-[78vh] sm:w-[min(860px,calc(100vw-32px))] sm:rounded-[12px]"
+        className="easel-fade-up flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-auto sm:max-h-[78vh] sm:w-[min(860px,calc(100vw-32px))] sm:rounded-[14px]"
         style={{
           boxShadow: "var(--shadow-popover)",
           paddingTop: "var(--safe-top)",
@@ -325,7 +326,7 @@ export function QuickFind({
           {activeFilterCount ? (
             <button
               type="button"
-              className="easel-hover ml-auto rounded-[4px] px-2 py-1 text-[12px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover ml-auto rounded-[6px] px-2 py-1 text-[12px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
               onClick={() => setFilters(emptyFilters)}
             >
               Reset
@@ -457,19 +458,19 @@ export function QuickFind({
                   id="settings"
                   icon={<Settings size={14} />}
                   title="Go to settings"
-                  onSelect={() => go("/settings")}
+                  onSelect={() => go(workspacePath(workspace.slug, "settings"))}
                 />
                 <ActionItem
                   id="trash"
                   icon={<Trash2 size={14} />}
                   title="Go to trash"
-                  onSelect={() => go("/trash")}
+                  onSelect={() => go(workspacePath(workspace.slug, "trash"))}
                 />
                 <ActionItem
                   id="updates"
                   icon={<Clock size={14} />}
                   title="All updates"
-                  onSelect={() => go("/updates")}
+                  onSelect={() => go(workspacePath(workspace.slug, "updates"))}
                 />
               </Command.Group>
             ) : null}
@@ -499,7 +500,7 @@ export function QuickFind({
 }
 
 const itemClass =
-  "flex cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1.5 outline-none data-[selected=true]:bg-[var(--bg-hover)]";
+  "flex cursor-pointer items-center gap-2.5 rounded-[8px] px-2 py-1.5 outline-none data-[selected=true]:bg-[var(--bg-hover)]";
 
 function Hint({ keys, children }: { keys: string[]; children: React.ReactNode }) {
   return (
@@ -723,7 +724,7 @@ function PreviewPane({
               type="button"
               onClick={() => onCopyLink(data.id)}
               aria-label="Copy link"
-              className="easel-hover flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
             >
               <Link2 size={13} />
             </button>
@@ -731,7 +732,7 @@ function PreviewPane({
               type="button"
               onClick={() => onOpen(data.id)}
               aria-label="Open page"
-              className="easel-hover flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
             >
               <ArrowUpRight size={13} />
             </button>

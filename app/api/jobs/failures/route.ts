@@ -1,18 +1,17 @@
-import { forbidden } from "@/lib/errors";
-import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { notFound } from "@/lib/errors";
+import { json, parseBody, route } from "@/server/api/handler";
 import { listFailures, retryFailure } from "@/server/queue/failures";
+import { requireWorkspaceAdmin } from "@/server/tenancy/context";
 import { z } from "zod";
 
 export const GET = route(async () => {
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden();
-  return json({ failures: await listFailures() });
+  const ctx = await requireWorkspaceAdmin();
+  return json({ failures: await listFailures(ctx.workspace.id) });
 });
 
 export const POST = route(async (request) => {
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden();
+  const ctx = await requireWorkspaceAdmin();
   const { id } = await parseBody(request, z.object({ id: z.string() }));
-  await retryFailure(id);
+  if (!(await retryFailure(id, ctx.workspace.id))) throw notFound();
   return json({ ok: true });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { commentBodyToInline, inlineToCommentBlocks } from "./comment-body";
 
 export type ThreadComment = {
   id: string;
@@ -28,6 +29,11 @@ export class EaselThreadStore {
   private userId: string;
   private cache = new Map<string, Thread>();
   private listeners = new Set<(threads: Map<string, Thread>) => void>();
+  private loaded: Promise<Map<string, Thread>> | null = null;
+  private onRemote = () => {
+    this.load().catch(() => {});
+  };
+  anchorBlock: () => string | null = () => null;
 
   constructor(pageId: string, userId: string) {
     this.pageId = pageId;
@@ -45,7 +51,7 @@ export class EaselThreadStore {
         createdAt: new Date(c.createdAt),
         updatedAt: new Date(c.editedAt ?? c.createdAt),
         reactions: c.reactions.map((r: any) => ({ emoji: r.emoji, userIds: r.users })),
-        body: c.body,
+        body: inlineToCommentBlocks(c.body),
         metadata: { blockId: c.blockId, markId: c.markId },
       };
       if (existing) existing.comments.push(comment);
@@ -72,10 +78,21 @@ export class EaselThreadStore {
   // and takes the whole editor down. BlockNote does its own initial pass via
   // `editor.onCreate` + `getThreads()`, and `load()` emits once the fetch
   // resolves, so no initial state is lost by deferring.
+  ready(): Promise<Map<string, Thread>> {
+    this.loaded ??= this.load().catch(() => this.cache);
+    return this.loaded;
+  }
+
   subscribe(listener: (threads: Map<string, Thread>) => void): () => void {
     this.listeners.add(listener);
-    this.load().catch(() => {});
-    return () => this.listeners.delete(listener);
+    if (this.listeners.size === 1 && typeof window !== "undefined")
+      window.addEventListener("easel:comments-changed", this.onRemote);
+    void this.ready();
+    return () => {
+      this.listeners.delete(listener);
+      if (!this.listeners.size && typeof window !== "undefined")
+        window.removeEventListener("easel:comments-changed", this.onRemote);
+    };
   }
 
   private emit() {
@@ -88,8 +105,8 @@ export class EaselThreadStore {
 
   async createThread(options: { initialComment: { body: any }; metadata?: any }): Promise<Thread> {
     const created = await apiPost<{ comment: any }>(`/api/pages/${this.pageId}/comments`, {
-      body: options.initialComment.body,
-      blockId: options.metadata?.blockId ?? null,
+      body: commentBodyToInline(options.initialComment.body),
+      blockId: options.metadata?.blockId ?? this.anchorBlock(),
       markId: options.metadata?.markId ?? null,
     });
     await this.load();
@@ -99,14 +116,16 @@ export class EaselThreadStore {
   async addComment(options: { comment: { body: any }; threadId: string }): Promise<ThreadComment> {
     await apiPost(`/api/pages/${this.pageId}/comments`, {
       threadId: options.threadId,
-      body: options.comment.body,
+      body: commentBodyToInline(options.comment.body),
     });
     await this.load();
     return this.cache.get(options.threadId)!.comments.slice(-1)[0]!;
   }
 
   async updateComment(options: { comment: { body: any }; threadId: string; commentId: string }) {
-    await apiPatch(`/api/comments/${options.commentId}`, { body: options.comment.body });
+    await apiPatch(`/api/comments/${options.commentId}`, {
+      body: commentBodyToInline(options.comment.body),
+    });
     await this.load();
   }
 

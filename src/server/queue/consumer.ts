@@ -2,6 +2,7 @@ import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { db } from "../db/client";
 import { jobFailures } from "../db/schema";
+import { jobWorkspaceId } from "./failures";
 import { dedupeOk, flushDigest, handleJob } from "./handlers";
 import { enqueue } from "./producer";
 import { type Job, dedupKey, dedupWindowMs } from "./types";
@@ -27,6 +28,7 @@ export async function consumeBatch(batch: MessageBatch<Job>): Promise<void> {
     } catch (error) {
       console.error("job failed", job.type, error);
       if (message.attempts >= 5) {
+        const workspaceId = await jobWorkspaceId(job).catch(() => null);
         await db()
           .insert(jobFailures)
           .values({
@@ -35,6 +37,7 @@ export async function consumeBatch(batch: MessageBatch<Job>): Promise<void> {
             payloadJson: job as unknown as Record<string, any>,
             error: String((error as Error)?.message ?? error),
             attempts: String(message.attempts),
+            workspaceId,
             createdAt: nowIso(),
           })
           .onConflictDoNothing();

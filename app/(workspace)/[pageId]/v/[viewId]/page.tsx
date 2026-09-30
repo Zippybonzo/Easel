@@ -1,9 +1,29 @@
 import { getAuth } from "@/server/auth/current-user";
-import { getPage, pageAncestors } from "@/server/db/queries/pages";
+import { first } from "@/server/db/client";
+import {
+  getPage,
+  onlyVisible,
+  pageAncestors,
+  pageChromeState,
+  visiblePageTitle,
+} from "@/server/db/queries/pages";
 import { atLeast, resolvePagePermission } from "@/server/permissions";
 import { PageView } from "@/ui/app/page-view";
 import { PageChrome } from "@/ui/app/shell";
+import { WorkspaceGuard } from "@/ui/app/workspace-guard";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ pageId: string; viewId: string }>;
+}): Promise<Metadata> {
+  const { pageId } = await params;
+  const auth = await getAuth();
+  const title = await visiblePageTitle(auth?.user ?? null, pageId);
+  return title ? { title } : {};
+}
 
 export default async function ViewRoute({
   params,
@@ -14,12 +34,26 @@ export default async function ViewRoute({
   const auth = await getAuth();
   const level = await resolvePagePermission(auth?.user ?? null, pageId);
   if (level === "none") notFound();
-  const page = await getPage(pageId);
-  if (!page || page.kind !== "database") notFound();
-  const ancestors = await pageAncestors(pageId);
+  const [page, view] = await Promise.all([
+    getPage(pageId),
+    first("SELECT 1 AS ok FROM views WHERE id = ? AND database_id = ?", [viewId, pageId]),
+  ]);
+  if (!page || page.kind !== "database" || !view) notFound();
+  const wiki = !!(page.pageSettingsJson as { wiki?: boolean } | null)?.wiki;
+  const [ancestors, chrome, doc] = await Promise.all([
+    pageAncestors(pageId).then((rows) => onlyVisible(auth?.user ?? null, rows)),
+    pageChromeState(auth?.user.id ?? null, pageId),
+    wiki
+      ? first<{ snapshot_json: string | null }>(
+          "SELECT snapshot_json FROM page_documents WHERE page_id = ?",
+          [pageId],
+        )
+      : null,
+  ]);
 
   return (
     <>
+      <WorkspaceGuard workspaceId={page.workspaceId} />
       <PageChrome
         breadcrumbs={[
           ...ancestors.map((a) => ({ id: a.id, title: a.title, icon: a.iconJson })),
@@ -36,11 +70,11 @@ export default async function ViewRoute({
           locked: !!page.locked,
           hasCover: !!page.coverJson,
           lastEditedAt: page.lastEditedAt,
-          favorite: false,
-          published: false,
+          favorite: chrome.favorite,
+          published: chrome.published,
           canEdit: atLeast(level, "edit"),
           canShare: level === "full",
-          openThreads: 0,
+          openThreads: chrome.openThreads,
         }}
       />
       <PageView
@@ -57,8 +91,9 @@ export default async function ViewRoute({
           locked: !!page.locked,
           databaseId: null,
           teamspaceId: page.teamspaceId,
+          wiki,
         }}
-        document={[]}
+        document={doc?.snapshot_json ? JSON.parse(doc.snapshot_json) : []}
         canEdit={atLeast(level, "edit")}
         backlinks={[]}
         viewId={viewId}

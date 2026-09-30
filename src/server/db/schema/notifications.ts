@@ -11,7 +11,9 @@ export type NotificationKind =
   | "form_submission"
   | "date_reminder"
   | "teamspace_invite"
-  | "export_ready";
+  | "export_ready"
+  | "verification_expired"
+  | "automation";
 
 export const notifications = sqliteTable(
   "notifications",
@@ -23,15 +25,24 @@ export const notifications = sqliteTable(
     pageId: text("page_id"),
     actorId: text("actor_id"),
     readAt: text("read_at"),
+    workspaceId: text("workspace_id"),
     createdAt: text("created_at").notNull(),
   },
-  (t) => [index("notifications_user_idx").on(t.userId, t.readAt, t.createdAt)],
+  (t) => [
+    index("notifications_user_idx").on(t.userId, t.readAt, t.createdAt),
+    index("notifications_user_ws_idx").on(t.userId, t.workspaceId, t.readAt, t.createdAt),
+  ],
 );
 
 export type NotificationPrefs = {
   inApp: Record<string, boolean>;
   discordDm: Record<string, boolean>;
+  discordDmEnabled?: boolean;
   discordUserId?: string;
+  digest?: "off" | "daily" | "weekly";
+  digestHour?: number;
+  timezone?: string;
+  lastDigestAt?: string;
 };
 
 export const notificationPrefs = sqliteTable("notification_prefs", {

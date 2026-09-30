@@ -55,6 +55,19 @@ export function formatNumber(v: number | null, cfg: NumberConfig): string {
   }
 }
 
+export function formatLooseNumber(
+  v: number,
+  cfg: { numberFormat?: string; precision?: number | null } | undefined,
+): string {
+  return formatNumber(v, {
+    format: (cfg?.numberFormat ?? "number") as NumberFormat,
+    showAs: "number",
+    color: "blue",
+    divideBy: 0,
+    precision: cfg?.precision ?? null,
+  });
+}
+
 export const numberProperty: PropertyCore<NumberConfig, NumberValue> = {
   id: "number",
   label: "Number",

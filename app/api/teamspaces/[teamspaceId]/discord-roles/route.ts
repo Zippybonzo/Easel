@@ -1,27 +1,33 @@
-import { forbidden } from "@/lib/errors";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { fetchGuildRoles } from "@/server/auth/discord";
-import { env } from "@/server/cf";
 import {
   removeTeamspaceDiscordRole,
   setTeamspaceDiscordRole,
   teamspaceDiscordRoleList,
 } from "@/server/db/queries/teamspaces";
+import { requireTeamspaceManager, teamspaceWorkspaceId } from "@/server/permissions/targets";
+import { requireWorkspaceAdmin } from "@/server/tenancy/context";
 import { z } from "zod";
 
 export const GET = route(async (_request, { params }) => {
   const { teamspaceId } = await params;
-  await requireAuthContext();
+  const { user } = await requireAuthContext();
+  await requireTeamspaceManager(user, teamspaceId);
+  const ctx = await requireWorkspaceAdmin({ workspaceId: await teamspaceWorkspaceId(teamspaceId) });
   return json({
     mappings: await teamspaceDiscordRoleList(teamspaceId),
-    guildRoles: await fetchGuildRoles(env().WORKSPACE_DISCORD_GUILD_ID),
+    guildRoles: ctx.workspace.discordGuildId
+      ? await fetchGuildRoles(ctx.workspace.discordGuildId)
+      : [],
   });
 });
 
 export const PUT = route(async (request, { params }) => {
   const { teamspaceId } = await params;
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden("Only admins can map Discord roles");
+  const { user } = await requireWorkspaceAdmin({
+    workspaceId: await teamspaceWorkspaceId(teamspaceId),
+  });
+  await requireTeamspaceManager(user, teamspaceId);
   const body = await parseBody(
     request,
     z.object({
@@ -35,8 +41,10 @@ export const PUT = route(async (request, { params }) => {
 
 export const DELETE = route(async (request, { params }) => {
   const { teamspaceId } = await params;
-  const { user } = await requireAuthContext();
-  if (!["owner", "admin"].includes(user.role)) throw forbidden("Only admins can map Discord roles");
+  const { user } = await requireWorkspaceAdmin({
+    workspaceId: await teamspaceWorkspaceId(teamspaceId),
+  });
+  await requireTeamspaceManager(user, teamspaceId);
   const discordRoleId = new URL(request.url).searchParams.get("discordRoleId") ?? "";
   await removeTeamspaceDiscordRole(teamspaceId, discordRoleId);
   return json({ ok: true });

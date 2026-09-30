@@ -89,6 +89,7 @@ export type TableOptions = {
   showRowNumbers?: boolean;
   manualOrder?: Record<string, string[]>;
   columnOrder?: string[];
+  columnWidths?: Record<string, number>;
   loadLimit?: number;
   repeat?: RepeatConfig | null;
   defaultTemplateId?: string | null;
@@ -115,12 +116,17 @@ export type CalendarOptions = TableOptions & {
   mode?: "month" | "week";
 };
 
+export type TimelineZoom = "day" | "week" | "biweek" | "month" | "quarter" | "year";
+
 export type TimelineOptions = TableOptions & {
   dateProperty?: string;
   endDateProperty?: string | null;
   showTable?: boolean;
   tablePropertyIds?: string[];
-  zoom?: "hours" | "day" | "week" | "biweek" | "month" | "quarter" | "year";
+  tableWidths?: Record<string, number>;
+  zoom?: TimelineZoom | "hours";
+  colorPropertyId?: string | null;
+  showWeekends?: boolean;
   dependencies?: { relationPropertyId: string } | null;
 };
 
@@ -147,6 +153,17 @@ export type ChartOptions = TableOptions & {
   compareToPrevious?: boolean;
 };
 
+export type MapOptions = TableOptions & {
+  placeProperty?: string;
+  colorProperty?: string | null;
+  mapView?: { lat: number; lng: number; zoom: number };
+};
+
+export type FeedOptions = TableOptions & {
+  feedTime?: "created" | "edited";
+  showPageContent?: boolean;
+};
+
 export type FormOptions = TableOptions;
 
 export type RepeatConfig = {
@@ -166,6 +183,8 @@ export type ViewOptions = Partial<
     CalendarOptions &
     TimelineOptions &
     ChartOptions &
+    MapOptions &
+    FeedOptions &
     FormOptions
 > & { ownerBlock?: string };
 
@@ -210,7 +229,17 @@ export type ViewDTO = {
   id: string;
   databaseId: string;
   name: string;
-  layout: "table" | "board" | "gallery" | "list" | "calendar" | "timeline" | "chart" | "form";
+  layout:
+    | "table"
+    | "board"
+    | "gallery"
+    | "list"
+    | "calendar"
+    | "timeline"
+    | "chart"
+    | "map"
+    | "feed"
+    | "form";
   icon?: string | null;
   sortIndex: number;
   filter?: FilterGroup | null;
@@ -247,11 +276,20 @@ export type GroupResult = {
   aggregations?: Record<string, unknown>;
   rows?: RowDTO[];
   subGroups?: GroupResult[];
+  nextCursor?: string | null;
+};
+
+export type DateWindow = {
+  propertyId: string;
+  endPropertyId?: string | null;
+  from: string;
+  to: string;
 };
 
 export type QueryResult = {
   rows: RowDTO[];
   groups?: GroupResult[];
+  hiddenGroups?: GroupResult[];
   aggregations?: Record<string, unknown>;
   nextCursor?: string | null;
   total: number;

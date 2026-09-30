@@ -43,9 +43,15 @@ export const QuestionBlock = createReactBlockSpec(
     render: ({ block, editor, contentRef }) => {
       const { properties, questions } = useFormSchema();
       const property = properties.find((p) => p.id === block.props.propertyId);
+      const override = parseOverride(block.props.inputOverride);
+      const setOverride = (patch: Record<string, unknown>) => {
+        const next: Record<string, unknown> = { ...override, ...patch };
+        for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+        editor.updateBlock(block, { props: { inputOverride: JSON.stringify(next) } } as any);
+      };
 
       return (
-        <div className="group my-2 rounded-[6px] border border-[var(--border)] p-3">
+        <div className="group my-2 rounded-[10px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow focus-within:shadow-[var(--shadow-card-hover)]">
           <div className="mb-1 flex items-center gap-2">
             <span className="flex items-center gap-1 text-[12px] text-[var(--text-tertiary)]">
               <Icon name={propertyIcons[property?.type ?? "text"] ?? "Square"} size={13} />
@@ -101,40 +107,24 @@ export const QuestionBlock = createReactBlockSpec(
                   {property && ["title", "text"].includes(property.type) ? (
                     <>
                       <Select
-                        value={
-                          parseOverride(block.props.inputOverride).multiline ? "long" : "short"
-                        }
-                        onValueChange={(answer) =>
-                          editor.updateBlock(block, {
-                            props: {
-                              inputOverride: JSON.stringify({
-                                ...parseOverride(block.props.inputOverride),
-                                multiline: answer === "long",
-                              }),
-                            },
-                          } as any)
-                        }
+                        value={override.multiline ? "long" : "short"}
+                        onValueChange={(answer) => setOverride({ multiline: answer === "long" })}
                         options={[
                           { value: "short", label: "Short answer" },
                           { value: "long", label: "Long answer" },
                         ]}
                       />
-                      {parseOverride(block.props.inputOverride).multiline ? (
+                      {override.multiline ? (
                         <Input
                           type="number"
                           min={2}
                           max={20}
                           placeholder="Lines to show"
-                          defaultValue={parseOverride(block.props.inputOverride).rows ?? 4}
+                          defaultValue={override.rows ?? 4}
                           onBlur={(e) =>
-                            editor.updateBlock(block, {
-                              props: {
-                                inputOverride: JSON.stringify({
-                                  ...parseOverride(block.props.inputOverride),
-                                  rows: Math.min(20, Math.max(2, Number(e.target.value) || 4)),
-                                }),
-                              },
-                            } as any)
+                            setOverride({
+                              rows: Math.min(20, Math.max(2, Number(e.target.value) || 4)),
+                            })
                           }
                         />
                       ) : null}
@@ -142,75 +132,121 @@ export const QuestionBlock = createReactBlockSpec(
                   ) : null}
                   {property && ["select", "status"].includes(property.type) ? (
                     <Select
-                      value={parseOverride(block.props.inputOverride).display ?? "dropdown"}
-                      onValueChange={(display) =>
-                        editor.updateBlock(block, {
-                          props: {
-                            inputOverride: JSON.stringify({
-                              ...parseOverride(block.props.inputOverride),
-                              display,
-                            }),
-                          },
-                        } as any)
-                      }
+                      value={override.display ?? "dropdown"}
+                      onValueChange={(display) => setOverride({ display })}
                       options={[
                         { value: "dropdown", label: "Dropdown" },
+                        { value: "chips", label: "Chips" },
                         { value: "radio", label: "Radio buttons" },
                       ]}
                     />
                   ) : null}
                   {property?.type === "multi_select" ? (
-                    <Select
-                      value={parseOverride(block.props.inputOverride).display ?? "chips"}
-                      onValueChange={(display) =>
-                        editor.updateBlock(block, {
-                          props: {
-                            inputOverride: JSON.stringify({
-                              ...parseOverride(block.props.inputOverride),
-                              display,
-                            }),
-                          },
-                        } as any)
-                      }
-                      options={[
-                        { value: "chips", label: "Chips" },
-                        { value: "checkboxes", label: "Checkboxes" },
-                      ]}
-                    />
+                    <>
+                      <Select
+                        value={override.display ?? "chips"}
+                        onValueChange={(display) => setOverride({ display })}
+                        options={[
+                          { value: "chips", label: "Chips" },
+                          { value: "checkboxes", label: "Checkboxes" },
+                        ]}
+                      />
+                      <Input
+                        type="number"
+                        min={1}
+                        placeholder="Maximum selections"
+                        defaultValue={override.maxSelections ?? ""}
+                        onBlur={(e) => setOverride({ maxSelections: positiveInt(e.target.value) })}
+                      />
+                    </>
                   ) : null}
                   {property?.type === "number" ? (
-                    <div className="flex gap-1">
-                      <Input
-                        type="number"
-                        placeholder="Min"
-                        defaultValue={parseOverride(block.props.inputOverride).min ?? ""}
-                        onBlur={(e) =>
-                          editor.updateBlock(block, {
-                            props: {
-                              inputOverride: JSON.stringify({
-                                ...parseOverride(block.props.inputOverride),
-                                min: Number(e.target.value),
-                              }),
-                            },
-                          } as any)
-                        }
+                    <>
+                      <div className="flex gap-1">
+                        <Input
+                          type="number"
+                          placeholder="Min"
+                          defaultValue={override.min ?? ""}
+                          onBlur={(e) => setOverride({ min: numberOrUndefined(e.target.value) })}
+                        />
+                        <Input
+                          type="number"
+                          placeholder="Max"
+                          defaultValue={override.max ?? ""}
+                          onBlur={(e) => setOverride({ max: numberOrUndefined(e.target.value) })}
+                        />
+                      </div>
+                      {Number.isFinite(override.min) && Number.isFinite(override.max) ? (
+                        <label className="flex items-center justify-between text-[13px]">
+                          Show as slider
+                          <Switch
+                            checked={override.display === "slider"}
+                            onCheckedChange={(on) =>
+                              setOverride({ display: on ? "slider" : undefined })
+                            }
+                          />
+                        </label>
+                      ) : null}
+                    </>
+                  ) : null}
+                  {property?.type === "date" ? (
+                    <label className="flex items-center justify-between text-[13px]">
+                      Include time
+                      <Switch
+                        checked={!!override.withTime}
+                        onCheckedChange={(withTime) => setOverride({ withTime })}
                       />
+                    </label>
+                  ) : null}
+                  {property?.type === "person" ? (
+                    <p className="text-[12px] text-[var(--text-tertiary)]">
+                      Only shown on forms limited to workspace members.
+                    </p>
+                  ) : null}
+                  {property?.type === "files" ? (
+                    <>
+                      <p className="text-[12px] text-[var(--text-tertiary)]">
+                        Only shown on forms limited to workspace members. Uploads count toward the
+                        workspace storage quota.
+                      </p>
+                      <div className="flex gap-1">
+                        <Input
+                          type="number"
+                          min={1}
+                          max={10}
+                          placeholder="Max files"
+                          defaultValue={override.maxCount ?? ""}
+                          onBlur={(e) =>
+                            setOverride({
+                              maxCount: positiveInt(e.target.value, 10),
+                            })
+                          }
+                        />
+                        <Input
+                          type="number"
+                          min={1}
+                          placeholder="Max MB"
+                          defaultValue={
+                            override.maxSizeBytes ? Math.round(override.maxSizeBytes / 1048576) : ""
+                          }
+                          onBlur={(e) => {
+                            const mb = positiveInt(e.target.value);
+                            setOverride({ maxSizeBytes: mb ? mb * 1048576 : undefined });
+                          }}
+                        />
+                      </div>
                       <Input
-                        type="number"
-                        placeholder="Max"
-                        defaultValue={parseOverride(block.props.inputOverride).max ?? ""}
-                        onBlur={(e) =>
-                          editor.updateBlock(block, {
-                            props: {
-                              inputOverride: JSON.stringify({
-                                ...parseOverride(block.props.inputOverride),
-                                max: Number(e.target.value),
-                              }),
-                            },
-                          } as any)
-                        }
+                        placeholder="Accepted types, e.g. image/*, .pdf"
+                        defaultValue={(override.accept ?? []).join(", ")}
+                        onBlur={(e) => {
+                          const accept = e.target.value
+                            .split(",")
+                            .map((v) => v.trim())
+                            .filter(Boolean);
+                          setOverride({ accept: accept.length ? accept : undefined });
+                        }}
                       />
-                    </div>
+                    </>
                   ) : null}
                   <ConditionalEditor block={block} editor={editor} questions={questions} />
                 </div>
@@ -230,7 +266,7 @@ export const QuestionBlock = createReactBlockSpec(
                 value={undefined}
                 onChange={() => {}}
                 placeholder={block.props.placeholder}
-                override={parseOverride(block.props.inputOverride)}
+                override={override}
                 disabled
               />
             ) : (
@@ -317,6 +353,17 @@ function ConditionalEditor({
     </div>
   );
 }
+
+const numberOrUndefined = (raw: string): number | undefined => {
+  if (raw.trim() === "") return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+};
+
+const positiveInt = (raw: string, cap = 1000): number | undefined => {
+  const value = Math.floor(Number(raw));
+  return Number.isFinite(value) && value > 0 ? Math.min(cap, value) : undefined;
+};
 
 export const parseOverride = (raw: unknown): Record<string, any> =>
   parseJsonProp<Record<string, any>>(raw, {});

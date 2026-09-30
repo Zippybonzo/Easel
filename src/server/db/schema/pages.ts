@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   blob,
   index,
@@ -22,6 +23,9 @@ export type PageCover =
   | { type: "gradient"; id: string; position?: number }
   | { type: "file"; fileId: string; position?: number }
   | { type: "external"; url: string; position?: number };
+
+export type BacklinksMode = "expanded" | "popover" | "off";
+export type PageSettings = { backlinks?: BacklinksMode; wiki?: boolean };
 
 export const pages = sqliteTable(
   "pages",
@@ -49,9 +53,21 @@ export const pages = sqliteTable(
     archivedBy: text("archived_by"),
     deletedPermanentlyAt: text("deleted_permanently_at"),
     propertiesCacheJson: json<Record<string, unknown>>("properties_cache_json"),
+    workspaceId: text("workspace_id"),
+    verifiedBy: text("verified_by"),
+    verifiedAt: text("verified_at"),
+    verificationExpiresAt: text("verification_expires_at"),
+    pageSettingsJson: json<PageSettings>("page_settings_json"),
     ...timestamps,
   },
   (t) => [
+    index("pages_verification_expiry_idx")
+      .on(t.verificationExpiresAt)
+      .where(sql`verification_expires_at IS NOT NULL`),
+    index("pages_ws_parent_idx").on(t.workspaceId, t.parentType, t.parentId, t.sortIndex),
+    index("pages_ws_archived_idx").on(t.workspaceId, t.archived, t.archivedAt),
+    index("pages_ws_kind_idx").on(t.workspaceId, t.kind, t.archived),
+    index("pages_ws_edited_idx").on(t.workspaceId, t.lastEditedAt),
     index("pages_parent_idx").on(t.parentType, t.parentId, t.sortIndex),
     index("pages_database_idx").on(t.databaseId),
     index("pages_teamspace_idx").on(t.teamspaceId),
@@ -119,8 +135,13 @@ export const publishedPages = sqliteTable(
     allowDuplicate: bool("allow_duplicate").notNull().default(0),
     publishedBy: text("published_by"),
     publishedAt: text("published_at").notNull(),
+    workspaceId: text("workspace_id"),
+    legacySlug: text("legacy_slug"),
   },
-  (t) => [uniqueIndex("published_slug_uq").on(t.slug)],
+  (t) => [
+    uniqueIndex("published_ws_slug_uq").on(t.workspaceId, t.slug),
+    uniqueIndex("published_legacy_slug_uq").on(t.legacySlug).where(sql`legacy_slug IS NOT NULL`),
+  ],
 );
 
 export const pageFavorites = sqliteTable(

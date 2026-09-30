@@ -90,6 +90,8 @@ export const viewLayouts = [
   "calendar",
   "timeline",
   "chart",
+  "map",
+  "feed",
   "form",
 ] as const;
 export type ViewLayout = (typeof viewLayouts)[number];
@@ -136,6 +138,9 @@ export type FormSettings = {
   responseLimit?: number;
   notifyInApp: boolean;
   notifyDiscord: boolean;
+  anonymousResponses?: boolean;
+  honeypot?: boolean;
+  minFillSeconds?: number;
   hiddenDefaults?: Record<string, unknown>;
   submitterPropertyId?: string;
   coverJson?: any;

@@ -1,5 +1,5 @@
 import { getAuth } from "@/server/auth/current-user";
-import { getWorkspace } from "@/server/db/queries/workspace";
+import { defaultWorkspace } from "@/server/tenancy/workspaces";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -12,6 +12,15 @@ const ERRORS: Record<string, { title: string; message: string }> = {
   token: {
     title: "Sign-in failed",
     message: "Discord did not accept the sign-in. Please try again.",
+  },
+  role: {
+    title: "You need a server role",
+    message: "Your Discord server hasn't given you a role that grants access to Easel yet.",
+  },
+  banned: { title: "Access removed", message: "This account can no longer sign in to Easel." },
+  guilds: {
+    title: "Could not read your servers",
+    message: "Discord did not return your server list. Please try again.",
   },
   profile: {
     title: "Could not read your Discord profile",
@@ -27,9 +36,10 @@ export default async function LoginPage({
   const auth = await getAuth();
   if (auth) redirect("/");
   const { error, redirect: redirectTo } = await searchParams;
-  const workspace = await getWorkspace();
+  const defaultWs = await defaultWorkspace();
+  const workspace = { name: defaultWs?.name ?? "Easel" };
   const problem = error ? ERRORS[error] : null;
-  const inviteUrl = workspace.settingsJson.discordInviteUrl;
+  const inviteUrl = defaultWs?.settingsJson?.discordInviteUrl;
 
   return (
     <main className="flex min-h-screen items-center justify-center px-6">

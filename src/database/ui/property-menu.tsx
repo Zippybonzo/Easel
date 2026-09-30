@@ -24,14 +24,32 @@ import type { PropertyDTO } from "../types";
 import { propertyIcons } from "./layout-meta";
 import { PropertyConfigEditor } from "./property-config";
 
+const DUPLICABLE_WITH_VALUES = new Set([
+  "text",
+  "number",
+  "select",
+  "multi_select",
+  "status",
+  "date",
+  "person",
+  "checkbox",
+  "url",
+  "email",
+  "phone",
+  "relation",
+  "place",
+]);
+
 export function PropertyMenu({
   property,
   store,
   children,
+  extra,
 }: {
   property: PropertyDTO;
   store: DatabaseStore;
   children: React.ReactNode;
+  extra?: React.ReactNode;
 }) {
   const { refresh, view, updateView, database } = store;
   const { toast } = useToast();
@@ -87,6 +105,7 @@ export function PropertyMenu({
             <PropertyConfigEditor property={property} store={store} />
           </MenuSubContent>
         </MenuSub>
+        {extra}
         <MenuSeparator />
         <MenuItem
           icon={<EyeOff size={15} />}
@@ -100,21 +119,29 @@ export function PropertyMenu({
         </MenuItem>
         <MenuItem
           icon={<Copy size={15} />}
+          disabled={property.type === "title"}
           onSelect={async () => {
-            await apiPost(`/api/databases/${property.databaseId}/properties`, {
-              name: `${property.name} (copy)`,
-              type: property.type,
-              config: property.config,
-            });
+            await apiPost(`/api/properties/${property.id}/duplicate`, { withValues: false });
             refresh();
           }}
         >
           Duplicate property
         </MenuItem>
+        {DUPLICABLE_WITH_VALUES.has(property.type) ? (
+          <MenuItem
+            icon={<Copy size={15} />}
+            onSelect={async () => {
+              await apiPost(`/api/properties/${property.id}/duplicate`, { withValues: true });
+              refresh();
+            }}
+          >
+            Duplicate with values
+          </MenuItem>
+        ) : null}
         <MenuItem
           icon={<ArrowLeftRight size={15} />}
           onSelect={() => {
-            const visible = view?.visibleProperties ?? [];
+            const visible = view?.visibleProperties ?? database?.properties.map((p) => p.id) ?? [];
             const index = visible.indexOf(property.id);
             if (index <= 0) return;
             const next = [...visible];

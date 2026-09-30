@@ -1,0 +1,335 @@
+"use client";
+
+import { cn } from "@/lib/cn";
+import { apiPost } from "@/lib/fetcher";
+import { Icon } from "@/ui/icon";
+import { Checkbox } from "@/ui/inputs";
+import {
+  MenuCheckboxItem,
+  MenuItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+} from "@/ui/menu";
+import {
+  ArrowDown,
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  ArrowUp,
+  Calculator,
+  Filter,
+  Pin,
+  PinOff,
+  Plus,
+  WrapText,
+} from "lucide-react";
+import { forwardRef, useState } from "react";
+import { aggregationShortLabel } from "../../aggregate";
+import { propertyType } from "../../properties/registry";
+import type { DatabaseStore } from "../../store";
+import type { AggregationId, PropertyDTO } from "../../types";
+import { propertyIcons } from "../../ui/layout-meta";
+import { NewPropertyMenu } from "../../ui/new-property-menu";
+import { PropertyMenu } from "../../ui/property-menu";
+import { type ColumnLayout, stickyStyle } from "./cell";
+import { ADD_COLUMN_WIDTH, GUTTER_WIDTH } from "./layout";
+import { type TableOptions, tableOptions, wrapPatch } from "./options";
+
+export const TableHeader = forwardRef<
+  HTMLDivElement,
+  {
+    store: DatabaseStore;
+    layout: ColumnLayout;
+    allSelected: boolean;
+    someSelected: boolean;
+    onSelectAll: (on: boolean) => void;
+    onWheelX: (dx: number) => void;
+  }
+>(function TableHeader({ store, layout, allSelected, someSelected, onSelectAll, onWheelX }, ref) {
+  const { properties, widths, lefts, frozen, win } = layout;
+  const column = (i: number) => (
+    <ColumnHeader
+      key={properties[i]!.id}
+      property={properties[i]!}
+      index={i}
+      width={widths[i]!}
+      left={i < frozen ? lefts[i] : undefined}
+      lastFrozen={i === frozen - 1}
+      wrap={layout.wrap[i]!}
+      store={store}
+      properties={properties}
+    />
+  );
+  const columns = [];
+  for (let i = 0; i < frozen; i++) columns.push(column(i));
+  if (win.before)
+    columns.push(<div key="before" className="shrink-0" style={{ width: win.before }} />);
+  for (let i = win.start; i < win.end; i++) columns.push(column(i));
+  if (win.after)
+    columns.push(<div key="after" className="shrink-0" style={{ width: win.after }} />);
+
+  return (
+    <div
+      ref={ref}
+      className="sticky top-0 z-20 overflow-hidden bg-[var(--bg-primary)]"
+      onWheel={(e) => {
+        if (e.deltaX) onWheelX(e.deltaX);
+      }}
+    >
+      <div
+        className="flex h-[34px] min-w-max items-stretch border-b border-[var(--border)] text-[14px] text-[var(--text-secondary)] [--row-tint:transparent]"
+        role="row"
+      >
+        <div
+          className="group/all z-[6] flex shrink-0 items-center justify-end bg-[var(--bg-primary)] pr-1"
+          style={{ ...stickyStyle(0), width: GUTTER_WIDTH }}
+        >
+          <span
+            className={cn(
+              "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/all:opacity-100",
+              someSelected ? "opacity-100" : "opacity-0",
+            )}
+          >
+            <Checkbox checked={allSelected} onCheckedChange={onSelectAll} />
+          </span>
+        </div>
+        {columns}
+        <div
+          className="flex shrink-0 items-center justify-center"
+          style={{ width: ADD_COLUMN_WIDTH }}
+        >
+          <NewPropertyMenu store={store}>
+            <button
+              type="button"
+              className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              aria-label="Add a property"
+            >
+              <Plus size={15} />
+            </button>
+          </NewPropertyMenu>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+function ColumnHeader({
+  property,
+  index,
+  width,
+  left,
+  lastFrozen,
+  wrap,
+  store,
+  properties,
+}: {
+  property: PropertyDTO;
+  index: number;
+  width: number;
+  left?: number;
+  lastFrozen: boolean;
+  wrap: boolean;
+  store: DatabaseStore;
+  properties: PropertyDTO[];
+}) {
+  const [resizing, setResizing] = useState(false);
+
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    let next = width;
+    setResizing(true);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    const apply = (value: number) => {
+      next = Math.max(80, Math.round(value));
+      for (const node of document.querySelectorAll<HTMLElement>(`[data-col="${property.id}"]`))
+        node.style.width = `${next}px`;
+    };
+    const move = (ev: PointerEvent) => apply(width + ev.clientX - startX);
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      setResizing(false);
+      if (next !== width)
+        store.updateView({
+          options: {
+            columnWidths: { ...(store.view?.options.columnWidths ?? {}), [property.id]: next },
+          },
+        });
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
+
+  return (
+    <div
+      data-col={property.id}
+      className={cn(
+        "group/col relative flex shrink-0 items-center border-r border-[var(--border)] px-1",
+        left !== undefined && "z-[5] bg-[var(--bg-primary)]",
+        lastFrozen && "shadow-[1px_0_0_var(--border-strong)]",
+      )}
+      style={{ width, ...(left !== undefined ? stickyStyle(left) : {}) }}
+      role="columnheader"
+    >
+      <PropertyMenu
+        property={property}
+        store={store}
+        extra={
+          <ColumnMenuExtras
+            property={property}
+            index={index}
+            wrap={wrap}
+            store={store}
+            properties={properties}
+          />
+        }
+      >
+        <button
+          type="button"
+          className="easel-hover flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[6px] px-1.5 text-left hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+        >
+          <Icon
+            name={propertyIcons[property.type] ?? "Square"}
+            size={14}
+            className="shrink-0 text-[var(--text-tertiary)]"
+          />
+          <span className="truncate">{property.name}</span>
+        </button>
+      </PropertyMenu>
+      <div
+        onPointerDown={startResize}
+        className="absolute -right-[5px] top-0 z-20 flex h-full w-[9px] cursor-col-resize justify-center"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={`Resize ${property.name}`}
+      >
+        <span
+          className={cn(
+            "h-full w-[3px] rounded-full bg-[var(--accent)] transition-opacity duration-150",
+            resizing ? "opacity-100" : "opacity-0 hover:opacity-60",
+          )}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ColumnMenuExtras({
+  property,
+  index,
+  wrap,
+  store,
+  properties,
+}: {
+  property: PropertyDTO;
+  index: number;
+  wrap: boolean;
+  store: DatabaseStore;
+  properties: PropertyDTO[];
+}) {
+  const { view, database, updateView, refresh } = store;
+  if (!view || !database) return null;
+  const options: TableOptions = tableOptions(view);
+  const core = propertyType(property.type);
+  const configured = view.options.aggregations ?? {};
+  const agg = (configured[property.id] ?? "none") as AggregationId;
+  const frozenId = options.frozenPropertyId;
+  const frozenHere = frozenId === property.id;
+
+  const sortBy = (direction: "asc" | "desc") =>
+    updateView({
+      sorts: [
+        { property: property.id, direction },
+        ...view.sorts.filter((s) => s.property !== property.id),
+      ],
+    });
+
+  const addFilter = () => {
+    const filter = view.filter ?? { op: "and" as const, conditions: [] };
+    updateView({
+      filter: {
+        ...filter,
+        conditions: [
+          ...filter.conditions,
+          { property: property.id, operator: core.filterOperators[0] ?? "is", value: null },
+        ],
+      },
+    });
+    window.dispatchEvent(new CustomEvent("easel:open-filter", { detail: { viewId: view.id } }));
+  };
+
+  const insert = async (at: number) => {
+    const res = await apiPost<{ property: PropertyDTO }>(
+      `/api/databases/${database.pageId}/properties`,
+      { name: "Property", type: "text" },
+    );
+    const ids = properties.map((p) => p.id);
+    ids.splice(Math.max(0, Math.min(ids.length, at)), 0, res.property.id);
+    updateView({ visibleProperties: ids });
+    refresh();
+  };
+
+  return (
+    <>
+      <MenuSeparator />
+      <MenuItem icon={<ArrowUp size={15} />} onSelect={() => sortBy("asc")}>
+        Sort ascending
+      </MenuItem>
+      <MenuItem icon={<ArrowDown size={15} />} onSelect={() => sortBy("desc")}>
+        Sort descending
+      </MenuItem>
+      <MenuItem icon={<Filter size={15} />} onSelect={addFilter}>
+        Filter
+      </MenuItem>
+      <MenuSub>
+        <MenuSubTrigger icon={<Calculator size={15} />}>
+          Calculate{agg !== "none" ? `: ${aggregationShortLabel[agg] ?? agg}` : ""}
+        </MenuSubTrigger>
+        <MenuSubContent>
+          {core.aggregations.map((a) => (
+            <MenuItem
+              key={a}
+              onSelect={() =>
+                updateView({ options: { aggregations: { ...configured, [property.id]: a } } })
+              }
+            >
+              {a === "none" ? "None" : (aggregationShortLabel[a] ?? a)}
+            </MenuItem>
+          ))}
+        </MenuSubContent>
+      </MenuSub>
+      <MenuSeparator />
+      <MenuCheckboxItem
+        icon={<WrapText size={15} />}
+        checked={wrap}
+        onCheckedChange={(on) => updateView({ options: wrapPatch(options, property.id, on) })}
+      >
+        Wrap text
+      </MenuCheckboxItem>
+      <MenuItem
+        icon={frozenHere ? <PinOff size={15} /> : <Pin size={15} />}
+        onSelect={() =>
+          updateView({ options: { frozenPropertyId: frozenHere ? null : property.id } })
+        }
+      >
+        {frozenHere ? "Unfreeze columns" : "Freeze up to column"}
+      </MenuItem>
+      <MenuItem icon={<ArrowLeftToLine size={15} />} onSelect={() => void insert(index)}>
+        Insert left
+      </MenuItem>
+      <MenuItem icon={<ArrowRightToLine size={15} />} onSelect={() => void insert(index + 1)}>
+        Insert right
+      </MenuItem>
+    </>
+  );
+}

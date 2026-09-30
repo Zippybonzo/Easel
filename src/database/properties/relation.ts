@@ -36,10 +36,12 @@ export const relationProperty: PropertyCore<RelationConfig, RelationValue> = {
     });
     return ids;
   },
-  validate: (v) => {
+  validate: (v, cfg) => {
     if (v == null) return { ok: true, value: [] };
-    if (Array.isArray(v) && v.every((x) => typeof x === "string"))
-      return { ok: true, value: v as string[] };
+    if (Array.isArray(v) && v.every((x) => typeof x === "string")) {
+      const ids = [...new Set(v as string[])];
+      return { ok: true, value: cfg?.limit === "single" ? ids.slice(-1) : ids };
+    }
     return { ok: false, error: "Relation must be a list of page ids" };
   },
   serialise: (v, _cfg, ctx) => ({

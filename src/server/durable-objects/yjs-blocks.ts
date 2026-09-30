@@ -1,12 +1,30 @@
 import * as Y from "yjs";
+import {
+  type BlockJson,
+  type BlockSchemaManifest,
+  EASEL_BLOCK_SCHEMA,
+  type InlineNode,
+  type PropSchema,
+  type StyledText,
+  type Styles,
+  TABLE_CELL_PROPS,
+  type TableContentJson,
+  coerceType,
+  isBlankBlock,
+  isBlankDocument,
+  normaliseBlocks,
+  normaliseInline,
+  sameStyles,
+} from "../../lib/block-schema";
+import { isId } from "../../lib/ids";
+import { fileIdsInText } from "../../lib/urls";
+import { type ReminderRow, collectReminder } from "../reminders/extract";
 
-export type BlockJson = {
-  id: string;
-  type: string;
-  props: Record<string, any>;
-  content?: any;
-  children: BlockJson[];
-};
+export type { BlockJson };
+export { isBlankDocument };
+
+type Attrs = Record<string, any>;
+type Element = Y.XmlElement<Attrs>;
 
 const CONTAINER = "blockContainer";
 const GROUP = "blockGroup";
@@ -16,341 +34,445 @@ const TABLE_ROW = "tableRow";
 const TABLE_CELL = "tableCell";
 const TABLE_HEADER = "tableHeader";
 const TABLE_PARAGRAPH = "tableParagraph";
-
-const NO_CONTENT = new Set([
-  "image",
-  "video",
-  "audio",
-  "file",
-  "pageBreak",
-  "divider",
-  "embed",
-  "bookmark",
-  "childPage",
-  "linkToPage",
-  "pageEmbed",
-  "breadcrumb",
-  "tableOfContents",
-  "equation",
-  "syncedBlock",
-  "button",
-  "childDatabase",
-  "linkedDatabase",
-  "chart",
-  "formEmbed",
-]);
-
-const newId = () => crypto.randomUUID();
-
-const parseAttr = (value: unknown): any => {
-  if (typeof value !== "string") return value;
-  if (value === "true") return true;
-  if (value === "false") return false;
-  if (value !== "" && !Number.isNaN(Number(value)) && /^-?\d+(\.\d+)?$/.test(value))
-    return Number(value);
-  if (
-    (value.startsWith("{") && value.endsWith("}")) ||
-    (value.startsWith("[") && value.endsWith("]"))
-  ) {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return value;
-    }
-  }
-  return value;
+const HARD_BREAK = "hardBreak";
+const COLOUR_PROPS = ["textColor", "backgroundColor"];
+const EDITOR_MARKS = new Set(["link", "comment", "insertion", "deletion", "modification"]);
+const LINK_ATTRS = {
+  target: "_blank",
+  rel: "noopener noreferrer nofollow",
+  class: null,
+  title: null,
 };
+const MARK_HASH = /(.*)(--[a-zA-Z0-9+/=]{8})$/;
+const FILE_URL = /^\/api\/files\/([0-9A-HJKMNP-TV-Z]{26})(?:[/?#]|$)/;
 
-const serialiseAttr = (value: unknown): string =>
-  typeof value === "string"
-    ? value
-    : typeof value === "object" && value !== null
-      ? JSON.stringify(value)
-      : String(value);
+const schema = EASEL_BLOCK_SCHEMA;
 
-function inlineElementToNode(el: Y.XmlElement): any {
-  const props: Record<string, any> = {};
-  for (const [k, v] of Object.entries(el.getAttributes() ?? {})) props[k] = parseAttr(v);
-  return { type: el.nodeName, props };
+const markName = (attribute: string) => MARK_HASH.exec(attribute)?.[1] ?? attribute;
+
+const isRecord = (value: unknown): value is Record<string, any> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+const isText = (node: InlineNode | undefined): node is StyledText => node?.type === "text";
+
+function elements(parent: Y.XmlElement | Y.XmlFragment): Element[] {
+  const out: Element[] = [];
+  for (const child of parent.toArray())
+    if (child instanceof Y.XmlElement) out.push(child as Element);
+  return out;
 }
 
-function deltaToInline(text: Y.XmlText): any[] {
+function readText(text: Y.XmlText, out: any[]): void {
+  for (const op of text.toDelta() as { insert: unknown; attributes?: Attrs }[]) {
+    if (typeof op.insert !== "string") continue;
+    const styles: Attrs = {};
+    let href: string | null = null;
+    for (const [attribute, value] of Object.entries(op.attributes ?? {})) {
+      const name = markName(attribute);
+      if (name === "link") href = typeof value === "string" ? value : (value?.href ?? null);
+      else styles[name] = value;
+    }
+    const node = { type: "text", text: op.insert, styles };
+    out.push(href ? { type: "link", href, content: [node] } : node);
+  }
+}
+
+function readInline(parent: Y.XmlElement): any[] {
   const out: any[] = [];
-  for (const op of text.toDelta() as any[]) {
-    if (typeof op.insert === "string") {
-      const attrs = (op.attributes ?? {}) as Record<string, any>;
-      const styles: Record<string, any> = {};
-      let href: string | null = null;
-      for (const [k, v] of Object.entries(attrs)) {
-        if (k === "link") href = typeof v === "object" ? v.href : String(v);
-        else if (v !== false && v !== null && v !== undefined) styles[k] = v === true ? true : v;
-      }
-      const node = { type: "text", text: op.insert, styles };
-      if (href) {
-        const last = out[out.length - 1];
-        if (last?.type === "link" && last.href === href) last.content.push(node);
-        else out.push({ type: "link", href, content: [node] });
-      } else out.push(node);
-    } else if (op.insert instanceof Y.XmlElement || op.insert instanceof Y.XmlHook) {
-      out.push(inlineElementToNode(op.insert as Y.XmlElement));
+  for (const child of parent.toArray()) {
+    if (child instanceof Y.XmlText) readText(child, out);
+    else if (child instanceof Y.XmlElement) {
+      if (child.nodeName === HARD_BREAK) out.push({ type: HARD_BREAK });
+      else if (child.nodeName === TABLE_PARAGRAPH) out.push(...readInline(child));
+      else out.push({ type: child.nodeName, props: { ...child.getAttributes() } });
     }
   }
   return out;
 }
 
-// y-prosemirror stores inline nodes (mention, inlineEquation, ...) as XmlElement
-// siblings of the text runs, not as embeds inside a single XmlText. Mirror that
-// shape here so documents written server-side round-trip through the editor.
-function inlineToNodes(content: any[] | undefined): (Y.XmlText | Y.XmlElement)[] {
-  const out: (Y.XmlText | Y.XmlElement)[] = [];
-  let delta: { insert: string; attributes?: Record<string, any> }[] = [];
-
-  const flush = () => {
-    const ops = delta.filter((d) => d.insert !== "");
-    delta = [];
-    if (!ops.length) return;
-    const text = new Y.XmlText();
-    text.applyDelta(ops as any);
-    out.push(text);
-  };
-
-  const push = (node: any, extra: Record<string, any> = {}) => {
-    if (!node) return;
-    if (typeof node === "string") {
-      delta.push({ insert: node, attributes: Object.keys(extra).length ? extra : undefined });
-      return;
-    }
-    if (node.type === "text") {
-      delta.push({
-        insert: node.text ?? "",
-        attributes: { ...(node.styles ?? {}), ...extra },
-      });
-      return;
-    }
-    if (node.type === "link") {
-      for (const child of node.content ?? []) push(child, { ...extra, link: { href: node.href } });
-      return;
-    }
-    flush();
-    const el = new Y.XmlElement(node.type);
-    for (const [k, v] of Object.entries(node.props ?? {})) el.setAttribute(k, serialiseAttr(v));
-    out.push(el);
-  };
-
-  for (const node of content ?? []) push(node);
-  flush();
-  return out;
-}
-
-function elementChildren(el: Y.XmlElement | Y.XmlFragment): (Y.XmlElement | Y.XmlText)[] {
-  const out: (Y.XmlElement | Y.XmlText)[] = [];
-  for (let i = 0; i < el.length; i++) {
-    const child = el.get(i);
-    if (child instanceof Y.XmlElement || child instanceof Y.XmlText) out.push(child);
+function readCell(cell: Element): InlineNode[] {
+  const content: InlineNode[] = [];
+  for (const child of cell.toArray()) {
+    const raw: any[] = [];
+    if (child instanceof Y.XmlElement && child.nodeName === TABLE_PARAGRAPH)
+      raw.push(...readInline(child));
+    else if (child instanceof Y.XmlText) readText(child, raw);
+    else continue;
+    const part = normaliseInline(raw, schema);
+    const last = content[content.length - 1];
+    const first = part[0];
+    if (isText(last) && isText(first) && sameStyles(last.styles, first.styles)) {
+      last.text += `\n${first.text}`;
+      content.push(...part.slice(1));
+    } else content.push(...part);
   }
-  return out;
+  return content;
 }
 
-function collectInline(el: Y.XmlElement): any[] {
-  const out: any[] = [];
-  for (const child of elementChildren(el)) {
-    if (child instanceof Y.XmlText) out.push(...deltaToInline(child));
-    else if (child.nodeName === TABLE_PARAGRAPH) out.push(...collectInline(child));
-    else out.push(inlineElementToNode(child));
-  }
-  return out;
-}
-
-function containerToBlock(container: Y.XmlElement): BlockJson | null {
-  const attrs = container.getAttributes() ?? {};
-  const props: Record<string, any> = {};
-  for (const [k, v] of Object.entries(attrs)) if (k !== "id") props[k] = parseAttr(v);
-
-  const kids = elementChildren(container);
-  const contentEl = kids.find(
-    (k): k is Y.XmlElement => k instanceof Y.XmlElement && k.nodeName !== GROUP,
-  );
-  const groupEl = kids.find(
-    (k): k is Y.XmlElement => k instanceof Y.XmlElement && k.nodeName === GROUP,
-  );
-  if (!contentEl) return null;
-
-  const contentAttrs = contentEl.getAttributes() ?? {};
-  for (const [k, v] of Object.entries(contentAttrs)) props[k] = parseAttr(v);
-
-  const type = contentEl.nodeName;
-  const content =
-    type === "table"
-      ? { type: "tableContent", rows: tableToRows(contentEl) }
-      : NO_CONTENT.has(type)
-        ? undefined
-        : collectInline(contentEl);
-
-  return {
-    id: (attrs.id as string) ?? newId(),
-    type,
-    props,
-    content,
-    children: groupEl ? groupToBlocks(groupEl) : [],
-  };
-}
-
-function tableToRows(tableEl: Y.XmlElement): any[] {
+function readTable(table: Element): TableContentJson {
   const rows: any[] = [];
-  for (const row of elementChildren(tableEl)) {
-    if (!(row instanceof Y.XmlElement) || row.nodeName !== TABLE_ROW) continue;
-    const cells: any[] = [];
-    for (const cell of elementChildren(row)) {
-      if (!(cell instanceof Y.XmlElement)) continue;
-      if (cell.nodeName !== TABLE_CELL && cell.nodeName !== TABLE_HEADER) continue;
-      cells.push(collectInline(cell));
-    }
-    rows.push({ cells });
-  }
-  return rows;
-}
-
-function nodeToBlock(node: Y.XmlElement): BlockJson | null {
-  if (node.nodeName === CONTAINER) return containerToBlock(node);
-  if (node.nodeName === COLUMN_LIST) return columnListToBlock(node);
-  return null;
-}
-
-function columnListToBlock(node: Y.XmlElement): BlockJson {
+  const headers: boolean[][] = [];
+  const columnWidths: (number | undefined)[] = [];
+  elements(table)
+    .filter((row) => row.nodeName === TABLE_ROW)
+    .forEach((row, rowIndex) => {
+      const cells = elements(row).filter(
+        (cell) => cell.nodeName === TABLE_CELL || cell.nodeName === TABLE_HEADER,
+      );
+      headers[rowIndex] = cells.map((cell) => cell.nodeName === TABLE_HEADER);
+      if (rowIndex === 0)
+        for (const cell of cells) {
+          const width = cell.getAttribute("colwidth");
+          const span = Number(cell.getAttribute("colspan") ?? 1) || 1;
+          columnWidths.push(
+            ...(Array.isArray(width) ? width : new Array(span).fill(undefined)).map((w) =>
+              typeof w === "number" ? w : undefined,
+            ),
+          );
+        }
+      rows.push({
+        cells: cells.map((cell) => ({
+          type: "tableCell",
+          content: readCell(cell),
+          props: { ...cell.getAttributes() },
+        })),
+      });
+    });
+  let headerRows = 0;
+  for (const row of headers) if (row.length && row.every(Boolean)) headerRows++;
+  let headerCols = 0;
+  for (let i = 0; i < (headers[0]?.length ?? 0); i++)
+    if (headers.every((row) => row[i])) headerCols++;
   return {
-    id: (node.getAttribute("id") as string) ?? newId(),
+    type: "tableContent",
+    columnWidths,
+    ...(headerRows ? { headerRows } : {}),
+    ...(headerCols ? { headerCols } : {}),
+    rows,
+  };
+}
+
+function readContainer(container: Element): any[] {
+  const kids = elements(container);
+  const content = kids.find((kid) => kid.nodeName !== GROUP);
+  const group = kids.find((kid) => kid.nodeName === GROUP);
+  const children = group ? readGroup(group) : [];
+  if (!content) return children;
+  const { id, ...legacy } = container.getAttributes();
+  const props: Attrs = { ...legacy };
+  for (const [key, value] of Object.entries(content.getAttributes()))
+    if (value !== undefined && value !== null) props[key] = value;
+  const type = content.nodeName;
+  const spec = schema.blocks[type];
+  const kind = spec?.content ?? (content.length ? "inline" : "none");
+  return [
+    {
+      id,
+      type,
+      props,
+      content:
+        kind === "table" ? readTable(content) : kind === "inline" ? readInline(content) : undefined,
+      children,
+    },
+  ];
+}
+
+function readColumnList(list: Element): any {
+  return {
+    id: list.getAttribute("id"),
     type: COLUMN_LIST,
     props: {},
-    children: elementChildren(node)
-      .filter((c): c is Y.XmlElement => c instanceof Y.XmlElement && c.nodeName === COLUMN)
-      .map((col) => ({
-        id: (col.getAttribute("id") as string) ?? newId(),
+    children: elements(list)
+      .filter((column) => column.nodeName === COLUMN)
+      .map((column) => ({
+        id: column.getAttribute("id"),
         type: COLUMN,
-        props: { width: parseAttr(col.getAttribute("width") ?? 1) },
-        children: elementChildren(col)
-          .filter((c): c is Y.XmlElement => c instanceof Y.XmlElement)
-          .map(nodeToBlock)
-          .filter((b): b is BlockJson => b !== null),
+        props: { width: column.getAttribute("width") },
+        children: elements(column).flatMap(readNode),
       })),
   };
 }
 
-function groupToBlocks(group: Y.XmlElement): BlockJson[] {
-  const out: BlockJson[] = [];
-  for (const child of elementChildren(group)) {
-    if (!(child instanceof Y.XmlElement)) continue;
-    const block = nodeToBlock(child);
-    if (block) out.push(block);
-  }
-  return out;
+function readNode(node: Element): any[] {
+  if (node.nodeName === CONTAINER) return readContainer(node);
+  if (node.nodeName === COLUMN_LIST) return [readColumnList(node)];
+  if (node.nodeName === GROUP) return readGroup(node);
+  return [];
+}
+
+function readGroup(group: Element): any[] {
+  return elements(group).flatMap(readNode);
 }
 
 export function yDocToBlocks(doc: Y.Doc, fragmentName = "document"): BlockJson[] {
-  const fragment = doc.getXmlFragment(fragmentName);
-  const out: BlockJson[] = [];
-  for (const child of elementChildren(fragment)) {
-    if (!(child instanceof Y.XmlElement)) continue;
-    if (child.nodeName === GROUP) out.push(...groupToBlocks(child));
+  return normaliseBlocks(elements(doc.getXmlFragment(fragmentName)).flatMap(readNode), schema);
+}
+
+export const normaliseSnapshot = (blocks: unknown): BlockJson[] => normaliseBlocks(blocks, schema);
+
+const markAttributes = (styles: Styles, href: string | null): Attrs | undefined => {
+  const attributes: Attrs = {};
+  for (const [name, value] of Object.entries(styles))
+    attributes[name] = value === true ? {} : { stringValue: value };
+  if (href) attributes.link = { href, ...LINK_ATTRS };
+  return Object.keys(attributes).length ? attributes : undefined;
+};
+
+const setAttributes = (element: Element, props: Attrs, spec: PropSchema) => {
+  for (const name of Object.keys(spec)) {
+    const value = props[name];
+    if (value !== null) element.setAttribute(name, value);
+  }
+};
+
+function writeInline(parent: Element, content: InlineNode[], code: boolean): void {
+  const nodes: (Y.XmlText | Element)[] = [];
+  let delta: { insert: string; attributes?: Attrs }[] = [];
+  const flush = () => {
+    if (!delta.length) return;
+    const text = new Y.XmlText();
+    text.applyDelta(delta);
+    nodes.push(text);
+    delta = [];
+  };
+  const pushText = (value: string, styles: Styles, href: string | null) => {
+    const attributes = markAttributes(styles, href);
+    const parts = code ? [value] : value.split(/(\n)/);
+    for (const part of parts) {
+      if (!part) continue;
+      if (part === "\n" && !code) {
+        flush();
+        nodes.push(new Y.XmlElement(HARD_BREAK));
+      } else delta.push(attributes ? { insert: part, attributes } : { insert: part });
+    }
+  };
+  for (const node of content) {
+    if (node.type === "text") pushText((node as any).text, (node as any).styles, null);
+    else if (node.type === "link")
+      for (const child of (node as any).content)
+        pushText(child.text, child.styles, (node as any).href);
     else {
-      const block = nodeToBlock(child);
-      if (block) out.push(block);
+      flush();
+      const element: Element = new Y.XmlElement(node.type);
+      setAttributes(element, (node as any).props, schema.inline[node.type]?.props ?? {});
+      nodes.push(element);
     }
   }
-  return out;
+  flush();
+  if (nodes.length) parent.insert(0, nodes);
 }
 
-const emptyParagraph = (): BlockJson => ({
-  id: newId(),
-  type: "paragraph",
-  props: {},
-  content: [],
-  children: [],
-});
-
-function tableCellElement(cell: any): Y.XmlElement {
-  const cellEl = new Y.XmlElement(TABLE_CELL);
-  const paragraph = new Y.XmlElement(TABLE_PARAGRAPH);
-  const nodes = inlineToNodes(Array.isArray(cell) ? cell : (cell?.content ?? []));
-  if (nodes.length) paragraph.insert(0, nodes as any);
-  cellEl.insert(0, [paragraph]);
-  return cellEl;
+function writeTable(table: Element, content: TableContentJson): void {
+  const headerRows = content.headerRows ?? 0;
+  const headerCols = content.headerCols ?? 0;
+  const widths = content.columnWidths ?? [];
+  const occupied: boolean[][] = [];
+  const rows = content.rows.map((row, rowIndex) => {
+    const rowElement: Element = new Y.XmlElement(TABLE_ROW);
+    let column = 0;
+    const cells = row.cells.map((cell, cellIndex) => {
+      while (occupied[rowIndex]?.[column]) column++;
+      const { colspan, rowspan } = cell.props;
+      for (let r = 0; r < rowspan; r++)
+        for (let c = 0; c < colspan; c++) {
+          occupied[rowIndex + r] ??= [];
+          occupied[rowIndex + r]![column + c] = true;
+        }
+      const colwidth =
+        colspan > 1
+          ? Array.from({ length: colspan }, (_, i) => widths[column + i] ?? undefined)
+          : widths[column]
+            ? [widths[column]]
+            : null;
+      column += colspan;
+      const header = rowIndex < headerRows || cellIndex < headerCols;
+      const element: Element = new Y.XmlElement(header ? TABLE_HEADER : TABLE_CELL);
+      setAttributes(element, cell.props, TABLE_CELL_PROPS);
+      if (colwidth) element.setAttribute("colwidth", colwidth);
+      const paragraph: Element = new Y.XmlElement(TABLE_PARAGRAPH);
+      writeInline(paragraph, cell.content, false);
+      element.insert(0, [paragraph]);
+      return element;
+    });
+    rowElement.insert(0, cells);
+    return rowElement;
+  });
+  table.insert(0, rows);
 }
 
-function tableRowElements(content: any): Y.XmlElement[] {
-  const rows: Y.XmlElement[] = [];
-  for (const row of content?.rows ?? []) {
-    const rowEl = new Y.XmlElement(TABLE_ROW);
-    const cells = (row?.cells ?? []).map(tableCellElement);
-    rowEl.insert(0, cells.length ? cells : [tableCellElement([])]);
-    rows.push(rowEl);
-  }
-  return rows;
-}
-
-function blockToContainer(block: BlockJson): Y.XmlElement {
-  const container = new Y.XmlElement(CONTAINER);
-  container.setAttribute("id", block.id ?? newId());
-  if (block.props?.backgroundColor)
-    container.setAttribute("backgroundColor", serialiseAttr(block.props.backgroundColor));
-  if (block.props?.textColor)
-    container.setAttribute("textColor", serialiseAttr(block.props.textColor));
-
-  const type = block.type || "paragraph";
-  const content = new Y.XmlElement(type);
-  for (const [k, v] of Object.entries(block.props ?? {})) {
-    if (k === "backgroundColor" || k === "textColor") continue;
-    content.setAttribute(k, serialiseAttr(v));
-  }
-
-  if (type === "table") {
-    const rows = tableRowElements(block.content);
-    content.insert(0, rows.length ? rows : [tableRowElements({ rows: [{ cells: [[]] }] })[0]!]);
-  } else if (!NO_CONTENT.has(type)) {
-    const nodes = inlineToNodes(Array.isArray(block.content) ? block.content : []);
-    if (nodes.length) content.insert(0, nodes as any);
-  }
-
-  const children: Y.XmlElement[] = [content];
-  if (block.children?.length) {
-    const group = new Y.XmlElement(GROUP);
-    group.insert(0, block.children.map(blockToNode));
+function writeContainer(block: BlockJson): Element {
+  const spec = schema.blocks[block.type]!;
+  const container: Element = new Y.XmlElement(CONTAINER);
+  container.setAttribute("id", block.id);
+  const content: Element = new Y.XmlElement(block.type);
+  setAttributes(content, block.props, spec.props);
+  if (spec.content === "table") writeTable(content, block.content);
+  else if (spec.content === "inline") writeInline(content, block.content, !!spec.code);
+  const children: Element[] = [content];
+  if (block.children.length) {
+    const group: Element = new Y.XmlElement(GROUP);
+    group.insert(0, block.children.map(writeNode));
     children.push(group);
   }
   container.insert(0, children);
   return container;
 }
 
-function columnElement(column: BlockJson | undefined): Y.XmlElement {
-  const el = new Y.XmlElement(COLUMN);
-  el.setAttribute("id", column?.id ?? newId());
-  el.setAttribute("width", serialiseAttr(column?.props?.width ?? 1));
-  const kids = (column?.children ?? []).map(blockToContainer);
-  el.insert(0, kids.length ? kids : [blockToContainer(emptyParagraph())]);
-  return el;
-}
-
-function blockToNode(block: BlockJson): Y.XmlElement {
-  if (block.type !== COLUMN_LIST) return blockToContainer(block);
-  const list = new Y.XmlElement(COLUMN_LIST);
-  list.setAttribute("id", block.id ?? newId());
-  const columns = (block.children ?? []).map((col) => columnElement(col));
-  while (columns.length < 2) columns.push(columnElement(undefined));
-  list.insert(0, columns);
+function writeNode(block: BlockJson): Element {
+  if (block.type !== COLUMN_LIST) return writeContainer(block);
+  const list: Element = new Y.XmlElement(COLUMN_LIST);
+  list.setAttribute("id", block.id);
+  list.insert(
+    0,
+    block.children.map((column) => {
+      const element: Element = new Y.XmlElement(COLUMN);
+      element.setAttribute("id", column.id);
+      setAttributes(element, column.props, schema.blocks.column!.props);
+      element.insert(0, column.children.map(writeNode));
+      return element;
+    }),
+  );
   return list;
 }
 
-export function blocksToYDoc(blocks: BlockJson[], fragmentName = "document"): Y.Doc {
+const emptyParagraph = (): BlockJson => normaliseBlocks([{ type: "paragraph" }], schema)[0]!;
+
+function writeGroup(blocks: BlockJson[]): Element {
+  const group: Element = new Y.XmlElement(GROUP);
+  group.insert(0, (blocks.length ? blocks : [emptyParagraph()]).map(writeNode));
+  return group;
+}
+
+export function blocksToYDoc(blocks: unknown, fragmentName = "document"): Y.Doc {
   const doc = new Y.Doc();
   const fragment = doc.getXmlFragment(fragmentName);
-  const list = (blocks ?? []).filter(
-    (block): block is BlockJson => !!block && typeof block.type === "string",
-  );
+  const list = normaliseBlocks(blocks, schema);
   doc.transact(() => {
-    const group = new Y.XmlElement(GROUP);
-    group.insert(0, (list.length ? list : [emptyParagraph()]).map(blockToNode));
-    fragment.insert(0, [group]);
+    fragment.insert(0, [writeGroup(list)]);
   });
   return doc;
+}
+
+const retype = (spec: PropSchema, element: Element): boolean => {
+  let changed = false;
+  for (const [name, prop] of Object.entries(spec)) {
+    const value = element.getAttribute(name);
+    if (value === undefined || value === null) continue;
+    const coerced = coerceType(prop.type, value);
+    if (coerced !== undefined && coerced !== value) {
+      element.setAttribute(name, coerced);
+      changed = true;
+    }
+  }
+  return changed;
+};
+
+function repairText(text: Y.XmlText, manifest: BlockSchemaManifest): boolean {
+  const fixes: [number, number, Attrs][] = [];
+  let index = 0;
+  for (const op of text.toDelta() as { insert: unknown; attributes?: Attrs }[]) {
+    const length = typeof op.insert === "string" ? op.insert.length : 1;
+    const patch: Attrs = {};
+    for (const [attribute, value] of Object.entries(op.attributes ?? {})) {
+      const name = markName(attribute);
+      if (name === "link") {
+        if (!isRecord(value)) patch[attribute] = typeof value === "string" ? { href: value } : null;
+        continue;
+      }
+      if (EDITOR_MARKS.has(name)) continue;
+      const type = manifest.styles[name];
+      if (!type) patch[attribute] = null;
+      else if (type === "boolean" && !isRecord(value))
+        patch[attribute] = value === false || value === "false" ? null : {};
+      else if (type === "string" && !(isRecord(value) && typeof value.stringValue === "string"))
+        patch[attribute] = typeof value === "string" && value ? { stringValue: value } : null;
+    }
+    if (Object.keys(patch).length) fixes.push([index, length, patch]);
+    index += length;
+  }
+  for (const [start, length, patch] of fixes) text.format(start, length, patch);
+  return fixes.length > 0;
+}
+
+function repairElement(element: Element, manifest: BlockSchemaManifest): boolean {
+  let changed = false;
+  if (element.nodeName === CONTAINER) {
+    const content = elements(element).find((kid) => kid.nodeName !== GROUP);
+    const props = content ? manifest.blocks[content.nodeName]?.props : undefined;
+    for (const name of COLOUR_PROPS) {
+      const value = element.getAttribute(name);
+      if (value === undefined) continue;
+      const current = content?.getAttribute(name);
+      if (
+        content &&
+        props?.[name] &&
+        value !== "default" &&
+        (current === undefined || current === "default")
+      )
+        content.setAttribute(name, value);
+      element.removeAttribute(name);
+      changed = true;
+    }
+  } else if (element.nodeName === TABLE_CELL || element.nodeName === TABLE_HEADER) {
+    changed = retype(TABLE_CELL_PROPS, element) || changed;
+  } else {
+    const spec =
+      manifest.blocks[element.nodeName]?.props ?? manifest.inline[element.nodeName]?.props;
+    if (spec) changed = retype(spec, element) || changed;
+  }
+  for (const child of element.toArray()) {
+    if (child instanceof Y.XmlText) changed = repairText(child, manifest) || changed;
+    else if (child instanceof Y.XmlElement)
+      changed = repairElement(child as Element, manifest) || changed;
+  }
+  return changed;
+}
+
+function mergeRootGroups(fragment: Y.XmlFragment): boolean {
+  const roots = elements(fragment);
+  if (roots.length <= 1 && (roots.length === 0 || roots[0]!.nodeName === GROUP)) return false;
+  const visible = (root: Element) =>
+    normaliseBlocks(readNode(root), schema).filter((block) => !isBlankBlock(block));
+  const scored = roots.map((root) => ({ root, blocks: visible(root) }));
+  const groups = scored.filter((entry) => entry.root.nodeName === GROUP);
+  let keeper = groups.reduce<(typeof scored)[number] | null>(
+    (best, entry) => (!best || entry.blocks.length > best.blocks.length ? entry : best),
+    null,
+  );
+  if (!keeper) {
+    const group: Element = new Y.XmlElement(GROUP);
+    fragment.insert(fragment.length, [group]);
+    keeper = { root: group, blocks: [] };
+  }
+  const keeperIndex = roots.indexOf(keeper.root);
+  let head = 0;
+  for (const [index, entry] of scored.entries()) {
+    if (entry === keeper || !entry.blocks.length) continue;
+    const nodes = entry.blocks.map(writeNode);
+    if (keeperIndex !== -1 && index < keeperIndex) {
+      keeper.root.insert(head, nodes);
+      head += nodes.length;
+    } else keeper.root.insert(keeper.root.length, nodes);
+  }
+  for (let index = roots.length - 1; index >= 0; index--)
+    if (roots[index] !== keeper.root) fragment.delete(index, 1);
+  const blank = (node: Y.XmlElement) =>
+    normaliseBlocks(readNode(node as Element), schema).every(isBlankBlock);
+  while (keeper.root.length > 1 && blank(keeper.root.get(0) as Y.XmlElement))
+    keeper.root.delete(0, 1);
+  if (!keeper.root.length) keeper.root.insert(0, [writeNode(emptyParagraph())]);
+  return true;
+}
+
+export function repairYDoc(doc: Y.Doc, fragmentName = "document"): boolean {
+  const fragment = doc.getXmlFragment(fragmentName);
+  let changed = false;
+  doc.transact(() => {
+    changed = mergeRootGroups(fragment);
+    for (const root of elements(fragment))
+      changed = repairElement(root, EASEL_BLOCK_SCHEMA) || changed;
+  });
+  return changed;
 }
 
 export function blocksToPlainText(blocks: BlockJson[]): string {
@@ -363,6 +485,7 @@ export function blocksToPlainText(blocks: BlockJson[]): string {
     if (content.type === "link") return walkInline(content.content);
     if (content.type === "tableContent")
       return (content.rows ?? []).forEach((r: any) => (r.cells ?? []).forEach(walkInline));
+    if (content.type === "tableCell") return walkInline(content.content);
     if (content.props?.latex) return parts.push(content.props.latex);
     if (content.props?.label) return parts.push(String(content.props.label));
     if (content.content) return walkInline(content.content);
@@ -381,50 +504,97 @@ export function blocksToPlainText(blocks: BlockJson[]): string {
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
-export function extractBlockIndex(blocks: BlockJson[]): {
-  pageId?: string;
+export type BlockIndexEntry = {
   blockId: string;
   blockType: string;
-  refPageId?: string | null;
-  refDatabaseId?: string | null;
-  refViewId?: string | null;
-  refFileId?: string | null;
-}[] {
-  const out: any[] = [];
-  const walkInline = (content: any, blockId: string, blockType: string) => {
+  refPageId?: string;
+  refDatabaseId?: string;
+  refViewId?: string;
+  refFileId?: string;
+};
+
+const INDEXED_BLOCKS = new Set([
+  "childPage",
+  "linkToPage",
+  "pageEmbed",
+  "childDatabase",
+  "linkedDatabase",
+  "chart",
+  "syncedBlock",
+]);
+
+const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+
+export function extractBlockIndex(
+  blocks: BlockJson[],
+  reminders?: ReminderRow[],
+): BlockIndexEntry[] {
+  const out: BlockIndexEntry[] = [];
+  const seen = new Set<string>();
+  const add = (entry: BlockIndexEntry) => {
+    if (seen.has(entry.blockId)) return;
+    seen.add(entry.blockId);
+    out.push(entry);
+  };
+  const walkInline = (content: any, blockId: string) => {
     if (!content) return;
-    if (Array.isArray(content)) return content.forEach((c) => walkInline(c, blockId, blockType));
-    if (content.type === "mention" && content.props?.kind === "page" && content.props?.id)
-      out.push({ blockId, blockType: "mention", refPageId: content.props.id });
-    if (content.content) walkInline(content.content, blockId, blockType);
+    if (Array.isArray(content)) return content.forEach((node) => walkInline(node, blockId));
+    if (content.type === "tableContent")
+      return (content.rows ?? []).forEach((row: any) =>
+        (row?.cells ?? []).forEach((cell: any) =>
+          walkInline(Array.isArray(cell) ? cell : cell?.content, blockId),
+        ),
+      );
+    if (content.type === "mention" && content.props?.kind === "page" && text(content.props?.id))
+      return add({
+        blockId: `${blockId}:${content.props.id}`,
+        blockType: "mention",
+        refPageId: content.props.id,
+      });
+    if (reminders && content.type === "mention" && content.props?.kind === "date")
+      return collectReminder(reminders, blockId, content.props);
+    if (content.content) walkInline(content.content, blockId);
   };
   const walk = (list: BlockJson[]) => {
     for (const block of list ?? []) {
-      const entry: any = { blockId: block.id, blockType: block.type };
-      if (block.props?.pageId) entry.refPageId = block.props.pageId;
-      if (block.props?.databaseId) entry.refDatabaseId = block.props.databaseId;
-      if (block.props?.viewId) entry.refViewId = block.props.viewId;
-      if (block.props?.fileId) entry.refFileId = block.props.fileId;
-      if (block.props?.sourcePageId) entry.refPageId = block.props.sourcePageId;
+      const entry: BlockIndexEntry = { blockId: block.id, blockType: block.type };
+      const pageId = text(block.props?.sourcePageId) ?? text(block.props?.pageId);
+      const fileId = text(block.props?.url) ? FILE_URL.exec(block.props.url)?.[1] : undefined;
+      if (pageId) entry.refPageId = pageId;
+      if (text(block.props?.databaseId)) entry.refDatabaseId = block.props.databaseId;
+      if (text(block.props?.viewId)) entry.refViewId = block.props.viewId;
+      if (fileId) entry.refFileId = fileId;
       if (
-        entry.refPageId ||
+        pageId ||
         entry.refDatabaseId ||
         entry.refViewId ||
-        entry.refFileId ||
-        [
-          "childPage",
-          "linkToPage",
-          "childDatabase",
-          "linkedDatabase",
-          "chart",
-          "syncedBlock",
-        ].includes(block.type)
+        fileId ||
+        INDEXED_BLOCKS.has(block.type)
       )
-        out.push(entry);
-      walkInline(block.content, block.id, block.type);
+        add(entry);
+      walkInline(block.content, block.id);
       if (block.children?.length) walk(block.children);
     }
   };
   walk(blocks);
   return out;
+}
+
+export function fileIdsInUpdate(update: Uint8Array): string[] {
+  const found = new Set<string>();
+  const scan = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (isId(value)) found.add(value);
+      for (const id of fileIdsInText(value)) found.add(id);
+    } else if (value && typeof value === "object") for (const v of Object.values(value)) scan(v);
+  };
+  for (const struct of Y.decodeUpdate(update).structs) {
+    if (!(struct instanceof Y.Item)) continue;
+    const content = struct.content;
+    if (content instanceof Y.ContentString) scan(content.str);
+    else if (content instanceof Y.ContentAny || content instanceof Y.ContentJSON) scan(content.arr);
+    else if (content instanceof Y.ContentFormat) scan(content.value);
+    else if (content instanceof Y.ContentEmbed) scan(content.embed);
+  }
+  return [...found];
 }

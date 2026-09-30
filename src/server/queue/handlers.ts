@@ -1,19 +1,34 @@
 import { newId } from "@/lib/ids";
 import { nowIso, plusMs } from "@/lib/time";
 import { eq } from "drizzle-orm";
-import { sendDiscordDm, sendDiscordWebhook } from "../auth/discord";
+import { purgeWorkspaceStep } from "../admin/purge";
+import { sendDiscordDm, sendDiscordWebhook, workspaceWebhookUrl } from "../auth/discord";
 import { edgePutJson } from "../cache/edge";
 import { env } from "../cf";
-import { db, first, run } from "../db/client";
-import { createNotification, getPrefs } from "../db/queries/notifications";
+import { all, db, first, run } from "../db/client";
+import { chunked, placeholders } from "../db/in-list";
+import { createNotification } from "../db/queries/notifications";
 import { archiveSubtree } from "../db/queries/pages";
 import { recomputeDatabase, recomputeRows } from "../db/queries/recompute";
 import { createVersion, lastVersionAt } from "../db/queries/versions";
-import { files, importJobs, pageBlockIndex, pages } from "../db/schema";
-import { deleteFile, unreferencedFiles } from "../files";
+import { files, importJobs, pageBlockIndex, pageDocuments, pages } from "../db/schema";
+import {
+  deleteFile,
+  expiredExports,
+  sessionUserById,
+  syncClaimedFileRefs,
+  unreferencedFiles,
+  workspaceKeyPrefix,
+} from "../files";
 import { processFile } from "../files/variants";
+import { type DigestItem, queueDiscordDm, readDigest, sendScheduledDm } from "../notifications/dm";
 import { materialiseShares } from "../permissions/materialise";
+import { filterVisiblePageIds, resolvePagePermission } from "../permissions/resolve";
 import { indexPage } from "../search";
+import { roleAtLeast } from "../tenancy/membership";
+import { syncWorkspaceMembers } from "../tenancy/sync";
+import { rollupUsage } from "../tenancy/usage";
+import { activeMemberIds, getMembership, getWorkspaceById, isUsable } from "../tenancy/workspaces";
 import { enqueue } from "./producer";
 import type { Job } from "./types";
 
@@ -23,6 +38,8 @@ export async function handleJob(job: Job): Promise<void> {
   switch (job.type) {
     case "index_page":
       return void (await indexPage(job.pageId));
+    case "sync_file_refs":
+      return handleSyncFileRefs(job);
     case "maybe_version":
       return handleMaybeVersion(job);
     case "recompute":
@@ -38,12 +55,26 @@ export async function handleJob(job: Job): Promise<void> {
       return handleBookmark(job);
     case "notify":
       return handleNotify(job);
+    case "discord_dm":
+      return void (await sendScheduledDm(job.userId, job.content));
     case "notify_form_submission":
       return handleFormSubmission(job);
     case "materialise_shares":
       return handleMaterialiseShares(job);
     case "archive_subtree":
       return void (await archiveSubtree(job.pageId, job.archived, job.actorId ?? null));
+    case "sync_workspace": {
+      const ws = await getWorkspaceById(job.workspaceId);
+      if (ws) await syncWorkspaceMembers(ws);
+      return;
+    }
+    case "usage_rollup":
+      await rollupUsage(job.day);
+      return;
+    case "purge_workspace":
+      if (!(await purgeWorkspaceStep(job.workspaceId)))
+        await enqueue({ type: "purge_workspace", workspaceId: job.workspaceId });
+      return;
     case "gc_files":
       return handleGcFiles();
     case "repeat_templates":
@@ -54,9 +85,21 @@ export async function handleJob(job: Job): Promise<void> {
       return handleExportBuild(job);
     case "rewrite_external_images":
       return handleRewriteImages(job);
+    case "automation": {
+      const { handleAutomationJob } = await import("../automations/run");
+      return handleAutomationJob(job);
+    }
     default:
       return;
   }
+}
+
+async function handleSyncFileRefs(job: Extract<Job, { type: "sync_file_refs" }>): Promise<void> {
+  const doc = await db().query.pageDocuments.findFirst({
+    where: eq(pageDocuments.pageId, job.pageId),
+  });
+  if (!doc) return;
+  await syncClaimedFileRefs(job.pageId, (doc.snapshotJson ?? []) as unknown[], job.claims);
 }
 
 async function handleMaybeVersion(job: Extract<Job, { type: "maybe_version" }>): Promise<void> {
@@ -78,33 +121,45 @@ async function handleMaterialiseShares(
     await enqueue({ type: "materialise_shares", pageId: child });
 }
 
+const plainText = (text: string) => text.replace(/[*_`~|>\\\r\n]+/g, " ").trim();
+
+async function pageWorkspaceId(pageId: string | null | undefined): Promise<string | null> {
+  if (!pageId) return null;
+  const row = await first<{ workspace_id: string | null }>(
+    "SELECT workspace_id FROM pages WHERE id = ?",
+    [pageId],
+  );
+  return row?.workspace_id ?? null;
+}
+
+async function workspaceIsActive(workspaceId: string): Promise<boolean> {
+  const ws = await getWorkspaceById(workspaceId);
+  return !!ws && isUsable(ws);
+}
+
 async function handleNotify(job: Extract<Job, { type: "notify" }>): Promise<void> {
+  if (job.kind === "__flush") return flushDigest(job.userId);
+  const pageWorkspace = await pageWorkspaceId(job.pageId);
+  if (job.workspaceId && pageWorkspace && pageWorkspace !== job.workspaceId) return;
+  const workspaceId = job.workspaceId ?? pageWorkspace;
+  if (!workspaceId || !(await workspaceIsActive(workspaceId))) return;
+
   await createNotification({
     userId: job.userId,
+    workspaceId,
     kind: job.kind,
     payload: job.payload,
     pageId: job.pageId,
     actorId: job.actorId,
   });
 
-  const prefs = await getPrefs(job.userId);
-  if (!prefs.discordDm?.[job.kind]) return;
-
-  const key = `digest:${job.userId}`;
-  const pending = ((await env().CACHE.get(key, "json")) as string[] | null) ?? [];
-  const page = job.pageId
-    ? await first<{ title: string }>("SELECT title FROM pages WHERE id = ?", [job.pageId])
-    : null;
-  const snippet = String(job.payload.snippet ?? "").slice(0, 140);
-  const line = `**${labelFor(job.kind)}**${page ? ` in ${page.title || "Untitled"}` : ""}${
-    snippet ? `: ${snippet}` : ""
-  }${job.pageId ? ` — ${env().APP_URL}/${job.pageId}` : ""}`;
-  const next = [...pending, line].slice(-20);
-
-  await env().CACHE.put(key, JSON.stringify(next), { expirationTtl: 600 });
-  // Only the first line of a digest window schedules the flush.
-  if (!pending.length)
-    await enqueue({ type: "notify", userId: job.userId, kind: "__flush", payload: {} }, 300);
+  await queueDiscordDm({
+    userId: job.userId,
+    workspaceId,
+    kind: job.kind,
+    pageId: job.pageId,
+    snippet: String(job.payload.snippet ?? ""),
+  });
 }
 
 function labelFor(kind: string): string {
@@ -119,20 +174,64 @@ function labelFor(kind: string): string {
     date_reminder: "Reminder",
     teamspace_invite: "Teamspace invite",
     export_ready: "Export ready",
+    verification_expired: "Verification expired",
   };
   return labels[kind] ?? kind;
 }
 
+export async function renderDigest(
+  viewer: NonNullable<Awaited<ReturnType<typeof sessionUserById>>>,
+  items: DigestItem[],
+): Promise<string | null> {
+  const names = new Map<string, string>();
+  for (const workspaceId of new Set(items.map((item) => item.workspaceId))) {
+    const ws = await getWorkspaceById(workspaceId);
+    if (ws && isUsable(ws) && (await getMembership(workspaceId, viewer.id))?.status === "active")
+      names.set(workspaceId, plainText(ws.name) || "Workspace");
+  }
+  const pageIds = [
+    ...new Set(
+      items
+        .filter((item) => names.has(item.workspaceId))
+        .map((item) => item.pageId)
+        .filter((id): id is string => !!id),
+    ),
+  ];
+  const visible = await filterVisiblePageIds(viewer, pageIds);
+  const titles = new Map<string, { title: string; workspaceId: string | null }>();
+  for (const slice of chunked([...visible]))
+    for (const row of await all<{ id: string; title: string; workspace_id: string | null }>(
+      `SELECT id, title, workspace_id FROM pages WHERE id IN (${placeholders(slice)})`,
+      slice,
+    ))
+      titles.set(row.id, { title: row.title, workspaceId: row.workspace_id });
+
+  const lines = new Map<string, string[]>();
+  for (const item of items) {
+    if (!names.has(item.workspaceId)) continue;
+    const page = item.pageId ? titles.get(item.pageId) : null;
+    if (item.pageId && page?.workspaceId !== item.workspaceId) continue;
+    const line = `**${labelFor(item.kind)}**${page ? ` in ${plainText(page.title) || "Untitled"}` : ""}${
+      item.snippet ? `: ${item.snippet}` : ""
+    }${item.pageId ? ` — ${env().APP_URL}/${item.pageId}` : ""}`;
+    lines.set(item.workspaceId, [...(lines.get(item.workspaceId) ?? []), line]);
+  }
+  if (!lines.size) return null;
+  return [...lines]
+    .map(([workspaceId, list]) => `__${names.get(workspaceId)}__\n${list.join("\n")}`)
+    .join("\n\n")
+    .slice(0, 1900);
+}
+
 export async function flushDigest(userId: string): Promise<void> {
   const key = `digest:${userId}`;
-  const pending = ((await env().CACHE.get(key, "json")) as string[] | null) ?? [];
-  if (!pending.length) return;
+  const items = readDigest(await env().CACHE.get(key, "json"));
+  if (!items.length) return;
   await env().CACHE.delete(key);
-  const user = await first<{ discord_id: string }>("SELECT discord_id FROM users WHERE id = ?", [
-    userId,
-  ]);
-  if (!user) return;
-  await sendDiscordDm(user.discord_id, pending.join("\n"));
+  const viewer = await sessionUserById(userId);
+  if (!viewer) return;
+  const message = await renderDigest(viewer, items);
+  if (message) await sendDiscordDm(viewer.discordId, message);
 }
 
 async function handleFormSubmission(
@@ -148,20 +247,33 @@ async function handleFormSubmission(
     notifyDiscord?: boolean;
     title?: string;
   };
-  const page = await first<{ title: string }>("SELECT title FROM pages WHERE id = ?", [job.pageId]);
+  const page = await first<{ title: string; workspace_id: string | null }>(
+    "SELECT title, workspace_id FROM pages WHERE id = ?",
+    [job.pageId],
+  );
+  const ws = page?.workspace_id ? await getWorkspaceById(page.workspace_id) : null;
+  if (!ws || ws.status !== "active") return;
 
   if (settings.notifyInApp) {
-    const owners = await db()
-      .select({ id: (await import("../db/schema")).users.id })
-      .from((await import("../db/schema")).users);
-    const recipients = await first<{ created_by: string }>(
+    const creator = await first<{ created_by: string | null }>(
       "SELECT created_by FROM views WHERE id = ?",
       [job.formViewId],
     );
-    const targets = recipients?.created_by ? [recipients.created_by] : owners.map((o) => o.id);
+    const creatorActive = creator?.created_by
+      ? (await activeMemberIds(ws.id, [creator.created_by])).has(creator.created_by)
+      : false;
+    const targets = creatorActive
+      ? [creator!.created_by!]
+      : (
+          await all<{ user_id: string }>(
+            "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND status = 'active' AND role IN ('owner','admin')",
+            [ws.id],
+          )
+        ).map((r) => r.user_id);
     for (const userId of targets)
       await createNotification({
         userId,
+        workspaceId: ws.id,
         kind: "form_submission",
         pageId: job.pageId,
         actorId: job.submittedBy ?? null,
@@ -171,6 +283,7 @@ async function handleFormSubmission(
 
   if (settings.notifyDiscord)
     await sendDiscordWebhook(
+      workspaceWebhookUrl(ws),
       `**New response** to ${settings.title ?? form.name}: ${(page?.title ?? "Untitled").slice(0, 140)}`,
     );
 }
@@ -214,32 +327,49 @@ async function handleBookmark(job: Extract<Job, { type: "fetch_bookmark_og" }>):
 }
 
 async function handleGcFiles(): Promise<void> {
-  const ids = await unreferencedFiles();
+  const ids = [...(await unreferencedFiles()), ...(await expiredExports())];
   for (const id of ids) await deleteFile(id);
 }
 
 async function handleRepeatTemplates(): Promise<void> {
-  const { all } = await import("../db/client");
-  const viewRows = await all<{ id: string; database_id: string; options_json: string | null }>(
-    "SELECT id, database_id, options_json FROM views WHERE options_json LIKE '%\"repeat\"%'",
+  const viewRows = await all<{
+    id: string;
+    database_id: string;
+    options_json: string | null;
+    workspace_id: string;
+  }>(
+    `SELECT v.id, v.database_id, v.options_json, d.workspace_id
+     FROM views v
+     JOIN pages d ON d.id = v.database_id
+     JOIN workspace w ON w.id = d.workspace_id
+     WHERE v.options_json LIKE '%"repeat"%' AND d.archived = 0 AND w.status = 'active'`,
   );
   const { createRow } = await import("../db/queries/row-writes");
   const now = new Date();
   for (const view of viewRows) {
-    const options = view.options_json ? JSON.parse(view.options_json) : {};
-    const repeat = options.repeat;
-    if (!repeat?.enabled || !repeat.templateId) continue;
-    const last = repeat.lastRunAt ? new Date(repeat.lastRunAt) : null;
-    if (!isDue(repeat, now, last)) continue;
-    await createRow({
-      databaseId: view.database_id,
-      actorId: "system",
-      templateId: repeat.templateId,
-    });
-    await run("UPDATE views SET options_json = ? WHERE id = ?", [
-      JSON.stringify({ ...options, repeat: { ...repeat, lastRunAt: now.toISOString() } }),
-      view.id,
-    ]);
+    try {
+      const options = view.options_json ? JSON.parse(view.options_json) : {};
+      const repeat = options.repeat;
+      if (!repeat?.enabled || typeof repeat.templateId !== "string") continue;
+      const last = repeat.lastRunAt ? new Date(repeat.lastRunAt) : null;
+      if (!isDue(repeat, now, last)) continue;
+      const template = await first<{ id: string }>(
+        "SELECT id FROM pages WHERE id = ? AND database_id = ? AND workspace_id = ? AND archived = 0",
+        [repeat.templateId, view.database_id, view.workspace_id],
+      );
+      if (!template) continue;
+      await createRow({
+        databaseId: view.database_id,
+        actorId: "system",
+        templateId: template.id,
+      });
+      await run(
+        "UPDATE views SET options_json = json_set(options_json, '$.repeat.lastRunAt', ?) WHERE id = ?",
+        [now.toISOString(), view.id],
+      );
+    } catch (error) {
+      console.error("repeat template failed", view.id, error);
+    }
   }
 }
 
@@ -264,15 +394,30 @@ async function handleImportStep(job: Extract<Job, { type: "import_step" }>): Pro
 }
 
 async function handleExportBuild(job: Extract<Job, { type: "export_build" }>): Promise<void> {
+  const targetWorkspace = job.targetId ? await pageWorkspaceId(job.targetId) : null;
+  const workspaceId = job.workspaceId ?? targetWorkspace;
+  if (!workspaceId || (job.targetId && targetWorkspace !== workspaceId)) return;
+  if (!(await workspaceIsActive(workspaceId))) return;
+  const viewer = await sessionUserById(job.userId);
+  const membership = viewer ? await getMembership(workspaceId, viewer.id) : null;
+  if (!viewer || membership?.status !== "active") return;
+  if (job.scope === "workspace") {
+    if (!roleAtLeast(membership.role, "admin")) return;
+  } else if (!job.targetId || (await resolvePagePermission(viewer, job.targetId)) === "none") {
+    return;
+  }
+  if (await first("SELECT id FROM files WHERE id = ?", [job.exportId])) return;
+
   const { exportPageZip, exportWorkspaceZip } = await import("../export");
   const bytes =
     job.scope === "workspace"
-      ? await exportWorkspaceZip()
+      ? await exportWorkspaceZip(workspaceId, viewer)
       : await exportPageZip(job.targetId!, {
           withSubpages: true,
           format: (job.format as any) ?? "markdown",
+          viewer,
         });
-  const key = `exports/${job.exportId}.zip`;
+  const key = `${workspaceKeyPrefix(workspaceId)}exports/${job.exportId}.zip`;
   await env().FILES.put(key, bytes, { httpMetadata: { contentType: "application/zip" } });
   const now = nowIso();
   await db()
@@ -286,11 +431,15 @@ async function handleExportBuild(job: Extract<Job, { type: "export_build" }>): P
       sha256: "",
       uploadedBy: job.userId,
       status: "ready",
+      workspaceId,
+      kind: "export",
       createdAt: now,
       updatedAt: now,
-    });
+    })
+    .onConflictDoNothing();
   await createNotification({
     userId: job.userId,
+    workspaceId,
     kind: "export_ready",
     payload: { fileId: job.exportId, scope: job.scope },
   });
@@ -299,6 +448,8 @@ async function handleExportBuild(job: Extract<Job, { type: "export_build" }>): P
 async function handleRewriteImages(
   job: Extract<Job, { type: "rewrite_external_images" }>,
 ): Promise<void> {
+  const workspaceId = await pageWorkspaceId(job.pageId);
+  if (!workspaceId || !(await workspaceIsActive(workspaceId))) return;
   const { uploadDirect } = await import("../files");
   const { sha256Hex } = await import("@/lib/hash");
   const mapping: Record<string, string> = {};
@@ -316,6 +467,7 @@ async function handleRewriteImages(
         bytes,
         sha256: await sha256Hex(bytes),
         userId: "system",
+        workspaceId,
       });
       mapping[url] = fileId;
     } catch {}

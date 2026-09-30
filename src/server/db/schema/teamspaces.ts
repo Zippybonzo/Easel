@@ -20,9 +20,13 @@ export const teamspaces = sqliteTable(
       .default("editor"),
     archived: bool("archived").notNull().default(0),
     sortIndex: real("sort_index").notNull().default(0),
+    workspaceId: text("workspace_id"),
     ...timestamps,
   },
-  (t) => [index("teamspaces_sort_idx").on(t.sortIndex)],
+  (t) => [
+    index("teamspaces_sort_idx").on(t.sortIndex),
+    index("teamspaces_ws_idx").on(t.workspaceId, t.sortIndex),
+  ],
 );
 
 export const teamspaceMembers = sqliteTable(

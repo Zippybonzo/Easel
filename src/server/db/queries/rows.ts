@@ -1,11 +1,12 @@
 import { aggregateRows, sqlAggregation } from "@/database/aggregate";
 import { compileFilter, evaluateFilter, filterReferencedProperties } from "@/database/filters";
-import { groupRows } from "@/database/groups";
+import { groupRowsWithHidden } from "@/database/groups";
 import { propertyType } from "@/database/properties/registry";
 import type { LookupCtx } from "@/database/properties/registry.types";
-import { sortColumnForSql, sortRows } from "@/database/sorts";
+import { sortRows, sortsNeedJs, sqlSortTerm } from "@/database/sorts";
 import type {
   AggregationId,
+  DateWindow,
   FilterGroup,
   GroupResult,
   GroupSpec,
@@ -14,11 +15,20 @@ import type {
   RowDTO,
   SortSpec,
 } from "@/database/types";
+import { notFound } from "@/lib/errors";
+import type { SessionUser } from "../../auth/session";
 import { all, db } from "../client";
+import { chunked, placeholders } from "../in-list";
 import { propertyMap } from "./database";
 import { lookupContext } from "./lookup";
 
-const META_TYPES = new Set(["created_time", "last_edited_time", "created_by", "last_edited_by"]);
+const META_TYPES = new Set([
+  "created_time",
+  "last_edited_time",
+  "created_by",
+  "last_edited_by",
+  "verification",
+]);
 
 const metaSubquery = (type: string): string => {
   switch (type) {
@@ -26,6 +36,8 @@ const metaSubquery = (type: string): string => {
       return "SELECT id AS page_id, created_at AS value_text, created_at AS value_date, NULL AS value_date_end, NULL AS value_number, json_quote(created_at) AS value_json FROM pages";
     case "last_edited_time":
       return "SELECT id AS page_id, COALESCE(last_edited_at, updated_at) AS value_text, COALESCE(last_edited_at, updated_at) AS value_date, NULL AS value_date_end, NULL AS value_number, json_quote(COALESCE(last_edited_at, updated_at)) AS value_json FROM pages";
+    case "verification":
+      return "SELECT id AS page_id, CASE WHEN verified_at IS NULL THEN 'unverified' WHEN verification_expires_at IS NOT NULL AND verification_expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now') THEN 'expired' ELSE 'verified' END AS value_text, verified_at AS value_date, verification_expires_at AS value_date_end, CASE WHEN verified_at IS NULL THEN NULL ELSE 1 END AS value_number, CASE WHEN verified_at IS NULL THEN NULL ELSE json_object('verifiedBy', verified_by, 'verifiedAt', verified_at, 'expiresAt', verification_expires_at) END AS value_json FROM pages";
     case "created_by":
       return "SELECT id AS page_id, created_by AS value_text, NULL AS value_date, NULL AS value_date_end, NULL AS value_number, json_array(created_by) AS value_json FROM pages";
     default:
@@ -42,12 +54,17 @@ export type QueryOptions = {
   search?: string;
   limit?: number;
   cursor?: string | null;
+  groupKey?: string;
   userId?: string | null;
+  timezone?: string;
+  weekStart?: 0 | 1;
+  dateWindow?: DateWindow | null;
   includeAggregations?: boolean;
   aggregations?: Record<string, AggregationId>;
   includeTemplates?: boolean;
   includeArchived?: boolean;
   pageIds?: string[];
+  viewer?: SessionUser | null;
 };
 
 type JoinPlan = {
@@ -55,6 +72,8 @@ type JoinPlan = {
   params: unknown[];
   aliasFor: (propertyId: string) => string;
 };
+
+const MAX_CANDIDATES = 10000;
 
 function buildJoins(props: Map<string, PropertyDTO>, needed: string[]): JoinPlan {
   const joins: string[] = [];
@@ -78,15 +97,39 @@ function buildJoins(props: Map<string, PropertyDTO>, needed: string[]): JoinPlan
   return { joins, params, aliasFor: (id) => aliases.get(id) ?? "pv_missing" };
 }
 
+const encodeCursor = (offset: number) => btoa(String(offset));
+
 export async function queryRows(options: QueryOptions): Promise<QueryResult> {
   const props = await propertyMap(options.databaseId);
   const now = new Date();
-  const limit = Math.min(options.limit ?? 50, 10000);
+  const limit = Math.min(options.limit ?? 50, MAX_CANDIDATES);
   const offset = options.cursor ? Number(atob(options.cursor)) || 0 : 0;
+  const sorts = (options.sorts ?? []).filter((s) => props.has(s.property));
+  const grouped = !!options.groupBy;
+  const aggSpecs = options.aggregations ?? {};
+  const aggPropIds = Object.entries(aggSpecs)
+    .filter(([id, agg]) => props.has(id) && agg !== "none")
+    .map(([id]) => id);
 
-  const filterProps = filterReferencedProperties(options.filter ?? null);
-  const sortProps = (options.sorts ?? []).map((s) => s.property);
-  const needed = [...new Set([...filterProps, ...sortProps])];
+  const dateWindow =
+    options.dateWindow && props.has(options.dateWindow.propertyId) ? options.dateWindow : null;
+  const lightProps = [
+    ...new Set([
+      ...sorts.map((s) => s.property),
+      ...(options.groupBy ? [options.groupBy.propertyId] : []),
+      ...(options.subGroupBy ? [options.subGroupBy.propertyId] : []),
+      ...aggPropIds,
+    ]),
+  ].filter((id) => props.has(id));
+  const needed = [
+    ...new Set([
+      ...filterReferencedProperties(options.filter ?? null),
+      ...lightProps,
+      ...(dateWindow
+        ? [dateWindow.propertyId, ...(dateWindow.endPropertyId ? [dateWindow.endPropertyId] : [])]
+        : []),
+    ]),
+  ];
   const plan = buildJoins(props, needed);
 
   const where: string[] = ["p.database_id = ?"];
@@ -106,11 +149,23 @@ export async function queryRows(options: QueryOptions): Promise<QueryResult> {
     properties: props,
     now,
     userId: options.userId,
+    timezone: options.timezone,
+    weekStart: options.weekStart,
     aliasFor: plan.aliasFor,
   });
   if (compiled.sql) {
     where.push(compiled.sql.sql);
     whereParams.push(...compiled.sql.params);
+  }
+
+  if (dateWindow) {
+    const start = `${plan.aliasFor(dateWindow.propertyId)}.value_date`;
+    const endAlias = dateWindow.endPropertyId ? plan.aliasFor(dateWindow.endPropertyId) : null;
+    const end = endAlias
+      ? `COALESCE(${endAlias}.value_date_end, ${endAlias}.value_date, ${start})`
+      : `COALESCE(${plan.aliasFor(dateWindow.propertyId)}.value_date_end, ${start})`;
+    where.push(`(${start} IS NOT NULL AND ${start} < ? AND ${end} >= ?)`);
+    whereParams.push(dateWindow.to, dateWindow.from);
   }
 
   if (options.search?.trim()) {
@@ -121,91 +176,184 @@ export async function queryRows(options: QueryOptions): Promise<QueryResult> {
     whereParams.push(term, term);
   }
 
-  const needsJsFilter = compiled.jsOnly.length > 0;
-
-  const orderParts: string[] = [];
-  for (const sort of options.sorts ?? []) {
-    const prop = props.get(sort.property);
-    if (!prop) continue;
-    const alias = plan.aliasFor(prop.id);
-    const col = sortColumnForSql(prop);
-    const expr = col === "p.title" ? "p.title" : `${alias}.${col}`;
-    orderParts.push(
-      `${expr} ${sort.direction === "desc" ? "DESC" : "ASC"} ${sort.direction === "desc" ? "NULLS LAST" : "NULLS LAST"}`,
-    );
-  }
-  orderParts.push("p.sort_index ASC", "p.id ASC");
+  const residual = compiled.residual;
+  const fast = !residual && !grouped && !sortsNeedJs(sorts, props);
 
   const baseSql = `FROM pages p ${plan.joins.join(" ")} WHERE ${where.join(" AND ")}`;
   const baseParams = [...plan.params, ...whereParams];
 
-  const countRow = await all<{ n: number }>(
-    `SELECT COUNT(DISTINCT p.id) AS n ${baseSql}`,
-    baseParams,
-  );
-  const total = countRow[0]?.n ?? 0;
+  const countRow = residual
+    ? null
+    : await all<{ n: number }>(`SELECT COUNT(DISTINCT p.id) AS n ${baseSql}`, baseParams);
+  const countTotal = countRow?.[0]?.n ?? 0;
 
-  const fetchLimit =
-    needsJsFilter || options.groupBy ? Math.min(10000, Math.max(limit, total)) : limit;
-  const rowsSql = `SELECT DISTINCT p.id, p.title, p.icon_json, p.cover_json, p.sort_index, p.created_at, p.created_by, p.last_edited_at, p.last_edited_by, p.archived, p.properties_cache_json ${baseSql} ORDER BY ${orderParts.join(", ")} LIMIT ? OFFSET ?`;
-  const pageRows = await all<any>(rowsSql, [
-    ...baseParams,
-    fetchLimit + 1,
-    needsJsFilter || options.groupBy ? 0 : offset,
-  ]);
+  const rowColumns =
+    "p.id, p.title, p.icon_json, p.cover_json, p.sort_index, p.created_at, p.created_by, p.last_edited_at, p.last_edited_by, p.archived, p.properties_cache_json, p.verified_by, p.verified_at, p.verification_expires_at";
 
-  const hasMore = pageRows.length > fetchLimit;
-  const sliced = pageRows.slice(0, fetchLimit);
-  const ids = sliced.map((r) => r.id as string);
-  const values = await loadValues(ids, props);
-  const lookup = await lookupContext(values, props);
-
-  let rows: RowDTO[] = sliced.map((r) => toRowDTO(r, values.get(r.id) ?? {}, props));
-
-  if (needsJsFilter) {
-    rows = rows.filter((row) =>
-      compiled.jsOnly.every((cond) =>
-        evaluateFilter(row, cond, { properties: props, now, userId: options.userId }),
-      ),
+  if (fast) {
+    const orderParts: string[] = [];
+    for (const sort of sorts) {
+      const prop = props.get(sort.property)!;
+      const term = sqlSortTerm(prop, plan.aliasFor(prop.id), sort.direction);
+      if (term) orderParts.push(term.sql);
+    }
+    orderParts.push("p.sort_index ASC", "p.id ASC");
+    const pageRows = await all<any>(
+      `SELECT DISTINCT ${rowColumns} ${baseSql} ORDER BY ${orderParts.join(", ")} LIMIT ? OFFSET ?`,
+      [...baseParams, limit + 1, offset],
     );
+    const hasMore = pageRows.length > limit;
+    const sliced = pageRows.slice(0, limit);
+    const values = await loadValues(
+      sliced.map((r) => r.id as string),
+      props,
+    );
+    const lookup = await lookupContext(values, props, options.viewer);
+    const rows = sliced.map((r) => toRowDTO(r, values.get(r.id) ?? {}, props));
+    const aggregations = options.includeAggregations
+      ? await computeAggregations(aggSpecs, props, baseSql, baseParams, plan, lookup, async () =>
+          fetchLight(baseSql, baseParams, plan, props, aggPropIds),
+        )
+      : undefined;
+    return {
+      rows,
+      aggregations,
+      nextCursor: hasMore ? encodeCursor(offset + limit) : null,
+      total: countTotal,
+    };
   }
 
-  if ((options.sorts ?? []).length && needsJsFilter)
-    rows = sortRows(rows, options.sorts ?? [], props, lookup);
+  let candidates: RowDTO[];
+  if (residual) {
+    const raw = await all<any>(
+      `SELECT DISTINCT ${rowColumns} ${baseSql} ORDER BY p.sort_index ASC, p.id ASC LIMIT ?`,
+      [...baseParams, MAX_CANDIDATES],
+    );
+    const values = await loadValues(
+      raw.map((r) => r.id as string),
+      props,
+    );
+    candidates = raw
+      .map((r) => toRowDTO(r, values.get(r.id) ?? {}, props))
+      .filter((row) =>
+        evaluateFilter(row, residual, {
+          properties: props,
+          now,
+          userId: options.userId,
+          timezone: options.timezone,
+          weekStart: options.weekStart,
+        }),
+      );
+  } else {
+    candidates = await fetchLight(baseSql, baseParams, plan, props, lightProps);
+  }
+  const hydratedAll = !!residual;
+
+  const candidateValues = new Map(candidates.map((r) => [r.id, r.values]));
+  const lookup = await lookupContext(candidateValues, props, options.viewer);
+  if (sorts.length) candidates = sortRows(candidates, sorts, props, lookup);
+  const total = residual ? candidates.length : countTotal;
+
+  const hydrate = async (list: RowDTO[]): Promise<RowDTO[]> => {
+    if (hydratedAll || !list.length) return list;
+    const full = await loadRowsWithProps(
+      list.map((r) => r.id),
+      options.databaseId,
+      props,
+    );
+    const byId = new Map(full.map((r) => [r.id, r]));
+    return list.map((r) => byId.get(r.id) ?? r);
+  };
 
   const aggregations = options.includeAggregations
-    ? await computeAggregations(options, props, baseSql, baseParams, rows, lookup, plan)
+    ? await computeAggregations(
+        aggSpecs,
+        props,
+        baseSql,
+        baseParams,
+        plan,
+        lookup,
+        async () => candidates,
+        !!residual,
+      )
     : undefined;
 
-  let groups: GroupResult[] | undefined;
-  if (options.groupBy) {
-    groups = groupRows(rows, options.groupBy, props, lookup);
-    if (options.subGroupBy) {
-      for (const g of groups)
-        g.subGroups = groupRows(g.rows ?? [], options.subGroupBy, props, lookup);
-    }
-    if (options.aggregations)
-      for (const g of groups)
-        g.aggregations = aggregateGroup(g.rows ?? [], props, options.aggregations, lookup);
+  if (!grouped) {
+    const page = candidates.slice(offset, offset + limit);
+    return {
+      rows: await hydrate(page),
+      aggregations,
+      nextCursor: offset + limit < candidates.length ? encodeCursor(offset + limit) : null,
+      total,
+    };
   }
 
-  const paged = needsJsFilter || options.groupBy ? rows.slice(offset, offset + limit) : rows;
-  const nextCursor =
-    needsJsFilter || options.groupBy
-      ? offset + limit < rows.length
-        ? btoa(String(offset + limit))
-        : null
-      : hasMore
-        ? btoa(String(offset + limit))
-        : null;
-
+  const split = groupRowsWithHidden(candidates, options.groupBy!, props, lookup);
+  let groups = split.groups;
+  const hiddenGroups = split.hidden.map((g) => ({
+    key: g.key,
+    label: g.label,
+    color: g.color,
+    count: g.count,
+  }));
+  if (options.aggregations)
+    for (const g of groups) g.aggregations = aggregateGroup(g.rows ?? [], props, aggSpecs, lookup);
+  const single = options.groupKey !== undefined;
+  if (single) groups = groups.filter((g) => g.key === options.groupKey);
+  const groupOffset = single ? offset : 0;
+  const pageRows: RowDTO[] = [];
+  for (const g of groups) {
+    const everything = g.rows ?? [];
+    g.rows = everything.slice(groupOffset, groupOffset + limit);
+    g.nextCursor =
+      groupOffset + limit < everything.length ? encodeCursor(groupOffset + limit) : null;
+    pageRows.push(...g.rows);
+  }
+  const full = await hydrate(pageRows);
+  const fullById = new Map(full.map((r) => [r.id, r]));
+  for (const g of groups) {
+    g.rows = (g.rows ?? []).map((r) => fullById.get(r.id) ?? r);
+    if (options.subGroupBy)
+      g.subGroups = groupRowsWithHidden(g.rows, options.subGroupBy, props, lookup).groups;
+  }
   return {
-    rows: options.groupBy ? rows : paged,
+    rows: groups.flatMap((g) => g.rows ?? []),
     groups,
+    hiddenGroups,
     aggregations,
-    nextCursor,
-    total: needsJsFilter ? rows.length : total,
+    nextCursor: single ? (groups[0]?.nextCursor ?? null) : null,
+    total,
   };
+}
+
+async function fetchLight(
+  baseSql: string,
+  baseParams: unknown[],
+  plan: JoinPlan,
+  props: Map<string, PropertyDTO>,
+  propIds: string[],
+): Promise<RowDTO[]> {
+  const ids = propIds.filter((id) => props.has(id) && plan.aliasFor(id) !== "pv_missing");
+  const columns = ids.map((id, i) => `${plan.aliasFor(id)}.value_json AS v${i}`);
+  const raw = await all<any>(
+    `SELECT DISTINCT p.id AS id, p.title AS title, p.sort_index AS sort_index${columns.length ? `, ${columns.join(", ")}` : ""} ${baseSql} ORDER BY p.sort_index ASC, p.id ASC LIMIT ?`,
+    [...baseParams, MAX_CANDIDATES],
+  );
+  return raw.map((r) => {
+    const values: Record<string, unknown> = {};
+    ids.forEach((id, i) => {
+      const prop = props.get(id)!;
+      values[id] = parseJson(r[`v${i}`]) ?? propertyType(prop.type).empty();
+    });
+    return {
+      id: r.id,
+      title: r.title ?? "",
+      sortIndex: r.sort_index ?? 0,
+      createdAt: "",
+      archived: false,
+      values,
+    } satisfies RowDTO;
+  });
 }
 
 function aggregateGroup(
@@ -224,21 +372,22 @@ function aggregateGroup(
 }
 
 async function computeAggregations(
-  options: QueryOptions,
+  specs: Record<string, AggregationId>,
   props: Map<string, PropertyDTO>,
   baseSql: string,
   baseParams: unknown[],
-  rows: RowDTO[],
-  lookup: LookupCtx,
   plan: JoinPlan,
+  lookup: LookupCtx,
+  getRows: () => Promise<RowDTO[]>,
+  jsOnly = false,
 ): Promise<Record<string, unknown>> {
-  const specs = options.aggregations ?? {};
   const out: Record<string, unknown> = {};
+  let rows: RowDTO[] | null = null;
   for (const [propId, agg] of Object.entries(specs)) {
     const prop = props.get(propId);
     if (!prop || agg === "none") continue;
     const alias = plan.aliasFor(propId);
-    const sqlExpr = alias !== "pv_missing" ? sqlAggregation(agg, alias) : null;
+    const sqlExpr = !jsOnly && alias !== "pv_missing" ? sqlAggregation(agg, alias) : null;
     if (sqlExpr) {
       const res = await all<{ v: number | string | null }>(
         `SELECT ${sqlExpr} AS v ${baseSql}`,
@@ -246,6 +395,7 @@ async function computeAggregations(
       );
       out[propId] = res[0]?.v ?? null;
     } else {
+      rows ??= await getRows();
       out[propId] = aggregateRows(rows, prop, agg, lookup);
     }
   }
@@ -265,6 +415,14 @@ export function toRowDTO(
     else if (prop.type === "created_by") merged[id] = r.created_by ? [r.created_by] : [];
     else if (prop.type === "last_edited_by")
       merged[id] = r.last_edited_by ? [r.last_edited_by] : [];
+    else if (prop.type === "verification")
+      merged[id] = r.verified_at
+        ? {
+            verifiedBy: r.verified_by,
+            verifiedAt: r.verified_at,
+            expiresAt: r.verification_expires_at ?? null,
+          }
+        : null;
     else merged[id] = values[id] ?? propertyType(prop.type).empty();
   }
   return {
@@ -298,13 +456,9 @@ export async function loadValues(
   props: Map<string, PropertyDTO>,
 ): Promise<Map<string, Record<string, unknown>>> {
   const out = new Map<string, Record<string, unknown>>();
-  if (!pageIds.length) return out;
-  for (let i = 0; i < pageIds.length; i += 200) {
-    const slice = pageIds.slice(i, i + 200);
+  for (const slice of chunked(pageIds)) {
     const rows = await all<{ page_id: string; property_id: string; value_json: string | null }>(
-      `SELECT page_id, property_id, value_json FROM property_values WHERE page_id IN (${slice
-        .map(() => "?")
-        .join(",")})`,
+      `SELECT page_id, property_id, value_json FROM property_values WHERE page_id IN (${placeholders(slice)})`,
       slice,
     );
     for (const row of rows) {
@@ -320,8 +474,8 @@ export async function loadValues(
 export async function loadRow(pageId: string, databaseId: string): Promise<RowDTO | null> {
   const props = await propertyMap(databaseId);
   const rows = await all<any>(
-    "SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json FROM pages WHERE id = ?",
-    [pageId],
+    "SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json, verified_by, verified_at, verification_expires_at FROM pages WHERE id = ? AND database_id = ?",
+    [pageId, databaseId],
   );
   if (!rows.length) return null;
   const values = await loadValues([pageId], props);
@@ -330,15 +484,41 @@ export async function loadRow(pageId: string, databaseId: string): Promise<RowDT
 
 export async function loadRows(pageIds: string[], databaseId: string): Promise<RowDTO[]> {
   if (!pageIds.length) return [];
-  const props = await propertyMap(databaseId);
-  const rows = await all<any>(
-    `SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json FROM pages WHERE id IN (${pageIds
-      .map(() => "?")
-      .join(",")})`,
-    pageIds,
+  return loadRowsWithProps(pageIds, databaseId, await propertyMap(databaseId));
+}
+
+export async function loadRowsWithProps(
+  pageIds: string[],
+  databaseId: string,
+  props: Map<string, PropertyDTO>,
+): Promise<RowDTO[]> {
+  if (!pageIds.length) return [];
+  const rows: any[] = [];
+  for (const slice of chunked([...new Set(pageIds)], 89))
+    rows.push(
+      ...(await all<any>(
+        `SELECT id, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at, last_edited_by, archived, properties_cache_json, verified_by, verified_at, verification_expires_at FROM pages WHERE database_id = ? AND id IN (${placeholders(slice)})`,
+        [databaseId, ...slice],
+      )),
+    );
+  const values = await loadValues(
+    rows.map((r) => r.id),
+    props,
   );
-  const values = await loadValues(pageIds, props);
   return rows.map((r) => toRowDTO(r, values.get(r.id) ?? {}, props));
+}
+
+export async function requireRowsOf(databaseId: string, pageIds: string[]): Promise<void> {
+  const unique = [...new Set(pageIds)];
+  let found = 0;
+  for (const slice of chunked(unique, 89)) {
+    const counted = await all<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM pages WHERE database_id = ? AND id IN (${placeholders(slice)})`,
+      [databaseId, ...slice],
+    );
+    found += counted[0]?.n ?? 0;
+  }
+  if (found !== unique.length) throw notFound("Some of these rows are not in this database");
 }
 
 export { db };

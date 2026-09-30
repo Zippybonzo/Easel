@@ -1,7 +1,7 @@
-import { json, requireAuthContext, route } from "@/server/api/handler";
+import { json, route } from "@/server/api/handler";
 import { sidebarTree } from "@/server/db/queries/sidebar";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 
 export const GET = route(async () => {
-  const { user } = await requireAuthContext();
-  return json(await sidebarTree(user));
+  return json(await sidebarTree(await requireWorkspaceContext()));
 });

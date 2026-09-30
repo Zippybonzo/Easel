@@ -1,7 +1,7 @@
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { desc, eq } from "drizzle-orm";
-import { all, db } from "../client";
+import { all, db, run } from "../client";
 import { activity } from "../schema";
 
 export type ActivityKind =
@@ -34,24 +34,32 @@ export type ActivityKind =
 
 export async function recordActivity(input: {
   actorId: string | null;
+  workspaceId?: string | null;
   pageId?: string | null;
   databaseId?: string | null;
   teamspaceId?: string | null;
   kind: ActivityKind | string;
   payload?: Record<string, unknown>;
 }): Promise<void> {
-  await db()
-    .insert(activity)
-    .values({
-      id: newId(),
-      actorId: input.actorId,
-      pageId: input.pageId ?? null,
-      databaseId: input.databaseId ?? null,
-      teamspaceId: input.teamspaceId ?? null,
-      kind: input.kind,
-      payloadJson: input.payload ?? {},
-      createdAt: nowIso(),
-    });
+  const pageId = input.pageId ?? null;
+  const teamspaceId = input.teamspaceId ?? null;
+  await run(
+    `INSERT INTO activity (id, actor_id, page_id, database_id, teamspace_id, kind, payload_json, created_at, workspace_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT workspace_id FROM pages WHERE id = ?), (SELECT workspace_id FROM teamspaces WHERE id = ?)))`,
+    [
+      newId(),
+      input.actorId,
+      pageId,
+      input.databaseId ?? null,
+      teamspaceId,
+      input.kind,
+      JSON.stringify(input.payload ?? {}),
+      nowIso(),
+      input.workspaceId ?? null,
+      pageId,
+      teamspaceId,
+    ],
+  );
 }
 
 export async function pageActivity(pageId: string, limit = 50) {
@@ -63,12 +71,14 @@ export async function pageActivity(pageId: string, limit = 50) {
   );
 }
 
-export async function workspaceActivity(limit = 100, cursor?: string | null) {
+export async function workspaceActivity(workspaceId: string, limit = 100, cursor?: string | null) {
   return all<any>(
     `SELECT a.*, u.username, u.global_name, u.avatar_url, p.title AS page_title, p.icon_json AS page_icon
-     FROM activity a LEFT JOIN users u ON u.id = a.actor_id LEFT JOIN pages p ON p.id = a.page_id
-     WHERE (? IS NULL OR a.created_at < ?) ORDER BY a.created_at DESC LIMIT ?`,
-    [cursor ?? null, cursor ?? null, limit],
+     FROM activity a LEFT JOIN users u ON u.id = a.actor_id
+     LEFT JOIN pages p ON p.id = a.page_id AND p.workspace_id = a.workspace_id
+     WHERE a.workspace_id = ?${cursor ? " AND a.created_at < ?" : ""}
+     ORDER BY a.created_at DESC LIMIT ?`,
+    cursor ? [workspaceId, cursor, limit] : [workspaceId, limit],
   );
 }
 

@@ -1,11 +1,15 @@
 "use client";
 
+import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Field, Select } from "@/ui/inputs";
+import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
-import { useTheme } from "../providers";
+import { useState } from "react";
+import { CalendarFeedsList } from "../../calendar/feeds-list";
+import { useTheme, useWorkspace } from "../providers";
 import { ApiTokens } from "./api-tokens";
 
 export function AccountSettings({
@@ -22,11 +26,12 @@ export function AccountSettings({
 }) {
   const { theme, setTheme } = useTheme();
   const router = useRouter();
+  const { workspace } = useWorkspace();
+  const { toast } = useToast();
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   return (
     <div>
-      <h1 className="mb-6 text-[24px] font-bold">My account</h1>
-
       <section className="mb-8">
         <div className="flex items-center gap-4">
           <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={64} />
@@ -66,12 +71,52 @@ export function AccountSettings({
         <ApiTokens />
       </section>
 
+      <section className="mb-8 border-t border-[var(--border)] pt-4">
+        <h2 className="mb-2 text-[15px] font-semibold">Calendar links</h2>
+        <CalendarFeedsList />
+      </section>
+
+      {user.role !== "owner" ? (
+        <section className="mb-8 border-t border-[var(--border)] pt-4">
+          <h2 className="mb-1 text-[15px] font-semibold">Leave {workspace.name}</h2>
+          <p className="mb-2 text-[13px] text-[var(--text-secondary)]">
+            You will lose access to this workspace. An admin can let you back in later.
+          </p>
+          {confirmLeave ? (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="dangerFill"
+                size="sm"
+                onClick={async () => {
+                  try {
+                    await apiPost(`/api/me/memberships/${workspace.id}/leave`);
+                    window.location.assign("/welcome");
+                  } catch {
+                    toast("Could not leave the workspace", { tone: "error" });
+                  }
+                }}
+              >
+                Leave workspace
+              </Button>
+              <Button variant="subtle" size="sm" onClick={() => setConfirmLeave(false)}>
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button variant="danger" size="sm" onClick={() => setConfirmLeave(true)}>
+              Leave workspace
+            </Button>
+          )}
+        </section>
+      ) : null}
+
       <section className="border-t border-[var(--border)] pt-4">
         <Button
           variant="danger"
           size="sm"
           onClick={async () => {
             await apiPost("/api/auth/logout");
+            await clearOfflineDocs();
             router.push("/login");
           }}
         >

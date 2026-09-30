@@ -19,6 +19,8 @@ export const users = sqliteTable(
     prefsJson: json<Record<string, unknown>>("prefs_json"),
     lastSeenAt: text("last_seen_at"),
     disabled: bool("disabled").notNull().default(0),
+    bannedAt: text("banned_at"),
+    bannedReason: text("banned_reason"),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_discord_id_uq").on(t.discordId), index("users_role_idx").on(t.role)],
@@ -47,10 +49,12 @@ export const apiTokens = sqliteTable(
     scopes: json<string[]>("scopes").notNull(),
     lastUsedAt: text("last_used_at"),
     revokedAt: text("revoked_at"),
+    workspaceId: text("workspace_id"),
     ...timestamps,
   },
   (t) => [
     uniqueIndex("api_tokens_hash_uq").on(t.tokenHash),
     index("api_tokens_user_idx").on(t.userId),
+    index("api_tokens_ws_user_idx").on(t.workspaceId, t.userId),
   ],
 );

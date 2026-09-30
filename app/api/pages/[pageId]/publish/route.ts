@@ -1,5 +1,10 @@
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
-import { publishPage, publishedInfo, unpublishPage } from "@/server/db/queries/shares";
+import {
+  publicPagePath,
+  publishPage,
+  publishedInfo,
+  unpublishPage,
+} from "@/server/db/queries/shares";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
 
@@ -11,6 +16,7 @@ export const GET = route(async (_request, { params }) => {
   return json({
     published: !!info,
     slug: info?.slug ?? "",
+    path: info?.workspaceId ? await publicPagePath(info.workspaceId, info.slug) : null,
     allowSearchEngines: !!info?.allowSearchEngines,
     allowDuplicate: !!info?.allowDuplicate,
   });

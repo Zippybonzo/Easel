@@ -1,0 +1,463 @@
+"use client";
+
+import { cn } from "@/lib/cn";
+import { inlineToPlain } from "@/lib/rich-text";
+import { Avatar } from "@/ui/avatar";
+import { Chip } from "@/ui/chip";
+import { Checkbox } from "@/ui/inputs";
+import { PageIcon } from "@/ui/page-icon";
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { GripVertical, Maximize2, Plus } from "lucide-react";
+import { type CSSProperties, memo, useLayoutEffect, useRef } from "react";
+import { formatDateValue } from "../../properties/date";
+import { formatNumber } from "../../properties/number";
+import type { PropertyDTO, RowDTO } from "../../types";
+import { PropertyCell } from "../../ui/cells";
+import { type DatabaseMember, useDatabase } from "../../ui/context";
+import { activateCell, focusWithin, inPopper, isTextField, setFieldValue } from "./dom";
+import { ADD_COLUMN_WIDTH, GUTTER_WIDTH } from "./layout";
+import type { ColumnWindow } from "./virtual";
+
+export type ColumnLayout = {
+  properties: PropertyDTO[];
+  widths: number[];
+  lefts: number[];
+  frozen: number;
+  win: ColumnWindow;
+  wrap: boolean[];
+  rowHeight: number;
+  measured: boolean;
+};
+
+export type GridHandlers = {
+  commit: (rowId: string, propertyId: string, value: unknown) => void;
+  endEdit: () => void;
+  toggleRow: (rowId: string, shift: boolean) => void;
+  addBelow?: (row: RowDTO, section: string) => void;
+  openRow: (rowId: string) => void;
+  measure?: (rowId: string, node: HTMLElement | null) => void;
+};
+
+export type RowState = {
+  activeCol: number;
+  rangeC0: number;
+  rangeC1: number;
+  editingCol: number;
+  editInitial: string | null;
+};
+
+export const EMPTY_ROW_STATE: RowState = {
+  activeCol: -1,
+  rangeC0: -1,
+  rangeC1: -1,
+  editingCol: -1,
+  editInitial: null,
+};
+
+const INTERACTIVE = new Set(["checkbox", "button"]);
+const tinted = "linear-gradient(var(--row-tint), var(--row-tint))";
+
+export const stickyStyle = (left: number): CSSProperties => ({
+  position: "sticky",
+  left,
+  backgroundImage: tinted,
+});
+
+export const TableRow = memo(function TableRow({
+  row,
+  section,
+  layout,
+  state,
+  selected,
+  selecting,
+  sortable,
+  readOnly,
+  handlers,
+}: {
+  row: RowDTO;
+  section: string;
+  layout: ColumnLayout;
+  state: RowState;
+  selected: boolean;
+  selecting: boolean;
+  sortable: boolean;
+  readOnly: boolean;
+  handlers: GridHandlers;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: row.id,
+    disabled: !sortable,
+  });
+  const { properties, widths, lefts, frozen, win } = layout;
+
+  const cell = (i: number) => {
+    const property = properties[i]!;
+    return (
+      <GridCell
+        key={property.id}
+        row={row}
+        section={section}
+        property={property}
+        width={widths[i]!}
+        left={i < frozen ? lefts[i] : undefined}
+        lastFrozen={i === frozen - 1}
+        wrap={layout.wrap[i]!}
+        active={state.activeCol === i}
+        inRange={i >= state.rangeC0 && i <= state.rangeC1}
+        editing={state.editingCol === i}
+        initial={state.editingCol === i ? state.editInitial : null}
+        readOnly={readOnly}
+        handlers={handlers}
+      />
+    );
+  };
+
+  const cells = [];
+  for (let i = 0; i < frozen; i++) cells.push(cell(i));
+  if (win.before)
+    cells.push(<div key="before" className="shrink-0" style={{ width: win.before }} />);
+  for (let i = win.start; i < win.end; i++) cells.push(cell(i));
+  if (win.after) cells.push(<div key="after" className="shrink-0" style={{ width: win.after }} />);
+
+  return (
+    <div
+      ref={(node) => {
+        setNodeRef(node);
+        handlers.measure?.(row.id, node);
+      }}
+      data-row-id={row.id}
+      className={cn(
+        "group/row relative flex items-stretch border-b border-[var(--border)] text-[14px]",
+        selected
+          ? "[--row-tint:var(--accent-bg)]"
+          : "[--row-tint:transparent] hover:[--row-tint:var(--sidebar-hover)]",
+        isDragging && "opacity-40",
+      )}
+      style={{
+        height: layout.measured ? undefined : layout.rowHeight,
+        minHeight: layout.rowHeight,
+        background: "var(--row-tint)",
+        transform: CSS.Transform.toString(transform),
+        transition,
+      }}
+      role="row"
+      aria-selected={selected || undefined}
+    >
+      <div
+        className="z-[6] flex shrink-0 items-center justify-end gap-0.5 bg-[var(--bg-primary)] pr-1"
+        style={{ ...stickyStyle(0), width: GUTTER_WIDTH }}
+        data-gutter
+      >
+        {handlers.addBelow && !readOnly ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="easel-hover flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100"
+            aria-label="Add a row below"
+            onClick={() => handlers.addBelow?.(row, section)}
+          >
+            <Plus size={15} />
+          </button>
+        ) : null}
+        {sortable ? (
+          <button
+            type="button"
+            className={cn(
+              "easel-hover flex h-6 w-[18px] cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100 active:cursor-grabbing",
+              isDragging && "opacity-100",
+            )}
+            aria-label={`Reorder ${row.title || "Untitled"}`}
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical size={14} />
+          </button>
+        ) : null}
+        <span
+          className={cn(
+            "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/row:opacity-100",
+            selected || selecting ? "opacity-100" : "opacity-0",
+          )}
+          onClickCapture={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            handlers.toggleRow(row.id, e.shiftKey);
+          }}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <Checkbox checked={selected} onCheckedChange={() => {}} />
+        </span>
+      </div>
+      {cells}
+      <div className="shrink-0" style={{ width: ADD_COLUMN_WIDTH }} />
+    </div>
+  );
+});
+
+function GridCell({
+  row,
+  section,
+  property,
+  width,
+  left,
+  lastFrozen,
+  wrap,
+  active,
+  inRange,
+  editing,
+  initial,
+  readOnly,
+  handlers,
+}: {
+  row: RowDTO;
+  section: string;
+  property: PropertyDTO;
+  width: number;
+  left?: number;
+  lastFrozen: boolean;
+  wrap: boolean;
+  active: boolean;
+  inRange: boolean;
+  editing: boolean;
+  initial: string | null;
+  readOnly: boolean;
+  handlers: GridHandlers;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const isTitle = property.type === "title";
+  const value = row.values[property.id];
+
+  useLayoutEffect(() => {
+    const cell = ref.current;
+    if (!editing || !cell) return;
+    activateCell(cell);
+    const focused = document.activeElement;
+    if (isTextField(focused) && cell.contains(focused)) {
+      if (initial !== null) setFieldValue(focused, initial);
+      return;
+    }
+    let observer: MutationObserver | null = null;
+    const frame = requestAnimationFrame(() => {
+      const mode = focusWithin(cell);
+      if (mode === "none") {
+        handlers.endEdit();
+        return;
+      }
+      const field = document.activeElement;
+      if (initial !== null && isTextField(field) && (cell.contains(field) || inPopper(field)))
+        setFieldValue(field, initial);
+      if (mode === "popover") {
+        observer = new MutationObserver(() => {
+          if (!cell.querySelector("[aria-expanded=true]")) handlers.endEdit();
+        });
+        observer.observe(cell, {
+          attributes: true,
+          subtree: true,
+          attributeFilter: ["aria-expanded"],
+        });
+      }
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [editing]);
+
+  const interactive = editing || INTERACTIVE.has(property.type);
+
+  return (
+    <div
+      ref={ref}
+      data-cell=""
+      data-row={row.id}
+      data-section={section}
+      data-col={property.id}
+      className={cn(
+        "relative flex shrink-0 border-r border-[var(--border)] px-2",
+        wrap ? "items-start py-[6px]" : "items-center overflow-hidden",
+        left !== undefined && "z-[5] bg-[var(--bg-primary)]",
+        lastFrozen && "shadow-[1px_0_0_var(--border-strong)]",
+        editing && "z-[7]",
+      )}
+      style={{ width, ...(left !== undefined ? stickyStyle(left) : {}) }}
+      role="gridcell"
+      aria-selected={active || inRange || undefined}
+    >
+      <div
+        data-cell-content=""
+        className={cn(
+          "flex min-w-0 flex-1 items-center",
+          !interactive && "pointer-events-none",
+          wrap && "whitespace-normal break-words",
+        )}
+      >
+        {editing ? (
+          <PropertyCell
+            property={property}
+            row={row}
+            value={value}
+            readOnly={readOnly}
+            variant="cell"
+            onChange={(next) => handlers.commit(row.id, property.id, next)}
+          />
+        ) : (
+          <CellDisplay
+            property={property}
+            row={row}
+            value={value}
+            wrap={wrap}
+            readOnly={readOnly}
+            onChange={(next) => handlers.commit(row.id, property.id, next)}
+          />
+        )}
+      </div>
+      {isTitle && !editing ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={() => handlers.openRow(row.id)}
+          className="easel-hover absolute right-1.5 top-[5px] flex h-[22px] items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 shadow-[var(--shadow-card)] transition-opacity duration-100 hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)] group-hover/row:opacity-100"
+        >
+          <Maximize2 size={11} /> Open
+        </button>
+      ) : null}
+      {inRange ? (
+        <span className="pointer-events-none absolute inset-0 bg-[var(--accent-bg)]" />
+      ) : null}
+      {active ? (
+        <span className="pointer-events-none absolute inset-0 z-[1] rounded-[2px] shadow-[inset_0_0_0_2px_var(--accent)]" />
+      ) : null}
+    </div>
+  );
+}
+
+const textClass = (wrap: boolean) =>
+  wrap ? "whitespace-pre-wrap break-words leading-[20px]" : "truncate";
+
+function CellDisplay({
+  property,
+  row,
+  value,
+  wrap,
+  readOnly,
+  onChange,
+}: {
+  property: PropertyDTO;
+  row: RowDTO;
+  value: any;
+  wrap: boolean;
+  readOnly: boolean;
+  onChange: (value: unknown) => void;
+}) {
+  const { members } = useDatabase();
+  const config = property.config as any;
+  switch (property.type) {
+    case "title":
+      return (
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          <PageIcon icon={row.icon} size={16} className="shrink-0" />
+          <span className={cn("min-w-0 font-medium", textClass(wrap))}>
+            {inlineToPlain(value) || row.title}
+          </span>
+        </span>
+      );
+    case "text":
+      return <span className={cn("min-w-0", textClass(wrap))}>{inlineToPlain(value)}</span>;
+    case "number":
+      if (config?.showAs === "bar" || config?.showAs === "ring") break;
+      return (
+        <span className="min-w-0 flex-1 truncate tabular-nums">
+          {formatNumber(value ?? null, config ?? {})}
+        </span>
+      );
+    case "url":
+    case "email":
+    case "phone": {
+      const text = String(value ?? "").trim();
+      if (!text) return null;
+      const href =
+        property.type === "email"
+          ? `mailto:${text}`
+          : property.type === "phone"
+            ? `tel:${text.replace(/[^\d+*#]/g, "")}`
+            : text.includes("://")
+              ? text
+              : `https://${text}`;
+      return (
+        <a
+          href={href}
+          target={property.type === "url" ? "_blank" : undefined}
+          rel="noreferrer noopener"
+          className={cn(
+            "pointer-events-auto min-w-0 underline decoration-[var(--text-quaternary)] underline-offset-2",
+            textClass(wrap),
+          )}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          {text}
+        </a>
+      );
+    }
+    case "select":
+    case "status":
+    case "multi_select": {
+      const ids: string[] = Array.isArray(value) ? value : value ? [value] : [];
+      if (!ids.length) return null;
+      return (
+        <span className={cn("flex min-w-0 gap-1", wrap ? "flex-wrap" : "overflow-hidden")}>
+          {ids.map((id) => {
+            const option = property.options?.find((o) => o.id === id);
+            return (
+              <Chip key={id} color={option?.color ?? "default"} className="shrink-0">
+                {option?.name ?? "Unknown"}
+              </Chip>
+            );
+          })}
+        </span>
+      );
+    }
+    case "date":
+      return value?.start ? (
+        <span className={cn("min-w-0", textClass(wrap))}>{formatDateValue(value, config)}</span>
+      ) : null;
+    case "person":
+      return <People ids={Array.isArray(value) ? value : []} members={members} wrap={wrap} />;
+  }
+  return (
+    <PropertyCell
+      property={property}
+      row={row}
+      value={value}
+      readOnly={readOnly}
+      variant="cell"
+      onChange={onChange}
+    />
+  );
+}
+
+function People({
+  ids,
+  members,
+  wrap,
+}: {
+  ids: string[];
+  members: DatabaseMember[];
+  wrap: boolean;
+}) {
+  if (!ids.length) return null;
+  return (
+    <span className={cn("flex min-w-0 items-center gap-1", wrap ? "flex-wrap" : "overflow-hidden")}>
+      {ids.map((id) => {
+        const member = members.find((m) => m.id === id);
+        return (
+          <span key={id} className="flex shrink-0 items-center gap-1.5 pr-1">
+            <Avatar name={member?.name ?? "?"} src={member?.avatarUrl} userId={id} size={20} />
+            <span className="truncate text-[14px]">{member?.name ?? "Unknown"}</span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}

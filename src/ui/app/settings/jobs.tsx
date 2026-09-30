@@ -13,7 +13,6 @@ export function JobsSettings({ failures }: { failures: any[] }) {
 
   return (
     <div>
-      <h1 className="mb-2 text-[24px] font-bold">Background jobs</h1>
       <p className="mb-6 text-[14px] text-[var(--text-secondary)]">
         Jobs that failed after five attempts land here. Retrying puts them back on the queue.
       </p>

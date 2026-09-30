@@ -24,6 +24,7 @@ export const propertyTypeIds = [
   "unique_id",
   "button",
   "place",
+  "verification",
 ] as const;
 
 export type PropertyTypeId = (typeof propertyTypeIds)[number];
@@ -88,6 +89,7 @@ export type CompileCtx = {
   now: Date;
   userId?: string | null;
   timezone?: string;
+  weekStart?: 0 | 1;
 };
 
 export type EvalCtx = {
@@ -98,6 +100,7 @@ export type EvalCtx = {
   now: Date;
   userId?: string | null;
   timezone?: string;
+  weekStart?: 0 | 1;
 };
 
 export type SerialisedValue = {

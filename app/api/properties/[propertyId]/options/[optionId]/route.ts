@@ -2,21 +2,25 @@ import { notFound } from "@/lib/errors";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { db } from "@/server/db/client";
 import { deleteSelectOption, upsertSelectOption } from "@/server/db/queries/properties";
-import { properties } from "@/server/db/schema";
+import { properties, selectOptions } from "@/server/db/schema";
 import { requirePermission } from "@/server/permissions";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-async function guard(propertyId: string, userId: any) {
+async function guard(propertyId: string, optionId: string, user: any) {
   const row = await db().query.properties.findFirst({ where: eq(properties.id, propertyId) });
   if (!row) throw notFound("Property not found");
-  await requirePermission(userId, row.databaseId, "edit");
+  await requirePermission(user, row.databaseId, "edit");
+  const option = await db().query.selectOptions.findFirst({
+    where: and(eq(selectOptions.id, optionId), eq(selectOptions.propertyId, propertyId)),
+  });
+  if (!option) throw notFound("Option not found");
 }
 
 export const PATCH = route(async (request, { params }) => {
   const { propertyId, optionId } = await params;
   const { user } = await requireAuthContext();
-  await guard(propertyId, user);
+  await guard(propertyId, optionId, user);
   const body = await parseBody(
     request,
     z.object({
@@ -33,7 +37,7 @@ export const PATCH = route(async (request, { params }) => {
 export const DELETE = route(async (_request, { params }) => {
   const { propertyId, optionId } = await params;
   const { user } = await requireAuthContext();
-  await guard(propertyId, user);
-  await deleteSelectOption(optionId);
+  await guard(propertyId, optionId, user);
+  await deleteSelectOption(optionId, propertyId);
   return json({ ok: true });
 });

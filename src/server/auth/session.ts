@@ -15,15 +15,32 @@ export type SessionUser = {
   globalName: string | null;
   avatarUrl: string | null;
   email: string | null;
-  role: "owner" | "admin" | "member" | "guest";
   color: string;
-  discordRoles: string[];
-  disabled: boolean;
+  banned: boolean;
+  inspect?: { sessionId: string; actorUserId: string; workspaceId: string; expiresAt: string };
+  tokenWorkspaceId?: string;
 };
+
+export const boundWorkspaceId = (
+  user: Pick<SessionUser, "inspect" | "tokenWorkspaceId"> | null | undefined,
+): string | null => user?.inspect?.workspaceId ?? user?.tokenWorkspaceId ?? null;
+
+export function toSessionUser(user: typeof users.$inferSelect): SessionUser {
+  return {
+    id: user.id,
+    discordId: user.discordId,
+    username: user.username,
+    globalName: user.globalName,
+    avatarUrl: user.avatarUrl,
+    email: user.email,
+    color: user.color,
+    banned: !!user.bannedAt,
+  };
+}
 
 export type Session = { id: string; userId: string; expiresAt: string };
 
-const kvKey = (id: string) => `sess:${id}`;
+const kvKey = (id: string) => `sess2:${id}`;
 
 /**
  * Sessions are read on virtually every request. KV reads are metered daily, so an
@@ -50,21 +67,7 @@ export async function createSession(
 async function cacheSession(session: Session): Promise<void> {
   const user = await db().query.users.findFirst({ where: eq(users.id, session.userId) });
   if (!user) return;
-  const payload: { session: Session; user: SessionUser } = {
-    session,
-    user: {
-      id: user.id,
-      discordId: user.discordId,
-      username: user.username,
-      globalName: user.globalName,
-      avatarUrl: user.avatarUrl,
-      email: user.email,
-      role: user.role,
-      color: user.color,
-      discordRoles: user.discordRolesJson ?? [],
-      disabled: !!user.disabled,
-    },
-  };
+  const payload: { session: Session; user: SessionUser } = { session, user: toSessionUser(user) };
   const ttl = Math.max(60, Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000));
   localSet(kvKey(session.id), payload, LOCAL_SESSION_TTL_MS);
   await env().SESSIONS.put(kvKey(session.id), JSON.stringify(payload), { expirationTtl: ttl });
@@ -83,30 +86,16 @@ export async function readSession(
   if (cached) {
     localSet(key, cached, LOCAL_SESSION_TTL_MS);
     if (new Date(cached.session.expiresAt).getTime() < Date.now()) return null;
-    if (cached.user.disabled) return null;
+    if (cached.user.banned) return null;
     return cached;
   }
   const row = await db().query.sessions.findFirst({ where: eq(sessions.id, sessionId) });
   if (!row || new Date(row.expiresAt).getTime() < Date.now()) return null;
   const user = await db().query.users.findFirst({ where: eq(users.id, row.userId) });
-  if (!user || user.disabled) return null;
+  if (!user || user.bannedAt) return null;
   const session = { id: row.id, userId: row.userId, expiresAt: row.expiresAt };
   await cacheSession(session);
-  return {
-    session,
-    user: {
-      id: user.id,
-      discordId: user.discordId,
-      username: user.username,
-      globalName: user.globalName,
-      avatarUrl: user.avatarUrl,
-      email: user.email,
-      role: user.role,
-      color: user.color,
-      discordRoles: user.discordRolesJson ?? [],
-      disabled: false,
-    },
-  };
+  return { session, user: toSessionUser(user) };
 }
 
 export async function refreshSession(session: Session): Promise<Session> {

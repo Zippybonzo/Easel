@@ -119,6 +119,17 @@ export function ChartView({ store }: { store: DatabaseStore }) {
 
   const height = HEIGHTS[options.height ?? "medium"];
   const measureLabel = aggregationLabels[options.yAxis?.aggregation ?? "count_all"];
+  const xLabel = database.properties.find((p) => p.id === options.xAxis?.propertyId)?.name ?? "";
+  const axisTitle = (value: string, vertical: boolean) =>
+    value
+      ? {
+          value,
+          position: vertical ? ("insideLeft" as const) : ("insideBottom" as const),
+          angle: vertical ? -90 : 0,
+          offset: vertical ? 10 : -4,
+          style: { fontSize: 12, fill: "var(--text-tertiary)", textAnchor: "middle" as const },
+        }
+      : undefined;
   const donutTotal = donutSlices.reduce((sum, slice) => sum + slice.value, 0);
   const stacked = !!options.groupBy?.stacked && data != null && data.series.length > 1;
   // With no group to distinguish, bars take the colour of their category — but only
@@ -187,13 +198,16 @@ export function ChartView({ store }: { store: DatabaseStore }) {
                 axisLine={axisLine}
                 tickLine={false}
                 tickMargin={8}
+                height={xLabel ? 44 : 30}
+                label={axisTitle(xLabel, false)}
               />
               <YAxis
                 tick={axisTick}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={formatTick}
-                width={48}
+                width={60}
+                label={axisTitle(measureLabel, true)}
               />
               <Tooltip
                 content={<ChartTooltip measureLabel={measureLabel} />}
@@ -251,43 +265,50 @@ export function ChartView({ store }: { store: DatabaseStore }) {
                   horizontal={options.orientation !== "horizontal"}
                 />
               ) : null}
-              {options.orientation === "horizontal" ? (
-                <>
-                  <XAxis
-                    type="number"
-                    tick={axisTick}
-                    axisLine={false}
-                    tickLine={false}
-                    tickFormatter={formatTick}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={120}
-                    tick={axisTick}
-                    axisLine={axisLine}
-                    tickLine={false}
-                    tickMargin={8}
-                  />
-                </>
-              ) : (
-                <>
-                  <XAxis
-                    dataKey="name"
-                    tick={axisTick}
-                    axisLine={axisLine}
-                    tickLine={false}
-                    tickMargin={8}
-                  />
-                  <YAxis
-                    tick={axisTick}
-                    axisLine={false}
-                    tickLine={false}
-                    tickFormatter={formatTick}
-                    width={48}
-                  />
-                </>
-              )}
+              {options.orientation === "horizontal"
+                ? [
+                    <XAxis
+                      key="axis1"
+                      type="number"
+                      tick={axisTick}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={formatTick}
+                      height={44}
+                      label={axisTitle(measureLabel, false)}
+                    />,
+                    <YAxis
+                      key="axis2"
+                      type="category"
+                      dataKey="name"
+                      width={120}
+                      tick={axisTick}
+                      axisLine={axisLine}
+                      tickLine={false}
+                      tickMargin={8}
+                    />,
+                  ]
+                : [
+                    <XAxis
+                      key="axis3"
+                      dataKey="name"
+                      tick={axisTick}
+                      axisLine={axisLine}
+                      tickLine={false}
+                      tickMargin={8}
+                      height={xLabel ? 44 : 30}
+                      label={axisTitle(xLabel, false)}
+                    />,
+                    <YAxis
+                      key="axis4"
+                      tick={axisTick}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={formatTick}
+                      width={60}
+                      label={axisTitle(measureLabel, true)}
+                    />,
+                  ]}
               <Tooltip
                 content={<ChartTooltip measureLabel={measureLabel} showTotal={stacked} />}
                 cursor={{ fill: "var(--bg-hover)" }}

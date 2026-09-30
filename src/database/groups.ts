@@ -110,8 +110,17 @@ export function groupRows(
   properties: Map<string, PropertyDTO>,
   lookup?: LookupCtx,
 ): GroupResult[] {
+  return groupRowsWithHidden(rows, spec, properties, lookup).groups;
+}
+
+export function groupRowsWithHidden(
+  rows: RowDTO[],
+  spec: GroupSpec,
+  properties: Map<string, PropertyDTO>,
+  lookup?: LookupCtx,
+): { groups: GroupResult[]; hidden: GroupResult[] } {
   const prop = properties.get(spec.propertyId);
-  if (!prop) return [{ key: "", label: "All", count: rows.length, rows }];
+  if (!prop) return { groups: [{ key: "", label: "All", count: rows.length, rows }], hidden: [] };
   const core = propertyType(prop.type);
   const map = new Map<string, GroupResult>();
 
@@ -155,10 +164,13 @@ export function groupRows(
   } else if (["date", "created_time", "last_edited_time", "number"].includes(prop.type)) {
     groups.sort((a, b) => (a.key === "" ? 1 : b.key === "" ? -1 : a.key.localeCompare(b.key)));
   }
+  const hidden = spec.hidden?.length ? groups.filter((g) => spec.hidden!.includes(g.key)) : [];
   if (spec.hidden?.length) groups = groups.filter((g) => !spec.hidden!.includes(g.key));
   if (spec.hideEmpty) groups = groups.filter((g) => g.count > 0);
-  return groups;
+  return { groups, hidden };
 }
+
+export const boardGroupableTypes = ["select", "status", "multi_select", "person", "checkbox"];
 
 export function groupableTypes(): string[] {
   return [

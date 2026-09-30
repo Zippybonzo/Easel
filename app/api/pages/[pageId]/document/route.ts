@@ -4,6 +4,7 @@ import { getAuth } from "@/server/auth/current-user";
 import { db } from "@/server/db/client";
 import { pageDocuments } from "@/server/db/schema";
 import { replaceDocument } from "@/server/durable-objects/client";
+import { syncPageFileRefs } from "@/server/files";
 import { atLeast, requirePermission, resolvePagePermission } from "@/server/permissions";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -16,6 +17,9 @@ export const GET = route(async (_request, { params }) => {
   const doc = await db().query.pageDocuments.findFirst({
     where: eq(pageDocuments.pageId, pageId),
   });
+  await syncPageFileRefs(pageId, { blocks: (doc?.snapshotJson ?? []) as unknown[] }).catch(
+    () => {},
+  );
   return json({
     blocks: doc?.snapshotJson ?? [],
     plainText: doc?.plainText ?? "",
@@ -28,6 +32,7 @@ export const PUT = route(async (request, { params }) => {
   const { user } = await requireAuthContext();
   await requirePermission(user, pageId, "edit");
   const { blocks } = await parseBody(request, z.object({ blocks: z.array(z.any()) }));
-  await replaceDocument(pageId, blocks);
+  await replaceDocument(pageId, blocks, user.id);
+  await syncPageFileRefs(pageId, { blocks }, user);
   return json({ ok: true });
 });

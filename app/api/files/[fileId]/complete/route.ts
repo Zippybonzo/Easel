@@ -3,6 +3,6 @@ import { completeUpload } from "@/server/files";
 
 export const POST = route(async (_request, { params }) => {
   const { fileId } = await params;
-  await requireAuthContext();
-  return json(await completeUpload(fileId));
+  const { user } = await requireAuthContext();
+  return json(await completeUpload(fileId, user.id));
 });

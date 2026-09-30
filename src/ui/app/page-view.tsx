@@ -4,9 +4,10 @@ import { cn } from "@/lib/cn";
 import { debounce } from "@/lib/debounce";
 import { apiPatch } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
+import { isEmptyDocument } from "@/templates/empty";
+import { requestComment } from "@/ui/comments/compose-request";
 import { ImagePlus, Info, Lock, MessageSquarePlus, Smile } from "lucide-react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../button";
 import { CoverPicker, type CoverValue, gradientCss } from "../cover-picker";
@@ -14,9 +15,13 @@ import { IconPicker } from "../emoji-picker";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
+import { EmptyPageStarter } from "../templates/empty-starter";
+import { useEmptyDocument } from "../templates/use-empty-document";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { PageExtras } from "../wiki/page-extras";
 import { useWorkspace } from "./providers";
+import { useShell } from "./shell";
 
 const PageEditor = dynamic(() => import("@/editor/editor").then((m) => m.PageEditor), {
   ssr: false,
@@ -58,6 +63,7 @@ export type PageViewProps = {
     locked: boolean;
     databaseId: string | null;
     teamspaceId: string | null;
+    wiki?: boolean;
   };
   document: any[];
   canEdit: boolean;
@@ -76,7 +82,7 @@ const PageAction = forwardRef<
     ref={ref}
     type="button"
     {...props}
-    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[4px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
   >
     <span className="flex h-[15px] w-[15px] items-center justify-center">{icon}</span>
     {children}
@@ -93,6 +99,7 @@ export function PageView({
 }: PageViewProps) {
   const { user } = useWorkspace();
   const { toast } = useToast();
+  const { openPanel } = useShell();
   const [title, setTitle] = useState(page.title);
   const [description, setDescription] = useState(page.description);
   const [showDescription, setShowDescription] = useState(!!page.description);
@@ -103,6 +110,13 @@ export function PageView({
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const coverRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const showStarter = useEmptyDocument(
+    page.id,
+    isEmptyDocument(initialDocument),
+    canEdit && !page.locked && page.kind === "page" && !page.databaseId,
+    editorRef,
+  );
 
   useEffect(() => {
     setTitle(page.title);
@@ -121,6 +135,10 @@ export function PageView({
   };
 
   useEffect(() => autosize(titleRef.current), [title]);
+
+  useEffect(() => {
+    if (location.hash.startsWith("#comment-")) openPanel("comments");
+  }, [page.id]);
   useEffect(() => autosize(descriptionRef.current), [description, showDescription]);
 
   const saveTitle = useCallback(
@@ -186,7 +204,10 @@ export function PageView({
         : undefined;
 
   const columnStyle = {
-    maxWidth: page.fullWidth ? "none" : "calc(var(--editor-width) + var(--editor-gutter) * 2)",
+    maxWidth:
+      page.fullWidth || page.kind === "database"
+        ? "none"
+        : "calc(var(--editor-width) + var(--editor-gutter) * 2)",
   };
 
   const openDescription = () => {
@@ -288,10 +309,44 @@ export function PageView({
       ) : null}
 
       <div className="group/page mx-auto px-[var(--editor-gutter)]" style={columnStyle}>
-        <div className={cn("flex flex-col", cover ? "pt-5" : "pt-16")}>
-          <div className="flex min-h-[28px] items-center gap-1">
+        <div
+          className={cn(
+            "flex flex-col",
+            cover ? (icon ? "" : "pt-8") : icon ? "pt-[72px]" : "pt-[88px]",
+          )}
+        >
+          {icon ? (
+            <div className={cn("relative z-[1]", cover && "-mt-[42px]")}>
+              <Popover>
+                <PopoverTrigger asChild disabled={!canEdit}>
+                  <button
+                    type="button"
+                    className="easel-hover -ml-1.5 flex h-[86px] w-[86px] items-center justify-center rounded-[8px] hover:bg-[var(--bg-hover)]"
+                    aria-label="Change page icon"
+                  >
+                    <PageIcon icon={icon} size={78} kind={page.kind} />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent>
+                  <IconPicker
+                    value={icon}
+                    onChange={async (next) => {
+                      setIcon(next);
+                      await patch({ icon: next });
+                    }}
+                    onRemove={async () => {
+                      setIcon(null);
+                      await patch({ icon: null });
+                    }}
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          ) : null}
+
+          <div className="mt-2 flex min-h-[28px] items-center gap-1">
             {canEdit ? (
-              <div className="flex items-center gap-3 opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/page:opacity-100">
+              <div className="-ml-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/page:opacity-100">
                 {!icon ? (
                   <Popover>
                     <PopoverTrigger asChild>
@@ -330,7 +385,10 @@ export function PageView({
                 ) : null}
                 <PageAction
                   icon={<MessageSquarePlus size={15} />}
-                  onClick={() => toast("Select text to comment on it")}
+                  onClick={() => {
+                    openPanel("comments");
+                    requestComment({ kind: "compose", pageId: page.id, blockId: null, quote: "" });
+                  }}
                 >
                   Add comment
                 </PageAction>
@@ -344,6 +402,26 @@ export function PageView({
               </Tooltip>
             ) : null}
           </div>
+
+          <textarea
+            ref={titleRef}
+            value={title}
+            readOnly={!canEdit || page.locked}
+            placeholder="Untitled"
+            rows={1}
+            className="mt-1 w-full resize-none overflow-hidden bg-transparent text-[length:var(--title-size)] font-bold leading-[1.2] tracking-[-0.01em] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]"
+            style={{ fontFamily }}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              saveTitle(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                window.dispatchEvent(new CustomEvent("easel:focus-editor-start"));
+              }
+            }}
+          />
 
           {showDescription ? (
             <textarea
@@ -362,52 +440,12 @@ export function PageView({
               }}
             />
           ) : null}
-
-          <div className="mb-2 mt-1 flex items-start gap-2">
-            {icon ? (
-              <Popover>
-                <PopoverTrigger asChild disabled={!canEdit}>
-                  <button
-                    type="button"
-                    className="easel-hover -ml-1 mt-0.5 shrink-0 rounded-[6px] p-1 hover:bg-[var(--bg-hover)]"
-                    aria-label="Change page icon"
-                  >
-                    <PageIcon icon={icon} size={40} kind={page.kind} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent>
-                  <IconPicker
-                    value={icon}
-                    onChange={async (next) => {
-                      setIcon(next);
-                      await patch({ icon: next });
-                    }}
-                    onRemove={async () => {
-                      setIcon(null);
-                      await patch({ icon: null });
-                    }}
-                  />
-                </PopoverContent>
-              </Popover>
-            ) : null}
-            <textarea
-              ref={titleRef}
-              value={title}
-              readOnly={!canEdit || page.locked}
-              placeholder="Untitled"
-              rows={1}
-              className="w-full resize-none overflow-hidden bg-transparent text-[length:var(--title-size)] font-bold leading-[1.2] outline-none placeholder:text-[var(--text-quaternary)]"
-              style={{ fontFamily }}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                saveTitle(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.preventDefault();
-              }}
-            />
-          </div>
+          <div className="mb-2" />
         </div>
+
+        {showStarter ? <EmptyPageStarter pageId={page.id} /> : null}
+
+        <PageExtras pageId={page.id} backlinks={backlinks} />
 
         {page.databaseId ? (
           <div className="mb-6">
@@ -419,52 +457,44 @@ export function PageView({
           </div>
         ) : null}
 
-        {backlinks.length ? (
-          <details className="mb-4 text-[14px]">
-            <summary className="cursor-pointer text-[var(--text-tertiary)]">
-              {backlinks.length} {backlinks.length === 1 ? "backlink" : "backlinks"}
-            </summary>
-            <div className="mt-2 flex flex-col gap-1 pl-2">
-              {backlinks.map((link) => (
-                <Link
-                  key={link.id}
-                  href={`/${link.id}`}
-                  className="easel-hover flex items-center gap-1.5 rounded-[4px] px-1.5 py-1 hover:bg-[var(--bg-hover)]"
-                >
-                  <PageIcon icon={link.icon_json ? JSON.parse(link.icon_json) : null} size={15} />
-                  <span className="truncate">{link.title || "Untitled"}</span>
-                </Link>
-              ))}
+        {page.kind !== "database" || page.wiki ? (
+          canEdit && !page.locked ? (
+            <div ref={editorRef}>
+              <PageEditor
+                key={page.id}
+                pageId={page.id}
+                user={{
+                  id: user.id,
+                  name: user.name,
+                  color: user.color,
+                  avatarUrl: user.avatarUrl,
+                }}
+                initialContent={initialDocument}
+                editable
+                font={page.font}
+                smallText={page.smallText}
+                teamspaceId={page.teamspaceId}
+              />
             </div>
-          </details>
+          ) : (
+            <ReadOnlyEditor
+              key={page.id}
+              content={initialDocument}
+              font={page.font}
+              smallText={page.smallText}
+            />
+          )
         ) : null}
-
         {page.kind === "database" ? (
-          <DatabaseSurface
-            databaseId={page.id}
-            initialViewId={viewId}
-            readOnly={!canEdit}
-            ownerBlockId={null}
-          />
-        ) : canEdit && !page.locked ? (
-          <PageEditor
-            key={page.id}
-            pageId={page.id}
-            user={{ id: user.id, name: user.name, color: user.color, avatarUrl: user.avatarUrl }}
-            initialContent={initialDocument}
-            editable
-            font={page.font}
-            smallText={page.smallText}
-            teamspaceId={page.teamspaceId}
-          />
-        ) : (
-          <ReadOnlyEditor
-            key={page.id}
-            content={initialDocument}
-            font={page.font}
-            smallText={page.smallText}
-          />
-        )}
+          <div className={page.wiki ? "mt-6" : undefined}>
+            <DatabaseSurface
+              databaseId={page.id}
+              initialViewId={viewId}
+              readOnly={!canEdit}
+              ownerBlockId={null}
+            />
+          </div>
+        ) : null}
       </div>
     </article>
   );

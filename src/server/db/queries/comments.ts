@@ -1,12 +1,17 @@
-import { notFound } from "@/lib/errors";
+import { badRequest, forbidden, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { inlineToPlain } from "@/lib/rich-text";
 import { nowIso } from "@/lib/time";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { toSessionUser } from "../../auth/session";
+import { canView, resolvePagePermission } from "../../permissions";
 import { enqueue } from "../../queue/producer";
+import { activeMemberIds } from "../../tenancy/workspaces";
 import { all, db } from "../client";
-import { commentReactions, comments } from "../schema";
+import { chunked, placeholders } from "../in-list";
+import { commentReactions, comments, users } from "../schema";
 import { recordActivity } from "./activity";
+import { workspaceOfPage } from "./lookup";
 
 export type CommentDTO = {
   id: string;
@@ -23,8 +28,10 @@ export type CommentDTO = {
   resolvedAt: string | null;
   editedAt: string | null;
   createdAt: string;
-  reactions: { emoji: string; users: string[] }[];
+  reactions: { emoji: string; users: string[]; names: string[] }[];
 };
+
+export const MAX_EMOJI_LENGTH = 16;
 
 export async function listComments(pageId: string): Promise<CommentDTO[]> {
   const rows = await all<any>(
@@ -33,14 +40,27 @@ export async function listComments(pageId: string): Promise<CommentDTO[]> {
      WHERE c.page_id = ? AND c.deleted_at IS NULL ORDER BY c.created_at ASC`,
     [pageId],
   );
-  const reactionRows = await all<{ comment_id: string; user_id: string; emoji: string }>(
-    `SELECT r.* FROM comment_reactions r JOIN comments c ON c.id = r.comment_id WHERE c.page_id = ?`,
+  const reactionRows = await all<{
+    comment_id: string;
+    user_id: string;
+    emoji: string;
+    username: string | null;
+    global_name: string | null;
+  }>(
+    `SELECT r.comment_id, r.user_id, r.emoji, u.username, u.global_name
+     FROM comment_reactions r
+     JOIN comments c ON c.id = r.comment_id
+     LEFT JOIN users u ON u.id = r.user_id
+     WHERE c.page_id = ? AND c.deleted_at IS NULL ORDER BY r.created_at ASC`,
     [pageId],
   );
-  const byComment = new Map<string, Map<string, string[]>>();
+  const byComment = new Map<string, Map<string, { users: string[]; names: string[] }>>();
   for (const r of reactionRows) {
     const m = byComment.get(r.comment_id) ?? new Map();
-    m.set(r.emoji, [...(m.get(r.emoji) ?? []), r.user_id]);
+    const entry = m.get(r.emoji) ?? { users: [], names: [] };
+    entry.users.push(r.user_id);
+    entry.names.push(r.global_name || r.username || "Unknown");
+    m.set(r.emoji, entry);
     byComment.set(r.comment_id, m);
   }
   return rows.map((r) => ({
@@ -58,7 +78,10 @@ export async function listComments(pageId: string): Promise<CommentDTO[]> {
     resolvedAt: r.resolved_at,
     editedAt: r.edited_at,
     createdAt: r.created_at,
-    reactions: [...(byComment.get(r.id) ?? new Map())].map(([emoji, users]) => ({ emoji, users })),
+    reactions: [...(byComment.get(r.id) ?? new Map())].map(([emoji, entry]) => ({
+      emoji,
+      ...entry,
+    })),
   }));
 }
 
@@ -71,6 +94,10 @@ export async function createComment(input: {
   blockId?: string | null;
   markId?: string | null;
 }): Promise<CommentDTO> {
+  const workspaceId = await workspaceOfPage(input.pageId);
+  if (!workspaceId) throw notFound("Page not found");
+  const mentions = collectMentions(input.body);
+  const people = await requireMentionable(workspaceId, input.body);
   const id = newId();
   const now = nowIso();
   const threadId = input.threadId ?? id;
@@ -96,9 +123,12 @@ export async function createComment(input: {
     payload: { commentId: id, threadId, snippet: inlineToPlain(input.body).slice(0, 140) },
   });
 
-  const mentions = collectMentions(input.body);
+  const viewers = await usersWhoCanView(
+    input.pageId,
+    mentions.filter((userId) => userId !== input.authorId && people.has(userId)),
+  );
   for (const userId of mentions)
-    if (userId !== input.authorId)
+    if (userId !== input.authorId && viewers.has(userId))
       await enqueue({
         type: "notify",
         userId,
@@ -109,11 +139,15 @@ export async function createComment(input: {
       });
 
   const participants = await all<{ author_id: string }>(
-    "SELECT DISTINCT author_id FROM comments WHERE thread_id = ? AND author_id <> ?",
-    [threadId, input.authorId],
+    "SELECT DISTINCT author_id FROM comments WHERE page_id = ? AND thread_id = ? AND author_id <> ?",
+    [input.pageId, threadId, input.authorId],
+  );
+  const members = await activeMemberIds(
+    workspaceId,
+    participants.map((p) => p.author_id),
   );
   for (const p of participants)
-    if (!mentions.includes(p.author_id))
+    if (!mentions.includes(p.author_id) && members.has(p.author_id))
       await enqueue({
         type: "notify",
         userId: p.author_id,
@@ -128,16 +162,52 @@ export async function createComment(input: {
   return created;
 }
 
-export function collectMentions(body: unknown): string[] {
+export async function usersWhoCanView(pageId: string, userIds: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const slice of chunked([...new Set(userIds)], 89)) {
+    const rows = await db().select().from(users).where(inArray(users.id, slice));
+    for (const row of rows) {
+      const level = await resolvePagePermission(toSessionUser(row), pageId);
+      if (canView(level)) out.add(row.id);
+    }
+  }
+  return out;
+}
+
+export function collectMentions(body: unknown, kind: "user" | "page" = "user"): string[] {
   const out: string[] = [];
   const walk = (n: any) => {
     if (!n) return;
     if (Array.isArray(n)) return n.forEach(walk);
-    if (n.type === "mention" && n.props?.kind === "user" && n.props?.id) out.push(n.props.id);
+    if (n.type === "mention" && n.props?.kind === kind && n.props?.id) out.push(n.props.id);
     if (n.content) walk(n.content);
   };
   walk(body);
   return [...new Set(out)];
+}
+
+async function requireMentionable(
+  workspaceId: string,
+  body: unknown,
+  previous?: unknown,
+): Promise<Set<string>> {
+  const known = new Set([...collectMentions(previous), ...collectMentions(previous, "page")]);
+  const users = collectMentions(body).filter((id) => !known.has(id));
+  const people = await activeMemberIds(workspaceId, users);
+  if (users.some((id) => !people.has(id)))
+    throw badRequest("You can only mention people who are members of this workspace");
+  const linked = collectMentions(body, "page").filter((id) => !known.has(id));
+  let found = 0;
+  for (const slice of chunked(linked, 89)) {
+    const rows = await all<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM pages WHERE workspace_id = ? AND id IN (${placeholders(slice)})`,
+      [workspaceId, ...slice],
+    );
+    found += rows[0]?.n ?? 0;
+  }
+  if (found !== linked.length)
+    throw badRequest("You can only mention pages that are in this workspace");
+  return people;
 }
 
 export async function updateComment(
@@ -145,22 +215,62 @@ export async function updateComment(
   body: any[],
   actorId: string,
 ): Promise<void> {
-  const existing = await db().query.comments.findFirst({ where: eq(comments.id, commentId) });
+  const existing = await db().query.comments.findFirst({
+    where: and(eq(comments.id, commentId), isNull(comments.deletedAt)),
+  });
   if (!existing) throw notFound("Comment not found");
-  if (existing.authorId !== actorId) throw notFound("Comment not found");
+  if (existing.authorId !== actorId) throw forbidden("You can only edit your own comments");
+  const workspaceId = await workspaceOfPage(existing.pageId);
+  if (!workspaceId) throw notFound("Comment not found");
+  const people = await requireMentionable(workspaceId, body, existing.bodyJson);
   const now = nowIso();
   await db()
     .update(comments)
     .set({ bodyJson: body, editedAt: now, updatedAt: now })
     .where(eq(comments.id, commentId));
+  const known = new Set(collectMentions(existing.bodyJson));
+  const added = collectMentions(body).filter(
+    (userId) => !known.has(userId) && userId !== actorId && people.has(userId),
+  );
+  const viewers = await usersWhoCanView(existing.pageId, added);
+  for (const userId of added)
+    if (viewers.has(userId))
+      await enqueue({
+        type: "notify",
+        userId,
+        kind: "mention",
+        pageId: existing.pageId,
+        actorId,
+        payload: {
+          commentId,
+          threadId: existing.threadId,
+          snippet: inlineToPlain(body).slice(0, 140),
+        },
+      });
 }
 
-export async function deleteComment(commentId: string, actorId: string): Promise<void> {
+export async function deleteComment(
+  commentId: string,
+): Promise<{ threadDeleted: boolean; pageId: string }> {
+  const existing = await db().query.comments.findFirst({
+    where: and(eq(comments.id, commentId), isNull(comments.deletedAt)),
+  });
+  if (!existing) throw notFound("Comment not found");
   const now = nowIso();
+  const isRoot = existing.id === existing.threadId;
   await db()
     .update(comments)
     .set({ deletedAt: now, updatedAt: now })
-    .where(eq(comments.id, commentId));
+    .where(
+      isRoot
+        ? and(
+            eq(comments.pageId, existing.pageId),
+            eq(comments.threadId, existing.threadId),
+            isNull(comments.deletedAt),
+          )
+        : eq(comments.id, commentId),
+    );
+  return { threadDeleted: isRoot, pageId: existing.pageId };
 }
 
 export async function resolveThread(
@@ -192,6 +302,7 @@ export async function toggleReaction(
   userId: string,
   emoji: string,
 ): Promise<boolean> {
+  if (!emoji || emoji.length > MAX_EMOJI_LENGTH) throw badRequest("Invalid emoji");
   const existing = await db().query.commentReactions.findFirst({
     where: and(
       eq(commentReactions.commentId, commentId),

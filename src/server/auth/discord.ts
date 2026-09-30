@@ -37,6 +37,52 @@ async function discordFetch<T>(path: string, token: string, bot = false): Promis
   return (await res.json()) as T;
 }
 
+export type DiscordUserGuild = {
+  id: string;
+  name: string;
+  icon: string | null;
+  owner: boolean;
+  permissions: string;
+};
+
+export type DiscordGuild = { id: string; name: string; icon: string | null; owner_id: string };
+
+export type DiscordGuildMember = DiscordMember & { user?: { id: string } };
+
+export type DiscordRole = {
+  id: string;
+  name: string;
+  color: number;
+  position: number;
+  permissions: string;
+};
+
+export const fetchUserGuilds = (accessToken: string) =>
+  discordFetch<DiscordUserGuild[]>("/users/@me/guilds?limit=200", accessToken);
+
+export async function fetchGuildAsBot(guildId: string): Promise<DiscordGuild | null> {
+  const token = env().DISCORD_BOT_TOKEN;
+  if (!token) return null;
+  return discordFetch<DiscordGuild>(`/guilds/${guildId}`, token, true);
+}
+
+export async function listGuildMembersAsBot(
+  guildId: string,
+  after = "0",
+  limit = 1000,
+): Promise<DiscordGuildMember[] | null> {
+  const token = env().DISCORD_BOT_TOKEN;
+  if (!token) return null;
+  return discordFetch<DiscordGuildMember[]>(
+    `/guilds/${guildId}/members?limit=${limit}&after=${after}`,
+    token,
+    true,
+  );
+}
+
+export const guildIconUrl = (guild: { id: string; icon: string | null }): string | null =>
+  guild.icon ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=128` : null;
+
 export const fetchDiscordUser = (accessToken: string) =>
   discordFetch<DiscordUser>("/users/@me", accessToken);
 
@@ -52,22 +98,24 @@ export async function fetchGuildMemberAsBot(
   return discordFetch<DiscordMember>(`/guilds/${guildId}/members/${discordUserId}`, token, true);
 }
 
-export async function fetchGuildRoles(
-  guildId: string,
-): Promise<{ id: string; name: string; color: number; position: number }[]> {
+export async function fetchGuildRoles(guildId: string): Promise<DiscordRole[]> {
   const token = env().DISCORD_BOT_TOKEN;
-  if (!token) return [];
-  return (
-    (await discordFetch<{ id: string; name: string; color: number; position: number }[]>(
-      `/guilds/${guildId}/roles`,
-      token,
-      true,
-    )) ?? []
-  );
+  if (!token || !guildId) return [];
+  return (await discordFetch<DiscordRole[]>(`/guilds/${guildId}/roles`, token, true)) ?? [];
 }
 
-export async function sendDiscordWebhook(content: string, embeds?: unknown[]): Promise<boolean> {
-  const url = env().DISCORD_WEBHOOK_URL;
+export const workspaceWebhookUrl = (ws: {
+  discordWebhookUrl: string | null;
+  isDefault: number;
+}): string | null =>
+  ws.discordWebhookUrl ?? (ws.isDefault ? (env().DISCORD_WEBHOOK_URL ?? null) : null);
+
+export async function sendDiscordWebhook(
+  webhookUrl: string | null,
+  content: string,
+  embeds?: unknown[],
+): Promise<boolean> {
+  const url = webhookUrl;
   if (!url) return false;
   const res = await fetch(url, {
     method: "POST",

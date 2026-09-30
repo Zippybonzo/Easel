@@ -23,6 +23,7 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
   Image,
   Info,
   LayoutGrid,
@@ -31,10 +32,12 @@ import {
   ListCollapse,
   ListOrdered,
   ListTree,
+  Map as MapIcon,
   MapPin,
   Minus,
   MousePointerClick,
   Music2,
+  Newspaper,
   Paperclip,
   Quote,
   RefreshCw,
@@ -49,6 +52,9 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { markFreshBlock } from "./blocks/editor-context";
+import { EMBED_PROVIDERS, type EmbedProvider } from "./embed-url";
+import { formatLongDate, isoDay } from "./natural-date";
 
 export type SlashItem = DefaultReactSuggestionItem & {
   aliases?: string[];
@@ -83,6 +89,12 @@ function insert(editor: any, block: any) {
   editor.setTextCursorPosition(target, "end");
 }
 
+function insertFresh(editor: any, block: Record<string, unknown>) {
+  const id = crypto.randomUUID();
+  markFreshBlock(id);
+  insert(editor, { ...block, id });
+}
+
 export function buildSlashItems(
   editor: any,
   context: { pageId: string; teamspaceId: string | null },
@@ -115,13 +127,14 @@ export function buildSlashItems(
     <Type size={ICON_SIZE} strokeWidth={STROKE} />,
     () => insert(editor, { type: "paragraph", content: [] }),
   );
-  const headingIcons = [Heading1, Heading2, Heading3];
-  for (const level of [1, 2, 3] as const) {
+  const headingIcons = [Heading1, Heading2, Heading3, Heading4];
+  const headingSizes = ["Big", "Medium", "Small", "Smallest"];
+  for (const level of [1, 2, 3, 4] as const) {
     const HeadingIcon = headingIcons[level - 1]!;
     add(
       `Heading ${level}`,
       GROUPS.basic,
-      `${level === 1 ? "Big" : level === 2 ? "Medium" : "Small"} section heading.`,
+      `${headingSizes[level - 1]} section heading.`,
       [`h${level}`, `heading${level}`, level === 1 ? "title" : "subtitle"],
       <HeadingIcon size={ICON_SIZE} strokeWidth={STROKE} />,
       () => insert(editor, { type: "heading", props: { level }, content: [] }),
@@ -220,9 +233,9 @@ export function buildSlashItems(
       `Toggle heading ${level}`,
       GROUPS.basic,
       "A heading that hides its content.",
-      [`toggleh${level}`],
+      [`toggleh${level}`, `toggle heading ${level}`],
       <HeadingIcon size={ICON_SIZE} strokeWidth={STROKE} />,
-      () => insert(editor, { type: "toggleHeading", props: { level }, content: [] }),
+      () => insert(editor, { type: "heading", props: { level, isToggleable: true }, content: [] }),
     );
   }
   add(
@@ -313,6 +326,8 @@ export function buildSlashItems(
     ["List", "list", "Add a compact list.", List],
     ["Calendar", "calendar", "Add a calendar.", Calendar],
     ["Timeline", "timeline", "Add a timeline.", GanttChart],
+    ["Map", "map", "Add a map of places.", MapIcon],
+    ["Feed", "feed", "Add a feed of pages.", Newspaper],
   ] as const;
   for (const [label, layout, subtext, LayoutIcon] of layouts)
     add(
@@ -361,7 +376,7 @@ export function buildSlashItems(
     "Show an existing database here.",
     ["linked"],
     <Database size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "linkedDatabase", props: { databaseId: "", viewId: "" } }),
+    () => insertFresh(editor, { type: "linkedDatabase", props: { databaseId: "", viewId: "" } }),
   );
 
   add(
@@ -394,7 +409,17 @@ export function buildSlashItems(
     "Keep content in sync across pages.",
     ["sync", "mirror"],
     <RefreshCw size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "syncedBlock", props: {} }),
+    () => {
+      const id = crypto.randomUUID();
+      const childId = crypto.randomUUID();
+      insert(editor, {
+        id,
+        type: "syncedBlock",
+        props: {},
+        children: [{ id: childId, type: "paragraph", content: [] }],
+      });
+      editor.setTextCursorPosition(childId, "start");
+    },
   );
   add(
     "Button",
@@ -402,7 +427,7 @@ export function buildSlashItems(
     "Run actions with one click.",
     ["template", "action"],
     <MousePointerClick size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "button", props: { label: "Click me", actions: "[]" } }),
+    () => insertFresh(editor, { type: "button", props: { label: "New button", actions: "[]" } }),
   );
   add(
     "Page break",
@@ -427,26 +452,29 @@ export function buildSlashItems(
     "Embed any site that allows it.",
     ["iframe", "site"],
     <Globe size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "embed", props: { url: "" } }),
+    () => insert(editor, { type: "embed", props: { url: "", provider: "" } }),
   );
-  const embeds = [
-    ["YouTube", "youtube", Youtube],
-    ["Vimeo", "vimeo", Video],
-    ["Figma", "figma", Figma],
-    ["CodePen", "codepen", Codepen],
-    ["Google Maps", "maps", MapPin],
-    ["Spotify", "spotify", Music2],
-    ["Twitter", "twitter", Twitter],
-  ] as const;
-  for (const [name, alias, EmbedIcon] of embeds)
+  const embeds: [EmbedProvider, string, LucideIcon][] = [
+    ["youtube", "video", Youtube],
+    ["vimeo", "video", Video],
+    ["loom", "recording", Video],
+    ["figma", "design", Figma],
+    ["codepen", "code", Codepen],
+    ["maps", "google maps", MapPin],
+    ["spotify", "music", Music2],
+    ["twitter", "tweet x", Twitter],
+  ];
+  for (const [provider, alias, EmbedIcon] of embeds) {
+    const name = EMBED_PROVIDERS[provider].name;
     add(
       name,
       GROUPS.embeds,
       `Embed a ${name} link.`,
-      [alias],
+      [provider, ...alias.split(" ")],
       <EmbedIcon size={ICON_SIZE} strokeWidth={STROKE} />,
-      () => insert(editor, { type: "embed", props: { url: "" } }),
+      () => insert(editor, { type: "embed", props: { url: "", provider } }),
     );
+  }
   add(
     "Form",
     GROUPS.embeds,
@@ -462,11 +490,7 @@ export function buildSlashItems(
     "Mention a teammate.",
     ["user", "@"],
     <AtSign size={ICON_SIZE} strokeWidth={STROKE} />,
-    () =>
-      editor.insertInlineContent([
-        { type: "mention", props: { kind: "user", id: "", label: "", date: "", reminder: "" } },
-        " ",
-      ]),
+    () => editor.openSuggestionMenu("@"),
   );
   add(
     "Date",
@@ -481,9 +505,11 @@ export function buildSlashItems(
           props: {
             kind: "date",
             id: "",
-            label: "",
-            date: new Date().toISOString().slice(0, 10),
+            label: formatLongDate(new Date()),
+            date: isoDay(new Date()),
             reminder: "",
+            remindUser: "",
+            url: "",
           },
         },
         " ",
@@ -503,6 +529,7 @@ export function buildSlashItems(
     ["Turn into heading 1", "heading", { level: 1 }, Heading1],
     ["Turn into heading 2", "heading", { level: 2 }, Heading2],
     ["Turn into heading 3", "heading", { level: 3 }, Heading3],
+    ["Turn into heading 4", "heading", { level: 4 }, Heading4],
     ["Turn into bulleted list", "bulletListItem", {}, List],
     ["Turn into numbered list", "numberedListItem", {}, ListOrdered],
     ["Turn into to-do", "checkListItem", {}, CheckSquare],
@@ -538,6 +565,7 @@ export function filterSlashItems(items: SlashItem[], query: string): SlashItem[]
   const q = query.toLowerCase();
   const seen = new Set<string>();
   return items.filter((item) => {
+    if (item.group === GROUPS.suggested) return false;
     const key = `${item.group}:${item.title}`;
     if (seen.has(key)) return false;
     seen.add(key);

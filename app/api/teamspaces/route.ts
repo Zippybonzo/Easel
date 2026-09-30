@@ -1,4 +1,5 @@
-import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { forbidden } from "@/lib/errors";
+import { json, parseBody, route } from "@/server/api/handler";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import {
   createTeamspace,
@@ -6,11 +7,12 @@ import {
   teamspaceMemberList,
 } from "@/server/db/queries/teamspaces";
 import { visibleTeamspaceIds } from "@/server/permissions";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
 
 export const GET = route(async () => {
-  const { user } = await requireAuthContext();
-  const teamspaces = await listTeamspaces(await visibleTeamspaceIds(user));
+  const ctx = await requireWorkspaceContext();
+  const teamspaces = await listTeamspaces(ctx.workspace.id, await visibleTeamspaceIds(ctx));
   return json({
     teamspaces: await Promise.all(
       teamspaces.map(async (t) => ({ ...t, members: await teamspaceMemberList(t.id) })),
@@ -19,7 +21,8 @@ export const GET = route(async () => {
 });
 
 export const POST = route(async (request) => {
-  const { user } = await requireAuthContext();
+  const ctx = await requireWorkspaceContext();
+  if (ctx.role === "guest") throw forbidden("Guests cannot create teamspaces");
   const body = await parseBody(
     request,
     z.object({
@@ -30,7 +33,11 @@ export const POST = route(async (request) => {
       defaultRole: z.enum(["editor", "commenter", "viewer"]).optional(),
     }),
   );
-  const teamspace = await createTeamspace({ ...body, actorId: user.id });
+  const teamspace = await createTeamspace({
+    ...body,
+    actorId: ctx.user.id,
+    workspaceId: ctx.workspace.id,
+  });
   await invalidateSidebar();
   return json({ teamspace }, { status: 201 });
 });

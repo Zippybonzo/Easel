@@ -85,7 +85,7 @@ export function markdownToBlocks(markdown: string): BlockJson[] {
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed);
     if (heading) {
       blocks.push(
-        block("heading", { level: Math.min(3, heading[1]!.length) }, parseInline(heading[2]!)),
+        block("heading", { level: Math.min(4, heading[1]!.length) }, parseInline(heading[2]!)),
       );
       stack.length = 0;
       continue;

@@ -93,7 +93,7 @@ export function ColorGrid({
           type="button"
           title={labels[c]}
           onClick={() => onSelect(c)}
-          className="flex h-7 items-center justify-center rounded-[4px] transition-transform hover:scale-105"
+          className="flex h-7 items-center justify-center rounded-[6px] transition-transform hover:scale-105"
           style={{ background: `var(--chip-${c})` }}
         >
           {value === c ? <Check size={13} /> : null}

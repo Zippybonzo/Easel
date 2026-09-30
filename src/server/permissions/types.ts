@@ -8,6 +8,8 @@ export const atLeast = (actual: PermissionLevel, required: PermissionLevel) =>
   RANK[actual] >= RANK[required];
 export const highest = (...levels: PermissionLevel[]): PermissionLevel =>
   levels.reduce((a, b) => (RANK[a] >= RANK[b] ? a : b), "none");
+export const lowest = (a: PermissionLevel, b: PermissionLevel): PermissionLevel =>
+  RANK[a] <= RANK[b] ? a : b;
 
 export const teamspaceRoleToLevel = (
   role: "owner" | "editor" | "commenter" | "viewer",

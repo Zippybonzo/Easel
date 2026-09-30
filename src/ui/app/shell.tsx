@@ -2,6 +2,7 @@
 
 import { apiPost } from "@/lib/fetcher";
 import { matches } from "@/lib/keyboard";
+import { isSettingsPath, settingsTabFromPath, workspacePath } from "@/lib/paths";
 import { useIsMobile } from "@/lib/use-media-query";
 import type { SidebarTree } from "@/server/db/queries/sidebar";
 import { usePathname, useRouter } from "next/navigation";
@@ -16,7 +17,7 @@ import {
 } from "react";
 import { useInternalLinkRouting } from "./internal-links";
 import { type PanelKind, RightPanel } from "./panels";
-import { useTheme } from "./providers";
+import { useTheme, useWorkspace } from "./providers";
 import { QuickFind } from "./quick-find";
 import { SettingsDialog } from "./settings/dialog";
 import { Sidebar } from "./sidebar";
@@ -50,6 +51,12 @@ export function Shell({
   const router = useRouter();
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
+  const { workspace } = useWorkspace();
+  const navRef = useRef<{
+    current: string | null;
+    previous: string | null;
+    outside: string | null;
+  }>({ current: null, previous: null, outside: null });
   const [collapsed, setCollapsed] = useState(false);
   const [quickFind, setQuickFind] = useState(false);
   const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbEntry[]>([]);
@@ -65,17 +72,22 @@ export function Shell({
   useInternalLinkRouting();
 
   useEffect(() => {
-    const openFromRoute = () => {
-      if (pathname.startsWith("/settings")) {
-        const parts = pathname.split("/");
-        const tab = parts[2] ?? "account";
-        const mapped = tab === "" ? "account" : tab === "workspace" ? "workspace" : tab;
-        setSettingsTab(mapped);
-        setSettingsOpen(true);
-      }
-    };
-    openFromRoute();
+    const nav = navRef.current;
+    nav.previous = nav.current;
+    nav.current = pathname;
+    if (!isSettingsPath(pathname)) nav.outside = pathname;
+    const tab = settingsTabFromPath(pathname);
+    if (tab) {
+      setSettingsTab(tab);
+      setSettingsOpen(true);
+    }
   }, [pathname]);
+
+  const leaveSettings = useCallback(() => {
+    const { previous, outside } = navRef.current;
+    if (previous && !isSettingsPath(previous)) router.back();
+    else router.push(outside ?? workspacePath(workspace.slug));
+  }, [router, workspace.slug]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -192,7 +204,10 @@ export function Shell({
 
   return (
     <ShellContext.Provider value={value}>
-      <div className="easel-viewport flex w-full overflow-hidden bg-[var(--bg-primary)]">
+      <div
+        className="easel-viewport flex w-full overflow-hidden bg-[var(--bg-primary)]"
+        style={{ height: "calc(100dvh - var(--easel-banner-height, 0px))" }}
+      >
         {isMobile && mobileNavOpen ? (
           <button
             type="button"
@@ -250,7 +265,7 @@ export function Shell({
         initialTab={settingsTab}
         onOpenChange={(v) => {
           setSettingsOpen(v);
-          if (!v && pathname.startsWith("/settings")) router.push("/");
+          if (!v && isSettingsPath(pathname)) leaveSettings();
         }}
       />
     </ShellContext.Provider>

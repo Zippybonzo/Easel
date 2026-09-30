@@ -1,7 +1,8 @@
 import type { DatabaseDTO, PropertyDTO, SelectOptionDTO, ViewDTO } from "@/database/types";
 import { notFound } from "@/lib/errors";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../client";
+import { chunked } from "../in-list";
 import { databases, pages, properties, selectOptions, views } from "../schema";
 
 export async function loadProperties(databaseId: string): Promise<PropertyDTO[]> {
@@ -11,9 +12,21 @@ export async function loadProperties(databaseId: string): Promise<PropertyDTO[]>
     .where(and(eq(properties.databaseId, databaseId), isNull(properties.deletedAt)))
     .orderBy(asc(properties.sortIndex));
   if (!rows.length) return [];
-  const optionRows = await db().select().from(selectOptions).orderBy(asc(selectOptions.sortIndex));
+  const optionIds = rows
+    .filter((p) => p.type === "select" || p.type === "multi_select" || p.type === "status")
+    .map((p) => p.id);
+  const optionRows: { option: typeof selectOptions.$inferSelect }[] = [];
+  for (const slice of chunked(optionIds, 89))
+    optionRows.push(
+      ...(await db()
+        .select({ option: selectOptions })
+        .from(selectOptions)
+        .where(inArray(selectOptions.propertyId, slice))
+        .orderBy(asc(selectOptions.sortIndex))),
+    );
+  optionRows.sort((a, b) => a.option.sortIndex - b.option.sortIndex);
   const byProp = new Map<string, SelectOptionDTO[]>();
-  for (const o of optionRows) {
+  for (const { option: o } of optionRows) {
     const list = byProp.get(o.propertyId) ?? [];
     list.push({
       id: o.id,
