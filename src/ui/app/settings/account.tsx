@@ -7,6 +7,7 @@ import { Field, Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { CalendarFeedsList } from "../../calendar/feeds-list";
 import { useTheme, useWorkspace } from "../providers";
 import { ApiTokens } from "./api-tokens";
 
@@ -67,6 +68,11 @@ export function AccountSettings({
       <section className="mb-8 border-t border-[var(--border)] pt-4">
         <h2 className="mb-2 text-[15px] font-semibold">Integrations</h2>
         <ApiTokens />
+      </section>
+
+      <section className="mb-8 border-t border-[var(--border)] pt-4">
+        <h2 className="mb-2 text-[15px] font-semibold">Calendar links</h2>
+        <CalendarFeedsList />
       </section>
 
       {user.role !== "owner" ? (

@@ -11,3 +11,4 @@ export * from "./notifications";
 export * from "./jobs";
 export * from "./tenancy";
 export * from "./analytics";
+export * from "./calendar";

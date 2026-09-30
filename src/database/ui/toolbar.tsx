@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
+import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
 import { Chip } from "@/ui/chip";
 import { Icon } from "@/ui/icon";
 import { Input, Select, Switch } from "@/ui/inputs";
@@ -22,6 +23,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import {
   ArrowDownUp,
+  CalendarPlus,
   ChevronDown,
   Copy,
   Filter,
@@ -68,6 +70,7 @@ export function DatabaseToolbar({
   const { toast } = useToast();
   const [searchOpen, setSearchOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [subscribeOpen, setSubscribeOpen] = useState(false);
 
   if (!database || !view) return null;
 
@@ -280,6 +283,11 @@ export function DatabaseToolbar({
               >
                 Copy link to view
               </MenuItem>
+              {view.layout === "calendar" ? (
+                <MenuItem icon={<CalendarPlus size={15} />} onSelect={() => setSubscribeOpen(true)}>
+                  Subscribe
+                </MenuItem>
+              ) : null}
               <MenuItem
                 icon={<Copy size={15} />}
                 onSelect={async () => {
@@ -306,6 +314,10 @@ export function DatabaseToolbar({
           <NewRowButton store={store} />
         </div>
       </div>
+
+      {view.layout === "calendar" ? (
+        <CalendarFeedDialog viewId={view.id} open={subscribeOpen} onOpenChange={setSubscribeOpen} />
+      ) : null}
 
       {filterCount ? <FilterChips store={store} /> : null}
     </div>

@@ -5,6 +5,7 @@ import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { isWorkspaceHome, isWorkspaceScreen, workspacePath } from "@/lib/paths";
 import type { SidebarNode, SidebarTree } from "@/server/db/queries/sidebar";
 import {
+  CalendarDays,
   ChevronDown,
   ChevronRight,
   ChevronsLeft,
@@ -271,6 +272,12 @@ export function Sidebar({
                 </span>
               ) : null
             }
+          />
+          <SidebarRow
+            icon={<CalendarDays size={16} />}
+            label="Calendar"
+            href={workspacePath(workspace.slug, "calendar")}
+            active={isWorkspaceScreen(pathname, workspace.slug, "calendar")}
           />
         </nav>
 

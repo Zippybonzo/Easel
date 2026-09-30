@@ -15,6 +15,7 @@ import { all, db, first } from "../client";
 import { chunked } from "../in-list";
 import {
   activity,
+  calendarFeeds,
   databases,
   pageBlockIndex,
   pageDocuments,
@@ -402,6 +403,7 @@ export async function deletePagePermanently(pageId: string): Promise<void> {
       db().delete(pageViewerDaily).where(inArray(pageViewerDaily.pageId, slice)),
       db().delete(relations).where(inArray(relations.fromPageId, slice)),
       db().delete(relations).where(inArray(relations.toPageId, slice)),
+      db().delete(calendarFeeds).where(inArray(calendarFeeds.databaseId, slice)),
     ] as [any, ...any[]]);
   }
 }
