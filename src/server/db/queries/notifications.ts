@@ -22,30 +22,58 @@ export const defaultPrefs = () => ({
     export_ready: true,
   },
   discordDm: {
-    mention: true,
+    mention: false,
     comment_reply: false,
-    assigned: true,
+    assigned: false,
     page_shared: false,
-    access_request: true,
-    access_granted: true,
-    form_submission: true,
-    date_reminder: true,
+    access_request: false,
+    access_granted: false,
+    form_submission: false,
+    date_reminder: false,
     teamspace_invite: false,
     export_ready: false,
   },
+  discordDmEnabled: false,
+  digest: "off" as "off" | "daily" | "weekly",
+  digestHour: 9,
 });
 
 export type Prefs = {
   inApp: Record<string, boolean>;
   discordDm: Record<string, boolean>;
+  discordDmEnabled: boolean;
   discordUserId?: string;
+  digest: "off" | "daily" | "weekly";
+  digestHour: number;
+  timezone?: string;
+  lastDigestAt?: string;
 };
+
+export function normalizePrefs(stored: unknown): Prefs {
+  const base = defaultPrefs();
+  const value = (stored && typeof stored === "object" ? stored : {}) as Partial<Prefs>;
+  const hour = value.digestHour;
+  return {
+    ...value,
+    inApp: { ...base.inApp, ...value.inApp },
+    discordDm: { ...base.discordDm, ...value.discordDm },
+    discordDmEnabled: value.discordDmEnabled === true,
+    digest: value.digest === "daily" || value.digest === "weekly" ? value.digest : "off",
+    digestHour:
+      typeof hour === "number" && Number.isInteger(hour) && hour >= 0 && hour <= 23
+        ? hour
+        : base.digestHour,
+  };
+}
+
+export const dmAllowed = (prefs: Prefs, kind: string): boolean =>
+  prefs.discordDmEnabled === true && prefs.discordDm[kind] === true;
 
 export async function getPrefs(userId: string): Promise<Prefs> {
   const row = await db().query.notificationPrefs.findFirst({
     where: eq(notificationPrefs.userId, userId),
   });
-  return (row?.prefsJson ?? defaultPrefs()) as Prefs;
+  return normalizePrefs(row?.prefsJson);
 }
 
 export async function setPrefs(userId: string, prefs: any): Promise<void> {

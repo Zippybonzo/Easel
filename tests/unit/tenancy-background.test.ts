@@ -1227,6 +1227,13 @@ describe("queue and cron", () => {
         return true;
       });
       await seedMembership(env, B, "abe", "member");
+      const { setPrefs, defaultPrefs } = await import("@/server/db/queries/notifications");
+      const prefs = defaultPrefs();
+      await setPrefs("abe", {
+        ...prefs,
+        discordDmEnabled: true,
+        discordDm: { ...prefs.discordDm, mention: true },
+      });
       await seedPage(env, "a-shared", { teamspaceId: "a-open", title: "Alpha plan" });
       await seedPage(env, "b-shared", {
         teamspaceId: "b-open",

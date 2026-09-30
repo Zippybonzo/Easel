@@ -7,6 +7,8 @@ import { createNotification } from "../db/queries/notifications";
 import { deletePagePermanently } from "../db/queries/pages";
 import { recomputeDatabase, timeDependentDatabases } from "../db/queries/recompute";
 import { pages } from "../db/schema";
+import { runDigests } from "../notifications/digest";
+import { queueDiscordDm } from "../notifications/dm";
 import { resolvePagePermission } from "../permissions/resolve";
 import { enqueue } from "../queue/producer";
 import { sweepOrphanedIndex } from "../search";
@@ -115,7 +117,14 @@ export async function runHourlyCron(): Promise<Record<string, number>> {
   await enqueue({ type: "repeat_templates" });
   const reminders = await sendDueReminders();
   const verificationsExpired = await notifyExpiredVerifications();
-  return { workspacesQueued: syncable.length, recomputed, reminders, verificationsExpired };
+  const digests = await runDigests();
+  return {
+    workspacesQueued: syncable.length,
+    recomputed,
+    reminders,
+    verificationsExpired,
+    digests,
+  };
 }
 
 export async function sendDueReminders(): Promise<number> {
@@ -188,13 +197,20 @@ export async function sendDueReminders(): Promise<number> {
     for (const userId of await activeMemberIds(row.workspace_id, [...candidates])) {
       if ((await resolvePagePermission({ id: userId } as SessionUser, row.page_id)) === "none")
         continue;
-      await createNotification({
+      const created = await createNotification({
         userId,
         workspaceId: row.workspace_id,
         kind: "date_reminder",
         pageId: row.page_id,
         payload: { date: value.start },
       });
+      if (created)
+        await queueDiscordDm({
+          userId,
+          workspaceId: row.workspace_id,
+          kind: "date_reminder",
+          pageId: row.page_id,
+        });
       sent++;
     }
   }

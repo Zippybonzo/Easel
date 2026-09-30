@@ -7,7 +7,7 @@ import { edgePutJson } from "../cache/edge";
 import { env } from "../cf";
 import { all, db, first, run } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
-import { createNotification, getPrefs } from "../db/queries/notifications";
+import { createNotification } from "../db/queries/notifications";
 import { archiveSubtree } from "../db/queries/pages";
 import { recomputeDatabase, recomputeRows } from "../db/queries/recompute";
 import { createVersion, lastVersionAt } from "../db/queries/versions";
@@ -21,6 +21,7 @@ import {
   workspaceKeyPrefix,
 } from "../files";
 import { processFile } from "../files/variants";
+import { type DigestItem, queueDiscordDm, readDigest, sendScheduledDm } from "../notifications/dm";
 import { materialiseShares } from "../permissions/materialise";
 import { filterVisiblePageIds, resolvePagePermission } from "../permissions/resolve";
 import { indexPage } from "../search";
@@ -54,6 +55,8 @@ export async function handleJob(job: Job): Promise<void> {
       return handleBookmark(job);
     case "notify":
       return handleNotify(job);
+    case "discord_dm":
+      return void (await sendScheduledDm(job.userId, job.content));
     case "notify_form_submission":
       return handleFormSubmission(job);
     case "materialise_shares":
@@ -114,21 +117,7 @@ async function handleMaterialiseShares(
     await enqueue({ type: "materialise_shares", pageId: child });
 }
 
-type DigestItem = { workspaceId: string; kind: string; pageId: string | null; snippet: string };
-
-const DIGEST_LIMIT = 20;
-
 const plainText = (text: string) => text.replace(/[*_`~|>\\\r\n]+/g, " ").trim();
-
-const readDigest = (stored: unknown): DigestItem[] =>
-  Array.isArray(stored)
-    ? stored.filter(
-        (item): item is DigestItem =>
-          !!item &&
-          typeof item === "object" &&
-          typeof (item as DigestItem).workspaceId === "string",
-      )
-    : [];
 
 async function pageWorkspaceId(pageId: string | null | undefined): Promise<string | null> {
   if (!pageId) return null;
@@ -160,25 +149,13 @@ async function handleNotify(job: Extract<Job, { type: "notify" }>): Promise<void
     actorId: job.actorId,
   });
 
-  const prefs = await getPrefs(job.userId);
-  if (!prefs.discordDm?.[job.kind]) return;
-  if ((await getMembership(workspaceId, job.userId))?.status !== "active") return;
-
-  const key = `digest:${job.userId}`;
-  const pending = readDigest(await env().CACHE.get(key, "json"));
-  const next = [
-    ...pending,
-    {
-      workspaceId,
-      kind: job.kind,
-      pageId: job.pageId ?? null,
-      snippet: String(job.payload.snippet ?? "").slice(0, 140),
-    },
-  ].slice(-DIGEST_LIMIT);
-
-  await env().CACHE.put(key, JSON.stringify(next), { expirationTtl: 600 });
-  if (!pending.length)
-    await enqueue({ type: "notify", userId: job.userId, kind: "__flush", payload: {} }, 300);
+  await queueDiscordDm({
+    userId: job.userId,
+    workspaceId,
+    kind: job.kind,
+    pageId: job.pageId,
+    snippet: String(job.payload.snippet ?? ""),
+  });
 }
 
 function labelFor(kind: string): string {
