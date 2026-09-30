@@ -49,6 +49,7 @@ export type Job =
   | { type: "gc_files" }
   | { type: "sync_workspace"; workspaceId: string }
   | { type: "usage_rollup"; day: string }
+  | { type: "purge_workspace"; workspaceId: string }
   | { type: "repeat_templates" }
   | { type: "archive_subtree"; pageId: string; archived: boolean; actorId?: string | null }
   | { type: "reindex_database"; databaseId: string }

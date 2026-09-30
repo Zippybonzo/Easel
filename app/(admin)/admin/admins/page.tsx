@@ -1,0 +1,22 @@
+import { listPlatformAdmins } from "@/server/admin/admins";
+import { adminOrNotFound } from "@/server/admin/guard";
+import { AdminsScreen } from "@/ui/admin/admins";
+import { PageHeader } from "@/ui/admin/common";
+
+export const metadata = { title: "Platform admins" };
+
+export default async function AdminsPage() {
+  const admin = await adminOrNotFound();
+  const { envAdmins, unknownEnvIds, tableAdmins } = await listPlatformAdmins();
+  return (
+    <>
+      <PageHeader title="Platform admins" description="People who can use this console." />
+      <AdminsScreen
+        envAdmins={envAdmins}
+        unknownEnvIds={unknownEnvIds}
+        tableAdmins={tableAdmins}
+        selfId={admin.user.id}
+      />
+    </>
+  );
+}

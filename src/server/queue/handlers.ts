@@ -1,6 +1,7 @@
 import { newId } from "@/lib/ids";
 import { nowIso, plusMs } from "@/lib/time";
 import { eq } from "drizzle-orm";
+import { purgeWorkspaceStep } from "../admin/purge";
 import { sendDiscordDm, sendDiscordWebhook, workspaceWebhookUrl } from "../auth/discord";
 import { edgePutJson } from "../cache/edge";
 import { env } from "../cf";
@@ -66,6 +67,10 @@ export async function handleJob(job: Job): Promise<void> {
     }
     case "usage_rollup":
       await rollupUsage(job.day);
+      return;
+    case "purge_workspace":
+      if (!(await purgeWorkspaceStep(job.workspaceId)))
+        await enqueue({ type: "purge_workspace", workspaceId: job.workspaceId });
       return;
     case "gc_files":
       return handleGcFiles();

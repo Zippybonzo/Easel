@@ -42,6 +42,16 @@ function memoryBucket(objects: Map<string, Uint8Array>) {
       const bytes = objects.get(key);
       return bytes ? { key, size: bytes.byteLength } : null;
     },
+    async list(options: { prefix?: string; limit?: number } = {}) {
+      const keys = [...objects.keys()].filter((k) => k.startsWith(options.prefix ?? "")).sort();
+      const limit = options.limit ?? 1000;
+      return {
+        objects: keys
+          .slice(0, limit)
+          .map((key) => ({ key, size: objects.get(key)?.byteLength ?? 0 })),
+        truncated: keys.length > limit,
+      };
+    },
     async delete(key: string | string[]) {
       for (const k of Array.isArray(key) ? key : [key]) objects.delete(k);
     },

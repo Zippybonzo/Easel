@@ -85,6 +85,11 @@ export async function runDailyCron(): Promise<Record<string, number>> {
     );
 
   const sessionsRemoved = await purgeExpiredSessions();
+  const purgeable = await all<{ id: string }>(
+    "SELECT id FROM workspace WHERE status = 'deleted' AND purge_after IS NOT NULL AND purge_after < ? LIMIT 20",
+    [nowIso()],
+  );
+  for (const ws of purgeable) await enqueue({ type: "purge_workspace", workspaceId: ws.id });
   await enqueue({ type: "gc_files" });
   await enqueue({ type: "usage_rollup", day: usageDayFor(new Date()) });
   await run("DELETE FROM jobs_dedup WHERE expires_at < ?", [nowIso()]);
@@ -94,6 +99,7 @@ export async function runDailyCron(): Promise<Record<string, number>> {
     indexRowsRemoved,
     versionsRemoved,
     sessionsRemoved,
+    workspacesPurging: purgeable.length,
   };
 }
 

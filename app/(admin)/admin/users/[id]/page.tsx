@@ -1,0 +1,88 @@
+import { adminOrNotFound } from "@/server/admin/guard";
+import { getAdminUser } from "@/server/admin/users";
+import { Badge, PageHeader, Section, When, userLabel } from "@/ui/admin/common";
+import { Table, Td, Th, Tr, linkClass } from "@/ui/admin/table";
+import { UserControls } from "@/ui/admin/user-controls";
+import { EmptyState } from "@/ui/empty-state";
+import Link from "next/link";
+
+export const metadata = { title: "User" };
+
+export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const admin = await adminOrNotFound();
+  const { id } = await params;
+  const { user, memberships, sessionCount } = await getAdminUser(id);
+  return (
+    <>
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
+            {userLabel(user)} {user.banned_at ? <Badge tone="banned">Banned</Badge> : null}
+          </span>
+        }
+        description={
+          <>
+            Discord id <span className="font-mono">{user.discord_id}</span> - {sessionCount}{" "}
+            {sessionCount === 1 ? "session" : "sessions"} - last seen{" "}
+            <When at={user.last_seen_at} />
+          </>
+        }
+        actions={
+          <Link
+            href="/admin/users"
+            className="text-[13px] text-[var(--text-secondary)] hover:underline"
+          >
+            All users
+          </Link>
+        }
+      />
+      {user.banned_at ? (
+        <p className="mb-5 text-[14px] text-[var(--text-secondary)]">
+          Banned <When at={user.banned_at} />: {user.banned_reason}
+        </p>
+      ) : null}
+      <Section title="Actions">
+        <UserControls
+          id={user.id}
+          banned={!!user.banned_at}
+          sessionCount={sessionCount}
+          isSelf={admin.user.id === user.id}
+        />
+      </Section>
+      <Section title="Workspaces">
+        {memberships.length ? (
+          <Table>
+            <thead>
+              <tr>
+                <Th>Workspace</Th>
+                <Th>Role</Th>
+                <Th>Membership</Th>
+                <Th>Workspace status</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {memberships.map((m) => (
+                <Tr key={m.workspace_id}>
+                  <Td>
+                    <Link href={`/admin/workspaces/${m.workspace_id}`} className={linkClass}>
+                      {m.name}
+                    </Link>
+                  </Td>
+                  <Td className="capitalize">{m.role}</Td>
+                  <Td>
+                    <Badge>{m.status}</Badge>
+                  </Td>
+                  <Td>
+                    <Badge>{m.workspace_status}</Badge>
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : (
+          <EmptyState compact title="Not a member of any workspace" />
+        )}
+      </Section>
+    </>
+  );
+}
