@@ -52,7 +52,8 @@ The migration is additive and the old worker keeps working through every step.
 
 1. **Bookmark.** `npx wrangler d1 time-travel info easel --remote` and note the bookmark.
 2. **Migrate.** `pnpm db:migrate:remote` applies `0002_file_refs_backfill`,
-   `0003_multi_tenancy` and `0004_wiki_verification`. The existing workspace becomes the default workspace, every user becomes a
+   `0003_multi_tenancy`, then the additive feature migrations `0004_wiki_verification` to
+   `0008_page_reminders`. The existing workspace becomes the default workspace, every user becomes a
    member with their current role (disabled users become suspended members), role mappings move
    over capped at admin, quotas come from the old settings, and published slugs are kept so old
    `/p/{slug}` links still resolve. While only one workspace exists, `AFTER INSERT` triggers fill
