@@ -95,6 +95,7 @@ const mention = (props: Record<string, any>) => ({
     label: "",
     date: "",
     reminder: "",
+    remindUser: "",
     url: "",
     ...props,
   },

@@ -16,6 +16,7 @@ import {
   parseIsoDay,
   reminderAt,
 } from "../natural-date";
+import { useEaselEditorContext } from "./editor-context";
 import { usePageRef } from "./page-blocks";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -76,8 +77,9 @@ function DateMention({
   date: string;
   reminder: string;
   editable: boolean;
-  onChange: (next: { date: string; reminder: string }) => void;
+  onChange: (next: { date: string; reminder: string; remindUser?: string }) => void;
 }) {
+  const { userId } = useEaselEditorContext();
   const [open, setOpen] = useState(false);
   const parsed = parseIsoDay(date);
   const [month, setMonth] = useCalendarMonth(date ? `${date}T00:00:00.000Z` : null);
@@ -128,7 +130,11 @@ function DateMention({
           <Switch
             checked={!!reminder}
             onCheckedChange={(on: boolean) =>
-              onChange({ date, reminder: on && date ? reminderAt(date) : "" })
+              onChange({
+                date,
+                reminder: on && date ? reminderAt(date) : "",
+                remindUser: on && date ? (userId ?? "") : "",
+              })
             }
           />
         </label>
@@ -146,13 +152,14 @@ export const Mention = createReactInlineContentSpec(
       label: { default: "" },
       date: { default: "" },
       reminder: { default: "" },
+      remindUser: { default: "" },
       url: { default: "" },
     },
     content: "none",
   },
   {
     render: ({ inlineContent, updateInlineContent, editor }) => {
-      const { kind, id, label, date, reminder, url } = inlineContent.props;
+      const { kind, id, label, date, reminder, remindUser, url } = inlineContent.props;
       if (kind === "date")
         return (
           <DateMention
@@ -162,7 +169,12 @@ export const Mention = createReactInlineContentSpec(
             onChange={(next) =>
               updateInlineContent({
                 type: "mention",
-                props: { ...inlineContent.props, ...next, label: dateLabel(next.date) },
+                props: {
+                  ...inlineContent.props,
+                  ...next,
+                  remindUser: next.reminder ? (next.remindUser ?? remindUser) : "",
+                  label: dateLabel(next.date),
+                },
               } as any)
             }
           />

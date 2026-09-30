@@ -58,6 +58,7 @@ const STEPS: Step[] = [
   [byPage("page_versions")],
   [byPage("page_documents")],
   [byPage("page_block_index")],
+  [direct("page_reminders")],
   [byPage("page_shares")],
   [direct("published_pages")],
   [byPage("page_favorites")],

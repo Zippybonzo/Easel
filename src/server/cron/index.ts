@@ -12,6 +12,7 @@ import { runDigests } from "../notifications/digest";
 import { queueDiscordDm } from "../notifications/dm";
 import { resolvePagePermission } from "../permissions/resolve";
 import { enqueue } from "../queue/producer";
+import { sendInlineReminders } from "../reminders";
 import { sweepOrphanedIndex } from "../search";
 import { usageDayFor } from "../tenancy/usage";
 import { activeMemberIds, defaultSettings } from "../tenancy/workspaces";
@@ -219,7 +220,7 @@ export async function sendDueReminders(): Promise<number> {
       sent++;
     }
   }
-  return sent;
+  return sent + (await sendInlineReminders(now));
 }
 
 export async function runScheduled(cron: string): Promise<void> {

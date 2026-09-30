@@ -5,11 +5,13 @@ import { createContext, useContext } from "react";
 export type EaselEditorContextValue = {
   pageId: string | null;
   teamspaceId: string | null;
+  userId: string | null;
 };
 
 export const EaselEditorContext = createContext<EaselEditorContextValue>({
   pageId: null,
   teamspaceId: null,
+  userId: null,
 });
 
 export const useEaselEditorContext = () => useContext(EaselEditorContext);

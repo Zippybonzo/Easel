@@ -16,7 +16,7 @@ const parseIcon = (raw: string | null) => {
   }
 };
 
-const blankProps = { id: "", label: "", date: "", reminder: "", url: "" };
+const blankProps = { id: "", label: "", date: "", reminder: "", remindUser: "", url: "" };
 
 function insertMention(editor: any, props: Record<string, string>) {
   editor.insertInlineContent([{ type: "mention", props: { ...blankProps, ...props } }, " "]);
@@ -47,7 +47,11 @@ const pageItem = (editor: any, hit: Hit, group?: string): MentionItem => ({
   onItemClick: () => insertMention(editor, { kind: "page", id: hit.pageId, label: hit.title }),
 });
 
-export async function atMenuItems(editor: any, query: string): Promise<MentionItem[]> {
+export async function atMenuItems(
+  editor: any,
+  query: string,
+  userId: string,
+): Promise<MentionItem[]> {
   const [members, pages] = await Promise.all([
     apiGet<{ users: { id: string; name: string; avatarUrl: string | null }[] }>(
       `/api/members?q=${encodeURIComponent(query)}`,
@@ -73,6 +77,7 @@ export async function atMenuItems(editor: any, query: string): Promise<MentionIt
         kind: "date",
         date: d.date,
         reminder: d.reminder,
+        remindUser: d.reminder ? userId : "",
         label: day ? formatLongDate(day) : d.date,
       });
     },
