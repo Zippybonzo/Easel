@@ -5,6 +5,36 @@ import { join } from "node:path";
 import { ulid } from "ulid";
 
 const remote = process.argv.includes("--remote");
+const force = process.argv.includes("--force");
+
+function existingWorkspaces(): number {
+  try {
+    const out = execFileSync(
+      "npx",
+      [
+        "wrangler",
+        "d1",
+        "execute",
+        "easel",
+        remote ? "--remote" : "--local",
+        "--json",
+        "--command",
+        "SELECT COUNT(*) AS n FROM workspace",
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, CI: "1" } },
+    );
+    return Number(JSON.parse(out)[0]?.results?.[0]?.n ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+if (!force && existingWorkspaces() > 0) {
+  console.error(
+    "The database already has a workspace. Seeding would replace it and orphan its pages. Pass --force to seed anyway.",
+  );
+  process.exit(1);
+}
 const now = new Date().toISOString();
 const statements: string[] = [];
 

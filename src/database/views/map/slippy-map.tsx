@@ -232,6 +232,9 @@ export function SlippyMap({
             height={256}
             className="absolute max-w-none"
             style={{ left: tile.left, top: tile.top }}
+            onError={(e) => {
+              e.currentTarget.style.visibility = "hidden";
+            }}
           />
         ))}
       </div>

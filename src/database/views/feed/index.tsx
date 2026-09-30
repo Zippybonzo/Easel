@@ -20,6 +20,9 @@ const PREVIEW_BATCH = 60;
 const isEmptyValue = (value: unknown) =>
   value == null || value === "" || (Array.isArray(value) && value.length === 0);
 
+const FEED_META = new Set(["created_time", "last_edited_time", "created_by", "last_edited_by"]);
+const FEED_PROPERTY_LIMIT = 4;
+
 export function FeedView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, createRow } = store;
   const { openRow, readOnly, members, updateValue } = useDatabase();
@@ -166,7 +169,9 @@ export function FeedView({ store }: { store: DatabaseStore }) {
       {rows.map((row) => {
         const author = authorOf(row);
         const at = time === "edited" ? (row.lastEditedAt ?? row.createdAt) : row.createdAt;
-        const shown = cardProps.filter((p) => !isEmptyValue(row.values[p.id]));
+        const shown = cardProps
+          .filter((p) => !FEED_META.has(p.type) && !isEmptyValue(row.values[p.id]))
+          .slice(0, FEED_PROPERTY_LIMIT);
         const blocks = previews.get(row.id) ?? [];
         return (
           <button
