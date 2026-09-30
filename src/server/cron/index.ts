@@ -118,12 +118,14 @@ export async function runHourlyCron(): Promise<Record<string, number>> {
   let recomputed = 0;
   for (const id of databaseIds) recomputed += await recomputeDatabase(id);
   await enqueue({ type: "repeat_templates" });
+  const automations = await (await import("../automations/schedule")).runDueAutomations();
   const reminders = await sendDueReminders();
   const verificationsExpired = await notifyExpiredVerifications();
   const digests = await runDigests();
   return {
     workspacesQueued: syncable.length,
     recomputed,
+    automations,
     reminders,
     verificationsExpired,
     digests,

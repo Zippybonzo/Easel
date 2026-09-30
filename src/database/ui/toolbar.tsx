@@ -43,6 +43,7 @@ import { useCallback, useState } from "react";
 import { propertyType } from "../properties/registry";
 import { filterOperatorLabels, unaryOperators } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
+import { AutomationsButton } from "./automations";
 import { useDatabase } from "./context";
 import { FilterEditor } from "./filter-editor";
 import { GroupEditor } from "./group-editor";
@@ -67,6 +68,7 @@ export function DatabaseToolbar({
   onOpenFullPage?: () => void;
 }) {
   const { database, view, setViewId, updateView, createRow, refresh } = store;
+  const { readOnly } = useDatabase();
   const { toast } = useToast();
   const [searchOpen, setSearchOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -171,6 +173,8 @@ export function DatabaseToolbar({
               <SortEditor store={store} />
             </PopoverContent>
           </Popover>
+
+          {readOnly ? null : <AutomationsButton databaseId={database.pageId} />}
 
           {searchOpen ? (
             <span className="flex items-center gap-1">

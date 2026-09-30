@@ -54,7 +54,18 @@ export type Job =
   | { type: "repeat_templates" }
   | { type: "archive_subtree"; pageId: string; archived: boolean; actorId?: string | null }
   | { type: "reindex_database"; databaseId: string }
-  | { type: "rewrite_external_images"; pageId: string; urls: string[] };
+  | { type: "rewrite_external_images"; pageId: string; urls: string[] }
+  | {
+      type: "automation";
+      databaseId: string;
+      event: "page_added" | "property_edited" | "schedule";
+      pageId?: string | null;
+      propertyIds?: string[];
+      automationId?: string;
+      actorId?: string | null;
+      depth?: number;
+      signature?: string;
+    };
 
 export type JobType = Job["type"];
 
@@ -68,6 +79,8 @@ export const dedupKey = (job: Job): string | null => {
       return `file:${job.fileId}`;
     case "materialise_shares":
       return `shares:${job.pageId}`;
+    case "automation":
+      return `automation:${job.databaseId}:${job.pageId ?? ""}:${job.event}:${job.automationId ?? ""}:${job.signature ?? ""}`;
     case "gc_files":
       return "gc_files";
     case "repeat_templates":

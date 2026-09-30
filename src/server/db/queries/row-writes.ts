@@ -6,6 +6,7 @@ import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { and, eq, inArray } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
+import { emitAutomationEvent } from "../../automations/emit";
 import { fileAccess, filesById } from "../../files";
 import { filterVisiblePageIds, requirePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
@@ -45,7 +46,21 @@ export async function createRow(input: {
   templateId?: string;
   isTemplate?: boolean;
   title?: string;
+  automationDepth?: number;
 }): Promise<RowDTO> {
+  const row = await insertRow(input);
+  if (!input.isTemplate && row)
+    await emitAutomationEvent({
+      databaseId: input.databaseId,
+      pageId: row.id,
+      event: "page_added",
+      actorId: input.actorId,
+      depth: input.automationDepth,
+    });
+  return row;
+}
+
+async function insertRow(input: Parameters<typeof createRow>[0]): Promise<RowDTO> {
   if (input.templateId) {
     await requireRowsOf(input.databaseId, [input.templateId]);
     const copy = await duplicatePage(input.templateId, input.actorId, {
@@ -58,7 +73,9 @@ export async function createRow(input: {
       .set({ propertiesCacheJson: { __is_template: false }, updatedAt: nowIso() })
       .where(eq(pages.id, copy.id));
     if (input.values)
-      await setPropertyValues(copy.id, input.databaseId, input.values, input.actorId);
+      await setPropertyValues(copy.id, input.databaseId, input.values, input.actorId, {
+        skipAutomations: true,
+      });
     return (await loadRow(copy.id, input.databaseId))!;
   }
 
@@ -88,7 +105,9 @@ export async function createRow(input: {
     initial[dbRow.titlePropertyId] = [{ type: "text", text: input.title, styles: {} }];
 
   if (Object.keys(initial).length)
-    await setPropertyValues(page.id, input.databaseId, initial, input.actorId);
+    await setPropertyValues(page.id, input.databaseId, initial, input.actorId, {
+      skipAutomations: true,
+    });
 
   return (await loadRow(page.id, input.databaseId))!;
 }
