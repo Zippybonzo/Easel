@@ -55,14 +55,12 @@ export function GuestsSettings({
   if (!canManage)
     return (
       <div>
-        <h1 className="mb-2 text-[24px] font-bold">Guests</h1>
         <p className="text-[14px] text-[var(--text-secondary)]">Only admins can manage guests.</p>
       </div>
     );
 
   return (
     <div>
-      <h1 className="mb-1 text-[24px] font-bold">Guests</h1>
       <p className="mb-5 text-[14px] text-[var(--text-secondary)]">
         Guests sign in with Discord and only see the pages shared with them. Invite one from the
         Share menu of any page.

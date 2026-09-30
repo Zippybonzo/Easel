@@ -46,7 +46,6 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
 
   return (
     <div>
-      <h1 className="mb-2 text-[24px] font-bold">Notifications</h1>
       <p className="mb-6 text-[14px] text-[var(--text-secondary)]">
         Discord messages are batched — you will get at most one every five minutes.
       </p>

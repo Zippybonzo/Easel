@@ -30,7 +30,6 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
 
   return (
     <div>
-      <h1 className="mb-2 text-[24px] font-bold">Import</h1>
       <p className="mb-6 text-[14px] text-[var(--text-secondary)]">
         Import a Notion export (.zip of Markdown and CSV), or a single Markdown, CSV or HTML file.
         Folder structure becomes the page hierarchy and CSVs become databases.

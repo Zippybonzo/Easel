@@ -136,7 +136,6 @@ export function MembersSettings({
   return (
     <div>
       <div className="mb-4 flex items-center gap-2">
-        <h1 className="text-[24px] font-bold">Members</h1>
         {canManage ? (
           <Button
             size="sm"

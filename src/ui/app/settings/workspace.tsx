@@ -71,8 +71,6 @@ export function WorkspaceSettingsForm({
 
   return (
     <div>
-      <h1 className="mb-6 text-[24px] font-bold">Workspace</h1>
-
       <Stack label="Icon">
         <Popover>
           <PopoverTrigger asChild disabled={!canManage}>

@@ -501,8 +501,8 @@ function SidebarRow({
   const className = cn(
     "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 text-[14px]",
     active
-      ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
-      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+      ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
+      : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]",
   );
   const content = (
     <>
@@ -833,8 +833,8 @@ function TreeItem({
             className={cn(
               "group easel-hover relative flex h-[30px] cursor-pointer select-none items-center rounded-[6px] pr-1",
               active
-                ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
-                : "hover:bg-[var(--bg-hover)]",
+                ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
+                : "hover:bg-[var(--sidebar-hover)]",
               draggingId === node.id && "opacity-40",
               insideClass(isOver, zone),
             )}
@@ -871,7 +871,7 @@ function TreeItem({
               draggable={false}
               className={cn(
                 "ml-1.5 flex min-w-0 flex-1 items-center py-1",
-                active ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]",
+                active ? "font-medium text-[var(--text-primary)]" : "text-[var(--sidebar-text)]",
               )}
             >
               <span className="truncate text-[14px]">{node.title || "Untitled"}</span>

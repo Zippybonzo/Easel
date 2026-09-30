@@ -79,7 +79,7 @@ export function DatabaseToolbar({
       <div className="flex items-center gap-2 border-b border-[var(--border)]">
         <div className="easel-scroll easel-touch-scroll flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pb-1">
           {database.views.map((v) => (
-            <div key={v.id} className="group/tab relative flex items-center">
+            <div key={v.id} className="group/tab relative flex shrink-0 items-center">
               {renaming === v.id ? (
                 <input
                   autoFocus
@@ -96,7 +96,7 @@ export function DatabaseToolbar({
                 <button
                   type="button"
                   className={cn(
-                    "easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[14px] font-medium",
+                    "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[14px] font-medium",
                     v.id === view.id
                       ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                       : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",

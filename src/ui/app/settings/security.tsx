@@ -46,7 +46,6 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
   if (!canManage)
     return (
       <div>
-        <h1 className="mb-2 text-[24px] font-bold">Security</h1>
         <p className="text-[14px] text-[var(--text-secondary)]">
           Only admins can see security activity.
         </p>
@@ -55,7 +54,6 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
 
   return (
     <div>
-      <h1 className="mb-1 text-[24px] font-bold">Security</h1>
       <p className="mb-5 text-[14px] text-[var(--text-secondary)]">
         When a platform admin looks at your workspace to help with a problem, it is recorded here.
         Inspection is read-only, time-limited and needs a reason.

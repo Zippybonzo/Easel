@@ -30,8 +30,6 @@ export function AccountSettings({
 
   return (
     <div>
-      <h1 className="mb-6 text-[24px] font-bold">My account</h1>
-
       <section className="mb-8">
         <div className="flex items-center gap-4">
           <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={64} />

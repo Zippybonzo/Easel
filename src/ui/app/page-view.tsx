@@ -188,7 +188,10 @@ export function PageView({
         : undefined;
 
   const columnStyle = {
-    maxWidth: page.fullWidth ? "none" : "calc(var(--editor-width) + var(--editor-gutter) * 2)",
+    maxWidth:
+      page.fullWidth || page.kind === "database"
+        ? "none"
+        : "calc(var(--editor-width) + var(--editor-gutter) * 2)",
   };
 
   const openDescription = () => {

@@ -234,9 +234,6 @@ export function SettingsDialog({
                   placeholder="Search settings"
                   className="w-full bg-transparent text-[13px] outline-none placeholder:text-[var(--text-tertiary)]"
                 />
-                <span className="rounded-[4px] bg-[var(--bg-active)] px-1 py-0.5 text-[10px] font-medium text-[var(--text-tertiary)]">
-                  Beta
-                </span>
               </div>
             </div>
             <div className="mt-1 flex items-center gap-2 px-3.5 py-2">
@@ -305,10 +302,10 @@ export function SettingsDialog({
             >
               <X size={16} />
             </DialogPrimitive.Close>
-            <DialogPrimitive.Title className="text-[22px] font-bold">
+            <DialogPrimitive.Title className="pr-10 text-[22px] font-semibold tracking-[-0.01em]">
               {active.label === "General" ? "Preferences" : active.label}
             </DialogPrimitive.Title>
-            <DialogPrimitive.Description className="mb-6 mt-1 text-[14px] text-[var(--text-secondary)]">
+            <DialogPrimitive.Description className="mb-6 mt-1 border-b border-[var(--border)] pb-4 text-[14px] text-[var(--text-secondary)]">
               {active.description}
             </DialogPrimitive.Description>
             <div className="pb-10">
