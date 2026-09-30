@@ -9,7 +9,18 @@ import { z } from "zod";
 const body = z.object({
   name: z.string().max(120).optional(),
   layout: z
-    .enum(["table", "board", "gallery", "list", "calendar", "timeline", "chart", "form"])
+    .enum([
+      "table",
+      "board",
+      "gallery",
+      "list",
+      "calendar",
+      "timeline",
+      "chart",
+      "map",
+      "feed",
+      "form",
+    ])
     .optional(),
   icon: z.string().nullable().optional(),
   filter: zFilterGroup.nullable().optional(),

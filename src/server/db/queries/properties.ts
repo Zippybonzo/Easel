@@ -44,7 +44,17 @@ export async function createDatabase(input: {
   actorId: string;
   workspaceId?: string | null;
   isInline?: boolean;
-  layout?: "table" | "board" | "gallery" | "list" | "calendar" | "timeline" | "chart" | "form";
+  layout?:
+    | "table"
+    | "board"
+    | "gallery"
+    | "list"
+    | "calendar"
+    | "timeline"
+    | "chart"
+    | "map"
+    | "feed"
+    | "form";
   withDefaultProperties?: boolean;
 }): Promise<{ databaseId: string; viewId: string }> {
   const { createPage } = await import("./pages");

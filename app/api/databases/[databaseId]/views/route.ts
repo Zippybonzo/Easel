@@ -28,6 +28,8 @@ export const POST = route(async (request, { params }) => {
         "calendar",
         "timeline",
         "chart",
+        "map",
+        "feed",
         "form",
       ]),
       ownerBlockId: z.string().nullable().optional(),

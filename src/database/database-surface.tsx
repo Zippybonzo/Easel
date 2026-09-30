@@ -15,8 +15,10 @@ import { DatabaseToolbar } from "./ui/toolbar";
 import { BoardView } from "./views/board";
 import { CalendarView } from "./views/calendar";
 import { ChartView } from "./views/chart";
+import { FeedView } from "./views/feed";
 import { GalleryView } from "./views/gallery";
 import { ListView } from "./views/list";
+import { MapView } from "./views/map";
 import { TableView } from "./views/table";
 import { TimelineView } from "./views/timeline";
 
@@ -203,6 +205,8 @@ export function DatabaseSurface({
           {view.layout === "calendar" ? <CalendarView store={store} /> : null}
           {view.layout === "timeline" ? <TimelineView store={store} /> : null}
           {view.layout === "chart" ? <ChartView store={store} /> : null}
+          {view.layout === "map" ? <MapView store={store} /> : null}
+          {view.layout === "feed" ? <FeedView store={store} /> : null}
           {view.layout === "form" ? <FormBuilder viewId={view.id} store={store} /> : null}
         </div>
 
