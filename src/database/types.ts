@@ -247,6 +247,14 @@ export type GroupResult = {
   aggregations?: Record<string, unknown>;
   rows?: RowDTO[];
   subGroups?: GroupResult[];
+  nextCursor?: string | null;
+};
+
+export type DateWindow = {
+  propertyId: string;
+  endPropertyId?: string | null;
+  from: string;
+  to: string;
 };
 
 export type QueryResult = {

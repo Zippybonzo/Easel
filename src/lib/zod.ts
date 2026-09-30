@@ -41,6 +41,8 @@ export const zSort = z.object({
 export const zGroup = z.object({
   propertyId: z.string(),
   bucket: z.string().optional(),
+  rangeSize: z.number().positive().optional(),
+  collapsed: z.array(z.string()).optional(),
   hideEmpty: z.boolean().optional(),
   order: z.array(z.string()).optional(),
   hidden: z.array(z.string()).optional(),
@@ -54,6 +56,16 @@ export const zQueryBody = z.object({
   subGroupBy: zGroup.optional(),
   search: z.string().max(200).optional(),
   cursor: z.string().optional(),
+  groupKey: z.string().optional(),
+  timezone: z.string().max(64).optional(),
+  dateWindow: z
+    .object({
+      propertyId: z.string(),
+      endPropertyId: z.string().nullable().optional(),
+      from: z.string(),
+      to: z.string(),
+    })
+    .optional(),
   limit: z.number().int().min(1).max(10000).default(50),
   includeAggregations: z.boolean().default(true),
   includeTemplates: z.boolean().default(false),

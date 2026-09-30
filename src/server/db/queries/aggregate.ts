@@ -123,10 +123,7 @@ export async function aggregateForChart(input: {
         ? (totals.get(b) ?? 0) - (totals.get(a) ?? 0)
         : (totals.get(a) ?? 0) - (totals.get(b) ?? 0),
     );
-  else
-    categories = categories.sort((a, b) =>
-      options.xAxis.direction === "desc" ? b.localeCompare(a) : a.localeCompare(b),
-    );
+  else categories = sortCategories(categories, xProp, options.xAxis.direction === "desc");
 
   if (options.xAxis.limit && categories.length > options.xAxis.limit)
     categories = categories.slice(0, options.xAxis.limit);
@@ -155,6 +152,34 @@ export async function aggregateForChart(input: {
     categoryColors,
     total: measure(result.rows),
   };
+}
+
+export function sortCategories(
+  keys: string[],
+  prop: PropertyDTO | undefined,
+  descending: boolean,
+): string[] {
+  const optionRank =
+    prop && ["select", "status", "multi_select"].includes(prop.type)
+      ? new Map((prop.options ?? []).map((o, i) => [o.id, i]))
+      : null;
+  const numeric = prop?.type === "number";
+  const compare = (a: string, b: string): number => {
+    if (a === b) return 0;
+    if (a === "") return 1;
+    if (b === "") return -1;
+    if (optionRank) {
+      const ra = optionRank.get(a) ?? Number.MAX_SAFE_INTEGER;
+      const rb = optionRank.get(b) ?? Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    }
+    if (numeric) return Number(a) - Number(b);
+    return a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
+  };
+  const sorted = [...keys].sort(compare);
+  if (!descending) return sorted;
+  const empty = sorted.filter((k) => k === "");
+  return [...sorted.filter((k) => k !== "").reverse(), ...empty];
 }
 
 /**

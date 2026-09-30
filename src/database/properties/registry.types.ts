@@ -88,6 +88,7 @@ export type CompileCtx = {
   now: Date;
   userId?: string | null;
   timezone?: string;
+  weekStart?: 0 | 1;
 };
 
 export type EvalCtx = {
@@ -98,6 +99,7 @@ export type EvalCtx = {
   now: Date;
   userId?: string | null;
   timezone?: string;
+  weekStart?: 0 | 1;
 };
 
 export type SerialisedValue = {

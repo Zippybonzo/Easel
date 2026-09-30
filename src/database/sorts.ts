@@ -2,9 +2,9 @@ import { propertyType } from "./properties/registry";
 import type { LookupCtx } from "./properties/registry.types";
 import type { PropertyDTO, RowDTO, SortSpec } from "./types";
 
+const isNull = (v: unknown): v is null | undefined => v === null || v === undefined;
+
 const cmp = (a: string | number | null, b: string | number | null): number => {
-  if (a === null || a === undefined) return b === null || b === undefined ? 0 : 1;
-  if (b === null || b === undefined) return -1;
   if (typeof a === "number" && typeof b === "number") return a - b;
   return String(a).localeCompare(String(b), "en", { numeric: true, sensitivity: "base" });
 };
@@ -16,37 +16,92 @@ export function sortRows(
   lookup?: LookupCtx,
 ): RowDTO[] {
   if (!sorts.length) return [...rows].sort((a, b) => a.sortIndex - b.sortIndex);
-  return [...rows].sort((a, b) => {
-    for (const s of sorts) {
+  const keyed = rows.map((row) => ({
+    row,
+    keys: sorts.map((s) => {
       const prop = properties.get(s.property);
-      if (!prop) continue;
+      if (!prop) return null;
       const core = propertyType(prop.type);
       const ctx = { ...lookup, options: prop.options, property: prop } as LookupCtx;
-      const ka = core.sortKey(a.values[prop.id] ?? core.empty(), prop.config, ctx);
-      const kb = core.sortKey(b.values[prop.id] ?? core.empty(), prop.config, ctx);
-      const r = cmp(ka, kb);
-      if (r !== 0) return s.direction === "desc" ? -r : r;
-    }
-    return a.sortIndex - b.sortIndex;
-  });
+      const key = core.sortKey(row.values[prop.id] ?? core.empty(), prop.config, ctx);
+      return key === "" ? null : key;
+    }),
+  }));
+  return keyed
+    .sort((a, b) => {
+      for (let i = 0; i < sorts.length; i++) {
+        if (!properties.get(sorts[i]!.property)) continue;
+        const ka = a.keys[i] ?? null;
+        const kb = b.keys[i] ?? null;
+        if (isNull(ka) || isNull(kb)) {
+          if (isNull(ka) && isNull(kb)) continue;
+          return isNull(ka) ? 1 : -1;
+        }
+        const r = cmp(ka, kb);
+        if (r !== 0) return sorts[i]!.direction === "desc" ? -r : r;
+      }
+      return a.row.sortIndex - b.row.sortIndex || a.row.id.localeCompare(b.row.id);
+    })
+    .map((k) => k.row);
 }
 
-export function sortColumnForSql(prop: PropertyDTO): string | null {
-  const core = propertyType(prop.type);
-  if (prop.type === "title") return "p.title";
-  if (core.toNumber && ["number", "unique_id"].includes(prop.type)) return "value_number";
-  if (core.toDate && ["date", "created_time", "last_edited_time"].includes(prop.type))
-    return "value_date";
-  if (prop.type === "checkbox") return "value_number";
-  if (prop.type === "formula") {
-    if (prop.config?.resultType === "number" || prop.config?.resultType === "boolean")
-      return "value_number";
-    if (prop.config?.resultType === "date") return "value_date";
-    return "value_text";
+export type SqlSortKind = "number" | "date" | "option" | "js";
+
+const MAX_SQL_OPTIONS = 60;
+
+export function sqlSortKind(prop: PropertyDTO): SqlSortKind {
+  switch (prop.type) {
+    case "number":
+    case "unique_id":
+    case "checkbox":
+      return "number";
+    case "date":
+    case "created_time":
+    case "last_edited_time":
+      return "date";
+    case "select":
+    case "status":
+      return (prop.options?.length ?? 0) <= MAX_SQL_OPTIONS ? "option" : "js";
+    case "formula":
+      if (prop.config?.resultType === "number" || prop.config?.resultType === "boolean")
+        return "number";
+      if (prop.config?.resultType === "date") return "date";
+      return "js";
+    default:
+      return "js";
   }
-  if (["select", "status", "multi_select", "person", "relation", "files"].includes(prop.type))
-    return "value_text";
-  return "value_text";
+}
+
+export const sortsNeedJs = (sorts: SortSpec[], props: Map<string, PropertyDTO>): boolean =>
+  sorts.some((s) => {
+    const prop = props.get(s.property);
+    return !!prop && sqlSortKind(prop) === "js";
+  });
+
+export function sqlSortTerm(
+  prop: PropertyDTO,
+  alias: string,
+  direction: "asc" | "desc",
+): { sql: string; params: unknown[] } | null {
+  const dir = direction === "desc" ? "DESC" : "ASC";
+  switch (sqlSortKind(prop)) {
+    case "number":
+      return { sql: `${alias}.value_number IS NULL, ${alias}.value_number ${dir}`, params: [] };
+    case "date":
+      return { sql: `${alias}.value_date IS NULL, ${alias}.value_date ${dir}`, params: [] };
+    case "option": {
+      const options = prop.options ?? [];
+      const quote = (v: string) => `'${v.replace(/'/g, "''")}'`;
+      const whens = options.map((o, i) => `WHEN ${quote(o.id)} THEN ${i}`).join(" ");
+      const fallback = direction === "desc" ? -1 : 1_000_000;
+      return {
+        sql: `CASE json_extract(${alias}.value_json, '$') ${whens} ELSE ${fallback} END ${dir}`,
+        params: [],
+      };
+    }
+    default:
+      return null;
+  }
 }
 
 export const toggleSortDirection = (d: "asc" | "desc"): "asc" | "desc" =>

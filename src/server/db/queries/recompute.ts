@@ -3,63 +3,16 @@ import { propertyType } from "@/database/properties/registry";
 import type { AggregationId, PropertyDTO } from "@/database/types";
 import { nowIso } from "@/lib/time";
 import { eq, inArray } from "drizzle-orm";
-import {
-  type CompiledFormula,
-  type FType,
-  type FValue,
-  T,
-  compileFormula,
-  runFormula,
-} from "../../formulas";
+import { type CompiledFormula, type FValue, compileFormula, runFormula } from "../../formulas";
+import { formulaTypeFor, propTypeMap, toFormulaValue } from "../../formulas/bridge";
+import { enqueueMany } from "../../queue/producer";
+import type { Job } from "../../queue/types";
 import { all, db } from "../client";
+import { chunked, placeholders } from "../in-list";
 import { databases, propertyValues } from "../schema";
 import { loadProperties, propertyMap } from "./database";
 import { inSameWorkspace, lookupContext } from "./lookup";
 import { loadRows, loadValues } from "./rows";
-
-export function formulaTypeFor(prop: PropertyDTO): FType {
-  switch (prop.type) {
-    case "number":
-    case "unique_id":
-      return T.number;
-    case "checkbox":
-      return T.boolean;
-    case "date":
-    case "created_time":
-    case "last_edited_time":
-      return T.date;
-    case "person":
-    case "created_by":
-    case "last_edited_by":
-      return T.list(T.user);
-    case "relation":
-      return T.list(T.page);
-    case "multi_select":
-    case "files":
-      return T.list(T.string);
-    case "formula":
-      switch (prop.config?.resultType) {
-        case "number":
-          return T.number;
-        case "boolean":
-          return T.boolean;
-        case "date":
-          return T.date;
-        case "list":
-          return T.list();
-        default:
-          return T.string;
-      }
-    case "rollup":
-      return T.any;
-    default:
-      return T.string;
-  }
-}
-
-export function propTypeMap(props: PropertyDTO[]): Map<string, FType> {
-  return new Map(props.map((p) => [p.name, formulaTypeFor(p)]));
-}
 
 export async function rebuildDependencyGraph(databaseId: string): Promise<void> {
   const props = await loadProperties(databaseId);
@@ -132,53 +85,6 @@ function orderComputed(props: PropertyDTO[], graph: Record<string, string[]>): P
   return out.map((id) => byId.get(id)!).filter(Boolean);
 }
 
-export function toFormulaValue(prop: PropertyDTO, value: unknown, lookup: any): FValue {
-  switch (prop.type) {
-    case "number":
-      return (value as number) ?? null;
-    case "unique_id":
-      return (value as any)?.number ?? null;
-    case "checkbox":
-      return !!value;
-    case "date": {
-      const v = value as { start?: string } | null;
-      return v?.start ? new Date(v.start) : null;
-    }
-    case "created_time":
-    case "last_edited_time":
-      return value ? new Date(String(value)) : null;
-    case "person":
-    case "created_by":
-    case "last_edited_by":
-      return ((value as string[]) ?? []).map((id) => ({
-        __kind: "user" as const,
-        id,
-        name: lookup?.users?.get(id)?.name ?? id,
-        email: null,
-      }));
-    case "relation":
-      return ((value as string[]) ?? []).map((id) => ({
-        __kind: "page" as const,
-        id,
-        title: lookup?.pages?.get(id)?.title ?? "Untitled",
-      }));
-    case "multi_select":
-      return ((value as string[]) ?? []).map(
-        (id) => prop.options?.find((o) => o.id === id)?.name ?? id,
-      );
-    case "files":
-      return ((value as string[]) ?? []).map((id) => lookup?.files?.get(id)?.name ?? id);
-    case "formula":
-    case "rollup":
-      return (value as FValue) ?? null;
-    default:
-      return propertyType(prop.type).toText(value as any, prop.config, {
-        ...lookup,
-        options: prop.options,
-      });
-  }
-}
-
 export async function recomputeRows(
   databaseId: string,
   pageIds: string[],
@@ -187,6 +93,8 @@ export async function recomputeRows(
   if (!pageIds.length) return 0;
   const depth = options.depth ?? 0;
   if (depth > 3) return 0;
+
+  await propagateToRollups(databaseId, pageIds, options.propertyIds, depth);
 
   const props = await loadProperties(databaseId);
   const dbRow = await db().query.databases.findFirst({ where: eq(databases.pageId, databaseId) });
@@ -275,6 +183,58 @@ export async function recomputeRows(
   return stmts.length;
 }
 
+export async function propagateToRollups(
+  databaseId: string,
+  pageIds: string[],
+  changedPropertyIds: string[] | undefined,
+  depth: number,
+): Promise<void> {
+  const rollups = await all<{
+    database_id: string;
+    relation_id: string;
+    target_property_id: string | null;
+  }>(
+    `SELECT rp.database_id AS database_id, rel.id AS relation_id,
+            json_extract(rp.config_json, '$.targetPropertyId') AS target_property_id
+     FROM properties rp
+     JOIN properties rel ON rel.id = json_extract(rp.config_json, '$.relationPropertyId')
+     WHERE rp.type = 'rollup' AND rp.deleted_at IS NULL AND rel.deleted_at IS NULL
+       AND rel.type = 'relation' AND rp.database_id <> ?
+       AND json_extract(rel.config_json, '$.targetDatabaseId') = ?`,
+    [databaseId, databaseId],
+  );
+  const relevant = rollups.filter(
+    (r) =>
+      !changedPropertyIds?.length ||
+      (!!r.target_property_id && changedPropertyIds.includes(r.target_property_id)),
+  );
+  if (!relevant.length) return;
+  const byRelation = new Map<string, string>();
+  for (const r of relevant) byRelation.set(r.relation_id, r.database_id);
+
+  const jobs: Job[] = [];
+  for (const [relationId, targetDatabase] of byRelation) {
+    const owners = new Set<string>();
+    for (const slice of chunked(pageIds, 88)) {
+      const linked = await all<{ from_page_id: string }>(
+        `SELECT DISTINCT from_page_id FROM relations WHERE from_property_id = ? AND to_page_id IN (${placeholders(slice)})`,
+        [relationId, ...slice],
+      );
+      for (const l of linked) owners.add(l.from_page_id);
+    }
+    const ids = [...owners];
+    for (let i = 0; i < ids.length; i += 100)
+      jobs.push({
+        type: "recompute",
+        databaseId: targetDatabase,
+        pageIds: ids.slice(i, i + 100),
+        propertyIds: [relationId],
+        depth: depth + 1,
+      });
+  }
+  await enqueueMany(jobs);
+}
+
 function normaliseFormulaResult(value: FValue): unknown {
   if (value instanceof Date) return value.toISOString();
   if (Array.isArray(value)) return value.map((v) => normaliseFormulaResult(v));
@@ -357,4 +317,4 @@ export async function timeDependentDatabases(): Promise<string[]> {
   return rows.map((r) => r.page_id);
 }
 
-export { inArray, loadValues };
+export { inArray, loadValues, formulaTypeFor, propTypeMap, toFormulaValue };

@@ -69,7 +69,7 @@ export const selectProperty: PropertyCore<SelectConfig, SelectValue> = {
   },
   sortKey: (v, _cfg, ctx) => {
     const idx = ctx?.options?.findIndex((o) => o.id === v) ?? -1;
-    return idx < 0 ? Number.MAX_SAFE_INTEGER : idx;
+    return idx < 0 ? null : idx;
   },
   aggregations: [
     "none",
