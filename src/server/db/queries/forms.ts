@@ -1,5 +1,6 @@
 import { propertyType } from "@/database/properties/registry";
 import type { PropertyDTO } from "@/database/types";
+import { applyOverride } from "@/forms/overrides";
 import {
   type Conditional,
   evaluateConditional as evaluateConditionalRules,
@@ -16,6 +17,7 @@ import { and, eq } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
 import { env } from "../../cf";
 import { sessionUserById } from "../../files";
+import { fillElapsedMs, issueFillToken, requireFileAnswers } from "../../forms/rules";
 import { enqueue } from "../../queue/producer";
 import { rateLimit } from "../../rate-limit";
 import {
@@ -79,6 +81,9 @@ const PUBLIC_SETTINGS = [
   "accepting",
   "allowAnother",
   "closesAt",
+  "anonymousResponses",
+  "coverJson",
+  "iconJson",
 ] as const;
 
 const PUBLIC_CONFIG = [
@@ -93,6 +98,9 @@ const PUBLIC_CONFIG = [
   "timeFormat",
   "multiple",
   "maxLength",
+  "maxCount",
+  "maxSizeBytes",
+  "accept",
 ] as const;
 
 export type PublicFormDTO = {
@@ -101,10 +109,14 @@ export type PublicFormDTO = {
   settings: Partial<FormSettings> & { allowAnother?: boolean };
   publicToken: string;
   properties: PropertyDTO[];
+  members?: { id: string; name: string }[];
 };
+
+const SIGNED_IN_ONLY_TYPES = new Set(["person", "files"]);
 
 export function toPublicForm(form: FormDTO): PublicFormDTO {
   const asked = new Set(extractQuestions(form.document).map((q) => q.propertyId));
+  const signedIn = !!form.settings.requireLogin;
   const settings: Record<string, unknown> = {};
   for (const key of PUBLIC_SETTINGS)
     if ((form.settings as any)[key] !== undefined) settings[key] = (form.settings as any)[key];
@@ -114,7 +126,12 @@ export function toPublicForm(form: FormDTO): PublicFormDTO {
     settings,
     publicToken: form.publicToken,
     properties: form.properties
-      .filter((p) => asked.has(p.id) && propertyType(p.type).formSupported)
+      .filter(
+        (p) =>
+          asked.has(p.id) &&
+          propertyType(p.type).formSupported &&
+          (signedIn || !SIGNED_IN_ONLY_TYPES.has(p.type)),
+      )
       .map((p) => {
         const config: Record<string, unknown> = {};
         for (const key of PUBLIC_CONFIG)
@@ -140,11 +157,49 @@ export function toPublicForm(form: FormDTO): PublicFormDTO {
   };
 }
 
+export type FormClosedReason = "closed" | "date" | "limit";
+
 export type PublicFormAccess =
   | { state: "missing" }
   | { state: "signin"; form: PublicFormDTO; workspaceName: string }
   | { state: "members_only"; form: PublicFormDTO; workspaceName: string }
-  | { state: "ok"; form: PublicFormDTO; workspaceName: string };
+  | { state: "closed"; form: PublicFormDTO; workspaceName: string; reason: FormClosedReason }
+  | { state: "ok"; form: PublicFormDTO; workspaceName: string; fillToken: string | null };
+
+export function closedReason(
+  settings: Partial<FormSettings>,
+  responses: number,
+  now = Date.now(),
+): FormClosedReason | null {
+  if (settings.accepting === false) return "closed";
+  if (settings.closesAt && new Date(settings.closesAt).getTime() < now) return "date";
+  if (settings.responseLimit && responses >= settings.responseLimit) return "limit";
+  return null;
+}
+
+async function responseCount(viewId: string): Promise<number> {
+  const rows = await all<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM form_submissions WHERE form_view_id = ?",
+    [viewId],
+  );
+  return rows[0]?.n ?? 0;
+}
+
+async function workspaceMembers(workspaceId: string): Promise<{ id: string; name: string }[]> {
+  const rows = await all<{
+    id: string;
+    username: string;
+    global_name: string | null;
+    discord_nick: string | null;
+  }>(
+    `SELECT u.id, u.username, u.global_name, m.discord_nick FROM workspace_members m
+     JOIN users u ON u.id = m.user_id
+     WHERE m.workspace_id = ? AND m.status = 'active' AND m.role != 'guest'
+     ORDER BY COALESCE(m.discord_nick, u.global_name, u.username) LIMIT 300`,
+    [workspaceId],
+  );
+  return rows.map((r) => ({ id: r.id, name: r.discord_nick ?? r.global_name ?? r.username }));
+}
 
 export async function resolvePublicForm(
   token: string,
@@ -162,11 +217,21 @@ export async function resolvePublicForm(
     const membership = await getMembership(workspaceId, userId);
     if (membership?.status !== "active" || membership.role === "guest")
       return { state: "members_only", form, workspaceName };
-    return { state: "ok", form, workspaceName };
-  }
-  if (!userId && workspace.settingsJson.allowAnonymousForms === false)
+    if (form.properties.some((p) => p.type === "person"))
+      form.members = await workspaceMembers(workspaceId);
+  } else if (!userId && workspace.settingsJson.allowAnonymousForms === false)
     return { state: "signin", form, workspaceName };
-  return { state: "ok", form, workspaceName };
+
+  const settings = full.settings;
+  const reason = closedReason(
+    settings,
+    settings.responseLimit ? await responseCount(full.viewId) : 0,
+  );
+  if (reason) return { state: "closed", form, workspaceName, reason };
+  const fillToken = settings.minFillSeconds
+    ? await issueFillToken(env().SESSION_SECRET, full.viewId)
+    : null;
+  return { state: "ok", form, workspaceName, fillToken };
 }
 
 export async function loadFormByToken(token: string): Promise<FormDTO | null> {
@@ -222,13 +287,21 @@ export function evaluateConditional(
   return evaluateConditionalRules(question.conditional, answers, questions);
 }
 
+export type FormSubmitResult = {
+  pageId: string;
+  confirmation: FormSettings;
+  discarded?: boolean;
+};
+
 export async function submitForm(input: {
   token: string;
   answers: Record<string, unknown>;
   userId?: string | null;
   ip?: string | null;
   turnstileToken?: string | null;
-}): Promise<{ pageId: string; confirmation: FormSettings }> {
+  honeypot?: string | null;
+  fillToken?: string | null;
+}): Promise<FormSubmitResult> {
   const form = await loadFormByToken(input.token);
   if (!form) throw notFound("Form not found");
   const settings = form.settings;
@@ -237,11 +310,9 @@ export async function submitForm(input: {
   const workspace = workspaceId ? await getWorkspaceById(workspaceId) : null;
   if (!workspaceId || !workspace || !isUsable(workspace)) throw notFound("Form not found");
 
-  if (!settings.accepting) throw badRequest("This form is no longer accepting responses");
-  if (settings.closesAt && new Date(settings.closesAt).getTime() < Date.now())
-    throw badRequest("This form has closed");
-  if (settings.requireLogin && !input.userId) throw badRequest("Please sign in to respond");
-  if (settings.requireLogin) {
+  const signedInOnly = !!settings.requireLogin;
+  if (signedInOnly && !input.userId) throw badRequest("Please sign in to respond");
+  if (signedInOnly) {
     const membership = await getMembership(workspaceId, input.userId!);
     if (membership?.status !== "active" || membership.role === "guest")
       throw forbidden(`This form is only open to members of ${workspace.name}`);
@@ -249,16 +320,46 @@ export async function submitForm(input: {
   if (!input.userId && workspace.settingsJson.allowAnonymousForms === false)
     throw forbidden(`${workspace.name} does not accept anonymous form responses`);
 
+  if (settings.accepting === false) throw badRequest("This form is no longer accepting responses");
+  if (settings.closesAt && new Date(settings.closesAt).getTime() < Date.now())
+    throw badRequest("This form has closed");
+
+  if (!input.userId) {
+    const limited = await rateLimit(`form:${form.viewId}:${input.ip ?? "unknown"}`, 10, 60, {
+      durable: true,
+    });
+    if (!limited.ok) throw badRequest("Too many submissions — please wait a minute");
+  } else {
+    const limited = await rateLimit(`form-user:${form.viewId}:${input.userId}`, 30, 60);
+    if (!limited.ok) throw badRequest("Too many submissions — please wait a minute");
+  }
+
+  if (settings.honeypot !== false && input.honeypot)
+    return { pageId: "", confirmation: settings, discarded: true };
+
+  if (settings.minFillSeconds && settings.minFillSeconds > 0) {
+    const elapsed = await fillElapsedMs(env().SESSION_SECRET, form.viewId, input.fillToken);
+    if (elapsed === null || elapsed < settings.minFillSeconds * 1000)
+      throw badRequest("That was quick — please review your answers and try again");
+  }
+
+  if (!input.userId) {
+    const secret = env().TURNSTILE_SECRET_KEY;
+    if (secret) {
+      const ok = await verifyTurnstile(secret, input.turnstileToken ?? "", input.ip ?? undefined);
+      if (!ok) throw badRequest("Verification failed — please try again");
+    }
+  }
+
   if (settings.responseLimit) {
-    const count = await all<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM form_submissions WHERE form_view_id = ?",
-      [form.viewId],
-    );
-    if ((count[0]?.n ?? 0) >= settings.responseLimit)
+    if ((await responseCount(form.viewId)) >= settings.responseLimit)
       throw badRequest("This form has reached its response limit");
   }
 
-  if (settings.onePerUser && input.userId) {
+  const hideSubmitter = signedInOnly && !!settings.anonymousResponses;
+  const submitter = hideSubmitter ? null : (input.userId ?? null);
+
+  if (settings.onePerUser && input.userId && !hideSubmitter) {
     const existing = await db().query.formSubmissions.findFirst({
       where: and(
         eq(formSubmissions.formViewId, form.viewId),
@@ -268,37 +369,38 @@ export async function submitForm(input: {
     if (existing) throw badRequest("You have already responded to this form");
   }
 
-  if (!input.userId) {
-    const limited = await rateLimit(`form:${form.viewId}:${input.ip ?? "unknown"}`, 10, 60, {
-      durable: true,
-    });
-    if (!limited.ok) throw badRequest("Too many submissions — please wait a minute");
-    const secret = env().TURNSTILE_SECRET_KEY;
-    if (secret) {
-      const ok = await verifyTurnstile(secret, input.turnstileToken ?? "", input.ip ?? undefined);
-      if (!ok) throw badRequest("Verification failed — please try again");
-    }
-  }
-
   const questions = extractQuestions(form.document);
   const sections = splitSections(form.document);
   const reached = questionIdsIn(sections, visitedSections(sections, input.answers, questions));
   const byPropertyId = new Map(form.properties.map((p) => [p.id, p]));
   const values: Record<string, unknown> = {};
+  const effective: Record<string, unknown> = {};
 
   for (const question of questions) {
     const prop = byPropertyId.get(question.propertyId);
     if (!prop) continue;
     if (!reached.has(question.id)) continue;
-    if (!evaluateConditional(question, input.answers, questions)) continue;
+    if (!evaluateConditional(question, effective, questions)) continue;
     const core = propertyType(prop.type);
     if (!core.formSupported) continue;
+    if (!signedInOnly && SIGNED_IN_ONLY_TYPES.has(prop.type)) continue;
     const raw = input.answers[question.propertyId];
     const validated = core.validate(raw ?? core.empty(), prop.config);
     if (!validated.ok) throw badRequest(`${prop.name}: ${validated.error}`);
-    if (question.required && core.isEmpty(validated.value, prop.config))
+    const bounded = applyOverride(prop, question.inputOverride, validated.value);
+    if (!bounded.ok) throw badRequest(`${prop.name}: ${bounded.error}`);
+    if (question.required && core.isEmpty(bounded.value as never, prop.config))
       throw badRequest(`${prop.name} is required`);
-    values[prop.id] = validated.value;
+    if (prop.type === "files")
+      await requireFileAnswers({
+        prop,
+        override: question.inputOverride,
+        ids: bounded.value as string[],
+        userId: input.userId ?? null,
+        workspaceId,
+      });
+    values[prop.id] = bounded.value;
+    effective[prop.id] = bounded.value;
   }
   await requireLinkedValues(await sessionUserById(input.userId ?? null), form.databaseId, values);
 
@@ -307,10 +409,10 @@ export async function submitForm(input: {
   for (const [propId, value] of Object.entries(hiddenDefaults)) values[propId] = value;
   if (
     settings.submitterPropertyId &&
-    input.userId &&
-    (await activeMemberIds(workspaceId, [input.userId])).has(input.userId)
+    submitter &&
+    (await activeMemberIds(workspaceId, [submitter])).has(submitter)
   )
-    values[settings.submitterPropertyId] = [input.userId];
+    values[settings.submitterPropertyId] = [submitter];
 
   const titleProp = form.properties.find((p) => p.type === "title");
   const titleValue = titleProp ? values[titleProp.id] : null;
@@ -321,28 +423,27 @@ export async function submitForm(input: {
   const row = await createRow({
     databaseId: form.databaseId,
     values,
-    actorId: input.userId ?? "system",
+    actorId: submitter ?? "system",
     title,
+    skipAutomations: false,
   }).catch((error) => {
     if (error instanceof AppError && (error.details as any)?.quota === "pages")
       throw badRequest("This form is not accepting responses right now");
     throw error;
   });
 
-  const ipHash = input.ip ? await hmacHex(env().SESSION_SECRET, input.ip) : null;
-  await db()
-    .insert(formSubmissions)
-    .values({
-      id: newId(),
-      formViewId: form.viewId,
-      pageId: row.id,
-      submittedBy: input.userId ?? null,
-      ipHash,
-      submittedAt: nowIso(),
-    });
+  const ipHash = input.ip && !hideSubmitter ? await hmacHex(env().SESSION_SECRET, input.ip) : null;
+  await db().insert(formSubmissions).values({
+    id: newId(),
+    formViewId: form.viewId,
+    pageId: row.id,
+    submittedBy: submitter,
+    ipHash,
+    submittedAt: nowIso(),
+  });
 
   await recordActivity({
-    actorId: input.userId ?? null,
+    actorId: submitter,
     pageId: row.id,
     databaseId: form.databaseId,
     kind: "form.submitted",
@@ -352,7 +453,7 @@ export async function submitForm(input: {
     type: "notify_form_submission",
     formViewId: form.viewId,
     pageId: row.id,
-    submittedBy: input.userId ?? null,
+    submittedBy: submitter,
   });
 
   return { pageId: row.id, confirmation: settings };

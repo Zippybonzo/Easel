@@ -138,6 +138,9 @@ export type FormSettings = {
   responseLimit?: number;
   notifyInApp: boolean;
   notifyDiscord: boolean;
+  anonymousResponses?: boolean;
+  honeypot?: boolean;
+  minFillSeconds?: number;
   hiddenDefaults?: Record<string, unknown>;
   submitterPropertyId?: string;
   coverJson?: any;

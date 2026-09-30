@@ -11,6 +11,8 @@ export const POST = route(async (request, { params }) => {
     z.object({
       answers: z.record(z.any()),
       turnstileToken: z.string().nullable().optional(),
+      website: z.string().max(500).nullable().optional(),
+      fillToken: z.string().max(200).nullable().optional(),
     }),
   );
   const result = await submitForm({
@@ -19,6 +21,8 @@ export const POST = route(async (request, { params }) => {
     userId: auth?.user.id ?? null,
     ip: await clientIp(),
     turnstileToken: body.turnstileToken ?? null,
+    honeypot: body.website ?? null,
+    fillToken: body.fillToken ?? null,
   });
-  return json({ ok: true, pageId: result.pageId }, { status: 201 });
+  return json({ ok: true, pageId: result.pageId || null }, { status: 201 });
 });

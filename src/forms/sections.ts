@@ -214,6 +214,30 @@ export function visitedSections(
   return path;
 }
 
+export function effectiveAnswers(
+  questions: QuestionRef[],
+  answers: Record<string, unknown>,
+  reached?: Set<string>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const question of questions) {
+    if (reached && !reached.has(question.id)) continue;
+    if (!evaluateConditional(question.conditional, out, questions)) continue;
+    if (question.propertyId in answers) out[question.propertyId] = answers[question.propertyId];
+  }
+  return out;
+}
+
+export function isHttpsUrl(raw: unknown): raw is string {
+  if (typeof raw !== "string" || !raw.trim()) return false;
+  try {
+    const url = new URL(raw.trim());
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 export function questionIdsIn(sections: FormSection[], indexes: number[]): Set<string> {
   const ids = new Set<string>();
   const walk = (blocks: any[]) => {
