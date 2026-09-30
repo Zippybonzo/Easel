@@ -146,6 +146,20 @@ describe("series", () => {
     expect(result!.editors.map((e) => e.userId)).toEqual(["bob", "alice"]);
     expect(result!.creator).toMatchObject({ userId: "alice", name: "alice" });
   });
+
+  it("counts editor sessions from interval versions", async () => {
+    const version = (id: string, actor: string, at: string, reason = "interval") =>
+      env.DB.prepare(
+        "INSERT INTO page_versions (id, page_id, snapshot_json, created_by, created_at, reason) VALUES (?, 'p1', '[]', ?, ?, ?)",
+      )
+        .bind(id, actor, at, reason)
+        .run();
+    await version("v1", "bob", "2026-03-10T08:00:00.000Z");
+    await version("v2", "bob", "2026-03-10T09:00:00.000Z", "manual");
+    const result = await loadPageAnalytics("p1", "ws-default", 7, NOW);
+    expect(result!.totals.edits).toBe(1);
+    expect(result!.editors.map((e) => e.userId)).toEqual(["bob"]);
+  });
 });
 
 describe("workspace isolation", () => {

@@ -96,10 +96,17 @@ export async function loadPageAnalytics(
       [pageId, workspaceId, since],
     ),
     all<{ day: string; n: number }>(
-      `SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS n FROM activity
-       WHERE page_id = ? AND workspace_id = ? AND created_at >= ? AND kind NOT LIKE 'comment.%'
-       GROUP BY day`,
-      [pageId, workspaceId, sinceIso],
+      `SELECT day, SUM(n) AS n FROM (
+         SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS n FROM activity
+         WHERE page_id = ? AND workspace_id = ? AND created_at >= ? AND kind NOT LIKE 'comment.%'
+         GROUP BY day
+         UNION ALL
+         SELECT substr(v.created_at, 1, 10) AS day, COUNT(*) AS n FROM page_versions v
+         JOIN pages p ON p.id = v.page_id AND p.workspace_id = ?
+         WHERE v.page_id = ? AND v.created_at >= ? AND v.reason = 'interval'
+         GROUP BY day
+       ) GROUP BY day`,
+      [pageId, workspaceId, sinceIso, workspaceId, pageId, sinceIso],
     ),
     all<{
       actor_id: string;
@@ -109,11 +116,17 @@ export async function loadPageAnalytics(
       username: string | null;
       avatar_url: string | null;
     }>(
-      `SELECT a.actor_id, MAX(a.created_at) AS last_at, COUNT(*) AS n, u.global_name, u.username, u.avatar_url
-       FROM activity a LEFT JOIN users u ON u.id = a.actor_id
-       WHERE a.page_id = ? AND a.workspace_id = ? AND a.actor_id IS NOT NULL AND a.kind NOT LIKE 'comment.%'
-       GROUP BY a.actor_id ORDER BY last_at DESC LIMIT ${EDITORS_LIMIT}`,
-      [pageId, workspaceId],
+      `SELECT e.actor_id, MAX(e.created_at) AS last_at, COUNT(*) AS n, u.global_name, u.username, u.avatar_url
+       FROM (
+         SELECT actor_id, created_at FROM activity
+         WHERE page_id = ? AND workspace_id = ? AND actor_id IS NOT NULL AND kind NOT LIKE 'comment.%'
+         UNION ALL
+         SELECT v.created_by AS actor_id, v.created_at FROM page_versions v
+         JOIN pages p ON p.id = v.page_id AND p.workspace_id = ?
+         WHERE v.page_id = ? AND v.created_by IS NOT NULL AND v.reason = 'interval'
+       ) e LEFT JOIN users u ON u.id = e.actor_id
+       GROUP BY e.actor_id ORDER BY last_at DESC LIMIT ${EDITORS_LIMIT}`,
+      [pageId, workspaceId, workspaceId, pageId],
     ),
     all<{
       created_by: string | null;
