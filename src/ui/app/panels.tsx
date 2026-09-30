@@ -16,6 +16,13 @@ import { useToast } from "../toast";
 
 export type PanelKind = "comments" | "history" | "updates" | "analytics";
 
+const PANEL_TITLES: Record<PanelKind, string> = {
+  comments: "Comments",
+  history: "Page history",
+  updates: "Updates",
+  analytics: "Page analytics",
+};
+
 export function RightPanel({
   kind,
   pageId,
@@ -53,9 +60,7 @@ export function RightPanel({
       {...(mobile ? { role: "dialog", "aria-modal": true } : {})}
     >
       <div className="flex h-[var(--topbar-height)] shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
-        <h2 className="text-[14px] font-semibold capitalize">
-          {kind === "history" ? "Page history" : kind === "analytics" ? "Page analytics" : kind}
-        </h2>
+        <h2 className="text-[14px] font-semibold">{PANEL_TITLES[kind]}</h2>
         <button
           type="button"
           className={cn(iconButtonClass, "easel-tap-target")}

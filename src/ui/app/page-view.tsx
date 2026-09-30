@@ -124,6 +124,10 @@ export function PageView({
   };
 
   useEffect(() => autosize(titleRef.current), [title]);
+
+  useEffect(() => {
+    if (location.hash.startsWith("#comment-")) openPanel("comments");
+  }, [page.id]);
   useEffect(() => autosize(descriptionRef.current), [description, showDescription]);
 
   const saveTitle = useCallback(

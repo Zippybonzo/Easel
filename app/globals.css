@@ -524,3 +524,9 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.easel-comment-flash {
+  background: var(--accent-bg);
+  border-radius: 6px;
+  transition: background 600ms var(--ease-out);
+}

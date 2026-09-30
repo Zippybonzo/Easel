@@ -60,6 +60,21 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
     await load();
   };
 
+  useEffect(() => {
+    if (!comments || !location.hash.startsWith("#comment-")) return;
+    const id = location.hash.slice(9);
+    const target = comments.find((c) => c.id === id);
+    if (!target) return;
+    if (target.resolved) setFilter("all");
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`comment-${id}`);
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      el.classList.add("easel-comment-flash");
+      setTimeout(() => el.classList.remove("easel-comment-flash"), 2000);
+    });
+  }, [comments]);
+
   const threads = useMemo(() => groupThreads(comments ?? []), [comments]);
   const list = useMemo(() => filterThreads(threads, filter), [threads, filter]);
 
