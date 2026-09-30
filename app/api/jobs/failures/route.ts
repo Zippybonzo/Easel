@@ -12,8 +12,6 @@ export const GET = route(async () => {
 export const POST = route(async (request) => {
   const ctx = await requireWorkspaceAdmin();
   const { id } = await parseBody(request, z.object({ id: z.string() }));
-  const mine = (await listFailures(ctx.workspace.id, 500)).some((f: any) => f.id === id);
-  if (!mine) throw notFound();
-  await retryFailure(id);
+  if (!(await retryFailure(id, ctx.workspace.id))) throw notFound();
   return json({ ok: true });
 });

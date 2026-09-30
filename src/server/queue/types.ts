@@ -25,6 +25,7 @@ export type Job =
       userId: string;
       kind: string;
       payload: Record<string, unknown>;
+      workspaceId?: string | null;
       pageId?: string | null;
       actorId?: string | null;
     }

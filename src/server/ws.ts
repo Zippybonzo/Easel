@@ -1,12 +1,13 @@
 import { eq } from "drizzle-orm";
 import { SESSION_COOKIE } from "./auth/constants";
-import { readSession, toSessionUser } from "./auth/session";
+import { type SessionUser, readSession, toSessionUser } from "./auth/session";
 import { type EaselEnv, env, setEnvOverride } from "./cf";
-import { db } from "./db/client";
+import { db, first } from "./db/client";
 import { users } from "./db/schema";
 import { pageDocStub, presenceStub } from "./durable-objects/client";
 import { resolvePagePermission } from "./permissions";
 import { activeRoleIn } from "./permissions/targets";
+import { type PermissionLevel, atLeast } from "./permissions/types";
 
 const readCookie = (request: Request, name: string): string | null => {
   const header = request.headers.get("cookie");
@@ -19,6 +20,33 @@ const readCookie = (request: Request, name: string): string | null => {
 };
 
 export const isWebSocketRoute = (url: URL): boolean => url.pathname.startsWith("/ws/");
+
+export type SocketAdmission =
+  | { ok: true; level: PermissionLevel; workspaceId: string; readOnly: boolean }
+  | { ok: false; status: 404 };
+
+const REFUSED: SocketAdmission = { ok: false, status: 404 };
+
+export async function admitPageSocket(
+  user: Pick<SessionUser, "id"> | null,
+  pageId: string,
+): Promise<SocketAdmission> {
+  if (!user) return REFUSED;
+  const page = await first<{ workspace_id: string | null }>(
+    "SELECT workspace_id FROM pages WHERE id = ?",
+    [pageId],
+  );
+  if (!page?.workspace_id) return REFUSED;
+  if (!(await activeRoleIn(user, page.workspace_id))) return REFUSED;
+  const level = await resolvePagePermission(user as SessionUser, pageId);
+  if (level === "none") return REFUSED;
+  return {
+    ok: true,
+    level,
+    workspaceId: page.workspace_id,
+    readOnly: !atLeast(level, "edit"),
+  };
+}
 
 export async function handleWebSocket(request: Request, workerEnv: EaselEnv): Promise<Response> {
   if (request.headers.get("upgrade") !== "websocket")
@@ -54,16 +82,13 @@ export async function handleWebSocket(request: Request, workerEnv: EaselEnv): Pr
     const pageId = url.pathname.slice("/ws/".length);
     if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(pageId)) return new Response("Not found", { status: 404 });
 
-    const level = await resolvePagePermission(user, pageId);
-    if (level === "none") return new Response("Not found", { status: 404 });
+    const admission = await admitPageSocket(user, pageId);
+    if (!admission.ok || !user) return new Response("Not found", { status: 404 });
 
-    headers.set("x-easel-user", user?.id ?? "anonymous");
-    headers.set("x-easel-role", level);
-    headers.set(
-      "x-easel-name",
-      encodeURIComponent(user?.globalName || user?.username || "Anonymous"),
-    );
-    headers.set("x-easel-color", user?.color ?? "#2383e2");
+    headers.set("x-easel-user", user.id);
+    headers.set("x-easel-role", admission.level);
+    headers.set("x-easel-name", encodeURIComponent(user.globalName || user.username));
+    headers.set("x-easel-color", user.color);
 
     return pageDocStub(pageId).fetch(`https://do/ws?pageId=${pageId}`, { headers });
   } finally {

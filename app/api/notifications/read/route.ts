@@ -1,12 +1,14 @@
-import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
-import { chunked } from "@/server/db/in-list";
+import { json, parseBody, route } from "@/server/api/handler";
 import { markRead } from "@/server/db/queries/notifications";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
 
 export const POST = route(async (request) => {
-  const { user } = await requireAuthContext();
-  const { ids } = await parseBody(request, z.object({ ids: z.array(z.string()).optional() }));
-  if (ids?.length) for (const slice of chunked(ids)) await markRead(user.id, slice);
-  else await markRead(user.id);
+  const ctx = await requireWorkspaceContext();
+  const { ids } = await parseBody(
+    request,
+    z.object({ ids: z.array(z.string()).max(500).optional() }),
+  );
+  await markRead(ctx.user.id, ctx.workspace.id, ids?.length ? ids : undefined);
   return json({ ok: true });
 });
