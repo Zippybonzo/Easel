@@ -65,9 +65,12 @@ The migration is additive and the old worker keeps working through every step.
    differs from their parent's. Both counts must be zero after the first hourly cron.
 5. **Switch on.** Set `MULTI_TENANCY=on` and redeploy. Anyone can now sign in, land on `/welcome`,
    and request a workspace for a server they manage.
-6. **Enforce** (once every write path sets `workspace_id` and step 4 stays clean): apply the
-   enforcement migration, which drops the single-workspace autofill triggers and adds triggers that
-   refuse NULL or mismatched `workspace_id`.
+6. **Enforce** (once step 4 stays clean): copy `drizzle-staged/0004_tenancy_enforce.sql` into
+   `drizzle/` and run `pnpm db:migrate:remote`. It drops the single-workspace autofill triggers and
+   adds triggers that refuse a missing or changed `workspace_id`, a page whose parent is in another
+   workspace, and a teamspace share from another workspace. It lives outside `drizzle/` so a normal
+   deploy never applies it early. CI runs the unit suite a second time with `EASEL_ENFORCE=1`, which
+   applies it to the test database, so any write path that forgets `workspace_id` fails the build.
 7. **Clean up** (two weeks later): drop the legacy `users.role`, `users.disabled`,
    `users.discord_roles_json`, `discord_role_mappings` and `search_pages`, and remove
    `WORKSPACE_DISCORD_GUILD_ID` and `DISCORD_WEBHOOK_URL`.

@@ -118,7 +118,7 @@ describe("page chrome state", () => {
   it("reports published state and open comment threads", async () => {
     await seedPage(env, "team-page", { teamspaceId: "ts-open" });
     await env.DB.prepare(
-      "INSERT INTO published_pages (page_id, slug, published_at) VALUES ('team-page', 'team', '2026')",
+      "INSERT INTO published_pages (page_id, slug, published_at, workspace_id) VALUES ('team-page', 'team', '2026', 'ws-default')",
     ).run();
     for (const [id, thread, resolved] of [
       ["c1", "t1", 0],

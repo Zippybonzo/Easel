@@ -5,6 +5,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 export const D1_MAX_BOUND_PARAMETERS = 100;
 
 const MIGRATIONS = resolve(__dirname, "../../../drizzle");
+const STAGED = resolve(__dirname, "../../../drizzle-staged");
 
 const toSql = (value: unknown): SQLInputValue => {
   if (value === undefined || value === null) return null;
@@ -64,14 +65,15 @@ class BoundStatement {
 
 export function createD1() {
   const db = new DatabaseSync(":memory:");
-  const files = readdirSync(MIGRATIONS)
-    .filter((f) => f.endsWith(".sql"))
-    .sort();
-  for (const file of files)
-    for (const statement of readFileSync(resolve(MIGRATIONS, file), "utf8").split(
-      "--> statement-breakpoint",
-    ))
-      if (statement.trim()) db.exec(statement);
+  const dirs = process.env.EASEL_ENFORCE === "1" ? [MIGRATIONS, STAGED] : [MIGRATIONS];
+  for (const dir of dirs)
+    for (const file of readdirSync(dir)
+      .filter((f) => f.endsWith(".sql"))
+      .sort())
+      for (const statement of readFileSync(resolve(dir, file), "utf8").split(
+        "--> statement-breakpoint",
+      ))
+        if (statement.trim()) db.exec(statement);
 
   return {
     sqlite: db,

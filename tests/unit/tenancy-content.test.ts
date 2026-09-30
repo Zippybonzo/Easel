@@ -488,15 +488,18 @@ describe("sharing", () => {
     for (const foreign of ["bea", "bob", "bri", "b-open"]) expect(ids).not.toContain(foreign);
   });
 
-  it("does not name people from other workspaces in the share list", async () => {
-    await seedShare(env, "a-page", "user", "bea", "view");
-    await seedShare(env, "a-page", "user", "abe", "view");
-    await seedShare(env, "a-page", "teamspace", "b-open", "view");
-    const byId = Object.fromEntries((await listShares("a-page")).map((s) => [s.subjectId, s]));
-    expect(byId.abe!.name).toBe("abe");
-    expect(byId.bea!.name).toBeNull();
-    expect(byId["b-open"]!.name).toBeNull();
-  });
+  it.skipIf(process.env.EASEL_ENFORCE === "1")(
+    "does not name people from other workspaces in the share list",
+    async () => {
+      await seedShare(env, "a-page", "user", "bea", "view");
+      await seedShare(env, "a-page", "user", "abe", "view");
+      await seedShare(env, "a-page", "teamspace", "b-open", "view");
+      const byId = Object.fromEntries((await listShares("a-page")).map((s) => [s.subjectId, s]));
+      expect(byId.abe!.name).toBe("abe");
+      expect(byId.bea!.name).toBeNull();
+      expect(byId["b-open"]!.name).toBeNull();
+    },
+  );
 });
 
 describe("access requests", () => {

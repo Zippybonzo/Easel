@@ -86,10 +86,17 @@ describe("sub-pages of private pages", () => {
     expect(await resolvePagePermission(user("bob"), "team-child")).toBe("edit");
   });
 
-  it("survive a broken parent chain without granting access", async () => {
-    await seedPage(env, "orphan", { parentType: "page", parentId: "missing", createdBy: "alice" });
-    expect(await resolvePagePermission(user("alice"), "orphan")).toBe("none");
-  });
+  it.skipIf(process.env.EASEL_ENFORCE === "1")(
+    "survive a broken parent chain without granting access",
+    async () => {
+      await seedPage(env, "orphan", {
+        parentType: "page",
+        parentId: "missing",
+        createdBy: "alice",
+      });
+      expect(await resolvePagePermission(user("alice"), "orphan")).toBe("none");
+    },
+  );
 
   it("open, nest and show breadcrumbs through the API for their owner", async () => {
     signIn("alice");

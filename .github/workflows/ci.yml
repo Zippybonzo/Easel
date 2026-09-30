@@ -39,6 +39,10 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
+      - name: Unit tests with tenancy enforcement
+        run: pnpm test
+        env:
+          EASEL_ENFORCE: "1"
 
       - name: Durable Object tests
         run: pnpm test:do

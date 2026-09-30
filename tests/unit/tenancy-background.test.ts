@@ -553,11 +553,14 @@ describe("file reads", () => {
     expect(await canRead("bea", "export-b")).toBe(false);
   });
 
-  it("fails closed for a file with no workspace", async () => {
-    await fileRow("fx", "abe", A);
-    await env.DB.prepare("UPDATE files SET workspace_id = NULL WHERE id = 'fx'").run();
-    expect(await canRead("abe", "fx")).toBe(false);
-  });
+  it.skipIf(process.env.EASEL_ENFORCE === "1")(
+    "fails closed for a file with no workspace",
+    async () => {
+      await fileRow("fx", "abe", A);
+      await env.DB.prepare("UPDATE files SET workspace_id = NULL WHERE id = 'fx'").run();
+      expect(await canRead("abe", "fx")).toBe(false);
+    },
+  );
 
   it("serves only images, audio, video and pdf inline, and sandboxes everything", async () => {
     const cases: [string, string, boolean][] = [
@@ -1909,7 +1912,7 @@ describe("drift checks and seed", () => {
     await search.indexPage("b-root");
   }
 
-  it("flag rows with no workspace", async () => {
+  it.skipIf(process.env.EASEL_ENFORCE === "1")("flag rows with no workspace", async () => {
     await env.DB.prepare(
       "INSERT INTO pages (id, kind, parent_type, title, sort_index, created_at, updated_at) VALUES ('nowhere', 'page', 'workspace_private', 'x', 1, '2026', '2026')",
     ).run();
@@ -1917,29 +1920,35 @@ describe("drift checks and seed", () => {
     expect(await drift("pages rows all have a workspace_id")).toHaveLength(1);
   });
 
-  it("flag a page whose workspace differs from its parent's or teamspace's", async () => {
-    await seedPage(env, "a-root", { teamspaceId: "a-open" });
-    await seedPage(env, "b-kid", {
-      parentType: "page",
-      parentId: "a-root",
-      teamspaceId: "a-open",
-      workspaceId: B,
-    });
-    expect(await drift("pages share the workspace of their parent page")).toHaveLength(1);
-    expect(await drift("pages share the workspace of their teamspace")).toHaveLength(1);
-  });
+  it.skipIf(process.env.EASEL_ENFORCE === "1")(
+    "flag a page whose workspace differs from its parent's or teamspace's",
+    async () => {
+      await seedPage(env, "a-root", { teamspaceId: "a-open" });
+      await seedPage(env, "b-kid", {
+        parentType: "page",
+        parentId: "a-root",
+        teamspaceId: "a-open",
+        workspaceId: B,
+      });
+      expect(await drift("pages share the workspace of their parent page")).toHaveLength(1);
+      expect(await drift("pages share the workspace of their teamspace")).toHaveLength(1);
+    },
+  );
 
-  it("flag search rows filed under the wrong workspace", async () => {
-    await indexedForDrift();
-    await env.DB.prepare(
-      "UPDATE search_fts SET ws = 'wwrong' WHERE rowid = (SELECT rowid FROM search_rowmap WHERE page_id = 'a-root')",
-    ).run();
-    await env.DB.prepare("UPDATE search_rowmap SET workspace_id = ? WHERE page_id = 'a-kid'")
-      .bind(B)
-      .run();
-    expect(await drift("search_fts rows carry their page's workspace token")).not.toHaveLength(0);
-    expect(await drift("search_rowmap workspace matches the page's workspace")).toHaveLength(1);
-  });
+  it.skipIf(process.env.EASEL_ENFORCE === "1")(
+    "flag search rows filed under the wrong workspace",
+    async () => {
+      await indexedForDrift();
+      await env.DB.prepare(
+        "UPDATE search_fts SET ws = 'wwrong' WHERE rowid = (SELECT rowid FROM search_rowmap WHERE page_id = 'a-root')",
+      ).run();
+      await env.DB.prepare("UPDATE search_rowmap SET workspace_id = ? WHERE page_id = 'a-kid'")
+        .bind(B)
+        .run();
+      expect(await drift("search_fts rows carry their page's workspace token")).not.toHaveLength(0);
+      expect(await drift("search_rowmap workspace matches the page's workspace")).toHaveLength(1);
+    },
+  );
 
   it("flag file references that cross workspaces", async () => {
     await seedPage(env, "b-root", { teamspaceId: "b-open", workspaceId: B });

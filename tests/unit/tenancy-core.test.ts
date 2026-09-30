@@ -92,13 +92,16 @@ describe("cross-workspace page access", () => {
     expect(await resolvePagePermission(user("bea"), "b-team")).toBe("none");
   });
 
-  it("treats a page with no workspace as inaccessible", async () => {
-    await env.DB.prepare(
-      "INSERT INTO pages (id, kind, parent_type, title, sort_index, created_by, created_at, updated_at) VALUES ('orphan-ws', 'page', 'workspace_private', 'x', 1, 'ann', '2026', '2026')",
-    ).run();
-    await env.DB.prepare("UPDATE pages SET workspace_id = NULL WHERE id = 'orphan-ws'").run();
-    expect(await resolvePagePermission(user("ann"), "orphan-ws")).toBe("none");
-  });
+  it.skipIf(process.env.EASEL_ENFORCE === "1")(
+    "treats a page with no workspace as inaccessible",
+    async () => {
+      await env.DB.prepare(
+        "INSERT INTO pages (id, kind, parent_type, title, sort_index, created_by, created_at, updated_at) VALUES ('orphan-ws', 'page', 'workspace_private', 'x', 1, 'ann', '2026', '2026')",
+      ).run();
+      await env.DB.prepare("UPDATE pages SET workspace_id = NULL WHERE id = 'orphan-ws'").run();
+      expect(await resolvePagePermission(user("ann"), "orphan-ws")).toBe("none");
+    },
+  );
 
   it("hides another workspace's teamspaces", async () => {
     expect(await resolveTeamspacePermission(user("ann"), "b-open")).toBe("none");

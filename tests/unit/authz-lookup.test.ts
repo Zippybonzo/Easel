@@ -24,7 +24,7 @@ let env: TestEnv;
 
 async function seedFile(id: string, uploadedBy: string, name = `${id}.png`) {
   await env.DB.prepare(
-    "INSERT INTO files (id, r2_key, name, mime, size, sha256, uploaded_by, status, created_at, updated_at) VALUES (?, ?, ?, 'image/png', 10, ?, ?, 'ready', '2026-01-01', '2026-01-01')",
+    "INSERT INTO files (id, r2_key, name, mime, size, sha256, uploaded_by, status, created_at, updated_at, workspace_id) VALUES (?, ?, ?, 'image/png', 10, ?, ?, 'ready', '2026-01-01', '2026-01-01', 'ws-default')",
   )
     .bind(id, `uploads/${id}/${name}`, name, `sha-${id}`, uploadedBy)
     .run();

@@ -45,7 +45,7 @@ async function seedFile(
 ) {
   const key = `uploads/${id}/file.png`;
   await env.DB.prepare(
-    "INSERT INTO files (id, r2_key, name, mime, size, sha256, uploaded_by, status, created_at, updated_at) VALUES (?, ?, 'file.png', 'image/png', 3, ?, ?, ?, ?, ?)",
+    "INSERT INTO files (id, r2_key, name, mime, size, sha256, uploaded_by, status, created_at, updated_at, workspace_id) VALUES (?, ?, 'file.png', 'image/png', 3, ?, ?, ?, ?, ?, 'ws-default')",
   )
     .bind(
       id,

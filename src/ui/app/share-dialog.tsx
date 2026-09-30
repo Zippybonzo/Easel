@@ -50,10 +50,11 @@ export function ShareDialog({
   const [loading, setLoading] = useState(true);
   const [publish, setPublish] = useState<{
     slug: string;
+    path: string;
     allowSearchEngines: boolean;
     allowDuplicate: boolean;
     published: boolean;
-  }>({ slug: "", allowSearchEngines: false, allowDuplicate: false, published: false });
+  }>({ slug: "", path: "", allowSearchEngines: false, allowDuplicate: false, published: false });
 
   useEffect(() => {
     if (!open) return;
@@ -68,6 +69,7 @@ export function ShareDialog({
         if (p)
           setPublish({
             slug: p.slug ?? "",
+            path: p.path ?? "",
             allowSearchEngines: !!p.allowSearchEngines,
             allowDuplicate: !!p.allowDuplicate,
             published: !!p.published,
@@ -247,11 +249,19 @@ export function ShareDialog({
                 checked={publish.published}
                 onCheckedChange={async (v) => {
                   if (v) {
-                    const res = await apiPost<{ slug: string }>(`/api/pages/${pageId}/publish`, {
-                      allowSearchEngines: publish.allowSearchEngines,
-                      allowDuplicate: publish.allowDuplicate,
-                    });
-                    setPublish((p) => ({ ...p, published: true, slug: res.slug }));
+                    const res = await apiPost<{ slug: string; path?: string }>(
+                      `/api/pages/${pageId}/publish`,
+                      {
+                        allowSearchEngines: publish.allowSearchEngines,
+                        allowDuplicate: publish.allowDuplicate,
+                      },
+                    );
+                    setPublish((p) => ({
+                      ...p,
+                      published: true,
+                      slug: res.slug,
+                      path: res.path ?? p.path,
+                    }));
                   } else {
                     await apiDelete(`/api/pages/${pageId}/publish`);
                     setPublish((p) => ({ ...p, published: false }));
@@ -267,19 +277,22 @@ export function ShareDialog({
                     value={publish.slug}
                     onChange={(e) => setPublish((p) => ({ ...p, slug: e.target.value }))}
                     onBlur={async () => {
-                      const res = await apiPost<{ slug: string }>(`/api/pages/${pageId}/publish`, {
-                        slug: publish.slug,
-                        allowSearchEngines: publish.allowSearchEngines,
-                        allowDuplicate: publish.allowDuplicate,
-                      });
-                      setPublish((p) => ({ ...p, slug: res.slug }));
+                      const res = await apiPost<{ slug: string; path?: string }>(
+                        `/api/pages/${pageId}/publish`,
+                        {
+                          slug: publish.slug,
+                          allowSearchEngines: publish.allowSearchEngines,
+                          allowDuplicate: publish.allowDuplicate,
+                        },
+                      );
+                      setPublish((p) => ({ ...p, slug: res.slug, path: res.path ?? p.path }));
                     }}
                   />
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                      navigator.clipboard.writeText(`${location.origin}/p/${publish.slug}`);
+                      navigator.clipboard.writeText(`${location.origin}${publish.path}`);
                       toast("Public link copied");
                     }}
                   >

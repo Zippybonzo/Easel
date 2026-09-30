@@ -402,7 +402,7 @@ describe("notifications", () => {
     const ids = Array.from({ length: 150 }, (_, i) => `n-${i}`);
     for (const id of ids)
       await env.DB.prepare(
-        "INSERT INTO notifications (id, user_id, kind, payload_json, created_at) VALUES (?, 'bob', 'mention', '{}', '2026')",
+        "INSERT INTO notifications (id, user_id, kind, payload_json, created_at, workspace_id) VALUES (?, 'bob', 'mention', '{}', '2026', 'ws-default')",
       )
         .bind(id)
         .run();
@@ -445,7 +445,7 @@ describe("page settings", () => {
 describe("api tokens", () => {
   async function token(value: string, scopes: string[]) {
     await env.DB.prepare(
-      "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, created_at, updated_at) VALUES (?, 'bob', 't', ?, ?, '2026', '2026')",
+      "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, created_at, updated_at, workspace_id) VALUES (?, 'bob', 't', ?, ?, '2026', '2026', 'ws-default')",
     )
       .bind(value, await sha256Hex(value), JSON.stringify(scopes))
       .run();

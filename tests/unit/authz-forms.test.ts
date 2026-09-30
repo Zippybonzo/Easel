@@ -112,7 +112,7 @@ describe("form values that point at other pages and files", () => {
 
   const seedFile = (id: string, uploadedBy: string) =>
     env.DB.prepare(
-      "INSERT INTO files (id, r2_key, name, mime, size, sha256, uploaded_by, status, created_at, updated_at) VALUES (?, ?, 'f.png', 'image/png', 3, ?, ?, 'ready', '2026', '2026')",
+      "INSERT INTO files (id, r2_key, name, mime, size, sha256, uploaded_by, status, created_at, updated_at, workspace_id) VALUES (?, ?, 'f.png', 'image/png', 3, ?, ?, 'ready', '2026', '2026', 'ws-default')",
     )
       .bind(id, `uploads/${id}/f.png`, `sha-${id}`, uploadedBy)
       .run();
