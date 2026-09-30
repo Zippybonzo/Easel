@@ -4,6 +4,11 @@ import { rateLimit } from "@/server/rate-limit";
 import { searchPages } from "@/server/search";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 
+const number = (value: string | null, fallback: number) => {
+  const parsed = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
 export const GET = route(async (request) => {
   const auth = await requireWorkspaceContext();
   const url = new URL(request.url);
@@ -15,16 +20,19 @@ export const GET = route(async (request) => {
 
   return json(
     await searchPages({
-      query,
+      query: query.slice(0, 200),
       user: auth.user,
       workspaceId: auth.workspace.id,
       teamspaceId: url.searchParams.get("teamspaceId"),
       createdBy: url.searchParams.get("createdBy"),
-      kinds: url.searchParams.get("types")?.split(",").filter(Boolean) as any,
+      kinds: url.searchParams
+        .get("types")
+        ?.split(",")
+        .filter((k): k is "page" | "database" => k === "page" || k === "database"),
       titleOnly: url.searchParams.get("titleOnly") === "1",
       after: url.searchParams.get("after"),
-      limit: Number(url.searchParams.get("limit") ?? 25),
-      offset: Number(url.searchParams.get("offset") ?? 0),
+      limit: number(url.searchParams.get("limit"), 25),
+      offset: number(url.searchParams.get("offset"), 0),
     }),
   );
 });

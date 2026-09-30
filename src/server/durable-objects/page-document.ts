@@ -30,6 +30,14 @@ const CLAIMS_PER_JOB = 500;
 
 const CLIENT_EVENTS: ReadonlySet<string> = new Set();
 
+const WORKSPACE_CHECK_TTL_MS = 30_000;
+const REFUSAL_BACKOFF_MS = 30_000;
+
+class WorkspaceUnavailable extends Error {}
+
+const ACTIVE_WORKSPACE_GUARD =
+  "EXISTS (SELECT 1 FROM pages p JOIN workspace w ON w.id = p.workspace_id WHERE p.id = ? AND w.status = 'active')";
+
 type Attachment = {
   userId: string;
   role: string;
@@ -70,6 +78,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
   private lastEditor: string | null = null;
   /** Mirrors the scheduled alarm so the hot path never touches storage to check it. */
   private alarmAt = 0;
+  private workspaceCheckedAt = 0;
+  private refusedUntil = 0;
 
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     super(ctx, env);
@@ -114,7 +124,29 @@ export class PageDocument extends DurableObject<EaselEnv> {
     return this.loading;
   }
 
+  private async assertWorkspaceActive(pageId: string): Promise<void> {
+    if (Date.now() - this.workspaceCheckedAt < WORKSPACE_CHECK_TTL_MS) return;
+    const row = await this.env.DB.prepare(
+      "SELECT w.status AS status FROM pages p JOIN workspace w ON w.id = p.workspace_id WHERE p.id = ?",
+    )
+      .bind(pageId)
+      .first<{ status: string }>();
+    if (row?.status !== "active") throw new WorkspaceUnavailable();
+    this.workspaceCheckedAt = Date.now();
+  }
+
+  private refuseWrites(): void {
+    this.workspaceCheckedAt = 0;
+    this.refusedUntil = Date.now() + REFUSAL_BACKOFF_MS;
+    for (const socket of this.ctx.getWebSockets()) {
+      try {
+        socket.close(1008, "This workspace is unavailable");
+      } catch {}
+    }
+  }
+
   private async loadDoc(pageId: string): Promise<Y.Doc> {
+    await this.assertWorkspaceActive(pageId);
     if (this.pageId !== pageId) {
       this.pageId = pageId;
       await this.ctx.storage.put("pageId", pageId);
@@ -359,7 +391,12 @@ export class PageDocument extends DurableObject<EaselEnv> {
         blocks: any[];
         actorId?: string | null;
       };
-      await this.replaceDocument(body.pageId, body.blocks, body.actorId ?? null);
+      try {
+        await this.replaceDocument(body.pageId, body.blocks, body.actorId ?? null);
+      } catch (e) {
+        if (e instanceof WorkspaceUnavailable) return new Response("Not found", { status: 404 });
+        throw e;
+      }
       return Response.json({ ok: true });
     }
     if (url.pathname.endsWith("/broadcast")) {
@@ -374,6 +411,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       try {
         if (pageId) await this.ensureDoc(pageId);
       } catch (e) {
+        if (e instanceof WorkspaceUnavailable) return new Response("Not found", { status: 404 });
         console.error("page document failed to load", e);
         return new Response("Document unavailable", { status: 503 });
       }
@@ -403,6 +441,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     try {
       doc = await this.ensureDoc(pageId);
     } catch (e) {
+      if (e instanceof WorkspaceUnavailable) return new Response("Not found", { status: 404 });
       console.error("page document failed to load", e);
       return new Response("Document unavailable", { status: 503 });
     }
@@ -436,7 +475,16 @@ export class PageDocument extends DurableObject<EaselEnv> {
       return;
     }
     const attachment = ws.deserializeAttachment() as Attachment | null;
-    const doc = this.doc ?? (this.pageId ? await this.ensureDoc(this.pageId) : null);
+    let doc: Y.Doc | null;
+    try {
+      doc = this.doc ?? (this.pageId ? await this.ensureDoc(this.pageId) : null);
+    } catch (e) {
+      if (e instanceof WorkspaceUnavailable) {
+        ws.close(1008, "This workspace is unavailable");
+        return;
+      }
+      throw e;
+    }
     if (!doc || !this.awareness) return;
 
     const readOnly = !attachment || !["edit", "full"].includes(attachment.role) || this.locked;
@@ -550,7 +598,12 @@ export class PageDocument extends DurableObject<EaselEnv> {
 
   override async alarm(): Promise<void> {
     this.alarmAt = 0;
-    if (!this.doc && this.pageId) await this.ensureDoc(this.pageId);
+    try {
+      if (!this.doc && this.pageId) await this.ensureDoc(this.pageId);
+    } catch (e) {
+      if (e instanceof WorkspaceUnavailable) return;
+      throw e;
+    }
     await this.writeSnapshot(false);
     this.releaseDoc();
   }
@@ -592,6 +645,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const pageId = this.pageId;
     if (!doc || !pageId) return;
     if (!this.dirty && !force) return;
+    if (Date.now() < this.refusedUntil) return;
     this.dirty = false;
     const claimed = this.ctx.storage.sql
       .exec("SELECT seq, file_id, user_id FROM file_claims ORDER BY seq")
@@ -624,18 +678,27 @@ export class PageDocument extends DurableObject<EaselEnv> {
     }
     const state = Y.encodeStateAsUpdate(doc);
 
-    await this.env.DB.batch([
+    const written = await this.env.DB.batch([
       this.env.DB.prepare(
         `INSERT INTO page_documents (page_id, snapshot_json, yjs_state, plain_text, snapshot_version, updated_at)
-         VALUES (?, ?, ?, ?, '1', ?)
+         SELECT ?, ?, ?, ?, '1', ? WHERE ${ACTIVE_WORKSPACE_GUARD}
          ON CONFLICT(page_id) DO UPDATE SET snapshot_json = excluded.snapshot_json,
            yjs_state = excluded.yjs_state, plain_text = excluded.plain_text, updated_at = excluded.updated_at`,
-      ).bind(pageId, snapshotJson, state.buffer as ArrayBuffer, plainText, now),
-      this.env.DB.prepare("DELETE FROM page_block_index WHERE page_id = ?").bind(pageId),
+      ).bind(pageId, snapshotJson, state.buffer as ArrayBuffer, plainText, now, pageId),
       this.env.DB.prepare(
-        "UPDATE pages SET last_edited_at = ?, last_edited_by = COALESCE(?, last_edited_by), updated_at = ? WHERE id = ?",
+        `DELETE FROM page_block_index WHERE page_id = ? AND ${ACTIVE_WORKSPACE_GUARD}`,
+      ).bind(pageId, pageId),
+      this.env.DB.prepare(
+        `UPDATE pages SET last_edited_at = ?, last_edited_by = COALESCE(?, last_edited_by), updated_at = ?
+         WHERE id = ? AND workspace_id IN (SELECT id FROM workspace WHERE status = 'active')`,
       ).bind(now, lastEditor, now, pageId),
     ]);
+    if (!written[0]?.meta?.changes) {
+      this.dirty = true;
+      await this.ctx.storage.put("dirty", true);
+      this.refuseWrites();
+      return;
+    }
 
     // Index rows go out in chunks so we never hold one enormous statement array
     // alongside the encoded document.

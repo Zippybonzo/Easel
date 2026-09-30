@@ -2,11 +2,13 @@ import { propertyType } from "@/database/properties/registry";
 import { eq } from "drizzle-orm";
 import type { SessionUser } from "../auth/session";
 import { all, db } from "../db/client";
+import { chunked } from "../db/in-list";
 import { loadProperties } from "../db/queries/database";
 import { loadView } from "../db/queries/database";
 import { lookupContext } from "../db/queries/lookup";
 import { loadRows, queryRows } from "../db/queries/rows";
 import { pageDocuments, pages } from "../db/schema";
+import { filterVisiblePageIds } from "../permissions/resolve";
 import { rowsToCsv } from "./csv";
 import { blocksToHtml, pageToHtml } from "./html";
 import { type Block, pageToMarkdown } from "./markdown";
@@ -139,6 +141,10 @@ export async function exportDatabaseMarkdown(
   };
 }
 
+type ExportNode = { id: string; path: string };
+
+const safeName = (title: string) => (title || "Untitled").replace(/[\\/:*?"<>|]/g, "-");
+
 export async function exportPageZip(
   pageId: string,
   options: { withSubpages?: boolean; format?: "markdown" | "html"; viewer: SessionUser | null },
@@ -146,41 +152,75 @@ export async function exportPageZip(
   const zip = new ZipWriter();
   const format = options.format ?? "markdown";
   const seen = new Set<string>();
-  const queue = [{ id: pageId, path: "" }];
+  const root = await db().query.pages.findFirst({ where: eq(pages.id, pageId) });
+  if (!root) return zip.finish();
+  const workspaceId = root.workspaceId;
+  let level: ExportNode[] = [{ id: pageId, path: "" }];
 
-  while (queue.length) {
-    const { id, path } = queue.shift()!;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const page = await db().query.pages.findFirst({ where: eq(pages.id, id) });
-    if (!page) continue;
+  while (level.length) {
+    const next: ExportNode[] = [];
+    for (const { id, path } of level) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const page =
+        id === pageId ? root : await db().query.pages.findFirst({ where: eq(pages.id, id) });
+      if (!page) continue;
 
-    if (page.kind === "database") {
-      const csv = await exportDatabaseCsv(id, null, options.viewer);
-      zip.add(`${path}${csv.name}`, csv.content);
+      if (page.kind === "database") {
+        const csv = await exportDatabaseCsv(id, null, options.viewer);
+        zip.add(`${path}${csv.name}`, csv.content);
+      }
+      const file =
+        format === "html" ? await exportPageHtml(id) : await exportPageMarkdown(id, options.viewer);
+      zip.add(`${path}${file.name}`, file.content);
+
+      if (options.withSubpages !== false) {
+        const folder = `${path}${safeName(page.title)}/`;
+        for (const child of await visibleChildren(id, workspaceId, options.viewer))
+          next.push({ id: child, path: folder });
+      }
     }
-    const file =
-      format === "html" ? await exportPageHtml(id) : await exportPageMarkdown(id, options.viewer);
-    zip.add(`${path}${file.name}`, file.content);
-
-    if (options.withSubpages !== false) {
-      const children = await all<{ id: string; title: string }>(
-        "SELECT id, title FROM pages WHERE parent_id = ? AND parent_type IN ('page','database') AND archived = 0",
-        [id],
-      );
-      const folder = `${path}${(page.title || "Untitled").replace(/[\\/:*?"<>|]/g, "-")}/`;
-      for (const child of children) queue.push({ id: child.id, path: folder });
-    }
+    level = next;
   }
   return zip.finish();
 }
 
-export async function exportWorkspaceZip(viewer: SessionUser | null): Promise<Uint8Array> {
-  const roots = await all<{ id: string }>(
-    "SELECT id FROM pages WHERE archived = 0 AND parent_type IN ('teamspace','workspace_private')",
+async function visibleChildren(
+  parentId: string,
+  workspaceId: string | null,
+  viewer: SessionUser | null,
+): Promise<string[]> {
+  if (!workspaceId) return [];
+  const children = await all<{ id: string }>(
+    `SELECT id FROM pages WHERE parent_id = ? AND parent_type IN ('page','database')
+       AND archived = 0 AND workspace_id = ?`,
+    [parentId, workspaceId],
   );
+  const visible = await filterVisiblePageIds(
+    viewer,
+    children.map((c) => c.id),
+  );
+  return children.map((c) => c.id).filter((id) => visible.has(id));
+}
+
+export async function exportWorkspaceZip(
+  workspaceId: string,
+  viewer: SessionUser | null,
+): Promise<Uint8Array> {
+  const roots = await all<{ id: string }>(
+    `SELECT id FROM pages WHERE workspace_id = ? AND archived = 0
+       AND parent_type IN ('teamspace','workspace_private')`,
+    [workspaceId],
+  );
+  const visible = new Set<string>();
+  for (const slice of chunked(
+    roots.map((r) => r.id),
+    90,
+  ))
+    for (const id of await filterVisiblePageIds(viewer, slice)) visible.add(id);
   const zip = new ZipWriter();
   for (const root of roots) {
+    if (!visible.has(root.id)) continue;
     const bytes = await exportPageZip(root.id, { withSubpages: true, viewer });
     zip.add(`${root.id}.zip`, bytes);
   }

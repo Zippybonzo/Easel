@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { env } from "../cf";
 import { db } from "../db/client";
 import { files } from "../db/schema";
-import { isImage, isPdf } from "./index";
+import { isImage, isPdf, workspaceKeyPrefix } from "./index";
 import { getObject, putObject } from "./r2";
 
 const SIZES: { name: "thumb" | "medium" | "large"; width: number }[] = [
@@ -16,7 +16,8 @@ export async function processFile(fileId: string): Promise<void> {
   const file = await db().query.files.findFirst({ where: eq(files.id, fileId) });
   if (!file || file.status !== "ready") return;
 
-  if (isImage(file.mime)) return processImage(fileId, file.r2Key, file.mime);
+  if (isImage(file.mime))
+    return processImage(fileId, file.r2Key, file.workspaceId ? variantPrefix(file) : file.r2Key);
   if (isPdf(file.mime)) return processPdf(fileId, file.r2Key);
   await db()
     .update(files)
@@ -24,7 +25,10 @@ export async function processFile(fileId: string): Promise<void> {
     .where(eq(files.id, fileId));
 }
 
-async function processImage(fileId: string, key: string, mime: string): Promise<void> {
+const variantPrefix = (file: { id: string; workspaceId: string | null }) =>
+  `${workspaceKeyPrefix(file.workspaceId!)}variants/${file.id}`;
+
+async function processImage(fileId: string, key: string, variantBase: string): Promise<void> {
   const object = await getObject(key);
   if (!object) return;
   const bytes = new Uint8Array(await object.arrayBuffer());
@@ -50,7 +54,7 @@ async function processImage(fileId: string, key: string, mime: string): Promise<
         photon.SamplingFilter.Lanczos3,
       );
       const out = resized.get_bytes_webp();
-      const variantKey = `${key}.${size.name}.webp`;
+      const variantKey = `${variantBase}.${size.name}.webp`;
       await putObject(variantKey, out.buffer as ArrayBuffer, "image/webp");
       variants[size.name] = variantKey;
       resized.free();

@@ -1,7 +1,8 @@
 import { badRequest } from "@/lib/errors";
 import { json, requireAuthContext, route } from "@/server/api/handler";
 import { createImportJob, importStatus } from "@/server/import";
-import { requireParentPermission } from "@/server/permissions/targets";
+import { activeRoleIn, requireParentPermission } from "@/server/permissions/targets";
+import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
 
 const target = z.object({
@@ -20,7 +21,14 @@ export const POST = route(async (request) => {
   });
   if (!parsed.success) throw badRequest("Choose where to import into");
   const { parentType, parentId } = parsed.data;
-  const { workspaceId } = await requireParentPermission(user, parentType, parentId);
+  const current = parentType === "workspace_private" ? await requireWorkspaceContext() : null;
+  const { workspaceId } = await requireParentPermission(
+    user,
+    parentType,
+    parentId,
+    "edit",
+    current?.workspace.id,
+  );
   const kind = file.name.endsWith(".zip")
     ? "notion_zip"
     : file.name.endsWith(".csv")
@@ -42,5 +50,7 @@ export const POST = route(async (request) => {
 export const GET = route(async (request) => {
   const { user } = await requireAuthContext();
   const id = new URL(request.url).searchParams.get("id") ?? "";
-  return json({ job: (await importStatus(id, user.id)) ?? null });
+  const job = await importStatus(id, user.id);
+  if (!job || !(await activeRoleIn(user, job.workspaceId))) return json({ job: null });
+  return json({ job });
 });

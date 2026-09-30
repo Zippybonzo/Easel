@@ -14,7 +14,7 @@ export const POST = route(async (request, { params }) => {
   if (!(file instanceof File)) throw badRequest("Expected a CSV file");
   const page = await requirePage(databaseId);
   if (page.parentType === "database") throw badRequest("Cannot import next to a database row");
-  await requireParentPermission(
+  const { workspaceId } = await requireParentPermission(
     user,
     page.parentType,
     page.parentType === "workspace_private" ? null : page.parentId,
@@ -23,7 +23,7 @@ export const POST = route(async (request, { params }) => {
   );
   const created = await importCsv(
     await file.text(),
-    { parentType: page.parentType as any, parentId: page.parentId, workspaceId: page.workspaceId },
+    { parentType: page.parentType as any, parentId: page.parentId, workspaceId },
     user.id,
     file.name,
   );
