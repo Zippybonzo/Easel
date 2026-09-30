@@ -281,6 +281,9 @@ export function useDatabaseData(
           setResult((prev) =>
             prev ? mapRows(prev, pageId, (r) => ({ ...r, ...res.row! })) : prev,
           );
+        const titleIsReferenced = !!database?.properties.some((p) =>
+          ["relation", "rollup", "formula"].includes(p.type),
+        );
         const affectsQuery = Object.keys(values).some((propertyId) => {
           const property = database?.properties.find((p) => p.id === propertyId);
           return (
@@ -290,7 +293,7 @@ export function useDatabaseData(
               JSON.stringify(view.filter ?? {}).includes(propertyId) ||
               (view.options.aggregations && propertyId in view.options.aggregations) ||
               property?.type === "relation" ||
-              property?.type === "title")
+              (property?.type === "title" && titleIsReferenced))
           );
         });
         if (affectsQuery) scheduleQuietReload();

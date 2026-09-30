@@ -684,7 +684,7 @@ export function TableView({ store }: { store: DatabaseStore }) {
       e.preventDefault();
       e.stopPropagation();
       field.blur();
-      finishEdit(e.key === "Tab" ? (e.shiftKey ? "ShiftTab" : "Tab") : "Enter");
+      finishEdit(e.key === "Tab" ? (e.shiftKey ? "ShiftTab" : "Tab") : null);
     }
   };
 
