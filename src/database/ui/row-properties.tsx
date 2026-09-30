@@ -51,6 +51,7 @@ export function RowProperties({
         },
         openRow: () => {},
         refresh: store.refresh,
+        reloadRows: () => store.reloadRows(),
         registerPageRefs: () => {},
       }}
     >

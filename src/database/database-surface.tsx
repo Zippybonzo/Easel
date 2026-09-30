@@ -55,6 +55,9 @@ export function DatabaseSurface({
   const deepLinked = useRef(false);
   const viewChanged = useRef(onViewChange);
   viewChanged.current = onViewChange;
+  const reload = useRef(store.reloadRows);
+  reload.current = store.reloadRows;
+  const reloadRows = useCallback(() => reload.current(), []);
 
   useEffect(() => {
     if (view?.id) viewChanged.current?.(view.id);
@@ -151,6 +154,7 @@ export function DatabaseSurface({
             updateValue,
             openRow,
             refresh,
+            reloadRows,
             registerPageRefs,
           }
         : null,
@@ -165,6 +169,7 @@ export function DatabaseSurface({
       updateValue,
       openRow,
       refresh,
+      reloadRows,
       registerPageRefs,
     ],
   );

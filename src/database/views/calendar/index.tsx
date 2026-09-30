@@ -11,6 +11,7 @@ import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Plus } from "luci
 import { useEffect, useMemo, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import { useDatabase } from "../../ui/context";
+import { RowContextMenu } from "../../ui/row-context-menu";
 import { dayNumber, eventSpan, layoutWeek, shiftedDate } from "./spans";
 
 const DAY_MS = 86400000;
@@ -319,15 +320,16 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                             </PopoverTrigger>
                             <PopoverContent className="w-[240px] p-2">
                               {dayEvents.map((row) => (
-                                <button
-                                  type="button"
-                                  key={row.id}
-                                  onClick={() => openRow(row.id)}
-                                  className="easel-hover flex h-7 w-full items-center gap-1.5 rounded-[4px] px-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]"
-                                >
-                                  <PageIcon icon={row.icon} size={14} fallback={false} />
-                                  <span className="truncate">{row.title || "Untitled"}</span>
-                                </button>
+                                <RowContextMenu key={row.id} rowId={row.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() => openRow(row.id)}
+                                    className="easel-hover flex h-7 w-full items-center gap-1.5 rounded-[4px] px-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                                  >
+                                    <PageIcon icon={row.icon} size={14} fallback={false} />
+                                    <span className="truncate">{row.title || "Untitled"}</span>
+                                  </button>
+                                </RowContextMenu>
                               ))}
                             </PopoverContent>
                           </Popover>
@@ -340,37 +342,38 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                   {segments
                     .filter((s) => s.lane < MAX_LANES)
                     .map((s) => (
-                      <button
-                        type="button"
-                        key={`${s.row.id}:${weekKey}`}
-                        draggable={!readOnly}
-                        onDragStart={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const cell = rect.width / s.colSpan;
-                          const index = Math.min(
-                            s.colSpan - 1,
-                            Math.max(0, Math.floor((e.clientX - rect.left) / cell)),
-                          );
-                          const grabbed = dayNumber(weekDays[s.colStart + index]!.toISOString());
-                          e.dataTransfer.setData("text/easel-row", `${s.row.id}|${grabbed}`);
-                        }}
-                        onClick={() => openRow(s.row.id)}
-                        className={cn(
-                          "easel-hover pointer-events-auto absolute flex h-[22px] cursor-grab items-center gap-1 bg-[var(--bg-hover)] px-1.5 text-left text-[12px] hover:bg-[var(--bg-active)] active:cursor-grabbing",
-                          s.continuesBefore ? "rounded-l-none" : "rounded-l-[4px]",
-                          s.continuesAfter ? "rounded-r-none" : "rounded-r-[4px]",
-                        )}
-                        style={{
-                          top: HEADER_HEIGHT + s.lane * LANE_HEIGHT,
-                          left: `calc(${(s.colStart / columns) * 100}% + ${s.continuesBefore ? 0 : 4}px)`,
-                          width: `calc(${(s.colSpan / columns) * 100}% - ${
-                            (s.continuesBefore ? 0 : 4) + (s.continuesAfter ? 0 : 4)
-                          }px)`,
-                        }}
-                      >
-                        <PageIcon icon={s.row.icon} size={12} fallback={false} />
-                        <span className="truncate">{s.row.title || "Untitled"}</span>
-                      </button>
+                      <RowContextMenu key={`${s.row.id}:${weekKey}`} rowId={s.row.id}>
+                        <button
+                          type="button"
+                          draggable={!readOnly}
+                          onDragStart={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const cell = rect.width / s.colSpan;
+                            const index = Math.min(
+                              s.colSpan - 1,
+                              Math.max(0, Math.floor((e.clientX - rect.left) / cell)),
+                            );
+                            const grabbed = dayNumber(weekDays[s.colStart + index]!.toISOString());
+                            e.dataTransfer.setData("text/easel-row", `${s.row.id}|${grabbed}`);
+                          }}
+                          onClick={() => openRow(s.row.id)}
+                          className={cn(
+                            "easel-hover pointer-events-auto absolute flex h-[22px] cursor-grab items-center gap-1 bg-[var(--bg-hover)] px-1.5 text-left text-[12px] hover:bg-[var(--bg-active)] active:cursor-grabbing data-[state=open]:bg-[var(--bg-active)]",
+                            s.continuesBefore ? "rounded-l-none" : "rounded-l-[4px]",
+                            s.continuesAfter ? "rounded-r-none" : "rounded-r-[4px]",
+                          )}
+                          style={{
+                            top: HEADER_HEIGHT + s.lane * LANE_HEIGHT,
+                            left: `calc(${(s.colStart / columns) * 100}% + ${s.continuesBefore ? 0 : 4}px)`,
+                            width: `calc(${(s.colSpan / columns) * 100}% - ${
+                              (s.continuesBefore ? 0 : 4) + (s.continuesAfter ? 0 : 4)
+                            }px)`,
+                          }}
+                        >
+                          <PageIcon icon={s.row.icon} size={12} fallback={false} />
+                          <span className="truncate">{s.row.title || "Untitled"}</span>
+                        </button>
+                      </RowContextMenu>
                     ))}
                 </div>
               </div>

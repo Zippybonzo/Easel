@@ -11,6 +11,7 @@ import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
+import { RowContextMenu } from "../../ui/row-context-menu";
 
 const HEIGHTS = { small: 120, medium: 180, large: 260 };
 
@@ -42,56 +43,57 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                 ? ((row.values[preview] as string[]) ?? [])[0]
                 : undefined;
           return (
-            <button
-              type="button"
-              key={row.id}
-              onClick={() => openRow(row.id)}
-              className="overflow-hidden rounded-[8px] bg-[var(--bg-primary)] text-left transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)]"
-              style={{ boxShadow: "var(--shadow-card)" }}
-            >
-              {preview !== "none" ? (
-                fileId ? (
-                  <img
-                    src={fileSrc(fileId, "medium")}
-                    alt=""
-                    className={cn(
-                      "w-full bg-[var(--bg-hover)]",
-                      view.options.fitImage ? "object-contain" : "object-cover",
-                    )}
-                    style={{ height: coverHeight }}
-                  />
-                ) : (
-                  <div
-                    className="flex w-full items-center justify-center bg-[var(--bg-hover)] text-[var(--text-quaternary)]"
-                    style={{ height: coverHeight }}
-                  >
-                    <PageIcon icon={row.icon} size={28} />
-                  </div>
-                )
-              ) : null}
-              <div className="p-3">
-                <div className="flex items-start gap-1.5">
-                  <PageIcon icon={row.icon} size={16} fallback={false} />
-                  <span className="min-w-0 break-words text-[14px] font-medium">
-                    {row.title || "Untitled"}
-                  </span>
-                </div>
-                <div className="mt-2 flex flex-col gap-1">
-                  {cardProps.map((property) => (
-                    <div key={property.id} className="text-[12px] text-[var(--text-secondary)]">
-                      <PropertyCell
-                        property={property}
-                        row={row}
-                        value={row.values[property.id]}
-                        readOnly
-                        variant="card"
-                        onChange={(value) => updateValue(row.id, property.id, value)}
-                      />
+            <RowContextMenu key={row.id} rowId={row.id}>
+              <button
+                type="button"
+                onClick={() => openRow(row.id)}
+                className="overflow-hidden rounded-[8px] bg-[var(--bg-primary)] text-left transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+                style={{ boxShadow: "var(--shadow-card)" }}
+              >
+                {preview !== "none" ? (
+                  fileId ? (
+                    <img
+                      src={fileSrc(fileId, "medium")}
+                      alt=""
+                      className={cn(
+                        "w-full bg-[var(--bg-hover)]",
+                        view.options.fitImage ? "object-contain" : "object-cover",
+                      )}
+                      style={{ height: coverHeight }}
+                    />
+                  ) : (
+                    <div
+                      className="flex w-full items-center justify-center bg-[var(--bg-hover)] text-[var(--text-quaternary)]"
+                      style={{ height: coverHeight }}
+                    >
+                      <PageIcon icon={row.icon} size={28} />
                     </div>
-                  ))}
+                  )
+                ) : null}
+                <div className="p-3">
+                  <div className="flex items-start gap-1.5">
+                    <PageIcon icon={row.icon} size={16} fallback={false} />
+                    <span className="min-w-0 break-words text-[14px] font-medium">
+                      {row.title || "Untitled"}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-col gap-1">
+                    {cardProps.map((property) => (
+                      <div key={property.id} className="text-[12px] text-[var(--text-secondary)]">
+                        <PropertyCell
+                          property={property}
+                          row={row}
+                          value={row.values[property.id]}
+                          readOnly
+                          variant="card"
+                          onChange={(value) => updateValue(row.id, property.id, value)}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </button>
+              </button>
+            </RowContextMenu>
           );
         })}
         {!readOnly ? (

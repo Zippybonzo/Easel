@@ -10,6 +10,7 @@ import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
+import { RowContextMenu } from "../../ui/row-context-menu";
 import { type Cluster, type MapPoint, clusterPoints, pinColor } from "./cluster";
 import {
   MAX_ZOOM,
@@ -361,15 +362,16 @@ export function MapView({ store }: { store: DatabaseStore }) {
               <div className="flex-1 overflow-y-auto px-1 pb-1">
                 {unlocated.length ? (
                   unlocated.map((row) => (
-                    <button
-                      key={row.id}
-                      type="button"
-                      onClick={() => openRow(row.id)}
-                      className="easel-hover flex min-h-[32px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
-                    >
-                      <PageIcon icon={row.icon} size={16} />
-                      <span className="min-w-0 flex-1 truncate">{row.title || "Untitled"}</span>
-                    </button>
+                    <RowContextMenu key={row.id} rowId={row.id}>
+                      <button
+                        type="button"
+                        onClick={() => openRow(row.id)}
+                        className="easel-hover flex min-h-[32px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                      >
+                        <PageIcon icon={row.icon} size={16} />
+                        <span className="min-w-0 flex-1 truncate">{row.title || "Untitled"}</span>
+                      </button>
+                    </RowContextMenu>
                   ))
                 ) : (
                   <div className="px-2 py-3 text-[13px] text-[var(--text-tertiary)]">
@@ -446,7 +448,7 @@ function Pin({
   onClick: () => void;
 }) {
   const fill = pinColor(color);
-  return (
+  const pin = (
     <button
       type="button"
       data-map-control
@@ -480,6 +482,7 @@ function Pin({
       />
     </button>
   );
+  return row ? <RowContextMenu rowId={row.id}>{pin}</RowContextMenu> : pin;
 }
 
 function PinCard({
@@ -540,42 +543,44 @@ function PinCard({
         const place = row.values[placeId] as PlaceValue | null | undefined;
         const shown = cardProps.filter((p) => !isEmptyValue(row.values[p.id])).slice(0, 3);
         return (
-          <div key={row.id} className="px-2 pb-2">
-            <div className="flex items-start gap-1.5">
-              <PageIcon icon={row.icon} size={16} fallback={false} />
-              <span className="min-w-0 break-words text-[14px] font-medium">
-                {row.title || "Untitled"}
-              </span>
+          <RowContextMenu key={row.id} rowId={row.id}>
+            <div className="rounded-[6px] px-2 pb-2 data-[state=open]:bg-[var(--bg-hover)]">
+              <div className="flex items-start gap-1.5">
+                <PageIcon icon={row.icon} size={16} fallback={false} />
+                <span className="min-w-0 break-words text-[14px] font-medium">
+                  {row.title || "Untitled"}
+                </span>
+              </div>
+              {place?.address || place?.name ? (
+                <div className="mt-1 line-clamp-2 text-[12px] text-[var(--text-tertiary)]">
+                  {place.address ?? place.name}
+                </div>
+              ) : null}
+              {shown.length ? (
+                <div className="mt-2 flex flex-col gap-1">
+                  {shown.map((property) => (
+                    <div key={property.id} className="text-[12px] text-[var(--text-secondary)]">
+                      <PropertyCell
+                        property={property}
+                        row={row}
+                        value={row.values[property.id]}
+                        readOnly
+                        variant="card"
+                        onChange={(value) => onChange(row.id, property.id, value)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => onOpen(row.id)}
+                className="easel-hover mt-2 flex h-7 w-full items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)]"
+              >
+                Open
+              </button>
             </div>
-            {place?.address || place?.name ? (
-              <div className="mt-1 line-clamp-2 text-[12px] text-[var(--text-tertiary)]">
-                {place.address ?? place.name}
-              </div>
-            ) : null}
-            {shown.length ? (
-              <div className="mt-2 flex flex-col gap-1">
-                {shown.map((property) => (
-                  <div key={property.id} className="text-[12px] text-[var(--text-secondary)]">
-                    <PropertyCell
-                      property={property}
-                      row={row}
-                      value={row.values[property.id]}
-                      readOnly
-                      variant="card"
-                      onChange={(value) => onChange(row.id, property.id, value)}
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => onOpen(row.id)}
-              className="easel-hover mt-2 flex h-7 w-full items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)]"
-            >
-              Open
-            </button>
-          </div>
+          </RowContextMenu>
         );
       })}
     </div>

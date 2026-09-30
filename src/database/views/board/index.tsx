@@ -39,6 +39,7 @@ import type { AggregationId, GroupResult, PropertyDTO, RowDTO } from "../../type
 import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
+import { RowContextMenu } from "../../ui/row-context-menu";
 
 export function BoardView({ store }: { store: DatabaseStore }) {
   const { database, view, groups, rows, updateView, refresh, hiddenGroups } = store;
@@ -496,18 +497,21 @@ function SortableCard({
     id: row.id,
   });
   return (
-    <div
-      ref={setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        opacity: isDragging ? 0.4 : 1,
-      }}
-      {...attributes}
-      {...listeners}
-    >
-      <Card row={row} store={store} cardProps={cardProps} />
-    </div>
+    <RowContextMenu rowId={row.id}>
+      <div
+        ref={setNodeRef}
+        className="rounded-[6px] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+        style={{
+          transform: CSS.Transform.toString(transform),
+          transition,
+          opacity: isDragging ? 0.4 : 1,
+        }}
+        {...attributes}
+        {...listeners}
+      >
+        <Card row={row} store={store} cardProps={cardProps} />
+      </div>
+    </RowContextMenu>
   );
 }
 

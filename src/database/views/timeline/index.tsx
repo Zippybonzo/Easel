@@ -35,6 +35,7 @@ import type { PropertyDTO, RowDTO, ViewOptions } from "../../types";
 import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
+import { RowContextMenu } from "../../ui/row-context-menu";
 import { dayOf, isWeekend, isoForDay, nowPosition, todayDay } from "./dates";
 import {
   BAR_HEIGHT,
@@ -864,6 +865,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                       selected={selected === item.row.id}
                       onOpen={openRow}
                       onChange={store.updateValue}
+                      onRowsChanged={undated.reload}
                     />
                   ) : null,
                 )}
@@ -1028,6 +1030,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                     readOnly={readOnly}
                     linkable={!!dependencyProperty && !readOnly}
                     stickyLeft={panelWidth}
+                    onRowsChanged={undated.reload}
                     startLabel={
                       draggingRow === item.row.id ? shortDate(Math.floor(span.start)) : null
                     }
@@ -1233,6 +1236,7 @@ const Bar = memo(function Bar({
   readOnly,
   linkable,
   stickyLeft,
+  onRowsChanged,
   startLabel,
   endLabel,
 }: {
@@ -1248,75 +1252,79 @@ const Bar = memo(function Bar({
   readOnly: boolean;
   linkable: boolean;
   stickyLeft: number;
+  onRowsChanged: () => void;
   startLabel: string | null;
   endLabel: string | null;
 }) {
   const inside = width >= Math.min(220, title.length * 7 + (icon ? 44 : 24));
   const handle = "absolute top-0 z-[1] h-full w-[7px] cursor-ew-resize";
   return (
-    <div
-      data-bar={rowId}
-      className={cn("group/bar absolute z-10", !readOnly && "touch-none", dragging && "z-20")}
-      style={{ left: x, top: y, width, height: BAR_HEIGHT }}
-    >
+    // A press on a touch screen starts a drag here, so the menu is right-click only.
+    <RowContextMenu rowId={rowId} onChanged={onRowsChanged} longPress={false}>
       <div
-        className={cn(
-          "easel-hover flex h-full items-center rounded-[6px] text-[13px] transition-shadow duration-100",
-          readOnly ? "cursor-pointer" : dragging ? "cursor-grabbing" : "cursor-grab",
-          selected && "ring-2 ring-[var(--accent)]/60",
-        )}
-        style={{
-          background: color ? chipVar(color) : "var(--bg-primary)",
-          color: color ? chipTextVar(color) : "var(--text-primary)",
-          boxShadow: dragging ? "var(--shadow-card-hover)" : "var(--shadow-card)",
-          overflow: "clip",
-        }}
+        data-bar={rowId}
+        className={cn("group/bar absolute z-10", !readOnly && "touch-none", dragging && "z-20")}
+        style={{ left: x, top: y, width, height: BAR_HEIGHT }}
       >
-        {!readOnly ? <span data-handle="start" className={cn(handle, "left-0")} /> : null}
-        {inside ? (
+        <div
+          className={cn(
+            "easel-hover flex h-full items-center rounded-[6px] text-[13px] transition-shadow duration-100",
+            readOnly ? "cursor-pointer" : dragging ? "cursor-grabbing" : "cursor-grab",
+            selected && "ring-2 ring-[var(--accent)]/60",
+          )}
+          style={{
+            background: color ? chipVar(color) : "var(--bg-primary)",
+            color: color ? chipTextVar(color) : "var(--text-primary)",
+            boxShadow: dragging ? "var(--shadow-card-hover)" : "var(--shadow-card)",
+            overflow: "clip",
+          }}
+        >
+          {!readOnly ? <span data-handle="start" className={cn(handle, "left-0")} /> : null}
+          {inside ? (
+            <span
+              className="sticky flex min-w-0 items-center gap-1.5 truncate px-2"
+              style={{ left: stickyLeft }}
+            >
+              {icon ? <PageIcon icon={icon as any} size={14} fallback={false} /> : null}
+              <span className="truncate">{title}</span>
+            </span>
+          ) : null}
+          {!readOnly ? <span data-handle="end" className={cn(handle, "right-0")} /> : null}
+        </div>
+        {!inside ? (
           <span
-            className="sticky flex min-w-0 items-center gap-1.5 truncate px-2"
-            style={{ left: stickyLeft }}
+            className="pointer-events-none absolute top-0 flex h-full items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--text-secondary)]"
+            style={{ left: width + (linkable ? 18 : 6) }}
           >
             {icon ? <PageIcon icon={icon as any} size={14} fallback={false} /> : null}
-            <span className="truncate">{title}</span>
+            {title}
           </span>
         ) : null}
-        {!readOnly ? <span data-handle="end" className={cn(handle, "right-0")} /> : null}
+        {linkable ? (
+          <span
+            data-handle="link"
+            className="absolute top-1/2 z-[2] flex h-3 w-3 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] opacity-0 transition-opacity duration-100 group-hover/bar:opacity-100"
+            style={{ left: width + 3 }}
+          />
+        ) : null}
+        {startLabel ? (
+          <span
+            className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[11px] text-[var(--text-tertiary)]"
+            style={{ right: width + 6 }}
+          >
+            {startLabel}
+          </span>
+        ) : null}
+        {endLabel && inside ? (
+          <span
+            className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[11px] text-[var(--text-tertiary)]"
+            style={{ left: width + (linkable ? 18 : 6) }}
+          >
+            {endLabel}
+          </span>
+        ) : null}
       </div>
-      {!inside ? (
-        <span
-          className="pointer-events-none absolute top-0 flex h-full items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--text-secondary)]"
-          style={{ left: width + (linkable ? 18 : 6) }}
-        >
-          {icon ? <PageIcon icon={icon as any} size={14} fallback={false} /> : null}
-          {title}
-        </span>
-      ) : null}
-      {linkable ? (
-        <span
-          data-handle="link"
-          className="absolute top-1/2 z-[2] flex h-3 w-3 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] opacity-0 transition-opacity duration-100 group-hover/bar:opacity-100"
-          style={{ left: width + 3 }}
-        />
-      ) : null}
-      {startLabel ? (
-        <span
-          className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[11px] text-[var(--text-tertiary)]"
-          style={{ right: width + 6 }}
-        >
-          {startLabel}
-        </span>
-      ) : null}
-      {endLabel && inside ? (
-        <span
-          className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[11px] text-[var(--text-tertiary)]"
-          style={{ left: width + (linkable ? 18 : 6) }}
-        >
-          {endLabel}
-        </span>
-      ) : null}
-    </div>
+    </RowContextMenu>
   );
 });
 
@@ -1329,6 +1337,7 @@ const PanelRow = memo(function PanelRow({
   selected,
   onOpen,
   onChange,
+  onRowsChanged,
 }: {
   row: RowDTO;
   top: number;
@@ -1338,41 +1347,44 @@ const PanelRow = memo(function PanelRow({
   selected: boolean;
   onOpen: (id: string) => void;
   onChange: (pageId: string, propertyId: string, value: unknown) => Promise<void>;
+  onRowsChanged: () => void;
 }) {
   return (
-    <div
-      className={cn(
-        "absolute left-0 flex w-full items-center border-b border-[var(--border)]",
-        selected && "bg-[var(--bg-hover)]",
-      )}
-      style={{ top, height: ROW_HEIGHT }}
-    >
-      <button
-        type="button"
-        onClick={() => onOpen(row.id)}
-        className="easel-hover flex h-full shrink-0 items-center gap-1.5 px-2 text-left hover:bg-[var(--bg-hover)]"
-        style={{ width: widths[TITLE_COLUMN] }}
+    <RowContextMenu rowId={row.id} onChanged={onRowsChanged}>
+      <div
+        className={cn(
+          "absolute left-0 flex w-full items-center border-b border-[var(--border)] data-[state=open]:bg-[var(--bg-hover)]",
+          selected && "bg-[var(--bg-hover)]",
+        )}
+        style={{ top, height: ROW_HEIGHT }}
       >
-        <PageIcon icon={row.icon} size={14} fallback={false} />
-        <span className="min-w-0 flex-1 truncate text-[14px]">{row.title || "Untitled"}</span>
-      </button>
-      {props.map((p) => (
-        <div
-          key={p.id}
-          className="flex h-full shrink-0 items-center overflow-hidden border-l border-[var(--border)] px-2 text-[13px]"
-          style={{ width: widths[p.id] }}
+        <button
+          type="button"
+          onClick={() => onOpen(row.id)}
+          className="easel-hover flex h-full shrink-0 items-center gap-1.5 px-2 text-left hover:bg-[var(--bg-hover)]"
+          style={{ width: widths[TITLE_COLUMN] }}
         >
-          <PropertyCell
-            property={p}
-            row={row}
-            value={row.values[p.id]}
-            readOnly={readOnly}
-            variant="card"
-            onChange={(value) => void onChange(row.id, p.id, value).catch(() => {})}
-          />
-        </div>
-      ))}
-    </div>
+          <PageIcon icon={row.icon} size={14} fallback={false} />
+          <span className="min-w-0 flex-1 truncate text-[14px]">{row.title || "Untitled"}</span>
+        </button>
+        {props.map((p) => (
+          <div
+            key={p.id}
+            className="flex h-full shrink-0 items-center overflow-hidden border-l border-[var(--border)] px-2 text-[13px]"
+            style={{ width: widths[p.id] }}
+          >
+            <PropertyCell
+              property={p}
+              row={row}
+              value={row.values[p.id]}
+              readOnly={readOnly}
+              variant="card"
+              onChange={(value) => void onChange(row.id, p.id, value).catch(() => {})}
+            />
+          </div>
+        ))}
+      </div>
+    </RowContextMenu>
   );
 });
 
