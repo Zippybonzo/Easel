@@ -9,13 +9,8 @@ export {
   usePageRef,
 } from "./page-blocks";
 export { Embed, Bookmark, EMBED_ALLOWLIST, normaliseEmbedUrl } from "./media-blocks";
-export {
-  Equation,
-  InlineEquation,
-  Mention,
-  SyncedBlock,
-  ActionButton,
-  renderKatex,
-  Divider,
-} from "./misc-blocks";
+export { Equation, InlineEquation, renderKatex, Divider } from "./misc-blocks";
+export { Mention } from "./mention";
+export { SyncedBlock } from "./synced-block";
+export { ActionButton } from "./button-block";
 export { ChildDatabase, LinkedDatabase, ChartBlock, FormEmbed } from "./database-blocks";

@@ -10,8 +10,9 @@ import { loadRows, queryRows } from "../db/queries/rows";
 import { pageDocuments, pages } from "../db/schema";
 import { filterVisiblePageIds } from "../permissions/resolve";
 import { rowsToCsv } from "./csv";
-import { blocksToHtml, pageToHtml } from "./html";
+import { blocksToHtml, esc, pageToHtml } from "./html";
 import { type Block, pageToMarkdown } from "./markdown";
+import { resolveSyncedCopies } from "./synced";
 import { ZipWriter } from "./zip";
 
 export async function exportPageMarkdown(
@@ -25,25 +26,34 @@ export async function exportPageMarkdown(
   const properties = page?.databaseId
     ? await pagePropertyText(pageId, page.databaseId, viewer)
     : [];
+  const blocks = await resolveSyncedCopies(
+    (doc?.snapshotJson ?? []) as Block[],
+    viewer,
+    page?.workspaceId ?? null,
+  );
   return {
     name: `${(page?.title || "Untitled").replace(/[\\/:*?"<>|]/g, "-")}.md`,
-    content: pageToMarkdown({
-      title: page?.title ?? "Untitled",
-      blocks: (doc?.snapshotJson ?? []) as Block[],
-      properties,
-    }),
+    content: pageToMarkdown({ title: page?.title ?? "Untitled", blocks, properties }),
   };
 }
 
-export async function exportPageHtml(pageId: string): Promise<{ name: string; content: string }> {
+export async function exportPageHtml(
+  pageId: string,
+  viewer: SessionUser | null = null,
+): Promise<{ name: string; content: string }> {
   const page = await db().query.pages.findFirst({ where: eq(pages.id, pageId) });
   const doc = await db().query.pageDocuments.findFirst({
     where: eq(pageDocuments.pageId, pageId),
   });
+  const blocks = await resolveSyncedCopies(
+    (doc?.snapshotJson ?? []) as Block[],
+    viewer,
+    page?.workspaceId ?? null,
+  );
   return {
     name: `${(page?.title || "Untitled").replace(/[\\/:*?"<>|]/g, "-")}.html`,
-    content: `<!doctype html><meta charset="utf-8"><title>${page?.title ?? "Untitled"}</title>${pageToHtml(
-      { title: page?.title ?? "Untitled", blocks: (doc?.snapshotJson ?? []) as Block[] },
+    content: `<!doctype html><meta charset="utf-8"><title>${esc(page?.title ?? "Untitled")}</title>${pageToHtml(
+      { title: page?.title ?? "Untitled", blocks },
     )}`,
   };
 }
@@ -171,7 +181,9 @@ export async function exportPageZip(
         zip.add(`${path}${csv.name}`, csv.content);
       }
       const file =
-        format === "html" ? await exportPageHtml(id) : await exportPageMarkdown(id, options.viewer);
+        format === "html"
+          ? await exportPageHtml(id, options.viewer)
+          : await exportPageMarkdown(id, options.viewer);
       zip.add(`${path}${file.name}`, file.content);
 
       if (options.withSubpages !== false) {
@@ -231,4 +243,5 @@ export * from "./markdown";
 export * from "./html";
 export * from "./csv";
 export * from "./zip";
+export * from "./synced";
 export { blocksToHtml };

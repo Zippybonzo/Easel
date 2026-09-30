@@ -1,5 +1,8 @@
 "use client";
 
+import { inlineToPlain } from "@/lib/rich-text";
+import { useShell } from "@/ui/app/shell";
+import { requestComment } from "@/ui/comments/compose-request";
 import {
   BlockColorsItem,
   DragHandleMenu,
@@ -13,6 +16,7 @@ import {
   CheckSquare,
   Code2,
   Copy,
+  Database,
   Heading1,
   Heading2,
   Heading3,
@@ -26,11 +30,13 @@ import {
   MessageSquareText,
   Palette,
   Quote,
+  RefreshCw,
   Repeat2,
   Trash2,
   Type,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useEaselEditorContext } from "./blocks/editor-context";
 
 const TURN_INTO: [string, string, Record<string, unknown>, LucideIcon][] = [
   ["Text", "paragraph", {}, Type],
@@ -88,12 +94,28 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
     editor.insertBlocks([rest], current.id, "after");
   };
 
+  const { openPanel } = useShell();
+  const { pageId } = useEaselEditorContext();
+
   const comment = () => {
-    const comments = (editor as any).comments;
-    if (!comments) return;
-    editor.focus();
-    editor.setSelection(block.id, block.id);
-    comments.startPendingComment();
+    if (!pageId) return;
+    openPanel("comments");
+    requestComment({
+      kind: "compose",
+      pageId,
+      blockId: block.id,
+      quote: inlineToPlain(block.content).slice(0, 280),
+    });
+  };
+
+  const turnIntoSynced = () => {
+    const current = editor.getBlock(block.id);
+    if (!current) return;
+    const { id: _id, ...rest } = JSON.parse(JSON.stringify(current));
+    void _id;
+    editor.replaceBlocks([current.id], [
+      { type: "syncedBlock", props: {}, children: [rest] },
+    ] as any);
   };
 
   const isActive = (type: string, p: Record<string, unknown>) =>
@@ -156,7 +178,29 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
         Duplicate
         <Shortcut>{mod}D</Shortcut>
       </Components.Generic.Menu.Item>
-      {canTurnInto && (editor as any).comments ? (
+      {canTurnInto && block.type !== "syncedBlock" ? (
+        <Components.Generic.Menu.Item
+          className="bn-menu-item"
+          icon={icon(RefreshCw)}
+          onClick={turnIntoSynced}
+        >
+          Turn into synced block
+        </Components.Generic.Menu.Item>
+      ) : null}
+      {block.type === "linkedDatabase" && block.props?.databaseId ? (
+        <Components.Generic.Menu.Item
+          className="bn-menu-item"
+          icon={icon(Database)}
+          onClick={() =>
+            editor.updateBlock(block.id, {
+              props: { databaseId: "", viewId: "", title: "" },
+            } as any)
+          }
+        >
+          Change data source
+        </Components.Generic.Menu.Item>
+      ) : null}
+      {pageId && editor.isEditable ? (
         <Components.Generic.Menu.Item
           className="bn-menu-item"
           icon={icon(MessageSquareText)}

@@ -733,3 +733,85 @@
   span[style*="--shiki-dark"] {
   color: var(--shiki-dark) !important;
 }
+
+.easel-editor {
+  --synced-outline: rgba(233, 138, 37, 0.55);
+}
+
+.easel-editor .bn-block:has(> .bn-block-content[data-content-type="syncedBlock"]) {
+  position: relative;
+  border-radius: 6px;
+  transition: box-shadow var(--dur-hover) ease-in;
+}
+
+.easel-editor .bn-block:has(> .bn-block-content[data-content-type="syncedBlock"]):hover,
+.easel-editor .bn-block:has(> .bn-block-content[data-content-type="syncedBlock"]):focus-within {
+  box-shadow: 0 0 0 2px var(--synced-outline);
+}
+
+.easel-editor .bn-block-content[data-content-type="syncedBlock"] + .bn-block-group {
+  margin-left: 0;
+  padding: 2px 4px;
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="syncedBlock"]
+  + .bn-block-group
+  > .bn-block-outer::before {
+  display: none;
+}
+
+.easel-editor .bn-block-content[data-content-type="syncedBlock"] {
+  position: relative;
+  min-height: 2px;
+}
+
+.easel-editor .easel-synced-bar {
+  position: absolute;
+  top: -32px;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 2px;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-hover) ease-in;
+}
+
+.easel-editor
+  .bn-block:has(> .bn-block-content[data-content-type="syncedBlock"]):hover
+  .easel-synced-bar,
+.easel-editor
+  .bn-block:has(> .bn-block-content[data-content-type="syncedBlock"]):focus-within
+  .easel-synced-bar {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.easel-editor .easel-synced-copy {
+  position: relative;
+  width: 100%;
+  padding: 2px 4px;
+}
+
+.easel-editor .easel-synced-content .easel-editor .bn-editor {
+  padding-inline: 0;
+}
+
+.easel-editor .easel-synced-content .bn-side-menu {
+  display: none;
+}
+
+.easel-editor .bn-block-content[data-content-type="button"] {
+  width: 100%;
+}
+
+.easel-editor .bn-thread-mark:not([data-orphan="true"]) {
+  cursor: pointer;
+}

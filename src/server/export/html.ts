@@ -1,3 +1,5 @@
+import { EMBED_PROVIDERS, type EmbedProvider, embedSource, providerOf } from "@/editor/embed-url";
+import { mentionHref, mentionText } from "@/lib/block-schema";
 import { inlineToPlain, mergeRuns, textStyles } from "@/lib/rich-text";
 import type { Block } from "./markdown";
 
@@ -7,14 +9,29 @@ const esc = (s: string) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
   );
 
+export function safeHref(raw: unknown): string {
+  const value = String(raw ?? "").trim();
+  if (!value) return "";
+  if (value.startsWith("/") || value.startsWith("#")) return value;
+  return /^(https?:|mailto:)/i.test(value) ? value : "";
+}
+
 export function inlineToHtml(content: unknown): string {
   if (content == null) return "";
   if (typeof content === "string") return esc(content);
   if (Array.isArray(content)) return mergeRuns(content).map(inlineToHtml).join("");
   const n = content as any;
   if (n.type === "link")
-    return `<a href="${esc(n.href ?? "")}" rel="noopener noreferrer">${inlineToHtml(n.content)}</a>`;
-  if (n.type === "mention") return `<span class="mention">@${esc(n.props?.label ?? "")}</span>`;
+    return `<a href="${esc(safeHref(n.href))}" rel="noopener noreferrer">${inlineToHtml(n.content)}</a>`;
+  if (n.type === "mention") {
+    const href = mentionHref(n.props);
+    const kind = esc(String(n.props?.kind ?? "user"));
+    const label = esc(mentionText(n.props));
+    const reminder = n.props?.reminder ? ` data-reminder="${esc(String(n.props.reminder))}"` : "";
+    return href
+      ? `<a class="mention mention-${kind}" href="${esc(safeHref(href))}">${label}</a>`
+      : `<span class="mention mention-${kind}"${reminder}>${label}</span>`;
+  }
   if (n.type === "inlineEquation") return `<code class="math">${esc(n.props?.latex ?? "")}</code>`;
   if (n.type !== "text") return inlineToHtml(n.content);
   let html = esc(String(n.text ?? ""));
@@ -109,12 +126,39 @@ export function blocksToHtml(blocks: Block[]): string {
         break;
       case "bookmark":
         out.push(
-          `<a class="bookmark" href="${esc(String(block.props?.url ?? ""))}"><span class="bookmark-title">${esc(String(block.props?.title ?? block.props?.url ?? ""))}</span><span class="bookmark-description">${esc(String(block.props?.description ?? ""))}</span></a>`,
+          `<a class="bookmark" href="${esc(safeHref(block.props?.url))}"><span class="bookmark-title">${esc(String(block.props?.title ?? block.props?.url ?? ""))}</span><span class="bookmark-description">${esc(String(block.props?.description ?? ""))}</span></a>`,
         );
         break;
-      case "embed":
+      case "embed": {
+        const url = String(block.props?.url ?? "");
+        const src = embedSource(url);
+        const provider = (block.props?.provider || providerOf(url)) as EmbedProvider | "";
+        const name = provider ? (EMBED_PROVIDERS[provider]?.name ?? "Embed") : "Embed";
+        const height = Math.max(120, Math.min(2000, Number(block.props?.height) || 420));
         out.push(
-          `<iframe src="${esc(String(block.props?.url ?? ""))}" height="${Number(block.props?.height ?? 400)}" loading="lazy"></iframe>`,
+          src
+            ? `<figure class="embed"><iframe src="${esc(src)}" title="${esc(name)}" height="${height}" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><figcaption><a href="${esc(safeHref(url))}">${esc(name)}</a></figcaption></figure>`
+            : safeHref(url)
+              ? `<p><a href="${esc(safeHref(url))}">${esc(url)}</a></p>`
+              : "",
+        );
+        break;
+      }
+      case "button":
+        out.push(
+          `<p><span class="button">${esc(String(block.props?.label || "Button"))}</span></p>`,
+        );
+        break;
+      case "syncedBlock":
+        out.push(`<div class="synced-block">${children}</div>`);
+        break;
+      case "childDatabase":
+      case "linkedDatabase":
+      case "chart":
+        out.push(
+          block.props?.databaseId
+            ? `<p class="database"><a href="/${esc(String(block.props.databaseId))}">${esc(String(block.props?.title || "Untitled database"))}</a></p>`
+            : "",
         );
         break;
       case "equation":
@@ -153,14 +197,35 @@ function tableToHtml(block: Block): string {
   const rows: any[] = block.content?.rows ?? [];
   if (!rows.length) return "";
   const cellHtml = (c: any) => inlineToHtml(Array.isArray(c) ? c : (c?.content ?? c));
-  const header = rows[0];
-  return `<table><thead><tr>${(header.cells ?? [])
-    .map((c: any) => `<th>${cellHtml(c)}</th>`)
-    .join("")}</tr></thead><tbody>${rows
-    .slice(1)
-    .map(
-      (r: any) => `<tr>${(r.cells ?? []).map((c: any) => `<td>${cellHtml(c)}</td>`).join("")}</tr>`,
-    )
+  const cellAttrs = (c: any) => {
+    const props = Array.isArray(c) ? {} : (c?.props ?? {});
+    const classes = [
+      props.backgroundColor && props.backgroundColor !== "default"
+        ? `bg-${props.backgroundColor}`
+        : "",
+      props.textColor && props.textColor !== "default" ? `c-${props.textColor}` : "",
+    ].filter(Boolean);
+    const span = [
+      Number(props.colspan) > 1 ? ` colspan="${Number(props.colspan)}"` : "",
+      Number(props.rowspan) > 1 ? ` rowspan="${Number(props.rowspan)}"` : "",
+    ].join("");
+    return `${classes.length ? ` class="${esc(classes.join(" "))}"` : ""}${span}`;
+  };
+  const headerCols = Number(block.content?.headerCols ?? 0);
+  const row = (r: any, header: boolean) =>
+    `<tr>${(r.cells ?? [])
+      .map((c: any, i: number) => {
+        const tag = header || i < headerCols ? "th" : "td";
+        return `<${tag}${cellAttrs(c)}>${cellHtml(c)}</${tag}>`;
+      })
+      .join("")}</tr>`;
+  const headerRows = Math.max(1, Number(block.content?.headerRows ?? 1));
+  return `<table><thead>${rows
+    .slice(0, headerRows)
+    .map((r) => row(r, true))
+    .join("")}</thead><tbody>${rows
+    .slice(headerRows)
+    .map((r) => row(r, false))
     .join("")}</tbody></table>`;
 }
 

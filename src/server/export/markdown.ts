@@ -1,3 +1,4 @@
+import { EMBED_PROVIDERS, type EmbedProvider, providerOf } from "@/editor/embed-url";
 import { inlineToMarkdown, inlineToPlain } from "@/lib/rich-text";
 
 export type Block = {
@@ -64,9 +65,15 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
       case "bookmark":
         out.push(`[${block.props?.title ?? block.props?.url ?? ""}](${block.props?.url ?? ""})`);
         break;
-      case "embed":
-        out.push(`[Embed](${block.props?.url ?? ""})`);
+      case "embed": {
+        const url = String(block.props?.url ?? "");
+        const provider = (block.props?.provider || providerOf(url)) as EmbedProvider | "";
+        if (url)
+          out.push(
+            `[${provider ? (EMBED_PROVIDERS[provider]?.name ?? "Embed") : "Embed"}](${url})`,
+          );
         break;
+      }
       case "equation":
         out.push(`$$\n${block.props?.latex ?? ""}\n$$`);
         break;
@@ -81,7 +88,11 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
       case "linkedDatabase":
       case "chart":
       case "kanban":
-        out.push(`<!-- database ${block.props?.databaseId ?? ""} -->`);
+        out.push(
+          block.props?.databaseId
+            ? `[${block.props?.title || "Untitled database"}](/${block.props.databaseId})`
+            : "",
+        );
         break;
       case "tableOfContents":
         out.push("<!-- table of contents -->");
@@ -93,7 +104,7 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
         out.push(tableToMarkdown(block));
         break;
       case "button":
-        out.push(`**${block.props?.label ?? "Button"}**`);
+        out.push(`**[${block.props?.label || "Button"}]**`);
         break;
       case "syncedBlock":
         out.push(blocksToMarkdown(block.children ?? [], depth));
