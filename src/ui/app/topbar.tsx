@@ -40,6 +40,7 @@ import {
   MenuTrigger,
 } from "../menu";
 import { PageIcon } from "../page-icon";
+import { printPage } from "../print";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { PageMenuExtras } from "../wiki/page-menu";
@@ -493,6 +494,7 @@ export function Topbar({
                       >
                         HTML
                       </MenuItem>
+                      <MenuItem onSelect={printPage}>PDF</MenuItem>
                       {page.kind === "database" ? (
                         <MenuItem
                           onSelect={() => window.open(`/api/databases/${page.id}/export.csv`)}

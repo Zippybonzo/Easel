@@ -127,7 +127,7 @@ export function PageEditor(props: PageEditorProps) {
   const [readOnlyReason, setReadOnlyReason] = useState<string | null>(null);
   const [synced, setSynced] = useState(false);
 
-  const provider = useMemo(() => new EaselProvider(pageId), [pageId]);
+  const provider = useMemo(() => new EaselProvider(pageId, undefined, user.id), [pageId, user.id]);
   const threadStore = useMemo(() => new EaselThreadStore(pageId, user.id), [pageId, user.id]);
   const [threadsReady, setThreadsReady] = useState(false);
 
@@ -142,8 +142,11 @@ export function PageEditor(props: PageEditorProps) {
     };
   }, [threadStore]);
 
+  const [localOpen, setLocalOpen] = useState(false);
+
   useEffect(() => {
     setSynced(false);
+    setLocalOpen(false);
     setStatus("connecting");
   }, [pageId]);
 
@@ -173,7 +176,11 @@ export function PageEditor(props: PageEditorProps) {
     };
   }, [provider, user.avatarUrl, user.color, user.id, user.name]);
 
-  if (!synced || !threadsReady) {
+  useEffect(() => {
+    if (status === "disconnected" && provider.hasLocal) setLocalOpen(true);
+  }, [status, provider]);
+
+  if ((!synced && !localOpen) || !threadsReady) {
     if (status === "disconnected")
       return (
         <div className="easel-editor relative" data-font={font} data-small-text={smallText}>

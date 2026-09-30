@@ -1,5 +1,6 @@
 "use client";
 
+import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
@@ -115,6 +116,7 @@ export function AccountSettings({
           size="sm"
           onClick={async () => {
             await apiPost("/api/auth/logout");
+            await clearOfflineDocs();
             router.push("/login");
           }}
         >

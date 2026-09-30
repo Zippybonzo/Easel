@@ -1,5 +1,6 @@
 "use client";
 
+import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { type SwitcherWorkspace, pausedNote, roleLabel } from "@/lib/membership-labels";
 import { workspacePath } from "@/lib/paths";
@@ -60,6 +61,7 @@ export function WorkspaceSwitcher() {
     try {
       await apiPost("/api/auth/logout");
     } finally {
+      await clearOfflineDocs();
       window.location.assign("/login");
     }
   };

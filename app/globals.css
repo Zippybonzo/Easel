@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "../src/ui/tokens.css";
 @import "../src/editor/theme/notion.css";
+@import "../src/ui/print.css";
 
 @source "../node_modules/@blocknote/shadcn/dist/blocknote-shadcn.js";
 
