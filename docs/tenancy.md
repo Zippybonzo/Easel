@@ -51,8 +51,8 @@ admin console. Requests are only accepted once `MULTI_TENANCY=on`.
 The migration is additive and the old worker keeps working through every step.
 
 1. **Bookmark.** `npx wrangler d1 time-travel info easel --remote` and note the bookmark.
-2. **Migrate.** `pnpm db:migrate:remote` applies `0002_file_refs_backfill` and
-   `0003_multi_tenancy`. The existing workspace becomes the default workspace, every user becomes a
+2. **Migrate.** `pnpm db:migrate:remote` applies `0002_file_refs_backfill`,
+   `0003_multi_tenancy` and `0004_wiki_verification`. The existing workspace becomes the default workspace, every user becomes a
    member with their current role (disabled users become suspended members), role mappings move
    over capped at admin, quotas come from the old settings, and published slugs are kept so old
    `/p/{slug}` links still resolve. While only one workspace exists, `AFTER INSERT` triggers fill
@@ -65,7 +65,7 @@ The migration is additive and the old worker keeps working through every step.
    differs from their parent's. Both counts must be zero after the first hourly cron.
 5. **Switch on.** Set `MULTI_TENANCY=on` and redeploy. Anyone can now sign in, land on `/welcome`,
    and request a workspace for a server they manage.
-6. **Enforce** (once step 4 stays clean): copy `drizzle-staged/0004_tenancy_enforce.sql` into
+6. **Enforce** (once step 4 stays clean): copy `drizzle-staged/0005_tenancy_enforce.sql` into
    `drizzle/` and run `pnpm db:migrate:remote`. It drops the single-workspace autofill triggers and
    adds triggers that refuse a missing or changed `workspace_id`, a page whose parent is in another
    workspace, and a teamspace share from another workspace. It lives outside `drizzle/` so a normal

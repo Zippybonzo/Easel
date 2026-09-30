@@ -39,9 +39,16 @@ export default async function ViewRoute({
     first("SELECT 1 AS ok FROM views WHERE id = ? AND database_id = ?", [viewId, pageId]),
   ]);
   if (!page || page.kind !== "database" || !view) notFound();
-  const [ancestors, chrome] = await Promise.all([
+  const wiki = !!(page.pageSettingsJson as { wiki?: boolean } | null)?.wiki;
+  const [ancestors, chrome, doc] = await Promise.all([
     pageAncestors(pageId).then((rows) => onlyVisible(auth?.user ?? null, rows)),
     pageChromeState(auth?.user.id ?? null, pageId),
+    wiki
+      ? first<{ snapshot_json: string | null }>(
+          "SELECT snapshot_json FROM page_documents WHERE page_id = ?",
+          [pageId],
+        )
+      : null,
   ]);
 
   return (
@@ -84,8 +91,9 @@ export default async function ViewRoute({
           locked: !!page.locked,
           databaseId: null,
           teamspaceId: page.teamspaceId,
+          wiki,
         }}
-        document={[]}
+        document={doc?.snapshot_json ? JSON.parse(doc.snapshot_json) : []}
         canEdit={atLeast(level, "edit")}
         backlinks={[]}
         viewId={viewId}

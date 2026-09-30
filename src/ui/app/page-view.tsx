@@ -59,6 +59,7 @@ export type PageViewProps = {
     locked: boolean;
     databaseId: string | null;
     teamspaceId: string | null;
+    wiki?: boolean;
   };
   document: any[];
   canEdit: boolean;
@@ -436,32 +437,37 @@ export function PageView({
           </div>
         ) : null}
 
+        {page.kind !== "database" || page.wiki ? (
+          canEdit && !page.locked ? (
+            <PageEditor
+              key={page.id}
+              pageId={page.id}
+              user={{ id: user.id, name: user.name, color: user.color, avatarUrl: user.avatarUrl }}
+              initialContent={initialDocument}
+              editable
+              font={page.font}
+              smallText={page.smallText}
+              teamspaceId={page.teamspaceId}
+            />
+          ) : (
+            <ReadOnlyEditor
+              key={page.id}
+              content={initialDocument}
+              font={page.font}
+              smallText={page.smallText}
+            />
+          )
+        ) : null}
         {page.kind === "database" ? (
-          <DatabaseSurface
-            databaseId={page.id}
-            initialViewId={viewId}
-            readOnly={!canEdit}
-            ownerBlockId={null}
-          />
-        ) : canEdit && !page.locked ? (
-          <PageEditor
-            key={page.id}
-            pageId={page.id}
-            user={{ id: user.id, name: user.name, color: user.color, avatarUrl: user.avatarUrl }}
-            initialContent={initialDocument}
-            editable
-            font={page.font}
-            smallText={page.smallText}
-            teamspaceId={page.teamspaceId}
-          />
-        ) : (
-          <ReadOnlyEditor
-            key={page.id}
-            content={initialDocument}
-            font={page.font}
-            smallText={page.smallText}
-          />
-        )}
+          <div className={page.wiki ? "mt-6" : undefined}>
+            <DatabaseSurface
+              databaseId={page.id}
+              initialViewId={viewId}
+              readOnly={!canEdit}
+              ownerBlockId={null}
+            />
+          </div>
+        ) : null}
       </div>
     </article>
   );

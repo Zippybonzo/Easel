@@ -113,6 +113,7 @@ export default async function PageRoute({
           locked: !!page.locked,
           databaseId: page.databaseId,
           teamspaceId: page.teamspaceId,
+          wiki: !!(page.pageSettingsJson as { wiki?: boolean } | null)?.wiki,
         }}
         document={(doc?.snapshotJson ?? []) as any[]}
         canEdit={canEdit}
