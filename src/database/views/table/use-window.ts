@@ -1,9 +1,25 @@
 "use client";
 
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePrinting } from "@/ui/print";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { type ScrollHost, isWindow, scrollParentOf, viewportOf } from "./dom";
 import { COLUMN_VIRTUAL_THRESHOLD, GUTTER_WIDTH } from "./layout";
-import { type ColumnWindow, type Span, columnWindow, sameSpan, visibleSpan } from "./virtual";
+import {
+  type ColumnWindow,
+  type Span,
+  columnWindow,
+  rowSpan,
+  sameSpan,
+  visibleSpan,
+} from "./virtual";
 
 const ROW_OVERSCAN = 12;
 const INITIAL_ROWS = 60;
@@ -14,7 +30,9 @@ export function useRowWindow(
   rescanKey: unknown,
 ) {
   const count = offsets.length - 1;
-  const [span, setSpan] = useState<Span>({ start: 0, end: Math.min(count, INITIAL_ROWS) });
+  const [windowed, setSpan] = useState<Span>({ start: 0, end: Math.min(count, INITIAL_ROWS) });
+  const printing = usePrinting();
+  const span = useMemo(() => rowSpan(windowed, count, printing), [windowed, count, printing]);
   const offsetsRef = useRef(offsets);
   offsetsRef.current = offsets;
   const hostRef = useRef<ScrollHost | null>(null);
@@ -57,7 +75,7 @@ export function useRowWindow(
     };
   }, [rescanKey, update, bodyRef]);
 
-  return { span, hostRef, update };
+  return { span, hostRef, update, printing };
 }
 
 export function useColumnWindow(
@@ -66,7 +84,9 @@ export function useColumnWindow(
   widths: number[],
   frozen: number,
 ) {
-  const virtual = widths.length > COLUMN_VIRTUAL_THRESHOLD;
+  const printing = usePrinting();
+  const threshold = printing ? Number.POSITIVE_INFINITY : COLUMN_VIRTUAL_THRESHOLD;
+  const virtual = widths.length > threshold;
   const compute = useCallback(
     (): ColumnWindow =>
       columnWindow({
@@ -75,9 +95,9 @@ export function useColumnWindow(
         scrollLeft: scrollerRef.current?.scrollLeft ?? 0,
         viewport: scrollerRef.current?.clientWidth ?? 1600,
         origin: GUTTER_WIDTH,
-        threshold: COLUMN_VIRTUAL_THRESHOLD,
+        threshold,
       }),
-    [widths, frozen, scrollerRef],
+    [widths, frozen, scrollerRef, threshold],
   );
   const [window_, setWindow] = useState<ColumnWindow>(compute);
   const computeRef = useRef(compute);

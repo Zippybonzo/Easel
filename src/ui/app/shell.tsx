@@ -146,7 +146,7 @@ export function Shell({
       const typing =
         target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable;
 
-      if (matches(e, "mod+k") || (matches(e, "mod+p") && !typing)) {
+      if (matches(e, "mod+k")) {
         e.preventDefault();
         setQuickFind(true);
         return;

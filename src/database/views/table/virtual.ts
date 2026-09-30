@@ -1,5 +1,10 @@
 export type Span = { start: number; end: number };
 
+export function rowSpan(span: Span, count: number, printing: boolean): Span {
+  if (!printing) return span;
+  return { start: 0, end: Math.max(0, count) };
+}
+
 export function prefixOffsets(sizes: ArrayLike<number>): Float64Array {
   const out = new Float64Array(sizes.length + 1);
   for (let i = 0; i < sizes.length; i++) out[i + 1] = out[i]! + sizes[i]!;

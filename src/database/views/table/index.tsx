@@ -202,7 +202,7 @@ export function TableView({ store }: { store: DatabaseStore }) {
     () => prefixOffsets(itemSizes(items, rowHeight, anyWrap ? measured : undefined)),
     [items, rowHeight, anyWrap, measured],
   );
-  const { span, hostRef } = useRowWindow(bodyRef, offsets, Math.min(items.length, 100));
+  const { span, hostRef, printing } = useRowWindow(bodyRef, offsets, Math.min(items.length, 100));
 
   const measureObserver = useRef<ResizeObserver | null>(null);
   const measureNodes = useRef(new Map<string, HTMLElement>());
@@ -651,7 +651,7 @@ export function TableView({ store }: { store: DatabaseStore }) {
   }, [view?.id]);
 
   useEffect(() => {
-    if (store.loadingMore) return;
+    if (store.loadingMore || printing) return;
     for (let i = span.start; i < Math.min(items.length, span.end + 20); i++) {
       const item = items[i]!;
       if (item.kind !== "load") continue;
@@ -659,7 +659,7 @@ export function TableView({ store }: { store: DatabaseStore }) {
       else void store.loadMore();
       return;
     }
-  }, [span.start, span.end, items, store.loadingMore]);
+  }, [span.start, span.end, items, store.loadingMore, printing]);
 
   const onKeyDownCapture = (e: React.KeyboardEvent) => {
     if (!editing) return;
