@@ -8,7 +8,10 @@ import {
   BarChart3,
   ChevronsRight,
   Clock,
+  Copy,
+  CornerUpRight,
   Download,
+  History,
   Link2,
   Lock,
   Menu as MenuIcon,
@@ -40,8 +43,16 @@ import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { PageMenuExtras } from "../wiki/page-menu";
+import { MoveToDialog } from "./move-to";
 import { useWorkspace } from "./providers";
 import { ShareDialog } from "./share-dialog";
+
+function countWords(): number | null {
+  const root = document.querySelector(".easel-editor .bn-editor");
+  if (!root) return null;
+  const text = (root as HTMLElement).innerText.trim();
+  return text ? text.split(/\s+/).length : 0;
+}
 
 export type BreadcrumbEntry = {
   id: string;
@@ -99,6 +110,8 @@ export function Topbar({
   const { presence, user, workspace } = useWorkspace();
   const [favorite, setFavorite] = useState(page?.favorite ?? false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [wordCount, setWordCount] = useState<number | null>(null);
 
   useEffect(() => setFavorite(page?.favorite ?? false), [page?.favorite, page?.id]);
 
@@ -277,7 +290,7 @@ export function Topbar({
                   </Tooltip>
                 </>
               )}
-              <Menu>
+              <Menu onOpenChange={(open) => open && setWordCount(countWords())}>
                 <MenuTrigger asChild>
                   <button
                     type="button"
@@ -287,8 +300,41 @@ export function Topbar({
                     <MoreHorizontal size={18} />
                   </button>
                 </MenuTrigger>
-                <MenuContent align="end" className="w-[260px]">
-                  {/* Actions that live in the toolbar on wider screens. */}
+                <MenuContent align="end" className="w-[265px]">
+                  {page.canEdit ? (
+                    <div className="grid grid-cols-3 gap-1 px-1 pb-1 pt-0.5">
+                      {(["default", "serif", "mono"] as const).map((font) => (
+                        <button
+                          key={font}
+                          type="button"
+                          onClick={() => patch({ font })}
+                          className={cn(
+                            "easel-hover flex flex-col items-center gap-0.5 rounded-[6px] py-1.5 hover:bg-[var(--bg-hover)]",
+                            page.font === font && "text-[var(--accent)]",
+                          )}
+                        >
+                          <span
+                            className="text-[22px] leading-[1.2]"
+                            style={{
+                              fontFamily: `var(--font-${font === "default" ? "sans" : font})`,
+                            }}
+                          >
+                            Ag
+                          </span>
+                          <span
+                            className={cn(
+                              "text-[12px] capitalize",
+                              page.font === font
+                                ? "text-[var(--accent)]"
+                                : "text-[var(--text-tertiary)]",
+                            )}
+                          >
+                            {font}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                   {mobile ? (
                     <>
                       <MenuItem icon={<Share2 size={15} />} onSelect={() => setShareOpen(true)}>
@@ -303,9 +349,92 @@ export function Topbar({
                       >
                         Updates
                       </MenuItem>
-                      <MenuSeparator />
                     </>
                   ) : null}
+                  <MenuSeparator />
+                  <MenuItem
+                    icon={<Link2 size={15} />}
+                    onSelect={() => {
+                      navigator.clipboard.writeText(`${location.origin}/${page.id}`);
+                      toast("Link copied");
+                    }}
+                  >
+                    Copy link
+                  </MenuItem>
+                  {page.canEdit ? (
+                    <>
+                      <MenuItem
+                        icon={<Copy size={15} />}
+                        onSelect={async () => {
+                          const copy = await apiPost<{ id: string }>(
+                            `/api/pages/${page.id}/duplicate`,
+                          );
+                          window.dispatchEvent(new Event("easel:sidebar-refresh"));
+                          router.push(`/${copy.id}`);
+                        }}
+                      >
+                        Duplicate
+                      </MenuItem>
+                      {page.canShare ? (
+                        <MenuItem
+                          icon={<CornerUpRight size={15} />}
+                          onSelect={() => setMoveOpen(true)}
+                        >
+                          Move to
+                        </MenuItem>
+                      ) : null}
+                      <MenuItem
+                        icon={<Trash2 size={15} />}
+                        onSelect={async () => {
+                          await apiDelete(`/api/pages/${page.id}`);
+                          window.dispatchEvent(new Event("easel:sidebar-refresh"));
+                          toast("Moved to Trash");
+                          router.push(workspacePath(workspace.slug));
+                        }}
+                      >
+                        Move to Trash
+                      </MenuItem>
+                    </>
+                  ) : null}
+                  {page.canEdit ? (
+                    <>
+                      <MenuSeparator />
+                      <MenuCheckboxItem
+                        checked={page.smallText}
+                        onCheckedChange={(v) => patch({ smallText: v })}
+                        icon={<Type size={15} />}
+                      >
+                        Small text
+                      </MenuCheckboxItem>
+                      <MenuCheckboxItem
+                        checked={page.fullWidth}
+                        onCheckedChange={(v) => patch({ fullWidth: v })}
+                        icon={<PanelRight size={15} />}
+                      >
+                        Full width
+                      </MenuCheckboxItem>
+                    </>
+                  ) : null}
+                  <MenuSeparator />
+                  <PageMenuExtras
+                    pageId={page.id}
+                    kind={page.kind}
+                    canEdit={page.canEdit}
+                    canShare={page.canShare}
+                  />
+                  {page.canEdit ? (
+                    <MenuCheckboxItem
+                      checked={page.locked}
+                      onCheckedChange={(v) => patch({ locked: v })}
+                      icon={<Lock size={15} />}
+                    >
+                      Lock page
+                    </MenuCheckboxItem>
+                  ) : null}
+                  <MenuSeparator />
+                  <MenuItem icon={<History size={15} />} onSelect={() => onTogglePanel("history")}>
+                    Page history
+                  </MenuItem>
                   {user.role === "guest" ? null : (
                     <MenuItem
                       icon={<BarChart3 size={15} />}
@@ -314,59 +443,7 @@ export function Topbar({
                       Page analytics
                     </MenuItem>
                   )}
-                  <PageMenuExtras
-                    pageId={page.id}
-                    kind={page.kind}
-                    canEdit={page.canEdit}
-                    canShare={page.canShare}
-                  />
-                  <MenuCheckboxItem
-                    checked={page.smallText}
-                    onCheckedChange={(v) => patch({ smallText: v })}
-                    icon={<Type size={15} />}
-                  >
-                    Small text
-                  </MenuCheckboxItem>
-                  <MenuCheckboxItem
-                    checked={page.fullWidth}
-                    onCheckedChange={(v) => patch({ fullWidth: v })}
-                    icon={<PanelRight size={15} />}
-                  >
-                    Full width
-                  </MenuCheckboxItem>
-                  <MenuCheckboxItem
-                    checked={page.locked}
-                    onCheckedChange={(v) => patch({ locked: v })}
-                    icon={<Lock size={15} />}
-                  >
-                    Lock page
-                  </MenuCheckboxItem>
                   <MenuSeparator />
-                  <MenuSub>
-                    <MenuSubTrigger icon={<Type size={15} />}>Font</MenuSubTrigger>
-                    <MenuSubContent>
-                      {(["default", "serif", "mono"] as const).map((font) => (
-                        <MenuItem key={font} onSelect={() => patch({ font })}>
-                          <span
-                            className="capitalize"
-                            style={{
-                              fontFamily: `var(--font-${font === "default" ? "sans" : font})`,
-                            }}
-                          >
-                            {font}
-                          </span>
-                        </MenuItem>
-                      ))}
-                    </MenuSubContent>
-                  </MenuSub>
-                  <MenuSeparator />
-                  <MenuItem
-                    icon={<Clock size={15} />}
-                    onSelect={() => onTogglePanel("history")}
-                    shortcut=""
-                  >
-                    Page history
-                  </MenuItem>
                   <MenuSub>
                     <MenuSubTrigger icon={<Download size={15} />}>Export</MenuSubTrigger>
                     <MenuSubContent>
@@ -396,42 +473,22 @@ export function Topbar({
                       </MenuItem>
                     </MenuSubContent>
                   </MenuSub>
-                  <MenuItem
-                    onSelect={async () => {
-                      const copy = await apiPost<{ id: string }>(`/api/pages/${page.id}/duplicate`);
-                      window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                      router.push(`/${copy.id}`);
-                    }}
-                  >
-                    Duplicate
-                  </MenuItem>
-                  <MenuItem
-                    onSelect={() => {
-                      navigator.clipboard.writeText(`${location.origin}/${page.id}`);
-                      toast("Link copied");
-                    }}
-                  >
-                    Copy link
-                  </MenuItem>
                   <MenuSeparator />
-                  <MenuItem
-                    icon={<Trash2 size={15} />}
-                    destructive
-                    onSelect={async () => {
-                      await apiDelete(`/api/pages/${page.id}`);
-                      window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                      toast("Moved to Trash");
-                      router.push(workspacePath(workspace.slug));
-                    }}
-                  >
-                    Move to Trash
-                  </MenuItem>
+                  <div className="px-2.5 pb-1.5 pt-1 text-[12px] leading-[1.6] text-[var(--text-tertiary)]">
+                    {wordCount !== null ? (
+                      <div>Word count: {wordCount.toLocaleString()}</div>
+                    ) : null}
+                    {page.lastEditedAt ? (
+                      <div>Last edited {relativeTime(page.lastEditedAt)}</div>
+                    ) : null}
+                  </div>
                 </MenuContent>
               </Menu>
             </>
           ) : null}
         </div>
       </div>
+      {page ? <MoveToDialog pageId={page.id} open={moveOpen} onOpenChange={setMoveOpen} /> : null}
       {page ? (
         <ShareDialog
           pageId={page.id}

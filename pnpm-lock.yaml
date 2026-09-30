@@ -123,6 +123,9 @@ importers:
       '@tanstack/react-virtual':
         specifier: ^3.13.2
         version: 3.14.12(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@tiptap/pm':
+        specifier: 3.31.3
+        version: 3.31.3
       arctic:
         specifier: ^3.5.0
         version: 3.7.0

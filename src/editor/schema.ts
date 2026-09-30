@@ -1,5 +1,7 @@
+import { codeBlockOptions } from "@blocknote/code-block";
 import {
   BlockNoteSchema,
+  createCodeBlockSpec,
   createPageBreakBlockSpec,
   defaultBlockSpecs,
   defaultInlineContentSpecs,
@@ -31,6 +33,7 @@ import {
 export const easelSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
+    codeBlock: createCodeBlockSpec({ ...(codeBlockOptions as any), defaultLanguage: "text" }),
     pageBreak: createPageBreakBlockSpec(),
     divider: Divider(),
     callout: Callout(),

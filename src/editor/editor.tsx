@@ -36,6 +36,7 @@ import {
   ContextMenuTrigger,
 } from "@/ui/context-menu";
 import { BlockHandleMenu, blockLink } from "./block-menu";
+import { codeHighlightExtension } from "./code-highlight";
 import { type ConnectionStatus, EaselProvider } from "./collab/provider";
 import { EaselThreadStore } from "./comments-store";
 import { createFilePanel } from "./file-panel";
@@ -205,6 +206,7 @@ function CollaborativeEditor({
       },
       trailingBlock: true,
       animations: false,
+      extensions: [codeHighlightExtension()],
     },
     [pageId],
   );
@@ -589,6 +591,7 @@ function ReadOnlyView({ content, font = "default", smallText = false }: ReadOnly
   const editor: any = useCreateBlockNote({
     schema: easelSchemaWithColumns,
     initialContent: safeContent,
+    extensions: [codeHighlightExtension()],
   });
   if (!editor) {
     return (

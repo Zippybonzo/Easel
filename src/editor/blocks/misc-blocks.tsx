@@ -9,6 +9,7 @@ import { useToast } from "@/ui/toast";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec, createReactInlineContentSpec } from "@blocknote/react";
 import katex from "katex";
+import "katex/dist/katex.min.css";
 import { Loader2, RefreshCw, Sigma } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
