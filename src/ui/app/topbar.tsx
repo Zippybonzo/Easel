@@ -140,6 +140,7 @@ export function Topbar({
           ...breadcrumbs.slice(-2),
         ]
       : breadcrumbs;
+  const hidden = !mobile && breadcrumbs.length > 4 ? breadcrumbs.slice(1, -2) : [];
 
   return (
     <header
@@ -192,7 +193,35 @@ export function Topbar({
             <span key={entry.id} className="flex min-w-0 items-center">
               {i > 0 ? <span className="px-1 text-[var(--tb-text)] opacity-50">/</span> : null}
               {entry.id === "__ellipsis" ? (
-                <span className="px-1 text-[var(--tb-text)] opacity-50">…</span>
+                <Menu>
+                  <MenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Show hidden pages in path"
+                      className="easel-hover rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                    >
+                      …
+                    </button>
+                  </MenuTrigger>
+                  <MenuContent align="start" className="w-[240px]">
+                    {hidden.map((crumb) => (
+                      <MenuItem
+                        key={crumb.id}
+                        icon={
+                          <PageIcon
+                            icon={crumb.icon}
+                            size={15}
+                            kind={crumb.kind}
+                            fallback={false}
+                          />
+                        }
+                        onSelect={() => router.push(crumb.href ?? `/${crumb.id}`)}
+                      >
+                        <span className="truncate">{crumb.title || "Untitled"}</span>
+                      </MenuItem>
+                    ))}
+                  </MenuContent>
+                </Menu>
               ) : (
                 <Link
                   href={entry.href ?? `/${entry.id}`}
@@ -233,14 +262,21 @@ export function Topbar({
           {page ? (
             <>
               {mobile ? null : (
-                <Button
-                  size="sm"
-                  variant="subtle"
-                  className="text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
-                  onClick={() => setShareOpen(true)}
-                >
-                  Share
-                </Button>
+                <ShareDialog
+                  pageId={page.id}
+                  open={shareOpen}
+                  onOpenChange={setShareOpen}
+                  canShare={page.canShare}
+                  anchor={
+                    <Button
+                      size="sm"
+                      variant="subtle"
+                      className="text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                    >
+                      Share
+                    </Button>
+                  }
+                />
               )}
               <Tooltip label="Comments">
                 <button
@@ -489,7 +525,7 @@ export function Topbar({
         </div>
       </div>
       {page ? <MoveToDialog pageId={page.id} open={moveOpen} onOpenChange={setMoveOpen} /> : null}
-      {page ? (
+      {page && mobile ? (
         <ShareDialog
           pageId={page.id}
           open={shareOpen}

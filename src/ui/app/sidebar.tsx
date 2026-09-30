@@ -51,6 +51,7 @@ import {
   useSidebarDnd,
   zoneFromEvent,
 } from "./sidebar-dnd";
+import { TrashPopover } from "./trash-popover";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
 const MIN_WIDTH = 180;
@@ -411,12 +412,7 @@ export function Sidebar({
               active={isWorkspaceScreen(pathname, workspace.slug, "templates")}
             />
           )}
-          <SidebarRow
-            icon={<Trash2 size={16} />}
-            label="Trash"
-            href={workspacePath(workspace.slug, "trash")}
-            active={isWorkspaceScreen(pathname, workspace.slug, "trash")}
-          />
+          <TrashPopover mobile={mobile} />
         </nav>
 
         {mobile ? null : (

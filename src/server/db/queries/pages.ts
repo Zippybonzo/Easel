@@ -670,7 +670,7 @@ export async function recordVisit(userId: string, pageId: string): Promise<void>
 
 export async function recentPages(userId: string, limit: number, workspaceId: string) {
   return all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.kind, p.teamspace_id, v.visited_at
+    `SELECT p.id, p.title, p.icon_json, p.cover_json, p.kind, p.teamspace_id, v.visited_at
      FROM page_visits v JOIN pages p ON p.id = v.page_id
      WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0
      ORDER BY v.visited_at DESC LIMIT ?`,
