@@ -374,6 +374,7 @@ export async function importCsv(
       values,
       actorId: userId,
       title: row[0] ?? "",
+      skipAutomations: true,
     });
   }
 

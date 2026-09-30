@@ -47,9 +47,10 @@ export async function createRow(input: {
   isTemplate?: boolean;
   title?: string;
   automationDepth?: number;
+  skipAutomations?: boolean;
 }): Promise<RowDTO> {
   const row = await insertRow(input);
-  if (!input.isTemplate && row)
+  if (!input.isTemplate && !input.skipAutomations && row)
     await emitAutomationEvent({
       databaseId: input.databaseId,
       pageId: row.id,
