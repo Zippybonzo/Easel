@@ -7,13 +7,14 @@ import { relativeTime } from "@/lib/time";
 import type { CommentDTO } from "@/server/db/queries/comments";
 import { Check, Clock, Loader2, MessageSquare, RotateCcw, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { PageAnalyticsPanel } from "../analytics/panel";
 import { Avatar } from "../avatar";
 import { Button, iconButtonClass } from "../button";
 import { EmptyState } from "../empty-state";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 
-export type PanelKind = "comments" | "history" | "updates";
+export type PanelKind = "comments" | "history" | "updates" | "analytics";
 
 export function RightPanel({
   kind,
@@ -53,7 +54,7 @@ export function RightPanel({
     >
       <div className="flex h-[var(--topbar-height)] shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
         <h2 className="text-[14px] font-semibold capitalize">
-          {kind === "history" ? "Page history" : kind}
+          {kind === "history" ? "Page history" : kind === "analytics" ? "Page analytics" : kind}
         </h2>
         <button
           type="button"
@@ -68,6 +69,7 @@ export function RightPanel({
         {kind === "comments" ? <CommentsPanel pageId={pageId} /> : null}
         {kind === "history" ? <HistoryPanel pageId={pageId} /> : null}
         {kind === "updates" ? <UpdatesPanel pageId={pageId} /> : null}
+        {kind === "analytics" ? <PageAnalyticsPanel pageId={pageId} /> : null}
       </div>
     </aside>
   );
