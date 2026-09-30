@@ -1,6 +1,6 @@
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
-import { getPrefs, setPrefs } from "@/server/db/queries/notifications";
-import { z } from "zod";
+import { getPrefs } from "@/server/db/queries/notifications";
+import { prefsInput, savePrefs } from "@/server/notifications/prefs";
 
 export const GET = route(async () => {
   const { user } = await requireAuthContext();
@@ -9,14 +9,6 @@ export const GET = route(async () => {
 
 export const POST = route(async (request) => {
   const { user } = await requireAuthContext();
-  const prefs = await parseBody(
-    request,
-    z.object({
-      inApp: z.record(z.boolean()).optional(),
-      discordDm: z.record(z.boolean()).optional(),
-      discordUserId: z.string().optional(),
-    }),
-  );
-  await setPrefs(user.id, prefs);
+  await savePrefs(user.id, await parseBody(request, prefsInput));
   return json({ ok: true });
 });

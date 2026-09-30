@@ -36,7 +36,12 @@ export const notifications = sqliteTable(
 export type NotificationPrefs = {
   inApp: Record<string, boolean>;
   discordDm: Record<string, boolean>;
+  discordDmEnabled?: boolean;
   discordUserId?: string;
+  digest?: "off" | "daily" | "weekly";
+  digestHour?: number;
+  timezone?: string;
+  lastDigestAt?: string;
 };
 
 export const notificationPrefs = sqliteTable("notification_prefs", {

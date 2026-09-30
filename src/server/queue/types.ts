@@ -35,6 +35,7 @@ export type Job =
       pageId: string;
       submittedBy?: string | null;
     }
+  | { type: "discord_dm"; userId: string; content: string }
   | { type: "materialise_shares"; pageId: string }
   | { type: "import_step"; importJobId: string; step: number }
   | {
