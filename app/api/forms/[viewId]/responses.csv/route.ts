@@ -6,7 +6,7 @@ export const GET = route(async (_request, { params }) => {
   const { viewId } = await params;
   const { user } = await requireAuthContext();
   const form = await loadForm(viewId);
-  await requirePermission(user, form.databaseId, "view");
+  await requirePermission(user, form.databaseId, "edit");
   return new Response(await formResponsesCsv(viewId, user), {
     headers: {
       "content-type": "text/csv; charset=utf-8",

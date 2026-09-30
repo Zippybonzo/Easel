@@ -5,7 +5,12 @@ import { and, eq } from "drizzle-orm";
 import { sessionUserById } from "../../files";
 import { bumpPermissionVersion, requirePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
-import { activeMemberIds } from "../../tenancy/workspaces";
+import {
+  activeMemberIds,
+  getWorkspaceById,
+  getWorkspaceBySlug,
+  isUsable,
+} from "../../tenancy/workspaces";
 import { all, db, first } from "../client";
 import { type ShareRole, accessRequests, pageShares, pages, publishedPages } from "../schema";
 import { recordActivity } from "./activity";
@@ -112,12 +117,12 @@ export async function publishPage(
 ) {
   const page = await db().query.pages.findFirst({ where: eq(pages.id, pageId) });
   if (!page?.workspaceId) throw notFound("Page not found");
-  const base = options.slug || slugify(page.title || "page");
+  const base = slugify(options.slug || page.title || "page");
   let slug = base;
   let n = 2;
   while (true) {
     const existing = await db().query.publishedPages.findFirst({
-      where: eq(publishedPages.slug, slug),
+      where: and(eq(publishedPages.workspaceId, page.workspaceId), eq(publishedPages.slug, slug)),
     });
     if (!existing || existing.pageId === pageId) break;
     slug = `${base}-${n++}`;
@@ -137,6 +142,7 @@ export async function publishPage(
     .onConflictDoUpdate({
       target: publishedPages.pageId,
       set: {
+        workspaceId: page.workspaceId,
         slug,
         allowSearchEngines: options.allowSearchEngines ? 1 : 0,
         allowDuplicate: options.allowDuplicate ? 1 : 0,
@@ -145,7 +151,7 @@ export async function publishPage(
     });
   await recordActivity({ actorId, pageId, kind: "page.published", payload: { slug } });
   await bumpPermissionVersion();
-  return { slug };
+  return { slug, path: await publicPagePath(page.workspaceId, slug) };
 }
 
 export async function unpublishPage(pageId: string, actorId: string): Promise<void> {
@@ -158,8 +164,28 @@ export async function publishedInfo(pageId: string) {
   return db().query.publishedPages.findFirst({ where: eq(publishedPages.pageId, pageId) });
 }
 
-export async function pageBySlug(slug: string) {
-  return db().query.publishedPages.findFirst({ where: eq(publishedPages.slug, slug) });
+export async function publicPagePath(workspaceId: string, slug: string): Promise<string | null> {
+  const workspace = await getWorkspaceById(workspaceId);
+  return workspace ? `/p/${workspace.slug}/${slug}` : null;
+}
+
+export async function pageByWorkspaceSlug(workspaceSlug: string, slug: string) {
+  const workspace = await getWorkspaceBySlug(workspaceSlug);
+  if (!workspace || !isUsable(workspace)) return null;
+  const published = await db().query.publishedPages.findFirst({
+    where: and(eq(publishedPages.workspaceId, workspace.id), eq(publishedPages.slug, slug)),
+  });
+  return published ? { published, workspace } : null;
+}
+
+export async function pageByLegacySlug(slug: string) {
+  const published = await db().query.publishedPages.findFirst({
+    where: eq(publishedPages.legacySlug, slug),
+  });
+  if (!published?.workspaceId) return null;
+  const workspace = await getWorkspaceById(published.workspaceId);
+  if (!workspace || !isUsable(workspace)) return null;
+  return { published, workspace };
 }
 
 export async function requestAccess(
