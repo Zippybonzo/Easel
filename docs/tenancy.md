@@ -65,8 +65,8 @@ The migration is additive and the old worker keeps working through every step.
    differs from their parent's. Both counts must be zero after the first hourly cron.
 5. **Switch on.** Set `MULTI_TENANCY=on` and redeploy. Anyone can now sign in, land on `/welcome`,
    and request a workspace for a server they manage.
-6. **Enforce** (once step 4 stays clean): copy `drizzle-staged/0005_tenancy_enforce.sql` into
-   `drizzle/` and run `pnpm db:migrate:remote`. It drops the single-workspace autofill triggers and
+6. **Enforce** (once step 4 stays clean): copy `drizzle-staged/tenancy_enforce.sql` into
+   `drizzle/` under the next free migration number and run `pnpm db:migrate:remote`. It drops the single-workspace autofill triggers and
    adds triggers that refuse a missing or changed `workspace_id`, a page whose parent is in another
    workspace, and a teamspace share from another workspace. It lives outside `drizzle/` so a normal
    deploy never applies it early. CI runs the unit suite a second time with `EASEL_ENFORCE=1`, which
