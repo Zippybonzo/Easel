@@ -32,10 +32,12 @@ import {
   ListCollapse,
   ListOrdered,
   ListTree,
+  Map as MapIcon,
   MapPin,
   Minus,
   MousePointerClick,
   Music2,
+  Newspaper,
   Paperclip,
   Quote,
   RefreshCw,
@@ -315,6 +317,8 @@ export function buildSlashItems(
     ["List", "list", "Add a compact list.", List],
     ["Calendar", "calendar", "Add a calendar.", Calendar],
     ["Timeline", "timeline", "Add a timeline.", GanttChart],
+    ["Map", "map", "Add a map of places.", MapIcon],
+    ["Feed", "feed", "Add a feed of pages.", Newspaper],
   ] as const;
   for (const [label, layout, subtext, LayoutIcon] of layouts)
     add(

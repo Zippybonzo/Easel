@@ -90,6 +90,8 @@ export const viewLayouts = [
   "calendar",
   "timeline",
   "chart",
+  "map",
+  "feed",
   "form",
 ] as const;
 export type ViewLayout = (typeof viewLayouts)[number];

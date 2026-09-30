@@ -6,6 +6,8 @@ export const layoutLabels = {
   calendar: "Calendar",
   timeline: "Timeline",
   chart: "Chart",
+  map: "Map",
+  feed: "Feed",
   form: "Form",
 } as const;
 
@@ -17,6 +19,8 @@ export const layoutIcons = {
   calendar: "Calendar",
   timeline: "GanttChart",
   chart: "BarChart3",
+  map: "Map",
+  feed: "Newspaper",
   form: "ClipboardList",
 } as const;
 

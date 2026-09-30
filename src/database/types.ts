@@ -148,6 +148,17 @@ export type ChartOptions = TableOptions & {
   compareToPrevious?: boolean;
 };
 
+export type MapOptions = TableOptions & {
+  placeProperty?: string;
+  colorProperty?: string | null;
+  mapView?: { lat: number; lng: number; zoom: number };
+};
+
+export type FeedOptions = TableOptions & {
+  feedTime?: "created" | "edited";
+  showPageContent?: boolean;
+};
+
 export type FormOptions = TableOptions;
 
 export type RepeatConfig = {
@@ -167,6 +178,8 @@ export type ViewOptions = Partial<
     CalendarOptions &
     TimelineOptions &
     ChartOptions &
+    MapOptions &
+    FeedOptions &
     FormOptions
 > & { ownerBlock?: string };
 
@@ -211,7 +224,17 @@ export type ViewDTO = {
   id: string;
   databaseId: string;
   name: string;
-  layout: "table" | "board" | "gallery" | "list" | "calendar" | "timeline" | "chart" | "form";
+  layout:
+    | "table"
+    | "board"
+    | "gallery"
+    | "list"
+    | "calendar"
+    | "timeline"
+    | "chart"
+    | "map"
+    | "feed"
+    | "form";
   icon?: string | null;
   sortIndex: number;
   filter?: FilterGroup | null;

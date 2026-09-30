@@ -13,7 +13,18 @@ const body = z.object({
   title: z.string().max(2000).default("Untitled"),
   isInline: z.boolean().default(false),
   layout: z
-    .enum(["table", "board", "gallery", "list", "calendar", "timeline", "chart", "form"])
+    .enum([
+      "table",
+      "board",
+      "gallery",
+      "list",
+      "calendar",
+      "timeline",
+      "chart",
+      "map",
+      "feed",
+      "form",
+    ])
     .default("table"),
 });
 
