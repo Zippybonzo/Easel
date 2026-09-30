@@ -10,7 +10,7 @@ import {
   SESSION_TTL_MS,
 } from "@/server/auth/constants";
 import { avatarUrl, discordClient, fetchDiscordUser, fetchUserGuilds } from "@/server/auth/discord";
-import { createSession } from "@/server/auth/session";
+import { startSession } from "@/server/auth/sign-in";
 import { env } from "@/server/cf";
 import { all, db } from "@/server/db/client";
 import { chunked, placeholders } from "@/server/db/in-list";
@@ -128,28 +128,12 @@ export async function GET(request: Request) {
     return fail(paused ? "role" : "guild");
   }
 
-  const session = await createSession(userId, {
-    ip: await clientIp(),
-    ua: request.headers.get("user-agent"),
+  await startSession({
+    userId,
+    request,
+    store,
+    activeWorkspaceIds: active.map((m) => m.workspace.id),
   });
-
-  const secure = url.protocol === "https:";
-  store.set(SESSION_COOKIE, session.id, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-    maxAge: Math.floor(SESSION_TTL_MS / 1000),
-  });
-  const last = store.get(WORKSPACE_COOKIE)?.value;
-  if (!active.some((m) => m.workspace.id === last) && active[0])
-    store.set(WORKSPACE_COOKIE, active[0].workspace.id, {
-      httpOnly: false,
-      secure,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 365 * 86_400,
-    });
 
   return Response.redirect(`${env().APP_URL}${redirect ?? "/"}`, 302);
 }

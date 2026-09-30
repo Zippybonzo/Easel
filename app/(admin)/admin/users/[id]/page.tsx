@@ -11,7 +11,7 @@ export const metadata = { title: "User" };
 export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const admin = await adminOrNotFound();
   const { id } = await params;
-  const { user, memberships, sessionCount } = await getAdminUser(id);
+  const { user, memberships, sessionCount, credential } = await getAdminUser(id);
   return (
     <>
       <PageHeader
@@ -47,7 +47,23 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
           banned={!!user.banned_at}
           sessionCount={sessionCount}
           isSelf={admin.user.id === user.id}
+          hasPassword={!!credential}
         />
+        <p className="mt-3 text-[13px] text-[var(--text-secondary)]">
+          {credential ? (
+            <>
+              Password sign-in as <span className="font-medium">{credential.login}</span>
+              {credential.last_login_at ? (
+                <>
+                  {" "}
+                  · last used <When at={credential.last_login_at} />
+                </>
+              ) : null}
+            </>
+          ) : (
+            "No password sign-in set."
+          )}
+        </p>
       </Section>
       <Section title="Workspaces">
         {memberships.length ? (

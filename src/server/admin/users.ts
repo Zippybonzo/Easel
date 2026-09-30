@@ -3,7 +3,7 @@ import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { invalidateUserSessions } from "../auth/session";
 import { all, db, first } from "../db/client";
-import { users } from "../db/schema";
+import { userCredentials, users } from "../db/schema";
 import { type PlatformAdminContext, auditEntry } from "../tenancy/platform";
 
 export type UserRow = {
@@ -51,10 +51,14 @@ export async function getAdminUser(id: string) {
     ),
     first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?", [id]),
   ]);
-  return { user, memberships, sessionCount: sessions?.n ?? 0 };
+  const credential = await first<{ login: string; last_login_at: string | null }>(
+    "SELECT login, last_login_at FROM user_credentials WHERE user_id = ?",
+    [id],
+  );
+  return { user, memberships, sessionCount: sessions?.n ?? 0, credential: credential ?? null };
 }
 
-export const userActions = ["ban", "unban", "revoke_sessions"] as const;
+export const userActions = ["ban", "unban", "revoke_sessions", "remove_password"] as const;
 export type UserAction = (typeof userActions)[number];
 
 export async function changeUser(
@@ -99,6 +103,20 @@ export async function changeUser(
         ipHash: ip,
       }),
     ] as [any, ...any[]]);
+    return;
+  }
+  if (action === "remove_password") {
+    await db().batch([
+      db().delete(userCredentials).where(eq(userCredentials.userId, id)),
+      auditEntry(actor, {
+        action: "user.remove_password",
+        targetType: "user",
+        targetId: id,
+        reason: reason ?? null,
+        ipHash: ip,
+      }),
+    ] as [any, ...any[]]);
+    await invalidateUserSessions(id);
     return;
   }
   await db().batch([

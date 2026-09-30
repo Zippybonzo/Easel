@@ -14,3 +14,4 @@ export * from "./analytics";
 export * from "./calendar";
 export * from "./automations";
 export * from "./reminders";
+export * from "./credentials";

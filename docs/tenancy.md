@@ -80,6 +80,35 @@ The migration is additive and the old worker keeps working through every step.
 mirrored onto `users.role` and `users.disabled` on every change, so the old worker sees the same
 members. After step 6, use D1 Time Travel.
 
+## Password sign-in
+
+Discord stays the main way in, but any user can also set a username and password in
+**Settings → My account → Password sign-in**, then use "Sign in with a username and password" on
+the login page. It exists mainly so platform admins can reach `/admin` when Discord is down or an
+OAuth setting is broken.
+
+- Passwords are 12–256 characters, stored as PBKDF2-SHA256 with a random salt and 100,000
+  iterations (the most Workers' WebCrypto allows) in `user_credentials`. Usernames are unique,
+  lower-case, 3–32 characters.
+- Sign-in follows the same access rules as Discord: you need an active membership, `MULTI_TENANCY`
+  on, or platform-admin rights. Banned users are refused. Memberships are not re-synced from
+  Discord at a password sign-in; the hourly bot sync keeps them current.
+- Five wrong passwords lock the account for 15 minutes. Attempts are also rate limited to 20 per
+  15 minutes per address and 10 per username, through the rate-limiter Durable Object. Unknown
+  usernames cost the same hash as real ones, so response times don't reveal which exist.
+- Changing or removing a password needs the current one. A platform admin can remove anyone's
+  password from the user page in the admin console, which also signs them out everywhere and is
+  recorded in the audit log.
+- **Break-glass**, when Discord is down and nobody has a password yet:
+  `EASEL_PASSWORD='…' pnpm admin:set-password -- --user <discord id or username> --login <name> --remote`.
+  The user must have signed in with Discord once, and must be listed in
+  `PLATFORM_ADMIN_DISCORD_IDS` (or `platform_admins`) to open the admin console.
+- **Password-only accounts**: `pnpm user:add` (add `--remote` for production) asks for a username,
+  display name, email, and password, then a workspace and role (member, admin or guest), and
+  whether to grant platform admin access. The account gets a placeholder `local:<id>` Discord id,
+  and its membership is marked manual, so the Discord sync leaves it alone. Everything it writes
+  goes in one batch, and the creation is recorded in the admin audit log.
+
 ## Discord setup
 
 - The bot needs the **Server Members Intent** (privileged). The hourly sync pages through the

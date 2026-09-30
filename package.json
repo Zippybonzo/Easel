@@ -27,7 +27,9 @@
     "test:e2e": "playwright test",
     "audit:no-ai": "tsx scripts/audit-no-ai.ts",
     "docs:api": "tsx scripts/build-openapi.ts",
-    "prepare": "husky"
+    "prepare": "husky",
+    "admin:set-password": "tsx scripts/set-password.ts",
+    "user:add": "tsx scripts/add-user.ts"
   },
   "dependencies": {
     "@blocknote/code-block": "0.39.2",

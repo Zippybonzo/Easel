@@ -11,6 +11,7 @@ import { useState } from "react";
 import { CalendarFeedsList } from "../../calendar/feeds-list";
 import { useTheme, useWorkspace } from "../providers";
 import { ApiTokens } from "./api-tokens";
+import { PasswordSettings } from "./password";
 
 export function AccountSettings({
   user,
@@ -64,6 +65,11 @@ export function AccountSettings({
             ]}
           />
         </Field>
+      </section>
+
+      <section className="mb-8 border-t border-[var(--border)] pt-4">
+        <h2 className="mb-2 text-[15px] font-semibold">Password sign-in</h2>
+        <PasswordSettings defaultLogin={user.username.toLowerCase().replace(/[^a-z0-9._-]/g, "")} />
       </section>
 
       <section className="mb-8 border-t border-[var(--border)] pt-4">
