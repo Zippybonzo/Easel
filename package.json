@@ -74,7 +74,7 @@
     "date-fns": "^4.1.0",
     "diff-match-patch": "^1.0.5",
     "dompurify": "^3.2.4",
-    "drizzle-orm": "^0.40.0",
+    "drizzle-orm": "^0.45.2",
     "emoji-mart": "^5.6.0",
     "ical.js": "^2",
     "katex": "^0.16.21",
