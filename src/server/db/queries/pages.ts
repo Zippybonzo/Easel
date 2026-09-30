@@ -3,6 +3,7 @@ import { newId } from "@/lib/ids";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { recordPageView } from "../../analytics";
 import type { SessionUser } from "../../auth/session";
 import { localGet, localSet } from "../../cache/local";
 import { copyPageFileRefs } from "../../files";
@@ -19,6 +20,8 @@ import {
   pageDocuments,
   pageFavorites,
   pageShares,
+  pageViewDaily,
+  pageViewerDaily,
   pageVisits,
   pages,
   properties,
@@ -395,6 +398,8 @@ export async function deletePagePermanently(pageId: string): Promise<void> {
       db().delete(publishedPages).where(inArray(publishedPages.pageId, slice)),
       db().delete(pageFavorites).where(inArray(pageFavorites.pageId, slice)),
       db().delete(pageVisits).where(inArray(pageVisits.pageId, slice)),
+      db().delete(pageViewDaily).where(inArray(pageViewDaily.pageId, slice)),
+      db().delete(pageViewerDaily).where(inArray(pageViewerDaily.pageId, slice)),
       db().delete(relations).where(inArray(relations.fromPageId, slice)),
       db().delete(relations).where(inArray(relations.toPageId, slice)),
     ] as [any, ...any[]]);
@@ -658,6 +663,7 @@ export async function recordVisit(userId: string, pageId: string): Promise<void>
       target: [pageVisits.userId, pageVisits.pageId],
       set: { visitedAt: now },
     });
+  await recordPageView(userId, pageId);
 }
 
 export async function recentPages(userId: string, limit: number, workspaceId: string) {

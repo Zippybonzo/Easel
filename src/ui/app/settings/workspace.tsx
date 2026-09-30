@@ -230,6 +230,19 @@ export function WorkspaceSettingsForm({
             }}
           />
         </Field>
+        <Field
+          label="Page analytics"
+          description="Record page views and show view counts to members."
+        >
+          <Switch
+            checked={settings.pageAnalyticsEnabled !== false}
+            disabled={!canManage}
+            onCheckedChange={(v) => {
+              setSettings((s: any) => ({ ...s, pageAnalyticsEnabled: v }));
+              patch({ settings: { pageAnalyticsEnabled: v } });
+            }}
+          />
+        </Field>
         <Field label="Week starts on">
           <Select
             value={String(settings.startWeekOn ?? 1)}

@@ -69,6 +69,8 @@ const STEPS: Step[] = [
   "files",
   [scoped("teamspace_members", "teamspace_id", TEAMSPACES)],
   [scoped("teamspace_discord_roles", "teamspace_id", TEAMSPACES)],
+  [direct("page_view_daily")],
+  [direct("page_viewer_daily")],
   [direct("activity")],
   [direct("notifications")],
   [direct("api_tokens")],

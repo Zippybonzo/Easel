@@ -1,5 +1,6 @@
 import { nowIso } from "@/lib/time";
 import { eq, lt } from "drizzle-orm";
+import { purgeOldAnalytics } from "../analytics";
 import { purgeExpiredSessions } from "../auth/session";
 import type { SessionUser } from "../auth/session";
 import { all, db, raw, run } from "../db/client";
@@ -85,6 +86,7 @@ export async function runDailyCron(): Promise<Record<string, number>> {
       retentionFromSettings(ws.settings_json),
     );
 
+  const analyticsRemoved = await purgeOldAnalytics();
   const sessionsRemoved = await purgeExpiredSessions();
   const purgeable = await all<{ id: string }>(
     "SELECT id FROM workspace WHERE status = 'deleted' AND purge_after IS NOT NULL AND purge_after < ? LIMIT 20",
@@ -99,6 +101,7 @@ export async function runDailyCron(): Promise<Record<string, number>> {
     pagesPurged: toPurge.length,
     indexRowsRemoved,
     versionsRemoved,
+    analyticsRemoved,
     sessionsRemoved,
     workspacesPurging: purgeable.length,
   };

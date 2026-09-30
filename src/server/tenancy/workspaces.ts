@@ -20,6 +20,7 @@ export const defaultSettings = (): WorkspaceSettings => ({
   adminsSeePrivateTeamspaces: true,
   startWeekOn: 1,
   allowAnonymousForms: true,
+  pageAnalyticsEnabled: true,
 });
 
 export const defaultQuotas = (): Omit<

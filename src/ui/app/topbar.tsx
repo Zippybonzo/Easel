@@ -5,6 +5,7 @@ import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
+  BarChart3,
   ChevronsRight,
   Clock,
   Download,
@@ -86,8 +87,8 @@ export function Topbar({
   page: PageMeta | null;
   sidebarCollapsed: boolean;
   onExpandSidebar: () => void;
-  onTogglePanel: (panel: "comments" | "history" | "updates" | null) => void;
-  activePanel: "comments" | "history" | "updates" | null;
+  onTogglePanel: (panel: "comments" | "history" | "updates" | "analytics" | null) => void;
+  activePanel: "comments" | "history" | "updates" | "analytics" | null;
   overCover?: boolean;
   /** Phone layout: chrome collapses into the hamburger and overflow menu. */
   mobile?: boolean;
@@ -305,6 +306,14 @@ export function Topbar({
                       <MenuSeparator />
                     </>
                   ) : null}
+                  {user.role === "guest" ? null : (
+                    <MenuItem
+                      icon={<BarChart3 size={15} />}
+                      onSelect={() => onTogglePanel("analytics")}
+                    >
+                      Page analytics
+                    </MenuItem>
+                  )}
                   <PageMenuExtras
                     pageId={page.id}
                     kind={page.kind}

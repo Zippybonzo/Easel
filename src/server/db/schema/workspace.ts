@@ -11,6 +11,7 @@ export type WorkspaceSettings = {
   adminsSeePrivateTeamspaces: boolean;
   startWeekOn: 0 | 1;
   allowAnonymousForms: boolean;
+  pageAnalyticsEnabled?: boolean;
 };
 
 export const workspaceStatuses = ["active", "suspended", "deleted"] as const;
