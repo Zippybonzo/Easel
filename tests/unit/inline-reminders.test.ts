@@ -355,6 +355,15 @@ describe("sending", () => {
     expect((await stored("a-secret"))[0]!.sent_at).not.toBeNull();
   });
 
+  it("only reminds people who can edit the page", async () => {
+    await env.DB.prepare(
+      "INSERT INTO page_shares (page_id, subject_type, subject_id, role, created_at, updated_at) VALUES ('a-secret', 'user', 'abe', 'view', '2026', '2026')",
+    ).run();
+    await seedDue("a-secret", "abe", at(-HOUR), A, "view-only");
+    await sendInlineReminders(NOW);
+    expect(await notificationsFor("abe")).toHaveLength(0);
+  });
+
   it("stops reminding once view access is revoked between save and send", async () => {
     await seedDue("a-page", "abe", at(-HOUR));
     await env.DB.prepare("UPDATE teamspaces SET access = 'private' WHERE id = 'a-open'").run();

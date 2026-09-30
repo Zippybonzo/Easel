@@ -4,7 +4,8 @@ import { all, raw, run } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
 import { createNotification } from "../db/queries/notifications";
 import { queueDiscordDm } from "../notifications/dm";
-import { filterVisiblePageIds } from "../permissions/resolve";
+import { resolvePagePermissions } from "../permissions/resolve";
+import { atLeast } from "../permissions/types";
 import { activeMemberIds } from "../tenancy/workspaces";
 
 export const REMINDER_RUN_LIMIT = 500;
@@ -82,9 +83,10 @@ export async function sendInlineReminders(now = Date.now()): Promise<number> {
   const visible = new Map<string, Set<string>>();
   for (const [userId, pageIds] of pagesByUser) {
     const seen = new Set<string>();
-    for (const slice of chunked([...pageIds]))
-      for (const id of await filterVisiblePageIds({ id: userId } as SessionUser, slice))
-        seen.add(id);
+    for (const slice of chunked([...pageIds])) {
+      const levels = await resolvePagePermissions({ id: userId } as SessionUser, slice);
+      for (const [id, level] of levels) if (atLeast(level, "edit")) seen.add(id);
+    }
     visible.set(userId, seen);
   }
 
@@ -106,13 +108,14 @@ export async function sendInlineReminders(now = Date.now()): Promise<number> {
         snippet: row.title,
       },
     });
-    await queueDiscordDm({
-      userId: row.user_id,
-      workspaceId: row.workspace_id,
-      kind: "date_reminder",
-      pageId: row.page_id,
-      snippet: row.title,
-    });
+    if (created)
+      await queueDiscordDm({
+        userId: row.user_id,
+        workspaceId: row.workspace_id,
+        kind: "date_reminder",
+        pageId: row.page_id,
+        snippet: row.title,
+      });
     await run("INSERT OR IGNORE INTO jobs_dedup (key, expires_at) VALUES (?, ?)", [
       dedupeKey(row),
       new Date(now + 7 * DAY).toISOString(),
