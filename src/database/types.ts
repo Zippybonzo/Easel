@@ -116,12 +116,17 @@ export type CalendarOptions = TableOptions & {
   mode?: "month" | "week";
 };
 
+export type TimelineZoom = "day" | "week" | "biweek" | "month" | "quarter" | "year";
+
 export type TimelineOptions = TableOptions & {
   dateProperty?: string;
   endDateProperty?: string | null;
   showTable?: boolean;
   tablePropertyIds?: string[];
-  zoom?: "hours" | "day" | "week" | "biweek" | "month" | "quarter" | "year";
+  tableWidths?: Record<string, number>;
+  zoom?: TimelineZoom | "hours";
+  colorPropertyId?: string | null;
+  showWeekends?: boolean;
   dependencies?: { relationPropertyId: string } | null;
 };
 

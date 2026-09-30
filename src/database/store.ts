@@ -265,32 +265,33 @@ export function useDatabaseData(
     }, 900);
   }, [view, loadRows, localState.limit]);
 
-  const updateValue = useCallback(
-    async (pageId: string, propertyId: string, value: unknown) => {
+  const updateValues = useCallback(
+    async (pageId: string, values: Record<string, unknown>) => {
       setResult((prev) =>
-        prev
-          ? mapRows(prev, pageId, (r) => ({ ...r, values: { ...r.values, [propertyId]: value } }))
-          : prev,
+        prev ? mapRows(prev, pageId, (r) => ({ ...r, values: { ...r.values, ...values } })) : prev,
       );
       inflightEdits.current.set(pageId, (inflightEdits.current.get(pageId) ?? 0) + 1);
       try {
         const res = await apiPatch<{ row: RowDTO | null }>(`/api/rows/${pageId}/values`, {
-          values: { [propertyId]: value },
+          values,
         });
         const remaining = (inflightEdits.current.get(pageId) ?? 1) - 1;
         if (res.row && remaining === 0)
           setResult((prev) =>
             prev ? mapRows(prev, pageId, (r) => ({ ...r, ...res.row! })) : prev,
           );
-        const property = database?.properties.find((p) => p.id === propertyId);
-        const affectsQuery =
-          !!view &&
-          (view.group?.propertyId === propertyId ||
-            view.sorts.some((s) => s.property === propertyId) ||
-            JSON.stringify(view.filter ?? {}).includes(propertyId) ||
-            (view.options.aggregations && propertyId in view.options.aggregations) ||
-            property?.type === "relation" ||
-            property?.type === "title");
+        const affectsQuery = Object.keys(values).some((propertyId) => {
+          const property = database?.properties.find((p) => p.id === propertyId);
+          return (
+            !!view &&
+            (view.group?.propertyId === propertyId ||
+              view.sorts.some((s) => s.property === propertyId) ||
+              JSON.stringify(view.filter ?? {}).includes(propertyId) ||
+              (view.options.aggregations && propertyId in view.options.aggregations) ||
+              property?.type === "relation" ||
+              property?.type === "title")
+          );
+        });
         if (affectsQuery) scheduleQuietReload();
       } catch (e) {
         scheduleQuietReload();
@@ -302,6 +303,12 @@ export function useDatabaseData(
       }
     },
     [view, database, scheduleQuietReload],
+  );
+
+  const updateValue = useCallback(
+    (pageId: string, propertyId: string, value: unknown) =>
+      updateValues(pageId, { [propertyId]: value }),
+    [updateValues],
   );
 
   const createRow = useCallback(
@@ -413,6 +420,7 @@ export function useDatabaseData(
     refresh,
     updateView,
     updateValue,
+    updateValues,
     createRow,
     loadMore,
     loadMoreGroup,
