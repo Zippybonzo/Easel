@@ -69,25 +69,25 @@ export default async function PublicFormPage({
       </Notice>
     );
 
+  if (access.state === "closed")
+    return (
+      <Notice title={form.settings.title ?? "Form"}>
+        <p className="text-[15px] text-[var(--text-secondary)]">
+          {access.reason === "limit"
+            ? "This form has reached its response limit."
+            : "This form is no longer accepting responses."}
+        </p>
+      </Notice>
+    );
+
   return (
-    <main className={embed ? "px-4 py-6" : "px-6 py-16"}>
-      <div className="mx-auto w-full max-w-[640px]">
-        {!embed ? (
-          <header className="mb-8">
-            <h1 className="text-[32px] font-bold leading-tight">{form.settings.title}</h1>
-          </header>
-        ) : null}
-        <FormPage
-          form={form}
-          turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null}
-          loggedIn={!!auth}
-        />
-        {!embed ? (
-          <footer className="mt-12 text-[12px] text-[var(--text-tertiary)]">
-            Powered by {workspaceName}
-          </footer>
-        ) : null}
-      </div>
-    </main>
+    <FormPage
+      form={form}
+      turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null}
+      loggedIn={!!auth}
+      fillToken={access.fillToken}
+      embed={!!embed}
+      workspaceName={workspaceName}
+    />
   );
 }

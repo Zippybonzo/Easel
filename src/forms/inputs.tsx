@@ -8,6 +8,14 @@ import { Checkbox, Input, RadioGroup, Select, Slider, Switch, Textarea } from "@
 import { Loader2, Paperclip, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+function dateInputValue(iso: string, withTime: boolean): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  if (!withTime) return date.toISOString().slice(0, 10);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
 function LongAnswer({
   value,
   rows,
@@ -85,7 +93,9 @@ export function QuestionInput({
         );
 
       case "number":
-        return override?.min !== undefined && override?.max !== undefined ? (
+        return override?.display === "slider" &&
+          Number.isFinite(override?.min) &&
+          Number.isFinite(override?.max) ? (
           <div className="flex items-center gap-3">
             <Slider
               min={override.min}
@@ -100,6 +110,8 @@ export function QuestionInput({
           <Input
             type="number"
             disabled={disabled}
+            min={Number.isFinite(override?.min) ? override?.min : undefined}
+            max={Number.isFinite(override?.max) ? override?.max : undefined}
             placeholder={placeholder || "0"}
             value={value === null || value === undefined ? "" : String(value)}
             onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
@@ -108,7 +120,21 @@ export function QuestionInput({
 
       case "select":
       case "status":
-        return display === "radio" ? (
+        return display === "chips" ? (
+          <div className="flex flex-wrap gap-1.5">
+            {options.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                disabled={disabled}
+                onClick={() => onChange(value === o.id ? "" : o.id)}
+                className={value === o.id ? "opacity-100" : "opacity-50"}
+              >
+                <Chip color={o.color}>{o.name}</Chip>
+              </button>
+            ))}
+          </div>
+        ) : display === "radio" ? (
           <RadioGroup
             value={String(value ?? "")}
             onValueChange={onChange}
@@ -127,12 +153,14 @@ export function QuestionInput({
 
       case "multi_select": {
         const selected = (value as string[]) ?? [];
+        const limit = Number(override?.maxSelections) > 0 ? Number(override?.maxSelections) : null;
+        const full = limit !== null && selected.length >= limit;
         return display === "checkboxes" ? (
           <div className="flex flex-col gap-1.5">
             {options.map((o) => (
               <label key={o.id} className="flex items-center gap-2 text-[14px]">
                 <Checkbox
-                  disabled={disabled}
+                  disabled={disabled || (full && !selected.includes(o.id))}
                   checked={selected.includes(o.id)}
                   onCheckedChange={(v) =>
                     onChange(v ? [...selected, o.id] : selected.filter((s) => s !== o.id))
@@ -148,7 +176,7 @@ export function QuestionInput({
               <button
                 key={o.id}
                 type="button"
-                disabled={disabled}
+                disabled={disabled || (full && !selected.includes(o.id))}
                 onClick={() =>
                   onChange(
                     selected.includes(o.id)
@@ -161,6 +189,11 @@ export function QuestionInput({
                 <Chip color={o.color}>{o.name}</Chip>
               </button>
             ))}
+            {limit !== null ? (
+              <span className="basis-full text-[12px] text-[var(--text-tertiary)]">
+                Choose up to {limit}
+              </span>
+            ) : null}
           </div>
         );
       }
@@ -171,9 +204,7 @@ export function QuestionInput({
           <Input
             type={override?.withTime ? "datetime-local" : "date"}
             disabled={disabled}
-            value={
-              v?.start ? new Date(v.start).toISOString().slice(0, override?.withTime ? 16 : 10) : ""
-            }
+            value={v?.start ? dateInputValue(v.start, !!override?.withTime) : ""}
             onChange={(e) =>
               onChange(
                 e.target.value
@@ -255,6 +286,7 @@ function FileQuestion({
   disabled?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const ids = (value as string[]) ?? [];
   const maxCount = override?.maxCount ?? 5;
@@ -288,8 +320,9 @@ function FileQuestion({
             onChange={async (e) => {
               const file = e.target.files?.[0];
               if (!file) return;
+              setUploadError(null);
               if (file.size > maxSize) {
-                alert(`Files must be under ${Math.round(maxSize / 1024 / 1024)} MB`);
+                setUploadError(`Files must be under ${Math.round(maxSize / 1024 / 1024)} MB`);
                 return;
               }
               setUploading(true);
@@ -297,13 +330,17 @@ function FileQuestion({
                 const id = await uploadFile(file);
                 setNames((prev) => ({ ...prev, [id]: file.name }));
                 onChange([...ids, id]);
+              } catch (err) {
+                setUploadError((err as Error).message || "Upload failed");
               } finally {
                 setUploading(false);
+                e.target.value = "";
               }
             }}
           />
         </label>
       ) : null}
+      {uploadError ? <p className="text-[12px] text-[var(--danger)]">{uploadError}</p> : null}
     </div>
   );
 }

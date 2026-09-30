@@ -1,5 +1,5 @@
+import { isHttpsUrl } from "@/forms/sections";
 import { badRequest } from "@/lib/errors";
-import { httpUrl } from "@/lib/urls";
 import { zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { loadForm, updateForm } from "@/server/db/queries/forms";
@@ -10,7 +10,7 @@ import { z } from "zod";
 const zRedirectUrl = z
   .string()
   .max(2000)
-  .refine((v) => v === "" || httpUrl(v) !== null, "Redirects must be an http(s) URL");
+  .refine((v) => v === "" || isHttpsUrl(v), "Redirects must be an https URL");
 
 const zSettings = z
   .object({
@@ -28,6 +28,9 @@ const zSettings = z
     responseLimit: z.number().int().min(0).max(1_000_000).nullable(),
     notifyInApp: z.boolean(),
     notifyDiscord: z.boolean(),
+    anonymousResponses: z.boolean(),
+    honeypot: z.boolean(),
+    minFillSeconds: z.number().int().min(0).max(600).nullable(),
     hiddenDefaults: z.record(z.string().max(64), z.unknown()).nullable(),
     submitterPropertyId: z.string().max(64).nullable(),
     coverJson: zPageCover.nullable(),
@@ -59,6 +62,11 @@ export const PATCH = route(async (request, { params }) => {
       })
       .strict(),
   );
+  const merged = { ...existing.settings, ...(body.settings ?? {}) };
+  if (merged.anonymousResponses && merged.onePerUser)
+    throw badRequest("One response per person cannot be combined with anonymous responses");
+  if (merged.anonymousResponses && merged.submitterPropertyId)
+    throw badRequest("Anonymous responses cannot record the responder");
   const properties = new Map(existing.properties.map((p) => [p.id, p]));
   const submitter = body.settings?.submitterPropertyId;
   if (submitter && properties.get(submitter)?.type !== "person")

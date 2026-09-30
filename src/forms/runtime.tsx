@@ -4,16 +4,18 @@ import { propertyType } from "@/database/properties/registry";
 import type { PropertyDTO } from "@/database/types";
 import { apiPost } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
-import { httpUrl } from "@/lib/urls";
 import { Button } from "@/ui/button";
 import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { QuestionInput } from "./inputs";
+import { applyOverride } from "./overrides";
 import { parseConditional, parseOverride } from "./question-block";
 import {
   type Conditional,
   type FormSection,
+  effectiveAnswers,
   evaluateConditional,
+  isHttpsUrl,
   questionIdsIn,
   resolveNext,
   splitSections,
@@ -25,6 +27,7 @@ export type FormPayload = {
   settings: any;
   publicToken: string;
   properties: PropertyDTO[];
+  members?: { id: string; name: string }[];
 };
 
 type Question = {
@@ -65,11 +68,13 @@ export function FormRuntime({
   preview,
   turnstileSiteKey,
   loggedIn,
+  fillToken,
 }: {
   form: FormPayload;
   preview?: boolean;
   turnstileSiteKey?: string | null;
   loggedIn?: boolean;
+  fillToken?: string | null;
 }) {
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -114,8 +119,18 @@ export function FormRuntime({
 
   const settings = form.settings ?? {};
 
-  const visible = (question: Question) =>
-    evaluateConditional(question.conditional, answers, questions);
+  const shown = useMemo(() => {
+    const out = new Set<string>();
+    const seen: Record<string, unknown> = {};
+    for (const question of questions) {
+      if (!evaluateConditional(question.conditional, seen, questions)) continue;
+      out.add(question.id);
+      if (question.propertyId in answers) seen[question.propertyId] = answers[question.propertyId];
+    }
+    return out;
+  }, [questions, answers]);
+
+  const visible = (question: Question) => shown.has(question.id);
 
   const validate = (scope: Question[]): Record<string, string> => {
     const next: Record<string, string> = {};
@@ -126,8 +141,13 @@ export function FormRuntime({
       const core = propertyType(property.type);
       const value = answers[question.propertyId] ?? core.empty();
       const validated = core.validate(value, property.config);
-      if (!validated.ok) next[question.propertyId] = validated.error;
-      else if (question.required && core.isEmpty(validated.value, property.config))
+      if (!validated.ok) {
+        next[question.propertyId] = validated.error;
+        continue;
+      }
+      const bounded = applyOverride(property, question.override, validated.value);
+      if (!bounded.ok) next[question.propertyId] = bounded.error;
+      else if (question.required && core.isEmpty(bounded.value as never, property.config))
         next[question.propertyId] = "This question is required";
     }
     return next;
@@ -178,7 +198,7 @@ export function FormRuntime({
       </div>
     );
 
-  if (settings.accepting === false)
+  if (settings.accepting === false && !preview)
     return (
       <p className="py-16 text-center text-[15px] text-[var(--text-secondary)]">
         This form is no longer accepting responses.
@@ -189,9 +209,16 @@ export function FormRuntime({
     setSubmitting(true);
     setFailure(null);
     try {
-      await apiPost(`/f/${form.publicToken}/submit`, { answers, turnstileToken });
+      await apiPost(`/f/${form.publicToken}/submit`, {
+        answers: effectiveAnswers(questions, answers, questionIdsIn(sections, reachable)),
+        turnstileToken,
+        website: honeypot,
+        fillToken: fillToken ?? null,
+      });
       const redirect =
-        settings.confirmationType === "redirect" ? httpUrl(settings.redirectUrl) : null;
+        settings.confirmationType === "redirect" && isHttpsUrl(settings.redirectUrl)
+          ? settings.redirectUrl
+          : null;
       if (redirect) location.href = redirect;
       else setDone(true);
     } catch (err) {
@@ -200,6 +227,19 @@ export function FormRuntime({
       setSubmitting(false);
     }
   };
+
+  const visibleQuestions = questions.filter(
+    (q) => shown.has(q.id) && byPropertyId.has(q.propertyId),
+  );
+  const answered = visibleQuestions.filter(
+    (q) =>
+      !propertyType(byPropertyId.get(q.propertyId)!.type).isEmpty(
+        (answers[q.propertyId] ??
+          propertyType(byPropertyId.get(q.propertyId)!.type).empty()) as never,
+        byPropertyId.get(q.propertyId)!.config,
+      ),
+  ).length;
+  const showProgress = !paged && visibleQuestions.length >= 6;
 
   const atEnd = !paged || resolveNext(sections, current, answers, questions) === "submit";
 
@@ -244,23 +284,28 @@ export function FormRuntime({
       if (!question || !visible(question)) return null;
       const property = byPropertyId.get(question.propertyId);
       if (!property) return null;
+      const override =
+        property.type === "person"
+          ? { ...question.override, members: form.members ?? [] }
+          : question.override;
       return (
-        <div key={block.id}>
-          <label className="mb-1.5 block text-[16px] font-medium">
+        <div
+          key={block.id}
+          className="rounded-[10px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow focus-within:shadow-[var(--shadow-card-hover)] sm:p-5"
+        >
+          <label className="mb-1.5 block text-[16px] font-medium leading-snug">
             {question.label || property.name}
             {question.required ? <span className="ml-1 text-[var(--danger)]">*</span> : null}
           </label>
           {question.description ? (
-            <p className="mb-1.5 text-[13px] text-[var(--text-secondary)]">
-              {question.description}
-            </p>
+            <p className="mb-2 text-[13px] text-[var(--text-secondary)]">{question.description}</p>
           ) : null}
           <QuestionInput
             property={property}
             value={answers[question.propertyId]}
             onChange={(value) => setAnswers((prev) => ({ ...prev, [question.propertyId]: value }))}
             placeholder={question.placeholder}
-            override={question.override}
+            override={override}
             error={errors[question.propertyId]}
           />
         </div>
@@ -294,7 +339,20 @@ export function FormRuntime({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-6">
+    <form onSubmit={submit} className="relative flex flex-col gap-3 sm:gap-4">
+      {showProgress ? (
+        <div className="sticky top-0 z-10 -mx-1 flex items-center gap-3 bg-[var(--bg-primary)] px-1 py-2">
+          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-active)]">
+            <span
+              className="block h-full rounded-full bg-[var(--accent)] transition-[width] duration-300 ease-out"
+              style={{ width: `${(answered / visibleQuestions.length) * 100}%` }}
+            />
+          </span>
+          <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
+            {answered} of {visibleQuestions.length}
+          </span>
+        </div>
+      ) : null}
       {paged ? <SectionHeader section={section} index={current} total={sections.length} /> : null}
 
       {(paged ? section.blocks : form.document).map(renderBlock)}
@@ -316,7 +374,13 @@ export function FormRuntime({
 
       {failure ? <p className="text-[13px] text-[var(--danger)]">{failure}</p> : null}
 
-      <div className="flex items-center gap-2">
+      {settings.anonymousResponses ? (
+        <p className="text-[12px] text-[var(--text-tertiary)]">
+          Your responses are anonymous — the form owner will not see who you are.
+        </p>
+      ) : null}
+
+      <div className="flex items-center gap-2 max-sm:[&>button]:flex-1">
         {paged && path.length > 1 ? (
           <Button
             type="button"

@@ -46,13 +46,14 @@ describe("form settings", () => {
     "javascript:alert(document.cookie)",
     "data:text/html,<script>1</script>",
     "//evil.test",
+    "http://example.com/thanks",
   ])("rejects the redirect %s", async (redirectUrl) => {
     const res = await patch({ confirmationType: "redirect", redirectUrl });
     expect(res.status).toBe(400);
     expect((await loadForm(viewId)).settings.redirectUrl).toBeUndefined();
   });
 
-  it("accepts http(s) redirects and clearing the field", async () => {
+  it("accepts https redirects and clearing the field", async () => {
     expect(
       (await patch({ confirmationType: "redirect", redirectUrl: "https://example.com/thanks" }))
         .status,
@@ -208,6 +209,7 @@ describe("form values that point at other pages and files", () => {
 
   it("only accepts uploaded files the responder can read", async () => {
     await setQuestions([files]);
+    await patch({ requireLogin: true });
     const form = await loadForm(viewId);
     await expect(
       submitForm({ token: form.publicToken, answers: { [files]: [secretFile] }, userId: "bob" }),
