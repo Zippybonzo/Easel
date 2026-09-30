@@ -64,6 +64,13 @@
       "when": 1790756812777,
       "tag": "0008_page_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1790759761146,
+      "tag": "0009_user_credentials",
+      "breakpoints": true
     }
   ]
 }

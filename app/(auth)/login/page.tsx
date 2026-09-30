@@ -18,6 +18,18 @@ const ERRORS: Record<string, { title: string; message: string }> = {
     message: "Your Discord server hasn't given you a role that grants access to Easel yet.",
   },
   banned: { title: "Access removed", message: "This account can no longer sign in to Easel." },
+  password: {
+    title: "Wrong username or password",
+    message: "Check both and try again. Accounts lock for 15 minutes after five failed attempts.",
+  },
+  locked: {
+    title: "Account temporarily locked",
+    message: "Too many failed attempts. Wait 15 minutes, or sign in with Discord.",
+  },
+  rate: {
+    title: "Too many attempts",
+    message: "Please wait a few minutes before trying again.",
+  },
   guilds: {
     title: "Could not read your servers",
     message: "Discord did not return your server list. Please try again.",
@@ -31,11 +43,11 @@ const ERRORS: Record<string, { title: string; message: string }> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; redirect?: string }>;
+  searchParams: Promise<{ error?: string; redirect?: string; method?: string }>;
 }) {
   const auth = await getAuth();
   if (auth) redirect("/");
-  const { error, redirect: redirectTo } = await searchParams;
+  const { error, redirect: redirectTo, method } = await searchParams;
   const defaultWs = await defaultWorkspace();
   const workspace = { name: defaultWs?.name ?? "Easel" };
   const problem = error ? ERRORS[error] : null;
@@ -80,6 +92,46 @@ export default async function LoginPage({
           </svg>
           Continue with Discord
         </Link>
+
+        <details className="group mt-4" open={method === "password"}>
+          <summary className="cursor-pointer list-none text-center text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden">
+            Sign in with a username and password
+          </summary>
+          <form method="post" action="/auth/password" className="mt-4 flex flex-col gap-2.5">
+            <input type="hidden" name="redirect" value={redirectTo ?? "/"} />
+            <label className="flex flex-col gap-1 text-[13px] text-[var(--text-secondary)]">
+              Username
+              <input
+                name="login"
+                autoComplete="username"
+                required
+                maxLength={32}
+                className="h-9 rounded-[6px] bg-[var(--bg-input)] px-2.5 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none focus:shadow-[var(--shadow-focus)]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[13px] text-[var(--text-secondary)]">
+              Password
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                maxLength={256}
+                className="h-9 rounded-[6px] bg-[var(--bg-input)] px-2.5 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none focus:shadow-[var(--shadow-focus)]"
+              />
+            </label>
+            <button
+              type="submit"
+              className="mt-1 h-10 rounded-[6px] bg-[var(--accent)] text-[14px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)]"
+            >
+              Sign in
+            </button>
+            <p className="text-[12px] text-[var(--text-tertiary)]">
+              Set one in Settings → My account after signing in with Discord, or ask an admin for an
+              account.
+            </p>
+          </form>
+        </details>
 
         <p className="mt-6 text-[12px] text-[var(--text-tertiary)]">
           By signing in you agree to the workspace rules. Easel stores your Discord username, avatar

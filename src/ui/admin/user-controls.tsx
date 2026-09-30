@@ -10,9 +10,10 @@ export function UserControls({
   banned,
   sessionCount,
   isSelf,
-}: { id: string; banned: boolean; sessionCount: number; isSelf: boolean }) {
+  hasPassword,
+}: { id: string; banned: boolean; sessionCount: number; isSelf: boolean; hasPassword: boolean }) {
   const act = useAdminAction();
-  const [dialog, setDialog] = useState<null | "ban" | "unban" | "revoke">(null);
+  const [dialog, setDialog] = useState<null | "ban" | "unban" | "revoke" | "password">(null);
   const send = (action: string, done: string) => async (reason: string) => {
     await act(
       () =>
@@ -42,6 +43,11 @@ export function UserControls({
         >
           Revoke sessions
         </Button>
+        {hasPassword ? (
+          <Button variant="outline" onClick={() => setDialog("password")} disabled={isSelf}>
+            Remove password
+          </Button>
+        ) : null}
       </div>
       <ConfirmDialog
         open={dialog === "ban"}
@@ -68,6 +74,16 @@ export function UserControls({
         confirmLabel="Revoke"
         destructive
         onConfirm={send("revoke_sessions", "Sessions revoked")}
+      />
+      <ConfirmDialog
+        open={dialog === "password"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="Remove password sign-in"
+        description="Their password is deleted and they are signed out everywhere. They can sign in with Discord and set a new one."
+        confirmLabel="Remove"
+        destructive
+        reasonLabel="Reason"
+        onConfirm={send("remove_password", "Password removed")}
       />
     </>
   );
