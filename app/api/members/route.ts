@@ -1,6 +1,7 @@
 import { json, route } from "@/server/api/handler";
 import { listMembers } from "@/server/db/queries/workspace";
 import { isWorkspaceAdmin, requireWorkspaceContext } from "@/server/tenancy/context";
+import { seatUsage } from "@/server/tenancy/invites";
 
 export const GET = route(async (request) => {
   const ctx = await requireWorkspaceContext();
@@ -31,5 +32,5 @@ export const GET = route(async (request) => {
         ? m.name.toLowerCase().includes(query) || m.username.toLowerCase().includes(query)
         : true,
     );
-  return json({ users: mapped });
+  return json({ users: mapped, seats: admin ? await seatUsage(ctx.workspace.id) : undefined });
 });

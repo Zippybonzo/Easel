@@ -74,7 +74,7 @@ export async function listMembers(
   );
 }
 
-async function mirrorLegacy(workspaceId: string, userId: string): Promise<void> {
+export async function mirrorLegacy(workspaceId: string, userId: string): Promise<void> {
   const ws = await getWorkspaceById(workspaceId);
   if (!ws?.isDefault) return;
   const m = await db().query.workspaceMembers.findFirst({

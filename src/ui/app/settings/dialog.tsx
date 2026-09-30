@@ -13,17 +13,21 @@ import {
   LayoutGrid,
   Search,
   Settings,
+  ShieldCheck,
   User,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../providers";
 import { AccountSettings } from "./account";
+import { GuestsSettings } from "./guests";
 import { ImportSettings } from "./import";
 import { JobsSettings } from "./jobs";
 import { MembersSettings } from "./members";
 import { NotificationSettings } from "./notifications";
+import { SecuritySettings } from "./security";
 import { StorageSettings } from "./storage";
 import { TeamspaceSettings } from "./teamspaces";
 import { WorkspaceSettingsForm } from "./workspace";
@@ -33,6 +37,8 @@ type TabId =
   | "notifications"
   | "workspace"
   | "members"
+  | "guests"
+  | "security"
   | "teamspaces"
   | "import"
   | "storage"
@@ -72,6 +78,20 @@ const TABS: {
     group: "Workspace",
     icon: <Users size={15} />,
     description: "Manage workspace members and roles.",
+  },
+  {
+    id: "guests",
+    label: "Guests",
+    group: "Workspace",
+    icon: <UserPlus size={15} />,
+    description: "See who was invited to individual pages.",
+  },
+  {
+    id: "security",
+    label: "Security",
+    group: "Workspace",
+    icon: <ShieldCheck size={15} />,
+    description: "Review when the platform inspected your workspace.",
   },
   {
     id: "teamspaces",
@@ -114,7 +134,12 @@ export function SettingsDialog({
 }) {
   const { user, workspace } = useWorkspace();
   const tabs = useMemo(
-    () => (user.role === "guest" ? TABS.filter((t) => t.group === "Account") : TABS),
+    () =>
+      user.role === "guest"
+        ? TABS.filter((t) => t.group === "Account")
+        : ["owner", "admin"].includes(user.role)
+          ? TABS
+          : TABS.filter((t) => t.id !== "guests" && t.id !== "security"),
     [user.role],
   );
   const [tab, setTab] = useState<TabId>(
@@ -343,6 +368,12 @@ export function SettingsDialog({
                 ) : (
                   <SettingsSkeleton />
                 )
+              ) : null}
+              {tab === "guests" ? (
+                <GuestsSettings canManage={["owner", "admin"].includes(user.role)} />
+              ) : null}
+              {tab === "security" ? (
+                <SecuritySettings canManage={["owner", "admin"].includes(user.role)} />
               ) : null}
               {tab === "teamspaces" ? (
                 data.ts?.teamspaces ? (

@@ -1,13 +1,15 @@
 "use client";
 
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
-import { Check, Copy, Globe, Link2, Loader2, Search } from "lucide-react";
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
+import { relativeTime } from "@/lib/time";
+import { Check, Copy, Globe, Link2, Loader2, Search, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "../dialog";
 import { Input, Select, Switch } from "../inputs";
 import { useToast } from "../toast";
+import { useWorkspace } from "./providers";
 
 type ShareRow = {
   subjectType: "user" | "teamspace" | "everyone" | "public";
@@ -40,6 +42,7 @@ export function ShareDialog({
   canShare: boolean;
 }) {
   const { toast } = useToast();
+  const { user: viewer } = useWorkspace();
   const [tab, setTab] = useState<"share" | "publish">("share");
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
@@ -229,6 +232,7 @@ export function ShareDialog({
                 </p>
               ) : null}
             </div>
+            {canShare && viewer.role !== "guest" ? <GuestInvites pageId={pageId} /> : null}
           </DialogBody>
         ) : (
           <DialogBody className="px-4 py-4">
@@ -316,5 +320,144 @@ export function ShareDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+type InviteRow = {
+  id: string;
+  role: "view" | "comment" | "edit";
+  targetDiscordId: string | null;
+  maxUses: number;
+  uses: number;
+  expiresAt: string;
+};
+
+const INVITE_ROLES = [
+  { value: "view", label: "Can view" },
+  { value: "comment", label: "Can comment" },
+  { value: "edit", label: "Can edit" },
+];
+
+function GuestInvites({ pageId }: { pageId: string }) {
+  const { toast } = useToast();
+  const [invites, setInvites] = useState<InviteRow[]>([]);
+  const [open, setOpen] = useState(false);
+  const [role, setRole] = useState("view");
+  const [discordId, setDiscordId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+
+  const load = () =>
+    apiGet<{ invites: InviteRow[] }>(`/api/pages/${pageId}/invites`)
+      .then((r) => setInvites(r.invites))
+      .catch(() => {});
+
+  useEffect(() => {
+    load();
+  }, [pageId]);
+
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiPost<{ link: string }>(`/api/pages/${pageId}/invites`, {
+        role,
+        targetDiscordId: discordId.trim() || null,
+      });
+      setLink(res.link);
+      setDiscordId("");
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not create the invite");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 border-t border-[var(--border)] pt-3">
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-[12px] font-medium text-[var(--text-tertiary)]">Guests</span>
+        <Button
+          size="xs"
+          variant="subtle"
+          onClick={() => {
+            setOpen((v) => !v);
+            setLink(null);
+          }}
+        >
+          <UserPlus size={13} /> Invite a guest
+        </Button>
+      </div>
+
+      {open ? (
+        <div className="mt-2 flex flex-col gap-2 rounded-[8px] bg-[var(--bg-hover)] p-3">
+          <p className="text-[12px] text-[var(--text-secondary)]">
+            Guests sign in with Discord and only see this page. They do not need to be in your
+            server.
+          </p>
+          <div className="flex items-center gap-2">
+            <Select value={role} onValueChange={setRole} options={INVITE_ROLES} />
+            <Input
+              placeholder="Discord user id (optional)"
+              value={discordId}
+              inputMode="numeric"
+              onChange={(e) => setDiscordId(e.target.value)}
+            />
+            <Button size="sm" variant="primary" disabled={busy} onClick={create}>
+              {busy ? <Loader2 size={14} className="easel-spin" /> : null}
+              Create
+            </Button>
+          </div>
+          {error ? <p className="text-[12px] text-[var(--danger)]">{error}</p> : null}
+          {link ? (
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-[6px] bg-[var(--bg-primary)] px-2 py-1 font-mono text-[12px]">
+                {link}
+              </code>
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(link);
+                  toast("Invite link copied. It will not be shown again");
+                }}
+              >
+                <Copy size={13} /> Copy
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {invites.length ? (
+        <div className="mt-2 flex flex-col">
+          {invites.map((i) => (
+            <div key={i.id} className="flex items-center gap-2 py-1.5">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px]">
+                  {INVITE_ROLES.find((r) => r.value === i.role)?.label}
+                  {i.targetDiscordId ? ` · for ${i.targetDiscordId}` : ""}
+                </div>
+                <div className="text-[12px] text-[var(--text-tertiary)]">
+                  Used {i.uses} of {i.maxUses} · expires {relativeTime(i.expiresAt)}
+                </div>
+              </div>
+              <Button
+                size="xs"
+                variant="danger"
+                onClick={async () => {
+                  await apiDelete(`/api/pages/${pageId}/invites/${i.id}`);
+                  setInvites((prev) => prev.filter((x) => x.id !== i.id));
+                }}
+              >
+                Revoke
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

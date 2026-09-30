@@ -7,9 +7,11 @@ import { Input } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useWorkspace } from "../providers";
 
 export function ApiTokens() {
   const { toast } = useToast();
+  const { workspace } = useWorkspace();
   const [tokens, setTokens] = useState<any[]>([]);
   const [name, setName] = useState("");
   const [created, setCreated] = useState<string | null>(null);
@@ -22,7 +24,9 @@ export function ApiTokens() {
   return (
     <div>
       <p className="mb-3 text-[13px] text-[var(--text-secondary)]">
-        Personal tokens let scripts call the Easel API as you. Treat them like passwords.
+        Personal tokens let scripts call the Easel API as you, and only inside{" "}
+        <span className="font-medium text-[var(--text-primary)]">{workspace.name}</span>. Each
+        workspace has its own tokens. Treat them like passwords.
       </p>
       <form
         className="mb-3 flex gap-2"
