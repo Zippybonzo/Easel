@@ -45,7 +45,10 @@ type Attachment = {
   color: string;
   /** Awareness client ids owned by this socket, kept here so they survive hibernation. */
   clients?: number[];
+  memberCheckedAt?: number;
 };
+
+const MEMBERSHIP_RECHECK_MS = 5 * 60_000;
 
 type DocumentRow = { yjs_state: ArrayBuffer | null; snapshot_json: string | null };
 
@@ -133,6 +136,19 @@ export class PageDocument extends DurableObject<EaselEnv> {
       .first<{ status: string }>();
     if (row?.status !== "active") throw new WorkspaceUnavailable();
     this.workspaceCheckedAt = Date.now();
+  }
+
+  private async membershipStillActive(ws: WebSocket, attachment: Attachment): Promise<boolean> {
+    if (Date.now() - (attachment.memberCheckedAt ?? 0) < MEMBERSHIP_RECHECK_MS) return true;
+    if (!this.pageId || attachment.userId === "anonymous") return false;
+    const row = await this.env.DB.prepare(
+      "SELECT m.status AS status FROM pages p JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = ? WHERE p.id = ?",
+    )
+      .bind(attachment.userId, this.pageId)
+      .first<{ status: string }>();
+    if (row?.status !== "active") return false;
+    ws.serializeAttachment({ ...attachment, memberCheckedAt: Date.now() } satisfies Attachment);
+    return true;
   }
 
   private refuseWrites(): void {
@@ -448,7 +464,14 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ userId, role, name, color, clients: [] } satisfies Attachment);
+    server.serializeAttachment({
+      userId,
+      role,
+      name,
+      color,
+      clients: [],
+      memberCheckedAt: Date.now(),
+    } satisfies Attachment);
 
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_SYNC);
@@ -486,6 +509,10 @@ export class PageDocument extends DurableObject<EaselEnv> {
       throw e;
     }
     if (!doc || !this.awareness) return;
+    if (attachment && !(await this.membershipStillActive(ws, attachment))) {
+      ws.close(4403, "Your access to this page has ended");
+      return;
+    }
 
     const readOnly = !attachment || !["edit", "full"].includes(attachment.role) || this.locked;
 

@@ -14,6 +14,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS workspace (id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'active')`,
   `CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, workspace_id TEXT, last_edited_at TEXT, last_edited_by TEXT, updated_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS page_documents (page_id TEXT PRIMARY KEY, snapshot_json TEXT, yjs_state BLOB, plain_text TEXT, snapshot_version TEXT, updated_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS workspace_members (workspace_id TEXT, user_id TEXT, status TEXT, PRIMARY KEY (workspace_id, user_id))`,
   `CREATE TABLE IF NOT EXISTS page_block_index (page_id TEXT, block_id TEXT, block_type TEXT, ref_page_id TEXT, ref_database_id TEXT, ref_view_id TEXT, ref_file_id TEXT, PRIMARY KEY (page_id, block_id))`,
 ];
 
@@ -881,5 +882,37 @@ describe("PageDocument workspace status", () => {
     } finally {
       await setStatus("ws-a", "active");
     }
+  }, 20000);
+});
+
+describe("PageDocument membership", () => {
+  beforeAll(prepareSchema);
+
+  it("closes a live socket once its member has been removed from the workspace", async () => {
+    await seedPage("page-member-live", JSON.stringify(seededBlocks));
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO workspace_members (workspace_id, user_id, status) VALUES ('ws-a', 'mallory', 'active')",
+    ).run();
+    const editor = await openClient("page-member-live", "edit", { userId: "mallory" });
+    let closeCode = 0;
+    editor.socket.addEventListener("close", (event) => {
+      closeCode = event.code;
+    });
+    appendToGroup(editor.doc, "while a member");
+    await sleep(200);
+    expect(closeCode).toBe(0);
+
+    await env.DB.prepare(
+      "UPDATE workspace_members SET status = 'removed' WHERE user_id = 'mallory'",
+    ).run();
+    await runInDurableObject(stubFor("page-member-live"), async (_instance, state) => {
+      for (const socket of state.getWebSockets())
+        socket.serializeAttachment({ ...socket.deserializeAttachment(), memberCheckedAt: 0 });
+    });
+    appendToGroup(editor.doc, "after removal");
+    expect(await waitFor(async () => closeCode === 4403, 3000)).toBe(true);
+    expect((await documentRow("page-member-live"))?.plain_text ?? "").not.toContain(
+      "after removal",
+    );
   }, 20000);
 });
