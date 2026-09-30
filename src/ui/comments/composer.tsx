@@ -178,7 +178,7 @@ export function Composer({
               onCancel();
             }
           }}
-          className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-0.5 text-[14px] leading-[20px] outline-none placeholder:text-[var(--text-tertiary)]"
+          className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-0.5 text-[14px] leading-[20px] outline-none placeholder:text-[var(--text-tertiary)] focus-visible:shadow-none"
         />
         <button
           type="button"

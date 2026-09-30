@@ -5,7 +5,6 @@ import { useCreateBlockNote } from "@blocknote/react";
 import {
   AddCommentButton,
   BasicTextStyleButton,
-  BlockTypeSelect,
   ColorStyleButton,
   CreateLinkButton,
   FileCaptionButton,
@@ -56,6 +55,7 @@ import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
 import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
 import { type MentionItem, MentionMenu, SlashMenu } from "./suggestion-menu";
 import { parseSyncedClipboard } from "./synced";
+import { TurnIntoButton } from "./turn-into-button";
 
 const NO_URL_MENU_BLOCKS = new Set(["codeBlock", "table"]);
 
@@ -521,7 +521,7 @@ function CollaborativeEditor({
                   <FormattingToolbarController
                     formattingToolbar={() => (
                       <FormattingToolbar>
-                        <BlockTypeSelect key="blockTypeSelect" />
+                        <TurnIntoButton key="turnIntoButton" />
                         <FileCaptionButton key="fileCaptionButton" />
                         <FileReplaceButton key="fileReplaceButton" />
                         <CreateLinkButton key="createLinkButton" />
