@@ -212,6 +212,18 @@ function CollaborativeEditor({
     if (editor) onReady?.(editor);
   }, [editor, onReady]);
 
+  useEffect(() => {
+    if (!editor) return;
+    const focusStart = () => {
+      const firstBlock = editor.document[0];
+      if (!firstBlock) return;
+      editor.focus();
+      editor.setTextCursorPosition(firstBlock, "start");
+    };
+    window.addEventListener("easel:focus-editor-start", focusStart);
+    return () => window.removeEventListener("easel:focus-editor-start", focusStart);
+  }, [editor]);
+
   const slashItems = useMemo(
     () => (editor ? buildSlashItems(editor, { pageId, teamspaceId }) : []),
     [editor, pageId, teamspaceId],

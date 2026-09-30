@@ -87,9 +87,6 @@ export function Sidebar({
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [peeking, setPeeking] = useState(false);
   const [data, setData] = useState(tree);
-  const [recent, setRecent] = useState<{ id: string; title: string; icon_json: string | null }[]>(
-    [],
-  );
   const widthRef = useRef(DEFAULT_WIDTH);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -103,19 +100,9 @@ export function Sidebar({
     }
   }, []);
 
-  useEffect(() => {
-    apiGet<any[]>("/api/pages/recent")
-      .then((r: any) => setRecent(Array.isArray(r) ? r : ((r as any).recent ?? [])))
-      .catch(() => {});
-  }, []);
-
   const refresh = useCallback(async () => {
     const next = await apiGet<SidebarTree>("/api/sidebar");
     setData(next);
-    try {
-      const r: any = await apiGet("/api/pages/recent");
-      setRecent(Array.isArray(r) ? r : (r.recent ?? []));
-    } catch {}
   }, []);
 
   useEffect(() => {
@@ -304,56 +291,9 @@ export function Sidebar({
             </Section>
           ) : null}
 
-          <Section title="Recents">
-            {recent.length ? (
-              recent
-                .slice(0, 6)
-                .map((r) => (
-                  <SidebarRow
-                    key={r.id}
-                    icon={
-                      <PageIcon icon={r.icon_json ? JSON.parse(r.icon_json) : null} size={16} />
-                    }
-                    label={r.title || "Untitled"}
-                    href={`/${r.id}`}
-                    active={pathname === `/${r.id}`}
-                    pageId={r.id}
-                  />
-                ))
-            ) : (
-              <EmptyHint>Recent pages will appear here</EmptyHint>
-            )}
-          </Section>
-
-          <Section
-            title="Private"
-            container={{ parentType: "workspace_private", parentId: null }}
-            onCreatePage={() => createPage({ parentType: "workspace_private", parentId: null })}
-            onCreateDatabase={() =>
-              createDatabase({ parentType: "workspace_private", parentId: null })
-            }
-          >
-            {data.private.length ? (
-              data.private.map((node, index) => (
-                <TreeItem
-                  key={node.id}
-                  node={node}
-                  depth={0}
-                  index={index}
-                  siblings={data.private}
-                  container={{ parentType: "workspace_private", parentId: null }}
-                  onRefresh={refresh}
-                />
-              ))
-            ) : (
-              <EmptyHint>No pages inside</EmptyHint>
-            )}
-          </Section>
-
           {guest ? null : (
             <div className="mb-3">
-              <div className="flex h-6 w-full items-center gap-1 px-2 text-left text-[12px] font-medium text-[var(--text-tertiary)]">
-                <span className="w-3 shrink-0" />
+              <div className="flex h-[26px] w-full items-center px-2 text-left text-[12px] font-medium text-[var(--text-tertiary)]">
                 Teamspaces
               </div>
               {data.teamspaces.map((ts) => (
@@ -393,36 +333,58 @@ export function Sidebar({
                     </>
                   }
                 >
-                  {ts.pages.length ? (
-                    ts.pages.map((node, index) => (
-                      <TreeItem
-                        key={node.id}
-                        node={node}
-                        depth={0}
-                        index={index}
-                        siblings={ts.pages}
-                        container={{ parentType: "teamspace", parentId: ts.id }}
-                        onRefresh={refresh}
-                      />
-                    ))
-                  ) : (
-                    <EmptyHint>No pages inside</EmptyHint>
-                  )}
+                  {ts.pages.map((node, index) => (
+                    <TreeItem
+                      key={node.id}
+                      node={node}
+                      depth={0}
+                      index={index}
+                      siblings={ts.pages}
+                      container={{ parentType: "teamspace", parentId: ts.id }}
+                      onRefresh={refresh}
+                    />
+                  ))}
                 </Section>
               ))}
-              <button
-                type="button"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent("easel:open-settings", { detail: "teamspaces" }),
-                  )
-                }
-                className="easel-hover mt-1 flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-              >
-                <Plus size={14} /> Add new
-              </button>
             </div>
           )}
+
+          {data.shared.length ? (
+            <Section title="Shared">
+              {data.shared.map((node, index) => (
+                <TreeItem
+                  key={node.id}
+                  node={node}
+                  depth={0}
+                  index={index}
+                  siblings={data.shared}
+                  container={{ parentType: node.parentType as any, parentId: node.parentId }}
+                  onRefresh={refresh}
+                />
+              ))}
+            </Section>
+          ) : null}
+
+          <Section
+            title="Private"
+            container={{ parentType: "workspace_private", parentId: null }}
+            onCreatePage={() => createPage({ parentType: "workspace_private", parentId: null })}
+            onCreateDatabase={() =>
+              createDatabase({ parentType: "workspace_private", parentId: null })
+            }
+          >
+            {data.private.map((node, index) => (
+              <TreeItem
+                key={node.id}
+                node={node}
+                depth={0}
+                index={index}
+                siblings={data.private}
+                container={{ parentType: "workspace_private", parentId: null }}
+                onRefresh={refresh}
+              />
+            ))}
+          </Section>
         </div>
 
         <nav className="flex shrink-0 flex-col gap-0.5 px-2 pb-2 pt-1">
@@ -707,10 +669,6 @@ function Section({
     </div>
   );
 }
-
-const EmptyHint = ({ children }: { children: React.ReactNode }) => (
-  <div className="px-2 py-1 text-[12px] text-[var(--text-tertiary)]">{children}</div>
-);
 
 function TreeItem({
   node,
