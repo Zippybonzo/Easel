@@ -6,6 +6,7 @@ import { inlineToPlain } from "@/lib/rich-text";
 import { nowIso } from "@/lib/time";
 import { and, eq, inArray } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
+import { emitAutomationEvent } from "../../automations/emit";
 import { propertyFileRefWrites, sessionUserById } from "../../files";
 import { enqueue } from "../../queue/producer";
 import { all, db } from "../client";
@@ -48,13 +49,19 @@ export async function setPropertyValues(
   databaseId: string,
   patch: ValuePatch,
   actorId: string | null,
-  options: { skipHistory?: boolean; skipRecompute?: boolean } = {},
+  options: {
+    skipHistory?: boolean;
+    skipRecompute?: boolean;
+    skipAutomations?: boolean;
+    automationDepth?: number;
+  } = {},
 ): Promise<SetValuesResult> {
   const props = await propertyMap(databaseId);
   const now = nowIso();
   const stmts: any[] = [];
   const createdOptions: SelectOptionDTO[] = [];
   const applied: ValuePatch = {};
+  const changed: ValuePatch = {};
   let newTitle: string | undefined;
   let actor: SessionUser | null | undefined;
 
@@ -125,7 +132,9 @@ export async function setPropertyValues(
     );
 
     const old = existing.get(propId) ?? null;
-    if (!options.skipHistory && JSON.stringify(old) !== JSON.stringify(s.json)) {
+    const differs = JSON.stringify(old) !== JSON.stringify(s.json);
+    if (differs) changed[propId] = s.json;
+    if (!options.skipHistory && differs) {
       stmts.push(
         db().insert(propertyHistory).values({
           id: newId(),
@@ -183,6 +192,16 @@ export async function setPropertyValues(
       propertyIds: Object.keys(applied),
     });
   }
+
+  if (!options.skipAutomations && Object.keys(changed).length)
+    await emitAutomationEvent({
+      databaseId,
+      pageId,
+      event: "property_edited",
+      changes: changed,
+      actorId,
+      depth: options.automationDepth,
+    });
 
   return { applied, createdOptions, title: newTitle };
 }

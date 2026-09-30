@@ -12,3 +12,4 @@ export * from "./jobs";
 export * from "./tenancy";
 export * from "./analytics";
 export * from "./calendar";
+export * from "./automations";

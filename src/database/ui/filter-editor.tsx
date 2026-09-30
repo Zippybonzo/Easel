@@ -117,7 +117,7 @@ export function FilterEditor({ store }: { store: DatabaseStore }) {
   );
 }
 
-function ConditionRow({
+export function ConditionRow({
   condition,
   index,
   properties,
@@ -269,7 +269,7 @@ function ConditionRow({
   );
 }
 
-function OperandInput({
+export function OperandInput({
   property,
   value,
   onChange,
@@ -390,7 +390,7 @@ function PersonOperand({
   );
 }
 
-function defaultOperand(property: PropertyDTO): unknown {
+export function defaultOperand(property: PropertyDTO): unknown {
   switch (property.type) {
     case "checkbox":
       return true;

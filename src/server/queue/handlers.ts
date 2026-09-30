@@ -85,6 +85,10 @@ export async function handleJob(job: Job): Promise<void> {
       return handleExportBuild(job);
     case "rewrite_external_images":
       return handleRewriteImages(job);
+    case "automation": {
+      const { handleAutomationJob } = await import("../automations/run");
+      return handleAutomationJob(job);
+    }
     default:
       return;
   }
