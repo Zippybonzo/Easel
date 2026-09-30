@@ -74,6 +74,7 @@ const STEPS: Step[] = [
   [direct("activity")],
   [direct("notifications")],
   [direct("api_tokens")],
+  [direct("calendar_feeds")],
   [direct("import_jobs")],
   [direct("job_failures")],
   [direct("pages")],
