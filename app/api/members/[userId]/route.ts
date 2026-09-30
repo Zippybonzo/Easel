@@ -5,6 +5,7 @@ import { all } from "@/server/db/client";
 import { recordActivity } from "@/server/db/queries/activity";
 import { setMemberRole, setMemberStatus } from "@/server/db/queries/workspace";
 import { type WorkspaceContext, requireWorkspaceAdmin } from "@/server/tenancy/context";
+import { removeGuest } from "@/server/tenancy/invites";
 import { getMembership } from "@/server/tenancy/workspaces";
 import { z } from "zod";
 
@@ -58,11 +59,13 @@ export const PATCH = route(async (request, { params }) => {
   return json({ ok: true });
 });
 
-export const DELETE = route(async (_request, { params }) => {
+export const DELETE = route(async (request, { params }) => {
   const { userId } = await params;
   const ctx = await requireWorkspaceAdmin();
-  await requireManageable(ctx, userId, { disabled: true });
-  await setMemberStatus(ctx.workspace.id, userId, false, ctx.user.id);
+  const target = await requireManageable(ctx, userId, { disabled: true });
+  if (target.role === "guest" || new URL(request.url).searchParams.get("guest") === "1")
+    await removeGuest(ctx.workspace.id, userId, ctx.user.id);
+  else await setMemberStatus(ctx.workspace.id, userId, false, ctx.user.id);
   await invalidateSessionCache(userId);
   return json({ ok: true });
 });
