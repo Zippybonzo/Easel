@@ -51,13 +51,16 @@ export async function checkOrigin(): Promise<void> {
   }
 }
 
-async function requireWriteScope(): Promise<void> {
+async function requireWriteScope(allowDuringInspect: boolean): Promise<void> {
   const h = await headers();
   const bearer = h.get("authorization")?.startsWith("Bearer ");
   const inspecting = (h.get("cookie") ?? "").includes("easel_inspect=");
   if (!bearer && !inspecting) return;
   const auth = await getAuth();
-  if (auth?.user.inspect) throw forbidden("Inspect mode is read-only");
+  if (auth?.user.inspect) {
+    if (allowDuringInspect) return;
+    throw forbidden("Inspect mode is read-only");
+  }
   if (auth?.scopes && !auth.scopes.includes("write"))
     throw forbidden('This token is missing the "write" scope');
 }
@@ -85,12 +88,12 @@ export function parseQuery<T>(request: Request, schema: ZodSchema<T>): T {
 
 export type Handler = (request: Request, context: RouteContext<any>) => Promise<Response>;
 
-export function route(handler: Handler): Handler {
+export function route(handler: Handler, options: { allowDuringInspect?: boolean } = {}): Handler {
   return async (request, context) => {
     try {
       if (request.method !== "GET") {
         await checkOrigin();
-        await requireWriteScope();
+        await requireWriteScope(options.allowDuringInspect === true);
       }
       return await handler(request, context);
     } catch (error) {

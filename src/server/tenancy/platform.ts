@@ -45,7 +45,7 @@ export async function requirePlatformAdmin(): Promise<PlatformAdminContext> {
   return { ...auth, adminKind: kind };
 }
 
-export async function auditEntry(
+export function auditEntry(
   actor: PlatformAdminContext | null,
   entry: {
     action: string;
@@ -54,7 +54,7 @@ export async function auditEntry(
     workspaceId?: string | null;
     reason?: string | null;
     metadata?: Record<string, unknown>;
-    ip?: string | null;
+    ipHash?: string | null;
     visibleToWorkspace?: boolean;
   },
 ) {
@@ -71,7 +71,11 @@ export async function auditEntry(
       workspaceId: entry.workspaceId ?? null,
       reason: entry.reason ?? null,
       metadataJson: entry.metadata ?? {},
-      ipHash: entry.ip ? await hmacHex(env().SESSION_SECRET, entry.ip) : null,
+      ipHash: entry.ipHash ?? null,
       visibleToWorkspace: entry.visibleToWorkspace ? 1 : 0,
     });
+}
+
+export async function hashIp(ip: string | null): Promise<string | null> {
+  return ip ? hmacHex(env().SESSION_SECRET, ip) : null;
 }
