@@ -1,5 +1,5 @@
 import { canConvert, convertValues, isDestructive } from "@/database/convert";
-import { propertyType } from "@/database/properties/registry";
+import { strictPropertyType } from "@/database/properties/registry";
 import type { PropertyTypeId } from "@/database/properties/registry.types";
 import type { PropertyDTO } from "@/database/types";
 import { badRequest, notFound } from "@/lib/errors";
@@ -167,7 +167,7 @@ export async function createProperty(input: {
   options?: { name: string; color?: string; group?: "todo" | "in_progress" | "complete" }[];
   sortIndex?: number;
 }): Promise<PropertyDTO> {
-  const core = propertyType(input.type);
+  const core = strictPropertyType(input.type);
   const id = newId();
   const now = nowIso();
   const existing = await loadProperties(input.databaseId);
@@ -662,7 +662,7 @@ export async function convertProperty(
   const destructive = isDestructive(existing.type, targetType);
   const props = await propertyMap(existing.databaseId);
   const from = props.get(propertyId)!;
-  const core = propertyType(targetType);
+  const core = strictPropertyType(targetType);
 
   const rows = await all<{ page_id: string; value_json: string | null }>(
     "SELECT page_id, value_json FROM property_values WHERE property_id = ?",
