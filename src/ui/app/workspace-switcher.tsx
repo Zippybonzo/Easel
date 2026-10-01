@@ -42,7 +42,7 @@ export function WorkspaceIcon({
   );
 }
 
-export function WorkspaceSwitcher() {
+export function WorkspaceSwitcher({ placement = "bottom" }: { placement?: "top" | "bottom" }) {
   const { user, workspace } = useWorkspace();
   const [list, setList] = useState<SwitcherWorkspace[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -73,18 +73,19 @@ export function WorkspaceSwitcher() {
         <button
           type="button"
           aria-label="Switch workspace"
-          className="easel-hover flex h-8 min-w-0 items-center gap-2 rounded-[6px] px-2 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-[30px] min-w-0 items-center gap-2 rounded-[6px] px-1.5 text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-active)]"
         >
           <WorkspaceIcon
             name={workspace.name}
             iconFileId={workspace.iconFileId}
             guildIcon={workspace.guildIcon}
+            size={20}
           />
           <span className="min-w-0 truncate text-[14px] font-medium">{workspace.name}</span>
-          <ChevronDown size={12} className="shrink-0 text-[var(--text-tertiary)]" />
+          <ChevronDown size={13} className="shrink-0 text-[var(--text-tertiary)]" />
         </button>
       </MenuTrigger>
-      <MenuContent className="w-[280px]">
+      <MenuContent className="w-[280px]" side={placement} align="start">
         <div className="flex items-center gap-2 px-2 py-1.5">
           <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={28} />
           <div className="min-w-0">

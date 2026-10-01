@@ -1,7 +1,7 @@
 import { filterVisiblePageIds, visibleTeamspaceIds } from "../../permissions/resolve";
 import type { WorkspaceContext } from "../../tenancy/context";
 import { all } from "../client";
-import { favoritePages } from "./pages";
+import { favoritePages, recentPages } from "./pages";
 import { listTeamspaces } from "./teamspaces";
 
 export type SidebarNode = {
@@ -26,6 +26,7 @@ export type SidebarTree = {
   }[];
   private: SidebarNode[];
   shared: SidebarNode[];
+  recents: SidebarNode[];
 };
 
 const toNode = (r: any): SidebarNode => ({
@@ -38,6 +39,8 @@ const toNode = (r: any): SidebarNode => ({
   parentType: r.parent_type ?? "teamspace",
   sortIndex: r.sort_index ?? 0,
 });
+
+const RECENT_LIMIT = 5;
 
 const TOP_LEVEL_SQL = `
   SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
@@ -86,7 +89,7 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
     );
   };
 
-  const [teamspaceNodes, privatePages, shared, favorites] = await Promise.all([
+  const [teamspaceNodes, privatePages, shared, favorites, recents] = await Promise.all([
     teamspaceTree(),
     all<any>(
       `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
@@ -104,12 +107,16 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
       [ctx.workspace.id, user.id],
     ).then((rows) => rows.map(toNode)),
     favoritePages(user.id, ctx.workspace.id).then((rows) => visibleNodes(rows.map(toNode))),
+    recentPages(user.id, RECENT_LIMIT, ctx.workspace.id).then((rows) =>
+      visibleNodes(rows.map(toNode)),
+    ),
   ]);
   const tree: SidebarTree = {
     favorites,
     teamspaces: teamspaceNodes,
     private: privatePages,
     shared,
+    recents,
   };
   return tree;
 }
