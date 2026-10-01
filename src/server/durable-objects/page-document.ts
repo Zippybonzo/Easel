@@ -222,9 +222,17 @@ export class PageDocument extends DurableObject<EaselEnv> {
       if (userId) this.claimFiles(userId, () => fileIdsInUpdate(update));
     });
     this.doc = doc;
-    this.awareness = new awarenessProtocol.Awareness(doc);
-    this.awareness.on("update", this.onAwarenessUpdate);
     return doc;
+  }
+
+  private ensureAwareness(): awarenessProtocol.Awareness {
+    if (this.awareness) return this.awareness;
+    const awareness = new awarenessProtocol.Awareness(new Y.Doc());
+    clearInterval(awareness._checkInterval);
+    awareness.setLocalState(null);
+    awareness.on("update", this.onAwarenessUpdate);
+    this.awareness = awareness;
+    return awareness;
   }
 
   /**
@@ -257,10 +265,12 @@ export class PageDocument extends DurableObject<EaselEnv> {
     if (isSocket(origin)) {
       const attachment = (origin.deserializeAttachment() as Attachment | null) ?? null;
       if (attachment) {
-        const owned = new Set(attachment.clients ?? []);
+        const before = attachment.clients ?? [];
+        const owned = new Set(before);
         for (const id of [...added, ...updated]) owned.add(id);
         for (const id of removed) owned.delete(id);
-        origin.serializeAttachment({ ...attachment, clients: [...owned] } satisfies Attachment);
+        if (owned.size !== before.length || before.some((id) => !owned.has(id)))
+          origin.serializeAttachment({ ...attachment, clients: [...owned] } satisfies Attachment);
       }
     }
     const encoder = encoding.createEncoder();
@@ -499,6 +509,23 @@ export class PageDocument extends DurableObject<EaselEnv> {
       return;
     }
     const attachment = ws.deserializeAttachment() as Attachment | null;
+    const decoder = decoding.createDecoder(new Uint8Array(message));
+    const messageType = decoding.readVarUint(decoder);
+
+    if (messageType === MESSAGE_AWARENESS) {
+      if (!this.pageId) return;
+      if (attachment && !(await this.membershipStillActive(ws, attachment))) {
+        ws.close(4403, "Your access to this page has ended");
+        return;
+      }
+      awarenessProtocol.applyAwarenessUpdate(
+        this.ensureAwareness(),
+        decoding.readVarUint8Array(decoder),
+        ws,
+      );
+      return;
+    }
+
     let doc: Y.Doc | null;
     try {
       doc = this.doc ?? (this.pageId ? await this.ensureDoc(this.pageId) : null);
@@ -509,16 +536,13 @@ export class PageDocument extends DurableObject<EaselEnv> {
       }
       throw e;
     }
-    if (!doc || !this.awareness) return;
+    if (!doc) return;
     if (attachment && !(await this.membershipStillActive(ws, attachment))) {
       ws.close(4403, "Your access to this page has ended");
       return;
     }
 
     const readOnly = !attachment || !["edit", "full"].includes(attachment.role) || this.locked;
-
-    const decoder = decoding.createDecoder(new Uint8Array(message));
-    const messageType = decoding.readVarUint(decoder);
 
     switch (messageType) {
       case MESSAGE_SYNC: {
@@ -538,14 +562,6 @@ export class PageDocument extends DurableObject<EaselEnv> {
         encoding.writeVarUint(encoder, MESSAGE_SYNC);
         syncProtocol.readSyncMessage(decoder, encoder, doc, ws);
         if (encoding.length(encoder) > 1) ws.send(encoding.toUint8Array(encoder));
-        break;
-      }
-      case MESSAGE_AWARENESS: {
-        awarenessProtocol.applyAwarenessUpdate(
-          this.awareness,
-          decoding.readVarUint8Array(decoder),
-          ws,
-        );
         break;
       }
       case MESSAGE_CUSTOM: {
@@ -626,6 +642,10 @@ export class PageDocument extends DurableObject<EaselEnv> {
 
   override async alarm(): Promise<void> {
     this.alarmAt = 0;
+    if (!this.dirty) {
+      this.releaseDoc();
+      return;
+    }
     try {
       if (!this.doc && this.pageId) await this.ensureDoc(this.pageId);
     } catch (e) {

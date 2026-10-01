@@ -7,6 +7,7 @@ import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
 
 const MESSAGE_SYNC = 0;
+const MESSAGE_AWARENESS = 1;
 const MESSAGE_AUTH = 2;
 const MESSAGE_CUSTOM = 5;
 
@@ -49,13 +50,40 @@ async function connect(pageId: string, role: string): Promise<WebSocket> {
   return socket;
 }
 
+type PresenceEntry = { clientID: number; clock: number; state: unknown };
+
 type Client = {
   socket: WebSocket;
   doc: Y.Doc;
   denied: string[];
   events: string[];
+  presence: PresenceEntry[];
   close: () => void;
 };
+
+function readPresence(update: Uint8Array): PresenceEntry[] {
+  const decoder = decoding.createDecoder(update);
+  const entries: PresenceEntry[] = [];
+  for (let i = decoding.readVarUint(decoder); i > 0; i--)
+    entries.push({
+      clientID: decoding.readVarUint(decoder),
+      clock: decoding.readVarUint(decoder),
+      state: JSON.parse(decoding.readVarString(decoder)),
+    });
+  return entries;
+}
+
+function presenceMessage(clientID: number, clock: number, state: unknown): Uint8Array {
+  const update = encoding.createEncoder();
+  encoding.writeVarUint(update, 1);
+  encoding.writeVarUint(update, clientID);
+  encoding.writeVarUint(update, clock);
+  encoding.writeVarString(update, JSON.stringify(state));
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, MESSAGE_AWARENESS);
+  encoding.writeVarUint8Array(encoder, encoding.toUint8Array(update));
+  return encoding.toUint8Array(encoder);
+}
 
 async function openClient(
   pageId: string,
@@ -69,6 +97,7 @@ async function openClient(
   const doc = options.doc ?? new Y.Doc();
   const denied: string[] = [];
   const events: string[] = [];
+  const presence: PresenceEntry[] = [];
   let markSynced = () => {};
   const synced = new Promise<void>((resolve) => {
     markSynced = resolve;
@@ -86,7 +115,9 @@ async function openClient(
     } else if (type === MESSAGE_AUTH) {
       decoding.readVarUint(decoder);
       denied.push(decoding.readVarString(decoder));
-    } else if (type === MESSAGE_CUSTOM) events.push(decoding.readVarString(decoder));
+    } else if (type === MESSAGE_AWARENESS)
+      presence.push(...readPresence(decoding.readVarUint8Array(decoder)));
+    else if (type === MESSAGE_CUSTOM) events.push(decoding.readVarString(decoder));
   });
   const onUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin === "remote") return;
@@ -106,6 +137,7 @@ async function openClient(
     doc,
     denied,
     events,
+    presence,
     close: () => {
       doc.off("update", onUpdate);
       socket.close();
@@ -976,4 +1008,68 @@ describe("PageDocument membership", () => {
       "after removal",
     );
   }, 20000);
+});
+
+type Internals = {
+  doc: Y.Doc | null;
+  awareness: { clientID: number; getLocalState(): unknown; getStates(): Map<number, unknown> };
+};
+
+const ownedClients = (state: DurableObjectState, userId: string) =>
+  state
+    .getWebSockets()
+    .map((socket) => socket.deserializeAttachment() as { userId: string; clients?: number[] })
+    .find((attachment) => attachment.userId === userId)?.clients;
+
+describe("PageDocument presence", () => {
+  beforeAll(prepareSchema);
+
+  it("relays presence after hibernation without loading the document or publishing its own", async () => {
+    const pageId = "page-presence";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const alice = await openClient(pageId, "edit", { userId: "alice" });
+    const bob = await openClient(pageId, "view", { userId: "bob" });
+    await evict(pageId);
+
+    const id = alice.doc.clientID;
+    alice.socket.send(presenceMessage(id, 1, { user: { name: "Alice" } }));
+    expect(await waitFor(async () => bob.presence.some((p) => p.clientID === id))).toBe(true);
+    await runInDurableObject(stubFor(pageId), async (instance: unknown, state) => {
+      const target = instance as Internals;
+      expect(target.doc).toBeNull();
+      expect(target.awareness.getLocalState()).toBeNull();
+      expect([...target.awareness.getStates().keys()]).toEqual([id]);
+      expect(ownedClients(state, "alice")).toEqual([id]);
+    });
+
+    alice.socket.send(presenceMessage(id, 2, { user: { name: "Alice" }, cursor: 3 }));
+    expect(await waitFor(async () => bob.presence.some((p) => p.clock === 2))).toBe(true);
+    await runInDurableObject(stubFor(pageId), async (_instance: unknown, state) => {
+      expect(ownedClients(state, "alice")).toEqual([id]);
+    });
+    expect(bob.presence.every((p) => p.clientID === id)).toBe(true);
+
+    alice.close();
+    expect(
+      await waitFor(async () => bob.presence.some((p) => p.clientID === id && p.state === null)),
+    ).toBe(true);
+    bob.close();
+  });
+
+  it("forgets a client id its socket marks as gone", async () => {
+    const pageId = "page-presence-leave";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const alice = await openClient(pageId, "edit", { userId: "alice" });
+    const bob = await openClient(pageId, "edit", { userId: "bob" });
+    const id = alice.doc.clientID;
+    alice.socket.send(presenceMessage(id, 1, { user: { name: "Alice" } }));
+    alice.socket.send(presenceMessage(id, 2, null));
+    expect(await waitFor(async () => bob.presence.some((p) => p.state === null))).toBe(true);
+    await runInDurableObject(stubFor(pageId), async (instance: unknown, state) => {
+      expect((instance as Internals).awareness.getStates().size).toBe(0);
+      expect(ownedClients(state, "alice")).toEqual([]);
+    });
+    alice.close();
+    bob.close();
+  });
 });
