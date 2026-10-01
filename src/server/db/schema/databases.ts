@@ -29,7 +29,10 @@ export const properties = sqliteTable(
     deletedAt: text("deleted_at"),
     ...timestamps,
   },
-  (t) => [index("properties_db_idx").on(t.databaseId, t.sortIndex)],
+  (t) => [
+    index("properties_db_idx").on(t.databaseId, t.sortIndex),
+    index("properties_type_idx").on(t.type),
+  ],
 );
 
 export const propertyValues = sqliteTable(
