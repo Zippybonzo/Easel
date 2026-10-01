@@ -3,11 +3,11 @@ import { relativeTime } from "@/lib/time";
 import { fileSrc } from "@/lib/upload";
 import { favoritePages, onlyVisible, recentPages, upcomingPages } from "@/server/db/queries/pages";
 import { requireShellContext } from "@/server/tenancy/shell";
+import { PageLink } from "@/ui/app/page-link";
 import { PageChrome } from "@/ui/app/shell";
 import { gradientCss } from "@/ui/gradients";
 import { PageIcon } from "@/ui/page-icon";
 import { CalendarDays, Clock, Star } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { HomeGreeting } from "./home-greeting";
 
@@ -80,9 +80,14 @@ export default async function HomePage() {
               {recent.map((page: any) => {
                 const style = coverStyle(page.cover_json);
                 return (
-                  <Link
+                  <PageLink
                     key={page.id}
-                    href={`/${page.id}`}
+                    intent={{
+                      id: page.id,
+                      title: page.title ?? "",
+                      icon: parse(page.icon_json),
+                      kind: page.kind,
+                    }}
                     className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[16px] bg-[var(--bg-primary)] transition-[box-shadow,transform] duration-150 hover:shadow-[var(--shadow-card-hover)]"
                     style={{ boxShadow: "var(--shadow-card)" }}
                   >
@@ -102,7 +107,7 @@ export default async function HomePage() {
                         {relativeTime(page.visited_at)}
                       </span>
                     </div>
-                  </Link>
+                  </PageLink>
                 );
               })}
             </div>
@@ -123,9 +128,9 @@ export default async function HomePage() {
               {upcoming.map((page: any) => {
                 const date = new Date(page.value_date);
                 return (
-                  <Link
+                  <PageLink
                     key={`${page.id}-${page.value_date}`}
-                    href={`/${page.id}`}
+                    intent={{ id: page.id, title: page.title ?? "", icon: parse(page.icon_json) }}
                     className="easel-hover flex items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
                   >
                     <span className="flex w-10 shrink-0 flex-col items-center leading-none">
@@ -141,7 +146,7 @@ export default async function HomePage() {
                     <span className="text-[12px] text-[var(--text-tertiary)]">
                       {date.toLocaleDateString("en-GB", { weekday: "short" })}
                     </span>
-                  </Link>
+                  </PageLink>
                 );
               })}
             </div>
@@ -153,15 +158,20 @@ export default async function HomePage() {
             <SectionTitle icon={<Star size={13} />}>Favorites</SectionTitle>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
               {favorites.map((page: any) => (
-                <Link
+                <PageLink
                   key={page.id}
-                  href={`/${page.id}`}
+                  intent={{
+                    id: page.id,
+                    title: page.title ?? "",
+                    icon: parse(page.icon_json),
+                    kind: page.kind,
+                  }}
                   className="easel-hover flex h-10 items-center gap-2 rounded-[10px] bg-[var(--bg-primary)] px-3 hover:bg-[var(--bg-hover)]"
                   style={{ boxShadow: "var(--shadow-card)" }}
                 >
                   <PageIcon icon={parse(page.icon_json)} size={18} kind={page.kind} />
                   <span className="truncate text-[14px]">{page.title || "Untitled"}</span>
-                </Link>
+                </PageLink>
               ))}
             </div>
           </section>

@@ -31,9 +31,15 @@ import { ErrorNotice } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
 import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
+import { type NavIntent, announceNavigation } from "./nav-intent";
 import { useTheme, useWorkspace } from "./providers";
 
-type RecentItem = { id: string; title: string; icon_json: string | null };
+type RecentItem = {
+  id: string;
+  title: string;
+  icon_json: string | null;
+  kind?: "page" | "database";
+};
 type Member = { id: string; name: string; avatarUrl: string | null };
 type Teamspace = { id: string; name: string };
 
@@ -174,6 +180,14 @@ export function QuickFind({
       router.push(path);
     },
     [onOpenChange, router],
+  );
+
+  const openPage = useCallback(
+    (intent: NavIntent) => {
+      announceNavigation(intent);
+      go(`/${intent.id}`);
+    },
+    [go],
   );
 
   const searching = !!query.trim();
@@ -379,7 +393,14 @@ export function QuickFind({
                   <Command.Item
                     key={r.id}
                     value={`page:${r.id}`}
-                    onSelect={() => go(`/${r.id}`)}
+                    onSelect={() =>
+                      openPage({
+                        id: r.id,
+                        title: r.title ?? "",
+                        icon: r.icon_json ? JSON.parse(r.icon_json) : null,
+                        kind: r.kind,
+                      })
+                    }
                     className={itemClass}
                   >
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center">
@@ -401,7 +422,14 @@ export function QuickFind({
                   <Command.Item
                     key={hit.pageId}
                     value={`page:${hit.pageId}`}
-                    onSelect={() => go(`/${hit.pageId}`)}
+                    onSelect={() =>
+                      openPage({
+                        id: hit.pageId,
+                        title: hit.title,
+                        icon: hit.icon,
+                        kind: hit.kind,
+                      })
+                    }
                     className={itemClass}
                   >
                     <span className="flex h-5 w-5 shrink-0 items-center justify-center">
@@ -446,7 +474,7 @@ export function QuickFind({
                         parentId: null,
                       });
                       window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                      go(`/${page.id}`);
+                      openPage({ id: page.id, title: "", icon: null });
                     } catch (e) {
                       toast((e as Error).message || "Could not create the page", {
                         tone: "error",
@@ -467,7 +495,12 @@ export function QuickFind({
                         layout: "table",
                       });
                       window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                      go(`/${created.databaseId}`);
+                      openPage({
+                        id: created.databaseId,
+                        title: "Untitled",
+                        icon: null,
+                        kind: "database",
+                      });
                     } catch (e) {
                       toast((e as Error).message || "Could not create the database", {
                         tone: "error",
@@ -508,7 +541,9 @@ export function QuickFind({
 
           <PreviewPane
             pageId={selectedPageId}
-            onOpen={(id) => go(`/${id}`)}
+            onOpen={(data) =>
+              openPage({ id: data.id, title: data.title, icon: data.icon, kind: data.kind })
+            }
             onCopyLink={(id) => {
               navigator.clipboard.writeText(`${location.origin}/${id}`);
               toast("Link copied");
@@ -680,7 +715,7 @@ function PreviewPane({
   onCopyLink,
 }: {
   pageId: string | null;
-  onOpen: (id: string) => void;
+  onOpen: (page: PreviewData) => void;
   onCopyLink: (id: string) => void;
 }) {
   const [loaded, setLoaded] = useState<PreviewData | null>(
@@ -782,7 +817,7 @@ function PreviewPane({
             </button>
             <button
               type="button"
-              onClick={() => onOpen(data.id)}
+              onClick={() => onOpen(data)}
               aria-label="Open page"
               className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
             >

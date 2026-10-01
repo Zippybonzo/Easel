@@ -46,6 +46,7 @@ import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageMenuExtras } from "../wiki/page-menu";
+import { announceNavigation } from "./nav-intent";
 import { usePresence, useWorkspace } from "./providers";
 
 const loadShareDialog = () => import("./share-dialog").then((m) => m.ShareDialog);
@@ -137,6 +138,12 @@ function TopbarImpl({
   useEffect(() => setFavorite(page?.favorite ?? false), [page?.favorite, page?.id]);
 
   const pageId = page?.id;
+
+  const openCrumb = (entry: BreadcrumbEntry) => {
+    if (entry.href || entry.id === pageId) return;
+    announceNavigation({ id: entry.id, title: entry.title, icon: entry.icon, kind: entry.kind });
+  };
+
   const onPage = useMemo(
     () => (pageId ? presence.filter((p) => p.pageId === pageId && p.userId !== user.id) : []),
     [presence, pageId, user.id],
@@ -240,7 +247,10 @@ function TopbarImpl({
                             fallback={false}
                           />
                         }
-                        onSelect={() => router.push(crumb.href ?? `/${crumb.id}`)}
+                        onSelect={() => {
+                          openCrumb(crumb);
+                          router.push(crumb.href ?? `/${crumb.id}`);
+                        }}
                       >
                         <span className="truncate">{crumb.title || "Untitled"}</span>
                       </MenuItem>
@@ -250,6 +260,7 @@ function TopbarImpl({
               ) : (
                 <Link
                   href={entry.href ?? `/${entry.id}`}
+                  onNavigate={() => openCrumb(entry)}
                   className="easel-hover flex min-w-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                 >
                   <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
