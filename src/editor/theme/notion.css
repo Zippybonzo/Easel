@@ -98,9 +98,34 @@
 
 .easel-editor .bn-inline-content:has(> .bn-inline-content-placeholder)::before,
 .easel-editor [data-is-empty-and-focused] [data-inline-content-type]::before,
-.easel-editor .bn-inline-content::before {
+.easel-editor .bn-inline-content::before,
+.easel-editor .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
   color: var(--text-tertiary);
   font-style: normal;
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="heading"][data-level="1"]
+  .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Heading 1";
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="heading"][data-level="2"]
+  .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Heading 2";
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="heading"][data-level="3"]
+  .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Heading 3";
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="heading"][data-level="4"]
+  .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Heading 4";
 }
 
 .easel-editor .bn-block-content[data-is-empty-and-focused]::before {

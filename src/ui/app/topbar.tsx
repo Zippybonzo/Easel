@@ -6,7 +6,6 @@ import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
   BarChart3,
-  ChevronsRight,
   Clock,
   Copy,
   CornerUpRight,
@@ -17,6 +16,7 @@ import {
   Menu as MenuIcon,
   MessageSquare,
   MoreHorizontal,
+  PanelLeft,
   PanelRight,
   Share2,
   Star,
@@ -46,6 +46,7 @@ import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageMenuExtras } from "../wiki/page-menu";
+import { announceNavigation } from "./nav-intent";
 import { usePresence, useWorkspace } from "./providers";
 
 const loadShareDialog = () => import("./share-dialog").then((m) => m.ShareDialog);
@@ -133,10 +134,39 @@ function TopbarImpl({
   const shareMounted = useLatch(shareOpen);
   const moveMounted = useLatch(moveOpen);
   const [wordCount, setWordCount] = useState<number | null>(null);
+  const [liveTitle, setLiveTitle] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => setFavorite(page?.favorite ?? false), [page?.favorite, page?.id]);
 
   const pageId = page?.id;
+
+  useEffect(() => setLiveTitle(null), [pageId]);
+
+  useEffect(() => {
+    const onTitle = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: unknown; title?: unknown } | null>).detail;
+      if (!detail || typeof detail.id !== "string" || typeof detail.title !== "string") return;
+      setLiveTitle({ id: detail.id, title: detail.title });
+    };
+    window.addEventListener("easel:page-title", onTitle);
+    return () => window.removeEventListener("easel:page-title", onTitle);
+  }, []);
+
+  const crumbs = useMemo(
+    () =>
+      liveTitle
+        ? breadcrumbs.map((entry) =>
+            entry.id === liveTitle.id && !entry.href ? { ...entry, title: liveTitle.title } : entry,
+          )
+        : breadcrumbs,
+    [breadcrumbs, liveTitle],
+  );
+
+  const openCrumb = (entry: BreadcrumbEntry) => {
+    if (entry.href || entry.id === pageId) return;
+    announceNavigation({ id: entry.id, title: entry.title, icon: entry.icon, kind: entry.kind });
+  };
+
   const onPage = useMemo(
     () => (pageId ? presence.filter((p) => p.pageId === pageId && p.userId !== user.id) : []),
     [presence, pageId, user.id],
@@ -157,15 +187,11 @@ function TopbarImpl({
 
   // A phone has room for the current page only; wider screens keep the trail.
   const shown = mobile
-    ? breadcrumbs.slice(-1)
-    : breadcrumbs.length > 4
-      ? [
-          breadcrumbs[0]!,
-          { id: "__ellipsis", title: "…" } as BreadcrumbEntry,
-          ...breadcrumbs.slice(-2),
-        ]
-      : breadcrumbs;
-  const hidden = !mobile && breadcrumbs.length > 4 ? breadcrumbs.slice(1, -2) : [];
+    ? crumbs.slice(-1)
+    : crumbs.length > 4
+      ? [crumbs[0]!, { id: "__ellipsis", title: "…" } as BreadcrumbEntry, ...crumbs.slice(-2)]
+      : crumbs;
+  const hidden = !mobile && crumbs.length > 4 ? crumbs.slice(1, -2) : [];
 
   return (
     <header
@@ -205,7 +231,7 @@ function TopbarImpl({
               onClick={onExpandSidebar}
               aria-label="Open sidebar"
             >
-              <ChevronsRight size={18} />
+              <PanelLeft size={18} strokeWidth={1.75} />
             </button>
           </Tooltip>
         ) : null}
@@ -240,7 +266,10 @@ function TopbarImpl({
                             fallback={false}
                           />
                         }
-                        onSelect={() => router.push(crumb.href ?? `/${crumb.id}`)}
+                        onSelect={() => {
+                          openCrumb(crumb);
+                          router.push(crumb.href ?? `/${crumb.id}`);
+                        }}
                       >
                         <span className="truncate">{crumb.title || "Untitled"}</span>
                       </MenuItem>
@@ -250,6 +279,7 @@ function TopbarImpl({
               ) : (
                 <Link
                   href={entry.href ?? `/${entry.id}`}
+                  onNavigate={() => openCrumb(entry)}
                   className="easel-hover flex min-w-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                 >
                   <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />

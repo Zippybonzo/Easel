@@ -17,7 +17,7 @@ import {
   reminderAt,
 } from "../natural-date";
 import { useEaselEditorContext } from "./editor-context";
-import { usePageRef } from "./page-blocks";
+import { announcePageRef, usePageRef } from "./page-blocks";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -35,6 +35,7 @@ function PageMention({ id, label }: { id: string; label: string }) {
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey) return;
         e.preventDefault();
+        announcePageRef(page);
         router.push(`/${id}`);
       }}
       className="easel-mention-page inline-flex items-baseline gap-1 rounded-[4px] px-0.5 font-medium underline decoration-[var(--text-quaternary)] underline-offset-2 hover:bg-[var(--bg-hover)]"

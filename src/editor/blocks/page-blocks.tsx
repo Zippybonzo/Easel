@@ -2,6 +2,7 @@
 
 import { debounce } from "@/lib/debounce";
 import { ApiError, apiGet } from "@/lib/fetcher";
+import { announceNavigation } from "@/ui/app/nav-intent";
 import { Input } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -88,6 +89,11 @@ export function usePageRef(pageId: string | undefined): PageRef | null {
   return usePageRefState(pageId).page;
 }
 
+export function announcePageRef(page: PageRef | null) {
+  if (page)
+    announceNavigation({ id: page.id, title: page.title, icon: page.icon, kind: page.kind });
+}
+
 function PageLinkInner({
   pageId,
   variant,
@@ -118,6 +124,7 @@ function PageLinkInner({
       contentEditable={false}
       onClick={(e) => {
         e.preventDefault();
+        announcePageRef(page);
         router.push(`/${pageId}`);
       }}
       className="easel-hover group flex items-center gap-1.5 rounded-[4px] py-1 pl-1 pr-2 hover:bg-[var(--bg-hover)]"
@@ -385,7 +392,10 @@ function PageEmbedPreview({ pageId }: { pageId: string }) {
   return (
     <div
       contentEditable={false}
-      onClick={() => router.push(`/${pageId}`)}
+      onClick={() => {
+        announcePageRef(page);
+        router.push(`/${pageId}`);
+      }}
       className="easel-hover cursor-pointer overflow-hidden rounded-[6px] border border-[var(--border)] hover:border-[var(--text-quaternary)]"
     >
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2">

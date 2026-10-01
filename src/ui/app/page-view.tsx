@@ -21,6 +21,15 @@ import { useEmptyDocument } from "../templates/use-empty-document";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { PageExtras } from "../wiki/page-extras";
+import { clearNavigation } from "./nav-intent";
+import {
+  PAGE_COLUMN_CLASS,
+  PAGE_ICON_BOX_CLASS,
+  PAGE_ICON_SIZE,
+  PAGE_TITLE_CLASS,
+  pageColumnStyle,
+  pageHeaderPadding,
+} from "./page-layout";
 import { useWorkspace } from "./providers";
 import { useShell } from "./shell";
 
@@ -97,6 +106,55 @@ const PageAction = forwardRef<
   </button>
 ));
 PageAction.displayName = "PageAction";
+
+const ownMetaEvents = new WeakSet<Event>();
+
+function emitPageMeta(detail: Record<string, unknown>) {
+  const event = new CustomEvent("easel:page-meta", { detail });
+  ownMetaEvents.add(event);
+  window.dispatchEvent(event);
+}
+
+function isBusyElement(element: Element | null): boolean {
+  if (!element || element === document.body) return false;
+  if (element instanceof HTMLElement && element.isContentEditable) return true;
+  return !!element.closest(
+    "input, textarea, select, article, [role='dialog'], [role='menu'], [role='listbox']",
+  );
+}
+
+function caretOnLastLine(el: HTMLTextAreaElement): boolean {
+  if (el.selectionStart !== el.selectionEnd) return false;
+  const caret = el.selectionEnd;
+  if (caret === el.value.length) return true;
+  const style = getComputedStyle(el);
+  const lineHeight = Number.parseFloat(style.lineHeight);
+  if (!lineHeight || el.scrollHeight < lineHeight * 1.5) return true;
+  const mirror = document.createElement("div");
+  Object.assign(mirror.style, {
+    position: "absolute",
+    visibility: "hidden",
+    top: "0",
+    left: "-9999px",
+    width: `${el.clientWidth}px`,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+    fontFamily: style.fontFamily,
+    fontSize: style.fontSize,
+    fontWeight: style.fontWeight,
+    fontStyle: style.fontStyle,
+    letterSpacing: style.letterSpacing,
+    lineHeight: style.lineHeight,
+  });
+  const marker = document.createElement("span");
+  mirror.textContent = el.value.slice(0, caret);
+  mirror.appendChild(marker);
+  mirror.appendChild(document.createTextNode(el.value.slice(caret)));
+  document.body.appendChild(mirror);
+  const last = marker.offsetTop + lineHeight * 1.5 > mirror.scrollHeight;
+  mirror.remove();
+  return last;
+}
 
 type PageBodyProps = {
   page: PageViewProps["page"];
@@ -228,6 +286,53 @@ export function PageView({
 
   useEffect(() => autosize(titleRef.current), [title]);
 
+  const editable = canEdit && !page.locked;
+  const hasEditor = page.kind !== "database" || !!page.wiki;
+
+  useEffect(() => {
+    clearNavigation(page.id);
+    const el = titleRef.current;
+    if (!el || !editable || page.title || !isEmptyDocument(initialDocument)) return;
+    if (isBusyElement(document.activeElement)) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [page.id]);
+
+  const showTitle = useCallback(
+    (next: string) => {
+      document.title = `${next || "Untitled"} · Easel`;
+      window.dispatchEvent(
+        new CustomEvent("easel:page-title", { detail: { id: page.id, title: next } }),
+      );
+    },
+    [page.id],
+  );
+
+  useEffect(() => {
+    const onMeta = (event: Event) => {
+      if (ownMetaEvents.has(event)) return;
+      const detail = (event as CustomEvent<{ id?: unknown; title?: unknown } | null>).detail;
+      if (!detail || detail.id !== page.id || typeof detail.title !== "string") return;
+      if (document.activeElement === titleRef.current) return;
+      setTitle(detail.title);
+      showTitle(detail.title);
+    };
+    window.addEventListener("easel:page-meta", onMeta);
+    return () => window.removeEventListener("easel:page-meta", onMeta);
+  }, [page.id, showTitle]);
+
+  useEffect(() => {
+    if (!editable) return;
+    const focusTitle = () => {
+      const el = titleRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    };
+    window.addEventListener("easel:focus-title", focusTitle);
+    return () => window.removeEventListener("easel:focus-title", focusTitle);
+  }, [editable]);
+
   useEffect(() => {
     if (location.hash.startsWith("#comment-")) openPanel("comments");
   }, [page.id]);
@@ -254,9 +359,7 @@ export function PageView({
   const saveTitle = useCallback(
     debounce(async (next: string) => {
       await apiPatch(`/api/pages/${page.id}`, { title: next });
-      window.dispatchEvent(
-        new CustomEvent("easel:page-meta", { detail: { id: page.id, title: next } }),
-      );
+      emitPageMeta({ id: page.id, title: next });
     }, 500),
     [page.id],
   );
@@ -277,10 +380,7 @@ export function PageView({
       });
       return;
     }
-    if ("icon" in body)
-      window.dispatchEvent(
-        new CustomEvent("easel:page-meta", { detail: { id: page.id, icon: body.icon ?? null } }),
-      );
+    if ("icon" in body) emitPageMeta({ id: page.id, icon: body.icon ?? null });
   };
 
   const position = draftPosition ?? cover?.position ?? 50;
@@ -328,12 +428,7 @@ export function PageView({
         ? "var(--font-mono)"
         : undefined;
 
-  const columnStyle = {
-    maxWidth:
-      page.fullWidth || page.kind === "database"
-        ? "none"
-        : "calc(var(--editor-width) + var(--editor-gutter) * 2)",
-  };
+  const columnStyle = pageColumnStyle(page.fullWidth || page.kind === "database");
 
   const openDescription = () => {
     setShowDescription(true);
@@ -433,27 +528,21 @@ export function PageView({
         </div>
       ) : null}
 
-      <div
-        ref={columnRef}
-        className="group/page mx-auto px-[var(--editor-gutter)]"
-        style={columnStyle}
-      >
-        <div
-          className={cn(
-            "flex flex-col",
-            cover ? (icon ? "" : "pt-8") : icon ? "pt-[72px]" : "pt-[88px]",
-          )}
-        >
+      <div ref={columnRef} className={cn("group/page", PAGE_COLUMN_CLASS)} style={columnStyle}>
+        <div className={cn("flex flex-col", pageHeaderPadding(!!cover, !!icon))}>
           {icon ? (
             <div className={cn("relative z-[1]", cover && "-mt-[42px]")}>
               <Popover>
                 <PopoverTrigger asChild disabled={!canEdit}>
                   <button
                     type="button"
-                    className="easel-hover -ml-1.5 flex h-[86px] w-[86px] items-center justify-center rounded-[8px] hover:bg-[var(--bg-hover)]"
+                    className={cn(
+                      "easel-hover rounded-[8px] hover:bg-[var(--bg-hover)]",
+                      PAGE_ICON_BOX_CLASS,
+                    )}
                     aria-label="Change page icon"
                   >
-                    <PageIcon icon={icon} size={78} kind={page.kind} />
+                    <PageIcon icon={icon} size={PAGE_ICON_SIZE} kind={page.kind} />
                   </button>
                 </PopoverTrigger>
                 <PopoverContent>
@@ -536,17 +625,30 @@ export function PageView({
             ref={titleRef}
             data-bare
             value={title}
-            readOnly={!canEdit || page.locked}
+            readOnly={!editable}
             placeholder="Untitled"
             rows={1}
-            className="mt-1 w-full resize-none overflow-hidden bg-transparent text-[length:var(--title-size)] font-bold leading-[1.2] tracking-[-0.01em] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]"
+            className={cn(
+              PAGE_TITLE_CLASS,
+              "resize-none overflow-hidden bg-transparent text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]",
+            )}
             style={{ fontFamily }}
             onChange={(e) => {
               setTitle(e.target.value);
               saveTitle(e.target.value);
+              showTitle(e.target.value);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.nativeEvent.isComposing) return;
+              const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
+              if (
+                e.key === "Enter" ||
+                (e.key === "ArrowDown" &&
+                  plain &&
+                  editable &&
+                  hasEditor &&
+                  caretOnLastLine(e.currentTarget))
+              ) {
                 e.preventDefault();
                 window.dispatchEvent(new CustomEvent("easel:focus-editor-start"));
               }
