@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { ErrorBoundary } from "../../error-boundary";
 import { useWorkspace } from "../providers";
 import { AccountSettings } from "./account";
 import { GuestsSettings } from "./guests";
@@ -225,10 +226,11 @@ export function SettingsDialog({
               isMobile ? (showNav ? "w-full" : "hidden") : "w-[240px] border-r",
             )}
           >
-            <div className="px-2.5 pt-2.5">
+            <div className={cn("px-2.5 pt-2.5", isMobile && "pr-12")}>
               <div className="flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-2">
                 <Search size={13} className="shrink-0 text-[var(--text-tertiary)]" />
                 <input
+                  data-bare
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search settings"
@@ -296,12 +298,6 @@ export function SettingsDialog({
                 All settings
               </button>
             ) : null}
-            <DialogPrimitive.Close
-              className="easel-hover easel-tap-target absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-              aria-label="Close settings"
-            >
-              <X size={16} />
-            </DialogPrimitive.Close>
             <DialogPrimitive.Title className="pr-10 text-[22px] font-semibold tracking-[-0.01em]">
               {active.label === "General" ? "Preferences" : active.label}
             </DialogPrimitive.Title>
@@ -309,102 +305,113 @@ export function SettingsDialog({
               {active.description}
             </DialogPrimitive.Description>
             <div className="pb-10">
-              {active.id === "account" ? (
-                <AccountSettings
-                  user={{
-                    id: user.id,
-                    name: user.name,
-                    username: user.username,
-                    avatarUrl: user.avatarUrl,
-                    email: user.email,
-                    role: user.role,
-                  }}
-                />
-              ) : null}
-              {tab === "notifications" ? (
-                data.notifs ? (
-                  <NotificationSettings prefs={data.notifs.prefs ?? data.notifs} />
-                ) : (
-                  <SettingsSkeleton />
-                )
-              ) : null}
-              {tab === "workspace" ? (
-                data.ws?.workspace ? (
-                  <WorkspaceSettingsForm
-                    workspace={{
-                      id: data.ws.workspace.id,
-                      name: data.ws.workspace.name,
-                      slug: data.ws.workspace.slug,
-                      settings: data.ws.workspace.settingsJson ?? {},
-                      iconFileId: data.ws.workspace.iconFileId ?? null,
+              <ErrorBoundary label={active.label} resetKey={active.id}>
+                {active.id === "account" ? (
+                  <AccountSettings
+                    user={{
+                      id: user.id,
+                      name: user.name,
+                      username: user.username,
+                      avatarUrl: user.avatarUrl,
+                      email: user.email,
+                      role: user.role,
                     }}
-                    canManage={["owner", "admin"].includes(user.role)}
                   />
-                ) : (
-                  <SettingsSkeleton />
-                )
-              ) : null}
-              {tab === "members" ? (
-                data.members ? (
-                  <MembersSettings
-                    members={(data.members.members ?? data.members.users ?? []).map((m: any) => ({
-                      id: m.id,
-                      name: m.global_name || m.name || m.username,
-                      username: m.username ?? m.name,
-                      avatarUrl: m.avatar_url ?? m.avatarUrl ?? null,
-                      email: m.email ?? null,
-                      role: m.role,
-                      disabled: !!m.disabled,
-                      lastSeenAt: m.last_seen_at ?? m.lastSeenAt ?? null,
+                ) : null}
+                {tab === "notifications" ? (
+                  data.notifs ? (
+                    <NotificationSettings prefs={data.notifs.prefs ?? data.notifs} />
+                  ) : (
+                    <SettingsSkeleton />
+                  )
+                ) : null}
+                {tab === "workspace" ? (
+                  data.ws?.workspace ? (
+                    <WorkspaceSettingsForm
+                      workspace={{
+                        id: data.ws.workspace.id,
+                        name: data.ws.workspace.name,
+                        slug: data.ws.workspace.slug,
+                        settings: data.ws.workspace.settingsJson ?? {},
+                        iconFileId: data.ws.workspace.iconFileId ?? null,
+                      }}
+                      canManage={["owner", "admin"].includes(user.role)}
+                    />
+                  ) : (
+                    <SettingsSkeleton />
+                  )
+                ) : null}
+                {tab === "members" ? (
+                  data.members ? (
+                    <MembersSettings
+                      members={(data.members.members ?? data.members.users ?? []).map((m: any) => ({
+                        id: m.id,
+                        name: m.global_name || m.name || m.username,
+                        username: m.username ?? m.name,
+                        avatarUrl: m.avatar_url ?? m.avatarUrl ?? null,
+                        email: m.email ?? null,
+                        role: m.role,
+                        disabled: !!m.disabled,
+                        lastSeenAt: m.last_seen_at ?? m.lastSeenAt ?? null,
+                      }))}
+                      mappings={data.roleMappings?.mappings ?? data.members.mappings ?? []}
+                      guildRoles={data.roleMappings?.guildRoles ?? data.members.guildRoles ?? []}
+                      canManage={["owner", "admin"].includes(user.role)}
+                      isOwner={user.role === "owner"}
+                    />
+                  ) : (
+                    <SettingsSkeleton />
+                  )
+                ) : null}
+                {tab === "guests" ? (
+                  <GuestsSettings canManage={["owner", "admin"].includes(user.role)} />
+                ) : null}
+                {tab === "security" ? (
+                  <SecuritySettings canManage={["owner", "admin"].includes(user.role)} />
+                ) : null}
+                {tab === "teamspaces" ? (
+                  data.ts?.teamspaces ? (
+                    <TeamspaceSettings
+                      teamspaces={data.ts.teamspaces}
+                      members={(data.members?.members ?? data.members?.users ?? []).map(
+                        (m: any) => ({
+                          id: m.id,
+                          name: m.global_name || m.name || m.username,
+                          avatarUrl: m.avatar_url ?? m.avatarUrl ?? null,
+                        }),
+                      )}
+                      canManage={["owner", "admin"].includes(user.role)}
+                    />
+                  ) : (
+                    <SettingsSkeleton />
+                  )
+                ) : null}
+                {tab === "import" ? (
+                  <ImportSettings
+                    teamspaces={(data.ts?.teamspaces ?? []).map((t: any) => ({
+                      id: t.id,
+                      name: t.name,
                     }))}
-                    mappings={data.roleMappings?.mappings ?? data.members.mappings ?? []}
-                    guildRoles={data.roleMappings?.guildRoles ?? data.members.guildRoles ?? []}
-                    canManage={["owner", "admin"].includes(user.role)}
-                    isOwner={user.role === "owner"}
                   />
-                ) : (
-                  <SettingsSkeleton />
-                )
-              ) : null}
-              {tab === "guests" ? (
-                <GuestsSettings canManage={["owner", "admin"].includes(user.role)} />
-              ) : null}
-              {tab === "security" ? (
-                <SecuritySettings canManage={["owner", "admin"].includes(user.role)} />
-              ) : null}
-              {tab === "teamspaces" ? (
-                data.ts?.teamspaces ? (
-                  <TeamspaceSettings
-                    teamspaces={data.ts.teamspaces}
-                    members={(data.members?.members ?? data.members?.users ?? []).map((m: any) => ({
-                      id: m.id,
-                      name: m.global_name || m.name || m.username,
-                      avatarUrl: m.avatar_url ?? m.avatarUrl ?? null,
-                    }))}
-                    canManage={["owner", "admin"].includes(user.role)}
-                  />
-                ) : (
-                  <SettingsSkeleton />
-                )
-              ) : null}
-              {tab === "import" ? (
-                <ImportSettings
-                  teamspaces={(data.ts?.teamspaces ?? []).map((t: any) => ({
-                    id: t.id,
-                    name: t.name,
-                  }))}
-                />
-              ) : null}
-              {tab === "storage" ? (
-                data.storage?.storage ? (
-                  <StorageSettings stats={data.storage.storage} />
-                ) : (
-                  <SettingsSkeleton />
-                )
-              ) : null}
-              {tab === "jobs" ? <JobsSettings failures={[]} /> : null}
+                ) : null}
+                {tab === "storage" ? (
+                  data.storage?.storage ? (
+                    <StorageSettings stats={data.storage.storage} />
+                  ) : (
+                    <SettingsSkeleton />
+                  )
+                ) : null}
+                {tab === "jobs" ? <JobsSettings failures={[]} /> : null}
+              </ErrorBoundary>
             </div>
           </div>
+          <DialogPrimitive.Close
+            className="easel-hover easel-tap-target absolute right-3 z-10 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            style={{ top: isMobile ? "calc(var(--safe-top) + 12px)" : "12px" }}
+            aria-label="Close settings"
+          >
+            <X size={16} />
+          </DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

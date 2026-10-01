@@ -133,8 +133,9 @@
     outline: none;
   }
 
-  input:focus-visible,
-  textarea:focus-visible {
+  /* Fields marked data-bare sit inside a container that draws the focus state. */
+  input:not([data-bare]):focus-visible,
+  textarea:not([data-bare]):focus-visible {
     outline: none;
     box-shadow: var(--shadow-focus);
   }
