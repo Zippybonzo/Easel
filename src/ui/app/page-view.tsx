@@ -123,6 +123,39 @@ function isBusyElement(element: Element | null): boolean {
   );
 }
 
+function caretOnLastLine(el: HTMLTextAreaElement): boolean {
+  if (el.selectionStart !== el.selectionEnd) return false;
+  const caret = el.selectionEnd;
+  if (caret === el.value.length) return true;
+  const style = getComputedStyle(el);
+  const lineHeight = Number.parseFloat(style.lineHeight);
+  if (!lineHeight || el.scrollHeight < lineHeight * 1.5) return true;
+  const mirror = document.createElement("div");
+  Object.assign(mirror.style, {
+    position: "absolute",
+    visibility: "hidden",
+    top: "0",
+    left: "-9999px",
+    width: `${el.clientWidth}px`,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+    fontFamily: style.fontFamily,
+    fontSize: style.fontSize,
+    fontWeight: style.fontWeight,
+    fontStyle: style.fontStyle,
+    letterSpacing: style.letterSpacing,
+    lineHeight: style.lineHeight,
+  });
+  const marker = document.createElement("span");
+  mirror.textContent = el.value.slice(0, caret);
+  mirror.appendChild(marker);
+  mirror.appendChild(document.createTextNode(el.value.slice(caret)));
+  document.body.appendChild(mirror);
+  const last = marker.offsetTop + lineHeight * 1.5 > mirror.scrollHeight;
+  mirror.remove();
+  return last;
+}
+
 type PageBodyProps = {
   page: PageViewProps["page"];
   document: any[];
@@ -254,6 +287,7 @@ export function PageView({
   useEffect(() => autosize(titleRef.current), [title]);
 
   const editable = canEdit && !page.locked;
+  const hasEditor = page.kind !== "database" || !!page.wiki;
 
   useEffect(() => {
     clearNavigation(page.id);
@@ -286,6 +320,18 @@ export function PageView({
     window.addEventListener("easel:page-meta", onMeta);
     return () => window.removeEventListener("easel:page-meta", onMeta);
   }, [page.id, showTitle]);
+
+  useEffect(() => {
+    if (!editable) return;
+    const focusTitle = () => {
+      const el = titleRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    };
+    window.addEventListener("easel:focus-title", focusTitle);
+    return () => window.removeEventListener("easel:focus-title", focusTitle);
+  }, [editable]);
 
   useEffect(() => {
     if (location.hash.startsWith("#comment-")) openPanel("comments");
@@ -593,7 +639,16 @@ export function PageView({
               showTitle(e.target.value);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.nativeEvent.isComposing) return;
+              const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
+              if (
+                e.key === "Enter" ||
+                (e.key === "ArrowDown" &&
+                  plain &&
+                  editable &&
+                  hasEditor &&
+                  caretOnLastLine(e.currentTarget))
+              ) {
                 e.preventDefault();
                 window.dispatchEvent(new CustomEvent("easel:focus-editor-start"));
               }

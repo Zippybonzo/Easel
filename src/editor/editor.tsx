@@ -18,6 +18,7 @@ import {
   SuggestionMenuController,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
+import { Selection } from "@tiptap/pm/state";
 import { Copy, Lock, Scissors, SquareSlash, Trash2, WifiOff } from "lucide-react";
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@blocknote/core/fonts/inter.css";
@@ -430,10 +431,25 @@ function CollaborativeEditor({
     }
   };
 
+  const caretOnFirstLine = () => {
+    if (pastedUrl || editor.suggestionMenus?.shown) return false;
+    const view = liveView(editor);
+    if (!view?.hasFocus()) return false;
+    const { selection, doc } = view.state;
+    if (!selection.empty || !selection.$from.parent.isTextblock) return false;
+    if (selection.$from.start() !== Selection.atStart(doc).$from.start()) return false;
+    return view.endOfTextblock("up");
+  };
+
   const onShortcut = (e: React.KeyboardEvent) => {
     if ((e.target as Element).closest?.("[data-inline-composer]")) return;
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
+    if (e.key === "ArrowUp" && !mod && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
+      if (!caretOnFirstLine()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      window.dispatchEvent(new CustomEvent("easel:focus-title"));
+    } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
       e.preventDefault();
       doDuplicateBlocks();
     } else if (e.altKey && e.shiftKey && e.code === "KeyL") {
