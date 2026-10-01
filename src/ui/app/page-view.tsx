@@ -13,6 +13,7 @@ import { Button } from "../button";
 import { CoverPicker, type CoverValue, gradientCss } from "../cover-picker";
 import { IconPicker } from "../emoji-picker";
 import { ErrorBoundary } from "../error-boundary";
+import type { CoverCredit } from "../gradients";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
@@ -414,6 +415,8 @@ export function PageView({
     element.addEventListener("pointercancel", up);
   };
 
+  const credit = cover?.type === "external" ? cover.credit : undefined;
+
   const coverStyle =
     cover?.type === "gradient"
       ? { background: gradientCss(cover.id) }
@@ -462,9 +465,9 @@ export function PageView({
               Drag image to reposition
             </div>
           ) : null}
-          {canEdit ? (
+          {canEdit || credit ? (
             <div
-              className="absolute bottom-3 right-0 z-[2] flex flex-wrap justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              className="absolute bottom-3 right-0 z-[2] flex flex-wrap items-center justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               data-active={repositioning || coverMenuOpen}
             >
               {repositioning ? (
@@ -496,33 +499,38 @@ export function PageView({
                 </>
               ) : (
                 <>
-                  <Popover open={coverMenuOpen} onOpenChange={setCoverMenuOpen}>
-                    <PopoverTrigger asChild>
-                      <Button size="xs" variant="outline" className="bg-[var(--bg-primary)]">
-                        Change cover
+                  {credit ? <CoverCreditLink credit={credit} /> : null}
+                  {canEdit ? (
+                    <>
+                      <Popover open={coverMenuOpen} onOpenChange={setCoverMenuOpen}>
+                        <PopoverTrigger asChild>
+                          <Button size="xs" variant="outline" className="bg-[var(--bg-primary)]">
+                            Change cover
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="end">
+                          <CoverPicker
+                            onChange={async (next) => {
+                              setCover(next);
+                              await patch({ cover: next });
+                            }}
+                            onRemove={async () => {
+                              setCover(null);
+                              await patch({ cover: null });
+                            }}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="bg-[var(--bg-primary)]"
+                        onClick={() => setRepositioning(true)}
+                      >
+                        Reposition
                       </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="end">
-                      <CoverPicker
-                        onChange={async (next) => {
-                          setCover(next);
-                          await patch({ cover: next });
-                        }}
-                        onRemove={async () => {
-                          setCover(null);
-                          await patch({ cover: null });
-                        }}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    className="bg-[var(--bg-primary)]"
-                    onClick={() => setRepositioning(true)}
-                  >
-                    Reposition
-                  </Button>
+                    </>
+                  ) : null}
                 </>
               )}
             </div>
@@ -689,5 +697,32 @@ export function PageView({
         />
       </div>
     </article>
+  );
+}
+
+const UNSPLASH_REFERRAL = "https://unsplash.com/?utm_source=easel&utm_medium=referral";
+
+function CoverCreditLink({ credit }: { credit: CoverCredit }) {
+  return (
+    <span className="mr-1 inline-flex h-6 max-w-[320px] items-center gap-[3px] truncate rounded-[4px] bg-black/45 px-2 text-[12px] text-white/85 backdrop-blur-sm">
+      Photo by
+      <a
+        href={credit.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="truncate font-medium text-white underline-offset-2 hover:underline"
+      >
+        {credit.name}
+      </a>
+      on
+      <a
+        href={UNSPLASH_REFERRAL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-medium text-white underline-offset-2 hover:underline"
+      >
+        Unsplash
+      </a>
+    </span>
   );
 }

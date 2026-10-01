@@ -95,8 +95,15 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
   }, [hasMore, loading, error, photos.length, query, page, load]);
 
   const pick = (photo: UnsplashPhoto) => {
-    onChange({ type: "external", url: photo.cover, position: 50 });
-    apiPost(`/api/unsplash/photos/${encodeURIComponent(photo.id)}/download`).catch(() => {});
+    onChange({
+      type: "external",
+      url: photo.cover,
+      position: 50,
+      credit: { source: "unsplash", name: photo.author.name, url: photo.author.url },
+    });
+    apiPost(`/api/unsplash/photos/${encodeURIComponent(photo.id)}/download`, {
+      ixid: photo.ixid,
+    }).catch(() => {});
   };
 
   const retry = () => load(query, photos.length ? page + 1 : 1);
@@ -159,7 +166,7 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
                       background: "linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))",
                     }}
                   >
-                    by{" "}
+                    Photo by{" "}
                     <a
                       href={photo.author.url}
                       target="_blank"

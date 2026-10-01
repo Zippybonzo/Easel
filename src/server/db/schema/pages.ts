@@ -19,10 +19,11 @@ export type PageIcon =
   | { type: "emoji"; emoji: string }
   | { type: "lucide"; name: string; color?: string }
   | { type: "file"; fileId: string };
+export type CoverCredit = { source: "unsplash"; name: string; url: string };
 export type PageCover =
   | { type: "gradient"; id: string; position?: number }
   | { type: "file"; fileId: string; position?: number }
-  | { type: "external"; url: string; position?: number };
+  | { type: "external"; url: string; position?: number; credit?: CoverCredit };
 
 export type BacklinksMode = "expanded" | "popover" | "off";
 export type PageSettings = { backlinks?: BacklinksMode; wiki?: boolean };

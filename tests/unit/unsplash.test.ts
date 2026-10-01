@@ -1,3 +1,4 @@
+import { zPageCover } from "@/lib/zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type TestEnv, call, installTestEnv, seedUser, signIn } from "./support/harness";
 
@@ -87,10 +88,11 @@ describe("searchUnsplash", () => {
     expect(photos).toHaveLength(1);
     const photo = photos[0]!;
     expect(Object.keys(photo).sort()).toEqual(
-      ["alt", "author", "color", "cover", "height", "id", "thumb", "width"].sort(),
+      ["alt", "author", "color", "cover", "height", "id", "ixid", "thumb", "width"].sort(),
     );
     expect(photo).toMatchObject({
       id: "p0",
+      ixid: "abc123",
       alt: "a lake at dawn",
       color: "#336699",
       width: 6000,
@@ -119,6 +121,24 @@ describe("searchUnsplash", () => {
       q: "80",
       auto: "format",
     });
+  });
+
+  it("prefers the ixid from download_location for download tracking", async () => {
+    fetchMock.mockResolvedValue(
+      reply({
+        total_pages: 1,
+        results: [
+          rawPhoto("d1", {
+            links: {
+              download_location: "https://api.unsplash.com/photos/d1/download?ixid=fromDownload",
+            },
+          }),
+          rawPhoto("d2", { urls: { raw: "https://images.unsplash.com/photo-d2" } }),
+        ],
+      }),
+    );
+    const { photos } = await searchUnsplash("lake", 1);
+    expect(photos.map((photo) => photo.ixid)).toEqual(["fromDownload", null]);
   });
 
   it("links the author with referral params", async () => {
@@ -238,6 +258,19 @@ describe("trackUnsplashDownload", () => {
     expect(headers["Accept-Version"]).toBe("v1");
   });
 
+  it("passes the ixid through to the download endpoint", async () => {
+    fetchMock.mockResolvedValue(reply({ url: "https://images.unsplash.com/x" }));
+    await trackUnsplashDownload("abc", "M3w1MjM0NTZ8MHwx");
+    expect(requested().url).toBe(
+      "https://api.unsplash.com/photos/abc/download?ixid=M3w1MjM0NTZ8MHwx",
+    );
+  });
+
+  it("rejects a malformed ixid without calling unsplash", async () => {
+    await expect(trackUnsplashDownload("abc", "a&b=c")).rejects.toMatchObject({ status: 400 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each(["", "a b", "../secret", "abc/download", "x?y=1", "x#y", "a".repeat(65)])(
     "rejects the invalid id %j without calling unsplash",
     async (id) => {
@@ -317,9 +350,44 @@ describe("unsplash routes", () => {
     expect(requested().url).toBe("https://api.unsplash.com/photos/abc123/download");
   });
 
+  it("forwards the ixid from the request body", async () => {
+    fetchMock.mockResolvedValue(reply({ url: "https://images.unsplash.com/x" }));
+    const res = await call(downloadRoute.POST, {
+      method: "POST",
+      params: { id: "abc123" },
+      body: { ixid: "M3w1" },
+    });
+    expect(res.status).toBe(204);
+    expect(requested().url).toBe("https://api.unsplash.com/photos/abc123/download?ixid=M3w1");
+  });
+
   it("rejects a malformed id on the download route", async () => {
     const res = await call(downloadRoute.POST, { method: "POST", params: { id: "a b" } });
     expect(res.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("unsplash cover credit", () => {
+  const cover = (credit: unknown) =>
+    zPageCover.safeParse({ type: "external", url: "https://images.unsplash.com/photo-1", credit });
+
+  it("keeps a credit that links to unsplash", () => {
+    const parsed = cover({
+      source: "unsplash",
+      name: "Ann Lee",
+      url: "https://unsplash.com/@annlee",
+    });
+    expect(parsed.success && parsed.data).toMatchObject({
+      credit: { source: "unsplash", name: "Ann Lee", url: "https://unsplash.com/@annlee" },
+    });
+  });
+
+  it.each([
+    "javascript:alert(1)",
+    "https://evil.example/@annlee",
+    "https://unsplash.com.evil.example/",
+  ])("rejects a credit link to %s", (url) => {
+    expect(cover({ source: "unsplash", name: "Ann Lee", url }).success).toBe(false);
   });
 });

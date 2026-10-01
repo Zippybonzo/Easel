@@ -7,6 +7,7 @@ const PAGE_SIZE = 24;
 const CACHE_TTL_SECONDS = 3600;
 const MAX_QUERY_LENGTH = 100;
 const PHOTO_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const IXID = /^[A-Za-z0-9_-]{1,200}$/;
 const UTM = { utm_source: "easel", utm_medium: "referral" };
 
 export type UnsplashPhoto = {
@@ -17,6 +18,7 @@ export type UnsplashPhoto = {
   height: number;
   thumb: string;
   cover: string;
+  ixid: string | null;
   author: { name: string; url: string };
 };
 
@@ -30,6 +32,7 @@ type RawPhoto = {
   width: number;
   height: number;
   urls: { raw: string };
+  links?: { download_location?: string };
   user: { name: string; links: { html: string } };
 };
 
@@ -37,6 +40,17 @@ const withParams = (base: string, params: Record<string, string>): string => {
   const url = new URL(base);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return url.toString();
+};
+
+const ixidOf = (photo: RawPhoto): string | null => {
+  for (const source of [photo.links?.download_location, photo.urls.raw]) {
+    if (!source) continue;
+    try {
+      const ixid = new URL(source).searchParams.get("ixid");
+      if (ixid && IXID.test(ixid)) return ixid;
+    } catch {}
+  }
+  return null;
 };
 
 const trimPhoto = (photo: RawPhoto): UnsplashPhoto => ({
@@ -47,6 +61,7 @@ const trimPhoto = (photo: RawPhoto): UnsplashPhoto => ({
   height: photo.height,
   thumb: withParams(photo.urls.raw, { w: "400", h: "260", fit: "crop", q: "70", auto: "format" }),
   cover: withParams(photo.urls.raw, { w: "2400", fit: "max", q: "80", auto: "format" }),
+  ixid: ixidOf(photo),
   author: { name: photo.user.name, url: withParams(photo.user.links.html, UTM) },
 });
 
@@ -136,8 +151,10 @@ export async function searchUnsplash(query: string, page: number): Promise<Unspl
   return result;
 }
 
-export async function trackUnsplashDownload(id: string): Promise<void> {
+export async function trackUnsplashDownload(id: string, ixid?: string | null): Promise<void> {
   if (!PHOTO_ID.test(id)) throw badRequest("Invalid photo id");
-  const res = await unsplashFetch(`/photos/${id}/download`, accessKey());
+  if (ixid && !IXID.test(ixid)) throw badRequest("Invalid photo id");
+  const query = ixid ? `?${new URLSearchParams({ ixid })}` : "";
+  const res = await unsplashFetch(`/photos/${id}/download${query}`, accessKey());
   await res.body?.cancel();
 }

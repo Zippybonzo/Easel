@@ -16,8 +16,9 @@ export const GRADIENTS: { id: string; css: string; name: string }[] = [
 export const gradientCss = (id: string): string =>
   GRADIENTS.find((g) => g.id === id)?.css ?? GRADIENTS[0]!.css;
 
+export type CoverCredit = { source: "unsplash"; name: string; url: string };
 export type CoverValue =
   | { type: "gradient"; id: string; position?: number }
   | { type: "file"; fileId: string; position?: number }
-  | { type: "external"; url: string; position?: number }
+  | { type: "external"; url: string; position?: number; credit?: CoverCredit }
   | null;
