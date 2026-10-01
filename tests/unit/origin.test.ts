@@ -16,9 +16,9 @@ describe("isTrustedOrigin", () => {
   });
 
   it("accepts a same-origin request on another hostname such as workers.dev", () => {
-    expect(
-      isTrustedOrigin("https://easel.someone.workers.dev", "easel.someone.workers.dev"),
-    ).toBe(true);
+    expect(isTrustedOrigin("https://easel.someone.workers.dev", "easel.someone.workers.dev")).toBe(
+      true,
+    );
   });
 
   it("rejects a cross-site origin", () => {
