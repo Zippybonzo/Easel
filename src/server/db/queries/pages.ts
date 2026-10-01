@@ -3,6 +3,7 @@ import { newId } from "@/lib/ids";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { cache } from "react";
 import { recordPageView } from "../../analytics";
 import type { SessionUser } from "../../auth/session";
 import { localGet, localSet } from "../../cache/local";
@@ -53,9 +54,9 @@ export type CreatePageInput = {
   skipQuota?: boolean;
 };
 
-export async function getPage(pageId: string): Promise<PageRow | null> {
+export const getPage = cache(async (pageId: string): Promise<PageRow | null> => {
   return (await db().query.pages.findFirst({ where: eq(pages.id, pageId) })) ?? null;
-}
+});
 
 export async function requirePage(pageId: string): Promise<PageRow> {
   const page = await getPage(pageId);
@@ -634,12 +635,31 @@ export async function pageChildren(pageId: string, includeArchived = false) {
   );
 }
 
+const MAX_ANCESTORS = 64;
+
 export async function pageAncestors(pageId: string): Promise<PageRow[]> {
+  const rows = await db()
+    .select()
+    .from(pages)
+    .where(
+      sql`${pages.id} IN (WITH RECURSIVE chain(id, parent_id, parent_type, depth) AS (
+        SELECT s.id, s.parent_id, s.parent_type, 0 FROM pages s WHERE s.id = ${pageId}
+        UNION ALL
+        SELECT p.id, p.parent_id, p.parent_type, chain.depth + 1
+        FROM chain JOIN pages p ON p.id = chain.parent_id
+        WHERE chain.parent_type IN ('page','database') AND chain.depth < ${MAX_ANCESTORS}
+      ) SELECT id FROM chain)`,
+    );
+  const byId = new Map(rows.map((row) => [row.id, row]));
   const chain: PageRow[] = [];
-  let current = await getPage(pageId);
+  let current = byId.get(pageId);
   let guard = 0;
-  while (current?.parentId && ["page", "database"].includes(current.parentType) && guard++ < 64) {
-    const parent = await getPage(current.parentId);
+  while (
+    current?.parentId &&
+    ["page", "database"].includes(current.parentType) &&
+    guard++ < MAX_ANCESTORS
+  ) {
+    const parent = byId.get(current.parentId);
     if (!parent) break;
     chain.unshift(parent);
     current = parent;
@@ -660,14 +680,16 @@ export async function backlinks(pageId: string) {
 
 export async function recordVisit(userId: string, pageId: string): Promise<void> {
   const now = nowIso();
-  await db()
-    .insert(pageVisits)
-    .values({ userId, pageId, visitedAt: now })
-    .onConflictDoUpdate({
-      target: [pageVisits.userId, pageVisits.pageId],
-      set: { visitedAt: now },
-    });
-  await recordPageView(userId, pageId);
+  await Promise.all([
+    db()
+      .insert(pageVisits)
+      .values({ userId, pageId, visitedAt: now })
+      .onConflictDoUpdate({
+        target: [pageVisits.userId, pageVisits.pageId],
+        set: { visitedAt: now },
+      }),
+    recordPageView(userId, pageId),
+  ]);
 }
 
 export async function recentPages(userId: string, limit: number, workspaceId: string) {
@@ -753,8 +775,8 @@ export async function visiblePageTitle(
   user: SessionUser | null,
   pageId: string,
 ): Promise<string | null> {
-  if ((await resolvePagePermission(user, pageId)) === "none") return null;
-  const page = await getPage(pageId);
+  const [level, page] = await Promise.all([resolvePagePermission(user, pageId), getPage(pageId)]);
+  if (level === "none") return null;
   return page ? page.title || "Untitled" : null;
 }
 

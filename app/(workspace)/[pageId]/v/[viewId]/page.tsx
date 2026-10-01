@@ -32,12 +32,12 @@ export default async function ViewRoute({
 }) {
   const { pageId, viewId } = await params;
   const auth = await getAuth();
-  const level = await resolvePagePermission(auth?.user ?? null, pageId);
-  if (level === "none") notFound();
-  const [page, view] = await Promise.all([
+  const [level, page, view] = await Promise.all([
+    resolvePagePermission(auth?.user ?? null, pageId),
     getPage(pageId),
     first("SELECT 1 AS ok FROM views WHERE id = ? AND database_id = ?", [viewId, pageId]),
   ]);
+  if (level === "none") notFound();
   if (!page || page.kind !== "database" || !view) notFound();
   const wiki = !!(page.pageSettingsJson as { wiki?: boolean } | null)?.wiki;
   const [ancestors, chrome, doc] = await Promise.all([

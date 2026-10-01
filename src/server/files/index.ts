@@ -5,7 +5,7 @@ import { fileIdsInText } from "@/lib/urls";
 import { and, eq, inArray } from "drizzle-orm";
 import { type SessionUser, toSessionUser } from "../auth/session";
 import { env } from "../cf";
-import { all, db, first } from "../db/client";
+import { all, batch, db, first } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
 import { fileRefs, files, users } from "../db/schema";
 import { filterVisiblePageIds } from "../permissions/resolve";
@@ -485,16 +485,14 @@ const fileIdOf = (value: unknown): string | null => {
 
 export type FileClaim = { userId: string; fileIds: string[] };
 
-type RefTrust = (list: FileOwner[]) => Promise<Set<string>>;
+type RefTrust = ((list: FileOwner[]) => Promise<Set<string>>) | null;
 
 export async function syncPageFileRefs(
   pageId: string,
   source: RefSource,
   actor?: SessionUser | null,
 ): Promise<void> {
-  await syncRefs(pageId, source, async (list) =>
-    actor ? readableBy(actor, list) : new Set<string>(),
-  );
+  await syncRefs(pageId, source, actor ? (list) => readableBy(actor, list) : null);
 }
 
 export async function syncClaimedFileRefs(
@@ -516,28 +514,9 @@ export async function syncClaimedFileRefs(
 
 async function syncRefs(pageId: string, source: RefSource, trust: RefTrust): Promise<void> {
   const refTypes: ("block" | "icon" | "cover")[] = [];
-  const desired = new Map<
-    string,
-    { fileId: string; refType: "block" | "icon" | "cover"; refId: string }
-  >();
-  const want = (fileId: string, refType: "block" | "icon" | "cover", refId: string) =>
-    desired.set(`${fileId}|${refType}|${refId}`, { fileId, refType, refId });
-
-  if (source.blocks !== undefined) {
-    refTypes.push("block");
-    for (const ref of fileIdsInBlocks(source.blocks ?? []))
-      want(ref.fileId, "block", `${pageId}:${ref.blockId}`);
-  }
-  if (source.icon !== undefined) {
-    refTypes.push("icon");
-    const fileId = fileIdOf(source.icon);
-    if (fileId) want(fileId, "icon", pageId);
-  }
-  if (source.cover !== undefined) {
-    refTypes.push("cover");
-    const fileId = fileIdOf(source.cover);
-    if (fileId) want(fileId, "cover", pageId);
-  }
+  if (source.blocks !== undefined) refTypes.push("block");
+  if (source.icon !== undefined) refTypes.push("icon");
+  if (source.cover !== undefined) refTypes.push("cover");
   if (!refTypes.length) return;
 
   const existing = await all<{ file_id: string; ref_type: string; ref_id: string }>(
@@ -546,17 +525,55 @@ async function syncRefs(pageId: string, source: RefSource, trust: RefTrust): Pro
       .join(",")})`,
     [pageId, ...refTypes],
   );
+  if (!existing.length && !trust) return;
+
+  const desired = new Map<
+    string,
+    { fileId: string; refType: "block" | "icon" | "cover"; refId: string }
+  >();
+  const want = (fileId: string, refType: "block" | "icon" | "cover", refId: string) =>
+    desired.set(`${fileId}|${refType}|${refId}`, { fileId, refType, refId });
+  if (source.blocks !== undefined)
+    for (const ref of fileIdsInBlocks(source.blocks ?? []))
+      want(ref.fileId, "block", `${pageId}:${ref.blockId}`);
+  const iconId = source.icon !== undefined ? fileIdOf(source.icon) : null;
+  if (iconId) want(iconId, "icon", pageId);
+  const coverId = source.cover !== undefined ? fileIdOf(source.cover) : null;
+  if (coverId) want(coverId, "cover", pageId);
+
   const have = new Set(existing.map((r) => `${r.file_id}|${r.ref_type}|${r.ref_id}`));
+  await batch(
+    existing
+      .filter((r) => !desired.has(`${r.file_id}|${r.ref_type}|${r.ref_id}`))
+      .map((r) =>
+        db()
+          .delete(fileRefs)
+          .where(
+            and(
+              eq(fileRefs.fileId, r.file_id),
+              eq(fileRefs.refType, r.ref_type as any),
+              eq(fileRefs.refId, r.ref_id),
+            ),
+          ),
+      ),
+  );
 
-  for (const r of existing)
-    if (!desired.has(`${r.file_id}|${r.ref_type}|${r.ref_id}`))
-      await removeFileRef(r.file_id, r.ref_type, r.ref_id);
-
+  if (!trust) return;
   const missing = [...desired].filter(([key]) => !have.has(key)).map(([, ref]) => ref);
   if (!missing.length) return;
   const found = await filesById(missing.map((ref) => ref.fileId));
   const trusted = await trust(await inPageWorkspace(pageId, [...found.values()]));
-  for (const ref of missing) if (trusted.has(ref.fileId)) await addFileRef({ ...ref, pageId });
+  const now = nowIso();
+  await batch(
+    missing
+      .filter((ref) => trusted.has(ref.fileId))
+      .map((ref) =>
+        db()
+          .insert(fileRefs)
+          .values({ ...ref, pageId, createdAt: now })
+          .onConflictDoNothing(),
+      ),
+  );
 }
 
 export async function syncFormFileRefs(

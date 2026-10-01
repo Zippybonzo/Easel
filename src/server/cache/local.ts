@@ -12,20 +12,24 @@
 type Entry = { value: unknown; expiresAt: number };
 
 const MAX_ENTRIES = 2_000;
+const SWEEP_INTERVAL_MS = 1_000;
 
 const store = new Map<string, Entry>();
 const inflight = new Map<string, Promise<unknown>>();
+let lastSweep = 0;
 
 function prune(): void {
   const now = Date.now();
-  for (const [key, entry] of store) if (entry.expiresAt <= now) store.delete(key);
-  if (store.size <= MAX_ENTRIES) return;
+  if (now - lastSweep >= SWEEP_INTERVAL_MS) {
+    lastSweep = now;
+    for (const [key, entry] of store) if (entry.expiresAt <= now) store.delete(key);
+  }
+  let excess = store.size - MAX_ENTRIES;
+  if (excess <= 0) return;
   // Map preserves insertion order, so the head is the oldest write.
-  const excess = store.size - MAX_ENTRIES;
-  let removed = 0;
   for (const key of store.keys()) {
     store.delete(key);
-    if (++removed >= excess) break;
+    if (--excess <= 0) break;
   }
 }
 

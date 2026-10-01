@@ -1,6 +1,7 @@
 import { notFound } from "@/lib/errors";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
+import { waitUntil } from "@/server/cf";
 import { db } from "@/server/db/client";
 import { pageDocuments } from "@/server/db/schema";
 import { replaceDocument } from "@/server/durable-objects/client";
@@ -15,10 +16,11 @@ export const GET = route(async (_request, { params }) => {
   const level = await resolvePagePermission(auth?.user ?? null, pageId);
   if (level === "none") throw notFound();
   const doc = await db().query.pageDocuments.findFirst({
+    columns: { snapshotJson: true, plainText: true },
     where: eq(pageDocuments.pageId, pageId),
   });
-  await syncPageFileRefs(pageId, { blocks: (doc?.snapshotJson ?? []) as unknown[] }).catch(
-    () => {},
+  waitUntil(
+    syncPageFileRefs(pageId, { blocks: (doc?.snapshotJson ?? []) as unknown[] }).catch(() => {}),
   );
   return json({
     blocks: doc?.snapshotJson ?? [],

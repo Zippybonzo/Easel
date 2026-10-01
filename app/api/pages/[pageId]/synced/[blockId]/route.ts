@@ -25,7 +25,10 @@ export const GET = route(async (request, { params }) => {
   const countOnly = new URL(request.url).searchParams.get("count") === "1";
   if (countOnly) return json({ places: 1 + (await countCopies(pageId, blockId)) });
   const [doc, copies] = await Promise.all([
-    db().query.pageDocuments.findFirst({ where: eq(pageDocuments.pageId, pageId) }),
+    db().query.pageDocuments.findFirst({
+      columns: { snapshotJson: true },
+      where: eq(pageDocuments.pageId, pageId),
+    }),
     countCopies(pageId, blockId),
   ]);
   const find = (blocks: any[]): any => {
