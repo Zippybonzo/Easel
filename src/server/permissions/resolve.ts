@@ -20,10 +20,15 @@ import { type PermissionLevel, atLeast, lowest } from "./types";
  */
 const CACHE_TTL_MS = 30_000;
 
-const cacheKey = (user: Pick<SessionUser, "id" | "inspect">, pageId: string) =>
+const cacheKey = (
+  user: Pick<SessionUser, "id" | "inspect" | "tokenWorkspaceId">,
+  pageId: string,
+) =>
   user.inspect
     ? `perm:${user.id}:i:${user.inspect.workspaceId}:${pageId}`
-    : `perm:${user.id}:${pageId}`;
+    : user.tokenWorkspaceId
+      ? `perm:${user.id}:t:${user.tokenWorkspaceId}:${pageId}`
+      : `perm:${user.id}:${pageId}`;
 
 export async function bumpPermissionVersion(userId?: string): Promise<void> {
   localDeletePrefix(userId ? `perm:${userId}:` : "perm:");
