@@ -1,5 +1,6 @@
 "use client";
 
+import { readStorage, removeStorage, writeStorage } from "@/lib/storage";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useWorkspace } from "./providers";
@@ -12,22 +13,17 @@ const storageKey = (pathname: string, workspaceId: string) =>
   `easel:workspace-guard:${pathname}:${workspaceId}`;
 
 function readStage(key: string): Stage | null {
-  try {
-    const value = sessionStorage.getItem(key);
-    return value === "refreshed" || value === "reloaded" ? value : null;
-  } catch {
-    return null;
-  }
+  const value = readStorage(key, "session");
+  return value === "refreshed" || value === "reloaded" ? value : null;
 }
 
 function writeStage(key: string, stage: Stage | null): boolean {
-  try {
-    if (stage) sessionStorage.setItem(key, stage);
-    else sessionStorage.removeItem(key);
+  if (!stage) {
+    removeStorage(key, "session");
     return true;
-  } catch {
-    return false;
   }
+  writeStorage(key, stage, "session");
+  return readStorage(key, "session") === stage;
 }
 
 export function WorkspaceGuard({ workspaceId }: { workspaceId: string | null | undefined }) {

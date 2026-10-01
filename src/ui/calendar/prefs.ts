@@ -1,3 +1,5 @@
+import { readStorage, writeStorage } from "@/lib/storage";
+
 export type CalendarPrefs = {
   checked: string[] | null;
   picked: Record<string, string>;
@@ -9,7 +11,7 @@ const keyFor = (workspaceId: string, userId: string) => `easel:calendar:${worksp
 export function readPrefs(workspaceId: string, userId: string): CalendarPrefs {
   const fallback: CalendarPrefs = { checked: null, picked: {}, mode: "month" };
   try {
-    const raw = localStorage.getItem(keyFor(workspaceId, userId));
+    const raw = readStorage(keyFor(workspaceId, userId));
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<CalendarPrefs>;
     return {
@@ -25,7 +27,5 @@ export function readPrefs(workspaceId: string, userId: string): CalendarPrefs {
 }
 
 export function writePrefs(workspaceId: string, userId: string, prefs: CalendarPrefs): void {
-  try {
-    localStorage.setItem(keyFor(workspaceId, userId), JSON.stringify(prefs));
-  } catch {}
+  writeStorage(keyFor(workspaceId, userId), JSON.stringify(prefs));
 }
