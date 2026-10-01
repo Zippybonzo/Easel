@@ -5,14 +5,29 @@ import { apiGet, apiPost } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
 import { relativeTime } from "@/lib/time";
 import { Check, Clock, Loader2, MessageSquare, RotateCcw, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { PageAnalyticsPanel } from "../analytics/panel";
 import { Avatar } from "../avatar";
 import { Button, iconButtonClass } from "../button";
 import { CommentsPanel } from "../comments/comments-panel";
 import { EmptyState } from "../empty-state";
+import { ErrorBoundary } from "../error-boundary";
+import { PanelError } from "../panel-error";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
+
+const PageAnalyticsPanel = dynamic(
+  () => import("../analytics/panel").then((m) => m.PageAnalyticsPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-col gap-2 p-4">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-24 w-full" />
+      </div>
+    ),
+  },
+);
 
 export type PanelKind = "comments" | "history" | "updates" | "analytics";
 
@@ -71,10 +86,18 @@ export function RightPanel({
         </button>
       </div>
       <div className="easel-touch-scroll flex-1 overflow-y-auto easel-scroll">
-        {kind === "comments" ? <CommentsPanel pageId={pageId} /> : null}
-        {kind === "history" ? <HistoryPanel pageId={pageId} /> : null}
-        {kind === "updates" ? <UpdatesPanel pageId={pageId} /> : null}
-        {kind === "analytics" ? <PageAnalyticsPanel pageId={pageId} /> : null}
+        <ErrorBoundary
+          label={PANEL_TITLES[kind]}
+          resetKey={`${kind}:${pageId}`}
+          fallback={({ reset }) => (
+            <PanelError title={`${PANEL_TITLES[kind]} failed to load`} onRetry={reset} />
+          )}
+        >
+          {kind === "comments" ? <CommentsPanel key={pageId} pageId={pageId} /> : null}
+          {kind === "history" ? <HistoryPanel key={pageId} pageId={pageId} /> : null}
+          {kind === "updates" ? <UpdatesPanel key={pageId} pageId={pageId} /> : null}
+          {kind === "analytics" ? <PageAnalyticsPanel key={pageId} pageId={pageId} /> : null}
+        </ErrorBoundary>
       </div>
     </aside>
   );
@@ -83,11 +106,26 @@ export function RightPanel({
 export function HistoryPanel({ pageId }: { pageId: string }) {
   const [groups, setGroups] = useState<{ day: string; versions: any[] }[] | null>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const { toast } = useToast();
 
   useEffect(() => {
-    apiGet<{ groups: any[] }>(`/api/pages/${pageId}/versions`).then((r) => setGroups(r.groups));
-  }, [pageId]);
+    let live = true;
+    setFailed(false);
+    setGroups(null);
+    apiGet<{ groups: any[] }>(`/api/pages/${pageId}/versions`)
+      .then((r) => live && setGroups(r.groups))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [pageId, attempt]);
+
+  if (failed)
+    return (
+      <PanelError title="Could not load page history" onRetry={() => setAttempt((n) => n + 1)} />
+    );
 
   if (!groups)
     return (
@@ -114,10 +152,19 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
         variant="subtle"
         className="mb-2 self-start"
         onClick={async () => {
-          await apiPost(`/api/pages/${pageId}/versions`);
-          const r = await apiGet<{ groups: any[] }>(`/api/pages/${pageId}/versions`);
-          setGroups(r.groups);
-          toast("Version saved");
+          try {
+            await apiPost(`/api/pages/${pageId}/versions`);
+            const r = await apiGet<{ groups: any[] }>(`/api/pages/${pageId}/versions`);
+            setGroups(r.groups);
+            toast("Version saved");
+          } catch (error) {
+            toast(
+              error instanceof Error && error.message ? error.message : "Could not save a version",
+              {
+                tone: "error",
+              },
+            );
+          }
         }}
       >
         Save a version now
@@ -169,6 +216,13 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
                     await apiPost(`/api/pages/${pageId}/versions/${v.id}/restore`);
                     toast("Version restored");
                     location.reload();
+                  } catch (error) {
+                    toast(
+                      error instanceof Error && error.message
+                        ? error.message
+                        : "Could not restore this version",
+                      { tone: "error" },
+                    );
                   } finally {
                     setRestoring(null);
                   }
@@ -190,16 +244,31 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
 
 export function UpdatesPanel({ pageId }: { pageId: string }) {
   const [items, setItems] = useState<any[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    apiGet<{ activity: any[]; propertyHistory: any[] }>(`/api/pages/${pageId}/activity`).then((r) =>
-      setItems(
-        [...r.activity, ...r.propertyHistory].sort((a, b) =>
-          b.created_at.localeCompare(a.created_at),
-        ),
-      ),
-    );
-  }, [pageId]);
+    let live = true;
+    setFailed(false);
+    setItems(null);
+    apiGet<{ activity: any[]; propertyHistory: any[] }>(`/api/pages/${pageId}/activity`)
+      .then(
+        (r) =>
+          live &&
+          setItems(
+            [...r.activity, ...r.propertyHistory].sort((a, b) =>
+              b.created_at.localeCompare(a.created_at),
+            ),
+          ),
+      )
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [pageId, attempt]);
+
+  if (failed)
+    return <PanelError title="Could not load updates" onRetry={() => setAttempt((n) => n + 1)} />;
 
   if (!items)
     return (

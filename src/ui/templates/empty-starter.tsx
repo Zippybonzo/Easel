@@ -62,7 +62,6 @@ export function EmptyPageStarter({ pageId }: { pageId: string }) {
     setBusy(true);
     try {
       await apiPost(`/api/pages/${pageId}/convert-to-database`, { layout });
-      window.dispatchEvent(new Event("easel:sidebar-refresh"));
       router.refresh();
     } catch (e) {
       toast((e as Error).message || "Could not create the database", { tone: "error" });

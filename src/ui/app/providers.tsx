@@ -1,6 +1,7 @@
 "use client";
 
 import { setApiWorkspace } from "@/lib/fetcher";
+import { readStorage, writeStorage } from "@/lib/storage";
 import {
   createContext,
   useCallback,
@@ -37,7 +38,6 @@ type WorkspaceContextValue = {
   user: CurrentUser;
   workspace: WorkspaceInfo;
   setWorkspace: (w: WorkspaceInfo | ((prev: WorkspaceInfo) => WorkspaceInfo)) => void;
-  presence: PresenceUser[];
   unreadCount: number;
   setUnreadCount: (n: number) => void;
 };
@@ -51,6 +51,30 @@ export type PresenceUser = {
 };
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+const NO_PRESENCE: PresenceUser[] = [];
+
+const PresenceContext = createContext<PresenceUser[]>(NO_PRESENCE);
+
+export const usePresence = () => useContext(PresenceContext);
+
+function samePresence(a: PresenceUser[], b: PresenceUser[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (
+      x.userId !== y.userId ||
+      x.pageId !== y.pageId ||
+      x.name !== y.name ||
+      x.avatarUrl !== y.avatarUrl ||
+      x.color !== y.color
+    )
+      return false;
+  }
+  return true;
+}
 
 export const useWorkspace = () => {
   const value = useContext(WorkspaceContext);
@@ -78,16 +102,21 @@ export function applyTheme(theme: Theme): void {
   document.documentElement.style.colorScheme = resolved;
 }
 
+const readTheme = (): Theme => {
+  const stored = readStorage("easel-theme");
+  return stored === "light" || stored === "dark" ? stored : "system";
+};
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("system");
 
   useEffect(() => {
-    const stored = (localStorage.getItem("easel-theme") as Theme | null) ?? "system";
+    const stored = readTheme();
     setThemeState(stored);
     applyTheme(stored);
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const listener = () => {
-      if ((localStorage.getItem("easel-theme") ?? "system") === "system") applyTheme("system");
+      if (readTheme() === "system") applyTheme("system");
     };
     media.addEventListener("change", listener);
     return () => media.removeEventListener("change", listener);
@@ -95,15 +124,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setTheme = useCallback((next: Theme) => {
     setThemeState(next);
-    localStorage.setItem("easel-theme", next);
+    writeStorage("easel-theme", next);
     applyTheme(next);
   }, []);
 
-  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
+  const value = useMemo(() => ({ theme, setTheme }), [theme, setTheme]);
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function WorkspaceProvider({
-  user,
+  user: serverUser,
   workspace,
   initialUnread,
   children,
@@ -113,7 +144,19 @@ export function WorkspaceProvider({
   initialUnread: number;
   children: React.ReactNode;
 }) {
-  const [presence, setPresence] = useState<PresenceUser[]>([]);
+  const user = useMemo(
+    () => serverUser,
+    [
+      serverUser.id,
+      serverUser.name,
+      serverUser.username,
+      serverUser.avatarUrl,
+      serverUser.email,
+      serverUser.role,
+      serverUser.color,
+    ],
+  );
+  const [presence, setPresence] = useState<PresenceUser[]>(NO_PRESENCE);
   const [unreadCount, setUnreadCount] = useState(initialUnread);
   const [workspaceState, setWorkspace] = useState<WorkspaceInfo>(workspace);
   const socketRef = useRef<WebSocket | null>(null);
@@ -148,7 +191,10 @@ export function WorkspaceProvider({
       socket.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data as string);
-          if (data.type === "presence") setPresence(data.users ?? []);
+          if (data.type === "presence") {
+            const next: PresenceUser[] = Array.isArray(data.users) ? data.users : NO_PRESENCE;
+            setPresence((prev) => (samePresence(prev, next) ? prev : next));
+          }
         } catch {}
       };
       socket.onclose = () => {
@@ -186,14 +232,17 @@ export function WorkspaceProvider({
       user,
       workspace: workspaceState,
       setWorkspace,
-      presence,
       unreadCount,
       setUnreadCount,
     }),
-    [user, workspaceState, presence, unreadCount],
+    [user, workspaceState, unreadCount],
   );
 
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+  return (
+    <WorkspaceContext.Provider value={value}>
+      <PresenceContext.Provider value={presence}>{children}</PresenceContext.Provider>
+    </WorkspaceContext.Provider>
+  );
 }
 
 function currentPageId(): string | null {
