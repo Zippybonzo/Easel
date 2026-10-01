@@ -32,8 +32,8 @@ import type { AggregationId, PropertyDTO } from "../../types";
 import { propertyIcons } from "../../ui/layout-meta";
 import { NewPropertyMenu } from "../../ui/new-property-menu";
 import { PropertyMenu } from "../../ui/property-menu";
-import { type ColumnLayout, stickyStyle } from "./cell";
-import { ADD_COLUMN_WIDTH, GUTTER_WIDTH } from "./layout";
+import { type ColumnLayout, gutterClass, gutterStyle, stickyStyle } from "./cell";
+import { ADD_COLUMN_WIDTH } from "./layout";
 import { type TableOptions, tableOptions, wrapPatch } from "./options";
 
 export const TableHeader = forwardRef<
@@ -82,8 +82,8 @@ export const TableHeader = forwardRef<
         role="row"
       >
         <div
-          className="group/all z-[6] flex shrink-0 items-center justify-end bg-[var(--bg-primary)] pr-1"
-          style={{ ...stickyStyle(0), width: GUTTER_WIDTH }}
+          className={cn(gutterClass, "group/all flex items-center justify-end pr-1")}
+          style={gutterStyle}
         >
           <span
             className={cn(

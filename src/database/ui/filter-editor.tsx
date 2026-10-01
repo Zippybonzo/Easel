@@ -337,6 +337,7 @@ export function OperandInput({
         {kind === "exact" ? (
           <Input
             type="date"
+            data-bare
             className="h-7 w-[130px]"
             value={typeof value === "string" ? value.slice(0, 10) : ""}
             onChange={(e) => onChange(e.target.value)}
@@ -349,6 +350,7 @@ export function OperandInput({
   if (property.type === "number")
     return (
       <Input
+        data-bare
         className="h-7 min-w-0 flex-1"
         type="number"
         value={String(value ?? "")}
@@ -358,6 +360,7 @@ export function OperandInput({
 
   return (
     <Input
+      data-bare
       className="h-7 min-w-0 flex-1"
       placeholder="Value"
       value={String(value ?? "")}

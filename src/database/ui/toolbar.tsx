@@ -97,6 +97,7 @@ export function DatabaseToolbar({
               {renaming === v.id ? (
                 <input
                   autoFocus
+                  data-bare
                   defaultValue={v.name}
                   className="h-7 w-24 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[14px] outline-none"
                   onBlur={(e) => {
@@ -189,6 +190,7 @@ export function DatabaseToolbar({
             <span className="flex items-center gap-1">
               <Input
                 autoFocus
+                data-bare
                 placeholder="Search in database…"
                 className="h-7 w-40"
                 onChange={(e) => store.setLocalState((s) => ({ ...s, search: e.target.value }))}

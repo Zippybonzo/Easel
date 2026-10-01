@@ -8,6 +8,7 @@ import { ColorGrid } from "@/ui/color-picker";
 import { Input, Select, Switch } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Skeleton } from "@/ui/skeleton";
 import {
   DndContext,
   type DragEndEvent,
@@ -22,12 +23,21 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { rollupFunctions } from "../properties/rollup";
 import type { DatabaseStore } from "../store";
 import { aggregationLabels, statusGroupsOf } from "../types";
 import type { PropertyDTO, SelectOptionDTO, StatusGroup } from "../types";
-import { FormulaEditor } from "./formula-editor";
+
+const FormulaEditor = dynamic(() => import("./formula-editor").then((m) => m.FormulaEditor), {
+  ssr: false,
+  loading: () => (
+    <div className="w-[420px] p-2">
+      <Skeleton className="h-[80px] w-full" />
+    </div>
+  ),
+});
 
 const MULTILINE_TYPES = ["title", "text", "url", "email", "phone", "formula", "rollup"] as const;
 
@@ -332,7 +342,11 @@ function OptionsEditor({ property, store }: { property: PropertyDTO; store: Data
           />
         ))}
         <DragOverlay>
-          {dragging ? <Chip color={dragging.color}>{dragging.name}</Chip> : null}
+          {dragging ? (
+            <Chip color={dragging.color} variant={isStatus ? "status" : "tag"}>
+              {dragging.name}
+            </Chip>
+          ) : null}
         </DragOverlay>
       </DndContext>
 
@@ -532,7 +546,9 @@ function SortableOption({
       <Popover>
         <PopoverTrigger asChild>
           <button type="button" className="min-w-0">
-            <Chip color={option.color}>{option.name}</Chip>
+            <Chip color={option.color} variant={property.type === "status" ? "status" : "tag"}>
+              {option.name}
+            </Chip>
           </button>
         </PopoverTrigger>
         <PopoverContent className="w-[220px] p-2">

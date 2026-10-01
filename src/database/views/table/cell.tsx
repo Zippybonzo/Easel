@@ -70,6 +70,11 @@ export const stickyStyle = (left: number): CSSProperties => ({
   backgroundImage: tinted,
 });
 
+export const gutterClass =
+  "z-[6] shrink-0 bg-[var(--bg-primary)] [background-image:linear-gradient(var(--row-tint),var(--row-tint))] lg:group-data-[hang]/table:mb-[-1px] lg:group-data-[hang]/table:[background-image:none]";
+
+export const gutterStyle: CSSProperties = { position: "sticky", left: 0, width: GUTTER_WIDTH };
+
 export const TableRow = memo(function TableRow({
   row,
   section,
@@ -157,8 +162,8 @@ export const TableRow = memo(function TableRow({
         aria-selected={selected || undefined}
       >
         <div
-          className="z-[6] flex shrink-0 items-center justify-end gap-0.5 bg-[var(--bg-primary)] pr-1"
-          style={{ ...stickyStyle(0), width: GUTTER_WIDTH }}
+          className={cn(gutterClass, "flex items-center justify-end gap-0.5 pr-1")}
+          style={gutterStyle}
           data-gutter
         >
           {handlers.addBelow && !readOnly ? (
@@ -423,7 +428,12 @@ function CellDisplay({
           {ids.map((id) => {
             const option = property.options?.find((o) => o.id === id);
             return (
-              <Chip key={id} color={option?.color ?? "default"} className="shrink-0">
+              <Chip
+                key={id}
+                color={option?.color ?? "default"}
+                variant={property.type === "status" ? "status" : "tag"}
+                className="shrink-0"
+              >
                 {option?.name ?? "Unknown"}
               </Chip>
             );
