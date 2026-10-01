@@ -6,7 +6,6 @@ import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
   BarChart3,
-  ChevronsRight,
   Clock,
   Copy,
   CornerUpRight,
@@ -17,6 +16,7 @@ import {
   Menu as MenuIcon,
   MessageSquare,
   MoreHorizontal,
+  PanelLeft,
   PanelRight,
   Share2,
   Star,
@@ -231,7 +231,7 @@ function TopbarImpl({
               onClick={onExpandSidebar}
               aria-label="Open sidebar"
             >
-              <ChevronsRight size={18} />
+              <PanelLeft size={18} strokeWidth={1.75} />
             </button>
           </Tooltip>
         ) : null}
