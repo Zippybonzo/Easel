@@ -153,6 +153,30 @@ describe("workspace requests", () => {
     expect((await request({})).status).toBe(201);
   });
 
+  it("takes requests without a Discord server, even from accounts that never used Discord", async () => {
+    signIn("gus");
+    const created = await request({ guildId: null, name: "Book Club", slug: "book-club" });
+    expect(created.status).toBe(201);
+    expect(created.body.request).toMatchObject({
+      discordGuildId: null,
+      guildName: null,
+      requesterRelation: null,
+      requestedSlug: "book-club",
+      status: "pending",
+    });
+    signIn("guy");
+    expect((await request({ guildId: undefined, slug: "chess-club" })).status).toBe(201);
+    expect((await request({ guildId: null, slug: "book-club" })).status).toBe(409);
+    expect((await request({ guildId: null, slug: "join" })).status).toBe(400);
+  });
+
+  it("caps pending server-less requests per person", async () => {
+    signIn("gus");
+    for (const slug of ["one-club", "two-club", "three-club"])
+      expect((await request({ guildId: null, slug })).status).toBe(201);
+    expect((await request({ guildId: null, slug: "four-club" })).status).toBe(400);
+  });
+
   it("creates, lists and withdraws a request", async () => {
     const created = await request({ message: "hello" });
     expect(created.status).toBe(201);

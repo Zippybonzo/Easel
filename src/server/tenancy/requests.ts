@@ -21,6 +21,7 @@ export const RESERVED_SLUGS = [
   "invite",
   "settings",
   "auth",
+  "join",
 ] as const;
 
 export const SLUG_PATTERN = /^[a-z0-9-]{3,40}$/;
@@ -51,26 +52,13 @@ export async function slugAvailable(slug: string): Promise<boolean> {
 
 export async function createWorkspaceRequest(
   userId: string,
-  input: { guildId: string; name: string; slug: string; message?: string | null },
+  input: { guildId: string | null; name: string; slug: string; message?: string | null },
 ): Promise<WorkspaceRequestRecord> {
   if (!tenancyEnabled()) throw forbidden("New workspaces are not open yet");
   const slug = input.slug.trim().toLowerCase();
   validateSlug(slug);
-  const managed = await readManagedGuilds(userId);
-  if (!managed) throw badRequest("Sign in again so Easel can read your Discord servers");
-  const guild = managed.find((g) => g.id === input.guildId);
-  if (!guild) throw forbidden("You need to own or manage that Discord server");
-  if (!(await botInGuild(guild.id))) throw badRequest("Add the Easel bot to that server first");
-  if (await first("SELECT 1 AS x FROM workspace WHERE discord_guild_id = ?", [guild.id]))
-    throw conflict("That server already has a workspace");
+  const guild = input.guildId ? await requestableGuild(userId, input.guildId) : null;
   if (!(await slugAvailable(slug))) throw conflict("That address is taken");
-  if (
-    await first(
-      "SELECT 1 AS x FROM workspace_requests WHERE discord_guild_id = ? AND status = 'pending'",
-      [guild.id],
-    )
-  )
-    throw conflict("There is already a pending request for that server");
   const pending = await first<{ n: number }>(
     "SELECT COUNT(*) AS n FROM workspace_requests WHERE requested_by = ? AND status = 'pending'",
     [userId],
@@ -85,11 +73,11 @@ export async function createWorkspaceRequest(
       .insert(workspaceRequests)
       .values({
         id,
-        discordGuildId: guild.id,
-        guildName: guild.name,
-        guildIcon: guild.icon,
+        discordGuildId: guild?.id ?? null,
+        guildName: guild?.name ?? null,
+        guildIcon: guild?.icon ?? null,
         requestedBy: userId,
-        requesterRelation: guild.relation,
+        requesterRelation: guild?.relation ?? null,
         requestedName: input.name.trim(),
         requestedSlug: slug,
         message: input.message?.trim() || null,
@@ -103,6 +91,24 @@ export async function createWorkspaceRequest(
   return (await db().query.workspaceRequests.findFirst({
     where: eq(workspaceRequests.id, id),
   })) as WorkspaceRequestRecord;
+}
+
+async function requestableGuild(userId: string, guildId: string): Promise<ManagedGuild> {
+  const managed = await readManagedGuilds(userId);
+  if (!managed) throw badRequest("Sign in again so Easel can read your Discord servers");
+  const guild = managed.find((g) => g.id === guildId);
+  if (!guild) throw forbidden("You need to own or manage that Discord server");
+  if (!(await botInGuild(guild.id))) throw badRequest("Add the Easel bot to that server first");
+  if (await first("SELECT 1 AS x FROM workspace WHERE discord_guild_id = ?", [guild.id]))
+    throw conflict("That server already has a workspace");
+  if (
+    await first(
+      "SELECT 1 AS x FROM workspace_requests WHERE discord_guild_id = ? AND status = 'pending'",
+      [guild.id],
+    )
+  )
+    throw conflict("There is already a pending request for that server");
+  return guild;
 }
 
 export function listUserRequests(userId: string): Promise<WorkspaceRequestRecord[]> {

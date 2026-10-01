@@ -16,11 +16,11 @@ export type RequestStatus = (typeof requestStatuses)[number];
 export async function listRequests(status: RequestStatus) {
   return all<{
     id: string;
-    discord_guild_id: string;
-    guild_name: string;
+    discord_guild_id: string | null;
+    guild_name: string | null;
     guild_icon: string | null;
     requested_by: string;
-    requester_relation: string;
+    requester_relation: string | null;
     requested_name: string;
     requested_slug: string;
     message: string | null;
@@ -66,18 +66,19 @@ export async function approveRequest(
   const request = await pendingRequest(id);
   const name = nameSchema.parse(override.name ?? request.requestedName);
   const slug = slugSchema.parse(override.slug ?? request.requestedSlug);
-  const guild = await fetchGuildAsBot(request.discordGuildId);
-  if (!guild) throw badRequest("The Easel bot is not in that Discord server");
+  const guildId = request.discordGuildId;
+  const guild = guildId ? await fetchGuildAsBot(guildId) : null;
+  if (guildId && !guild) throw badRequest("The Easel bot is not in that Discord server");
   await assertSlugFree(slug);
-  const existing = await first<{ id: string }>(
-    "SELECT id FROM workspace WHERE discord_guild_id = ?",
-    [request.discordGuildId],
-  );
-  if (existing) throw conflict("A workspace already exists for that Discord server");
+  if (
+    guildId &&
+    (await first<{ id: string }>("SELECT id FROM workspace WHERE discord_guild_id = ?", [guildId]))
+  )
+    throw conflict("A workspace already exists for that Discord server");
 
   const workspaceId = newId();
   const now = nowIso();
-  const owner = request.requesterRelation === "owner";
+  const owner = !guildId || request.requesterRelation === "owner";
   try {
     await db().batch([
       db()
@@ -87,9 +88,9 @@ export async function approveRequest(
           name,
           slug,
           settingsJson: defaultSettings(),
-          discordGuildId: request.discordGuildId,
-          discordGuildName: guild.name,
-          discordGuildIcon: guildIconUrl(guild),
+          discordGuildId: guildId,
+          discordGuildName: guild?.name ?? null,
+          discordGuildIcon: guild ? guildIconUrl(guild) : null,
           status: "active",
           isDefault: 0,
           createdBy: actor.user.id,
@@ -111,9 +112,9 @@ export async function approveRequest(
           workspaceId,
           userId: request.requestedBy,
           role: owner ? "owner" : "admin",
-          roleSource: owner ? "guild_owner" : "guild_permission",
+          roleSource: !guildId ? "manual" : owner ? "guild_owner" : "guild_permission",
           status: "active",
-          source: "discord",
+          source: guildId ? "discord" : "link",
           discordRolesJson: [],
           joinedAt: now,
           createdAt: now,
@@ -134,7 +135,7 @@ export async function approveRequest(
         targetType: "workspace_request",
         targetId: id,
         workspaceId,
-        metadata: { guildId: request.discordGuildId, name, slug },
+        metadata: { guildId, name, slug },
         ipHash: ip,
       }),
     ] as [any, ...any[]]);
@@ -146,7 +147,7 @@ export async function approveRequest(
     throw error;
   }
   invalidateWorkspace();
-  await enqueue({ type: "sync_workspace", workspaceId });
+  if (guildId) await enqueue({ type: "sync_workspace", workspaceId });
   return { workspaceId, slug };
 }
 

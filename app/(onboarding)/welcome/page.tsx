@@ -1,4 +1,5 @@
 import { getAuth } from "@/server/auth/current-user";
+import { hasDiscordAccount } from "@/server/auth/discord";
 import { env } from "@/server/cf";
 import { botInGuild, botInviteUrl } from "@/server/tenancy/bot";
 import { tenancyEnabled } from "@/server/tenancy/flags";
@@ -17,13 +18,14 @@ export default async function WelcomePage() {
   const auth = await getAuth();
   if (!auth) redirect("/login?redirect=/welcome");
   const enabled = tenancyEnabled();
+  const discord = hasDiscordAccount(auth.user.discordId);
   const memberships = await listUserWorkspaces(auth.user.id);
 
   let guilds: WelcomeGuild[] | null = null;
   let requests: Awaited<ReturnType<typeof listUserRequests>> = [];
   if (enabled) {
     const [managed, mine] = await Promise.all([
-      readManagedGuilds(auth.user.id),
+      discord ? readManagedGuilds(auth.user.id) : Promise.resolve(null),
       listUserRequests(auth.user.id),
     ]);
     requests = mine;
@@ -56,6 +58,7 @@ export default async function WelcomePage() {
     <Welcome
       name={auth.user.globalName || auth.user.username}
       enabled={enabled}
+      discord={discord}
       workspaces={memberships.map((m) => ({
         id: m.workspace.id,
         slug: m.workspace.slug,

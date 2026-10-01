@@ -1,7 +1,10 @@
 import {
   type EditLog,
+  type MoveLog,
   beginEdit,
   finishEdit,
+  markReload,
+  reloadIsStale,
   restoreValues,
   rollbackOf,
   snapshotValues,
@@ -58,5 +61,39 @@ describe("optimistic edit rollback", () => {
     expect(log.last.size).toBe(1);
     finishEdit(log, second);
     expect(log.last.size).toBe(0);
+  });
+});
+
+describe("reloads that race a card move", () => {
+  it("accepts a reload when no move was around", () => {
+    const log: MoveLog = { active: 0, seq: 4 };
+    const mark = markReload(log);
+    expect(reloadIsStale(log, mark)).toBe(false);
+  });
+
+  it("drops a reload that started while a move was in flight", () => {
+    const log: MoveLog = { active: 1, seq: 4 };
+    const mark = markReload(log);
+    log.active = 0;
+    log.seq += 1;
+    expect(reloadIsStale(log, mark)).toBe(true);
+  });
+
+  it("drops a reload that a move started or finished during", () => {
+    const log: MoveLog = { active: 0, seq: 4 };
+    const mark = markReload(log);
+    log.active = 1;
+    log.seq += 1;
+    expect(reloadIsStale(log, mark)).toBe(true);
+    log.active = 0;
+    log.seq += 1;
+    expect(reloadIsStale(log, mark)).toBe(true);
+  });
+
+  it("drops a reload that is answered while a move is still in flight", () => {
+    const log: MoveLog = { active: 0, seq: 4 };
+    const mark = markReload(log);
+    log.active = 1;
+    expect(reloadIsStale(log, mark)).toBe(true);
   });
 });
