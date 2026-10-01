@@ -12,12 +12,18 @@ export const POST = route(async (request) => {
   const body = await parseBody(
     request,
     z.object({
-      guildId: z.string().regex(/^\d{5,25}$/),
+      guildId: z
+        .string()
+        .regex(/^\d{5,25}$/)
+        .nullish(),
       name: z.string().trim().min(1).max(80),
       slug: z.string().trim().max(60),
       message: z.string().max(500).nullish(),
     }),
   );
-  const created = await createWorkspaceRequest(user.id, body);
+  const created = await createWorkspaceRequest(user.id, {
+    ...body,
+    guildId: body.guildId ?? null,
+  });
   return json({ request: created }, { status: 201 });
 });

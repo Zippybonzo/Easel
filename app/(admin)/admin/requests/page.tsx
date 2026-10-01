@@ -14,7 +14,10 @@ export default async function RequestsPage({
   const requests = await listRequests(status);
   return (
     <>
-      <PageHeader title="Requests" description="Workspace requests from Discord server owners." />
+      <PageHeader
+        title="Requests"
+        description="New workspaces waiting for approval, with or without a Discord server."
+      />
       <RequestTabs status={status} />
       <RequestsTable requests={requests} status={status} />
     </>

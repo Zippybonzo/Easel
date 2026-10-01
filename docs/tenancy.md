@@ -42,9 +42,20 @@ rule is why an owner or admin of one workspace has nothing in another.
 
 ### Requests
 
-Workspaces are created from requests. Someone who owns or manages a Discord server adds the Easel
-bot to it, signs in, and requests a workspace from `/welcome`; a platform admin approves it in the
-admin console. Requests are only accepted once `MULTI_TENANCY=on`.
+Workspaces are created from requests, which a platform admin approves in the admin console
+(`/admin/requests`). Requests are only accepted once `MULTI_TENANCY=on`. There are two kinds, both
+sent from `/welcome` (also reachable from the workspace switcher):
+
+- **Without Discord.** Anyone signed in, including password-only accounts, fills in a name and
+  address under **Create a workspace**. On approval the workspace has no Discord server, the
+  requester becomes its owner (`role_source = 'manual'`, `source = 'link'`), and people join with
+  invite links. No Discord call is made and no sync is queued.
+- **For a Discord server.** Someone who owns or manages a server adds the Easel bot to it and
+  requests a workspace for it. On approval the server owner becomes the workspace owner (a manager
+  becomes an admin) and the member sync starts.
+
+Each person can have three pending requests at a time, and addresses are reserved while a request
+is pending.
 
 ## Rollout
 

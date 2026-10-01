@@ -13,11 +13,11 @@ import { Table, Td, Th, Tr, linkClass } from "./table";
 
 export type RequestRow = {
   id: string;
-  guild_name: string;
-  discord_guild_id: string;
+  guild_name: string | null;
+  discord_guild_id: string | null;
   requested_name: string;
   requested_slug: string;
-  requester_relation: string;
+  requester_relation: string | null;
   message: string | null;
   status: string;
   review_note: string | null;
@@ -77,15 +77,31 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
           {requests.map((r) => (
             <Tr key={r.id}>
               <Td className="max-w-[200px] truncate">
-                <span title={r.message ?? undefined}>{r.guild_name}</span>
+                {r.discord_guild_id ? (
+                  r.guild_name
+                ) : (
+                  <span className="text-[var(--text-tertiary)]">No Discord server</span>
+                )}
               </Td>
               <Td className="whitespace-nowrap">
                 {r.global_name ?? r.username ?? "Unknown"}
-                <span className="ml-1 text-[12px] text-[var(--text-tertiary)]">
-                  {r.requester_relation}
-                </span>
+                {r.requester_relation ? (
+                  <span className="ml-1 text-[12px] text-[var(--text-tertiary)]">
+                    {r.requester_relation}
+                  </span>
+                ) : null}
               </Td>
-              <Td>{r.requested_name}</Td>
+              <Td className="max-w-[260px]">
+                {r.requested_name}
+                {r.message ? (
+                  <span
+                    className="block truncate text-[12px] text-[var(--text-tertiary)]"
+                    title={r.message}
+                  >
+                    {r.message}
+                  </span>
+                ) : null}
+              </Td>
               <Td className="font-mono text-[13px]">{r.requested_slug}</Td>
               <Td className="whitespace-nowrap text-[var(--text-secondary)]">
                 <When at={r.created_at} />
@@ -132,7 +148,9 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
         title="Approve workspace request"
         description={
           approving
-            ? `Creates a workspace for ${approving.guild_name}. The bot must be in the server.`
+            ? approving.discord_guild_id
+              ? `Creates a workspace for ${approving.guild_name}. The bot must be in the server.`
+              : "Creates a workspace that isn't linked to Discord, with the requester as owner. People join it with invite links."
             : undefined
         }
         confirmLabel="Approve"

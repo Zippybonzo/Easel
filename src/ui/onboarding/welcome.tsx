@@ -26,7 +26,7 @@ export type WelcomeGuild = {
 
 type WelcomeRequest = {
   id: string;
-  guildName: string;
+  guildName: string | null;
   name: string;
   slug: string;
   status: string;
@@ -34,7 +34,19 @@ type WelcomeRequest = {
   createdAt: string;
 };
 
-const RESERVED = ["admin", "api", "w", "p", "f", "login", "welcome", "invite", "settings", "auth"];
+const RESERVED = [
+  "admin",
+  "api",
+  "w",
+  "p",
+  "f",
+  "login",
+  "welcome",
+  "invite",
+  "settings",
+  "auth",
+  "join",
+];
 const SLUG = /^[a-z0-9-]{3,40}$/;
 
 const suggestSlug = (name: string): string => {
@@ -69,12 +81,14 @@ const errorMessage = (e: unknown): string =>
 export function Welcome({
   name,
   enabled,
+  discord,
   workspaces,
   guilds,
   requests,
 }: {
   name: string;
   enabled: boolean;
+  discord: boolean;
   workspaces: SwitcherWorkspace[];
   guilds: WelcomeGuild[] | null;
   requests: WelcomeRequest[];
@@ -82,6 +96,7 @@ export function Welcome({
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+  const [creating, setCreating] = useState(workspaces.length === 0);
 
   const withdraw = async (id: string) => {
     setBusy(id);
@@ -114,7 +129,7 @@ export function Welcome({
     <div>
       <h1 className="text-[32px] font-bold leading-tight">Welcome, {name}</h1>
       <p className="mt-1 text-[15px] text-[var(--text-secondary)]">
-        Pick a workspace to open, or bring Easel to a Discord server you manage.
+        Pick a workspace to open, or create a new one.
       </p>
 
       <section className="mt-10">
@@ -129,8 +144,8 @@ export function Welcome({
           </div>
         ) : (
           <p className="rounded-[12px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
-            You are not in any workspace yet. Join a Discord server that uses Easel and sign in
-            again, or ask for a workspace for a server you manage.
+            You are not in any workspace yet. Open an invite link from a workspace admin, or create
+            a workspace below.
           </p>
         )}
       </section>
@@ -141,10 +156,38 @@ export function Welcome({
         </p>
       ) : (
         <section className="mt-10 border-t border-[var(--border)] pt-6">
-          <h2 className="text-[18px] font-semibold">Add Easel to a server you manage</h2>
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[18px] font-semibold">Create a workspace</h2>
+              <p className="mt-1 text-[14px] text-[var(--text-secondary)]">
+                Pick a name and address. A platform admin approves it, and you become the owner.
+                People join with invite links, so nobody needs Discord.
+              </p>
+            </div>
+            {creating ? null : (
+              <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
+                New workspace
+              </Button>
+            )}
+          </div>
+          {creating ? (
+            <RequestForm
+              guild={null}
+              onDone={() => {
+                setCreating(false);
+                router.refresh();
+              }}
+            />
+          ) : null}
+        </section>
+      )}
+
+      {enabled && discord ? (
+        <section className="mt-10 border-t border-[var(--border)] pt-6">
+          <h2 className="text-[18px] font-semibold">Use a Discord server you manage</h2>
           <p className="mb-3 mt-1 text-[14px] text-[var(--text-secondary)]">
-            Add the Easel bot to your Discord server, then request a workspace. A platform admin
-            approves it, and the server owner becomes the workspace owner.
+            Add the Easel bot to your server, then request a workspace for it. Server members can
+            sign in straight away and roles sync from Discord.
           </p>
 
           {guilds === null ? (
@@ -176,7 +219,7 @@ export function Welcome({
             </p>
           )}
         </section>
-      )}
+      ) : null}
 
       {enabled && visibleRequests.length ? (
         <section className="mt-10 border-t border-[var(--border)] pt-6">
@@ -191,7 +234,7 @@ export function Welcome({
                     {r.name} <span className="text-[var(--text-tertiary)]">/{r.slug}</span>
                   </div>
                   <div className="truncate text-[12px] text-[var(--text-secondary)]">
-                    {r.guildName} ·{" "}
+                    {r.guildName ?? "No Discord server"} ·{" "}
                     {r.status === "pending"
                       ? `waiting for approval, sent ${relativeTime(r.createdAt)}`
                       : r.status === "approved"
@@ -310,10 +353,11 @@ function GuildRow({
   );
 }
 
-function RequestForm({ guild, onDone }: { guild: WelcomeGuild; onDone: () => void }) {
+function RequestForm({ guild, onDone }: { guild: WelcomeGuild | null; onDone: () => void }) {
   const { toast } = useToast();
-  const [name, setName] = useState(guild.name);
-  const [slug, setSlug] = useState(suggestSlug(guild.name));
+  const key = guild?.id ?? "new";
+  const [name, setName] = useState(guild?.name ?? "");
+  const [slug, setSlug] = useState(suggestSlug(guild?.name ?? ""));
   const [touched, setTouched] = useState(false);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -338,7 +382,7 @@ function RequestForm({ guild, onDone }: { guild: WelcomeGuild; onDone: () => voi
         setError(null);
         try {
           await apiPost("/api/onboarding/requests", {
-            guildId: guild.id,
+            guildId: guild?.id ?? null,
             name: name.trim(),
             slug,
             message: message.trim() || null,
@@ -353,11 +397,11 @@ function RequestForm({ guild, onDone }: { guild: WelcomeGuild; onDone: () => voi
       }}
     >
       <div>
-        <label htmlFor={`n-${guild.id}`} className="mb-1 block text-[13px] font-medium">
+        <label htmlFor={`n-${key}`} className="mb-1 block text-[13px] font-medium">
           Workspace name
         </label>
         <Input
-          id={`n-${guild.id}`}
+          id={`n-${key}`}
           value={name}
           maxLength={80}
           onChange={(e) => {
@@ -367,13 +411,13 @@ function RequestForm({ guild, onDone }: { guild: WelcomeGuild; onDone: () => voi
         />
       </div>
       <div>
-        <label htmlFor={`s-${guild.id}`} className="mb-1 block text-[13px] font-medium">
+        <label htmlFor={`s-${key}`} className="mb-1 block text-[13px] font-medium">
           Address
         </label>
         <div className="flex items-center gap-1.5">
           <span className="text-[14px] text-[var(--text-tertiary)]">/w/</span>
           <Input
-            id={`s-${guild.id}`}
+            id={`s-${key}`}
             value={slug}
             maxLength={40}
             onChange={(e) => {
@@ -387,11 +431,11 @@ function RequestForm({ guild, onDone }: { guild: WelcomeGuild; onDone: () => voi
         ) : null}
       </div>
       <div>
-        <label htmlFor={`m-${guild.id}`} className="mb-1 block text-[13px] font-medium">
+        <label htmlFor={`m-${key}`} className="mb-1 block text-[13px] font-medium">
           Message <span className="font-normal text-[var(--text-tertiary)]">(optional)</span>
         </label>
         <Textarea
-          id={`m-${guild.id}`}
+          id={`m-${key}`}
           rows={3}
           maxLength={500}
           value={message}

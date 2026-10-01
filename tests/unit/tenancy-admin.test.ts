@@ -215,6 +215,36 @@ describe("requests", () => {
     });
   });
 
+  it("approves a request with no Discord server without calling Discord", async () => {
+    await env.DB.prepare(
+      "INSERT INTO workspace_requests (id, requested_by, requested_name, requested_slug, message, status, created_at, updated_at) VALUES ('r1', 'req', 'Book Club', 'book-club', 'for our club', 'pending', '2026-01-01', '2026-01-01')",
+    ).run();
+    const fetchSpy = vi.fn(async () => new Response("{}", { status: 500 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const res = await call(approve.POST, { params: { id: "r1" }, body: {} });
+    expect(res.status).toBe(200);
+    const ws = (await rows<any>(env, "SELECT * FROM workspace WHERE slug = 'book-club'"))[0];
+    expect(ws).toMatchObject({ name: "Book Club", discord_guild_id: null, status: "active" });
+    const members = await rows<any>(env, "SELECT * FROM workspace_members WHERE workspace_id = ?", [
+      ws.id,
+    ]);
+    expect(members).toEqual([
+      expect.objectContaining({
+        user_id: "req",
+        role: "owner",
+        role_source: "manual",
+        source: "link",
+        status: "active",
+      }),
+    ]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(env.jobs.map((j) => j.body)).not.toContainEqual(
+      expect.objectContaining({ type: "sync_workspace" }),
+    );
+    const listed = await call(requests.GET, { path: "/api/admin/requests?status=approved" });
+    expect(listed.body.requests[0]).toMatchObject({ discord_guild_id: null, guild_name: null });
+  });
+
   it("makes a manager an admin and honours the name and slug override", async () => {
     await seedRequest("r1", { relation: "manager" });
     mockDiscord(discordGuild());
