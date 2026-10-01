@@ -26,6 +26,12 @@ import type { AggregationId, GroupResult, PropertyDTO, RowDTO, ViewDTO } from ".
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import {
+  type RowAction,
+  deleteRows,
+  duplicateRows,
+  rowActionMessage,
+} from "../../ui/row-operations";
+import {
   type ColumnLayout,
   EMPTY_ROW_STATE,
   type GridHandlers,
@@ -408,9 +414,7 @@ export function TableView({ store }: { store: DatabaseStore }) {
     try {
       if (entry.restore.length) await store.writeCells(entry.restore);
       if (entry.created.length) {
-        await apiPost(`/api/databases/${database.pageId}/delete-rows`, {
-          pageIds: entry.created,
-        });
+        await deleteRows(database.pageId, entry.created);
         await store.reloadRows();
       }
       toast("Undone");
@@ -537,6 +541,8 @@ export function TableView({ store }: { store: DatabaseStore }) {
     toggleRow,
     addBelow,
     openRow,
+    selection: () => [] as string[],
+    rowsChanged: (_ids: string[], _action: RowAction) => {},
   });
   latest.current = {
     commit: (rowId, propertyId, value) => {
@@ -560,6 +566,16 @@ export function TableView({ store }: { store: DatabaseStore }) {
     toggleRow,
     addBelow,
     openRow,
+    selection: () => [...selected],
+    rowsChanged: (ids, action) => {
+      setSelected((prev) => {
+        if (!ids.some((id) => prev.has(id))) return prev;
+        const next = new Set(prev);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
+      if (action === "delete") setSel(null);
+    },
   };
   const handlers = useMemo<GridHandlers>(
     () => ({
@@ -568,6 +584,8 @@ export function TableView({ store }: { store: DatabaseStore }) {
       toggleRow: (rowId, shift) => latest.current.toggleRow(rowId, shift),
       addBelow: readOnly ? undefined : (row, section) => latest.current.addBelow(row, section),
       openRow: (rowId) => latest.current.openRow(rowId),
+      selection: () => latest.current.selection(),
+      rowsChanged: (ids, action) => latest.current.rowsChanged(ids, action),
       measure: anyWrap ? measure : undefined,
     }),
     [readOnly, anyWrap, measure],
@@ -980,23 +998,17 @@ export function TableView({ store }: { store: DatabaseStore }) {
               .catch((e: Error) => toast(e.message || "Those rows could not be updated"))
           }
           onDuplicate={async () => {
-            await apiPost(`/api/databases/${database.pageId}/duplicate-rows`, {
-              pageIds: selectedIds,
-            });
+            await duplicateRows(database.pageId, selectedIds);
             await store.reloadRows();
             setSelected(new Set());
-            toast(`Duplicated ${selectedIds.length} ${selectedIds.length === 1 ? "row" : "rows"}`);
+            toast(rowActionMessage("duplicate", selectedIds.length));
           }}
           onDelete={async () => {
-            await apiPost(`/api/databases/${database.pageId}/delete-rows`, {
-              pageIds: selectedIds,
-            });
+            await deleteRows(database.pageId, selectedIds);
             await store.reloadRows();
             setSelected(new Set());
             setSel(null);
-            toast(
-              `Moved ${selectedIds.length} ${selectedIds.length === 1 ? "row" : "rows"} to trash`,
-            );
+            toast(rowActionMessage("delete", selectedIds.length));
           }}
         />
       ) : null}

@@ -38,7 +38,7 @@ import {
 import type { ReactNode } from "react";
 import { useEaselEditorContext } from "./blocks/editor-context";
 
-const TURN_INTO: [string, string, Record<string, unknown>, LucideIcon][] = [
+export const TURN_INTO: [string, string, Record<string, unknown>, LucideIcon][] = [
   ["Text", "paragraph", {}, Type],
   ["Heading 1", "heading", { level: 1, isToggleable: false }, Heading1],
   ["Heading 2", "heading", { level: 2, isToggleable: false }, Heading2],
@@ -56,7 +56,7 @@ const TURN_INTO: [string, string, Record<string, unknown>, LucideIcon][] = [
   ["Code", "codeBlock", {}, Code2],
 ];
 
-const TEXT_TYPES = new Set([
+export const TEXT_TYPES = new Set([
   "paragraph",
   "heading",
   "bulletListItem",
@@ -69,11 +69,19 @@ const TEXT_TYPES = new Set([
   "toggleHeading",
 ]);
 
-const icon = (Icon: LucideIcon) => <Icon size={16} strokeWidth={1.75} className="shrink-0" />;
+export const icon = (Icon: LucideIcon) => (
+  <Icon size={16} strokeWidth={1.75} className="shrink-0" />
+);
 
 function Shortcut({ children }: { children: ReactNode }) {
   return <span className="ml-auto pl-4 text-[12px] text-[var(--text-tertiary)]">{children}</span>;
 }
+
+export const isTurnIntoActive = (block: any, type: string, p: Record<string, unknown>) =>
+  block.type === type &&
+  Object.entries(p).every(([k, v]) =>
+    k === "isToggleable" ? !!block.props?.[k] === v : k === "level" ? block.props?.[k] === v : true,
+  );
 
 export function blockLink(blockId: string) {
   return `${location.origin}${location.pathname}#block-${blockId}`;
@@ -118,16 +126,6 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
     ] as any);
   };
 
-  const isActive = (type: string, p: Record<string, unknown>) =>
-    block.type === type &&
-    Object.entries(p).every(([k, v]) =>
-      k === "isToggleable"
-        ? !!block.props?.[k] === v
-        : k === "level"
-          ? block.props?.[k] === v
-          : true,
-    );
-
   return (
     <DragHandleMenu {...props}>
       <Components.Generic.Menu.Label className="bn-menu-label">
@@ -148,7 +146,7 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
                 key={label}
                 className="bn-menu-item"
                 icon={icon(Icon)}
-                checked={isActive(type, p) ? true : undefined}
+                checked={isTurnIntoActive(block, type, p) ? true : undefined}
                 onClick={() => editor.updateBlock(block.id, { type, props: p } as any)}
               >
                 {label}

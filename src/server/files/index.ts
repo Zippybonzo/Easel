@@ -185,7 +185,7 @@ export async function uploadDirect(input: {
 
 export async function addFileRef(input: {
   fileId: string;
-  refType: "block" | "property" | "icon" | "cover" | "comment" | "workspace";
+  refType: "block" | "property" | "icon" | "cover" | "comment" | "workspace" | "form";
   refId: string;
   pageId?: string | null;
 }): Promise<void> {
@@ -311,9 +311,48 @@ async function referencingPages(fileIds: string[]): Promise<Map<string, string[]
   return out;
 }
 
+async function referencingForms(fileIds: string[]): Promise<Map<string, boolean[]>> {
+  const out = new Map<string, boolean[]>();
+  for (const slice of chunked([...new Set(fileIds)]))
+    for (const row of await all<{ file_id: string; require_login: number | null }>(
+      `SELECT r.file_id, json_extract(fm.settings_json, '$.requireLogin') AS require_login
+       FROM file_refs r
+       JOIN files f ON f.id = r.file_id
+       JOIN forms fm ON fm.view_id = r.ref_id
+       JOIN views v ON v.id = fm.view_id
+       JOIN pages p ON p.id = v.database_id
+       WHERE r.ref_type = 'form' AND p.workspace_id = f.workspace_id AND p.archived = 0
+         AND r.file_id IN (${placeholders(slice)})`,
+      slice,
+    ))
+      out.set(row.file_id, [...(out.get(row.file_id) ?? []), !!row.require_login]);
+  return out;
+}
+
 export type FileAccess = { allowed: boolean; publicPage: boolean };
 
 const DENIED: FileAccess = { allowed: false, publicPage: false };
+
+/** Files in a form's document are readable by whoever may open the form. */
+async function formAccess(
+  user: SessionUser | null,
+  workspaceId: string,
+  requireLogin: boolean[],
+): Promise<FileAccess> {
+  if (!requireLogin.length) return DENIED;
+  const workspace = await getWorkspaceById(workspaceId);
+  if (!workspace || !isUsable(workspace)) return DENIED;
+  if (requireLogin.includes(false)) {
+    if (workspace.settingsJson.allowAnonymousForms !== false)
+      return { allowed: true, publicPage: true };
+    if (user) return { allowed: true, publicPage: false };
+  }
+  if (!user) return DENIED;
+  const membership = await getMembership(workspaceId, user.id);
+  return membership?.status === "active" && membership.role !== "guest"
+    ? { allowed: true, publicPage: false }
+    : DENIED;
+}
 
 export async function fileAccess(
   user: SessionUser | null,
@@ -322,9 +361,9 @@ export async function fileAccess(
   const out = new Map<string, FileAccess>();
   if (!list.length) return out;
   const facts = await withFacts(list);
-  const pagesByFile = await referencingPages(
-    facts.filter((f) => f.workspaceId && f.kind === "upload").map((f) => f.id),
-  );
+  const uploads = facts.filter((f) => f.workspaceId && f.kind === "upload").map((f) => f.id);
+  const pagesByFile = await referencingPages(uploads);
+  const formsByFile = await referencingForms(uploads);
   const candidates = [...new Set([...pagesByFile.values()].flat())];
   const publicPages = await filterVisiblePageIds(null, candidates);
   const viewerPages = user
@@ -358,8 +397,9 @@ export async function fileAccess(
       out.set(file.id, { allowed: true, publicPage: true });
       continue;
     }
+    const forms = formsByFile.get(file.id) ?? [];
     if (!user) {
-      out.set(file.id, DENIED);
+      out.set(file.id, await formAccess(null, workspaceId, forms));
       continue;
     }
     const viaPage = pages.some((id) => viewerPages.has(id));
@@ -367,11 +407,17 @@ export async function fileAccess(
     const viaIcon =
       !viaPage &&
       !viaUploader &&
-      (await getWorkspaceById(workspaceId))?.iconFileId === file.id &&
+      ((await getWorkspaceById(workspaceId))?.iconFileId === file.id ||
+        !!(await first(
+          "SELECT 1 AS found FROM teamspaces WHERE workspace_id = ? AND icon = ? LIMIT 1",
+          [workspaceId, `file:${file.id}`],
+        ))) &&
       (await isMember(workspaceId));
     out.set(
       file.id,
-      viaPage || viaUploader || viaIcon ? { allowed: true, publicPage: false } : DENIED,
+      viaPage || viaUploader || viaIcon
+        ? { allowed: true, publicPage: false }
+        : await formAccess(user, workspaceId, forms),
     );
   }
   return out;
@@ -379,6 +425,18 @@ export async function fileAccess(
 
 export async function canReadFile(user: SessionUser | null, file: FileOwner): Promise<FileAccess> {
   return (await fileAccess(user, [file])).get(file.id) ?? DENIED;
+}
+
+/** A teamspace's `file:` icon is shown to every member, so it must be one its setter can read. */
+export async function requireIconFile(
+  icon: string | null | undefined,
+  user: SessionUser,
+  workspaceId: string | null,
+): Promise<void> {
+  if (!icon?.startsWith("file:")) return;
+  const file = await getFile(icon.slice(5));
+  if (!file || file.workspaceId !== workspaceId || !(await canReadFile(user, file)).allowed)
+    throw notFound("File not found");
 }
 
 async function readableBy(user: SessionUser | null, list: FileOwner[]): Promise<Set<string>> {
@@ -499,6 +557,32 @@ async function syncRefs(pageId: string, source: RefSource, trust: RefTrust): Pro
   const found = await filesById(missing.map((ref) => ref.fileId));
   const trusted = await trust(await inPageWorkspace(pageId, [...found.values()]));
   for (const ref of missing) if (trusted.has(ref.fileId)) await addFileRef({ ...ref, pageId });
+}
+
+export async function syncFormFileRefs(
+  viewId: string,
+  databaseId: string,
+  source: { blocks: unknown[]; cover?: unknown; icon?: unknown },
+  actor: SessionUser,
+): Promise<void> {
+  const wanted = new Set(fileIdsInBlocks(source.blocks).map((ref) => ref.fileId));
+  for (const value of [source.cover, source.icon]) {
+    const fileId = fileIdOf(value);
+    if (fileId) wanted.add(fileId);
+  }
+  const existing = await all<{ file_id: string }>(
+    "SELECT file_id FROM file_refs WHERE ref_type = 'form' AND ref_id = ?",
+    [viewId],
+  );
+  const have = new Set(existing.map((r) => r.file_id));
+  for (const fileId of have) if (!wanted.has(fileId)) await removeFileRef(fileId, "form", viewId);
+  const added = [...wanted].filter((id) => !have.has(id));
+  if (!added.length) return;
+  const found = await filesById(added);
+  const trusted = await readableBy(actor, await inPageWorkspace(databaseId, [...found.values()]));
+  for (const fileId of added)
+    if (trusted.has(fileId))
+      await addFileRef({ fileId, refType: "form", refId: viewId, pageId: databaseId });
 }
 
 export async function propertyFileRefWrites(

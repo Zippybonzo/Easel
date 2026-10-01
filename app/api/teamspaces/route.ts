@@ -6,6 +6,7 @@ import {
   listTeamspaces,
   teamspaceMemberList,
 } from "@/server/db/queries/teamspaces";
+import { requireIconFile } from "@/server/files";
 import { visibleTeamspaceIds } from "@/server/permissions";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
@@ -33,6 +34,7 @@ export const POST = route(async (request) => {
       defaultRole: z.enum(["editor", "commenter", "viewer"]).optional(),
     }),
   );
+  await requireIconFile(body.icon, ctx.user, ctx.workspace.id);
   const teamspace = await createTeamspace({
     ...body,
     actorId: ctx.user.id,

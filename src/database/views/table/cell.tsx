@@ -15,6 +15,8 @@ import { formatNumber } from "../../properties/number";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell } from "../../ui/cells";
 import { type DatabaseMember, useDatabase } from "../../ui/context";
+import { RowContextMenu } from "../../ui/row-context-menu";
+import type { RowAction } from "../../ui/row-operations";
 import { activateCell, focusWithin, inPopper, isTextField, setFieldValue } from "./dom";
 import { ADD_COLUMN_WIDTH, GUTTER_WIDTH } from "./layout";
 import type { ColumnWindow } from "./virtual";
@@ -36,6 +38,10 @@ export type GridHandlers = {
   toggleRow: (rowId: string, shift: boolean) => void;
   addBelow?: (row: RowDTO, section: string) => void;
   openRow: (rowId: string) => void;
+  /** Ids of the rows ticked in the gutter, read when a row's context menu opens. */
+  selection: () => string[];
+  /** Rows were duplicated or deleted from a context menu. */
+  rowsChanged: (ids: string[], action: RowAction) => void;
   measure?: (rowId: string, node: HTMLElement | null) => void;
 };
 
@@ -121,77 +127,84 @@ export const TableRow = memo(function TableRow({
   if (win.after) cells.push(<div key="after" className="shrink-0" style={{ width: win.after }} />);
 
   return (
-    <div
-      ref={(node) => {
-        setNodeRef(node);
-        handlers.measure?.(row.id, node);
-      }}
-      data-row-id={row.id}
-      className={cn(
-        "group/row relative flex items-stretch border-b border-[var(--border)] text-[14px]",
-        selected
-          ? "[--row-tint:var(--accent-bg)]"
-          : "[--row-tint:transparent] hover:[--row-tint:var(--sidebar-hover)]",
-        isDragging && "opacity-40",
-      )}
-      style={{
-        height: layout.measured ? undefined : layout.rowHeight,
-        minHeight: layout.rowHeight,
-        background: "var(--row-tint)",
-        transform: CSS.Transform.toString(transform),
-        transition,
-      }}
-      role="row"
-      aria-selected={selected || undefined}
+    <RowContextMenu
+      rowId={row.id}
+      native={state.editingCol >= 0}
+      getSelection={handlers.selection}
+      onChanged={handlers.rowsChanged}
     >
       <div
-        className="z-[6] flex shrink-0 items-center justify-end gap-0.5 bg-[var(--bg-primary)] pr-1"
-        style={{ ...stickyStyle(0), width: GUTTER_WIDTH }}
-        data-gutter
+        ref={(node) => {
+          setNodeRef(node);
+          handlers.measure?.(row.id, node);
+        }}
+        data-row-id={row.id}
+        className={cn(
+          "group/row relative flex items-stretch border-b border-[var(--border)] text-[14px]",
+          selected
+            ? "[--row-tint:var(--accent-bg)]"
+            : "[--row-tint:transparent] hover:[--row-tint:var(--sidebar-hover)] data-[state=open]:[--row-tint:var(--sidebar-hover)]",
+          isDragging && "opacity-40",
+        )}
+        style={{
+          height: layout.measured ? undefined : layout.rowHeight,
+          minHeight: layout.rowHeight,
+          background: "var(--row-tint)",
+          transform: CSS.Transform.toString(transform),
+          transition,
+        }}
+        role="row"
+        aria-selected={selected || undefined}
       >
-        {handlers.addBelow && !readOnly ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            className="easel-hover flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100"
-            aria-label="Add a row below"
-            onClick={() => handlers.addBelow?.(row, section)}
-          >
-            <Plus size={15} />
-          </button>
-        ) : null}
-        {sortable ? (
-          <button
-            type="button"
-            className={cn(
-              "easel-hover flex h-6 w-[18px] cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100 active:cursor-grabbing",
-              isDragging && "opacity-100",
-            )}
-            aria-label={`Reorder ${row.title || "Untitled"}`}
-            {...attributes}
-            {...listeners}
-          >
-            <GripVertical size={14} />
-          </button>
-        ) : null}
-        <span
-          className={cn(
-            "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/row:opacity-100",
-            selected || selecting ? "opacity-100" : "opacity-0",
-          )}
-          onClickCapture={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            handlers.toggleRow(row.id, e.shiftKey);
-          }}
-          onMouseDown={(e) => e.stopPropagation()}
+        <div
+          className="z-[6] flex shrink-0 items-center justify-end gap-0.5 bg-[var(--bg-primary)] pr-1"
+          style={{ ...stickyStyle(0), width: GUTTER_WIDTH }}
+          data-gutter
         >
-          <Checkbox checked={selected} onCheckedChange={() => {}} />
-        </span>
+          {handlers.addBelow && !readOnly ? (
+            <button
+              type="button"
+              tabIndex={-1}
+              className="easel-hover flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100"
+              aria-label="Add a row below"
+              onClick={() => handlers.addBelow?.(row, section)}
+            >
+              <Plus size={15} />
+            </button>
+          ) : null}
+          {sortable ? (
+            <button
+              type="button"
+              className={cn(
+                "easel-hover flex h-6 w-[18px] cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100 active:cursor-grabbing",
+                isDragging && "opacity-100",
+              )}
+              aria-label={`Reorder ${row.title || "Untitled"}`}
+              {...attributes}
+              {...listeners}
+            >
+              <GripVertical size={14} />
+            </button>
+          ) : null}
+          <span
+            className={cn(
+              "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/row:opacity-100",
+              selected || selecting ? "opacity-100" : "opacity-0",
+            )}
+            onClickCapture={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              handlers.toggleRow(row.id, e.shiftKey);
+            }}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <Checkbox checked={selected} onCheckedChange={() => {}} />
+          </span>
+        </div>
+        {cells}
+        <div className="shrink-0" style={{ width: ADD_COLUMN_WIDTH }} />
       </div>
-      {cells}
-      <div className="shrink-0" style={{ width: ADD_COLUMN_WIDTH }} />
-    </div>
+    </RowContextMenu>
   );
 });
 

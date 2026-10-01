@@ -13,6 +13,7 @@ import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
+import { RowContextMenu } from "../../ui/row-context-menu";
 import { relativeTime } from "./preview";
 
 const PREVIEW_BATCH = 60;
@@ -174,66 +175,67 @@ export function FeedView({ store }: { store: DatabaseStore }) {
           .slice(0, FEED_PROPERTY_LIMIT);
         const blocks = previews.get(row.id) ?? [];
         return (
-          <button
-            type="button"
-            key={row.id}
-            onClick={() => openRow(row.id)}
-            className="block w-full rounded-[8px] bg-[var(--bg-primary)] p-4 text-left outline-none transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]"
-            style={{ boxShadow: "var(--shadow-card)" }}
-          >
-            <div className="flex items-center gap-2 text-[13px] text-[var(--text-tertiary)]">
-              <Avatar
-                name={author?.name ?? "Unknown"}
-                src={author?.avatarUrl}
-                userId={author?.id}
-                size={22}
-              />
-              <span className="truncate text-[var(--text-secondary)]">
-                {author?.name ?? "Unknown"}
-              </span>
-              <span aria-hidden="true">·</span>
-              <time dateTime={at} title={new Date(at).toLocaleString("en-GB")}>
-                {relativeTime(at)}
-              </time>
-            </div>
-            <div className="mt-2 flex items-start gap-2">
-              <PageIcon icon={row.icon} size={22} fallback={false} className="mt-0.5" />
-              <div className="min-w-0 break-words text-[20px] font-semibold leading-[1.3]">
-                {row.title || "Untitled"}
+          <RowContextMenu key={row.id} rowId={row.id}>
+            <button
+              type="button"
+              onClick={() => openRow(row.id)}
+              className="block w-full rounded-[8px] bg-[var(--bg-primary)] p-4 text-left outline-none transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+              style={{ boxShadow: "var(--shadow-card)" }}
+            >
+              <div className="flex items-center gap-2 text-[13px] text-[var(--text-tertiary)]">
+                <Avatar
+                  name={author?.name ?? "Unknown"}
+                  src={author?.avatarUrl}
+                  userId={author?.id}
+                  size={22}
+                />
+                <span className="truncate text-[var(--text-secondary)]">
+                  {author?.name ?? "Unknown"}
+                </span>
+                <span aria-hidden="true">·</span>
+                <time dateTime={at} title={new Date(at).toLocaleString("en-GB")}>
+                  {relativeTime(at)}
+                </time>
               </div>
-            </div>
-            {shown.length ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-secondary)]">
-                {shown.map((property) => (
-                  <span key={property.id} className="max-w-[240px]">
-                    <PropertyCell
-                      property={property}
-                      row={row}
-                      value={row.values[property.id]}
-                      readOnly
-                      variant="card"
-                      onChange={(value) => updateValue(row.id, property.id, value)}
-                    />
-                  </span>
-                ))}
+              <div className="mt-2 flex items-start gap-2">
+                <PageIcon icon={row.icon} size={22} fallback={false} className="mt-0.5" />
+                <div className="min-w-0 break-words text-[20px] font-semibold leading-[1.3]">
+                  {row.title || "Untitled"}
+                </div>
               </div>
-            ) : null}
-            {blocks.length ? (
-              <div className="mt-3 flex flex-col gap-1.5 text-[14px] leading-[1.5] text-[var(--text-primary)]">
-                {blocks.map((text, index) => (
-                  <div
-                    key={`${row.id}:${index}`}
-                    className={cn(
-                      "break-words",
-                      !full && "line-clamp-2 text-[var(--text-secondary)]",
-                    )}
-                  >
-                    {text}
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </button>
+              {shown.length ? (
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-secondary)]">
+                  {shown.map((property) => (
+                    <span key={property.id} className="max-w-[240px]">
+                      <PropertyCell
+                        property={property}
+                        row={row}
+                        value={row.values[property.id]}
+                        readOnly
+                        variant="card"
+                        onChange={(value) => updateValue(row.id, property.id, value)}
+                      />
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+              {blocks.length ? (
+                <div className="mt-3 flex flex-col gap-1.5 text-[14px] leading-[1.5] text-[var(--text-primary)]">
+                  {blocks.map((text, index) => (
+                    <div
+                      key={`${row.id}:${index}`}
+                      className={cn(
+                        "break-words",
+                        !full && "line-clamp-2 text-[var(--text-secondary)]",
+                      )}
+                    >
+                      {text}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </button>
+          </RowContextMenu>
         );
       })}
 

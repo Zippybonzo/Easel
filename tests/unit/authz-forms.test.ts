@@ -16,6 +16,7 @@ const { createRow } = await import("@/server/db/queries/row-writes");
 const { submitForm, loadForm } = await import("@/server/db/queries/forms");
 const { PATCH: patchForm } = await import("@app/api/forms/[viewId]/route");
 const { GET: responsesCsv } = await import("@app/api/forms/[viewId]/responses.csv/route");
+const { GET: readFile } = await import("@app/api/files/[fileId]/route");
 
 let env: TestEnv;
 let databaseId: string;
@@ -225,6 +226,74 @@ describe("form values that point at other pages and files", () => {
 
   const rowsLinked = async () =>
     (await env.DB.prepare("SELECT from_page_id, to_page_id FROM relations").all()).results;
+});
+
+describe("images in a form", () => {
+  const image = "01JMMMMMMMMMMMMMMMMMMMMMMM";
+  const secret = "01JQQQQQQQQQQQQQQQQQQQQQQQ";
+
+  const seedImage = async (id: string) => {
+    await env.DB.prepare(
+      "INSERT INTO files (id, r2_key, name, mime, size, sha256, uploaded_by, status, created_at, updated_at, workspace_id) VALUES (?, ?, 'a.png', 'image/png', 3, ?, 'alice', 'ready', '2026', '2026', 'ws-default')",
+    )
+      .bind(id, `ws/ws-default/uploads/${id}/a.png`, `sha-${id}`)
+      .run();
+    env.objects.set(`ws/ws-default/uploads/${id}/a.png`, new Uint8Array([1, 2, 3]));
+  };
+
+  const showImages = (...fileIds: string[]) =>
+    call(patchForm, {
+      method: "PATCH",
+      params: { viewId },
+      body: {
+        document: fileIds.map((fileId, i) => ({
+          id: `img${i}`,
+          type: "image",
+          props: { url: `/api/files/${fileId}` },
+          children: [],
+        })),
+      },
+    });
+
+  const statusFor = async (userId: string | null, fileId: string) => {
+    signIn(userId);
+    const { status } = await call(readFile, { params: { fileId } });
+    signIn("alice");
+    return status;
+  };
+
+  beforeEach(async () => {
+    await seedImage(image);
+    await seedImage(secret);
+    await seedUser(env, "gus", "guest");
+  });
+
+  it("are readable by everyone who can open the form", async () => {
+    expect(await statusFor(null, image)).toBe(404);
+    expect(await statusFor("bob", image)).toBe(404);
+    expect((await showImages(image)).status).toBe(200);
+    expect(await statusFor(null, image)).toBe(200);
+    expect(await statusFor("bob", image)).toBe(200);
+
+    await patch({ requireLogin: true });
+    expect(await statusFor(null, image)).toBe(404);
+    expect(await statusFor("gus", image)).toBe(404);
+    expect(await statusFor("bob", image)).toBe(200);
+  });
+
+  it("stop being readable once taken out of the form", async () => {
+    await showImages(image);
+    expect(await statusFor(null, image)).toBe(200);
+    await showImages();
+    expect(await statusFor(null, image)).toBe(404);
+  });
+
+  it("only count when the editor could read them", async () => {
+    signIn("bob");
+    expect((await showImages(secret)).status).toBe(200);
+    expect(await statusFor(null, secret)).toBe(404);
+    expect(await statusFor("bob", secret)).toBe(404);
+  });
 });
 
 describe("responses export", () => {

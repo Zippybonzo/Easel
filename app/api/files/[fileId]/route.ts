@@ -19,6 +19,15 @@ const SANDBOX = {
   "x-content-type-options": "nosniff",
 };
 
+function servedRange(object: R2ObjectBody): { offset: number; length: number } | null {
+  const range = object.range as { offset?: number; length?: number; suffix?: number } | undefined;
+  if (!range) return null;
+  const offset =
+    range.suffix !== undefined ? Math.max(0, object.size - range.suffix) : (range.offset ?? 0);
+  const length = range.length ?? object.size - offset;
+  return length > 0 ? { offset, length } : null;
+}
+
 export const GET = route(async (request, { params }) => {
   const { fileId } = await params;
   const file = await getFile(fileId);
@@ -40,13 +49,27 @@ export const GET = route(async (request, { params }) => {
     if (url) return new Response(null, { status: 302, headers: { location: url, ...SANDBOX } });
   }
 
-  const object = await getObject(key);
+  // Media elements seek with Range requests, and Safari will not play video without them.
+  // R2 refuses a range it cannot satisfy; sending the whole object is also a valid answer.
+  const ranged = request.headers.has("range");
+  const object = ranged
+    ? await getObject(key, { range: request.headers }).catch(() => getObject(key))
+    : await getObject(key);
   if (!object) throw notFound("File not found");
+  const range = ranged ? servedRange(object) : null;
   return new Response(object.body, {
+    status: range ? 206 : 200,
     headers: {
       "content-type": inline ? mime : "application/octet-stream",
       "content-disposition": `${inline ? "inline" : "attachment"}; filename="${headerName(file.name)}"`,
       "cache-control": publicPage ? "public, max-age=86400" : "private, max-age=300",
+      "accept-ranges": "bytes",
+      ...(range
+        ? {
+            "content-range": `bytes ${range.offset}-${range.offset + range.length - 1}/${object.size}`,
+            "content-length": String(range.length),
+          }
+        : {}),
       ...SANDBOX,
     },
   });

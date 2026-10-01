@@ -4,6 +4,7 @@ import { zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { loadForm, updateForm } from "@/server/db/queries/forms";
 import { requireLinkedValues } from "@/server/db/queries/row-writes";
+import { syncFormFileRefs } from "@/server/files";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
 
@@ -76,5 +77,13 @@ export const PATCH = route(async (request, { params }) => {
     if (!properties.has(propertyId))
       throw badRequest("Hidden defaults must use this database's properties");
   await requireLinkedValues(user, existing.databaseId, hiddenDefaults);
-  return json(await updateForm(viewId, body as any));
+  const form = await updateForm(viewId, body as any);
+  if (body.document || body.settings)
+    await syncFormFileRefs(
+      viewId,
+      form.databaseId,
+      { blocks: form.document, cover: form.settings.coverJson, icon: form.settings.iconJson },
+      user,
+    );
+  return json(form);
 });

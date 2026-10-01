@@ -22,6 +22,7 @@ import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
+import { RowContextMenu } from "../../ui/row-context-menu";
 
 export function ListView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, createRow } = store;
@@ -150,54 +151,56 @@ function ListRow({
   });
 
   return (
-    <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn(
-        "easel-hover group flex w-full items-center gap-1 rounded-[4px] border-b border-[var(--border)] pr-2 hover:bg-[var(--bg-hover)]",
-        isDragging && "opacity-40",
-      )}
-    >
-      {sortable ? (
+    <RowContextMenu rowId={row.id}>
+      <div
+        ref={setNodeRef}
+        style={{ transform: CSS.Transform.toString(transform), transition }}
+        className={cn(
+          "easel-hover group flex w-full items-center gap-1 rounded-[4px] border-b border-[var(--border)] pr-2 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
+          isDragging && "opacity-40",
+        )}
+      >
+        {sortable ? (
+          <button
+            type="button"
+            className="easel-hover flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 transition-opacity duration-100 hover:text-[var(--text-tertiary)] focus-visible:opacity-100 group-hover:opacity-100 active:cursor-grabbing"
+            aria-label={`Reorder ${row.title || "Untitled"}`}
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical size={14} />
+          </button>
+        ) : (
+          <span className="w-1 shrink-0" />
+        )}
         <button
           type="button"
-          className="easel-hover flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 transition-opacity duration-100 hover:text-[var(--text-tertiary)] focus-visible:opacity-100 group-hover:opacity-100 active:cursor-grabbing"
-          aria-label={`Reorder ${row.title || "Untitled"}`}
-          {...attributes}
-          {...listeners}
+          onClick={onOpen}
+          className="flex min-w-0 flex-1 items-center gap-2 px-1 py-2 text-left"
         >
-          <GripVertical size={14} />
+          <PageIcon icon={row.icon} size={18} />
+          <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
+            {row.title || "Untitled"}
+          </span>
+          <span className="flex shrink-0 items-center gap-3 opacity-80 transition-opacity duration-100 group-hover:opacity-100">
+            {sideProps.map((property) => (
+              <span
+                key={property.id}
+                className="max-w-[200px] text-[13px] text-[var(--text-secondary)]"
+              >
+                <PropertyCell
+                  property={property}
+                  row={row}
+                  value={row.values[property.id]}
+                  readOnly
+                  variant="card"
+                  onChange={(value) => onChange(property.id, value)}
+                />
+              </span>
+            ))}
+          </span>
         </button>
-      ) : (
-        <span className="w-1 shrink-0" />
-      )}
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-2 px-1 py-2 text-left"
-      >
-        <PageIcon icon={row.icon} size={18} />
-        <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
-          {row.title || "Untitled"}
-        </span>
-        <span className="flex shrink-0 items-center gap-3 opacity-80 transition-opacity duration-100 group-hover:opacity-100">
-          {sideProps.map((property) => (
-            <span
-              key={property.id}
-              className="max-w-[200px] text-[13px] text-[var(--text-secondary)]"
-            >
-              <PropertyCell
-                property={property}
-                row={row}
-                value={row.values[property.id]}
-                readOnly
-                variant="card"
-                onChange={(value) => onChange(property.id, value)}
-              />
-            </span>
-          ))}
-        </span>
-      </button>
-    </div>
+      </div>
+    </RowContextMenu>
   );
 }

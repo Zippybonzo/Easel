@@ -7,6 +7,7 @@ import { useToast } from "@/ui/toast";
 import { Copy, Trash2, X } from "lucide-react";
 import type { DatabaseStore } from "../store";
 import { PropertyCell } from "./cells";
+import { deleteRows, duplicateRows, rowActionMessage } from "./row-operations";
 
 export function BulkActionBar({
   store,
@@ -59,10 +60,10 @@ export function BulkActionBar({
         type="button"
         className="flex items-center gap-1 rounded-[4px] px-2 py-1 hover:bg-white/10"
         onClick={async () => {
-          await apiPost(`/api/databases/${database!.pageId}/duplicate-rows`, { pageIds: selected });
+          await duplicateRows(database!.pageId, selected);
           refresh();
           onClear();
-          toast(`Duplicated ${selected.length} rows`);
+          toast(rowActionMessage("duplicate", selected.length));
         }}
       >
         <Copy size={13} /> Duplicate
@@ -71,10 +72,10 @@ export function BulkActionBar({
         type="button"
         className="flex items-center gap-1 rounded-[4px] px-2 py-1 text-[#ff7369] hover:bg-white/10"
         onClick={async () => {
-          await apiPost(`/api/databases/${database!.pageId}/delete-rows`, { pageIds: selected });
+          await deleteRows(database!.pageId, selected);
           refresh();
           onClear();
-          toast(`Moved ${selected.length} rows to trash`);
+          toast(rowActionMessage("delete", selected.length));
         }}
       >
         <Trash2 size={13} /> Delete

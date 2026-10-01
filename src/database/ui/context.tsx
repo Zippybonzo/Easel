@@ -17,6 +17,8 @@ export type DatabaseContextValue = {
   updateValue: (pageId: string, propertyId: string, value: unknown) => Promise<void>;
   openRow: (pageId: string, mode?: "side" | "center" | "full") => void;
   refresh: () => void;
+  /** Re-runs the view's query without the loading state, for after rows were added or removed. */
+  reloadRows: () => Promise<void>;
   registerPageRefs: (ids: string[]) => void;
 };
 

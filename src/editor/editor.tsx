@@ -5,7 +5,6 @@ import { useCreateBlockNote } from "@blocknote/react";
 import {
   AddCommentButton,
   BasicTextStyleButton,
-  BlockTypeSelect,
   ColorStyleButton,
   CreateLinkButton,
   FileCaptionButton,
@@ -47,6 +46,7 @@ import { type ConnectionStatus, EaselProvider } from "./collab/provider";
 import { EaselThreadStore } from "./comments-store";
 import { singlePastedUrl } from "./embed-url";
 import { createFilePanel } from "./file-panel";
+import { createFloatingComposer } from "./floating-composer";
 import { markdownShortcutsExtension } from "./markdown-shortcuts";
 import { atMenuItems, pageLinkItems } from "./mention-items";
 import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
@@ -55,6 +55,7 @@ import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
 import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
 import { type MentionItem, MentionMenu, SlashMenu } from "./suggestion-menu";
 import { parseSyncedClipboard } from "./synced";
+import { TurnIntoButton } from "./turn-into-button";
 
 const NO_URL_MENU_BLOCKS = new Set(["codeBlock", "table"]);
 
@@ -359,6 +360,10 @@ function CollaborativeEditor({
   );
 
   const FilePanel = useMemo(() => createFilePanel({ teamspaceId }), [teamspaceId]);
+  const FloatingComposer = useMemo(
+    () => createFloatingComposer({ id: user.id, name: user.name, avatarUrl: user.avatarUrl }),
+    [user.id, user.name, user.avatarUrl],
+  );
 
   const readOnly = !editable || status === "readonly";
 
@@ -411,6 +416,7 @@ function CollaborativeEditor({
   };
 
   const onShortcut = (e: React.KeyboardEvent) => {
+    if ((e.target as Element).closest?.("[data-inline-composer]")) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
       e.preventDefault();
@@ -484,7 +490,9 @@ function CollaborativeEditor({
                     sideMenu={(p) => <SideMenu {...p} dragHandleMenu={BlockHandleMenu} />}
                   />
                   <FilePanelController filePanel={FilePanel} />
-                  {!readOnly ? <FloatingComposerController /> : null}
+                  {!readOnly ? (
+                    <FloatingComposerController floatingComposer={FloatingComposer} />
+                  ) : null}
                   <SuggestionMenuController<(query: string) => Promise<SlashItem[]>>
                     triggerCharacter="/"
                     suggestionMenuComponent={SlashMenu}
@@ -513,7 +521,7 @@ function CollaborativeEditor({
                   <FormattingToolbarController
                     formattingToolbar={() => (
                       <FormattingToolbar>
-                        <BlockTypeSelect key="blockTypeSelect" />
+                        <TurnIntoButton key="turnIntoButton" />
                         <FileCaptionButton key="fileCaptionButton" />
                         <FileReplaceButton key="fileReplaceButton" />
                         <CreateLinkButton key="createLinkButton" />
