@@ -858,7 +858,7 @@ function SearchBox({ onClick }: { onClick: () => void }) {
       <span className="flex-1 truncate">Search</span>
       <kbd
         suppressHydrationWarning
-        className="shrink-0 rounded-[4px] px-1 font-sans text-[11px] font-medium leading-[16px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)]"
+        className="shrink-0 rounded-[4px] px-1 font-sans text-[11px] font-medium leading-[16px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)] [@media(pointer:coarse)]:hidden"
       >
         {formatCombo("mod+k")}
       </kbd>
