@@ -21,6 +21,15 @@ import { useEmptyDocument } from "../templates/use-empty-document";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { PageExtras } from "../wiki/page-extras";
+import { clearNavigation } from "./nav-intent";
+import {
+  PAGE_COLUMN_CLASS,
+  PAGE_ICON_BOX_CLASS,
+  PAGE_ICON_SIZE,
+  PAGE_TITLE_CLASS,
+  pageColumnStyle,
+  pageHeaderPadding,
+} from "./page-layout";
 import { useWorkspace } from "./providers";
 import { useShell } from "./shell";
 
@@ -228,6 +237,8 @@ export function PageView({
 
   useEffect(() => autosize(titleRef.current), [title]);
 
+  useEffect(() => clearNavigation(page.id), [page.id]);
+
   useEffect(() => {
     if (location.hash.startsWith("#comment-")) openPanel("comments");
   }, [page.id]);
@@ -328,12 +339,7 @@ export function PageView({
         ? "var(--font-mono)"
         : undefined;
 
-  const columnStyle = {
-    maxWidth:
-      page.fullWidth || page.kind === "database"
-        ? "none"
-        : "calc(var(--editor-width) + var(--editor-gutter) * 2)",
-  };
+  const columnStyle = pageColumnStyle(page.fullWidth || page.kind === "database");
 
   const openDescription = () => {
     setShowDescription(true);
@@ -433,27 +439,21 @@ export function PageView({
         </div>
       ) : null}
 
-      <div
-        ref={columnRef}
-        className="group/page mx-auto px-[var(--editor-gutter)]"
-        style={columnStyle}
-      >
-        <div
-          className={cn(
-            "flex flex-col",
-            cover ? (icon ? "" : "pt-8") : icon ? "pt-[72px]" : "pt-[88px]",
-          )}
-        >
+      <div ref={columnRef} className={cn("group/page", PAGE_COLUMN_CLASS)} style={columnStyle}>
+        <div className={cn("flex flex-col", pageHeaderPadding(!!cover, !!icon))}>
           {icon ? (
             <div className={cn("relative z-[1]", cover && "-mt-[42px]")}>
               <Popover>
                 <PopoverTrigger asChild disabled={!canEdit}>
                   <button
                     type="button"
-                    className="easel-hover -ml-1.5 flex h-[86px] w-[86px] items-center justify-center rounded-[8px] hover:bg-[var(--bg-hover)]"
+                    className={cn(
+                      "easel-hover rounded-[8px] hover:bg-[var(--bg-hover)]",
+                      PAGE_ICON_BOX_CLASS,
+                    )}
                     aria-label="Change page icon"
                   >
-                    <PageIcon icon={icon} size={78} kind={page.kind} />
+                    <PageIcon icon={icon} size={PAGE_ICON_SIZE} kind={page.kind} />
                   </button>
                 </PopoverTrigger>
                 <PopoverContent>
@@ -539,7 +539,10 @@ export function PageView({
             readOnly={!canEdit || page.locked}
             placeholder="Untitled"
             rows={1}
-            className="mt-1 w-full resize-none overflow-hidden bg-transparent text-[length:var(--title-size)] font-bold leading-[1.2] tracking-[-0.01em] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]"
+            className={cn(
+              PAGE_TITLE_CLASS,
+              "resize-none overflow-hidden bg-transparent text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]",
+            )}
             style={{ fontFamily }}
             onChange={(e) => {
               setTitle(e.target.value);
