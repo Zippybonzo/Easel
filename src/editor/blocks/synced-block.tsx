@@ -1,6 +1,7 @@
 "use client";
 
 import { ApiError, apiGet } from "@/lib/fetcher";
+import { ErrorNotice } from "@/ui/error-boundary";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
@@ -9,7 +10,7 @@ import { createReactBlockSpec } from "@blocknote/react";
 import { ArrowUpRight, ChevronDown, Copy, Lock, RefreshCw, Unlink } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { syncedClipboardHtml, syncedPlacesLabel, withoutIds } from "../synced";
 import { useEaselEditorContext } from "./editor-context";
 
@@ -20,20 +21,35 @@ const ReadOnlyEditor = dynamic(() => import("../editor").then((m) => m.ReadOnlyE
 
 type SourceState =
   | { status: "loading" }
-  | { status: "ready"; blocks: any[]; places: number }
+  | {
+      status: "ready";
+      blocks: any[];
+      places: number;
+      signature: string;
+      version: number;
+      stale: boolean;
+    }
   | { status: "missing" }
-  | { status: "denied" };
+  | { status: "denied" }
+  | { status: "error" };
+
+const REFETCH_GAP_MS = 2000;
 
 function useRefetchOnFocus(load: () => void) {
   useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === "visible") load();
+    let last = 0;
+    const refetch = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - last < REFETCH_GAP_MS) return;
+      last = now;
+      load();
     };
-    window.addEventListener("focus", load);
-    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", refetch);
+    document.addEventListener("visibilitychange", refetch);
     return () => {
-      window.removeEventListener("focus", load);
-      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", refetch);
+      document.removeEventListener("visibilitychange", refetch);
     };
   }, [load]);
 }
@@ -134,24 +150,35 @@ function SyncedOriginal({ block, editor }: { block: any; editor: any }) {
 function SyncedCopy({ block, editor }: { block: any; editor: any }) {
   const router = useRouter();
   const [state, setState] = useState<SourceState>({ status: "loading" });
+  const lastBlocks = useRef<any[] | null>(null);
   const { sourcePageId, sourceBlockId } = block.props;
 
   const load = useCallback(() => {
     apiGet<{ block: any; places: number }>(`/api/pages/${sourcePageId}/synced/${sourceBlockId}`)
-      .then((r) =>
-        setState(
-          r.block
-            ? { status: "ready", blocks: r.block.children ?? [], places: r.places }
-            : { status: "missing" },
-        ),
-      )
-      .catch((e) =>
-        setState(
-          e instanceof ApiError && (e.status === 403 || e.status === 404)
-            ? { status: "denied" }
-            : { status: "missing" },
-        ),
-      );
+      .then((r) => {
+        if (!r.block) return setState({ status: "missing" });
+        const blocks: any[] = r.block.children ?? [];
+        const signature = JSON.stringify(blocks);
+        lastBlocks.current = blocks;
+        setState((prev): SourceState => {
+          if (prev.status === "ready" && prev.signature === signature)
+            return prev.places === r.places && !prev.stale
+              ? prev
+              : { ...prev, places: r.places, stale: false };
+          const version = prev.status === "ready" ? prev.version + 1 : 0;
+          return { status: "ready", blocks, places: r.places, signature, version, stale: false };
+        });
+      })
+      .catch((e) => {
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+          lastBlocks.current = null;
+          return setState({ status: "denied" });
+        }
+        setState((prev): SourceState => {
+          if (prev.status === "ready") return prev.stale ? prev : { ...prev, stale: true };
+          return { status: "error" };
+        });
+      });
   }, [sourcePageId, sourceBlockId]);
 
   useEffect(load, [load]);
@@ -160,10 +187,8 @@ function SyncedCopy({ block, editor }: { block: any; editor: any }) {
   const unsync = () => {
     const current = editor.getBlock(block.id);
     if (!current) return;
-    const blocks =
-      state.status === "ready" && state.blocks.length
-        ? withoutIds(state.blocks)
-        : [{ type: "paragraph" }];
+    const known = state.status === "denied" ? null : lastBlocks.current;
+    const blocks = known?.length ? withoutIds(known) : [{ type: "paragraph" }];
     editor.replaceBlocks([current.id], blocks);
   };
 
@@ -198,13 +223,24 @@ function SyncedCopy({ block, editor }: { block: any; editor: any }) {
       {state.status === "loading" ? (
         <Skeleton className="h-6 w-full" />
       ) : state.status === "ready" ? (
-        state.blocks.length ? (
-          <div className="easel-synced-content">
-            <ReadOnlyEditor content={state.blocks} />
-          </div>
-        ) : (
-          <p className="px-1 py-1 text-[var(--text-tertiary)]">This synced block is empty</p>
-        )
+        <>
+          {state.blocks.length ? (
+            <div className="easel-synced-content">
+              <ReadOnlyEditor key={state.version} content={state.blocks} />
+            </div>
+          ) : (
+            <p className="px-1 py-1 text-[var(--text-tertiary)]">This synced block is empty</p>
+          )}
+          {state.stale ? (
+            <ErrorNotice
+              compact
+              title="Couldn't refresh the original synced block"
+              onRetry={load}
+            />
+          ) : null}
+        </>
+      ) : state.status === "error" ? (
+        <ErrorNotice compact title="Couldn't load the original synced block" onRetry={load} />
       ) : (
         <p className="flex items-center gap-2 px-1 py-1 text-[14px] text-[var(--text-tertiary)]">
           <Lock size={14} />

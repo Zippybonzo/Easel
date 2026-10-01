@@ -7,6 +7,7 @@ import { AtSign, Bookmark, Link2, PanelTop } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { embedSource, internalPageId, linkLabel, providerOf } from "./embed-url";
+import { liveView } from "./live-view";
 
 export type PastedUrl = {
   url: string;
@@ -20,7 +21,7 @@ export type PastedUrl = {
 type Choice = "dismiss" | "mention" | "bookmark" | "embed";
 
 function linkRange(editor: any, pasted: PastedUrl): { from: number; to: number } | null {
-  const view = editor.prosemirrorView;
+  const view = liveView(editor);
   if (!view) return null;
   const { doc } = view.state;
   const size = doc.content.size;

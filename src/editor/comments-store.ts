@@ -95,6 +95,12 @@ export class EaselThreadStore {
     };
   }
 
+  release() {
+    this.listeners.clear();
+    if (typeof window !== "undefined")
+      window.removeEventListener("easel:comments-changed", this.onRemote);
+  }
+
   private emit() {
     for (const listener of this.listeners) listener(this.cache);
   }

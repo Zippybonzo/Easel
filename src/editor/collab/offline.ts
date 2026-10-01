@@ -1,10 +1,12 @@
 import { IndexeddbPersistence, storeState } from "y-indexeddb";
 import * as Y from "yjs";
-import { shouldCompact } from "./offline-policy";
+import { PAGE_CAP_BYTES, shouldCompact } from "./offline-policy";
 import { OfflineRegistry, WIPE_EVENT, docDbName, dropDocDb, idbEntryStore } from "./offline-store";
 
 const LOAD_TIMEOUT_MS = 2000;
-const MEASURE_DELAY_MS = 2000;
+const FIRST_MEASURE_DELAY_MS = 2000;
+const MEASURE_DELAY_MS = 30_000;
+const EXACT_MEASURE_BYTES = PAGE_CAP_BYTES / 2;
 
 let shared: OfflineRegistry | null | undefined;
 
@@ -29,6 +31,9 @@ export class OfflineDoc {
   private stopped = false;
   private updates = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private due = 0;
+  private measured: number | null = null;
+  private grown = 0;
 
   constructor(
     private pageId: string,
@@ -39,7 +44,11 @@ export class OfflineDoc {
       this.init(),
       new Promise<boolean>((resolve) => setTimeout(() => resolve(false), LOAD_TIMEOUT_MS)),
     ]);
-    if (typeof window !== "undefined") window.addEventListener(WIPE_EVENT, this.onWipeEvent);
+    if (typeof window !== "undefined") {
+      window.addEventListener(WIPE_EVENT, this.onWipeEvent);
+      window.addEventListener("pagehide", this.flush);
+      document.addEventListener("visibilitychange", this.onVisibility);
+    }
   }
 
   private async init(): Promise<boolean> {
@@ -62,30 +71,52 @@ export class OfflineDoc {
     }
   }
 
-  private onUpdate = () => {
+  private onUpdate = (update: Uint8Array) => {
     if (this.stopped) return;
     this.updates++;
+    this.grown += update.byteLength;
     if (shouldCompact(this.updates) && this.persistence) {
       this.updates = 0;
       void storeState(this.persistence, true).catch(() => {});
     }
-    if (this.serverSynced) this.scheduleMeasure();
+    if (this.serverSynced) this.scheduleMeasure(MEASURE_DELAY_MS);
   };
 
-  private scheduleMeasure() {
-    if (this.timer || this.stopped) return;
+  private onVisibility = () => {
+    if (document.visibilityState === "hidden") this.flush();
+  };
+
+  private flush = () => {
+    if (this.timer) void this.measure();
+  };
+
+  private scheduleMeasure(delay: number) {
+    if (this.stopped) return;
+    const due = Date.now() + delay;
+    if (this.timer && this.due <= due) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.due = due;
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.measure();
-    }, MEASURE_DELAY_MS);
+    }, delay);
+  }
+
+  private size(): number {
+    if (this.measured === null || this.measured + this.grown > EXACT_MEASURE_BYTES) {
+      this.measured = Y.encodeStateAsUpdate(this.doc).byteLength;
+      this.grown = 0;
+    }
+    return this.measured + this.grown;
   }
 
   private async measure() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
     const reg = this.registry;
     if (!reg || this.stopped) return;
     try {
-      const bytes = Y.encodeStateAsUpdate(this.doc).length;
-      const result = await reg.record(this.pageId, bytes, this.localReadOnly);
+      const result = await reg.record(this.pageId, this.size(), this.localReadOnly);
       if (typeof indexedDB !== "undefined")
         for (const id of result.evicted) await dropDocDb(indexedDB, id);
       if (!result.stored) await this.wipe();
@@ -95,12 +126,12 @@ export class OfflineDoc {
   setReadOnly(readOnly: boolean) {
     if (this.localReadOnly === readOnly) return;
     this.localReadOnly = readOnly;
-    if (this.serverSynced) this.scheduleMeasure();
+    if (this.serverSynced) this.scheduleMeasure(FIRST_MEASURE_DELAY_MS);
   }
 
   markSynced() {
     this.serverSynced = true;
-    this.scheduleMeasure();
+    this.scheduleMeasure(FIRST_MEASURE_DELAY_MS);
   }
 
   private onWipeEvent = () => {
@@ -121,10 +152,15 @@ export class OfflineDoc {
   }
 
   destroy() {
+    this.flush();
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (typeof window !== "undefined") window.removeEventListener(WIPE_EVENT, this.onWipeEvent);
+    if (typeof window !== "undefined") {
+      window.removeEventListener(WIPE_EVENT, this.onWipeEvent);
+      window.removeEventListener("pagehide", this.flush);
+      document.removeEventListener("visibilitychange", this.onVisibility);
+    }
     this.doc.off("update", this.onUpdate);
     try {
       void this.persistence?.destroy();

@@ -18,7 +18,7 @@ import {
   SuggestionMenuController,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
-import { Copy, Scissors, SquareSlash, Trash2, WifiOff } from "lucide-react";
+import { Copy, Lock, Scissors, SquareSlash, Trash2, WifiOff } from "lucide-react";
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/shadcn/style.css";
@@ -47,6 +47,7 @@ import { EaselThreadStore } from "./comments-store";
 import { singlePastedUrl } from "./embed-url";
 import { createFilePanel } from "./file-panel";
 import { createFloatingComposer } from "./floating-composer";
+import { guardDetachedView, liveView } from "./live-view";
 import { markdownShortcutsExtension } from "./markdown-shortcuts";
 import { atMenuItems, pageLinkItems } from "./mention-items";
 import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
@@ -123,13 +124,19 @@ function EditorSkeleton({
 }
 
 export function PageEditor(props: PageEditorProps) {
+  return <PageEditorSession key={`${props.pageId}:${props.user.id}`} {...props} />;
+}
+
+function PageEditorSession(props: PageEditorProps) {
   const { pageId, user, font = "default", smallText = false, initialContent } = props;
+  const userId = user.id;
+  const [provider, setProvider] = useState<EaselProvider | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [readOnlyReason, setReadOnlyReason] = useState<string | null>(null);
   const [synced, setSynced] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
 
-  const provider = useMemo(() => new EaselProvider(pageId, undefined, user.id), [pageId, user.id]);
-  const threadStore = useMemo(() => new EaselThreadStore(pageId, user.id), [pageId, user.id]);
+  const threadStore = useMemo(() => new EaselThreadStore(pageId, userId), [pageId, userId]);
   const [threadsReady, setThreadsReady] = useState(false);
 
   useEffect(() => {
@@ -140,24 +147,22 @@ export function PageEditor(props: PageEditorProps) {
     });
     return () => {
       cancelled = true;
+      threadStore.release();
     };
   }, [threadStore]);
 
-  const [localOpen, setLocalOpen] = useState(false);
+  useEffect(() => {
+    const next = new EaselProvider(pageId, undefined, userId);
+    setProvider(next);
+    return () => {
+      try {
+        next.destroy();
+      } catch {}
+    };
+  }, [pageId, userId]);
 
   useEffect(() => {
-    setSynced(false);
-    setLocalOpen(false);
-    setStatus("connecting");
-  }, [pageId]);
-
-  useEffect(() => {
-    provider.setUser({
-      id: user.id,
-      name: user.name,
-      color: user.color,
-      avatarUrl: user.avatarUrl,
-    });
+    if (!provider) return;
     const off = provider.onStatus((s, reason) => {
       setStatus(s);
       if (s === "readonly") setReadOnlyReason(reason ?? "You have view-only access");
@@ -171,26 +176,35 @@ export function PageEditor(props: PageEditorProps) {
       off();
       offSynced();
       offCustom();
-      try {
-        provider.destroy();
-      } catch {}
     };
-  }, [provider, user.avatarUrl, user.color, user.id, user.name]);
+  }, [provider]);
 
   useEffect(() => {
-    if (status === "disconnected" && provider.hasLocal) setLocalOpen(true);
+    provider?.setUser({
+      id: user.id,
+      name: user.name,
+      color: user.color,
+      avatarUrl: user.avatarUrl,
+    });
+  }, [provider, user.id, user.name, user.color, user.avatarUrl]);
+
+  useEffect(() => {
+    if ((status === "disconnected" || status === "readonly") && provider?.hasLocal)
+      setLocalOpen(true);
   }, [status, provider]);
 
-  if ((!synced && !localOpen) || !threadsReady) {
-    if (status === "disconnected")
+  if (!provider || (!synced && !localOpen) || !threadsReady) {
+    if (status === "disconnected" || status === "readonly")
       return (
         <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
           <div
             className="mb-3 flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
             role="status"
           >
-            <WifiOff size={14} />
-            Reconnecting — showing the last saved version
+            {status === "disconnected" ? <WifiOff size={14} /> : <Lock size={14} />}
+            {status === "disconnected"
+              ? "Reconnecting — showing the last saved version"
+              : readOnlyReason}
           </div>
           <ReadOnlyEditor content={initialContent ?? []} font={font} smallText={smallText} />
         </div>
@@ -277,7 +291,7 @@ function CollaborativeEditor({
           return true;
         }
         const url = singlePastedUrl(event.clipboardData?.getData("text/plain"));
-        const view = (ed as any).prosemirrorView;
+        const view = liveView(ed);
         if (!url || !view || !view.state.selection.empty) return defaultPasteHandler();
         const block = ed.getTextCursorPosition().block as any;
         if (NO_URL_MENU_BLOCKS.has(block.type)) return defaultPasteHandler();
@@ -303,6 +317,7 @@ function CollaborativeEditor({
     },
     [pageId],
   );
+  guardDetachedView(editor);
 
   useEffect(() => {
     if (!editor) return;
@@ -430,7 +445,7 @@ function CollaborativeEditor({
       const comments = (editor as any).comments;
       if (!comments) return;
       e.preventDefault();
-      const selection = (editor as any).prosemirrorView?.state.selection;
+      const selection = liveView(editor)?.state.selection;
       if (selection && !selection.empty) {
         comments.startPendingComment();
         return;
@@ -687,12 +702,15 @@ function PlainDocument({ content, font = "default", smallText = false }: ReadOnl
 }
 
 function ReadOnlyView({ content, font = "default", smallText = false }: ReadOnlyEditorProps) {
-  const safeContent = sanitizeBlocks(content) ?? [{ type: "paragraph", content: [] }];
+  const [safeContent] = useState(
+    () => sanitizeBlocks(content) ?? [{ type: "paragraph", content: [] }],
+  );
   const editor: any = useCreateBlockNote({
     schema: easelSchemaWithColumns,
     initialContent: safeContent,
     extensions: [codeHighlightExtension()],
   });
+  guardDetachedView(editor);
   if (!editor) {
     return (
       <div className="easel-editor" data-font={font} data-small-text={smallText}>
