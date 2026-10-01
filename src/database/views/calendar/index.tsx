@@ -213,10 +213,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
       </div>
 
       <div className="easel-scroll easel-touch-scroll -mx-1 overflow-x-auto px-1">
-        <div
-          className="overflow-hidden rounded-[8px] border-l border-t border-[var(--border)]"
-          style={{ minWidth: `${columns * 96}px` }}
-        >
+        <div style={{ minWidth: `${columns * 96}px` }}>
           <div
             className="grid"
             style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
@@ -224,12 +221,13 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
             {shownLabels.map((d) => (
               <div
                 key={d}
-                className="border-b border-r border-[var(--border)] bg-[var(--bg-sidebar)] px-2 py-1.5 text-[12px] font-medium text-[var(--text-tertiary)]"
+                className="px-2 pb-1.5 text-right text-[12px] text-[var(--text-tertiary)]"
               >
                 {DAY_LABELS[d]}
               </div>
             ))}
           </div>
+          <div className="border-t border-[var(--border)]" />
           {weeks.map((weekDays) => {
             const segments = layoutWeek(weekDays, rows, spans);
             const laneCount = Math.min(MAX_LANES, Math.max(0, ...segments.map((s) => s.lane + 1)));
@@ -252,6 +250,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                     const inMonth = mode === "week" || day.getUTCMonth() === first.getUTCMonth();
                     const dayEvents = eventsOn(day);
                     const columnIndex = weekDays.indexOf(day);
+                    const weekend = day.getUTCDay() === 0 || day.getUTCDay() === 6;
                     const hiddenCount = segments.filter(
                       (s) =>
                         s.lane >= MAX_LANES &&
@@ -262,9 +261,8 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                       <div
                         key={key}
                         className={cn(
-                          "group border-b border-r border-[var(--border)] p-1 transition-colors duration-100",
-                          !inMonth && "bg-[var(--bg-sidebar)] text-[var(--text-tertiary)]",
-                          key === today && "bg-[var(--accent-bg)]",
+                          "group border-b border-r border-[var(--border)] p-1 last:border-r-0",
+                          weekend && "bg-[color-mix(in_srgb,var(--bg-sidebar)_50%,transparent)]",
                         )}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={async (e) => {
@@ -276,16 +274,6 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                         }}
                       >
                         <div className="flex items-center justify-between px-1">
-                          <span
-                            className={cn(
-                              "flex h-5 w-5 items-center justify-center rounded-full text-[12px]",
-                              key === today
-                                ? "bg-[var(--accent)] font-semibold text-white"
-                                : "text-[var(--text-secondary)]",
-                            )}
-                          >
-                            {day.getUTCDate()}
-                          </span>
                           {!readOnly ? (
                             <button
                               type="button"
@@ -300,6 +288,18 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                               <Plus size={13} />
                             </button>
                           ) : null}
+                          <span
+                            className={cn(
+                              "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full text-[13px]",
+                              key === today
+                                ? "bg-[#EB5757] px-1 font-medium text-white"
+                                : inMonth
+                                  ? "text-[var(--text-secondary)]"
+                                  : "text-[var(--text-tertiary)]",
+                            )}
+                          >
+                            {day.getUTCDate()}
+                          </span>
                         </div>
                         {hiddenCount > 0 ? (
                           <Popover
@@ -358,7 +358,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                           }}
                           onClick={() => openRow(s.row.id)}
                           className={cn(
-                            "easel-hover pointer-events-auto absolute flex h-[22px] cursor-grab items-center gap-1 bg-[var(--bg-hover)] px-1.5 text-left text-[12px] hover:bg-[var(--bg-active)] active:cursor-grabbing data-[state=open]:bg-[var(--bg-active)]",
+                            "pointer-events-auto absolute flex h-[22px] cursor-grab items-center gap-1 bg-[var(--bg-primary)] px-1.5 text-left text-[13px] text-[var(--text-primary)] shadow-[var(--shadow-card)] transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] active:cursor-grabbing data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]",
                             s.continuesBefore ? "rounded-l-none" : "rounded-l-[4px]",
                             s.continuesAfter ? "rounded-r-none" : "rounded-r-[4px]",
                           )}

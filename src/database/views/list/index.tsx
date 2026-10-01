@@ -2,8 +2,10 @@
 
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
+import { Chip } from "@/ui/chip";
 import { EmptyState } from "@/ui/empty-state";
 import { PageIcon } from "@/ui/page-icon";
+import { useToast } from "@/ui/toast";
 import {
   DndContext,
   type DragEndEvent,
@@ -19,7 +21,7 @@ import { GripVertical, List, Plus } from "lucide-react";
 import { useMemo } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
-import { PropertyCell } from "../../ui/cells";
+import { PropertyCell, hasCardValue } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
@@ -27,6 +29,7 @@ import { RowContextMenu } from "../../ui/row-context-menu";
 export function ListView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, createRow } = store;
   const { openRow, readOnly, updateValue } = useDatabase();
+  const { toast } = useToast();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   const sideProps = useMemo(() => {
@@ -38,6 +41,8 @@ export function ListView({ store }: { store: DatabaseStore }) {
   if (!database || !view) return null;
 
   const sortable = !readOnly && !view.sorts.length;
+  const statusGroups =
+    database.properties.find((p) => p.id === view.group?.propertyId)?.type === "status";
 
   const onDragEnd = async (event: DragEndEvent) => {
     const activeId = String(event.active.id);
@@ -50,15 +55,19 @@ export function ListView({ store }: { store: DatabaseStore }) {
     const to = list.findIndex((r) => r.id === overId);
     if (from < 0 || to < 0) return;
 
-    await apiPost("/api/rows/reorder", {
-      databaseId: database.pageId,
-      pageId: activeId,
-      beforeId: from < to ? (list[to + 1]?.id ?? null) : overId,
-      afterId: from < to ? overId : (list[to - 1]?.id ?? null),
-      groupKey: owner?.key ?? null,
-      viewId: view.id,
-    });
-    await store.reloadRows();
+    try {
+      await apiPost("/api/rows/reorder", {
+        databaseId: database.pageId,
+        pageId: activeId,
+        beforeId: from < to ? (list[to + 1]?.id ?? null) : overId,
+        afterId: from < to ? overId : (list[to - 1]?.id ?? null),
+        groupKey: owner?.key ?? null,
+        viewId: view.id,
+      });
+      await store.reloadRows();
+    } catch (e) {
+      toast((e as Error).message || "Couldn't move the item", { tone: "error" });
+    }
   };
 
   const renderRows = (list: RowDTO[]) => (
@@ -95,14 +104,20 @@ export function ListView({ store }: { store: DatabaseStore }) {
           ? groups.map((group) => (
               <div key={group.key} className="mb-4">
                 <div className="mb-1 flex items-center gap-2">
-                  <span
-                    className="rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
-                    style={{
-                      background: group.color ? `var(--chip-${group.color})` : "var(--bg-hover)",
-                    }}
-                  >
-                    {group.label}
-                  </span>
+                  {statusGroups ? (
+                    <Chip color={group.color ?? "default"} variant="status">
+                      {group.label}
+                    </Chip>
+                  ) : (
+                    <span
+                      className="rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
+                      style={{
+                        background: group.color ? `var(--chip-${group.color})` : "var(--bg-hover)",
+                      }}
+                    >
+                      {group.label}
+                    </span>
+                  )}
                   <span className="text-[12px] text-[var(--text-tertiary)]">{group.count}</span>
                 </div>
                 {renderRows(group.rows ?? [])}
@@ -183,21 +198,23 @@ function ListRow({
             {row.title || "Untitled"}
           </span>
           <span className="flex shrink-0 items-center gap-3 opacity-80 transition-opacity duration-100 group-hover:opacity-100">
-            {sideProps.map((property) => (
-              <span
-                key={property.id}
-                className="max-w-[200px] text-[13px] text-[var(--text-secondary)]"
-              >
-                <PropertyCell
-                  property={property}
-                  row={row}
-                  value={row.values[property.id]}
-                  readOnly
-                  variant="card"
-                  onChange={(value) => onChange(property.id, value)}
-                />
-              </span>
-            ))}
+            {sideProps
+              .filter((property) => hasCardValue(property, row.values[property.id]))
+              .map((property) => (
+                <span
+                  key={property.id}
+                  className="max-w-[200px] text-[13px] text-[var(--text-secondary)]"
+                >
+                  <PropertyCell
+                    property={property}
+                    row={row}
+                    value={row.values[property.id]}
+                    readOnly
+                    variant="card"
+                    onChange={(value) => onChange(property.id, value)}
+                  />
+                </span>
+              ))}
           </span>
         </button>
       </div>

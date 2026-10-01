@@ -21,6 +21,7 @@ import {
 import { Checkbox, Input, Switch, Select as UiSelect } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
 import { VerificationCell } from "@/ui/wiki/verification-cell";
 import {
   Check,
@@ -36,7 +37,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDateValue } from "../properties/date";
 import { formatNumber } from "../properties/number";
-import { propertyType } from "../properties/registry";
+import { isPropertyValueEmpty, propertyType } from "../properties/registry";
 import { formatUniqueId } from "../properties/unique_id";
 import { statusGroupsOf } from "../types";
 import type { PropertyDTO, RowDTO } from "../types";
@@ -102,9 +103,18 @@ export function PropertyCell(props: CellProps) {
     case "verification":
       return <VerificationField {...props} />;
     default:
-      return <span className="truncate">{String(props.value ?? "")}</span>;
+      return (
+        <span className="truncate text-[var(--text-secondary)]">
+          {propertyType(property.type).toText(props.value, property.config)}
+        </span>
+      );
   }
 }
+
+export const hasCardValue = (property: PropertyDTO, value: unknown) =>
+  property.type === "checkbox" ||
+  property.type === "button" ||
+  !isPropertyValueEmpty(property, value);
 
 function VerificationField({ row, value, readOnly }: CellProps) {
   const { refresh } = useDatabase();
@@ -377,8 +387,10 @@ function SelectCell({
   multiple,
 }: CellProps & { multiple: boolean }) {
   const { refresh } = useDatabase();
+  const { toast } = useToast();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const chipVariant = property.type === "status" ? "status" : "tag";
   const selected = multiple ? ((value as string[]) ?? []) : value ? [value as string] : [];
   const options = property.options ?? [];
   const filtered = options.filter((o) => o.name.toLowerCase().includes(query.toLowerCase()));
@@ -415,7 +427,7 @@ function SelectCell({
             selected.map((id) => {
               const option = options.find((o) => o.id === id);
               return (
-                <Chip key={id} color={option?.color ?? "default"}>
+                <Chip key={id} color={option?.color ?? "default"} variant={chipVariant}>
                   {option?.name ?? "Unknown"}
                 </Chip>
               );
@@ -450,7 +462,9 @@ function SelectCell({
                     className="flex h-7 w-full items-center gap-2 rounded-[4px] px-1.5 hover:bg-[var(--bg-hover)]"
                     onClick={() => toggle(option.id)}
                   >
-                    <Chip color={option.color}>{option.name}</Chip>
+                    <Chip color={option.color} variant={chipVariant}>
+                      {option.name}
+                    </Chip>
                     {selected.includes(option.id) ? (
                       <Check size={14} className="ml-auto text-[var(--text-secondary)]" />
                     ) : null}
@@ -464,8 +478,14 @@ function SelectCell({
               type="button"
               className="flex h-7 w-full items-center gap-2 rounded-[4px] px-1.5 text-[13px] hover:bg-[var(--bg-hover)]"
               onClick={async () => {
-                await apiPost(`/api/properties/${property.id}/options`, { name: query.trim() });
-                onChange(multiple ? [...selected, `new:${query.trim()}`] : `new:${query.trim()}`);
+                const name = query.trim();
+                try {
+                  await apiPost(`/api/properties/${property.id}/options`, { name });
+                } catch (e) {
+                  toast((e as Error).message || "Couldn't create option", { tone: "error" });
+                  return;
+                }
+                onChange(multiple ? [...selected, `new:${name}`] : `new:${name}`);
                 setQuery("");
                 refresh();
               }}
@@ -751,6 +771,7 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
 
 function FilesCell({ value, readOnly, onChange }: CellProps) {
   const { fileRefs } = useDatabase();
+  const { toast } = useToast();
   const [uploading, setUploading] = useState(false);
   const ids = (value as string[]) ?? [];
 
@@ -805,6 +826,8 @@ function FilesCell({ value, readOnly, onChange }: CellProps) {
               try {
                 const uploaded = await Promise.all(files.map((f) => uploadFile(f)));
                 onChange([...ids, ...uploaded]);
+              } catch (err) {
+                toast((err as Error).message || "Couldn't upload the file", { tone: "error" });
               } finally {
                 setUploading(false);
               }
@@ -824,6 +847,14 @@ function CheckboxCell({ value, readOnly, onChange }: CellProps) {
   );
 }
 
+const hostnameOf = (text: string) => {
+  try {
+    return new URL(text.startsWith("http") ? text : `https://${text}`).hostname || text;
+  } catch {
+    return text;
+  }
+};
+
 function UrlCell({ property, value, readOnly, onChange, variant }: CellProps) {
   const multiline = isMultilineField(property, variant);
   const [draft, setDraft] = useState(String(value ?? ""));
@@ -842,10 +873,7 @@ function UrlCell({ property, value, readOnly, onChange, variant }: CellProps) {
             multiline ? "break-all" : "truncate",
           )}
         >
-          {property.config?.showFullUrl === false
-            ? new URL(String(value).startsWith("http") ? String(value) : `https://${value}`)
-                .hostname
-            : String(value)}
+          {property.config?.showFullUrl === false ? hostnameOf(String(value)) : String(value)}
         </a>
         {!readOnly ? (
           <button
@@ -880,6 +908,8 @@ function UrlCell({ property, value, readOnly, onChange, variant }: CellProps) {
 
 function RelationCell({ property, value, readOnly, onChange }: CellProps) {
   const { pageRefs, registerPageRefs } = useDatabase();
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<{ id: string; title: string; icon: any }[]>([]);
   const ids = (value as string[]) ?? [];
@@ -887,15 +917,22 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
   useEffect(() => registerPageRefs(ids), [ids.join(",")]);
 
   useEffect(() => {
-    if (!property.config?.targetDatabaseId) return;
+    if (!open || !property.config?.targetDatabaseId) return;
+    let cancelled = false;
     apiGet<{ rows: RowDTO[] }>(
       `/api/databases/${property.config.targetDatabaseId}/rows?q=${encodeURIComponent(query)}&limit=25`,
     )
-      .then((r) =>
-        setResults(r.rows.map((row) => ({ id: row.id, title: row.title, icon: row.icon }))),
-      )
-      .catch(() => setResults([]));
-  }, [query, property.config?.targetDatabaseId]);
+      .then((r) => {
+        if (!cancelled)
+          setResults(r.rows.map((row) => ({ id: row.id, title: row.title, icon: row.icon })));
+      })
+      .catch(() => {
+        if (!cancelled) setResults([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, query, property.config?.targetDatabaseId]);
 
   const content = ids.length ? (
     <span className="flex flex-wrap gap-1">
@@ -918,7 +955,7 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
   if (readOnly) return <span className={cellBase}>{content}</span>;
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" className={cn(cellBase, "text-left")}>
           {content}
@@ -955,10 +992,16 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
               type="button"
               className="flex h-8 w-full items-center gap-2 rounded-[4px] px-1.5 text-[13px] hover:bg-[var(--bg-hover)]"
               onClick={async () => {
-                const created = await apiPost<{ row: RowDTO }>(
-                  `/api/databases/${property.config.targetDatabaseId}/rows`,
-                  { title: query.trim() },
-                );
+                let created: { row: RowDTO };
+                try {
+                  created = await apiPost<{ row: RowDTO }>(
+                    `/api/databases/${property.config.targetDatabaseId}/rows`,
+                    { title: query.trim() },
+                  );
+                } catch (e) {
+                  toast((e as Error).message || "Couldn't create page", { tone: "error" });
+                  return;
+                }
                 onChange([...ids, created.row.id]);
                 setQuery("");
               }}
@@ -1013,7 +1056,8 @@ function TimeCell({ property, value }: CellProps) {
 }
 
 function ButtonCell({ property, row }: CellProps) {
-  const { database, refresh } = useDatabase();
+  const { refresh } = useDatabase();
+  const { toast } = useToast();
   const [running, setRunning] = useState(false);
   const config = property.config as any;
   return (
@@ -1026,6 +1070,8 @@ function ButtonCell({ property, row }: CellProps) {
         try {
           await apiPost(`/api/rows/${row.id}/button`, { propertyId: property.id });
           refresh();
+        } catch (e) {
+          toast((e as Error).message || "The button could not finish", { tone: "error" });
         } finally {
           setRunning(false);
         }
