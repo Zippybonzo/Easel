@@ -212,8 +212,8 @@ export function Calendar({
                 "easel-hover flex h-7 items-center justify-center text-[13px]",
                 !day.inMonth && "text-[var(--text-quaternary)]",
                 inRange && "bg-[var(--accent-bg)]",
-                (isStart || isEnd) && "rounded-[6px] bg-[var(--accent)] font-medium text-white",
-                !isStart && !isEnd && !inRange && "rounded-[6px] hover:bg-[var(--bg-hover)]",
+                (isStart || isEnd) && "rounded-[8px] bg-[var(--accent)] font-medium text-white",
+                !isStart && !isEnd && !inRange && "rounded-[8px] hover:bg-[var(--bg-hover)]",
                 key === today && !isStart && !isEnd && "font-semibold text-[var(--accent)]",
               )}
             >
@@ -278,7 +278,7 @@ export function DateField({
         }
       }}
       className={cn(
-        "h-7 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]",
+        "h-7 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]",
         invalid &&
           "shadow-[inset_0_0_0_1px_var(--danger)] focus:shadow-[inset_0_0_0_1px_var(--danger)]",
       )}

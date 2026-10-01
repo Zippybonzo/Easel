@@ -28,14 +28,14 @@ export function WorkspaceIcon({
         src={src}
         alt=""
         style={{ width: size, height: size }}
-        className="shrink-0 rounded-[6px] object-cover"
+        className="shrink-0 rounded-[8px] object-cover"
       />
     );
   }
   return (
     <span
       style={{ width: size, height: size, fontSize: Math.round(size * 0.55) }}
-      className="flex shrink-0 items-center justify-center rounded-[6px] bg-[var(--accent)] font-bold leading-none text-white"
+      className="flex shrink-0 items-center justify-center rounded-[8px] bg-[var(--accent)] font-bold leading-none text-white"
     >
       {(name.trim().slice(0, 1) || "?").toUpperCase()}
     </span>
@@ -73,7 +73,7 @@ export function WorkspaceSwitcher({ placement = "bottom" }: { placement?: "top" 
         <button
           type="button"
           aria-label="Switch workspace"
-          className="easel-hover flex h-[30px] min-w-0 items-center gap-2 rounded-[6px] px-1.5 text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-active)]"
+          className="easel-hover flex h-[30px] min-w-0 items-center gap-2 rounded-[8px] px-1.5 text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-active)]"
         >
           <WorkspaceIcon
             name={workspace.name}

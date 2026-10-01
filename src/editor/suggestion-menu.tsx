@@ -58,7 +58,7 @@ export function SlashMenu({
   });
 
   return (
-    <div className="easel-suggestion-menu w-[336px] overflow-hidden rounded-[10px] bg-[var(--bg-primary)] easel-popper">
+    <div className="easel-suggestion-menu w-[336px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
       <div
         ref={listRef}
         className="easel-scroll max-h-[min(380px,var(--radix-popper-available-height,380px))] overflow-y-auto py-1.5"
@@ -82,7 +82,7 @@ export function SlashMenu({
                 data-index={index}
                 aria-selected={index === selectedIndex}
                 className={cn(
-                  "mx-1.5 flex h-[30px] w-[calc(100%-12px)] cursor-pointer items-center gap-2.5 rounded-[6px] px-1.5 text-left text-[14px] text-[var(--text-primary)]",
+                  "mx-1.5 flex h-[30px] w-[calc(100%-12px)] cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 text-left text-[14px] text-[var(--text-primary)]",
                   index === selectedIndex && "bg-[var(--bg-hover)]",
                 )}
                 onMouseDown={(e) => e.preventDefault()}
@@ -119,7 +119,7 @@ export function MentionMenu({
   const items = rawItems;
   const listRef = useScrollIntoView(selectedIndex);
   return (
-    <div className="easel-suggestion-menu w-[320px] overflow-hidden rounded-[10px] bg-[var(--bg-primary)] easel-popper">
+    <div className="easel-suggestion-menu w-[320px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
       <div
         ref={listRef}
         className="easel-scroll max-h-[300px] overflow-y-auto py-1.5"
@@ -143,7 +143,7 @@ export function MentionMenu({
               data-index={index}
               aria-selected={index === selectedIndex}
               className={cn(
-                "mx-1.5 flex h-[32px] w-[calc(100%-12px)] cursor-pointer items-center gap-2 rounded-[6px] px-1.5 text-left text-[14px]",
+                "mx-1.5 flex h-[32px] w-[calc(100%-12px)] cursor-pointer items-center gap-2 rounded-[8px] px-1.5 text-left text-[14px]",
                 index === selectedIndex && "bg-[var(--bg-hover)]",
               )}
               onMouseDown={(e) => e.preventDefault()}

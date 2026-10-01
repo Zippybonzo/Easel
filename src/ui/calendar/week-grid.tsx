@@ -83,7 +83,7 @@ export function WeekGrid({
   };
 
   return (
-    <div className="overflow-hidden rounded-[8px] border border-[var(--border)]">
+    <div className="overflow-hidden rounded-[10px] border border-[var(--border)]">
       <div className="flex border-b border-[var(--border)] bg-[var(--bg-sidebar)]">
         <div style={{ width: GUTTER }} className="shrink-0" />
         <div className="grid flex-1 grid-cols-7">

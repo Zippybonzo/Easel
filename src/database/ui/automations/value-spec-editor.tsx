@@ -89,7 +89,7 @@ export function ValueSpecEditor({
         options={options}
       />
       {spec.kind === "value" ? (
-        <div className="min-w-[120px] flex-1 rounded-[6px] bg-[var(--bg-input)] px-2 py-0.5 shadow-[inset_0_0_0_1px_var(--border)]">
+        <div className="min-w-[120px] flex-1 rounded-[8px] bg-[var(--bg-input)] px-2 py-0.5 shadow-[inset_0_0_0_1px_var(--border)]">
           <PropertyCell
             property={property}
             row={PRESET_ROW}
@@ -171,7 +171,7 @@ export function ValuesEditor({
             <button
               type="button"
               aria-label="Remove property"
-              className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
               onClick={() => {
                 const { [propId]: _gone, ...rest } = values;
                 onChange(rest);
@@ -185,7 +185,7 @@ export function ValuesEditor({
       {unused.length ? (
         <button
           type="button"
-          className="easel-hover flex h-7 items-center gap-1 self-start rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-7 items-center gap-1 self-start rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           onClick={() => {
             const next = unused[0]!;
             onChange({ ...values, [next.id]: defaultSpec(next) });

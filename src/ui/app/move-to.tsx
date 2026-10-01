@@ -157,7 +157,7 @@ export function MoveToDialog({
               onMouseEnter={() => setActive(index)}
               onClick={() => void move(option)}
               className={cn(
-                "flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px]",
+                "flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
                 index === active && "bg-[var(--bg-hover)]",
               )}
             >

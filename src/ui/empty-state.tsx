@@ -25,7 +25,7 @@ export function EmptyState({
       )}
     >
       {icon ? (
-        <span className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
+        <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
           {icon}
         </span>
       ) : null}

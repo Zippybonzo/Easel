@@ -227,7 +227,7 @@ export function SettingsDialog({
             )}
           >
             <div className={cn("px-2.5 pt-2.5", isMobile && "pr-12")}>
-              <div className="flex h-8 items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-2">
+              <div className="flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-2">
                 <Search size={13} className="shrink-0 text-[var(--text-tertiary)]" />
                 <input
                   data-bare
@@ -259,7 +259,7 @@ export function SettingsDialog({
                         setShowNav(false);
                       }}
                       className={cn(
-                        "easel-hover flex w-full items-center gap-2 rounded-[6px] px-2 text-[13px]",
+                        "easel-hover flex w-full items-center gap-2 rounded-[8px] px-2 text-[13px]",
                         isMobile ? "h-10" : "h-7",
                         tab === t.id
                           ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
@@ -292,7 +292,7 @@ export function SettingsDialog({
               <button
                 type="button"
                 onClick={() => setShowNav(true)}
-                className="easel-hover mb-3 -ml-1 flex h-9 items-center gap-1 rounded-[6px] px-1 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                className="easel-hover mb-3 -ml-1 flex h-9 items-center gap-1 rounded-[8px] px-1 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
               >
                 <ChevronLeft size={16} />
                 All settings
@@ -406,7 +406,7 @@ export function SettingsDialog({
             </div>
           </div>
           <DialogPrimitive.Close
-            className="easel-hover easel-tap-target absolute right-3 z-10 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover easel-tap-target absolute right-3 z-10 flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
             style={{ top: isMobile ? "calc(var(--safe-top) + 12px)" : "12px" }}
             aria-label="Close settings"
           >

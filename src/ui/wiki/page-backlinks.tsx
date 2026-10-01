@@ -27,7 +27,7 @@ function BacklinkList({ links }: { links: BacklinkItem[] }) {
           key={link.id}
           href={`/${link.id}`}
           prefetch={false}
-          className="easel-hover flex min-h-[30px] items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex min-h-[30px] items-center gap-2 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
         >
           <PageIcon icon={parseIcon(link.icon_json)} size={16} />
           <span className="truncate">{link.title || "Untitled"}</span>
@@ -63,7 +63,7 @@ export function PageBacklinks({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="easel-hover inline-flex h-[26px] items-center gap-1.5 rounded-[6px] px-1.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className="easel-hover inline-flex h-[26px] items-center gap-1.5 rounded-[8px] px-1.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
           >
             <Link2 size={14} />
             {label(links.length)}

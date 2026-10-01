@@ -291,7 +291,7 @@ export function DatabaseSurface({
           <button
             type="button"
             onClick={() => void store.retry()}
-            className="easel-hover shrink-0 rounded-[6px] px-2 py-1 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
+            className="easel-hover shrink-0 rounded-[8px] px-2 py-1 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
           >
             Try again
           </button>

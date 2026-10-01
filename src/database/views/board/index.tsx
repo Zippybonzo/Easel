@@ -231,7 +231,7 @@ function BoardColumn({
 
   if (collapsed)
     return (
-      <div className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[8px] bg-[var(--bg-sidebar)] py-2">
+      <div className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[10px] bg-[var(--bg-sidebar)] py-2">
         <button
           type="button"
           onClick={() => setCollapsed(false)}
@@ -359,7 +359,7 @@ function BoardColumn({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex min-h-[80px] flex-col gap-2 rounded-[8px] p-1 transition-colors duration-150",
+          "flex min-h-[80px] flex-col gap-2 rounded-[10px] p-1 transition-colors duration-150",
           isOver ? "bg-[var(--accent-bg)]" : "bg-[var(--bg-sidebar)]",
         )}
         style={
@@ -386,7 +386,7 @@ function BoardColumn({
         {!readOnly ? (
           <button
             type="button"
-            className="easel-hover flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className="easel-hover flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
             onClick={() =>
               createRow({ [groupProperty.id]: valueForKey(groupProperty, column.key) })
             }
@@ -431,7 +431,7 @@ function AddGroup({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
   return (
     <button
       type="button"
-      className="easel-hover flex h-9 w-[260px] shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+      className="easel-hover flex h-9 w-[260px] shrink-0 items-center gap-1.5 rounded-[10px] px-2 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
       onClick={() => setAdding(true)}
     >
       <Plus size={15} /> Add a group
@@ -486,7 +486,7 @@ function HiddenGroups({
       {hidden.map((g) => (
         <div
           key={g.key}
-          className="flex h-8 items-center gap-1.5 rounded-[6px] px-2 hover:bg-[var(--bg-hover)]"
+          className="flex h-8 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)]"
         >
           {status ? (
             <Chip color={g.color ?? "default"} variant="status" className="min-w-0">
@@ -538,7 +538,7 @@ function SortableCard({
     <RowContextMenu rowId={row.id}>
       <div
         ref={setNodeRef}
-        className="rounded-[6px] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+        className="rounded-[8px] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
         style={{
           transform: CSS.Transform.toString(transform),
           transition,
@@ -575,7 +575,7 @@ const Card = memo(function Card({
   return (
     <div
       className={cn(
-        "cursor-pointer overflow-hidden rounded-[6px] bg-[var(--bg-primary)] transition-shadow duration-150",
+        "cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow duration-150",
         dragging
           ? "rotate-2 shadow-[var(--shadow-popover)]"
           : "hover:shadow-[var(--shadow-card-hover)]",

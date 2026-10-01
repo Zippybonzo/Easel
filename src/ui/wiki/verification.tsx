@@ -116,7 +116,7 @@ export function ExpiryList({
         <PopoverClose asChild key={option.id}>
           <button
             type="button"
-            className="easel-hover flex h-[30px] items-center rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-[30px] items-center rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
             onClick={() => (option.id === "custom" ? onCustom() : onChoose(option.id))}
           >
             {option.label}
@@ -215,7 +215,7 @@ export function VerificationBadge({
               <>
                 <button
                   type="button"
-                  className="easel-hover flex h-[30px] w-full items-center rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex h-[30px] w-full items-center rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
                   onClick={() => setReverify(true)}
                 >
                   Re-verify
@@ -223,7 +223,7 @@ export function VerificationBadge({
                 <PopoverClose asChild>
                   <button
                     type="button"
-                    className="easel-hover flex h-[30px] w-full items-center rounded-[6px] px-2 text-left text-[14px] text-[var(--danger)] hover:bg-[var(--bg-hover)]"
+                    className="easel-hover flex h-[30px] w-full items-center rounded-[8px] px-2 text-left text-[14px] text-[var(--danger)] hover:bg-[var(--bg-hover)]"
                     onClick={() => run(() => unverifyPage(pageId), "Verification removed")}
                   >
                     Remove verification

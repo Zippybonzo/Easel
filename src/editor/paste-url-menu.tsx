@@ -153,7 +153,7 @@ export function PasteUrlMenu({
     <div
       ref={ref}
       role="menu"
-      className="easel-popper fixed z-50 w-[220px] rounded-[10px] bg-[var(--bg-primary)] p-1 text-[14px]"
+      className="easel-popper fixed z-50 w-[220px] rounded-[12px] bg-[var(--bg-primary)] p-1 text-[14px]"
       style={{
         left: Math.max(8, Math.min(pasted.left, window.innerWidth - 228)),
         top: Math.min(pasted.top + 6, window.innerHeight - 180),
@@ -172,7 +172,7 @@ export function PasteUrlMenu({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => choose(choice.id)}
           className={cn(
-            "flex h-[30px] w-full items-center gap-2 rounded-[6px] px-2 text-left text-[var(--text-primary)]",
+            "flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[var(--text-primary)]",
             index === active && "bg-[var(--bg-hover)]",
           )}
         >

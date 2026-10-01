@@ -29,7 +29,7 @@ export default async function WorkspacesPage({
         <select
           name="status"
           defaultValue={valid ?? ""}
-          className="h-8 rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)]"
+          className="h-8 rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)]"
         >
           <option value="">Any status</option>
           <option value="active">Active</option>

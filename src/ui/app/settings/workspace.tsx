@@ -76,17 +76,17 @@ export function WorkspaceSettingsForm({
           <PopoverTrigger asChild disabled={!canManage}>
             <button
               type="button"
-              className="flex h-12 w-12 items-center justify-center rounded-[8px] hover:bg-[var(--bg-hover)]"
+              className="flex h-12 w-12 items-center justify-center rounded-[10px] hover:bg-[var(--bg-hover)]"
               title="Change workspace icon"
             >
               {iconFileId ? (
                 <img
                   src={`/api/files/${iconFileId}?v=thumb`}
                   alt=""
-                  className="h-10 w-10 rounded-[6px] object-cover"
+                  className="h-10 w-10 rounded-[8px] object-cover"
                 />
               ) : (
-                <span className="flex h-10 w-10 items-center justify-center rounded-[6px] bg-[var(--accent)] text-[18px] font-bold text-white">
+                <span className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent)] text-[18px] font-bold text-white">
                   {workspace.name.slice(0, 1).toUpperCase()}
                 </span>
               )}

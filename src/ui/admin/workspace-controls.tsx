@@ -274,7 +274,7 @@ export function WorkspaceControls({
           <select
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
-            className="h-8 w-full rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)]"
+            className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)]"
           >
             {members.map((m) => (
               <option key={m.user_id} value={m.user_id}>

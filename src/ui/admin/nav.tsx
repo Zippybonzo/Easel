@@ -41,7 +41,7 @@ export function AdminNav({ pending }: { pending: number }) {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "easel-hover flex h-7 shrink-0 items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]",
+              "easel-hover flex h-7 shrink-0 items-center gap-2 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)]",
               active ? "bg-[var(--bg-active)] font-medium" : "text-[var(--text-secondary)]",
             )}
           >

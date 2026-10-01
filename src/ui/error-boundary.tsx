@@ -86,7 +86,7 @@ export function ErrorNotice({
       className={
         compact
           ? "flex items-center gap-2 px-2 py-1.5 text-[13px] text-[var(--text-secondary)]"
-          : "flex items-start gap-3 rounded-[8px] bg-[var(--bg-hover)] px-4 py-3 text-[14px] text-[var(--text-secondary)]"
+          : "flex items-start gap-3 rounded-[10px] bg-[var(--bg-hover)] px-4 py-3 text-[14px] text-[var(--text-secondary)]"
       }
     >
       <AlertTriangle
@@ -102,7 +102,7 @@ export function ErrorNotice({
         <button
           type="button"
           onClick={onRetry}
-          className="easel-hover shrink-0 rounded-[6px] px-2 py-1 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="easel-hover shrink-0 rounded-[8px] px-2 py-1 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
         >
           Try again
         </button>

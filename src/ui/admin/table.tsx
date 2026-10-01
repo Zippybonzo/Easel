@@ -5,7 +5,7 @@ export function Table({ children, className }: { children: ReactNode; className?
   return (
     <div
       className={cn(
-        "easel-scroll max-h-[70vh] overflow-auto rounded-[10px] shadow-[inset_0_0_0_1px_var(--border)]",
+        "easel-scroll max-h-[70vh] overflow-auto rounded-[12px] shadow-[inset_0_0_0_1px_var(--border)]",
         className,
       )}
     >
@@ -49,7 +49,7 @@ export const linkClass =
   "text-[var(--text-primary)] underline decoration-[var(--border-strong)] underline-offset-2 hover:decoration-[var(--text-secondary)]";
 
 export const outlineLinkClass =
-  "easel-hover inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] border border-[var(--border-strong)] px-2.5 text-[14px] font-medium hover:bg-[var(--bg-hover)]";
+  "easel-hover inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-[var(--border-strong)] px-2.5 text-[14px] font-medium hover:bg-[var(--bg-hover)]";
 
 export const ghostLinkClass =
-  "easel-hover inline-flex h-8 items-center justify-center rounded-[6px] px-2.5 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]";
+  "easel-hover inline-flex h-8 items-center justify-center rounded-[8px] px-2.5 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]";

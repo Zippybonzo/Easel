@@ -53,7 +53,7 @@ export default async function PublicFormPage({
         </p>
         <a
           href={`/login?redirect=${encodeURIComponent(`/f/${token}`)}`}
-          className="inline-flex h-10 items-center rounded-[6px] bg-[var(--accent)] px-4 text-[15px] font-medium text-white"
+          className="inline-flex h-10 items-center rounded-[8px] bg-[var(--accent)] px-4 text-[15px] font-medium text-white"
         >
           Sign in with Discord
         </a>

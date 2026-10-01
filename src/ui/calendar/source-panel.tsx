@@ -55,7 +55,7 @@ export function SourcePanel({
         return (
           <div
             key={database.id}
-            className="easel-hover group flex min-h-[30px] items-center gap-2 rounded-[6px] px-2 hover:bg-[var(--bg-hover)]"
+            className="easel-hover group flex min-h-[30px] items-center gap-2 rounded-[8px] px-2 hover:bg-[var(--bg-hover)]"
           >
             <button
               type="button"

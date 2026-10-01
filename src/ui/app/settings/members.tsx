@@ -161,7 +161,7 @@ export function MembersSettings({
       </div>
 
       {canManage && seats ? (
-        <div className="mb-5 rounded-[8px] bg-[var(--bg-hover)] p-3">
+        <div className="mb-5 rounded-[10px] bg-[var(--bg-hover)] p-3">
           <div className="flex gap-6">
             <SeatMeter label="Member seats" used={seats.members} max={seats.maxMembers} />
             <SeatMeter label="Guest seats" used={seats.guests} max={seats.maxGuests} />
@@ -184,7 +184,7 @@ export function MembersSettings({
               type="button"
               key={id}
               onClick={() => setFilter(id)}
-              className={`easel-hover h-7 rounded-[6px] px-2.5 text-[13px] font-medium ${
+              className={`easel-hover h-7 rounded-[8px] px-2.5 text-[13px] font-medium ${
                 filter === id
                   ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"

@@ -71,7 +71,7 @@ export function Stat({
   hint,
 }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="rounded-[10px] px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--border)]">
+    <div className="rounded-[12px] px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--border)]">
       <div className="text-[12px] text-[var(--text-secondary)]">{label}</div>
       <div className="mt-0.5 text-[20px] font-semibold tabular-nums leading-7">{value}</div>
       {hint ? <div className="text-[12px] text-[var(--text-tertiary)]">{hint}</div> : null}

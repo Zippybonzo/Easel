@@ -51,7 +51,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
               <button
                 type="button"
                 onClick={() => openRow(row.id)}
-                className="overflow-hidden rounded-[8px] bg-[var(--bg-primary)] text-left transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+                className="overflow-hidden rounded-[10px] bg-[var(--bg-primary)] text-left transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
                 style={{ boxShadow: "var(--shadow-card)" }}
               >
                 {preview !== "none" ? (
@@ -105,7 +105,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
         {!readOnly ? (
           <button
             type="button"
-            className="easel-hover flex min-h-[120px] items-center justify-center gap-1.5 rounded-[8px] border border-dashed border-[var(--border-strong)] text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className="easel-hover flex min-h-[120px] items-center justify-center gap-1.5 rounded-[10px] border border-dashed border-[var(--border-strong)] text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
             onClick={() => createRow()}
           >
             <Plus size={15} /> New

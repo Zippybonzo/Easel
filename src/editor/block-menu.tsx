@@ -69,9 +69,7 @@ export const TEXT_TYPES = new Set([
   "toggleHeading",
 ]);
 
-export const icon = (Icon: LucideIcon) => (
-  <Icon size={16} strokeWidth={1.75} className="shrink-0" />
-);
+export const icon = (Icon: LucideIcon) => <Icon size={16} className="shrink-0" />;
 
 function Shortcut({ children }: { children: ReactNode }) {
   return <span className="ml-auto pl-4 text-[12px] text-[var(--text-tertiary)]">{children}</span>;

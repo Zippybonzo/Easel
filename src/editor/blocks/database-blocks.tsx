@@ -93,7 +93,7 @@ function LinkedDatabasePicker({ block, editor }: { block: any; editor: any }) {
           type="button"
           contentEditable={false}
           disabled={!editor.isEditable || busy}
-          className="easel-hover flex w-full items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-3 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] disabled:cursor-default"
+          className="easel-hover flex w-full items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] disabled:cursor-default"
         >
           {busy ? <Loader2 size={16} className="animate-spin" /> : <Database size={16} />}
           {busy ? "Linking database…" : "Select a data source for this linked view"}

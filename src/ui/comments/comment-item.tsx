@@ -169,7 +169,7 @@ export function CommentRow({
       </div>
       {!editing ? (
         <div
-          className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[8px] bg-[var(--bg-primary)] p-0.5 opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/comment:opacity-100"
+          className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[10px] bg-[var(--bg-primary)] p-0.5 opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/comment:opacity-100"
           style={{ boxShadow: "var(--shadow-popover)" }}
         >
           {canReact ? <ReactButton onPick={onReact} /> : null}

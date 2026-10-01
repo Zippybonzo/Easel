@@ -39,13 +39,13 @@ export function TrashPopover({
               type="button"
               aria-label="Trash"
               className={cn(
-                "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px]",
+                "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px]",
                 open
                   ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
                   : "text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]",
               )}
             >
-              <Trash2 size={17} strokeWidth={1.75} />
+              <Trash2 size={17} />
             </button>
           </PopoverTrigger>
         </Tooltip>
@@ -54,7 +54,7 @@ export function TrashPopover({
           <button
             type="button"
             className={cn(
-              "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-2 text-[14px]",
+              "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-2 text-[14px]",
               open
                 ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
                 : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]",

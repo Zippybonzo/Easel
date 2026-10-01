@@ -81,7 +81,7 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
         />
       </div>
 
-      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-[8px] border border-dashed border-[var(--border-strong)] px-6 py-12 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
+      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-[10px] border border-dashed border-[var(--border-strong)] px-6 py-12 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
         {uploading ? <Loader2 size={20} className="animate-spin" /> : <Upload size={20} />}
         {uploading ? "Uploading…" : "Choose a file to import"}
         <input
@@ -124,7 +124,7 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
       {pollError ? (
         <div
           role="alert"
-          className="mt-4 flex items-start gap-3 rounded-[6px] border border-[var(--border)] p-3 text-[14px] text-[var(--text-secondary)]"
+          className="mt-4 flex items-start gap-3 rounded-[8px] border border-[var(--border)] p-3 text-[14px] text-[var(--text-secondary)]"
         >
           <p className="min-w-0 flex-1">{pollError}</p>
           <Button size="sm" variant="subtle" onClick={() => setPollAttempt((n) => n + 1)}>
@@ -134,7 +134,7 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
       ) : null}
 
       {job ? (
-        <div className="mt-4 rounded-[6px] border border-[var(--border)] p-3 text-[14px]">
+        <div className="mt-4 rounded-[8px] border border-[var(--border)] p-3 text-[14px]">
           <div className="mb-1 flex items-center justify-between">
             <span className="font-medium capitalize">{job.status}</span>
             <span className="text-[12px] text-[var(--text-tertiary)]">

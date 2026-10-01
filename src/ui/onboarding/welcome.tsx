@@ -128,7 +128,7 @@ export function Welcome({
             ))}
           </div>
         ) : (
-          <p className="rounded-[10px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
+          <p className="rounded-[12px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
             You are not in any workspace yet. Join a Discord server that uses Easel and sign in
             again, or ask for a workspace for a server you manage.
           </p>
@@ -148,7 +148,7 @@ export function Welcome({
           </p>
 
           {guilds === null ? (
-            <div className="rounded-[10px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
+            <div className="rounded-[12px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
               We could not read your Discord servers.{" "}
               <a
                 href="/auth/discord?redirect=/welcome"
@@ -238,12 +238,12 @@ function WorkspaceRow({ w }: { w: SwitcherWorkspace }) {
   return open ? (
     <Link
       href={workspacePath(w.slug)}
-      className="easel-hover -mx-2 flex items-center gap-3 rounded-[10px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
+      className="easel-hover -mx-2 flex items-center gap-3 rounded-[12px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
     >
       {body}
     </Link>
   ) : (
-    <div className="-mx-2 flex items-center gap-3 rounded-[10px] px-2 py-2.5">{body}</div>
+    <div className="-mx-2 flex items-center gap-3 rounded-[12px] px-2 py-2.5">{body}</div>
   );
 }
 
@@ -330,7 +330,7 @@ function RequestForm({ guild, onDone }: { guild: WelcomeGuild; onDone: () => voi
 
   return (
     <form
-      className="mt-3 flex flex-col gap-3 rounded-[10px] bg-[var(--bg-hover)] p-4"
+      className="mt-3 flex flex-col gap-3 rounded-[12px] bg-[var(--bg-hover)] p-4"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!ready) return;

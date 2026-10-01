@@ -67,7 +67,7 @@ export function GuestsSettings({
       </p>
 
       {usage ? (
-        <div className="mb-5 rounded-[8px] bg-[var(--bg-hover)] p-3">
+        <div className="mb-5 rounded-[10px] bg-[var(--bg-hover)] p-3">
           <SeatMeter label="Guest seats" used={usage.guests} max={usage.maxGuests} />
           <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
             The guest limit is set by the Easel platform admins.

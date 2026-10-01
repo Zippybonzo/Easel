@@ -131,7 +131,7 @@ export default async function HomePage() {
                   <PageLink
                     key={`${page.id}-${page.value_date}`}
                     intent={{ id: page.id, title: page.title ?? "", icon: parse(page.icon_json) }}
-                    className="easel-hover flex items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+                    className="easel-hover flex items-center gap-3 rounded-[10px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
                   >
                     <span className="flex w-10 shrink-0 flex-col items-center leading-none">
                       <span className="text-[11px] font-medium uppercase text-[var(--danger)]">
@@ -166,7 +166,7 @@ export default async function HomePage() {
                     icon: parse(page.icon_json),
                     kind: page.kind,
                   }}
-                  className="easel-hover flex h-10 items-center gap-2 rounded-[10px] bg-[var(--bg-primary)] px-3 hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex h-10 items-center gap-2 rounded-[12px] bg-[var(--bg-primary)] px-3 hover:bg-[var(--bg-hover)]"
                   style={{ boxShadow: "var(--shadow-card)" }}
                 >
                   <PageIcon icon={parse(page.icon_json)} size={18} kind={page.kind} />

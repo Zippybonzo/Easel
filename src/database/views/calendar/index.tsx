@@ -146,7 +146,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
           </Button>
           <button
             type="button"
-            className="easel-hover h-7 rounded-[6px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="easel-hover h-7 rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             onClick={() => setCursor(new Date())}
           >
             Today
@@ -170,7 +170,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
             <MenuTrigger asChild>
               <button
                 type="button"
-                className="easel-hover ml-1 flex h-7 items-center gap-1 rounded-[6px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                className="easel-hover ml-1 flex h-7 items-center gap-1 rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 {mode === "month" ? "Month" : "Week"}
                 <ChevronDown size={13} />

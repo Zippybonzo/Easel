@@ -192,7 +192,7 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
       {tab === "build" ? (
         <BuilderCanvas form={form} doc={doc} store={store} onDocumentChange={onDocumentChange} />
       ) : tab === "preview" ? (
-        <div className="rounded-[8px] border border-[var(--border)] p-6">
+        <div className="rounded-[10px] border border-[var(--border)] p-6">
           <FormRuntime form={{ ...form, document: doc }} preview />
         </div>
       ) : (
@@ -329,7 +329,7 @@ function BuilderCanvas({
 
   return (
     <FormSchemaProvider value={{ properties, questions, sections: sectionRefs }}>
-      <div className="easel-editor rounded-[8px] border border-[var(--border)] p-4">
+      <div className="easel-editor rounded-[10px] border border-[var(--border)] p-4">
         <BlockNoteView
           editor={editor}
           onChange={() => onDocumentChange(editor.document as any[])}
@@ -366,7 +366,7 @@ function BuilderCanvas({
                     <button
                       type="button"
                       key={p.id}
-                      className="flex h-7 w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+                      className="flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
                       onClick={() => addQuestion(p)}
                     >
                       <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />
@@ -382,7 +382,7 @@ function BuilderCanvas({
                 <button
                   type="button"
                   key={kind.key}
-                  className="flex h-7 w-full items-center gap-2 rounded-[6px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+                  className="flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
                   onClick={() => addQuestion(undefined, kind)}
                 >
                   <Icon name={propertyIcons[kind.type] ?? "Square"} size={14} />

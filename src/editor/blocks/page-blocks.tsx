@@ -382,7 +382,7 @@ function PageEmbedPreview({ pageId }: { pageId: string }) {
     return (
       <span
         contentEditable={false}
-        className="flex items-center gap-1.5 rounded-[6px] border border-[var(--border)] px-3 py-2 text-[var(--text-tertiary)]"
+        className="flex items-center gap-1.5 rounded-[8px] border border-[var(--border)] px-3 py-2 text-[var(--text-tertiary)]"
       >
         <Lock size={16} className="shrink-0" />
         Private page
@@ -396,7 +396,7 @@ function PageEmbedPreview({ pageId }: { pageId: string }) {
         announcePageRef(page);
         router.push(`/${pageId}`);
       }}
-      className="easel-hover cursor-pointer overflow-hidden rounded-[6px] border border-[var(--border)] hover:border-[var(--text-quaternary)]"
+      className="easel-hover cursor-pointer overflow-hidden rounded-[8px] border border-[var(--border)] hover:border-[var(--text-quaternary)]"
     >
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2">
         <PageIcon icon={page?.icon} size={18} kind={page?.kind ?? "page"} />

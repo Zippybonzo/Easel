@@ -292,7 +292,7 @@ export function FormRuntime({
       return (
         <div
           key={block.id}
-          className="rounded-[10px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow focus-within:shadow-[var(--shadow-card-hover)] sm:p-5"
+          className="rounded-[12px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow focus-within:shadow-[var(--shadow-card-hover)] sm:p-5"
         >
           <label className="mb-1.5 block text-[16px] font-medium leading-snug">
             {question.label || property.name}

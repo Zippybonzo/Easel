@@ -42,7 +42,7 @@ function StarterRow({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="easel-hover -ml-1.5 flex h-[30px] w-full max-w-[260px] items-center gap-2 rounded-[6px] px-1.5 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-50"
+      className="easel-hover -ml-1.5 flex h-[30px] w-full max-w-[260px] items-center gap-2 rounded-[8px] px-1.5 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-50"
     >
       <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
         {icon}

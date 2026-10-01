@@ -15,7 +15,7 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
   const point = payload?.[0]?.payload;
   if (!active || !point) return null;
   return (
-    <div className="rounded-[8px] bg-[var(--bg-tooltip)] px-2 py-1 text-[12px] text-white shadow-[var(--shadow-popover)]">
+    <div className="rounded-[10px] bg-[var(--bg-tooltip)] px-2 py-1 text-[12px] text-white shadow-[var(--shadow-popover)]">
       <span className="opacity-70">{shortDay(point.day)}</span>{" "}
       <span className="font-medium">
         {point.views} {point.views === 1 ? "view" : "views"}

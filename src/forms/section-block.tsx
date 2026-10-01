@@ -53,7 +53,7 @@ export const SectionBlock = createReactBlockSpec(
       const targets = sections.filter((s) => s.id !== block.id);
 
       return (
-        <div className="my-4 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-secondary)] p-3">
+        <div className="my-4 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-secondary)] p-3">
           <div className="mb-1 flex items-center gap-2">
             <span
               contentEditable={false}

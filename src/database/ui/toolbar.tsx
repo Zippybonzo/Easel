@@ -52,7 +52,7 @@ import { PropertiesMenu } from "./properties-menu";
 import { SortEditor } from "./sort-editor";
 
 const toolbarIconClass =
-  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]";
+  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]";
 
 export function DatabaseToolbar({
   store,
@@ -111,7 +111,7 @@ export function DatabaseToolbar({
                 <button
                   type="button"
                   className={cn(
-                    "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 text-[14px] font-medium",
+                    "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] font-medium",
                     v.id === view.id
                       ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                       : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
@@ -395,7 +395,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   };
 
   return (
-    <span className="ml-1 flex h-7 items-stretch overflow-hidden rounded-[6px] bg-[var(--accent)]">
+    <span className="ml-1 flex h-7 items-stretch overflow-hidden rounded-[8px] bg-[var(--accent)]">
       <button
         type="button"
         className="easel-hover px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-hover)]"

@@ -88,7 +88,7 @@ function Bar({
 }
 
 function barButton(extra = "") {
-  return `easel-hover flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] ${extra}`;
+  return `easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] ${extra}`;
 }
 
 function SyncedOriginal({ block, editor }: { block: any; editor: any }) {

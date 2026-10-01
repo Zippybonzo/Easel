@@ -106,7 +106,7 @@ export function FormHeaderEditor({
                   onClick={() =>
                     void onChange({ coverJson: { type: "gradient", id: g.id, position: 50 } })
                   }
-                  className="h-10 rounded-[6px] transition-transform hover:scale-[1.04]"
+                  className="h-10 rounded-[8px] transition-transform hover:scale-[1.04]"
                   style={{ background: g.css }}
                 />
               ))}

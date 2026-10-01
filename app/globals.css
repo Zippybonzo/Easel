@@ -155,7 +155,7 @@
 .easel-scroll::-webkit-scrollbar-thumb {
   min-height: 44px;
   background: var(--text-quaternary);
-  border-radius: 8px;
+  border-radius: 10px;
   border: 3px solid transparent;
   background-clip: content-box;
 }
@@ -385,6 +385,23 @@
   pointer-events: none;
 }
 
+/*
+ * Lucide strokes scale with icon size, so the default 2-unit stroke renders at
+ * only ~1.2-1.3px on the 14-16px icons used across the UI. Thicken small icons
+ * that use the default stroke so they read like Notion's.
+ */
+.lucide[stroke-width="2"]:is([width="12"], [width="13"], [width="14"]) {
+  stroke-width: 2.4;
+}
+
+.lucide[stroke-width="2"]:is([width="15"], [width="16"]) {
+  stroke-width: 2.25;
+}
+
+.lucide[stroke-width="2"]:is([width="17"], [width="18"]) {
+  stroke-width: 2.1;
+}
+
 /* ---------------------------------------------------------------- *
  * Mobile layout primitives
  * ---------------------------------------------------------------- */
@@ -529,6 +546,6 @@
 
 .easel-comment-flash {
   background: var(--accent-bg);
-  border-radius: 6px;
+  border-radius: 8px;
   transition: background 600ms var(--ease-out);
 }

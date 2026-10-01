@@ -920,7 +920,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             <div className={gutterClass} style={gutterStyle} />
             <button
               type="button"
-              className="easel-hover sticky flex h-full items-center gap-1.5 rounded-[6px] pl-[2px] pr-3 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover sticky flex h-full items-center gap-1.5 rounded-[8px] pl-[2px] pr-3 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
               style={{ left: GUTTER_WIDTH }}
               onClick={() => void store.createRow(groupValues(item.section))}
             >
@@ -1032,7 +1032,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       ) : null}
       <DragOverlay>
         {dragging ? (
-          <div className="flex items-center gap-2 rounded-[6px] bg-[var(--bg-primary)] px-2 py-1 text-[14px] shadow-[var(--shadow-popover)]">
+          <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-primary)] px-2 py-1 text-[14px] shadow-[var(--shadow-popover)]">
             <GripVertical size={14} className="text-[var(--text-tertiary)]" />
             <span className="truncate">{dragging.title || "Untitled"}</span>
           </div>
@@ -1067,7 +1067,7 @@ function GroupHeader({
         <span className="flex h-[36px] items-center lg:group-data-[hang]/table:mb-px">
           <button
             type="button"
-            className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
             onClick={onToggle}
             aria-label={collapsed ? "Expand group" : "Collapse group"}
           >
@@ -1089,7 +1089,7 @@ function GroupHeader({
         {!readOnly ? (
           <button
             type="button"
-            className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/grp:opacity-100"
+            className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/grp:opacity-100"
             onClick={onCreate}
             aria-label={`New row in ${group.label}`}
           >
@@ -1143,7 +1143,7 @@ function FooterRow({
           <MenuTrigger asChild>
             <button
               type="button"
-              className="easel-hover flex h-[26px] max-w-full items-center truncate rounded-[6px] px-1.5 text-[12px] text-[var(--text-tertiary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover/calc:opacity-100 data-[has-value=true]:opacity-100 data-[state=open]:opacity-100"
+              className="easel-hover flex h-[26px] max-w-full items-center truncate rounded-[8px] px-1.5 text-[12px] text-[var(--text-tertiary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover/calc:opacity-100 data-[has-value=true]:opacity-100 data-[state=open]:opacity-100"
               data-has-value={agg !== "none"}
             >
               {agg === "none" ? (
