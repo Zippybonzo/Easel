@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "./button";
 import { type CoverValue, GRADIENTS } from "./gradients";
 import { Input } from "./inputs";
+import { UnsplashPicker } from "./unsplash-picker";
 
 export { GRADIENTS, gradientCss } from "./gradients";
 export type { CoverValue } from "./gradients";
@@ -17,14 +18,14 @@ export function CoverPicker({
   onChange: (cover: CoverValue) => void;
   onRemove: () => void;
 }) {
-  const [tab, setTab] = useState<"gallery" | "upload" | "link">("gallery");
+  const [tab, setTab] = useState<"gallery" | "upload" | "link" | "unsplash">("gallery");
   const [url, setUrl] = useState("");
   const [uploading, setUploading] = useState(false);
 
   return (
     <div className="w-[480px]">
       <div className="flex items-center gap-1 border-b border-[var(--border)] px-2 py-1.5">
-        {(["gallery", "upload", "link"] as const).map((t) => (
+        {(["gallery", "upload", "link", "unsplash"] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -104,6 +105,8 @@ export function CoverPicker({
           </Button>
         </form>
       ) : null}
+
+      {tab === "unsplash" ? <UnsplashPicker onChange={onChange} /> : null}
     </div>
   );
 }

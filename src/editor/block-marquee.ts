@@ -42,6 +42,19 @@ export function reachContent(rect: MarqueeRect, bounds: MarqueeBounds): MarqueeR
   return rect;
 }
 
+function touches(area: MarqueeRect, row: MarqueeRow) {
+  const edge = Math.min(MARQUEE_EDGE, (row.bottom - row.top) / 4);
+  return intersects(area, { ...row, top: row.top + edge, bottom: row.bottom - edge });
+}
+
+export function leavesBlock(
+  rows: readonly MarqueeRow[],
+  rect: MarqueeRect,
+  origin: string | null,
+): boolean {
+  return rows.some((row) => row.id !== origin && touches(rect, row));
+}
+
 export function pickBlocks(
   rows: readonly MarqueeRow[],
   rect: MarqueeRect,
@@ -49,11 +62,7 @@ export function pickBlocks(
 ): string[] {
   const area = reachContent(rect, bounds);
   const hit = new Set<string>();
-  for (const row of rows) {
-    const edge = Math.min(MARQUEE_EDGE, (row.bottom - row.top) / 4);
-    if (intersects(area, { ...row, top: row.top + edge, bottom: row.bottom - edge }))
-      hit.add(row.id);
-  }
+  for (const row of rows) if (touches(area, row)) hit.add(row.id);
   if (!hit.size) return [];
   const parents = new Map(rows.map((row) => [row.id, row.parent]));
   const insideHit = (id: string) => {

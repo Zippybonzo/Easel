@@ -924,7 +924,7 @@
 }
 
 /* ---------------------------------------------------------------- *
- * Block selection (drag a rectangle from the page margin)
+ * Block selection (drag from the margin, or from text across blocks)
  * ---------------------------------------------------------------- */
 
 .easel-marquee-box {
@@ -939,8 +939,8 @@
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
-html[data-easel-marquee],
-html[data-easel-marquee] * {
+html[data-easel-marquee="box"],
+html[data-easel-marquee="box"] * {
   -webkit-user-select: none !important;
   user-select: none !important;
   cursor: default !important;

@@ -6,6 +6,9 @@ export type ErrorCode =
   | "conflict"
   | "rate_limited"
   | "payload_too_large"
+  | "unsplash_not_configured"
+  | "unsplash_rate_limited"
+  | "upstream_failed"
   | "internal";
 
 const statusByCode: Record<ErrorCode, number> = {
@@ -16,6 +19,9 @@ const statusByCode: Record<ErrorCode, number> = {
   conflict: 409,
   rate_limited: 429,
   payload_too_large: 413,
+  unsplash_not_configured: 503,
+  unsplash_rate_limited: 429,
+  upstream_failed: 502,
   internal: 500,
 };
 

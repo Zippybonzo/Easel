@@ -80,13 +80,15 @@ npx wrangler secret put R2_ACCESS_KEY_ID
 npx wrangler secret put R2_SECRET_ACCESS_KEY
 npx wrangler secret put R2_BUCKET                # defaults to easel-files
 npx wrangler secret put TURNSTILE_SECRET_KEY     # optional, for anonymous forms
+npx wrangler secret put UNSPLASH_ACCESS_KEY      # optional, enables the Unsplash tab in the cover picker
 ```
 
 Locally the same names go in `.dev.vars`; `.dev.vars.example` lists every variable with a
 placeholder value and a one-line hint, so `cp .dev.vars.example .dev.vars` is the whole setup.
 R2 credentials are optional: without them uploads are proxied through the Worker instead of
 going straight to R2. Turnstile on anonymous forms also needs `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
-set at build time.
+set at build time. `UNSPLASH_ACCESS_KEY` is an access key from <https://unsplash.com/developers>;
+without it the cover picker's Unsplash tab explains that it isn't set up.
 
 ### 5. Migrate, seed, run
 

@@ -17,7 +17,24 @@ export const zPageIcon = z.discriminatedUnion("type", [
 export const zPageCover = z.discriminatedUnion("type", [
   z.object({ type: z.literal("gradient"), id: z.string(), position: z.number().optional() }),
   z.object({ type: z.literal("file"), fileId: zId, position: z.number().optional() }),
-  z.object({ type: z.literal("external"), url: z.string().url(), position: z.number().optional() }),
+  z.object({
+    type: z.literal("external"),
+    url: z.string().url(),
+    position: z.number().optional(),
+    credit: z
+      .object({
+        source: z.literal("unsplash"),
+        name: z.string().trim().min(1).max(120),
+        url: z
+          .string()
+          .max(500)
+          .refine(
+            (value) => value.startsWith("https://unsplash.com/"),
+            "Expected an Unsplash link",
+          ),
+      })
+      .optional(),
+  }),
 ]);
 
 export const zFilterCondition = z.object({

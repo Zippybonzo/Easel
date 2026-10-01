@@ -26,6 +26,7 @@ export type EaselEnv = {
   R2_SECRET_ACCESS_KEY?: string;
   R2_BUCKET?: string;
   TURNSTILE_SECRET_KEY?: string;
+  UNSPLASH_ACCESS_KEY?: string;
   E2E_TEST_MODE?: string;
 };
 

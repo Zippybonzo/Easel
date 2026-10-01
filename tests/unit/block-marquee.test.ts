@@ -3,6 +3,7 @@ import {
   type MarqueeRow,
   autoScrollStep,
   intersects,
+  leavesBlock,
   pickBlocks,
   reachContent,
   rectFromPoints,
@@ -30,6 +31,37 @@ const columns: MarqueeRow[] = [
   row("right-1", 0, null, 460, 800),
   row("right-2", 28, null, 460, 800),
 ];
+
+describe("text drags across blocks", () => {
+  it("stays a text selection while the drag remains in its starting block", () => {
+    const rect = rectFromPoints({ x: 150, y: 32 }, { x: 600, y: 48 });
+    expect(leavesBlock(page, rect, "b")).toBe(false);
+  });
+
+  it("turns into block selection once the drag reaches another block", () => {
+    const rect = rectFromPoints({ x: 150, y: 32 }, { x: 160, y: 60 });
+    expect(leavesBlock(page, rect, "b")).toBe(true);
+    expect(pickBlocks(page, rect, bounds)).toEqual(["b"]);
+    const further = rectFromPoints({ x: 150, y: 32 }, { x: 160, y: 150 });
+    expect(pickBlocks(page, further, bounds)).toEqual(["b", "c"]);
+  });
+
+  it("ignores grazing the next block's edge", () => {
+    const rect = rectFromPoints({ x: 150, y: 4 }, { x: 160, y: 29 });
+    expect(leavesBlock(page, rect, "a")).toBe(false);
+  });
+
+  it("treats a drag that starts between blocks as leaving immediately", () => {
+    const rect = rectFromPoints({ x: 150, y: 25 }, { x: 160, y: 40 });
+    expect(leavesBlock(page, rect, null)).toBe(true);
+  });
+
+  it("crosses into a neighbouring column", () => {
+    const rect = rectFromPoints({ x: 200, y: 8 }, { x: 500, y: 12 });
+    expect(leavesBlock(columns, rect, "left-1")).toBe(true);
+    expect(pickBlocks(columns, rect, bounds)).toEqual(["left-1", "right-1"]);
+  });
+});
 
 describe("block marquee geometry", () => {
   it("normalises a rectangle dragged in any direction", () => {
