@@ -10,6 +10,7 @@ import {
   blockSelectionIds,
   clearBlockSelection,
   commitBlockSelection,
+  leavesBlock,
   pickBlocks,
   previewBlockSelection,
   rectFromPoints,
@@ -23,10 +24,13 @@ const BLOCK = '[data-node-type="blockContainer"][data-id]';
 const COLUMN = '[data-node-type="column"]';
 const MENUS = '[data-radix-popper-content-wrapper], [role="menu"], [role="listbox"]';
 const DRAG_HANDLE = '.bn-side-menu [draggable="true"]';
+const TEXT_EXEMPT = 'a[href], button, input, textarea, select, [contenteditable="false"]';
 
 type Measured = { rows: MarqueeRow[]; bounds: MarqueeBounds };
 
 type Drag = {
+  mode: "box" | "text";
+  anchor: string | null;
   pointerId: number;
   container: HTMLElement;
   origin: MarqueePoint;
@@ -132,7 +136,8 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
       const box = container.getBoundingClientRect();
       const top = box.top + container.clientTop + current.inset;
       const bottom = box.top + container.clientTop + container.clientHeight;
-      const step = scroll ? autoScrollStep(current.pointer.y, top, bottom) : 0;
+      const step =
+        scroll && current.mode === "box" ? autoScrollStep(current.pointer.y, top, bottom) : 0;
       const before = container.scrollTop;
       if (step) container.scrollTop = before + step;
       const scrolled = container.scrollTop !== before;
@@ -150,12 +155,17 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
       );
       const visibleTop = Math.max(rect.top - dy, top);
       const visibleBottom = Math.min(rect.bottom - dy, bottom);
-      overlay.hidden = right <= left || visibleBottom <= visibleTop;
-      overlay.style.left = `${left}px`;
-      overlay.style.top = `${visibleTop}px`;
-      overlay.style.width = `${Math.max(0, right - left)}px`;
-      overlay.style.height = `${Math.max(0, visibleBottom - visibleTop)}px`;
-      const ids = pickBlocks(current.measured.rows, rect, current.measured.bounds);
+      if (current.mode === "box") {
+        overlay.hidden = right <= left || visibleBottom <= visibleTop;
+        overlay.style.left = `${left}px`;
+        overlay.style.top = `${visibleTop}px`;
+        overlay.style.width = `${Math.max(0, right - left)}px`;
+        overlay.style.height = `${Math.max(0, visibleBottom - visibleTop)}px`;
+      }
+      const ids =
+        current.mode === "box" || leavesBlock(current.measured.rows, rect, current.anchor)
+          ? pickBlocks(current.measured.rows, rect, current.measured.bounds)
+          : [];
       if (!sameIds(ids, current.ids)) {
         current.ids = ids;
         previewBlockSelection(view, ids);
@@ -183,7 +193,7 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
     }
 
     function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || (drag?.mode === "text" && !drag.ids.length)) return;
       event.preventDefault();
       event.stopPropagation();
       cancel();
@@ -214,9 +224,11 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
     function activate(current: Drag) {
       current.active = true;
       current.inset = stickyInset(current.container);
-      document.documentElement.setAttribute("data-easel-marquee", "");
-      window.getSelection()?.removeAllRanges();
-      document.addEventListener("selectstart", preventSelect, true);
+      document.documentElement.setAttribute("data-easel-marquee", current.mode);
+      if (current.mode === "box") {
+        window.getSelection()?.removeAllRanges();
+        document.addEventListener("selectstart", preventSelect, true);
+      }
       window.addEventListener("keydown", onKey, true);
       window.addEventListener("blur", cancel);
       current.container.addEventListener("scroll", onScroll, { passive: true });
@@ -245,7 +257,7 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
         update(current, false);
       }
       stop();
-      if (!current.active) return;
+      if (!current.active || (current.mode === "text" && !current.ids.length)) return;
       const ids = current.ids;
       window.clearTimeout(commitTimer);
       commitTimer = window.setTimeout(() => {
@@ -254,18 +266,33 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
       }, 0);
     }
 
+    function textAnchor(view: EditorView, event: PointerEvent, target: Element) {
+      if (event.shiftKey || event.detail > 1) return undefined;
+      const exempt = target.closest(TEXT_EXEMPT);
+      if (exempt && view.dom.contains(exempt)) return undefined;
+      const block = target.closest<HTMLElement>(BLOCK);
+      return block && block.closest(".bn-editor") === view.dom ? (block.dataset.id ?? null) : null;
+    }
+
     function begin(view: EditorView, event: PointerEvent, target: Element) {
       if (event.button !== 0 || event.pointerType === "touch") return;
       if (event.metaKey || event.ctrlKey || event.altKey || !view.editable) return;
-      if (target === view.dom || !target.contains(view.dom)) return;
+      const mode = view.dom.contains(target) ? "text" : "box";
+      const anchor = mode === "text" ? textAnchor(view, event, target) : null;
+      if (anchor === undefined) return;
+      if (mode === "box" && !target.contains(view.dom)) return;
       const container = scrollContainerOf(view.dom);
       if (!container?.contains(target) || inScrollbar(container, event.clientX, event.clientY)) {
         return;
       }
-      if (event.clientY < view.dom.getBoundingClientRect().top - TOP_TOLERANCE) return;
+      if (mode === "box" && event.clientY < view.dom.getBoundingClientRect().top - TOP_TOLERANCE) {
+        return;
+      }
       const box = container.getBoundingClientRect();
       const point = { x: event.clientX, y: event.clientY };
       drag = {
+        mode,
+        anchor,
         pointerId: event.pointerId,
         container,
         origin: point,
