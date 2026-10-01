@@ -131,6 +131,19 @@ function useIsActive(id: string) {
 const isPlainClick = (e: React.MouseEvent) =>
   e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
+function usePrefetchOnIntent(href: string) {
+  const router = useRouter();
+  return useMemo(() => {
+    let done = false;
+    const prefetch = () => {
+      if (done) return;
+      done = true;
+      router.prefetch(href);
+    };
+    return { onPointerEnter: prefetch, onFocus: prefetch };
+  }, [router, href]);
+}
+
 function useNavigateTo() {
   const store = useContext(ActivePathContext);
   return useCallback(
@@ -271,7 +284,11 @@ function onPageMeta(apply: (id: string, patch: MetaPatch) => void) {
     apply(detail.id, patch);
   };
   window.addEventListener("easel:page-meta", handler);
-  return () => window.removeEventListener("easel:page-meta", handler);
+  window.addEventListener("easel:page-title", handler);
+  return () => {
+    window.removeEventListener("easel:page-meta", handler);
+    window.removeEventListener("easel:page-title", handler);
+  };
 }
 
 const sameNode = (a: SidebarNode, b: SidebarNode) =>
@@ -465,7 +482,7 @@ export const Sidebar = memo(function Sidebar({
           };
         return prev;
       });
-      announceNavigation({ id, title: "", icon: null, kind });
+      announceNavigation({ id, title: kind === "database" ? "Untitled" : "", icon: null, kind });
       pathStore.path = `/${id}`;
       pathStore.notify();
       router.push(`/${id}`);
@@ -905,9 +922,12 @@ function NavTab({
 const RecentRow = memo(function RecentRow({ node }: { node: SidebarNode }) {
   const active = useIsActive(node.id);
   const navigate = useNavigateTo();
+  const prefetch = usePrefetchOnIntent(`/${node.id}`);
   return (
     <Link
       href={`/${node.id}`}
+      prefetch={false}
+      {...prefetch}
       onClick={(e) => navigate(e, node)}
       aria-current={active ? "page" : undefined}
       className={cn(
@@ -1236,6 +1256,7 @@ const TreeItem = memo(function TreeItem({
   const active = useIsActive(node.id);
   const favorite = useContext(FavoritesContext).has(node.id);
   const navigate = useNavigateTo();
+  const prefetch = usePrefetchOnIntent(`/${node.id}`);
   const setOpen = (next: boolean | ((prev: boolean) => boolean)) => {
     setAnimate(true);
     setOpenState((prev) => {
@@ -1323,7 +1344,7 @@ const TreeItem = memo(function TreeItem({
         },
       ]);
       setOpen(true);
-      announceNavigation({ id, title: "", icon: null, kind });
+      announceNavigation({ id, title: kind === "database" ? "Untitled" : "", icon: null, kind });
       router.push(`/${id}`);
       await loadChildren();
       await onRefresh();
@@ -1495,6 +1516,8 @@ const TreeItem = memo(function TreeItem({
                 <Link
                   href={`/${node.id}`}
                   draggable={false}
+                  prefetch={false}
+                  {...prefetch}
                   onClick={(e) => navigate(e, node)}
                   className={cn(
                     "ml-1.5 flex min-w-0 flex-1 items-center py-1",

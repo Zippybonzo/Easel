@@ -69,6 +69,7 @@ export default async function UpdatesPage() {
                 {a.page_id ? (
                   <Link
                     href={`/${a.page_id}`}
+                    prefetch={false}
                     className="inline-flex items-center gap-1 font-medium underline decoration-[var(--text-quaternary)]"
                   >
                     <PageIcon icon={a.page_icon ? JSON.parse(a.page_icon) : null} size={14} />
