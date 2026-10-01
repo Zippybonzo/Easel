@@ -43,6 +43,9 @@ TURNSTILE_SECRET_KEY=
 # Optional: Turnstile site key rendered on anonymous forms; read at build time, so set it in the build environment too.
 NEXT_PUBLIC_TURNSTILE_SITE_KEY=
 
+# Optional: Unsplash API access key (https://unsplash.com/developers); enables the Unsplash tab in the cover picker.
+UNSPLASH_ACCESS_KEY=
+
 # Playwright only: "1" lets tests sign in with the x-easel-test-user header. Never set this in production.
 E2E_TEST_MODE=
 
