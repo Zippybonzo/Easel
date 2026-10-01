@@ -27,7 +27,7 @@ const props = {
 export const ChildDatabase = createReactBlockSpec(
   { type: "childDatabase", propSchema: props, content: "none" },
   {
-    render: ({ block }) =>
+    render: ({ block, editor }) =>
       block.props.databaseId ? (
         <div contentEditable={false} className="my-2">
           <DatabaseSurface
@@ -35,6 +35,7 @@ export const ChildDatabase = createReactBlockSpec(
             initialViewId={block.props.viewId || undefined}
             inline
             ownerBlockId={null}
+            readOnly={!editor.isEditable}
           />
         </div>
       ) : (
@@ -128,6 +129,7 @@ function LinkedDatabaseView({ block, editor }: { block: any; editor: any }) {
       inline
       linked
       ownerBlockId={owner}
+      readOnly={!editor.isEditable}
       onViewChange={(viewId) => {
         if (!editor.isEditable || viewId === block.props.viewId) return;
         const current = editor.getBlock(block.id);
@@ -156,7 +158,7 @@ export const LinkedDatabase = createReactBlockSpec(
 export const ChartBlock = createReactBlockSpec(
   { type: "chart", propSchema: props, content: "none" },
   {
-    render: ({ block }) =>
+    render: ({ block, editor }) =>
       block.props.databaseId ? (
         <div contentEditable={false} className="my-2">
           <DatabaseSurface
@@ -166,6 +168,7 @@ export const ChartBlock = createReactBlockSpec(
             linked
             chartOnly
             ownerBlockId={block.id}
+            readOnly={!editor.isEditable}
           />
         </div>
       ) : (
