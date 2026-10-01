@@ -255,6 +255,7 @@ export function PageView({
   const [icon, setIcon] = useState<PageIconValue>(page.icon);
   const [cover, setCover] = useState<CoverValue>(page.cover);
   const [repositioning, setRepositioning] = useState(false);
+  const [coverMenuOpen, setCoverMenuOpen] = useState(false);
   const [draftPosition, setDraftPosition] = useState<number | null>(null);
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
@@ -275,6 +276,7 @@ export function PageView({
     setIcon(page.icon);
     setCover(page.cover);
     setRepositioning(false);
+    setCoverMenuOpen(false);
     setDraftPosition(null);
   }, [page.id, page.title, page.description, page.icon, page.cover]);
 
@@ -462,8 +464,8 @@ export function PageView({
           ) : null}
           {canEdit ? (
             <div
-              className="absolute bottom-3 right-0 flex flex-wrap justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity duration-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
-              data-active={repositioning}
+              className="absolute bottom-3 right-0 z-[2] flex flex-wrap justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              data-active={repositioning || coverMenuOpen}
             >
               {repositioning ? (
                 <>
@@ -494,7 +496,7 @@ export function PageView({
                 </>
               ) : (
                 <>
-                  <Popover>
+                  <Popover open={coverMenuOpen} onOpenChange={setCoverMenuOpen}>
                     <PopoverTrigger asChild>
                       <Button size="xs" variant="outline" className="bg-[var(--bg-primary)]">
                         Change cover
@@ -531,7 +533,7 @@ export function PageView({
       <div ref={columnRef} className={cn("group/page", PAGE_COLUMN_CLASS)} style={columnStyle}>
         <div className={cn("flex flex-col", pageHeaderPadding(!!cover, !!icon))}>
           {icon ? (
-            <div className={cn("relative z-[1]", cover && "-mt-[42px]")}>
+            <div className={cn("relative z-[1] w-fit", cover && "-mt-[42px]")}>
               <Popover>
                 <PopoverTrigger asChild disabled={!canEdit}>
                   <button
