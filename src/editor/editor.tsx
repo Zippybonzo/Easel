@@ -268,6 +268,7 @@ function CollaborativeEditor({
     {
       schema: easelSchemaWithColumns,
       dropCursor: multiColumnDropCursor,
+      dictionary,
       collaboration: {
         provider: provider as any,
         fragment,
