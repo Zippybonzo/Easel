@@ -652,6 +652,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
   const createDated = async () => {
     if (!dateProps) return;
     const created = await store.createRow({ [dateProps.dateId]: dateForDay(today) });
+    if (!created) return;
     scrollToDay(today);
     openRow(created.id);
   };

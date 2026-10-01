@@ -593,12 +593,22 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   );
 
   const createRow = useCallback(
-    async (values: Record<string, unknown> = {}, index?: number, templateId?: string) => {
-      const created = await apiPost<{ row: RowDTO }>(`/api/databases/${databaseId}/rows`, {
-        values,
-        index,
-        templateId,
-      });
+    async (
+      values: Record<string, unknown> = {},
+      index?: number,
+      templateId?: string,
+    ): Promise<RowDTO | null> => {
+      let created: { row: RowDTO };
+      try {
+        created = await apiPost<{ row: RowDTO }>(`/api/databases/${databaseId}/rows`, {
+          values,
+          index,
+          templateId,
+        });
+      } catch (e) {
+        reportError(messageOf(e, "The row could not be created"));
+        return null;
+      }
       const { view, localState } = live.current;
       const current = resultRef.current;
       if (current && !current.groups && !(view?.sorts.length || localState.sorts?.length)) {
@@ -615,7 +625,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       }
       return created.row;
     },
-    [databaseId, loadRows],
+    [databaseId, loadRows, reportError],
   );
 
   const fetchPage = useCallback(
