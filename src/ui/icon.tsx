@@ -1,10 +1,84 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { type IconNode, Icon as LucideIcon, type LucideProps, Square } from "lucide-react";
+import {
+  AlignLeft,
+  ArrowUpRight,
+  BadgeCheck,
+  BarChart3,
+  Calendar,
+  ChevronDownCircle,
+  CircleDashed,
+  ClipboardList,
+  Clock,
+  Columns3,
+  Combine,
+  Fingerprint,
+  GanttChart,
+  Hash,
+  History,
+  type IconNode,
+  LayoutGrid,
+  Link,
+  List,
+  Icon as LucideIcon,
+  type LucideIcon as LucideIconComponent,
+  type LucideProps,
+  Mail,
+  Map as MapIcon,
+  MapPin,
+  MousePointerClick,
+  Newspaper,
+  Paperclip,
+  Phone,
+  Sigma,
+  Square,
+  SquareCheck,
+  Table2,
+  Type,
+  User,
+  UserCog,
+  UserPlus,
+} from "lucide-react";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 export type IconName = string;
+
+const BUNDLED: Record<string, LucideIconComponent> = {
+  AlignLeft,
+  ArrowUpRight,
+  BadgeCheck,
+  BarChart3,
+  Calendar,
+  ChevronDownCircle,
+  CircleDashed,
+  ClipboardList,
+  Clock,
+  Columns3,
+  Combine,
+  Fingerprint,
+  GanttChart,
+  Hash,
+  History,
+  LayoutGrid,
+  Link,
+  List,
+  Mail,
+  Map: MapIcon,
+  MapPin,
+  MousePointerClick,
+  Newspaper,
+  Paperclip,
+  Phone,
+  Sigma,
+  Square,
+  SquareCheck,
+  Table2,
+  Type,
+  User,
+  UserCog,
+  UserPlus,
+};
 
 type Registry = {
   imports: Record<string, () => Promise<{ __iconNode: IconNode }>>;
@@ -68,13 +142,24 @@ export function loadIconNames() {
   return namesPromise;
 }
 
-export function Icon({
-  name,
-  size = 16,
-  className,
-  style,
-  ...props
-}: { name: string; size?: number } & Omit<LucideProps, "size" | "ref">) {
+type IconProps = { name: string; size?: number } & Omit<LucideProps, "size" | "ref">;
+
+export function Icon({ name, size = 16, className, style, ...props }: IconProps) {
+  const Bundled = BUNDLED[name];
+  if (Bundled)
+    return (
+      <Bundled
+        size={size}
+        strokeWidth={1.75}
+        className={cn("shrink-0", className)}
+        style={style}
+        {...props}
+      />
+    );
+  return <LazyIcon name={name} size={size} className={className} style={style} {...props} />;
+}
+
+function LazyIcon({ name, size = 16, className, style, ...props }: IconProps) {
   const subscribe = useCallback(
     (notify: () => void) => {
       const set = watchers.get(name) ?? new Set<() => void>();
