@@ -1,4 +1,5 @@
 import { forbidden, notFound } from "@/lib/errors";
+import { cache } from "react";
 import { type SessionUser, boundWorkspaceId } from "../auth/session";
 import { localDeletePrefix, localGet, localSet } from "../cache/local";
 import { all } from "../db/client";
@@ -39,11 +40,17 @@ export type PageAccessRow = {
   createdBy: string | null;
 };
 
+const resolveOncePerRender = cache(
+  async (user: SessionUser | null, pageId: string): Promise<PermissionLevel> =>
+    (await resolvePagePermissions(user, [pageId])).get(pageId) ?? "none",
+);
+
 export async function resolvePagePermission(
   user: SessionUser | null,
   pageId: string,
   options: { skipCache?: boolean } = {},
 ): Promise<PermissionLevel> {
+  if (!options.skipCache) return resolveOncePerRender(user, pageId);
   return (await resolvePagePermissions(user, [pageId], options)).get(pageId) ?? "none";
 }
 

@@ -3,6 +3,7 @@ import { newId } from "@/lib/ids";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { cache } from "react";
 import { recordPageView } from "../../analytics";
 import type { SessionUser } from "../../auth/session";
 import { localGet, localSet } from "../../cache/local";
@@ -53,9 +54,9 @@ export type CreatePageInput = {
   skipQuota?: boolean;
 };
 
-export async function getPage(pageId: string): Promise<PageRow | null> {
+export const getPage = cache(async (pageId: string): Promise<PageRow | null> => {
   return (await db().query.pages.findFirst({ where: eq(pages.id, pageId) })) ?? null;
-}
+});
 
 export async function requirePage(pageId: string): Promise<PageRow> {
   const page = await getPage(pageId);
@@ -753,8 +754,8 @@ export async function visiblePageTitle(
   user: SessionUser | null,
   pageId: string,
 ): Promise<string | null> {
-  if ((await resolvePagePermission(user, pageId)) === "none") return null;
-  const page = await getPage(pageId);
+  const [level, page] = await Promise.all([resolvePagePermission(user, pageId), getPage(pageId)]);
+  if (level === "none") return null;
   return page ? page.title || "Untitled" : null;
 }
 
