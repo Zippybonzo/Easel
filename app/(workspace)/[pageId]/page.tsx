@@ -12,7 +12,7 @@ import {
 } from "@/server/db/queries/pages";
 import { pageDocuments } from "@/server/db/schema";
 import { syncPageFileRefs } from "@/server/files";
-import { atLeast, filterVisiblePageIds, resolvePagePermission } from "@/server/permissions";
+import { atLeast, resolvePagePermission } from "@/server/permissions";
 import { PageView } from "@/ui/app/page-view";
 import { PageChrome } from "@/ui/app/shell";
 import { WorkspaceGuard } from "@/ui/app/workspace-guard";
@@ -38,33 +38,29 @@ export default async function PageRoute({
 }) {
   const { pageId } = await params;
   const auth = await getAuth();
-  const level = await resolvePagePermission(auth?.user ?? null, pageId);
+  const user = auth?.user ?? null;
+  const [level, page] = await Promise.all([resolvePagePermission(user, pageId), getPage(pageId)]);
   if (level === "none") notFound();
-
-  const page = await getPage(pageId);
   if (!page) notFound();
 
   const [doc, ancestors, links, chrome] = await Promise.all([
-    db().query.pageDocuments.findFirst({ where: eq(pageDocuments.pageId, pageId) }),
-    pageAncestors(pageId).then((rows) => onlyVisible(auth?.user ?? null, rows)),
-    backlinks(pageId),
-    pageChromeState(auth?.user.id ?? null, pageId),
+    db().query.pageDocuments.findFirst({
+      columns: { snapshotJson: true },
+      where: eq(pageDocuments.pageId, pageId),
+    }),
+    pageAncestors(pageId).then((rows) => onlyVisible(user, rows)),
+    user ? backlinks(pageId).then((rows) => onlyVisible(user, rows)) : [],
+    pageChromeState(user?.id ?? null, pageId),
   ]);
 
-  await syncPageFileRefs(pageId, {
-    blocks: (doc?.snapshotJson ?? []) as unknown[],
-    icon: page.iconJson,
-    cover: page.coverJson,
-  }).catch(() => {});
-
-  const visibleBacklinks = auth
-    ? await filterVisiblePageIds(
-        auth.user,
-        links.map((l: any) => l.id),
-      )
-    : new Set<string>();
-
-  if (auth) waitUntil(recordVisit(auth.user.id, pageId));
+  waitUntil(
+    syncPageFileRefs(pageId, {
+      blocks: (doc?.snapshotJson ?? []) as unknown[],
+      icon: page.iconJson,
+      cover: page.coverJson,
+    }).catch(() => {}),
+  );
+  if (user) waitUntil(recordVisit(user.id, pageId));
 
   const canEdit = atLeast(level, "edit");
 
@@ -117,7 +113,7 @@ export default async function PageRoute({
         }}
         document={(doc?.snapshotJson ?? []) as any[]}
         canEdit={canEdit}
-        backlinks={links.filter((l: any) => visibleBacklinks.has(l.id))}
+        backlinks={links}
       />
     </>
   );

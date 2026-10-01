@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { type AuthContext, getAuth } from "../auth/current-user";
-import { first } from "../db/client";
+import { getPage } from "../db/queries/pages";
 import { type WorkspaceContext, requireWorkspaceContext } from "./context";
 import { getWorkspaceBySlug } from "./workspaces";
 
@@ -11,23 +12,21 @@ export async function pathWorkspaceId(): Promise<string | null> {
   const path = (await headers()).get("x-easel-path") ?? "/";
   const [first_, second] = path.split("/").filter(Boolean);
   if (first_ === "w" && second) return (await getWorkspaceBySlug(second))?.id ?? null;
-  if (first_ && PAGE_ID.test(first_)) {
-    const row = await first<{ workspace_id: string | null }>(
-      "SELECT workspace_id FROM pages WHERE id = ?",
-      [first_],
-    );
-    return row?.workspace_id ?? null;
-  }
+  if (first_ && PAGE_ID.test(first_)) return (await getPage(first_))?.workspaceId ?? null;
   return null;
 }
 
-export async function resolveShellWorkspace(_auth: AuthContext): Promise<WorkspaceContext | null> {
+const shellWorkspace = cache(async (): Promise<WorkspaceContext | null> => {
   const fromPath = await pathWorkspaceId();
   if (fromPath) {
     const ctx = await requireWorkspaceContext({ workspaceId: fromPath }).catch(() => null);
     if (ctx) return ctx;
   }
   return requireWorkspaceContext().catch(() => null);
+});
+
+export async function resolveShellWorkspace(_auth: AuthContext): Promise<WorkspaceContext | null> {
+  return shellWorkspace();
 }
 
 export async function requireShellContext(): Promise<WorkspaceContext> {

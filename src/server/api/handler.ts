@@ -2,7 +2,7 @@ import { AppError, badRequest, forbidden, unauthorized } from "@/lib/errors";
 import { headers } from "next/headers";
 import { ZodError, type ZodSchema } from "zod";
 import { type AuthContext, getAuth } from "../auth/current-user";
-import { env } from "../cf";
+import { isTrustedOrigin } from "../auth/origin";
 
 export type RouteContext<P = Record<string, string>> = {
   params: Promise<P>;
@@ -42,13 +42,7 @@ export async function checkOrigin(): Promise<void> {
   if (h.get("authorization")?.startsWith("Bearer ")) return;
   const origin = h.get("origin");
   if (!origin) return;
-  const appUrl = env().APP_URL;
-  try {
-    if (new URL(origin).host !== new URL(appUrl).host && !origin.includes("localhost"))
-      throw badRequest("Cross-origin request rejected");
-  } catch {
-    throw badRequest("Cross-origin request rejected");
-  }
+  if (!isTrustedOrigin(origin, h.get("host"))) throw badRequest("Cross-origin request rejected");
 }
 
 async function requireWriteScope(allowDuringInspect: boolean): Promise<void> {

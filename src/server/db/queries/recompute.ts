@@ -1,6 +1,7 @@
 import { aggregateRows } from "@/database/aggregate";
 import { propertyType } from "@/database/properties/registry";
-import type { AggregationId, PropertyDTO } from "@/database/types";
+import type { SerialisedValue } from "@/database/properties/registry.types";
+import type { AggregationId, PropertyDTO, RowDTO } from "@/database/types";
 import { nowIso } from "@/lib/time";
 import { eq, inArray } from "drizzle-orm";
 import { type CompiledFormula, type FValue, compileFormula, runFormula } from "../../formulas";
@@ -9,10 +10,10 @@ import { enqueueMany } from "../../queue/producer";
 import type { Job } from "../../queue/types";
 import { all, db } from "../client";
 import { chunked, placeholders } from "../in-list";
-import { databases, propertyValues } from "../schema";
+import { databases, properties, propertyValues } from "../schema";
 import { loadProperties, propertyMap } from "./database";
 import { inSameWorkspace, lookupContext } from "./lookup";
-import { loadRows, loadValues } from "./rows";
+import { loadRowsWithProps, loadValues } from "./rows";
 
 export async function rebuildDependencyGraph(databaseId: string): Promise<void> {
   const props = await loadProperties(databaseId);
@@ -109,46 +110,62 @@ export async function recomputeRows(
   const toCompute = targetIds ? ordered.filter((p) => targetIds.has(p.id)) : ordered;
   if (!toCompute.length) return 0;
 
-  const compiledCache = new Map<string, CompiledFormula | null>();
   const now = new Date();
-  const rows = await loadRows(pageIds, databaseId);
+  const propMap = new Map(props.map((p) => [p.id, p]));
+  const [rows, stored] = await Promise.all([
+    loadRowsWithProps(pageIds, databaseId, propMap),
+    storedValues(
+      pageIds,
+      toCompute.map((p) => p.id),
+    ),
+  ]);
   const valuesByPage = new Map(rows.map((r) => [r.id, { ...r.values }]));
-  const lookup = await lookupContext(
-    new Map([...valuesByPage].map(([k, v]) => [k, v])),
-    new Map(props.map((p) => [p.id, p])),
-  );
+  const lookup = await lookupContext(new Map([...valuesByPage].map(([k, v]) => [k, v])), propMap);
 
-  const rollupCache = new Map<string, unknown>();
+  const nameOwner = new Map(props.map((p) => [p.name, p.id]));
+  const formulaInputs = new Map<string, Map<string, FValue>>();
+  const inputsFor = (rowId: string, values: Record<string, unknown>) => {
+    let inputs = formulaInputs.get(rowId);
+    if (!inputs) {
+      inputs = new Map<string, FValue>();
+      for (const p of props) inputs.set(p.name, toFormulaValue(p, values[p.id], lookup));
+      formulaInputs.set(rowId, inputs);
+    }
+    return inputs;
+  };
+
+  const rollups = rollupContext();
   const stmts: any[] = [];
   const updatedAt = nowIso();
+  let computed = 0;
 
   for (const prop of toCompute) {
+    let compiled: CompiledFormula | null = null;
+    if (prop.type === "formula") {
+      const c = compileFormula(prop.config?.expression ?? "", typeMap);
+      compiled = c.ok ? c.compiled : null;
+    }
+    const rolledUp =
+      prop.type === "rollup" ? await computeRollups(prop, rows, valuesByPage, rollups) : null;
+    const core = propertyType(prop.type);
+    const ownsName = nameOwner.get(prop.name) === prop.id;
+
     for (const row of rows) {
       const values = valuesByPage.get(row.id)!;
       let result: unknown = null;
 
-      if (prop.type === "formula") {
-        let compiled = compiledCache.get(prop.id);
-        if (compiled === undefined) {
-          const c = compileFormula(prop.config?.expression ?? "", typeMap);
-          compiled = c.ok ? c.compiled : null;
-          compiledCache.set(prop.id, compiled);
-        }
-        if (compiled) {
-          const propValues = new Map<string, FValue>();
-          for (const p of props) propValues.set(p.name, toFormulaValue(p, values[p.id], lookup));
-          const run = runFormula(compiled, { props: propValues, pageId: row.id, now });
-          result = run.ok ? normaliseFormulaResult(run.value) : null;
-        }
+      if (compiled) {
+        const run = runFormula(compiled, { props: inputsFor(row.id, values), pageId: row.id, now });
+        result = run.ok ? normaliseFormulaResult(run.value) : null;
       }
 
-      if (prop.type === "rollup") {
-        result = await computeRollup(prop, values, rollupCache);
-      }
+      if (rolledUp) result = rolledUp.get(row.id);
 
       values[prop.id] = result;
-      const core = propertyType(prop.type);
+      if (ownsName) formulaInputs.get(row.id)?.set(prop.name, toFormulaValue(prop, result, lookup));
+      computed++;
       const s = core.serialise(result as any, prop.config, lookup);
+      if (unchanged(stored.get(`${row.id}:${prop.id}`), s)) continue;
       stmts.push(
         db()
           .insert(propertyValues)
@@ -180,7 +197,7 @@ export async function recomputeRows(
   for (let i = 0; i < stmts.length; i += 50)
     await db().batch(stmts.slice(i, i + 50) as [any, ...any[]]);
 
-  return stmts.length;
+  return computed;
 }
 
 export async function propagateToRollups(
@@ -213,15 +230,24 @@ export async function propagateToRollups(
   for (const r of relevant) byRelation.set(r.relation_id, r.database_id);
 
   const jobs: Job[] = [];
+  const slices = chunked(pageIds, 88);
+  const linkedByRelation = await Promise.all(
+    [...byRelation.keys()].map((relationId) =>
+      Promise.all(
+        slices.map((slice) =>
+          all<{ from_page_id: string }>(
+            `SELECT DISTINCT from_page_id FROM relations WHERE from_property_id = ? AND to_page_id IN (${placeholders(slice)})`,
+            [relationId, ...slice],
+          ),
+        ),
+      ),
+    ),
+  );
+  let relationIndex = 0;
   for (const [relationId, targetDatabase] of byRelation) {
     const owners = new Set<string>();
-    for (const slice of chunked(pageIds, 88)) {
-      const linked = await all<{ from_page_id: string }>(
-        `SELECT DISTINCT from_page_id FROM relations WHERE from_property_id = ? AND to_page_id IN (${placeholders(slice)})`,
-        [relationId, ...slice],
-      );
+    for (const linked of linkedByRelation[relationIndex++]!)
       for (const l of linked) owners.add(l.from_page_id);
-    }
     const ids = [...owners];
     for (let i = 0; i < ids.length; i += 100)
       jobs.push({
@@ -247,50 +273,158 @@ function normaliseFormulaResult(value: FValue): unknown {
   return value;
 }
 
-async function computeRollup(
+type StoredValue = {
+  value_json: string | null;
+  value_text: string | null;
+  value_number: number | null;
+  value_date: string | null;
+  value_date_end: string | null;
+};
+
+async function storedValues(
+  pageIds: string[],
+  propertyIds: string[],
+): Promise<Map<string, StoredValue>> {
+  const out = new Map<string, StoredValue>();
+  const results = await Promise.all(
+    chunked(propertyIds, 30).flatMap((propSlice) =>
+      chunked(pageIds, 90 - propSlice.length).map((pageSlice) =>
+        all<StoredValue & { page_id: string; property_id: string }>(
+          `SELECT page_id, property_id, value_json, value_text, value_number, value_date, value_date_end
+           FROM property_values WHERE property_id IN (${placeholders(propSlice)}) AND page_id IN (${placeholders(pageSlice)})`,
+          [...propSlice, ...pageSlice],
+        ),
+      ),
+    ),
+  );
+  for (const rows of results)
+    for (const row of rows) out.set(`${row.page_id}:${row.property_id}`, row);
+  return out;
+}
+
+const unchanged = (stored: StoredValue | undefined, s: SerialisedValue): boolean =>
+  !!stored &&
+  stored.value_json === (s.json === null ? null : JSON.stringify(s.json)) &&
+  stored.value_text === s.text &&
+  stored.value_number === s.number &&
+  stored.value_date === s.date &&
+  stored.value_date_end === s.dateEnd;
+
+function rowsInLoadOrder(related: string[], byId: Map<string, RowDTO>): RowDTO[] {
+  return chunked([...new Set(related)], 89).flatMap((slice) =>
+    slice
+      .filter((id) => byId.has(id))
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      .map((id) => byId.get(id)!),
+  );
+}
+
+type RollupContext = {
+  results: Map<string, unknown>;
+  relations: Map<string, Promise<typeof properties.$inferSelect | undefined>>;
+  targetProps: Map<string, Promise<Map<string, PropertyDTO>>>;
+  targetRows: Map<string, { rows: Map<string, RowDTO>; tried: Set<string> }>;
+};
+
+const rollupContext = (): RollupContext => ({
+  results: new Map(),
+  relations: new Map(),
+  targetProps: new Map(),
+  targetRows: new Map(),
+});
+
+function once<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> {
+  let pending = cache.get(key);
+  if (!pending) {
+    pending = load();
+    cache.set(key, pending);
+  }
+  return pending;
+}
+
+async function computeRollups(
   prop: PropertyDTO,
-  values: Record<string, unknown>,
-  cache: Map<string, unknown>,
-): Promise<unknown> {
+  rows: RowDTO[],
+  valuesByPage: Map<string, Record<string, unknown>>,
+  ctx: RollupContext,
+): Promise<Map<string, unknown>> {
+  const cache = ctx.results;
+  const out = new Map<string, unknown>();
   const relationPropId = prop.config?.relationPropertyId as string | undefined;
   const targetPropId = prop.config?.targetPropertyId as string | undefined;
   const fn = (prop.config?.function ?? "count_all") as string;
-  if (!relationPropId) return null;
-  const related = (values[relationPropId] as string[]) ?? [];
-  if (!related.length) return fn.startsWith("count") ? 0 : null;
+  if (!relationPropId) {
+    for (const row of rows) out.set(row.id, null);
+    return out;
+  }
+  const relatedOf = new Map(
+    rows.map((row) => [
+      row.id,
+      (valuesByPage.get(row.id)![relationPropId] as string[]) ?? ([] as string[]),
+    ]),
+  );
+  const pending = rows.filter((row) => relatedOf.get(row.id)!.length);
+  for (const row of rows)
+    if (!relatedOf.get(row.id)!.length) out.set(row.id, fn.startsWith("count") ? 0 : null);
+  if (!pending.length) return out;
+  const settle = (value: (related: string[]) => unknown) => {
+    for (const row of pending) out.set(row.id, value(relatedOf.get(row.id)!));
+    return out;
+  };
 
-  const relatedProp = await db().query.properties.findFirst({
-    where: eq((await import("../schema")).properties.id, relationPropId),
-  });
-  if (relatedProp && relatedProp.databaseId !== prop.databaseId) return null;
+  const relatedProp = await once(ctx.relations, relationPropId, async () =>
+    db().query.properties.findFirst({ where: eq(properties.id, relationPropId) }),
+  );
+  if (relatedProp && relatedProp.databaseId !== prop.databaseId) return settle(() => null);
   const targetDatabaseId = (relatedProp?.configJson as any)?.targetDatabaseId as string | undefined;
-  if (!targetDatabaseId || !targetPropId) return related.length;
-  if (!(await inSameWorkspace(prop.databaseId, targetDatabaseId))) return null;
+  if (!targetDatabaseId || !targetPropId) return settle((related) => related.length);
+  if (!(await inSameWorkspace(prop.databaseId, targetDatabaseId))) return settle(() => null);
 
-  const cacheKey = `${targetDatabaseId}:${related.join(",")}:${targetPropId}:${fn}`;
-  if (cache.has(cacheKey)) return cache.get(cacheKey);
+  const keyOf = (related: string[]) =>
+    `${targetDatabaseId}:${related.join(",")}:${targetPropId}:${fn}`;
+  const uncached = pending.filter((row) => !cache.has(keyOf(relatedOf.get(row.id)!)));
+  if (!uncached.length) return settle((related) => cache.get(keyOf(related)));
 
-  const targetProps = await propertyMap(targetDatabaseId);
+  const targetProps = await once(ctx.targetProps, targetDatabaseId, () =>
+    propertyMap(targetDatabaseId),
+  );
   const targetProp = targetProps.get(targetPropId);
-  if (!targetProp) return null;
-  const targetRows = await loadRows(related, targetDatabaseId);
+  if (!targetProp)
+    return settle((related) => (cache.has(keyOf(related)) ? cache.get(keyOf(related)) : null));
+  const loaded = ctx.targetRows.get(targetDatabaseId) ?? {
+    rows: new Map<string, RowDTO>(),
+    tried: new Set<string>(),
+  };
+  ctx.targetRows.set(targetDatabaseId, loaded);
+  const missing = [...new Set(uncached.flatMap((row) => relatedOf.get(row.id)!))].filter(
+    (id) => !loaded.tried.has(id),
+  );
+  if (missing.length) {
+    for (const id of missing) loaded.tried.add(id);
+    for (const row of await loadRowsWithProps(missing, targetDatabaseId, targetProps))
+      loaded.rows.set(row.id, row);
+  }
+  const byId = loaded.rows;
 
   const normalisedFn = fn === "count_unique" ? "count_unique_values" : fn;
-  let result: unknown;
-  if (normalisedFn === "show_original") {
-    const core = propertyType(targetProp.type);
-    result = targetRows.map((r) =>
-      core.toText(r.values[targetPropId] as any, targetProp.config, {
-        options: targetProp.options,
-      }),
-    );
-  } else {
-    result = aggregateRows(targetRows, targetProp, normalisedFn as AggregationId, {
-      options: targetProp.options,
-    });
-  }
-  cache.set(cacheKey, result);
-  return result;
+  const core = propertyType(targetProp.type);
+  return settle((related) => {
+    const cacheKey = keyOf(related);
+    if (cache.has(cacheKey)) return cache.get(cacheKey);
+    const targetRows = rowsInLoadOrder(related, byId);
+    const result =
+      normalisedFn === "show_original"
+        ? targetRows.map((r) =>
+            core.toText(r.values[targetPropId] as any, targetProp.config, {
+              options: targetProp.options,
+            }),
+          )
+        : aggregateRows(targetRows, targetProp, normalisedFn as AggregationId, {
+            options: targetProp.options,
+          });
+    cache.set(cacheKey, result);
+    return result;
+  });
 }
 
 export async function recomputeDatabase(databaseId: string): Promise<number> {

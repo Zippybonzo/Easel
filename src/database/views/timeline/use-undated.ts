@@ -61,15 +61,20 @@ export function useUndatedRows(store: DatabaseStore, datePropertyId: string | nu
 
   const loadMore = useCallback(async () => {
     const payload = body(cursor);
-    if (!database || !payload || !cursor || loading) return;
+    if (!database || !payload || !cursor || loading) return true;
+    const id = requestId.current;
     setLoading(true);
     try {
       const res = await apiPost<QueryResult>(`/api/databases/${database.pageId}/query`, payload);
+      if (id !== requestId.current) return true;
       setRows((prev) => {
         const seen = new Set(prev.map((r) => r.id));
         return [...prev, ...res.rows.filter((r) => !seen.has(r.id))];
       });
       setCursor(res.nextCursor ?? null);
+      return true;
+    } catch {
+      return id !== requestId.current;
     } finally {
       setLoading(false);
     }

@@ -1,3 +1,4 @@
+import type { PropertyDTO } from "../types";
 import { buttonProperty } from "./button";
 import { checkboxProperty } from "./checkbox";
 import {
@@ -53,10 +54,44 @@ export const propertyRegistry: Record<PropertyTypeId, PropertyCore<any, any>> = 
   verification: verificationProperty,
 };
 
-export const propertyType = (id: PropertyTypeId): PropertyCore<any, any> => {
-  const p = propertyRegistry[id];
-  if (!p) throw new Error(`Unknown property type: ${id}`);
-  return p;
+const asText = (value: unknown) =>
+  typeof value === "string" || typeof value === "number" ? String(value) : "";
+
+const unknownProperty: PropertyCore<any, any> = {
+  id: "unknown" as PropertyTypeId,
+  label: "Unsupported",
+  icon: "Square",
+  group: "advanced",
+  isComputed: true,
+  defaultConfig: () => ({}),
+  empty: () => null,
+  isEmpty: (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length),
+  toText: (v) => asText(v),
+  parse: () => undefined,
+  validate: () => ({ ok: false, error: "Unsupported property type" }),
+  serialise: (v) => ({ json: v ?? null, text: null, number: null, date: null, dateEnd: null }),
+  filterOperators: [],
+  compile: () => null,
+  matches: () => true,
+  sortKey: () => null,
+  aggregations: ["none", "count_all"],
+};
+
+export const strictPropertyType = (id: PropertyTypeId): PropertyCore<any, any> => {
+  if (!Object.hasOwn(propertyRegistry, id)) throw new Error(`Unknown property type: ${id}`);
+  return propertyRegistry[id];
+};
+
+export const propertyType = (id: PropertyTypeId): PropertyCore<any, any> =>
+  Object.hasOwn(propertyRegistry, id) ? propertyRegistry[id] : unknownProperty;
+
+export const isPropertyValueEmpty = (
+  property: Pick<PropertyDTO, "type" | "config">,
+  value: unknown,
+) => {
+  if (value === null || value === undefined || value === "") return true;
+  if (Array.isArray(value) && !value.length) return true;
+  return propertyType(property.type).isEmpty(value, property.config);
 };
 
 export const allPropertyTypes = Object.values(propertyRegistry);

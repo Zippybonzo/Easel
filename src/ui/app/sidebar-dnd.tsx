@@ -2,7 +2,8 @@
 
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { useToast } from "../toast";
 
 export type DropZone = "before" | "after" | "inside";
 
@@ -23,7 +24,7 @@ type SidebarDndValue = DragState & {
   end: () => void;
   hover: (id: string, zone: DropZone) => void;
   leave: (id: string) => void;
-  drop: (target: MoveTarget) => Promise<void>;
+  drop: (target: MoveTarget) => Promise<boolean>;
 };
 
 const SidebarDndContext = createContext<SidebarDndValue>({
@@ -34,7 +35,7 @@ const SidebarDndContext = createContext<SidebarDndValue>({
   end: () => {},
   hover: () => {},
   leave: () => {},
-  drop: async () => {},
+  drop: async () => false,
 });
 
 export const useSidebarDnd = () => useContext(SidebarDndContext);
@@ -46,11 +47,14 @@ export function SidebarDndProvider({
   children: React.ReactNode;
   onMoved: () => void | Promise<void>;
 }) {
+  const { toast } = useToast();
   const [state, setState] = useState<DragState>({
     draggingId: null,
     overId: null,
     zone: null,
   });
+  const draggingRef = useRef<string | null>(null);
+  draggingRef.current = state.draggingId;
 
   const begin = useCallback((id: string) => {
     setState({ draggingId: id, overId: null, zone: null });
@@ -72,13 +76,21 @@ export function SidebarDndProvider({
 
   const drop = useCallback(
     async (target: MoveTarget) => {
-      const pageId = state.draggingId;
+      const pageId = draggingRef.current;
       setState({ draggingId: null, overId: null, zone: null });
-      if (!pageId) return;
-      await apiPost(`/api/pages/${pageId}/move`, target);
-      await onMoved();
+      if (!pageId) return false;
+      try {
+        await apiPost(`/api/pages/${pageId}/move`, target);
+      } catch {
+        toast("Couldn't move the page", { tone: "error" });
+        return false;
+      }
+      try {
+        await onMoved();
+      } catch {}
+      return true;
     },
-    [state.draggingId, onMoved],
+    [onMoved, toast],
   );
 
   const value = useMemo(

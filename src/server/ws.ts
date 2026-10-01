@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { SESSION_COOKIE } from "./auth/constants";
 import { type SessionUser, readSession, toSessionUser } from "./auth/session";
-import { type EaselEnv, env, setEnvOverride } from "./cf";
+import { type EaselEnv, env, runWithEnv } from "./cf";
 import { db, first } from "./db/client";
 import { users } from "./db/schema";
 import { pageDocStub, presenceStub } from "./durable-objects/client";
@@ -48,50 +48,52 @@ export async function admitPageSocket(
   };
 }
 
-export async function handleWebSocket(request: Request, workerEnv: EaselEnv): Promise<Response> {
+export function handleWebSocket(
+  request: Request,
+  workerEnv: EaselEnv,
+  executionCtx: ExecutionContext | null = null,
+): Promise<Response> {
   if (request.headers.get("upgrade") !== "websocket")
-    return new Response("Expected a WebSocket upgrade", { status: 426 });
+    return Promise.resolve(new Response("Expected a WebSocket upgrade", { status: 426 }));
+  return runWithEnv(workerEnv, executionCtx, () => upgrade(request));
+}
 
-  setEnvOverride(workerEnv);
-  try {
-    const url = new URL(request.url);
-    const sessionId = readCookie(request, SESSION_COOKIE);
-    const testUser = env().E2E_TEST_MODE === "1" ? request.headers.get("x-easel-test-user") : null;
+async function upgrade(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const sessionId = readCookie(request, SESSION_COOKIE);
+  const testUser = env().E2E_TEST_MODE === "1" ? request.headers.get("x-easel-test-user") : null;
 
-    let user = sessionId ? ((await readSession(sessionId))?.user ?? null) : null;
-    if (!user && testUser) {
-      const row = await db().query.users.findFirst({ where: eq(users.id, testUser) });
-      if (row && !row.bannedAt) user = toSessionUser(row);
-    }
+  let user = sessionId ? ((await readSession(sessionId))?.user ?? null) : null;
+  if (!user && testUser) {
+    const row = await db().query.users.findFirst({ where: eq(users.id, testUser) });
+    if (row && !row.bannedAt) user = toSessionUser(row);
+  }
 
-    const headers = new Headers();
-    headers.set("upgrade", "websocket");
+  const headers = new Headers();
+  headers.set("upgrade", "websocket");
 
-    if (url.pathname === "/ws/presence") {
-      if (!user) return new Response("Unauthorized", { status: 401 });
-      const workspaceId = url.searchParams.get("ws") ?? "";
-      const access = await activeRoleIn(user, workspaceId);
-      if (!access || access.role === "guest") return new Response("Not found", { status: 404 });
-      headers.set("x-easel-user", user.id);
-      headers.set("x-easel-name", encodeURIComponent(user.globalName || user.username));
-      headers.set("x-easel-color", user.color);
-      if (user.avatarUrl) headers.set("x-easel-avatar", user.avatarUrl);
-      return presenceStub(workspaceId).fetch("https://do/ws", { headers });
-    }
-
-    const pageId = url.pathname.slice("/ws/".length);
-    if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(pageId)) return new Response("Not found", { status: 404 });
-
-    const admission = await admitPageSocket(user, pageId);
-    if (!admission.ok || !user) return new Response("Not found", { status: 404 });
-
+  if (url.pathname === "/ws/presence") {
+    if (!user) return new Response("Unauthorized", { status: 401 });
+    const workspaceId = url.searchParams.get("ws") ?? "";
+    const access = await activeRoleIn(user, workspaceId);
+    if (!access || access.role === "guest") return new Response("Not found", { status: 404 });
     headers.set("x-easel-user", user.id);
-    headers.set("x-easel-role", admission.level);
     headers.set("x-easel-name", encodeURIComponent(user.globalName || user.username));
     headers.set("x-easel-color", user.color);
-
-    return pageDocStub(pageId).fetch(`https://do/ws?pageId=${pageId}`, { headers });
-  } finally {
-    setEnvOverride(null);
+    if (user.avatarUrl) headers.set("x-easel-avatar", user.avatarUrl);
+    return presenceStub(workspaceId).fetch("https://do/ws", { headers });
   }
+
+  const pageId = url.pathname.slice("/ws/".length);
+  if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(pageId)) return new Response("Not found", { status: 404 });
+
+  const admission = await admitPageSocket(user, pageId);
+  if (!admission.ok || !user) return new Response("Not found", { status: 404 });
+
+  headers.set("x-easel-user", user.id);
+  headers.set("x-easel-role", admission.level);
+  headers.set("x-easel-name", encodeURIComponent(user.globalName || user.username));
+  headers.set("x-easel-color", user.color);
+
+  return pageDocStub(pageId).fetch(`https://do/ws?pageId=${pageId}`, { headers });
 }

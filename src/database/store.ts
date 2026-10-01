@@ -27,10 +27,31 @@ export type QueryState = {
 
 export type ViewWindow = DateWindow & { viewId: string };
 
+export type DatabaseDataOptions = {
+  ownerBlockId?: string | null;
+  initialViewId?: string;
+  readOnly?: boolean;
+  queryRows?: boolean;
+  onError?: (message: string) => void;
+};
+
+export type ValuePatches = Map<string, Record<string, unknown>>;
+export type EditLog = { seq: number; last: Map<string, number> };
+export type Edit = { seq: number; keys: string[]; previous: ValuePatches };
+
+type Member = { id: string; name: string; avatarUrl: string | null };
+
+export const NO_ACCESS_MESSAGE = "You do not have access to this database";
+
 const QUERY_DEBOUNCE_MS = 220;
 const VIEW_SAVE_DEBOUNCE_MS = 350;
+const QUIET_RELOAD_MS = 900;
+const ERROR_REPEAT_MS = 4000;
 const WINDOWED_LAYOUTS = new Set(["calendar", "timeline"]);
 const WINDOW_LIMIT = 1000;
+const NO_ROWS: RowDTO[] = [];
+const NO_GROUPS: GroupResult[] = [];
+const NO_AGGREGATIONS: Record<string, unknown> = {};
 
 const queryKeyOf = (group: GroupSpec | null | undefined) =>
   group ? { ...group, collapsed: undefined } : null;
@@ -54,34 +75,128 @@ const mergeRows = (existing: RowDTO[], incoming: RowDTO[]) => {
   return [...existing, ...incoming.filter((r) => !seen.has(r.id))];
 };
 
-export function useDatabaseData(
-  databaseId: string,
-  options: { ownerBlockId?: string | null; initialViewId?: string } = {},
-) {
+const statusOf = (e: unknown) => (e as { status?: number } | null)?.status ?? 0;
+const isAccessError = (e: unknown) => [401, 403, 404].includes(statusOf(e));
+const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message) || fallback;
+const editKey = (pageId: string, propertyId: string) => `${pageId}:${propertyId}`;
+
+export function snapshotValues(result: QueryResult | null, patches: ValuePatches): ValuePatches {
+  const previous: ValuePatches = new Map();
+  const scan = (rows: RowDTO[] | undefined) => {
+    for (const row of rows ?? []) {
+      const values = patches.get(row.id);
+      if (!values || previous.has(row.id)) continue;
+      previous.set(
+        row.id,
+        Object.fromEntries(Object.keys(values).map((key) => [key, row.values[key]])),
+      );
+    }
+  };
+  scan(result?.rows);
+  for (const group of result?.groups ?? []) scan(group.rows);
+  return previous;
+}
+
+export function restoreValues(result: QueryResult, patches: ValuePatches): QueryResult {
+  const fix = (rows: RowDTO[] | undefined) =>
+    rows?.map((r) => {
+      const values = patches.get(r.id);
+      return values ? { ...r, values: { ...r.values, ...values } } : r;
+    });
+  return {
+    ...result,
+    rows: fix(result.rows)!,
+    groups: result.groups?.map((g) => ({ ...g, rows: fix(g.rows) })),
+  };
+}
+
+export function beginEdit(log: EditLog, result: QueryResult | null, patches: ValuePatches): Edit {
+  const seq = ++log.seq;
+  const keys: string[] = [];
+  for (const [pageId, values] of patches)
+    for (const propertyId of Object.keys(values)) {
+      const key = editKey(pageId, propertyId);
+      log.last.set(key, seq);
+      keys.push(key);
+    }
+  return { seq, keys, previous: snapshotValues(result, patches) };
+}
+
+export function rollbackOf(log: EditLog, edit: Edit): ValuePatches {
+  const restore: ValuePatches = new Map();
+  for (const [pageId, values] of edit.previous) {
+    const owned = Object.entries(values).filter(
+      ([propertyId]) => log.last.get(editKey(pageId, propertyId)) === edit.seq,
+    );
+    if (owned.length) restore.set(pageId, Object.fromEntries(owned));
+  }
+  return restore;
+}
+
+export function finishEdit(log: EditLog, edit: Edit) {
+  for (const key of edit.keys) if (log.last.get(key) === edit.seq) log.last.delete(key);
+}
+
+export function useDatabaseData(databaseId: string, options: DatabaseDataOptions = {}) {
   const [database, setDatabase] = useState<DatabaseDTO | null>(null);
   const [viewId, setViewId] = useState<string | undefined>(options.initialViewId);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ message: string; access: boolean } | null>(null);
+  const [queryError, setQueryError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [localState, setLocalState] = useState<Partial<QueryState>>({});
   const [dateWindow, setDateWindowState] = useState<ViewWindow | null>(null);
-  const [members, setMembers] = useState<{ id: string; name: string; avatarUrl: string | null }[]>(
-    [],
-  );
+  const [members, setMembers] = useState<Member[]>([]);
   const requestId = useRef(0);
+  const generation = useRef(0);
   const resultRef = useRef<QueryResult | null>(null);
   resultRef.current = result;
+  const resultQuery = useRef<Record<string, unknown> | null>(null);
   const pendingView = useRef<{ viewId: string; patch: Record<string, unknown> } | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const viewSaveDenied = useRef(false);
   const inflightEdits = useRef(new Map<string, number>());
+  const edits = useRef<EditLog>({ seq: 0, last: new Map() });
   const quietTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadMoreBusy = useRef(false);
+  const lastError = useRef({ message: "", at: 0 });
   const previousViewId = useRef<string | undefined>(undefined);
 
   const view = useMemo(
     () => database?.views.find((v) => v.id === viewId) ?? database?.views[0] ?? null,
     [database, viewId],
   );
+
+  const live = useRef({
+    database,
+    view,
+    viewId,
+    localState,
+    dateWindow,
+    readOnly: !!options.readOnly,
+    queryRows: options.queryRows !== false,
+    onError: options.onError,
+  });
+  live.current = {
+    database,
+    view,
+    viewId,
+    localState,
+    dateWindow,
+    readOnly: !!options.readOnly,
+    queryRows: options.queryRows !== false,
+    onError: options.onError,
+  };
+
+  const reportError = useCallback((message: string) => {
+    const now = Date.now();
+    const last = lastError.current;
+    if (last.message === message && now - last.at < ERROR_REPEAT_MS) return;
+    lastError.current = { message, at: now };
+    live.current.onError?.(message);
+  }, []);
 
   const loadSchema = useCallback(async () => {
     const res = await apiGet<DatabaseDTO>(
@@ -92,6 +207,20 @@ export function useDatabaseData(
     return res;
   }, [databaseId, options.ownerBlockId]);
 
+  const loadSchemaSafely = useCallback(
+    () =>
+      loadSchema().then(
+        () => setFailure(null),
+        (e) =>
+          setFailure(
+            isAccessError(e)
+              ? { message: NO_ACCESS_MESSAGE, access: true }
+              : { message: messageOf(e, "This database could not be loaded"), access: false },
+          ),
+      ),
+    [loadSchema],
+  );
+
   const flushViewSave = useCallback(async () => {
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
@@ -100,40 +229,46 @@ export function useDatabaseData(
     const pending = pendingView.current;
     if (!pending) return;
     pendingView.current = null;
-    await apiPatch(`/api/views/${pending.viewId}`, pending.patch);
-  }, []);
+    try {
+      await apiPatch(`/api/views/${pending.viewId}`, pending.patch);
+    } catch (e) {
+      if (statusOf(e) === 401 || statusOf(e) === 403) {
+        viewSaveDenied.current = true;
+        return;
+      }
+      reportError("Changes to this view could not be saved");
+      loadSchema().catch(() => {});
+    }
+  }, [loadSchema, reportError]);
 
-  const queryBody = useCallback(
-    (targetView: ViewDTO, overrides: Partial<QueryState> = {}) => {
-      const windowed = WINDOWED_LAYOUTS.has(targetView.layout);
-      const activeWindow = windowed && dateWindow?.viewId === targetView.id ? dateWindow : null;
-      const filter = overrides.filter ?? localState.filter ?? targetView.filter ?? undefined;
-      return {
-        viewId: targetView.id,
-        filter,
-        sorts: overrides.sorts ?? localState.sorts ?? targetView.sorts,
-        groupBy: overrides.groupBy ?? localState.groupBy ?? targetView.group ?? undefined,
-        subGroupBy:
-          overrides.subGroupBy ?? localState.subGroupBy ?? targetView.subGroup ?? undefined,
-        search: overrides.search ?? localState.search ?? "",
-        limit:
-          overrides.limit ??
-          localState.limit ??
-          (activeWindow ? WINDOW_LIMIT : (targetView.options.loadLimit ?? 50)),
-        includeAggregations: true,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        dateWindow: activeWindow
-          ? {
-              propertyId: activeWindow.propertyId,
-              endPropertyId: activeWindow.endPropertyId,
-              from: activeWindow.from,
-              to: activeWindow.to,
-            }
-          : undefined,
-      };
-    },
-    [localState, dateWindow],
-  );
+  const queryBody = useCallback((targetView: ViewDTO, overrides: Partial<QueryState> = {}) => {
+    const { localState, dateWindow } = live.current;
+    const windowed = WINDOWED_LAYOUTS.has(targetView.layout);
+    const activeWindow = windowed && dateWindow?.viewId === targetView.id ? dateWindow : null;
+    const filter = overrides.filter ?? localState.filter ?? targetView.filter ?? undefined;
+    return {
+      viewId: targetView.id,
+      filter,
+      sorts: overrides.sorts ?? localState.sorts ?? targetView.sorts,
+      groupBy: overrides.groupBy ?? localState.groupBy ?? targetView.group ?? undefined,
+      subGroupBy: overrides.subGroupBy ?? localState.subGroupBy ?? targetView.subGroup ?? undefined,
+      search: overrides.search ?? localState.search ?? "",
+      limit:
+        overrides.limit ??
+        localState.limit ??
+        (activeWindow ? WINDOW_LIMIT : (targetView.options.loadLimit ?? 50)),
+      includeAggregations: true,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      dateWindow: activeWindow
+        ? {
+            propertyId: activeWindow.propertyId,
+            endPropertyId: activeWindow.endPropertyId,
+            from: activeWindow.from,
+            to: activeWindow.to,
+          }
+        : undefined,
+    };
+  }, []);
 
   const loadRows = useCallback(
     async (
@@ -141,42 +276,43 @@ export function useDatabaseData(
       overrides: Partial<QueryState> = {},
       mode: "replace" | "quiet" = "replace",
     ) => {
-      if (!targetView) return;
+      if (!targetView || !live.current.queryRows) return;
+      const { dateWindow } = live.current;
       if (WINDOWED_LAYOUTS.has(targetView.layout) && dateWindow?.viewId !== targetView.id) return;
       const id = ++requestId.current;
-      if (mode === "replace") setLoading(true);
+      if (mode === "replace") {
+        generation.current += 1;
+        setLoading(true);
+      }
+      await flushViewSave();
       try {
-        await flushViewSave();
-        const res = await apiPost<QueryResult>(
-          `/api/databases/${databaseId}/query`,
-          queryBody(targetView, overrides),
-        );
-        if (id === requestId.current) {
-          setResult(res);
-          setError(null);
-        }
+        const body = queryBody(targetView, overrides);
+        const res = await apiPost<QueryResult>(`/api/databases/${databaseId}/query`, body);
+        if (id !== requestId.current) return;
+        const current = live.current.view;
+        if (current && current.id !== targetView.id) return;
+        resultQuery.current = body;
+        setResult(res);
+        setFailure(null);
+        setQueryError(null);
+        setLoadMoreError(null);
       } catch (e) {
-        if (id === requestId.current && mode === "replace") setError((e as Error).message);
+        if (id !== requestId.current || mode !== "replace") return;
+        if (isAccessError(e)) setFailure({ message: NO_ACCESS_MESSAGE, access: true });
+        else setQueryError(messageOf(e, "This view could not be loaded"));
       } finally {
         if (id === requestId.current) setLoading(false);
       }
     },
-    [databaseId, queryBody, flushViewSave, dateWindow],
+    [databaseId, queryBody, flushViewSave],
   );
 
   useEffect(() => {
-    loadSchema().catch((e) => {
-      const status = (e as { status?: number }).status;
-      setError(
-        status === 401 || status === 403 || status === 404
-          ? "You do not have access to this database"
-          : ((e as Error).message ?? "This database could not be loaded"),
-      );
-    });
-    apiGet<{ users: { id: string; name: string; avatarUrl: string | null }[] }>("/api/members")
+    void loadSchemaSafely();
+    apiGet<{ users: Member[] }>("/api/members")
       .then((r) => setMembers(r.users))
       .catch(() => {});
-  }, [loadSchema]);
+  }, [loadSchemaSafely]);
 
   const querySignature = JSON.stringify([
     view?.id,
@@ -195,35 +331,61 @@ export function useDatabaseData(
     if (!view) return;
     const switched = previousViewId.current !== view.id;
     previousViewId.current = view.id;
+    if (switched && quietTimer.current) {
+      clearTimeout(quietTimer.current);
+      quietTimer.current = null;
+    }
     const timer = setTimeout(() => void loadRows(view), switched ? 0 : QUERY_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [querySignature]);
 
   const refresh = useCallback(async () => {
-    await flushViewSave().catch(() => {});
-    const schema = await loadSchema();
-    const target = schema.views.find((v) => v.id === viewId) ?? schema.views[0] ?? null;
-    await loadRows(target);
-  }, [loadSchema, loadRows, viewId, flushViewSave]);
+    await flushViewSave();
+    try {
+      const schema = await loadSchema();
+      const target =
+        schema.views.find((v) => v.id === live.current.viewId) ?? schema.views[0] ?? null;
+      await loadRows(target);
+    } catch (e) {
+      reportError(messageOf(e, "This database could not be refreshed"));
+    }
+  }, [flushViewSave, loadSchema, loadRows, reportError]);
+
+  const retry = useCallback(async () => {
+    if (!live.current.database) {
+      setFailure(null);
+      await loadSchemaSafely();
+      return;
+    }
+    setQueryError(null);
+    setLoadMoreError(null);
+    await loadRows(live.current.view);
+  }, [loadSchemaSafely, loadRows]);
 
   const updateView = useCallback(
     async (patch: Partial<ViewDTO> & { options?: ViewOptions }) => {
-      if (!view) return;
+      const current = live.current.view;
+      if (!current) return;
       setDatabase((db) =>
         db
           ? {
               ...db,
               views: db.views.map((v) =>
-                v.id === view.id
-                  ? { ...v, ...patch, options: { ...v.options, ...(patch.options ?? {}) } }
+                v.id === current.id
+                  ? {
+                      ...v,
+                      ...patch,
+                      options: patch.options ? { ...v.options, ...patch.options } : v.options,
+                    }
                   : v,
               ),
             }
           : db,
       );
-      const queued = pendingView.current?.viewId === view.id ? pendingView.current.patch : {};
+      if (live.current.readOnly || viewSaveDenied.current) return;
+      const queued = pendingView.current?.viewId === current.id ? pendingView.current.patch : {};
       pendingView.current = {
-        viewId: view.id,
+        viewId: current.id,
         patch: {
           ...queued,
           ...patch,
@@ -233,41 +395,48 @@ export function useDatabaseData(
         },
       };
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => {
-        flushViewSave().catch(() => {
-          void loadSchema();
-        });
-      }, VIEW_SAVE_DEBOUNCE_MS);
+      saveTimer.current = setTimeout(() => void flushViewSave(), VIEW_SAVE_DEBOUNCE_MS);
     },
-    [view, flushViewSave, loadSchema],
+    [flushViewSave],
   );
 
   useEffect(
     () => () => {
       if (saveTimer.current) {
         clearTimeout(saveTimer.current);
-        void flushViewSave().catch(() => {});
+        saveTimer.current = null;
+        const pending = pendingView.current;
+        pendingView.current = null;
+        if (pending) apiPatch(`/api/views/${pending.viewId}`, pending.patch).catch(() => {});
       }
       if (quietTimer.current) clearTimeout(quietTimer.current);
     },
-    [flushViewSave],
+    [],
   );
 
   const scheduleQuietReload = useCallback(() => {
     if (quietTimer.current) clearTimeout(quietTimer.current);
     quietTimer.current = setTimeout(() => {
-      if (!view) return;
-      const current = resultRef.current;
-      const loaded = current?.groups
-        ? Math.max(0, ...current.groups.map((g) => g.rows?.length ?? 0))
-        : (current?.rows.length ?? 0);
-      const base = localState.limit ?? view.options.loadLimit ?? 50;
-      void loadRows(view, { limit: Math.min(10000, Math.max(base, loaded)) }, "quiet");
-    }, 900);
-  }, [view, loadRows, localState.limit]);
+      quietTimer.current = null;
+      const { view: current, localState } = live.current;
+      if (!current) return;
+      const latest = resultRef.current;
+      const loaded = latest?.groups
+        ? Math.max(0, ...latest.groups.map((g) => g.rows?.length ?? 0))
+        : (latest?.rows.length ?? 0);
+      const base = localState.limit ?? current.options.loadLimit ?? 50;
+      void loadRows(current, { limit: Math.min(10000, Math.max(base, loaded)) }, "quiet");
+    }, QUIET_RELOAD_MS);
+  }, [loadRows]);
+
+  const rollback = useCallback((edit: Edit) => {
+    const restore = rollbackOf(edits.current, edit);
+    if (restore.size) setResult((prev) => (prev ? restoreValues(prev, restore) : prev));
+  }, []);
 
   const updateValues = useCallback(
     async (pageId: string, values: Record<string, unknown>) => {
+      const edit = beginEdit(edits.current, resultRef.current, new Map([[pageId, values]]));
       setResult((prev) =>
         prev ? mapRows(prev, pageId, (r) => ({ ...r, values: { ...r.values, ...values } })) : prev,
       );
@@ -281,6 +450,7 @@ export function useDatabaseData(
           setResult((prev) =>
             prev ? mapRows(prev, pageId, (r) => ({ ...r, ...res.row! })) : prev,
           );
+        const { database, view } = live.current;
         const titleIsReferenced = !!database?.properties.some((p) =>
           ["relation", "rollup", "formula"].includes(p.type),
         );
@@ -298,20 +468,23 @@ export function useDatabaseData(
         });
         if (affectsQuery) scheduleQuietReload();
       } catch (e) {
+        rollback(edit);
+        reportError(messageOf(e, "That change could not be saved"));
         scheduleQuietReload();
         throw e;
       } finally {
         const left = (inflightEdits.current.get(pageId) ?? 1) - 1;
         if (left <= 0) inflightEdits.current.delete(pageId);
         else inflightEdits.current.set(pageId, left);
+        finishEdit(edits.current, edit);
       }
     },
-    [view, database, scheduleQuietReload],
+    [scheduleQuietReload, rollback, reportError],
   );
 
   const updateValue = useCallback(
-    (pageId: string, propertyId: string, value: unknown) =>
-      updateValues(pageId, { [propertyId]: value }),
+    (pageId: string, propertyId: string, value: unknown): Promise<void> =>
+      updateValues(pageId, { [propertyId]: value }).catch(() => {}),
     [updateValues],
   );
 
@@ -321,7 +494,7 @@ export function useDatabaseData(
       creates: Record<string, unknown>[] = [],
     ): Promise<{ created: RowDTO[] }> => {
       if (!updates.length && !creates.length) return { created: [] };
-      const patches = new Map(updates.map((u) => [u.pageId, u.values]));
+      const patches: ValuePatches = new Map(updates.map((u) => [u.pageId, u.values]));
       const patchAll = (list: RowDTO[] | undefined, next: Map<string, Partial<RowDTO>>) =>
         list?.map((r) => {
           const p = next.get(r.id);
@@ -345,6 +518,7 @@ export function useDatabaseData(
         const values = patches.get(row.id);
         if (values) optimistic.set(row.id, { values: { ...row.values, ...values } });
       }
+      const edit = beginEdit(edits.current, current, patches);
       apply(optimistic);
       for (const id of patches.keys())
         inflightEdits.current.set(id, (inflightEdits.current.get(id) ?? 0) + 1);
@@ -360,12 +534,14 @@ export function useDatabaseData(
           const fresh = new Set(res.created);
           const server = new Map<string, Partial<RowDTO>>();
           for (const row of res.rows) {
+            edit.previous.delete(row.id);
             if (fresh.has(row.id)) created.push(row);
             else if ((inflightEdits.current.get(row.id) ?? 1) <= 1) server.set(row.id, row);
           }
           if (server.size) apply(server);
         }
       } catch (e) {
+        rollback(edit);
         scheduleQuietReload();
         throw e;
       } finally {
@@ -374,7 +550,9 @@ export function useDatabaseData(
           if (left <= 0) inflightEdits.current.delete(id);
           else inflightEdits.current.set(id, left);
         }
+        finishEdit(edits.current, edit);
       }
+      const { database, view, localState } = live.current;
       const createsOptions = [...updates.map((u) => u.values), ...creates].some((values) =>
         Object.values(values).some((v) =>
           Array.isArray(v)
@@ -382,7 +560,7 @@ export function useDatabaseData(
             : typeof v === "string" && v.startsWith("new:"),
         ),
       );
-      if (createsOptions) void loadSchema();
+      if (createsOptions) loadSchema().catch(() => {});
       const latest = resultRef.current;
       const sorted = !!(view?.sorts.length || localState.sorts?.length);
       if (created.length && latest && !latest.groups && !sorted && !latest.nextCursor)
@@ -411,16 +589,27 @@ export function useDatabaseData(
       if (affectsQuery && !created.length) scheduleQuietReload();
       return { created };
     },
-    [databaseId, view, database, localState.sorts, loadRows, loadSchema, scheduleQuietReload],
+    [databaseId, loadRows, loadSchema, scheduleQuietReload, rollback],
   );
 
   const createRow = useCallback(
-    async (values: Record<string, unknown> = {}, index?: number, templateId?: string) => {
-      const created = await apiPost<{ row: RowDTO }>(`/api/databases/${databaseId}/rows`, {
-        values,
-        index,
-        templateId,
-      });
+    async (
+      values: Record<string, unknown> = {},
+      index?: number,
+      templateId?: string,
+    ): Promise<RowDTO | null> => {
+      let created: { row: RowDTO };
+      try {
+        created = await apiPost<{ row: RowDTO }>(`/api/databases/${databaseId}/rows`, {
+          values,
+          index,
+          templateId,
+        });
+      } catch (e) {
+        reportError(messageOf(e, "The row could not be created"));
+        return null;
+      }
+      const { view, localState } = live.current;
       const current = resultRef.current;
       if (current && !current.groups && !(view?.sorts.length || localState.sorts?.length)) {
         const rows = [...current.rows];
@@ -436,20 +625,45 @@ export function useDatabaseData(
       }
       return created.row;
     },
-    [databaseId, view, loadRows, localState.sorts],
+    [databaseId, loadRows, reportError],
+  );
+
+  const fetchPage = useCallback(
+    async (extra: Record<string, unknown>, merge: (res: QueryResult) => void): Promise<boolean> => {
+      const target = live.current.view;
+      const base = resultQuery.current;
+      if (!target || !base || loadMoreBusy.current) return true;
+      loadMoreBusy.current = true;
+      const startedAt = generation.current;
+      setLoadingMore(true);
+      setLoadMoreError(null);
+      try {
+        const res = await apiPost<QueryResult>(`/api/databases/${databaseId}/query`, {
+          ...base,
+          limit: queryBody(target).limit,
+          ...extra,
+        });
+        if (startedAt === generation.current && live.current.view?.id === target.id) merge(res);
+        return true;
+      } catch (e) {
+        if (startedAt !== generation.current) return true;
+        setLoadMoreError(messageOf(e, "More rows could not be loaded"));
+        return false;
+      } finally {
+        loadMoreBusy.current = false;
+        setLoadingMore(false);
+      }
+    },
+    [databaseId, queryBody],
   );
 
   const loadMore = useCallback(async () => {
     const current = resultRef.current;
-    if (!view || !current?.nextCursor || loadingMore || current.groups) return;
-    setLoadingMore(true);
-    try {
-      const res = await apiPost<QueryResult>(`/api/databases/${databaseId}/query`, {
-        ...queryBody(view),
-        cursor: current.nextCursor,
-      });
+    if (!current?.nextCursor || current.groups) return true;
+    const cursor = current.nextCursor;
+    return fetchPage({ cursor }, (res) =>
       setResult((prev) =>
-        prev
+        prev && !prev.groups && prev.nextCursor === cursor
           ? {
               ...prev,
               rows: mergeRows(prev.rows, res.rows),
@@ -457,30 +671,22 @@ export function useDatabaseData(
               total: res.total,
               aggregations: prev.aggregations,
             }
-          : res,
-      );
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [view, databaseId, queryBody, loadingMore]);
+          : prev,
+      ),
+    );
+  }, [fetchPage]);
 
   const loadMoreGroup = useCallback(
     async (groupKey: string) => {
-      const current = resultRef.current;
-      const group = current?.groups?.find((g) => g.key === groupKey);
-      if (!view || !group?.nextCursor || loadingMore) return;
-      setLoadingMore(true);
-      try {
-        const res = await apiPost<QueryResult>(`/api/databases/${databaseId}/query`, {
-          ...queryBody(view),
-          groupKey,
-          cursor: group.nextCursor,
-        });
+      const group = resultRef.current?.groups?.find((g) => g.key === groupKey);
+      if (!group?.nextCursor) return true;
+      const cursor = group.nextCursor;
+      return fetchPage({ groupKey, cursor }, (res) => {
         const incoming = res.groups?.[0];
         setResult((prev) => {
           if (!prev?.groups) return prev;
           const groups = prev.groups.map((g) =>
-            g.key === groupKey
+            g.key === groupKey && g.nextCursor === cursor
               ? {
                   ...g,
                   rows: mergeRows(g.rows ?? [], incoming?.rows ?? []),
@@ -491,11 +697,9 @@ export function useDatabaseData(
           );
           return { ...prev, groups, rows: groups.flatMap((g) => g.rows ?? []) };
         });
-      } finally {
-        setLoadingMore(false);
-      }
+      });
     },
-    [view, databaseId, queryBody, loadingMore],
+    [fetchPage],
   );
 
   const setDateWindow = useCallback((next: ViewWindow | null) => {
@@ -504,23 +708,29 @@ export function useDatabaseData(
     );
   }, []);
 
+  const reloadRows = useCallback(() => loadRows(live.current.view, {}, "quiet"), [loadRows]);
+
   return {
     database,
     view,
     viewId: view?.id,
     setViewId,
     result,
-    rows: result?.rows ?? [],
+    rows: result?.rows ?? NO_ROWS,
     groups: result?.groups ?? null,
-    hiddenGroups: result?.hiddenGroups ?? [],
-    aggregations: result?.aggregations ?? {},
+    hiddenGroups: result?.hiddenGroups ?? NO_GROUPS,
+    aggregations: result?.aggregations ?? NO_AGGREGATIONS,
     total: result?.total ?? 0,
     hasMore: !!result?.nextCursor,
     loading,
     loadingMore,
-    error,
+    error: failure?.message ?? null,
+    accessDenied: !!failure?.access,
+    queryError,
+    loadMoreError,
     members,
     refresh,
+    retry,
     updateView,
     updateValue,
     updateValues,
@@ -531,7 +741,7 @@ export function useDatabaseData(
     setDateWindow,
     localState,
     setLocalState,
-    reloadRows: () => (view ? loadRows(view, {}, "quiet") : Promise.resolve()),
+    reloadRows,
   };
 }
 

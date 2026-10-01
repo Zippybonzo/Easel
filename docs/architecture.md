@@ -38,18 +38,28 @@ which is atomic. Denormalised columns (`pages.database_id`, `pages.teamspace_id`
 
 `PageDocument` owns the Yjs document. Updates are appended to the Durable Object's own SQLite
 (`updates(seq, bytes, ts, user_id)`), compacted to a single state vector every 50 updates or
-256 KB, and mirrored to D1 two seconds after the last edit: BlockNote JSON into
+256 KB, and mirrored to D1 about two seconds after an edit: BlockNote JSON into
 `page_documents.snapshot_json`, derived text into `plain_text`, and block references into
-`page_block_index`. Read-only clients have their update messages dropped by the DO rather
-than being trusted to behave.
+`page_block_index`. The DO remembers hashes of what it last wrote, so the block index rewrite,
+reminder statements and `index_page` job are skipped when an edit didn't change them.
+Read-only clients have their update messages dropped by the DO rather than being trusted to
+behave.
 
 Durable Objects are billed by memory held over wall-clock time, so both classes are built to
 stop holding anything. Keepalive pings are answered by `setWebSocketAutoResponse`, which never
 wakes the object. `PageDocument` releases its `Y.Doc` once the last socket closes and the
 snapshot is durable, keeps one pending snapshot alarm rather than re-arming per keystroke, and
-holds `locked` in memory instead of reading storage per message. `WorkspacePresence` derives
-its whole state from socket attachments, so it carries no per-user memory and survives
+holds `locked` in memory instead of reading storage per message. Cursor and selection
+awareness is relayed between sockets without loading the document and without a server-side
+awareness timer, so an open tab doesn't keep the object awake; clients coalesce their own
+awareness updates to one per 100ms and time out silent peers themselves. `WorkspacePresence`
+derives its whole state from socket attachments, so it carries no per-user memory and survives
 eviction intact. Tight compaction is what makes waking cheap: a rehydrate replays one blob.
+
+The worker entry (`worker/index.ts`) handles socket upgrades, queue batches and cron outside
+Next.js. Each runs inside `runWithEnv` (`src/server/cf.ts`), an `AsyncLocalStorage` scope that
+carries that invocation's env and execution context, so concurrent handlers in one isolate
+never see each other's bindings.
 
 ## Computed values
 

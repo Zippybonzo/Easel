@@ -10,7 +10,7 @@ import { Settings2 } from "lucide-react";
 import { QuestionInput } from "./inputs";
 import { RULE_OPERATORS, RuleValueInput, operatorNeedsValue } from "./rule-editor";
 import { type FormQuestionRef, useFormSchema } from "./schema-context";
-import { type Conditional, parseJsonProp } from "./sections";
+import { type Conditional, parseConditional, parseJsonProp, parseOverride } from "./sections";
 
 export const newQuestionBlock = (propertyId: string, long?: boolean) => ({
   type: "question",
@@ -365,8 +365,4 @@ const positiveInt = (raw: string, cap = 1000): number | undefined => {
   return Number.isFinite(value) && value > 0 ? Math.min(cap, value) : undefined;
 };
 
-export const parseOverride = (raw: unknown): Record<string, any> =>
-  parseJsonProp<Record<string, any>>(raw, {});
-
-export const parseConditional = (raw: unknown): Conditional =>
-  parseJsonProp<Conditional>(raw, null);
+export { parseConditional, parseOverride };

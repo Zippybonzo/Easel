@@ -1,26 +1,98 @@
 "use client";
 
-import { FormBuilder } from "@/forms/builder";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
-import { TableSkeleton } from "@/ui/skeleton";
+import { ErrorBoundary, ErrorNotice } from "@/ui/error-boundary";
+import { Skeleton, TableSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
-import { Loader2, Lock } from "lucide-react";
+import { AlertTriangle, Loader2, Lock } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useDatabaseData } from "./store";
-import { DatabaseContext, type DatabaseContextValue, type PageRefLite } from "./ui/context";
+import { type DatabaseStore, useDatabaseData } from "./store";
+import type { ViewDTO } from "./types";
+import {
+  DatabaseContext,
+  type DatabaseContextValue,
+  type FileRefLite,
+  type PageRefLite,
+} from "./ui/context";
 import { RowPeek } from "./ui/row-peek";
 import { DatabaseToolbar } from "./ui/toolbar";
-import { BoardView } from "./views/board";
-import { CalendarView } from "./views/calendar";
-import { ChartView } from "./views/chart";
-import { FeedView } from "./views/feed";
-import { GalleryView } from "./views/gallery";
-import { ListView } from "./views/list";
-import { MapView } from "./views/map";
 import { TableView } from "./views/table";
-import { TimelineView } from "./views/timeline";
+
+const viewSkeleton = () => <Skeleton className="h-[200px] w-full" />;
+
+const BoardView = dynamic(() => import("./views/board").then((m) => m.BoardView), {
+  ssr: false,
+  loading: viewSkeleton,
+});
+const GalleryView = dynamic(() => import("./views/gallery").then((m) => m.GalleryView), {
+  ssr: false,
+  loading: viewSkeleton,
+});
+const ListView = dynamic(() => import("./views/list").then((m) => m.ListView), {
+  ssr: false,
+  loading: viewSkeleton,
+});
+const CalendarView = dynamic(() => import("./views/calendar").then((m) => m.CalendarView), {
+  ssr: false,
+  loading: viewSkeleton,
+});
+const TimelineView = dynamic(() => import("./views/timeline").then((m) => m.TimelineView), {
+  ssr: false,
+  loading: viewSkeleton,
+});
+const ChartView = dynamic(() => import("./views/chart").then((m) => m.ChartView), {
+  ssr: false,
+  loading: viewSkeleton,
+});
+const MapView = dynamic(() => import("./views/map").then((m) => m.MapView), {
+  ssr: false,
+  loading: viewSkeleton,
+});
+const FeedView = dynamic(() => import("./views/feed").then((m) => m.FeedView), {
+  ssr: false,
+  loading: viewSkeleton,
+});
+const FormBuilder = dynamic(() => import("@/forms/builder").then((m) => m.FormBuilder), {
+  ssr: false,
+  loading: viewSkeleton,
+});
+
+function LayoutView({
+  view,
+  store,
+  inline,
+}: {
+  view: ViewDTO;
+  store: DatabaseStore;
+  inline?: boolean;
+}) {
+  switch (view.layout) {
+    case "table":
+      return <TableView store={store} hang={!inline} />;
+    case "board":
+      return <BoardView store={store} />;
+    case "gallery":
+      return <GalleryView store={store} />;
+    case "list":
+      return <ListView store={store} />;
+    case "calendar":
+      return <CalendarView store={store} />;
+    case "timeline":
+      return <TimelineView store={store} />;
+    case "chart":
+      return <ChartView store={store} />;
+    case "map":
+      return <MapView store={store} />;
+    case "feed":
+      return <FeedView store={store} />;
+    case "form":
+      return <FormBuilder viewId={view.id} store={store} />;
+  }
+  return null;
+}
 
 export function DatabaseSurface({
   databaseId,
@@ -44,12 +116,19 @@ export function DatabaseSurface({
   const router = useRouter();
   const { user } = useWorkspace();
   const { toast } = useToast();
-  const store = useDatabaseData(databaseId, { ownerBlockId, initialViewId });
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const store = useDatabaseData(databaseId, {
+    ownerBlockId,
+    initialViewId,
+    readOnly: !!forcedReadOnly,
+    onError: (message) => toastRef.current(message, { tone: "error" }),
+  });
   const [peek, setPeek] = useState<{ pageId: string; mode: "side" | "center" } | null>(null);
   const [pageRefs, setPageRefs] = useState<Map<string, PageRefLite>>(new Map());
-  const [fileRefs, setFileRefs] = useState(
-    new Map<string, { id: string; name: string; mime: string }>(),
-  );
+  const [fileRefs, setFileRefs] = useState(new Map<string, FileRefLite>());
+  const requestedPages = useRef(new Set<string>());
+  const requestedFiles = useRef(new Set<string>());
 
   const { database, view, loading, error, members, updateValue, refresh } = store;
   const deepLinked = useRef(false);
@@ -63,47 +142,54 @@ export function DatabaseSurface({
     if (view?.id) viewChanged.current?.(view.id);
   }, [view?.id]);
 
-  const registerPageRefs = useCallback(
-    (ids: string[]) => {
-      const missing = ids.filter((id) => id && !pageRefs.has(id));
-      if (!missing.length) return;
-      apiGet<{ pages: PageRefLite[] }>(`/api/pages/lookup?ids=${missing.join(",")}`)
-        .then((r) =>
-          setPageRefs((prev) => {
-            const next = new Map(prev);
-            for (const p of r.pages) next.set(p.id, p);
-            return next;
-          }),
-        )
-        .catch(() => {});
-    },
-    [pageRefs],
-  );
+  const registerPageRefs = useCallback((ids: string[]) => {
+    const missing = [...new Set(ids)].filter((id) => id && !requestedPages.current.has(id));
+    if (!missing.length) return;
+    for (const id of missing) requestedPages.current.add(id);
+    apiGet<{ pages: PageRefLite[] }>(`/api/pages/lookup?ids=${missing.join(",")}`)
+      .then((r) => {
+        if (!r.pages.length) return;
+        setPageRefs((prev) => {
+          const next = new Map(prev);
+          for (const p of r.pages) next.set(p.id, p);
+          return next;
+        });
+      })
+      .catch(() => {
+        for (const id of missing) requestedPages.current.delete(id);
+      });
+  }, []);
 
   useEffect(() => {
+    if (!database) return;
+    const types = new Map(database.properties.map((p) => [p.id, p.type]));
     const ids = new Set<string>();
     const fileIds = new Set<string>();
     for (const row of store.rows)
       for (const [propId, value] of Object.entries(row.values)) {
-        const property = database?.properties.find((p) => p.id === propId);
-        if (!property || !Array.isArray(value)) continue;
-        if (property.type === "relation") for (const v of value) ids.add(String(v));
-        if (property.type === "files") for (const v of value) fileIds.add(String(v));
+        if (!Array.isArray(value)) continue;
+        const type = types.get(propId);
+        if (type === "relation") for (const v of value) ids.add(String(v));
+        if (type === "files")
+          for (const v of value) if (!requestedFiles.current.has(String(v))) fileIds.add(String(v));
       }
     if (ids.size) registerPageRefs([...ids]);
-    if (fileIds.size)
-      apiGet<{ files: { id: string; name: string; mime: string }[] }>(
-        `/api/files/lookup?ids=${[...fileIds].join(",")}`,
-      )
-        .then((r) =>
-          setFileRefs((prev) => {
-            const next = new Map(prev);
-            for (const f of r.files) next.set(f.id, f);
-            return next;
-          }),
-        )
-        .catch(() => {});
-  }, [store.rows, database]);
+    if (!fileIds.size) return;
+    const missing = [...fileIds];
+    for (const id of missing) requestedFiles.current.add(id);
+    apiGet<{ files: FileRefLite[] }>(`/api/files/lookup?ids=${missing.join(",")}`)
+      .then((r) => {
+        if (!r.files.length) return;
+        setFileRefs((prev) => {
+          const next = new Map(prev);
+          for (const f of r.files) next.set(f.id, f);
+          return next;
+        });
+      })
+      .catch(() => {
+        for (const id of missing) requestedFiles.current.delete(id);
+      });
+  }, [store.rows, database?.properties]);
 
   const openRow = useCallback(
     (pageId: string, mode?: "side" | "center" | "full") => {
@@ -141,16 +227,32 @@ export function DatabaseSurface({
     history.replaceState(null, "", url.toString());
   }, []);
 
+  const schema = useMemo(
+    () => database,
+    [
+      database?.pageId,
+      database?.title,
+      database?.icon,
+      database?.cover,
+      database?.description,
+      database?.isInline,
+      database?.titlePropertyId,
+      database?.locked,
+      database?.properties,
+    ],
+  );
+  const readOnly = !!forcedReadOnly || !!view?.locked;
+
   const contextValue = useMemo<DatabaseContextValue | null>(
     () =>
-      database
+      schema
         ? {
-            database,
+            database: schema,
             members,
             pageRefs,
             fileRefs,
             currentUserId: user.id,
-            readOnly: !!forcedReadOnly || !!view?.locked,
+            readOnly,
             updateValue,
             openRow,
             refresh,
@@ -159,13 +261,12 @@ export function DatabaseSurface({
           }
         : null,
     [
-      database,
+      schema,
       members,
       pageRefs,
       fileRefs,
       user.id,
-      forcedReadOnly,
-      view?.locked,
+      readOnly,
       updateValue,
       openRow,
       refresh,
@@ -176,9 +277,25 @@ export function DatabaseSurface({
 
   if (error)
     return (
-      <div className="flex items-center gap-2 rounded-[4px] bg-[var(--bg-hover)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
-        <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
-        <span>{error}</span>
+      <div
+        role="alert"
+        className="flex items-center gap-2 rounded-[4px] bg-[var(--bg-hover)] px-3 py-4 text-[14px] text-[var(--text-secondary)]"
+      >
+        {store.accessDenied ? (
+          <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
+        ) : (
+          <AlertTriangle size={15} className="shrink-0 text-[var(--text-tertiary)]" />
+        )}
+        <span className="min-w-0 flex-1">{error}</span>
+        {store.accessDenied ? null : (
+          <button
+            type="button"
+            onClick={() => void store.retry()}
+            className="easel-hover shrink-0 rounded-[6px] px-2 py-1 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
+          >
+            Try again
+          </button>
+        )}
       </div>
     );
 
@@ -191,6 +308,16 @@ export function DatabaseSurface({
     });
     refresh();
   };
+
+  const queryNotice = store.queryError ? (
+    <div className="mb-2">
+      <ErrorNotice
+        title="This view couldn’t be loaded"
+        detail={store.queryError}
+        onRetry={() => void store.retry()}
+      />
+    </div>
+  ) : null;
 
   return (
     <DatabaseContext.Provider value={contextValue}>
@@ -211,16 +338,12 @@ export function DatabaseSurface({
               <Loader2 size={14} className="animate-spin text-[var(--text-tertiary)]" />
             </div>
           ) : null}
-          {view.layout === "table" ? <TableView store={store} /> : null}
-          {view.layout === "board" ? <BoardView store={store} /> : null}
-          {view.layout === "gallery" ? <GalleryView store={store} /> : null}
-          {view.layout === "list" ? <ListView store={store} /> : null}
-          {view.layout === "calendar" ? <CalendarView store={store} /> : null}
-          {view.layout === "timeline" ? <TimelineView store={store} /> : null}
-          {view.layout === "chart" ? <ChartView store={store} /> : null}
-          {view.layout === "map" ? <MapView store={store} /> : null}
-          {view.layout === "feed" ? <FeedView store={store} /> : null}
-          {view.layout === "form" ? <FormBuilder viewId={view.id} store={store} /> : null}
+          {queryNotice}
+          {store.queryError && !store.result ? null : (
+            <ErrorBoundary resetKey={`${view.id}:${view.layout}`} label="This view">
+              <LayoutView view={view} store={store} inline={inline} />
+            </ErrorBoundary>
+          )}
         </div>
 
         {!inline && view.layout === "table" ? (

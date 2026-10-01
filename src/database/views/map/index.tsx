@@ -38,12 +38,12 @@ const placeOf = (row: RowDTO, propertyId: string): PlaceValue | null => {
 
 export function MapView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, hasMore, loadingMore } = store;
+  const loadFailed = !!store.loadMoreError;
   const { openRow, readOnly, updateValue } = useDatabase();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [center, setCenter] = useState<{ lat: number; lng: number; zoom: number } | null>(null);
   const [selected, setSelected] = useState<string[] | null>(null);
   const [showUnlocated, setShowUnlocated] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
   const fitted = useRef<string | null>(null);
   const interacted = useRef(false);
 
@@ -82,7 +82,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
 
   useEffect(() => {
     if (!hasMore || loadingMore || capped || loadFailed || !placeProperty) return;
-    store.loadMore().catch(() => setLoadFailed(true));
+    void store.loadMore();
   }, [hasMore, loadingMore, capped, loadFailed, placeProperty, rows.length]);
 
   const onResize = useCallback(
@@ -238,6 +238,14 @@ export function MapView({ store }: { store: DatabaseStore }) {
         <span className="flex-1" />
         {loadingMore ? (
           <Loader2 size={13} className="animate-spin text-[var(--text-tertiary)]" />
+        ) : loadFailed ? (
+          <button
+            type="button"
+            onClick={() => void store.loadMore()}
+            className="easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          >
+            Couldn’t load every row · Retry
+          </button>
         ) : null}
         <button
           type="button"

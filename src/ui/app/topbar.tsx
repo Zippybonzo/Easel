@@ -6,7 +6,6 @@ import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
   BarChart3,
-  ChevronsRight,
   Clock,
   Copy,
   CornerUpRight,
@@ -17,15 +16,17 @@ import {
   Menu as MenuIcon,
   MessageSquare,
   MoreHorizontal,
+  PanelLeft,
   PanelRight,
   Share2,
   Star,
   Trash2,
   Type,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { AvatarStack } from "../avatar";
 import { Button } from "../button";
 import {
@@ -43,10 +44,27 @@ import { PageIcon } from "../page-icon";
 import { printPage } from "../print";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { useLatch } from "../use-latch";
 import { PageMenuExtras } from "../wiki/page-menu";
-import { MoveToDialog } from "./move-to";
-import { useWorkspace } from "./providers";
-import { ShareDialog } from "./share-dialog";
+import { announceNavigation } from "./nav-intent";
+import { usePresence, useWorkspace } from "./providers";
+
+const loadShareDialog = () => import("./share-dialog").then((m) => m.ShareDialog);
+
+const ShareDialog = dynamic(loadShareDialog, { ssr: false });
+
+const AnchoredShareDialog = dynamic(loadShareDialog, {
+  ssr: false,
+  loading: () => (
+    <Button size="sm" variant="subtle" className="text-[var(--tb-text)] hover:bg-[var(--tb-hover)]">
+      Share
+    </Button>
+  ),
+});
+
+const MoveToDialog = dynamic(() => import("./move-to").then((m) => m.MoveToDialog), {
+  ssr: false,
+});
 
 function countWords(): number | null {
   const root = document.querySelector(".easel-editor .bn-editor");
@@ -84,7 +102,7 @@ export type PageMeta = {
 const topbarIconClass =
   "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
 
-export function Topbar({
+function TopbarImpl({
   breadcrumbs,
   page,
   sidebarCollapsed,
@@ -108,15 +126,51 @@ export function Topbar({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const { presence, user, workspace } = useWorkspace();
+  const { user, workspace } = useWorkspace();
+  const presence = usePresence();
   const [favorite, setFavorite] = useState(page?.favorite ?? false);
   const [shareOpen, setShareOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const shareMounted = useLatch(shareOpen);
+  const moveMounted = useLatch(moveOpen);
   const [wordCount, setWordCount] = useState<number | null>(null);
+  const [liveTitle, setLiveTitle] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => setFavorite(page?.favorite ?? false), [page?.favorite, page?.id]);
 
-  const onPage = page ? presence.filter((p) => p.pageId === page.id && p.userId !== user.id) : [];
+  const pageId = page?.id;
+
+  useEffect(() => setLiveTitle(null), [pageId]);
+
+  useEffect(() => {
+    const onTitle = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: unknown; title?: unknown } | null>).detail;
+      if (!detail || typeof detail.id !== "string" || typeof detail.title !== "string") return;
+      setLiveTitle({ id: detail.id, title: detail.title });
+    };
+    window.addEventListener("easel:page-title", onTitle);
+    return () => window.removeEventListener("easel:page-title", onTitle);
+  }, []);
+
+  const crumbs = useMemo(
+    () =>
+      liveTitle
+        ? breadcrumbs.map((entry) =>
+            entry.id === liveTitle.id && !entry.href ? { ...entry, title: liveTitle.title } : entry,
+          )
+        : breadcrumbs,
+    [breadcrumbs, liveTitle],
+  );
+
+  const openCrumb = (entry: BreadcrumbEntry) => {
+    if (entry.href || entry.id === pageId) return;
+    announceNavigation({ id: entry.id, title: entry.title, icon: entry.icon, kind: entry.kind });
+  };
+
+  const onPage = useMemo(
+    () => (pageId ? presence.filter((p) => p.pageId === pageId && p.userId !== user.id) : []),
+    [presence, pageId, user.id],
+  );
 
   const patch = async (body: Record<string, unknown>) => {
     if (!page) return;
@@ -133,15 +187,11 @@ export function Topbar({
 
   // A phone has room for the current page only; wider screens keep the trail.
   const shown = mobile
-    ? breadcrumbs.slice(-1)
-    : breadcrumbs.length > 4
-      ? [
-          breadcrumbs[0]!,
-          { id: "__ellipsis", title: "…" } as BreadcrumbEntry,
-          ...breadcrumbs.slice(-2),
-        ]
-      : breadcrumbs;
-  const hidden = !mobile && breadcrumbs.length > 4 ? breadcrumbs.slice(1, -2) : [];
+    ? crumbs.slice(-1)
+    : crumbs.length > 4
+      ? [crumbs[0]!, { id: "__ellipsis", title: "…" } as BreadcrumbEntry, ...crumbs.slice(-2)]
+      : crumbs;
+  const hidden = !mobile && crumbs.length > 4 ? crumbs.slice(1, -2) : [];
 
   return (
     <header
@@ -181,7 +231,7 @@ export function Topbar({
               onClick={onExpandSidebar}
               aria-label="Open sidebar"
             >
-              <ChevronsRight size={18} />
+              <PanelLeft size={18} strokeWidth={1.75} />
             </button>
           </Tooltip>
         ) : null}
@@ -216,7 +266,10 @@ export function Topbar({
                             fallback={false}
                           />
                         }
-                        onSelect={() => router.push(crumb.href ?? `/${crumb.id}`)}
+                        onSelect={() => {
+                          openCrumb(crumb);
+                          router.push(crumb.href ?? `/${crumb.id}`);
+                        }}
                       >
                         <span className="truncate">{crumb.title || "Untitled"}</span>
                       </MenuItem>
@@ -226,6 +279,7 @@ export function Topbar({
               ) : (
                 <Link
                   href={entry.href ?? `/${entry.id}`}
+                  onNavigate={() => openCrumb(entry)}
                   className="easel-hover flex min-w-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                 >
                   <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
@@ -263,7 +317,7 @@ export function Topbar({
           {page ? (
             <>
               {mobile ? null : (
-                <ShareDialog
+                <AnchoredShareDialog
                   pageId={page.id}
                   open={shareOpen}
                   onOpenChange={setShareOpen}
@@ -526,8 +580,10 @@ export function Topbar({
           ) : null}
         </div>
       </div>
-      {page ? <MoveToDialog pageId={page.id} open={moveOpen} onOpenChange={setMoveOpen} /> : null}
-      {page && mobile ? (
+      {page && moveMounted ? (
+        <MoveToDialog pageId={page.id} open={moveOpen} onOpenChange={setMoveOpen} />
+      ) : null}
+      {page && mobile && shareMounted ? (
         <ShareDialog
           pageId={page.id}
           open={shareOpen}
@@ -538,3 +594,5 @@ export function Topbar({
     </header>
   );
 }
+
+export const Topbar = memo(TopbarImpl);

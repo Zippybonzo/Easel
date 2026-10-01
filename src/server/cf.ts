@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 export type EaselEnv = {
@@ -28,19 +29,35 @@ export type EaselEnv = {
   E2E_TEST_MODE?: string;
 };
 
+type Scope = { env: EaselEnv; ctx: ExecutionContext | null };
+
+const scope = new AsyncLocalStorage<Scope>();
+
+const detachedCtx = {
+  waitUntil: () => {},
+  passThroughOnException: () => {},
+} as unknown as ExecutionContext;
+
+export function runWithEnv<T>(e: EaselEnv, executionCtx: ExecutionContext | null, fn: () => T): T {
+  return scope.run({ env: e, ctx: executionCtx }, fn);
+}
+
 let override: EaselEnv | null = null;
 export const setEnvOverride = (e: EaselEnv | null) => {
   override = e;
 };
 
 export function env(): EaselEnv {
+  const scoped = scope.getStore();
+  if (scoped) return scoped.env;
   if (override) return override;
   return getCloudflareContext().env as unknown as EaselEnv;
 }
 
 export function ctx(): ExecutionContext {
-  if (override)
-    return { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
+  const scoped = scope.getStore();
+  if (scoped) return scoped.ctx ?? detachedCtx;
+  if (override) return detachedCtx;
   return getCloudflareContext().ctx as ExecutionContext;
 }
 

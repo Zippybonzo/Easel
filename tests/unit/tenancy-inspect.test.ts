@@ -130,4 +130,19 @@ describe("API tokens", () => {
     expect((await call(getPage, { params: { pageId: "b-page" } })).status).toBe(404);
     expect(await resolvePagePermission({ id: "bob" } as any, "b-page")).toBe("full");
   });
+
+  it("don't reuse a level the same user's browser session cached for another workspace", async () => {
+    const { hashToken } = await import("@/server/auth/session");
+    await env.DB.prepare(
+      "INSERT INTO api_tokens (id, user_id, name, token_hash, scopes, workspace_id, created_at, updated_at) VALUES ('tok', 'bob', 't', ?, '[\"read\"]', 'ws-default', '2026', '2026')",
+    )
+      .bind(await hashToken("secret-token"))
+      .run();
+    localClear();
+    expect(await resolvePagePermission({ id: "bob" } as any, "b-page")).toBe("full");
+    setRequestCookies({});
+    setRequestHeaders({ authorization: "Bearer secret-token" });
+    const auth = await getAuth();
+    expect(await resolvePagePermission(auth!.user, "b-page")).toBe("none");
+  });
 });

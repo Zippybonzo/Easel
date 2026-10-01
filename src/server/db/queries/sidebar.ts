@@ -1,7 +1,7 @@
 import { filterVisiblePageIds, visibleTeamspaceIds } from "../../permissions/resolve";
 import type { WorkspaceContext } from "../../tenancy/context";
 import { all } from "../client";
-import { favoritePages } from "./pages";
+import { favoritePages, recentPages } from "./pages";
 import { listTeamspaces } from "./teamspaces";
 
 export type SidebarNode = {
@@ -26,6 +26,7 @@ export type SidebarTree = {
   }[];
   private: SidebarNode[];
   shared: SidebarNode[];
+  recents: SidebarNode[];
 };
 
 const toNode = (r: any): SidebarNode => ({
@@ -38,6 +39,8 @@ const toNode = (r: any): SidebarNode => ({
   parentType: r.parent_type ?? "teamspace",
   sortIndex: r.sort_index ?? 0,
 });
+
+const RECENT_LIMIT = 5;
 
 const TOP_LEVEL_SQL = `
   SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
@@ -57,8 +60,6 @@ const TOP_LEVEL_SQL = `
  */
 export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
   const { user } = ctx;
-  const teamspaceIds = await visibleTeamspaceIds(ctx);
-  const spaces = await listTeamspaces(ctx.workspace.id, teamspaceIds);
   const visibleNodes = async (nodes: SidebarNode[]) => {
     const visible = await filterVisiblePageIds(
       user,
@@ -66,48 +67,56 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
     );
     return nodes.filter((n) => visible.has(n.id));
   };
-  const teamspaceNodes = await Promise.all(
-    spaces.map(async (ts) => {
-      const nodes = (await all<any>(TOP_LEVEL_SQL, ["teamspace", ts.id])).map(toNode);
-      return {
-        id: ts.id,
-        name: ts.name,
-        icon: ts.icon,
-        access: ts.access,
-        pages: ctx.role === "guest" ? await visibleNodes(nodes) : nodes,
-      };
-    }),
-  );
+  const teamspaceTree = async () => {
+    const [teamspaceIds, spaces] = await Promise.all([
+      visibleTeamspaceIds(ctx),
+      listTeamspaces(ctx.workspace.id),
+    ]);
+    const allowed = new Set(teamspaceIds);
+    return Promise.all(
+      spaces
+        .filter((ts) => allowed.has(ts.id))
+        .map(async (ts) => {
+          const nodes = (await all<any>(TOP_LEVEL_SQL, ["teamspace", ts.id])).map(toNode);
+          return {
+            id: ts.id,
+            name: ts.name,
+            icon: ts.icon,
+            access: ts.access,
+            pages: ctx.role === "guest" ? await visibleNodes(nodes) : nodes,
+          };
+        }),
+    );
+  };
 
-  const privatePages = (
-    await all<any>(
+  const [teamspaceNodes, privatePages, shared, favorites, recents] = await Promise.all([
+    teamspaceTree(),
+    all<any>(
       `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
         EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) AS has_children
        FROM pages p WHERE p.workspace_id = ? AND p.archived = 0 AND p.parent_type = 'workspace_private' AND p.created_by = ?
        ORDER BY p.sort_index`,
       [ctx.workspace.id, user.id],
-    )
-  ).map(toNode);
-
-  const shared = (
-    await all<any>(
+    ).then((rows) => rows.map(toNode)),
+    all<any>(
       `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
         EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) AS has_children
        FROM pages p JOIN page_shares s ON s.page_id = p.id
        WHERE p.workspace_id = ? AND p.archived = 0 AND s.subject_type = 'user' AND s.subject_id = ? AND s.inherited = 0
        ORDER BY p.sort_index`,
       [ctx.workspace.id, user.id],
-    )
-  ).map(toNode);
-
-  const favorites = await visibleNodes(
-    (await favoritePages(user.id, ctx.workspace.id)).map(toNode),
-  );
+    ).then((rows) => rows.map(toNode)),
+    favoritePages(user.id, ctx.workspace.id).then((rows) => visibleNodes(rows.map(toNode))),
+    recentPages(user.id, RECENT_LIMIT, ctx.workspace.id).then((rows) =>
+      visibleNodes(rows.map(toNode)),
+    ),
+  ]);
   const tree: SidebarTree = {
     favorites,
     teamspaces: teamspaceNodes,
     private: privatePages,
     shared,
+    recents,
   };
   return tree;
 }

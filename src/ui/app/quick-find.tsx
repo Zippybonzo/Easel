@@ -3,18 +3,16 @@
 import { cn } from "@/lib/cn";
 import { debounce } from "@/lib/debounce";
 import { apiGet, apiPost } from "@/lib/fetcher";
+import { mod } from "@/lib/keyboard";
 import { workspacePath } from "@/lib/paths";
-import { relativeTime } from "@/lib/time";
+import { useIsMobile } from "@/lib/use-media-query";
 import type { SearchHit } from "@/server/search";
 import { Command } from "cmdk";
 import {
-  ArrowUpRight,
   Calendar,
-  CheckSquare,
   Clock,
   Database,
   FileText,
-  Link2,
   Moon,
   Plus,
   Search,
@@ -27,12 +25,23 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../avatar";
+import { ErrorNotice } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
-import { PageIcon } from "../page-icon";
+import { PageIcon, type PageIconValue } from "../page-icon";
+import { crumbFor } from "../search/crumbs";
+import { Highlight, matchParts } from "../search/highlight";
+import { type PreviewCache, PreviewPane, type PreviewSeed } from "../search/preview-pane";
 import { useToast } from "../toast";
+import { type NavIntent, announceNavigation } from "./nav-intent";
 import { useTheme, useWorkspace } from "./providers";
 
-type RecentItem = { id: string; title: string; icon_json: string | null };
+type RecentItem = {
+  id: string;
+  title: string;
+  icon_json: string | null;
+  kind?: "page" | "database";
+  teamspace_id?: string | null;
+};
 type Member = { id: string; name: string; avatarUrl: string | null };
 type Teamspace = { id: string; name: string };
 
@@ -65,6 +74,17 @@ const DATE_RANGES = [
   { label: "Past year", value: () => daysAgo(365) },
 ];
 
+const CLOSE_MS = 120;
+
+const parseIcon = (json: string | null): PageIconValue => {
+  if (!json) return null;
+  try {
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+};
+
 function bucketFor(iso: string | null): string {
   if (!iso) return "Older";
   const then = new Date(iso).getTime();
@@ -91,17 +111,32 @@ export function QuickFind({
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const searchRequest = useRef(0);
   const [value, setValue] = useState("");
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [members, setMembers] = useState<Member[]>([]);
   const [teamspaces, setTeamspaces] = useState<Teamspace[]>([]);
+  const [present, setPresent] = useState(open);
+  const previewCache = useRef<PreviewCache>(new Map());
+  const isMobile = useIsMobile();
+
+  if (open && !present) setPresent(true);
+
+  useEffect(() => {
+    if (open || !present) return;
+    const timer = setTimeout(() => setPresent(false), CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [open, present]);
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
     setHits([]);
     setValue("");
+    setSearchFailed(false);
     setFilters(emptyFilters);
+    previewCache.current = new Map();
     apiGet<RecentItem[]>("/api/pages/recent")
       .then((r: any) =>
         setRecent(Array.isArray(r) ? r : ((r as any).recent ?? (r as any).hits ?? [])),
@@ -117,9 +152,10 @@ export function QuickFind({
 
   const search = useMemo(
     () =>
-      debounce(async (text: string, active: Filters) => {
+      debounce(async (text: string, active: Filters, requestId: number) => {
         if (!text.trim()) {
           setHits([]);
+          setSearchFailed(false);
           setLoading(false);
           return;
         }
@@ -131,18 +167,36 @@ export function QuickFind({
           if (active.kind) params.set("types", active.kind);
           if (active.after) params.set("after", active.after.value);
           const res = await apiGet<{ hits: SearchHit[] }>(`/api/search?${params}`);
+          if (requestId !== searchRequest.current) return;
           setHits(res.hits);
+          setSearchFailed(false);
           setValue(res.hits[0] ? `page:${res.hits[0].pageId}` : "");
+        } catch {
+          if (requestId !== searchRequest.current) return;
+          setHits([]);
+          setValue("");
+          setSearchFailed(true);
         } finally {
-          setLoading(false);
+          if (requestId === searchRequest.current) setLoading(false);
         }
       }, 150),
     [],
   );
 
+  useEffect(() => () => search.cancel(), [search]);
+
   useEffect(() => {
+    const requestId = ++searchRequest.current;
     setLoading(!!query.trim());
-    search(query, filters);
+    setSearchFailed(false);
+    search(query, filters, requestId);
+  }, [query, filters, search]);
+
+  const retrySearch = useCallback(() => {
+    const requestId = ++searchRequest.current;
+    setLoading(!!query.trim());
+    setSearchFailed(false);
+    search(query, filters, requestId);
   }, [query, filters, search]);
 
   const go = useCallback(
@@ -153,8 +207,47 @@ export function QuickFind({
     [onOpenChange, router],
   );
 
+  const openPage = useCallback(
+    (intent: NavIntent) => {
+      announceNavigation(intent);
+      go(`/${intent.id}`);
+    },
+    [go],
+  );
+
   const searching = !!query.trim();
   const selectedPageId = value.startsWith("page:") ? value.slice(5) : null;
+
+  const teamspaceNames = useMemo(
+    () => new Map(teamspaces.map((t) => [t.id, t.name])),
+    [teamspaces],
+  );
+
+  const seed = useMemo((): PreviewSeed | null => {
+    if (!selectedPageId) return null;
+    const hit = hits.find((h) => h.pageId === selectedPageId);
+    if (hit)
+      return {
+        id: hit.pageId,
+        title: hit.title,
+        icon: hit.icon,
+        kind: hit.kind,
+        crumb: crumbFor(
+          hit.teamspaceId ? teamspaceNames.get(hit.teamspaceId) : undefined,
+          hit.path,
+        ),
+      };
+    const item = recent.find((r) => r.id === selectedPageId);
+    if (item)
+      return {
+        id: item.id,
+        title: item.title,
+        icon: parseIcon(item.icon_json),
+        kind: item.kind ?? "page",
+        crumb: crumbFor(item.teamspace_id ? teamspaceNames.get(item.teamspace_id) : undefined, []),
+      };
+    return { id: selectedPageId, title: "", icon: null, kind: "page" };
+  }, [selectedPageId, hits, recent, teamspaceNames]);
 
   const grouped = useMemo(() => {
     const buckets = new Map<string, SearchHit[]>();
@@ -174,11 +267,16 @@ export function QuickFind({
     (filters.kind ? 1 : 0) +
     (filters.after ? 1 : 0);
 
-  if (!open) return null;
+  if (!present) return null;
+  const state = open ? "open" : "closed";
 
   return (
     <div
-      className="easel-fade fixed inset-0 z-[70] flex items-start justify-center bg-black/50 backdrop-blur-[2px] sm:pt-[6vh]"
+      data-state={state}
+      className={cn(
+        "easel-overlay fixed inset-0 z-[70] flex items-start justify-center bg-[var(--bg-overlay)] sm:pt-[8vh]",
+        !open && "pointer-events-none",
+      )}
       onClick={() => onOpenChange(false)}
     >
       <Command
@@ -187,7 +285,8 @@ export function QuickFind({
         value={value}
         onValueChange={setValue}
         loop
-        className="easel-fade-up flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-auto sm:max-h-[78vh] sm:w-[min(860px,calc(100vw-32px))] sm:rounded-[14px]"
+        data-state={state}
+        className="easel-modal flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-auto sm:max-h-[78vh] sm:w-[min(960px,calc(100vw-32px))] sm:rounded-[14px] md:h-[min(620px,80vh)] md:max-h-none"
         style={{
           boxShadow: "var(--shadow-popover)",
           paddingTop: "var(--safe-top)",
@@ -210,6 +309,7 @@ export function QuickFind({
           <Search size={18} className="shrink-0 text-[var(--text-tertiary)]" />
           <Command.Input
             autoFocus
+            data-bare
             value={query}
             onValueChange={setQuery}
             placeholder={`Search in ${workspace.name}…`}
@@ -335,67 +435,68 @@ export function QuickFind({
         </div>
 
         <div className="flex min-h-0 flex-1">
-          <Command.List className="easel-scroll min-w-0 flex-1 overflow-y-auto p-2">
+          <Command.List className="easel-scroll min-w-0 flex-1 overflow-y-auto p-1.5">
             <Command.Empty className="px-3 py-10 text-center text-[13px] text-[var(--text-tertiary)]">
-              {searching ? "No results found" : "Start typing to search"}
+              {searchFailed ? (
+                <ErrorNotice compact title="Search failed" onRetry={retrySearch} />
+              ) : searching ? (
+                "No results found"
+              ) : (
+                "Start typing to search"
+              )}
             </Command.Empty>
 
             {!searching && recent.length ? (
-              <Command.Group
-                heading="Recently visited"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-tertiary)]"
-              >
+              <Command.Group heading="Recently visited" className={groupClass}>
                 {recent.slice(0, 8).map((r) => (
-                  <Command.Item
+                  <ResultRow
                     key={r.id}
-                    value={`page:${r.id}`}
-                    onSelect={() => go(`/${r.id}`)}
-                    className={itemClass}
-                  >
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-                      <PageIcon icon={r.icon_json ? JSON.parse(r.icon_json) : null} size={16} />
-                    </span>
-                    <span className="truncate text-[13px]">{r.title || "Untitled"}</span>
-                  </Command.Item>
+                    id={r.id}
+                    title={r.title}
+                    icon={parseIcon(r.icon_json)}
+                    kind={r.kind ?? "page"}
+                    crumb={crumbFor(
+                      r.teamspace_id ? teamspaceNames.get(r.teamspace_id) : undefined,
+                      [],
+                    )}
+                    query=""
+                    onSelect={() =>
+                      openPage({
+                        id: r.id,
+                        title: r.title ?? "",
+                        icon: parseIcon(r.icon_json),
+                        kind: r.kind,
+                      })
+                    }
+                  />
                 ))}
               </Command.Group>
             ) : null}
 
             {grouped.map(([bucket, list]) => (
-              <Command.Group
-                key={bucket}
-                heading={bucket}
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-tertiary)]"
-              >
+              <Command.Group key={bucket} heading={bucket} className={groupClass}>
                 {list.map((hit) => (
-                  <Command.Item
+                  <ResultRow
                     key={hit.pageId}
-                    value={`page:${hit.pageId}`}
-                    onSelect={() => go(`/${hit.pageId}`)}
-                    className={itemClass}
-                  >
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-                      <PageIcon icon={hit.icon} size={16} kind={hit.kind} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline gap-1.5">
-                        <span className="truncate text-[13px] font-medium">
-                          {hit.title || "Untitled"}
-                        </span>
-                        {hit.path.length ? (
-                          <span className="truncate text-[11px] text-[var(--text-tertiary)]">
-                            {hit.path.map((p) => p.title).join(" / ")}
-                          </span>
-                        ) : null}
-                      </span>
-                      {hit.snippet ? (
-                        <span
-                          className="mt-0.5 block truncate text-[12px] text-[var(--text-tertiary)] [&_mark]:bg-transparent [&_mark]:font-medium [&_mark]:text-[var(--text-primary)]"
-                          dangerouslySetInnerHTML={{ __html: hit.snippet }}
-                        />
-                      ) : null}
-                    </span>
-                  </Command.Item>
+                    id={hit.pageId}
+                    title={hit.title}
+                    icon={hit.icon}
+                    kind={hit.kind}
+                    crumb={crumbFor(
+                      hit.teamspaceId ? teamspaceNames.get(hit.teamspaceId) : undefined,
+                      hit.path,
+                    )}
+                    query={query}
+                    snippet={hit.snippet}
+                    onSelect={() =>
+                      openPage({
+                        id: hit.pageId,
+                        title: hit.title,
+                        icon: hit.icon,
+                        kind: hit.kind,
+                      })
+                    }
+                  />
                 ))}
               </Command.Group>
             ))}
@@ -403,7 +504,7 @@ export function QuickFind({
             {!searching ? (
               <Command.Group
                 heading="Actions"
-                className="mt-1 border-t border-[var(--border)] pt-2 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-tertiary)]"
+                className={cn(groupClass, "mt-1 border-t border-[var(--border)] pt-1")}
               >
                 <ActionItem
                   id="new-page"
@@ -416,7 +517,7 @@ export function QuickFind({
                         parentId: null,
                       });
                       window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                      go(`/${page.id}`);
+                      openPage({ id: page.id, title: "", icon: null });
                     } catch (e) {
                       toast((e as Error).message || "Could not create the page", {
                         tone: "error",
@@ -437,7 +538,12 @@ export function QuickFind({
                         layout: "table",
                       });
                       window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                      go(`/${created.databaseId}`);
+                      openPage({
+                        id: created.databaseId,
+                        title: "Untitled",
+                        icon: null,
+                        kind: "database",
+                      });
                     } catch (e) {
                       toast((e as Error).message || "Could not create the database", {
                         tone: "error",
@@ -476,20 +582,25 @@ export function QuickFind({
             ) : null}
           </Command.List>
 
-          <PreviewPane
-            pageId={selectedPageId}
-            onOpen={(id) => go(`/${id}`)}
-            onCopyLink={(id) => {
-              navigator.clipboard.writeText(`${location.origin}/${id}`);
-              toast("Link copied");
-            }}
-          />
+          {isMobile ? null : (
+            <PreviewPane
+              className="hidden md:flex"
+              seed={seed}
+              cache={previewCache.current}
+              teamspaces={teamspaceNames}
+              onOpen={(page) => openPage(page)}
+              onCopyLink={(id) => {
+                navigator.clipboard.writeText(`${location.origin}/${id}`);
+                toast("Link copied");
+              }}
+            />
+          )}
         </div>
 
         <div className="flex items-center justify-between border-t border-[var(--border)] px-3 py-2 text-[11px] text-[var(--text-tertiary)]">
           <span className="flex items-center gap-3">
             <Hint keys={["↵"]}>Open</Hint>
-            <Hint keys={["⌘", "↵"]}>Open in new tab</Hint>
+            <Hint keys={[mod(), "↵"]}>Open in new tab</Hint>
             <Hint keys={["↑", "↓"]}>Navigate</Hint>
           </span>
           <Hint keys={["esc"]}>Close</Hint>
@@ -500,7 +611,66 @@ export function QuickFind({
 }
 
 const itemClass =
-  "flex cursor-pointer items-center gap-2.5 rounded-[8px] px-2 py-1.5 outline-none data-[selected=true]:bg-[var(--bg-hover)]";
+  "flex min-h-[36px] cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1 outline-none data-[selected=true]:bg-[var(--bg-hover)]";
+
+const groupClass =
+  "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-tertiary)]";
+
+function ResultRow({
+  id,
+  title,
+  icon,
+  kind,
+  crumb,
+  query,
+  snippet,
+  onSelect,
+}: {
+  id: string;
+  title: string;
+  icon: PageIconValue;
+  kind: "page" | "database";
+  crumb: string;
+  query: string;
+  snippet?: string;
+  onSelect: () => void;
+}) {
+  const label = title || "Untitled";
+  const titleMatched = useMemo(
+    () => !query.trim() || matchParts(label, query).some((part) => part.match),
+    [label, query],
+  );
+  return (
+    <Command.Item value={`page:${id}`} onSelect={onSelect} className={itemClass}>
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+        <PageIcon icon={icon} size={20} kind={kind} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <Highlight
+            text={label}
+            query={query}
+            className={cn(
+              "min-w-0 max-w-[75%] shrink-0 truncate text-[14px] leading-[20px] text-[var(--text-primary)]",
+              !title && "text-[var(--text-tertiary)]",
+            )}
+          />
+          {crumb ? (
+            <span className="min-w-0 truncate text-[12px] text-[var(--text-tertiary)]">
+              — {crumb}
+            </span>
+          ) : null}
+        </span>
+        {snippet && !titleMatched ? (
+          <span
+            className="block truncate text-[12px] leading-[16px] text-[var(--text-tertiary)] [&_mark]:bg-transparent [&_mark]:font-medium [&_mark]:text-[var(--text-secondary)]"
+            dangerouslySetInnerHTML={{ __html: snippet }}
+          />
+        ) : null}
+      </span>
+    </Command.Item>
+  );
+}
 
 function Hint({ keys, children }: { keys: string[]; children: React.ReactNode }) {
   return (
@@ -602,176 +772,5 @@ function ActionItem({
       </span>
       <span className="text-[13px]">{title}</span>
     </Command.Item>
-  );
-}
-
-type PreviewData = {
-  id: string;
-  title: string;
-  icon: any;
-  kind: "page" | "database";
-  lastEditedAt: string | null;
-  path: { id: string; title: string }[];
-  lines: { text: string; level: number }[];
-};
-
-const previewCache = new Map<string, PreviewData>();
-
-function blockLines(blocks: any[], limit = 40): { text: string; level: number }[] {
-  const out: { text: string; level: number }[] = [];
-  const inline = (content: any): string => {
-    if (!content) return "";
-    if (typeof content === "string") return content;
-    if (Array.isArray(content)) return content.map(inline).join("");
-    if (content.type === "text") return content.text ?? "";
-    if (content.type === "link") return inline(content.content);
-    if (content.props?.label) return String(content.props.label);
-    return "";
-  };
-  const walk = (list: any[]) => {
-    for (const block of list ?? []) {
-      if (out.length >= limit) return;
-      const text = inline(block.content).trim();
-      const level =
-        block.type === "heading" || block.type === "toggleHeading"
-          ? Number(block.props?.level ?? 1)
-          : 0;
-      if (text) out.push({ text, level });
-      if (block.children?.length) walk(block.children);
-    }
-  };
-  walk(blocks);
-  return out;
-}
-
-function PreviewPane({
-  pageId,
-  onOpen,
-  onCopyLink,
-}: {
-  pageId: string | null;
-  onOpen: (id: string) => void;
-  onCopyLink: (id: string) => void;
-}) {
-  const [data, setData] = useState<PreviewData | null>(
-    pageId ? (previewCache.get(pageId) ?? null) : null,
-  );
-  const [loading, setLoading] = useState(false);
-  const requestRef = useRef(0);
-
-  useEffect(() => {
-    if (!pageId) {
-      setData(null);
-      return;
-    }
-    const cached = previewCache.get(pageId);
-    if (cached) {
-      setData(cached);
-      return;
-    }
-    const token = ++requestRef.current;
-    setLoading(true);
-    const timer = setTimeout(() => {
-      Promise.all([
-        apiGet<{ page: any }>(`/api/pages/${pageId}`).catch(() => null),
-        apiGet<{ blocks: any[] }>(`/api/pages/${pageId}/document`).catch(() => null),
-        apiGet<{ ancestors: { id: string; title: string }[] }>(
-          `/api/pages/${pageId}/breadcrumbs`,
-        ).catch(() => null),
-      ]).then(([meta, doc, crumbs]) => {
-        if (token !== requestRef.current) return;
-        const page = meta?.page;
-        const next: PreviewData = {
-          id: pageId,
-          title: page?.title ?? "Untitled",
-          icon: page?.iconJson ?? null,
-          kind: (page?.kind as "page" | "database") ?? "page",
-          lastEditedAt: page?.lastEditedAt ?? null,
-          path: crumbs?.ancestors ?? [],
-          lines: blockLines(doc?.blocks ?? []),
-        };
-        previewCache.set(pageId, next);
-        setData(next);
-        setLoading(false);
-      });
-    }, 120);
-    return () => {
-      clearTimeout(timer);
-      setLoading(false);
-    };
-  }, [pageId]);
-
-  return (
-    <div className="hidden w-[340px] shrink-0 flex-col border-l border-[var(--border)] lg:flex">
-      {!pageId ? (
-        <div className="flex flex-1 items-center justify-center px-6 text-center text-[12px] text-[var(--text-tertiary)]">
-          Select a result to preview it
-        </div>
-      ) : !data ? (
-        <div className="flex flex-col gap-2 p-4">
-          <div className="easel-skeleton h-5 w-2/3" />
-          <div className="easel-skeleton h-3 w-full" />
-          <div className="easel-skeleton h-3 w-5/6" />
-          <div className="easel-skeleton h-3 w-4/6" />
-        </div>
-      ) : (
-        <>
-          <div className="flex items-center gap-1 border-b border-[var(--border)] px-3 py-2">
-            <span className="min-w-0 flex-1 truncate text-[11px] text-[var(--text-tertiary)]">
-              {data.path.length ? data.path.map((p) => p.title || "Untitled").join(" / ") : "—"}
-            </span>
-            <button
-              type="button"
-              onClick={() => onCopyLink(data.id)}
-              aria-label="Copy link"
-              className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-            >
-              <Link2 size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpen(data.id)}
-              aria-label="Open page"
-              className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-            >
-              <ArrowUpRight size={13} />
-            </button>
-          </div>
-
-          <div className="easel-scroll flex-1 overflow-y-auto px-4 py-4">
-            <PageIcon icon={data.icon} size={36} kind={data.kind} />
-            <h3 className="mt-2 text-[20px] font-bold leading-tight">{data.title || "Untitled"}</h3>
-            {data.lastEditedAt ? (
-              <div className="mt-1 flex items-center gap-1 text-[11px] text-[var(--text-tertiary)]">
-                <Clock size={11} /> Edited {relativeTime(data.lastEditedAt)}
-              </div>
-            ) : null}
-
-            <div className="mt-4 flex flex-col gap-1.5">
-              {data.lines.length ? (
-                data.lines.slice(0, 24).map((line, i) => (
-                  <p
-                    key={`${i}-${line.text.slice(0, 12)}`}
-                    className={cn(
-                      "text-[12px] leading-[18px] text-[var(--text-secondary)]",
-                      line.level === 1 && "text-[14px] font-semibold text-[var(--text-primary)]",
-                      line.level === 2 && "text-[13px] font-semibold text-[var(--text-primary)]",
-                      line.level === 3 && "font-semibold text-[var(--text-primary)]",
-                    )}
-                  >
-                    {line.text}
-                  </p>
-                ))
-              ) : (
-                <p className="flex items-center gap-1.5 text-[12px] text-[var(--text-tertiary)]">
-                  <CheckSquare size={12} />
-                  {loading ? "Loading preview…" : "This page is empty"}
-                </p>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-    </div>
   );
 }

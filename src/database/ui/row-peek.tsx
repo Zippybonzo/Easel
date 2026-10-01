@@ -7,13 +7,14 @@ import { Button } from "@/ui/button";
 import { Dialog, DialogContent } from "@/ui/dialog";
 import { PageIcon } from "@/ui/page-icon";
 import { Skeleton } from "@/ui/skeleton";
+import { useToast } from "@/ui/toast";
 import { ChevronDown, ChevronUp, Maximize2, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../store";
 import type { RowDTO } from "../types";
-import { DatabaseContext, useDatabase } from "./context";
+import { DatabaseContext, type DatabaseContextValue, useDatabase } from "./context";
 import { PropertiesStrip } from "./properties-strip";
 
 const ReadOnlyEditor = dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
@@ -44,34 +45,79 @@ export function RowPeek({
   const isMobile = useIsMobile();
   const { rows } = store;
   const databaseContext = useDatabase();
+  const { toast } = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const asideRef = useRef<HTMLElement | null>(null);
   const index = rows.findIndex((r) => r.id === pageId);
   const [fetched, setFetched] = useState<RowDTO | null>(null);
+  const fetchedRef = useRef(fetched);
+  fetchedRef.current = fetched;
   const [document, setDocument] = useState<any[] | null>(null);
   const [canEdit, setCanEdit] = useState(false);
   const [detached, setDetached] = useState<{ title: string; icon: any } | null>(null);
 
   useEffect(() => {
+    let live = true;
     setDocument(null);
     apiGet<{ blocks: any[]; canEdit: boolean }>(`/api/pages/${pageId}/document`)
       .then((r) => {
+        if (!live) return;
         setDocument(r.blocks);
         setCanEdit(r.canEdit);
       })
-      .catch(() => setDocument([]));
+      .catch(() => {
+        if (live) setDocument([]);
+      });
+    return () => {
+      live = false;
+    };
   }, [pageId]);
 
   useEffect(() => {
     setFetched(null);
-    if (index >= 0) return setDetached(null);
     setDetached(null);
+    if (index >= 0) return;
+    let live = true;
     apiGet<{ row: RowDTO | null }>(`/api/rows/${pageId}`)
       .then((r) => {
+        if (!live) return;
         if (r.row) setFetched(r.row);
         else setDetached({ title: "Untitled", icon: null });
       })
-      .catch(() => setDetached({ title: "Untitled", icon: null }));
+      .catch(() => {
+        if (live) setDetached({ title: "Untitled", icon: null });
+      });
+    return () => {
+      live = false;
+    };
   }, [pageId, index >= 0]);
+
+  const fetchedContext = useMemo<DatabaseContextValue>(
+    () => ({
+      ...databaseContext,
+      updateValue: async (id, propertyId, value) => {
+        const current = fetchedRef.current;
+        const previous = current?.id === id ? current.values[propertyId] : undefined;
+        setFetched((prev) =>
+          prev?.id === id ? { ...prev, values: { ...prev.values, [propertyId]: value } } : prev,
+        );
+        try {
+          await apiPatch(`/api/rows/${id}/values`, { values: { [propertyId]: value } });
+        } catch (e) {
+          setFetched((prev) =>
+            prev?.id === id && prev.values[propertyId] === value
+              ? { ...prev, values: { ...prev.values, [propertyId]: previous } }
+              : prev,
+          );
+          toastRef.current((e as Error).message || "That change could not be saved", {
+            tone: "error",
+          });
+        }
+      },
+    }),
+    [databaseContext],
+  );
 
   const loadedRow = rows[index];
   const row = loadedRow ?? fetched ?? undefined;
@@ -155,24 +201,14 @@ export function RowPeek({
 
       <div className="easel-touch-scroll flex-1 overflow-y-auto easel-scroll px-5 py-6 sm:px-10 sm:py-8">
         <div className="mb-4 flex items-center gap-2">
-          <PageIcon icon={icon} size={isMobile ? 32 : 40} />
+          {icon ? <PageIcon icon={icon} size={isMobile ? 32 : 40} /> : null}
           <h1 className="text-[24px] font-bold leading-tight sm:text-[32px]">
             {title || (isTemplate ? "Untitled template" : "Untitled")}
           </h1>
         </div>
         {loadedRow ? <PropertiesStrip store={store} row={loadedRow} /> : null}
         {!loadedRow && fetched ? (
-          <DatabaseContext.Provider
-            value={{
-              ...databaseContext,
-              updateValue: async (id, propertyId, value) => {
-                setFetched((prev) =>
-                  prev ? { ...prev, values: { ...prev.values, [propertyId]: value } } : prev,
-                );
-                await apiPatch(`/api/rows/${id}/values`, { values: { [propertyId]: value } });
-              },
-            }}
-          >
+          <DatabaseContext.Provider value={fetchedContext}>
             <PropertiesStrip store={store} row={fetched} />
           </DatabaseContext.Provider>
         ) : null}

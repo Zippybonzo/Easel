@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import handler from "../.open-next/worker.js";
-import { type EaselEnv, setEnvOverride } from "../src/server/cf";
+import { type EaselEnv, runWithEnv } from "../src/server/cf";
 import { runScheduled } from "../src/server/cron";
 import { PageDocument as PageDocumentDO } from "../src/server/durable-objects/page-document";
 import { RateLimiter as RateLimiterDO } from "../src/server/durable-objects/rate-limiter";
@@ -12,22 +12,16 @@ import { handleWebSocket, isWebSocketRoute } from "../src/server/ws";
 export default {
   async fetch(request: Request, env: EaselEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    if (isWebSocketRoute(url)) return handleWebSocket(request, env);
+    if (isWebSocketRoute(url)) return handleWebSocket(request, env, ctx);
     return handler.fetch(request as never, env as never, ctx);
   },
 
   async queue(batch: MessageBatch<unknown>, env: EaselEnv, ctx: ExecutionContext): Promise<void> {
-    setEnvOverride(env);
-    try {
-      await consumeBatch(batch as MessageBatch<Job>);
-    } finally {
-      setEnvOverride(null);
-    }
+    await runWithEnv(env, ctx, () => consumeBatch(batch as MessageBatch<Job>));
   },
 
   async scheduled(event: ScheduledController, env: EaselEnv, ctx: ExecutionContext): Promise<void> {
-    setEnvOverride(env);
-    ctx.waitUntil(runScheduled(event.cron).finally(() => setEnvOverride(null)));
+    ctx.waitUntil(runWithEnv(env, ctx, () => runScheduled(event.cron)));
   },
 } satisfies ExportedHandler<EaselEnv>;
 

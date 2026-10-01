@@ -98,9 +98,34 @@
 
 .easel-editor .bn-inline-content:has(> .bn-inline-content-placeholder)::before,
 .easel-editor [data-is-empty-and-focused] [data-inline-content-type]::before,
-.easel-editor .bn-inline-content::before {
+.easel-editor .bn-inline-content::before,
+.easel-editor .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
   color: var(--text-tertiary);
   font-style: normal;
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="heading"][data-level="1"]
+  .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Heading 1";
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="heading"][data-level="2"]
+  .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Heading 2";
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="heading"][data-level="3"]
+  .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Heading 3";
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="heading"][data-level="4"]
+  .bn-inline-content:has(> .ProseMirror-trailingBreak:only-child)::before {
+  content: "Heading 4";
 }
 
 .easel-editor .bn-block-content[data-is-empty-and-focused]::before {
@@ -115,32 +140,63 @@
   color: var(--text-tertiary);
 }
 
-.easel-editor .bn-side-menu button {
-  opacity: 0;
-  transition: opacity 100ms ease-out, background-color 100ms ease-out;
-  border-radius: 6px;
-  height: 24px;
-  width: 20px;
+/*
+ * BlockNote mounts the side menu as a floating element (outside the block) only
+ * while a block is hovered, and fades it in itself, so the buttons stay visible.
+ */
+.easel-editor .bn-side-menu button.bn-button {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary);
+  box-shadow: none;
+  transition: background-color var(--dur-hover) ease-in;
 }
 
-.easel-editor .bn-block-outer:hover > .bn-block > .bn-side-menu button,
-.easel-editor .bn-side-menu button:focus-visible,
-.easel-editor .bn-side-menu[data-open="true"] button {
-  opacity: 1;
+.easel-editor .bn-side-menu button.bn-button[draggable="true"] {
+  width: 18px;
+  cursor: grab;
 }
 
-.easel-editor .bn-side-menu button:hover {
+/* The "+" click handler sits on the icon, so it fills the button and the padding shrinks the glyph. */
+.easel-editor .bn-side-menu button.bn-button > svg {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+}
+
+.easel-editor .bn-side-menu button.bn-button[draggable="true"] > svg {
+  width: 18px;
+  height: 24px;
+  padding: 0;
+}
+
+.easel-editor .bn-side-menu button.bn-button:hover,
+.easel-editor .bn-side-menu button.bn-button[data-state="open"] {
   background: var(--bg-hover);
+  color: var(--text-tertiary);
 }
 
-.easel-editor blockquote,
-.easel-editor [data-content-type="quote"] {
-  border-left: 3px solid var(--text-primary);
-  padding-left: 14px;
+.easel-editor .bn-side-menu button.bn-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.easel-editor .bn-block-content[data-content-type="quote"] {
   margin-block: 6px;
+}
+
+.easel-editor .bn-block-content[data-content-type="quote"] > blockquote {
+  margin: 0;
+  padding-left: 14px;
+  border-left: 3px solid currentColor;
+  color: inherit;
 }
 
 .easel-editor [data-content-type="codeBlock"] {
@@ -303,6 +359,10 @@
   background: var(--bg-hover);
 }
 
+.easel-suggestion-menu {
+  box-shadow: var(--shadow-popover);
+}
+
 .easel-editor .collaboration-cursor__caret {
   border-left: 1px solid currentColor;
   border-right: 1px solid currentColor;
@@ -352,10 +412,10 @@
 .easel-editor [data-inline-code] {
   font-family: var(--font-mono);
   font-size: 0.85em;
-  background: var(--color-bg-red);
+  background: rgba(135, 131, 120, 0.15);
   color: #eb5757;
   padding: 0.2em 0.4em;
-  border-radius: 3px;
+  border-radius: 4px;
 }
 
 .easel-editor figure figcaption {
@@ -818,16 +878,42 @@
   cursor: pointer;
 }
 
-.easel-editor .bn-block-content[data-content-type="checkListItem"] > div > div {
-  min-width: 26px;
-  padding-right: 6px;
-  align-items: center;
-}
-
-.easel-editor .bn-block-content[data-content-type="checkListItem"] > div > div > input {
+/* BlockNote renders the checkbox as a direct sibling of the text: div > input + p. */
+.easel-editor .bn-block-content[data-content-type="checkListItem"] > input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  box-sizing: border-box;
   width: 16px;
   height: 16px;
-  accent-color: var(--accent);
+  margin: calc((1.5em - 16px) / 2) 8px 0 4px;
+  padding: 0;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  background: transparent no-repeat center / 12px 12px;
+  color: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) ease-in;
+}
+
+.easel-editor .bn-block-content[data-content-type="checkListItem"] > input[type="checkbox"]:hover {
+  background-color: var(--bg-hover);
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="checkListItem"]
+  > input[type="checkbox"]:checked {
+  border-color: transparent;
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 4.9 8.6 9.5 3.6' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="checkListItem"]
+  > input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .easel-editor
@@ -835,4 +921,66 @@
   .bn-inline-content {
   color: var(--text-tertiary);
   text-decoration-color: var(--text-quaternary);
+}
+
+/* ---------------------------------------------------------------- *
+ * Block selection (drag a rectangle from the page margin)
+ * ---------------------------------------------------------------- */
+
+.easel-marquee-box {
+  position: fixed;
+  z-index: 30;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .easel-marquee-box {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+html[data-easel-marquee],
+html[data-easel-marquee] * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  cursor: default !important;
+}
+
+html[data-easel-marquee] .bn-side-menu {
+  visibility: hidden;
+}
+
+.easel-editor
+  .bn-block-outer.easel-block-selected
+  .bn-block-content:not(.bn-block-content .bn-block-content) {
+  position: relative;
+}
+
+.easel-editor
+  .bn-block-outer.easel-block-selected
+  .bn-block-content:not(.bn-block-content .bn-block-content)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: var(--selection);
+  pointer-events: none;
+}
+
+.easel-editor .bn-editor.easel-block-selecting {
+  caret-color: transparent;
+}
+
+.easel-editor .bn-editor.easel-block-selecting ::selection {
+  background: transparent;
+}
+
+.easel-editor .bn-editor.easel-block-selecting .ProseMirror-selectednode,
+.easel-editor .bn-editor.easel-block-selecting .ProseMirror-selectednode > * {
+  outline: none;
+}
+
+.easel-editor .bn-container:has(> .bn-editor.easel-block-selecting) .bn-formatting-toolbar,
+.easel-editor .bn-container:has(> .bn-editor.easel-block-selecting) .bn-link-toolbar {
+  display: none;
 }

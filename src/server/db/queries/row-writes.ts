@@ -17,7 +17,7 @@ import { databases, pages, propertyValues } from "../schema";
 import { loadProperties, propertyMap } from "./database";
 import { filesInWorkspace, inSameWorkspace, workspaceOfPage } from "./lookup";
 import { archivePage, createPage, duplicatePage } from "./pages";
-import { loadRow, requireRowsOf } from "./rows";
+import { loadRow, loadRowsWithProps, requireRowsOf } from "./rows";
 import { setPropertyValues } from "./values";
 
 async function sortSlot(databaseId: string, index: number | undefined): Promise<number> {
@@ -117,12 +117,20 @@ export async function updateRowValues(
   pageId: string,
   values: Record<string, unknown>,
   actorId: string,
+  loaded: { page?: typeof pages.$inferSelect | null; props?: Map<string, PropertyDTO> } = {},
 ): Promise<RowDTO | null> {
-  const page = await db().query.pages.findFirst({ where: eq(pages.id, pageId) });
+  const page =
+    loaded.page !== undefined
+      ? loaded.page
+      : await db().query.pages.findFirst({ where: eq(pages.id, pageId) });
   if (!page?.databaseId) return null;
-  await setPropertyValues(pageId, page.databaseId, values, actorId);
+  const props = loaded.props ?? (await propertyMap(page.databaseId));
+  await setPropertyValues(pageId, page.databaseId, values, actorId, {
+    props,
+    previousCache: page.propertiesCacheJson ?? null,
+  });
   await enqueue({ type: "index_page", pageId });
-  return loadRow(pageId, page.databaseId);
+  return (await loadRowsWithProps([pageId], page.databaseId, props))[0] ?? null;
 }
 
 export async function bulkUpdateRows(
@@ -240,8 +248,9 @@ export async function requireLinkedValues(
   databaseId: string,
   values: Record<string, unknown>,
   pageIds: string[] = [],
+  loadedProps?: Map<string, PropertyDTO>,
 ): Promise<void> {
-  const props = await propertyMap(databaseId);
+  const props = loadedProps ?? (await propertyMap(databaseId));
   for (const [propId, value] of Object.entries(values)) {
     const prop = props.get(propId);
     if (!prop || !Array.isArray(value)) continue;

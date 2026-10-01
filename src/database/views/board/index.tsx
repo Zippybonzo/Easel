@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
 import { iconButtonSmClass } from "@/ui/button";
+import { Chip } from "@/ui/chip";
 import { Input } from "@/ui/inputs";
 import {
   Menu,
@@ -16,6 +17,7 @@ import {
   MenuTrigger,
 } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
+import { useToast } from "@/ui/toast";
 import {
   DndContext,
   type DragEndEvent,
@@ -30,20 +32,21 @@ import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight, MoreHorizontal, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { aggregationShortLabel, formatAggregation } from "../../aggregate";
 import { boardGroupableTypes } from "../../groups";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
 import type { AggregationId, GroupResult, PropertyDTO, RowDTO } from "../../types";
-import { PropertyCell } from "../../ui/cells";
+import { PropertyCell, hasCardValue } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 
 export function BoardView({ store }: { store: DatabaseStore }) {
   const { database, view, groups, rows, updateView, refresh, hiddenGroups } = store;
-  const { readOnly, openRow, updateValue } = useDatabase();
+  const { readOnly, updateValue } = useDatabase();
+  const { toast } = useToast();
   const [dragging, setDragging] = useState<RowDTO | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
@@ -57,6 +60,11 @@ export function BoardView({ store }: { store: DatabaseStore }) {
     const ids = view.visibleProperties ?? [];
     return database.properties.filter((p) => ids.includes(p.id) && p.type !== "title");
   }, [database, view]);
+
+  const preview = view?.options.cardPreview ?? "none";
+  const fitImage = !!view?.options.fitImage;
+  const large = view?.options.cardSize === "large";
+  const cardLook = useMemo(() => ({ preview, fitImage, large }), [preview, fitImage, large]);
 
   if (!database || !view) return null;
 
@@ -110,14 +118,18 @@ export function BoardView({ store }: { store: DatabaseStore }) {
       await updateValue(rowId, groupProperty.id, value);
     }
     if (!overId.startsWith("column:")) {
-      await apiPost("/api/rows/reorder", {
-        databaseId: database.pageId,
-        pageId: rowId,
-        beforeId: overId,
-        groupKey: targetKey,
-        viewId: view.id,
-      });
-      await store.reloadRows();
+      try {
+        await apiPost("/api/rows/reorder", {
+          databaseId: database.pageId,
+          pageId: rowId,
+          beforeId: overId,
+          groupKey: targetKey,
+          viewId: view.id,
+        });
+        await store.reloadRows();
+      } catch (e) {
+        toast((e as Error).message || "Couldn't move the card", { tone: "error" });
+      }
     }
   };
 
@@ -139,11 +151,13 @@ export function BoardView({ store }: { store: DatabaseStore }) {
             store={store}
             groupProperty={groupProperty}
             cardProps={cardProps}
+            cardLook={cardLook}
           />
         ))}
         {hiddenGroups.length ? (
           <HiddenGroups
             hidden={hiddenGroups}
+            status={groupProperty.type === "status"}
             onShow={(key) =>
               updateView({
                 group: {
@@ -157,14 +171,18 @@ export function BoardView({ store }: { store: DatabaseStore }) {
         {!readOnly ? (
           <AddGroup
             onAdd={async (name) => {
-              await apiPost(`/api/properties/${groupProperty.id}/options`, { name });
-              refresh();
+              try {
+                await apiPost(`/api/properties/${groupProperty.id}/options`, { name });
+                refresh();
+              } catch (e) {
+                toast((e as Error).message || "Couldn't add the group", { tone: "error" });
+              }
             }}
           />
         ) : null}
       </div>
       <DragOverlay>
-        {dragging ? <Card row={dragging} store={store} cardProps={cardProps} dragging /> : null}
+        {dragging ? <Card row={dragging} cardProps={cardProps} look={cardLook} dragging /> : null}
       </DragOverlay>
     </DndContext>
   );
@@ -180,11 +198,13 @@ function BoardColumn({
   store,
   groupProperty,
   cardProps,
+  cardLook,
 }: {
   column: GroupResult;
   store: DatabaseStore;
   groupProperty: PropertyDTO;
   cardProps: PropertyDTO[];
+  cardLook: CardLook;
 }) {
   const { view, updateView, createRow } = store;
   const { readOnly } = useDatabase();
@@ -228,12 +248,20 @@ function BoardColumn({
   return (
     <div className="group/column flex w-[260px] shrink-0 flex-col">
       <div className="sticky top-0 z-10 mb-2 flex items-center gap-1.5 bg-[var(--bg-primary)] px-1 py-1">
-        <span
-          className="truncate rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
-          style={{ background: column.color ? `var(--chip-${column.color})` : "var(--bg-hover)" }}
-        >
-          {column.label}
-        </span>
+        {groupProperty.type === "status" ? (
+          <Chip color={column.color ?? "default"} variant="status" className="min-w-0">
+            {column.label}
+          </Chip>
+        ) : (
+          <span
+            className="truncate rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
+            style={{
+              background: column.color ? `var(--chip-${column.color})` : "var(--bg-hover)",
+            }}
+          >
+            {column.label}
+          </span>
+        )}
         <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
         {calculation && calculation.aggregation !== "count_all" ? (
           <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
@@ -345,7 +373,7 @@ function BoardColumn({
           strategy={verticalListSortingStrategy}
         >
           {(column.rows ?? []).map((row) => (
-            <SortableCard key={row.id} row={row} store={store} cardProps={cardProps} />
+            <SortableCard key={row.id} row={row} cardProps={cardProps} look={cardLook} />
           ))}
         </SortableContext>
         {column.nextCursor ? (
@@ -443,9 +471,11 @@ function dropValue(
 
 function HiddenGroups({
   hidden,
+  status,
   onShow,
 }: {
   hidden: GroupResult[];
+  status: boolean;
   onShow: (key: string) => void;
 }) {
   return (
@@ -458,12 +488,18 @@ function HiddenGroups({
           key={g.key}
           className="flex h-8 items-center gap-1.5 rounded-[6px] px-2 hover:bg-[var(--bg-hover)]"
         >
-          <span
-            className="truncate rounded-[3px] px-1.5 text-[13px]"
-            style={{ background: g.color ? `var(--chip-${g.color})` : "var(--bg-hover)" }}
-          >
-            {g.label}
-          </span>
+          {status ? (
+            <Chip color={g.color ?? "default"} variant="status" className="min-w-0">
+              {g.label}
+            </Chip>
+          ) : (
+            <span
+              className="truncate rounded-[3px] px-1.5 text-[13px]"
+              style={{ background: g.color ? `var(--chip-${g.color})` : "var(--bg-hover)" }}
+            >
+              {g.label}
+            </span>
+          )}
           <span className="text-[12px] text-[var(--text-tertiary)]">{g.count}</span>
           <button
             type="button"
@@ -484,14 +520,16 @@ function valueForKey(property: PropertyDTO, key: string): unknown {
   return key || null;
 }
 
+type CardLook = { preview: string; fitImage: boolean; large: boolean };
+
 function SortableCard({
   row,
-  store,
   cardProps,
+  look,
 }: {
   row: RowDTO;
-  store: DatabaseStore;
   cardProps: PropertyDTO[];
+  look: CardLook;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: row.id,
@@ -509,30 +547,30 @@ function SortableCard({
         {...attributes}
         {...listeners}
       >
-        <Card row={row} store={store} cardProps={cardProps} />
+        <Card row={row} cardProps={cardProps} look={look} />
       </div>
     </RowContextMenu>
   );
 }
 
-function Card({
+const Card = memo(function Card({
   row,
-  store,
   cardProps,
+  look,
   dragging,
 }: {
   row: RowDTO;
-  store: DatabaseStore;
   cardProps: PropertyDTO[];
+  look: CardLook;
   dragging?: boolean;
 }) {
-  const { openRow, updateValue, readOnly } = useDatabase();
-  const { view } = store;
-  const preview = view?.options.cardPreview ?? "none";
+  const { openRow, updateValue } = useDatabase();
+  const { preview, fitImage, large } = look;
   const coverFileId =
     preview !== "none" && preview !== "cover"
       ? ((row.values[preview] as string[]) ?? [])[0]
       : row.cover?.fileId;
+  const shownProps = cardProps.filter((p) => hasCardValue(p, row.values[p.id]));
 
   return (
     <div
@@ -549,8 +587,8 @@ function Card({
         <img
           src={fileSrc(coverFileId, "medium")}
           alt=""
-          className={cn("w-full object-cover", view?.options.fitImage ? "object-contain" : "")}
-          style={{ height: view?.options.cardSize === "large" ? 180 : 120 }}
+          className={cn("w-full object-cover", fitImage ? "object-contain" : "")}
+          style={{ height: large ? 180 : 120 }}
         />
       ) : null}
       <div className="p-2.5">
@@ -560,9 +598,9 @@ function Card({
             {row.title || "Untitled"}
           </span>
         </div>
-        {cardProps.length ? (
+        {shownProps.length ? (
           <div className="mt-1.5 flex flex-col gap-1">
-            {cardProps.map((property) => (
+            {shownProps.map((property) => (
               <div key={property.id} className="text-[12px] text-[var(--text-secondary)]">
                 <PropertyCell
                   property={property}
@@ -579,4 +617,4 @@ function Card({
       </div>
     </div>
   );
-}
+});

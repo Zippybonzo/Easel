@@ -1,10 +1,14 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import { matches } from "@/lib/keyboard";
 import { isSettingsPath, settingsTabFromPath, workspacePath } from "@/lib/paths";
+import { readStorage, writeStorage } from "@/lib/storage";
 import { useIsMobile } from "@/lib/use-media-query";
 import type { SidebarTree } from "@/server/db/queries/sidebar";
+import { X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -15,13 +19,86 @@ import {
   useRef,
   useState,
 } from "react";
+import { iconButtonClass } from "../button";
+import { ErrorBoundary, ErrorNotice } from "../error-boundary";
+import { useToast } from "../toast";
+import { useLatch } from "../use-latch";
 import { useInternalLinkRouting } from "./internal-links";
-import { type PanelKind, RightPanel } from "./panels";
+import { clearNavigation, peekNavigation, useNavIntent } from "./nav-intent";
+import type { PanelKind } from "./panels";
+import { PendingPage } from "./pending-page";
 import { useTheme, useWorkspace } from "./providers";
-import { QuickFind } from "./quick-find";
-import { SettingsDialog } from "./settings/dialog";
 import { Sidebar } from "./sidebar";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
+
+const RightPanel = dynamic(() => import("./panels").then((m) => m.RightPanel), {
+  ssr: false,
+  loading: () => (
+    <div
+      className="hidden h-full w-[var(--panel-width)] shrink-0 border-l border-[var(--border)] md:block"
+      aria-hidden
+    />
+  ),
+});
+
+const QuickFind = dynamic(() => import("./quick-find").then((m) => m.QuickFind), { ssr: false });
+
+const SettingsDialog = dynamic(() => import("./settings/dialog").then((m) => m.SettingsDialog), {
+  ssr: false,
+});
+
+const topbarFallback = ({ reset }: { reset: () => void }) => (
+  <div className="sticky top-0 z-20 flex h-[var(--topbar-height)] items-center bg-[var(--bg-primary)] px-3">
+    <ErrorNotice compact title="The top bar failed to load" onRetry={reset} />
+  </div>
+);
+
+function PanelCrash({
+  mobile,
+  onClose,
+  onRetry,
+}: {
+  mobile: boolean;
+  onClose: () => void;
+  onRetry: () => void;
+}) {
+  return (
+    <aside
+      className={cn(
+        "flex flex-col bg-[var(--bg-primary)]",
+        mobile
+          ? "fixed inset-0 z-50"
+          : "h-full w-[var(--panel-width)] shrink-0 border-l border-[var(--border)]",
+      )}
+      style={
+        mobile ? { paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" } : undefined
+      }
+    >
+      <div className="flex h-[var(--topbar-height)] shrink-0 items-center justify-end border-b border-[var(--border)] px-4">
+        <button
+          type="button"
+          className={cn(iconButtonClass, "easel-tap-target")}
+          onClick={onClose}
+          aria-label="Close panel"
+        >
+          <X size={16} />
+        </button>
+      </div>
+      <div className="p-3">
+        <ErrorNotice title="This panel failed to load" onRetry={onRetry} />
+      </div>
+    </aside>
+  );
+}
+
+function OverlayCrash({ label, onClose }: { label: string; onClose: () => void }) {
+  const { toast } = useToast();
+  useEffect(() => {
+    toast(`${label} could not be opened. Please try again.`, { tone: "error" });
+    onClose();
+  }, []);
+  return null;
+}
 
 type ShellContextValue = {
   setBreadcrumbs: (b: BreadcrumbEntry[]) => void;
@@ -52,6 +129,7 @@ export function Shell({
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
   const { workspace } = useWorkspace();
+  const { toast } = useToast();
   const navRef = useRef<{
     current: string | null;
     previous: string | null;
@@ -68,8 +146,23 @@ export function Shell({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const mainRef = useRef<HTMLElement | null>(null);
   const isMobile = useIsMobile();
+  const quickFindMounted = useLatch(quickFind);
+  const settingsMounted = useLatch(settingsOpen);
 
   useInternalLinkRouting();
+
+  useEffect(() => {
+    const warm = () => {
+      void import("./quick-find");
+      void import("./panels");
+    };
+    if ("requestIdleCallback" in window) {
+      const handle = window.requestIdleCallback(warm, { timeout: 5000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(warm, 3000);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const nav = navRef.current;
@@ -100,7 +193,7 @@ export function Shell({
   }, []);
 
   useEffect(() => {
-    setCollapsed(localStorage.getItem("easel-sidebar-collapsed") === "1");
+    setCollapsed(readStorage("easel-sidebar-collapsed") === "1");
   }, []);
 
   useEffect(() => {
@@ -137,8 +230,23 @@ export function Shell({
 
   const onCollapsedChange = useCallback((v: boolean) => {
     setCollapsed(v);
-    localStorage.setItem("easel-sidebar-collapsed", v ? "1" : "0");
+    writeStorage("easel-sidebar-collapsed", v ? "1" : "0");
   }, []);
+
+  const openQuickFind = useCallback(() => setQuickFind(true), []);
+  const closeQuickFind = useCallback(() => setQuickFind(false), []);
+  const openMobileNav = useCallback(() => setMobileNavOpen(true), []);
+  const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
+  const expandSidebar = useCallback(() => onCollapsedChange(false), [onCollapsedChange]);
+  const closePanel = useCallback(() => setActivePanel(null), []);
+
+  const onSettingsOpenChange = useCallback(
+    (v: boolean) => {
+      setSettingsOpen(v);
+      if (!v && isSettingsPath(pathname)) leaveSettings();
+    },
+    [pathname, leaveSettings],
+  );
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -172,10 +280,17 @@ export function Shell({
         apiPost<{ id: string }>("/api/pages", {
           parentType: "workspace_private",
           parentId: null,
-        }).then((page) => {
-          window.dispatchEvent(new Event("easel:sidebar-refresh"));
-          router.push(`/${page.id}`);
-        });
+        })
+          .then((page) => {
+            window.dispatchEvent(new Event("easel:sidebar-refresh"));
+            router.push(`/${page.id}`);
+          })
+          .catch((error) => {
+            toast(
+              error instanceof Error && error.message ? error.message : "Could not create the page",
+              { tone: "error" },
+            );
+          });
         return;
       }
       if (matches(e, "mod+[") && !typing) {
@@ -189,7 +304,7 @@ export function Shell({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [collapsed, isMobile, onCollapsedChange, router, setTheme, theme]);
+  }, [collapsed, isMobile, onCollapsedChange, router, setTheme, theme, toast]);
 
   const value = useMemo(
     () => ({
@@ -197,9 +312,9 @@ export function Shell({
       setPageMeta,
       openPanel: setActivePanel,
       activePanel,
-      openQuickFind: () => setQuickFind(true),
+      openQuickFind,
     }),
-    [activePanel],
+    [activePanel, openQuickFind],
   );
 
   return (
@@ -214,7 +329,7 @@ export function Shell({
             aria-label="Close navigation"
             tabIndex={-1}
             className="easel-overlay fixed inset-0 z-40 bg-[var(--bg-overlay)]"
-            onClick={() => setMobileNavOpen(false)}
+            onClick={closeMobileNav}
           />
         ) : null}
 
@@ -222,10 +337,10 @@ export function Shell({
           tree={tree}
           collapsed={collapsed}
           onCollapsedChange={onCollapsedChange}
-          onOpenSearch={() => setQuickFind(true)}
+          onOpenSearch={openQuickFind}
           mobile={isMobile}
           mobileOpen={mobileNavOpen}
-          onMobileClose={() => setMobileNavOpen(false)}
+          onMobileClose={closeMobileNav}
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -235,39 +350,72 @@ export function Shell({
               onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}
               className="easel-touch-scroll relative min-w-0 flex-1 overflow-y-auto easel-scroll"
             >
-              <Topbar
-                breadcrumbs={breadcrumbs}
-                page={pageMeta}
-                sidebarCollapsed={collapsed}
-                onExpandSidebar={() => onCollapsedChange(false)}
-                onTogglePanel={setActivePanel}
-                activePanel={activePanel}
-                overCover={!!pageMeta?.hasCover && !scrolled}
-                mobile={isMobile}
-                onOpenMobileNav={() => setMobileNavOpen(true)}
-              />
-              {children}
+              <ErrorBoundary
+                label="Top bar"
+                compact
+                resetKey={pageMeta?.id}
+                fallback={topbarFallback}
+              >
+                <Topbar
+                  breadcrumbs={breadcrumbs}
+                  page={pageMeta}
+                  sidebarCollapsed={collapsed}
+                  onExpandSidebar={expandSidebar}
+                  onTogglePanel={setActivePanel}
+                  activePanel={activePanel}
+                  overCover={!!pageMeta?.hasCover && !scrolled}
+                  mobile={isMobile}
+                  onOpenMobileNav={openMobileNav}
+                />
+              </ErrorBoundary>
+              <div className="relative">
+                {children}
+                <PendingOverlay pathname={pathname} />
+              </div>
             </main>
             {activePanel && pageMeta ? (
-              <RightPanel
-                kind={activePanel}
-                pageId={pageMeta.id}
-                onClose={() => setActivePanel(null)}
-                mobile={isMobile}
-              />
+              <ErrorBoundary
+                label="Panel"
+                resetKey={`${activePanel}:${pageMeta.id}`}
+                fallback={({ reset }) => (
+                  <PanelCrash mobile={isMobile} onClose={closePanel} onRetry={reset} />
+                )}
+              >
+                <RightPanel
+                  kind={activePanel}
+                  pageId={pageMeta.id}
+                  onClose={closePanel}
+                  mobile={isMobile}
+                />
+              </ErrorBoundary>
             ) : null}
           </div>
         </div>
       </div>
-      <QuickFind open={quickFind} onOpenChange={setQuickFind} />
-      <SettingsDialog
-        open={settingsOpen}
-        initialTab={settingsTab}
-        onOpenChange={(v) => {
-          setSettingsOpen(v);
-          if (!v && isSettingsPath(pathname)) leaveSettings();
-        }}
-      />
+      {quickFindMounted ? (
+        <ErrorBoundary
+          label="Quick find"
+          resetKey={quickFind}
+          fallback={() => <OverlayCrash label="Quick find" onClose={closeQuickFind} />}
+        >
+          <QuickFind open={quickFind} onOpenChange={setQuickFind} />
+        </ErrorBoundary>
+      ) : null}
+      {settingsMounted ? (
+        <ErrorBoundary
+          label="Settings"
+          resetKey={settingsOpen}
+          fallback={() => (
+            <OverlayCrash label="Settings" onClose={() => onSettingsOpenChange(false)} />
+          )}
+        >
+          <SettingsDialog
+            open={settingsOpen}
+            initialTab={settingsTab}
+            onOpenChange={onSettingsOpenChange}
+          />
+        </ErrorBoundary>
+      ) : null}
     </ShellContext.Provider>
   );
 }
@@ -289,4 +437,39 @@ export function PageChrome({
     };
   }, [JSON.stringify(breadcrumbs), JSON.stringify(meta)]);
   return null;
+}
+
+const PAGE_ID_PATH = /^\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/;
+const PENDING_TIMEOUT_MS = 10_000;
+
+function PendingOverlay({ pathname }: { pathname: string }) {
+  const intent = useNavIntent();
+  const ref = useRef<HTMLDivElement | null>(null);
+  const lastPath = useRef(pathname);
+  const currentId = PAGE_ID_PATH.exec(pathname)?.[1] ?? null;
+  const show = !!intent && intent.id !== currentId;
+
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    const pending = peekNavigation();
+    if (pending && PAGE_ID_PATH.exec(pathname)?.[1] !== pending.id) clearNavigation(pending.id);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!intent) return;
+    const timer = setTimeout(() => clearNavigation(intent.id), PENDING_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [intent]);
+
+  useEffect(() => {
+    if (show) ref.current?.closest("main")?.scrollTo({ top: 0 });
+  }, [show]);
+
+  if (!show) return null;
+  return (
+    <div ref={ref} className="absolute inset-0 z-[3] bg-[var(--bg-primary)]">
+      <PendingPage pending={intent} />
+    </div>
+  );
 }

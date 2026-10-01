@@ -4,8 +4,8 @@ import { notionColors } from "@/lib/colors";
 import { uploadFile } from "@/lib/upload";
 import { ArrowLeft, Loader2, Search, Shuffle, Upload, X } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useState } from "react";
-import { Icon, lucideNames } from "./icon";
+import { useEffect, useState } from "react";
+import { Icon, loadIconNames } from "./icon";
 import type { PageIconValue } from "./page-icon";
 
 const Picker = dynamic(() => import("@emoji-mart/react"), {
@@ -37,11 +37,27 @@ export function IconPicker({
   const [selectedIcon, setSelectedIcon] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [emojiData, setEmojiData] = useState<any>(null);
+  const [iconNames, setIconNames] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    if (tab !== "Icons" || iconNames) return;
+    let live = true;
+    loadIconNames()
+      .then((names) => {
+        if (live) setIconNames(names);
+      })
+      .catch(() => {
+        if (live) setIconNames([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [tab, iconNames]);
 
   if (tab === "Emoji" && !emojiData)
     import("@emoji-mart/data").then((m) => setEmojiData(m.default));
 
-  const icons = lucideNames
+  const icons = (iconNames ?? [])
     .filter((n) => n.toLowerCase().includes(query.toLowerCase()))
     .slice(0, 300);
 
@@ -51,7 +67,8 @@ export function IconPicker({
   };
 
   const randomIcon = () => {
-    setSelectedIcon(lucideNames[Math.floor(Math.random() * lucideNames.length)]!);
+    if (!iconNames?.length) return;
+    setSelectedIcon(iconNames[Math.floor(Math.random() * iconNames.length)]!);
   };
 
   return (
@@ -133,6 +150,7 @@ export function IconPicker({
                 <div className="flex h-7 flex-1 items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-2">
                   <Search size={13} className="shrink-0 text-[var(--text-tertiary)]" />
                   <input
+                    data-bare
                     placeholder="Filter..."
                     value={query}
                     onChange={(e) => {
@@ -172,19 +190,25 @@ export function IconPicker({
                 ) : null}
               </div>
               <div className="mb-1 text-[12px] font-medium text-[var(--text-secondary)]">Icons</div>
-              <div className="grid grid-cols-10 gap-0.5">
-                {icons.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    title={name}
-                    className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                    onClick={() => setSelectedIcon(name)}
-                  >
-                    <Icon name={name} size={17} />
-                  </button>
-                ))}
-              </div>
+              {iconNames ? (
+                <div className="grid grid-cols-10 gap-0.5">
+                  {icons.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      title={name}
+                      className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                      onClick={() => setSelectedIcon(name)}
+                    >
+                      <Icon name={name} size={17} />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex h-[120px] items-center justify-center">
+                  <Loader2 size={18} className="animate-spin text-[var(--text-tertiary)]" />
+                </div>
+              )}
             </div>
           )}
         </div>

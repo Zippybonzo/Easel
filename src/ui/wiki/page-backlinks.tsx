@@ -26,6 +26,7 @@ function BacklinkList({ links }: { links: BacklinkItem[] }) {
         <Link
           key={link.id}
           href={`/${link.id}`}
+          prefetch={false}
           className="easel-hover flex min-h-[30px] items-center gap-2 rounded-[6px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
         >
           <PageIcon icon={parseIcon(link.icon_json)} size={16} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { apiGet, workspaceHeaders } from "@/lib/fetcher";
+import { ApiError, apiGet, workspaceHeaders } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
@@ -13,20 +13,53 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
   const [jobId, setJobId] = useState<string | null>(null);
   const [job, setJob] = useState<any>(null);
   const [uploading, setUploading] = useState(false);
+  const [pollError, setPollError] = useState<string | null>(null);
+  const [pollAttempt, setPollAttempt] = useState(0);
 
   useEffect(() => {
     if (!jobId) return;
+    let stopped = false;
+    let inFlight = false;
+    let failures = 0;
+    setPollError(null);
+    const stop = () => {
+      stopped = true;
+      clearInterval(timer);
+    };
     const timer = setInterval(async () => {
-      const res = await apiGet<{ job: any }>(`/api/import/notion?id=${jobId}`);
-      setJob(res.job);
-      if (res.job?.status === "done" || res.job?.status === "failed") {
-        clearInterval(timer);
-        window.dispatchEvent(new Event("easel:sidebar-refresh"));
-        if (res.job.status === "done") toast(`Imported ${res.job.progress} pages`);
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const res = await apiGet<{ job: any }>(`/api/import/notion?id=${jobId}`);
+        if (stopped) return;
+        failures = 0;
+        setJob(res.job);
+        if (res.job?.status === "done" || res.job?.status === "failed") {
+          stop();
+          window.dispatchEvent(new Event("easel:sidebar-refresh"));
+          if (res.job.status === "done") toast(`Imported ${res.job.progress} pages`);
+        }
+      } catch (error) {
+        if (stopped) return;
+        failures++;
+        const terminal = error instanceof ApiError && [401, 403, 404].includes(error.status);
+        if (terminal || failures >= 3) {
+          stop();
+          setPollError(
+            terminal
+              ? "This import could not be found. It may have been removed."
+              : "Lost track of the import. It may still be running in the background.",
+          );
+        }
+      } finally {
+        inFlight = false;
       }
     }, 2000);
-    return () => clearInterval(timer);
-  }, [jobId, toast]);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [jobId, pollAttempt, toast]);
 
   return (
     <div>
@@ -69,15 +102,36 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
                 body: form,
                 headers: workspaceHeaders(),
               });
-              const data = (await res.json()) as { importJobId: string };
+              const data = (await res.json().catch(() => null)) as {
+                importJobId?: string;
+                error?: { message?: string };
+              } | null;
+              if (!res.ok || !data?.importJobId)
+                throw new Error(data?.error?.message || "Could not start the import");
               setJobId(data.importJobId);
               toast("Import started");
+            } catch (error) {
+              toast(error instanceof Error ? error.message : "Could not start the import", {
+                tone: "error",
+              });
             } finally {
               setUploading(false);
             }
           }}
         />
       </label>
+
+      {pollError ? (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-3 rounded-[6px] border border-[var(--border)] p-3 text-[14px] text-[var(--text-secondary)]"
+        >
+          <p className="min-w-0 flex-1">{pollError}</p>
+          <Button size="sm" variant="subtle" onClick={() => setPollAttempt((n) => n + 1)}>
+            Check again
+          </Button>
+        </div>
+      ) : null}
 
       {job ? (
         <div className="mt-4 rounded-[6px] border border-[var(--border)] p-3 text-[14px]">

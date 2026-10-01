@@ -2,12 +2,20 @@ import { unauthorized } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
+import { cache } from "react";
 import { localGet, localSet } from "../cache/local";
 import { env, waitUntil } from "../cf";
 import { db } from "../db/client";
 import { adminInspectSessions, apiTokens, users } from "../db/schema";
 import { INSPECT_COOKIE, SESSION_COOKIE, SESSION_REFRESH_MS } from "./constants";
-import { type SessionUser, hashToken, readSession, refreshSession, toSessionUser } from "./session";
+import {
+  type Session,
+  type SessionUser,
+  hashToken,
+  readSession,
+  refreshSession,
+  toSessionUser,
+} from "./session";
 
 export type AuthContext = {
   user: SessionUser;
@@ -29,6 +37,13 @@ function touchLastSeen(userId: string): void {
       .where(eq(users.id, userId))
       .then(() => undefined),
   );
+}
+
+function refreshOnce(session: Session): void {
+  const key = `refresh:${session.id}`;
+  if (localGet<boolean>(key)) return;
+  localSet(key, true, SEEN_WRITE_INTERVAL_MS);
+  waitUntil(refreshSession(session));
 }
 
 async function inspectSubject(
@@ -57,14 +72,14 @@ async function inspectSubject(
   };
 }
 
-export async function getAuth(): Promise<AuthContext | null> {
+export const getAuth = cache(async (): Promise<AuthContext | null> => {
   const store = await cookies();
   const sessionId = store.get(SESSION_COOKIE)?.value;
   if (sessionId) {
     const found = await readSession(sessionId);
     if (found) {
       const remaining = new Date(found.session.expiresAt).getTime() - Date.now();
-      if (remaining < SESSION_REFRESH_MS * 29) waitUntil(refreshSession(found.session));
+      if (remaining < SESSION_REFRESH_MS * 29) refreshOnce(found.session);
       touchLastSeen(found.user.id);
       const inspectId = store.get(INSPECT_COOKIE)?.value;
       if (inspectId) {
@@ -115,7 +130,7 @@ export async function getAuth(): Promise<AuthContext | null> {
   }
 
   return null;
-}
+});
 
 export async function requireAuth(): Promise<AuthContext> {
   const auth = await getAuth();

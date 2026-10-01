@@ -13,14 +13,17 @@ export const ContextMenuSub = ContextMenuPrimitive.Sub;
 export function ContextMenuContent({
   children,
   className,
+  onCloseAutoFocus,
 }: {
   children: ReactNode;
   className?: string;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
         collisionPadding={12}
+        onCloseAutoFocus={onCloseAutoFocus}
         className={cn(menuContentClass, "text-[13px]", className)}
         style={{
           boxShadow: "var(--shadow-popover)",

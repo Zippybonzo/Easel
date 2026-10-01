@@ -6,7 +6,6 @@ import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Field, Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CalendarFeedsList } from "../../calendar/feeds-list";
 import { useTheme, useWorkspace } from "../providers";
@@ -26,7 +25,6 @@ export function AccountSettings({
   };
 }) {
   const { theme, setTheme } = useTheme();
-  const router = useRouter();
   const { workspace } = useWorkspace();
   const { toast } = useToast();
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -121,9 +119,11 @@ export function AccountSettings({
           variant="danger"
           size="sm"
           onClick={async () => {
-            await apiPost("/api/auth/logout");
-            await clearOfflineDocs();
-            router.push("/login");
+            try {
+              await apiPost("/api/auth/logout");
+            } catch {}
+            await clearOfflineDocs().catch(() => {});
+            window.location.assign("/login");
           }}
         >
           Log out

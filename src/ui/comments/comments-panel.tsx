@@ -4,11 +4,12 @@ import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import type { CommentDTO } from "@/server/db/queries/comments";
 import { Check, MessageSquare, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "../app/providers";
 import { Button } from "../button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from "../dialog";
 import { EmptyState } from "../empty-state";
+import { PanelError } from "../panel-error";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { CommentRow } from "./comment-item";
@@ -31,6 +32,8 @@ const FILTERS: { id: ThreadFilter; label: string }[] = [
 export function CommentsPanel({ pageId }: { pageId: string }) {
   const { user } = useWorkspace();
   const [comments, setComments] = useState<CommentDTO[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadedRef = useRef(false);
   const [members, setMembers] = useState<Member[]>([]);
   const [filter, setFilter] = useState<ThreadFilter>("open");
   const [pendingDelete, setPendingDelete] = useState<CommentDTO | null>(null);
@@ -59,8 +62,14 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
   const load = useCallback(
     () =>
       apiGet<{ comments: CommentDTO[] }>(`/api/pages/${pageId}/comments`)
-        .then((r) => setComments(r.comments))
-        .catch(() => setComments((prev) => prev ?? [])),
+        .then((r) => {
+          loadedRef.current = true;
+          setLoadFailed(false);
+          setComments(r.comments);
+        })
+        .catch(() => {
+          if (!loadedRef.current) setLoadFailed(true);
+        }),
     [pageId],
   );
 
@@ -119,6 +128,17 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
 
   const threads = useMemo(() => groupThreads(comments ?? []), [comments]);
   const list = useMemo(() => filterThreads(threads, filter), [threads, filter]);
+
+  if (!comments && loadFailed)
+    return (
+      <PanelError
+        title="Could not load comments"
+        onRetry={() => {
+          setLoadFailed(false);
+          load();
+        }}
+      />
+    );
 
   if (!comments)
     return (

@@ -54,9 +54,15 @@ export async function setPropertyValues(
     skipRecompute?: boolean;
     skipAutomations?: boolean;
     automationDepth?: number;
+    props?: Map<string, PropertyDTO>;
+    previousCache?: Record<string, unknown> | null;
   } = {},
 ): Promise<SetValuesResult> {
-  const props = await propertyMap(databaseId);
+  const [props, existingRows, previousCache] = await Promise.all([
+    options.props ?? propertyMap(databaseId),
+    storedValues(pageId),
+    options.previousCache !== undefined ? options.previousCache : storedCache(pageId),
+  ]);
   const now = nowIso();
   const stmts: any[] = [];
   const createdOptions: SelectOptionDTO[] = [];
@@ -65,10 +71,6 @@ export async function setPropertyValues(
   let newTitle: string | undefined;
   let actor: SessionUser | null | undefined;
 
-  const existingRows = await all<{ property_id: string; value_json: string | null }>(
-    "SELECT property_id, value_json FROM property_values WHERE page_id = ?",
-    [pageId],
-  );
   const existing = new Map(
     existingRows.map((r) => [r.property_id, r.value_json ? JSON.parse(r.value_json) : null]),
   );
@@ -169,7 +171,10 @@ export async function setPropertyValues(
     applied[propId] = value;
   }
 
-  const cache = await buildCache(pageId, databaseId, applied, props);
+  const cache = await buildCache(pageId, databaseId, applied, props, {
+    rows: existingRows,
+    previous: previousCache,
+  });
   stmts.push(
     db()
       .update(pages)
@@ -342,22 +347,35 @@ export async function nextUniqueId(
   return { prefix, number: Math.round(next) - 1 };
 }
 
+type StoredValue = { property_id: string; value_text: string | null; value_json: string | null };
+
+function storedValues(pageId: string): Promise<StoredValue[]> {
+  return all<StoredValue>(
+    "SELECT property_id, value_text, value_json FROM property_values WHERE page_id = ?",
+    [pageId],
+  );
+}
+
+async function storedCache(pageId: string): Promise<Record<string, unknown> | null> {
+  const page = await all<{ properties_cache_json: string | null }>(
+    "SELECT properties_cache_json FROM pages WHERE id = ?",
+    [pageId],
+  );
+  return page[0]?.properties_cache_json ? JSON.parse(page[0].properties_cache_json) : null;
+}
+
 export async function buildCache(
   pageId: string,
   databaseId: string,
   applied: ValuePatch,
   props: Map<string, PropertyDTO>,
+  loaded: { rows?: StoredValue[]; previous?: Record<string, unknown> | null } = {},
 ): Promise<Record<string, unknown>> {
-  const rows = await all<{
-    property_id: string;
-    value_text: string | null;
-    value_json: string | null;
-  }>("SELECT property_id, value_text, value_json FROM property_values WHERE page_id = ?", [pageId]);
-  const page = await all<{ properties_cache_json: string | null }>(
-    "SELECT properties_cache_json FROM pages WHERE id = ?",
-    [pageId],
-  );
-  const previous = page[0]?.properties_cache_json ? JSON.parse(page[0].properties_cache_json) : {};
+  const [rows, stored] = await Promise.all([
+    loaded.rows ?? storedValues(pageId),
+    loaded.previous !== undefined ? loaded.previous : storedCache(pageId),
+  ]);
+  const previous = stored ?? {};
   const cache: Record<string, unknown> = { __is_template: previous.__is_template === true };
   for (const r of rows) {
     if (!props.has(r.property_id)) continue;

@@ -8,10 +8,11 @@ import { isEmptyDocument } from "@/templates/empty";
 import { requestComment } from "@/ui/comments/compose-request";
 import { ImagePlus, Info, Lock, MessageSquarePlus, Smile } from "lucide-react";
 import dynamic from "next/dynamic";
-import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../button";
 import { CoverPicker, type CoverValue, gradientCss } from "../cover-picker";
 import { IconPicker } from "../emoji-picker";
+import { ErrorBoundary } from "../error-boundary";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
@@ -20,33 +21,49 @@ import { useEmptyDocument } from "../templates/use-empty-document";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { PageExtras } from "../wiki/page-extras";
+import { clearNavigation } from "./nav-intent";
+import {
+  PAGE_COLUMN_CLASS,
+  PAGE_ICON_BOX_CLASS,
+  PAGE_ICON_SIZE,
+  PAGE_TITLE_CLASS,
+  pageColumnStyle,
+  pageHeaderPadding,
+} from "./page-layout";
 import { useWorkspace } from "./providers";
 import { useShell } from "./shell";
 
-const PageEditor = dynamic(() => import("@/editor/editor").then((m) => m.PageEditor), {
-  ssr: false,
-  loading: () => (
-    <div className="flex flex-col gap-3 pt-2">
-      <Skeleton className="h-[20px] w-full" />
-      <Skeleton className="h-[20px] w-[92%]" />
-      <Skeleton className="h-[20px] w-[70%]" />
-    </div>
-  ),
-});
-
-const ReadOnlyEditor = dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
-  ssr: false,
-  loading: () => <Skeleton className="h-32 w-full" />,
-});
-
-const DatabaseSurface = dynamic(
-  () => import("@/database/database-surface").then((m) => m.DatabaseSurface),
-  { ssr: false, loading: () => <Skeleton className="h-64 w-full" /> },
+const PageEditor = memo(
+  dynamic(() => import("@/editor/editor").then((m) => m.PageEditor), {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-col gap-3 pt-2">
+        <Skeleton className="h-[20px] w-full" />
+        <Skeleton className="h-[20px] w-[92%]" />
+        <Skeleton className="h-[20px] w-[70%]" />
+      </div>
+    ),
+  }),
 );
 
-const PropertiesStripStandalone = dynamic(
-  () => import("@/database/ui/row-properties").then((m) => m.RowProperties),
-  { ssr: false },
+const ReadOnlyEditor = memo(
+  dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
+    ssr: false,
+    loading: () => <Skeleton className="h-32 w-full" />,
+  }),
+);
+
+const DatabaseSurface = memo(
+  dynamic(() => import("@/database/database-surface").then((m) => m.DatabaseSurface), {
+    ssr: false,
+    loading: () => <Skeleton className="h-64 w-full" />,
+  }),
+);
+
+const PropertiesStripStandalone = memo(
+  dynamic(() => import("@/database/ui/row-properties").then((m) => m.RowProperties), {
+    ssr: false,
+  }),
 );
 
 export type PageViewProps = {
@@ -82,13 +99,146 @@ const PageAction = forwardRef<
     ref={ref}
     type="button"
     {...props}
-    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] max-sm:w-[30px] max-sm:justify-center max-sm:px-0"
   >
     <span className="flex h-[15px] w-[15px] items-center justify-center">{icon}</span>
-    {children}
+    <span className="max-sm:sr-only">{children}</span>
   </button>
 ));
 PageAction.displayName = "PageAction";
+
+const ownMetaEvents = new WeakSet<Event>();
+
+function emitPageMeta(detail: Record<string, unknown>) {
+  const event = new CustomEvent("easel:page-meta", { detail });
+  ownMetaEvents.add(event);
+  window.dispatchEvent(event);
+}
+
+function isBusyElement(element: Element | null): boolean {
+  if (!element || element === document.body) return false;
+  if (element instanceof HTMLElement && element.isContentEditable) return true;
+  return !!element.closest(
+    "input, textarea, select, article, [role='dialog'], [role='menu'], [role='listbox']",
+  );
+}
+
+function caretOnLastLine(el: HTMLTextAreaElement): boolean {
+  if (el.selectionStart !== el.selectionEnd) return false;
+  const caret = el.selectionEnd;
+  if (caret === el.value.length) return true;
+  const style = getComputedStyle(el);
+  const lineHeight = Number.parseFloat(style.lineHeight);
+  if (!lineHeight || el.scrollHeight < lineHeight * 1.5) return true;
+  const mirror = document.createElement("div");
+  Object.assign(mirror.style, {
+    position: "absolute",
+    visibility: "hidden",
+    top: "0",
+    left: "-9999px",
+    width: `${el.clientWidth}px`,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+    fontFamily: style.fontFamily,
+    fontSize: style.fontSize,
+    fontWeight: style.fontWeight,
+    fontStyle: style.fontStyle,
+    letterSpacing: style.letterSpacing,
+    lineHeight: style.lineHeight,
+  });
+  const marker = document.createElement("span");
+  mirror.textContent = el.value.slice(0, caret);
+  mirror.appendChild(marker);
+  mirror.appendChild(document.createTextNode(el.value.slice(caret)));
+  document.body.appendChild(mirror);
+  const last = marker.offsetTop + lineHeight * 1.5 > mirror.scrollHeight;
+  mirror.remove();
+  return last;
+}
+
+type PageBodyProps = {
+  page: PageViewProps["page"];
+  document: any[];
+  canEdit: boolean;
+  backlinks: PageViewProps["backlinks"];
+  viewId?: string;
+  showStarter: boolean;
+  editorRef: React.RefObject<HTMLDivElement | null>;
+};
+
+const PageBody = memo(function PageBody({
+  page,
+  document: initialDocument,
+  canEdit,
+  backlinks,
+  viewId,
+  showStarter,
+  editorRef,
+}: PageBodyProps) {
+  const { user } = useWorkspace();
+  const editorUser = useMemo(
+    () => ({ id: user.id, name: user.name, color: user.color, avatarUrl: user.avatarUrl }),
+    [user.id, user.name, user.color, user.avatarUrl],
+  );
+
+  return (
+    <>
+      {showStarter ? <EmptyPageStarter pageId={page.id} /> : null}
+
+      <ErrorBoundary label="Page details" compact resetKey={page.id}>
+        <PageExtras pageId={page.id} backlinks={backlinks} />
+      </ErrorBoundary>
+
+      {page.databaseId ? (
+        <div className="mb-6">
+          <ErrorBoundary label="Properties" resetKey={page.id}>
+            <PropertiesStripStandalone
+              pageId={page.id}
+              databaseId={page.databaseId}
+              readOnly={!canEdit}
+            />
+          </ErrorBoundary>
+        </div>
+      ) : null}
+
+      {page.kind !== "database" || page.wiki ? (
+        canEdit && !page.locked ? (
+          <div ref={editorRef}>
+            <PageEditor
+              key={page.id}
+              pageId={page.id}
+              user={editorUser}
+              initialContent={initialDocument}
+              editable
+              font={page.font}
+              smallText={page.smallText}
+              teamspaceId={page.teamspaceId}
+            />
+          </div>
+        ) : (
+          <ReadOnlyEditor
+            key={page.id}
+            content={initialDocument}
+            font={page.font}
+            smallText={page.smallText}
+          />
+        )
+      ) : null}
+      {page.kind === "database" ? (
+        <div className={page.wiki ? "mt-6" : undefined}>
+          <ErrorBoundary label="Database" resetKey={`${page.id}:${viewId ?? ""}`}>
+            <DatabaseSurface
+              databaseId={page.id}
+              initialViewId={viewId}
+              readOnly={!canEdit}
+              ownerBlockId={null}
+            />
+          </ErrorBoundary>
+        </div>
+      ) : null}
+    </>
+  );
+});
 
 export function PageView({
   page,
@@ -97,7 +247,6 @@ export function PageView({
   backlinks,
   viewId,
 }: PageViewProps) {
-  const { user } = useWorkspace();
   const { toast } = useToast();
   const { openPanel } = useShell();
   const [title, setTitle] = useState(page.title);
@@ -110,6 +259,7 @@ export function PageView({
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const coverRef = useRef<HTMLDivElement | null>(null);
+  const columnRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const showStarter = useEmptyDocument(
     page.id,
@@ -136,15 +286,80 @@ export function PageView({
 
   useEffect(() => autosize(titleRef.current), [title]);
 
+  const editable = canEdit && !page.locked;
+  const hasEditor = page.kind !== "database" || !!page.wiki;
+
+  useEffect(() => {
+    clearNavigation(page.id);
+    const el = titleRef.current;
+    if (!el || !editable || page.title || !isEmptyDocument(initialDocument)) return;
+    if (isBusyElement(document.activeElement)) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [page.id]);
+
+  const showTitle = useCallback(
+    (next: string) => {
+      document.title = `${next || "Untitled"} · Easel`;
+      window.dispatchEvent(
+        new CustomEvent("easel:page-title", { detail: { id: page.id, title: next } }),
+      );
+    },
+    [page.id],
+  );
+
+  useEffect(() => {
+    const onMeta = (event: Event) => {
+      if (ownMetaEvents.has(event)) return;
+      const detail = (event as CustomEvent<{ id?: unknown; title?: unknown } | null>).detail;
+      if (!detail || detail.id !== page.id || typeof detail.title !== "string") return;
+      if (document.activeElement === titleRef.current) return;
+      setTitle(detail.title);
+      showTitle(detail.title);
+    };
+    window.addEventListener("easel:page-meta", onMeta);
+    return () => window.removeEventListener("easel:page-meta", onMeta);
+  }, [page.id, showTitle]);
+
+  useEffect(() => {
+    if (!editable) return;
+    const focusTitle = () => {
+      const el = titleRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    };
+    window.addEventListener("easel:focus-title", focusTitle);
+    return () => window.removeEventListener("easel:focus-title", focusTitle);
+  }, [editable]);
+
   useEffect(() => {
     if (location.hash.startsWith("#comment-")) openPanel("comments");
   }, [page.id]);
   useEffect(() => autosize(descriptionRef.current), [description, showDescription]);
 
+  useEffect(() => {
+    const column = columnRef.current;
+    if (!column) return;
+    let width = column.clientWidth;
+    const fit = () => {
+      autosize(titleRef.current);
+      autosize(descriptionRef.current);
+    };
+    const observer = new ResizeObserver(() => {
+      if (column.clientWidth === width) return;
+      width = column.clientWidth;
+      fit();
+    });
+    observer.observe(column);
+    void document.fonts?.ready.then(fit);
+    return () => observer.disconnect();
+  }, []);
+
   const saveTitle = useCallback(
     debounce(async (next: string) => {
       await apiPatch(`/api/pages/${page.id}`, { title: next });
-      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+      emitPageMeta({ id: page.id, title: next });
     }, 500),
     [page.id],
   );
@@ -157,8 +372,15 @@ export function PageView({
   );
 
   const patch = async (body: Record<string, unknown>) => {
-    await apiPatch(`/api/pages/${page.id}`, body);
-    window.dispatchEvent(new Event("easel:sidebar-refresh"));
+    try {
+      await apiPatch(`/api/pages/${page.id}`, body);
+    } catch (error) {
+      toast(error instanceof Error && error.message ? error.message : "Could not save the change", {
+        tone: "error",
+      });
+      return;
+    }
+    if ("icon" in body) emitPageMeta({ id: page.id, icon: body.icon ?? null });
   };
 
   const position = draftPosition ?? cover?.position ?? 50;
@@ -172,15 +394,18 @@ export function PageView({
     const startY = e.clientY;
     const startPosition = position;
     const travel = Math.max(1, element.clientHeight);
+    let latest = startPosition;
 
     const move = (ev: PointerEvent) => {
       const delta = ((ev.clientY - startY) / travel) * 100;
-      setDraftPosition(Math.min(100, Math.max(0, startPosition - delta)));
+      latest = Math.min(100, Math.max(0, startPosition - delta));
+      element.style.backgroundPosition = `center ${latest}%`;
     };
     const up = () => {
       element.removeEventListener("pointermove", move);
       element.removeEventListener("pointerup", up);
       element.removeEventListener("pointercancel", up);
+      if (latest !== startPosition) setDraftPosition(latest);
     };
     element.addEventListener("pointermove", move);
     element.addEventListener("pointerup", up);
@@ -203,12 +428,7 @@ export function PageView({
         ? "var(--font-mono)"
         : undefined;
 
-  const columnStyle = {
-    maxWidth:
-      page.fullWidth || page.kind === "database"
-        ? "none"
-        : "calc(var(--editor-width) + var(--editor-gutter) * 2)",
-  };
+  const columnStyle = pageColumnStyle(page.fullWidth || page.kind === "database");
 
   const openDescription = () => {
     setShowDescription(true);
@@ -308,23 +528,21 @@ export function PageView({
         </div>
       ) : null}
 
-      <div className="group/page mx-auto px-[var(--editor-gutter)]" style={columnStyle}>
-        <div
-          className={cn(
-            "flex flex-col",
-            cover ? (icon ? "" : "pt-8") : icon ? "pt-[72px]" : "pt-[88px]",
-          )}
-        >
+      <div ref={columnRef} className={cn("group/page", PAGE_COLUMN_CLASS)} style={columnStyle}>
+        <div className={cn("flex flex-col", pageHeaderPadding(!!cover, !!icon))}>
           {icon ? (
             <div className={cn("relative z-[1]", cover && "-mt-[42px]")}>
               <Popover>
                 <PopoverTrigger asChild disabled={!canEdit}>
                   <button
                     type="button"
-                    className="easel-hover -ml-1.5 flex h-[86px] w-[86px] items-center justify-center rounded-[8px] hover:bg-[var(--bg-hover)]"
+                    className={cn(
+                      "easel-hover rounded-[8px] hover:bg-[var(--bg-hover)]",
+                      PAGE_ICON_BOX_CLASS,
+                    )}
                     aria-label="Change page icon"
                   >
-                    <PageIcon icon={icon} size={78} kind={page.kind} />
+                    <PageIcon icon={icon} size={PAGE_ICON_SIZE} kind={page.kind} />
                   </button>
                 </PopoverTrigger>
                 <PopoverContent>
@@ -346,7 +564,7 @@ export function PageView({
 
           <div className="mt-2 flex min-h-[28px] items-center gap-1">
             {canEdit ? (
-              <div className="-ml-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/page:opacity-100">
+              <div className="-ml-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/page:opacity-100 [@media(pointer:coarse)]:opacity-100">
                 {!icon ? (
                   <Popover>
                     <PopoverTrigger asChild>
@@ -405,18 +623,32 @@ export function PageView({
 
           <textarea
             ref={titleRef}
+            data-bare
             value={title}
-            readOnly={!canEdit || page.locked}
+            readOnly={!editable}
             placeholder="Untitled"
             rows={1}
-            className="mt-1 w-full resize-none overflow-hidden bg-transparent text-[length:var(--title-size)] font-bold leading-[1.2] tracking-[-0.01em] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]"
+            className={cn(
+              PAGE_TITLE_CLASS,
+              "resize-none overflow-hidden bg-transparent text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]",
+            )}
             style={{ fontFamily }}
             onChange={(e) => {
               setTitle(e.target.value);
               saveTitle(e.target.value);
+              showTitle(e.target.value);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.nativeEvent.isComposing) return;
+              const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
+              if (
+                e.key === "Enter" ||
+                (e.key === "ArrowDown" &&
+                  plain &&
+                  editable &&
+                  hasEditor &&
+                  caretOnLastLine(e.currentTarget))
+              ) {
                 e.preventDefault();
                 window.dispatchEvent(new CustomEvent("easel:focus-editor-start"));
               }
@@ -426,6 +658,7 @@ export function PageView({
           {showDescription ? (
             <textarea
               ref={descriptionRef}
+              data-bare
               value={description}
               readOnly={!canEdit || page.locked}
               placeholder="Add a description"
@@ -443,58 +676,15 @@ export function PageView({
           <div className="mb-2" />
         </div>
 
-        {showStarter ? <EmptyPageStarter pageId={page.id} /> : null}
-
-        <PageExtras pageId={page.id} backlinks={backlinks} />
-
-        {page.databaseId ? (
-          <div className="mb-6">
-            <PropertiesStripStandalone
-              pageId={page.id}
-              databaseId={page.databaseId}
-              readOnly={!canEdit}
-            />
-          </div>
-        ) : null}
-
-        {page.kind !== "database" || page.wiki ? (
-          canEdit && !page.locked ? (
-            <div ref={editorRef}>
-              <PageEditor
-                key={page.id}
-                pageId={page.id}
-                user={{
-                  id: user.id,
-                  name: user.name,
-                  color: user.color,
-                  avatarUrl: user.avatarUrl,
-                }}
-                initialContent={initialDocument}
-                editable
-                font={page.font}
-                smallText={page.smallText}
-                teamspaceId={page.teamspaceId}
-              />
-            </div>
-          ) : (
-            <ReadOnlyEditor
-              key={page.id}
-              content={initialDocument}
-              font={page.font}
-              smallText={page.smallText}
-            />
-          )
-        ) : null}
-        {page.kind === "database" ? (
-          <div className={page.wiki ? "mt-6" : undefined}>
-            <DatabaseSurface
-              databaseId={page.id}
-              initialViewId={viewId}
-              readOnly={!canEdit}
-              ownerBlockId={null}
-            />
-          </div>
-        ) : null}
+        <PageBody
+          page={page}
+          document={initialDocument}
+          canEdit={canEdit}
+          backlinks={backlinks}
+          viewId={viewId}
+          showStarter={showStarter}
+          editorRef={editorRef}
+        />
       </div>
     </article>
   );

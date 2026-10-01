@@ -13,9 +13,27 @@ const MESSAGE_AWARENESS = 1;
 const MESSAGE_AUTH = 2;
 const MESSAGE_CUSTOM = 5;
 
+const CLOSE_WORKSPACE_UNAVAILABLE = 1008;
+const CLOSE_SYNC_TIMEOUT = 4000;
+const CLOSE_ACCESS_ENDED = 4403;
+
+const AWARENESS_DELAY_MS = 100;
+const SYNC_TIMEOUT_MS = 15_000;
+const HEALTHY_AFTER_MS = 10_000;
+const MAX_RETRY_DELAY_MS = 30_000;
+
+const ACCESS_ENDED = "Your access to this page has ended";
+const WORKSPACE_UNAVAILABLE = "This workspace is unavailable";
+const SESSION_EXPIRED = "Your session has expired. Sign in again to keep editing";
+
 export type ConnectionStatus = "connecting" | "connected" | "disconnected" | "readonly";
 
 export type CustomEventHandler = (event: string, payload: unknown) => void;
+
+export function reconnectDelay(attempt: number, random: () => number = Math.random): number {
+  const ceiling = Math.min(MAX_RETRY_DELAY_MS, 500 * 2 ** Math.min(Math.max(attempt, 1), 6));
+  return Math.round(ceiling / 2 + random() * (ceiling / 2));
+}
 
 export class EaselProvider {
   readonly doc: Y.Doc;
@@ -25,6 +43,10 @@ export class EaselProvider {
   private retries = 0;
   private closed = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private syncTimer: ReturnType<typeof setTimeout> | null = null;
+  private healthyTimer: ReturnType<typeof setTimeout> | null = null;
+  private awarenessTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingAwareness = new Set<number>();
   private statusListeners = new Set<(status: ConnectionStatus, reason?: string) => void>();
   private customListeners = new Set<CustomEventHandler>();
   private syncedListeners = new Set<() => void>();
@@ -34,6 +56,7 @@ export class EaselProvider {
   private probing = false;
   private authSeen = false;
   status: ConnectionStatus = "connecting";
+  reason: string | undefined;
   synced = false;
 
   constructor(pageId: string, doc?: Y.Doc, userId?: string) {
@@ -49,6 +72,7 @@ export class EaselProvider {
     this.awareness.on("update", this.onAwarenessUpdate);
     if (typeof window !== "undefined") {
       window.addEventListener("beforeunload", this.onUnload);
+      window.addEventListener("online", this.onOnline);
       if (userId) {
         this.offline = new OfflineDoc(pageId, this.doc, userId);
         void this.offline.ready.then(() => this.connect());
@@ -60,12 +84,24 @@ export class EaselProvider {
     return !!this.offline?.hasLocal && !this.offline.localReadOnly;
   }
 
-  private revoke() {
+  private clearTimers() {
+    for (const timer of [this.timer, this.syncTimer, this.healthyTimer])
+      if (timer) clearTimeout(timer);
+    this.timer = null;
+    this.syncTimer = null;
+    this.healthyTimer = null;
+  }
+
+  private halt(reason: string) {
     this.closed = true;
-    if (this.timer) clearTimeout(this.timer);
-    void this.offline?.wipe();
+    this.clearTimers();
     this.socket?.close();
-    this.setStatus("readonly", "Your access to this page has ended");
+    this.setStatus("readonly", reason);
+  }
+
+  private revoke() {
+    void this.offline?.wipe();
+    this.halt(ACCESS_ENDED);
   }
 
   private async probeAccess() {
@@ -76,7 +112,9 @@ export class EaselProvider {
         headers: workspaceHeaders(),
         credentials: "same-origin",
       });
-      if (!this.closed && (res.status === 403 || res.status === 404)) this.revoke();
+      if (this.closed) return;
+      if (res.status === 403 || res.status === 404) this.revoke();
+      else if (res.status === 401) this.halt(SESSION_EXPIRED);
     } catch {
     } finally {
       this.probing = false;
@@ -96,7 +134,20 @@ export class EaselProvider {
     origin: unknown,
   ) => {
     if (origin === "remote") return;
-    const changed = [...added, ...updated, ...removed];
+    for (const id of [...added, ...updated, ...removed]) this.pendingAwareness.add(id);
+    if (removed.length) {
+      this.flushAwareness();
+      return;
+    }
+    this.awarenessTimer ??= setTimeout(() => this.flushAwareness(), AWARENESS_DELAY_MS);
+  };
+
+  private flushAwareness() {
+    if (this.awarenessTimer) clearTimeout(this.awarenessTimer);
+    this.awarenessTimer = null;
+    if (!this.pendingAwareness.size) return;
+    const changed = [...this.pendingAwareness];
+    this.pendingAwareness.clear();
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_AWARENESS);
     encoding.writeVarUint8Array(
@@ -104,20 +155,31 @@ export class EaselProvider {
       awarenessProtocol.encodeAwarenessUpdate(this.awareness, changed),
     );
     this.send(encoding.toUint8Array(encoder));
-  };
+  }
 
   private onUnload = () => {
     awarenessProtocol.removeAwarenessStates(this.awareness, [this.doc.clientID], "unload");
   };
 
+  private onOnline = () => {
+    if (this.closed) return;
+    const state = this.socket?.readyState;
+    if (state === WebSocket.CONNECTING || state === WebSocket.OPEN) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.retries = 0;
+    this.connect();
+  };
+
   private setStatus(status: ConnectionStatus, reason?: string) {
     this.status = status;
+    this.reason = reason;
     for (const listener of this.statusListeners) listener(status, reason);
   }
 
   onStatus(listener: (status: ConnectionStatus, reason?: string) => void): () => void {
     this.statusListeners.add(listener);
-    listener(this.status);
+    listener(this.status, this.reason);
     return () => this.statusListeners.delete(listener);
   }
 
@@ -148,11 +210,17 @@ export class EaselProvider {
     this.socket = socket;
     this.opened = false;
     this.authSeen = false;
+    let socketSynced = false;
 
     socket.onopen = () => {
+      if (socket !== this.socket) return;
       this.opened = true;
-      this.retries = 0;
       this.setStatus("connected");
+      this.syncTimer = setTimeout(() => {
+        this.syncTimer = null;
+        if (socket === this.socket && !socketSynced)
+          socket.close(CLOSE_SYNC_TIMEOUT, "sync timeout");
+      }, SYNC_TIMEOUT_MS);
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, MESSAGE_SYNC);
       syncProtocol.writeSyncStep1(encoder, this.doc);
@@ -170,7 +238,7 @@ export class EaselProvider {
     };
 
     socket.onmessage = (event) => {
-      if (typeof event.data === "string") return;
+      if (socket !== this.socket || typeof event.data === "string") return;
       const decoder = decoding.createDecoder(new Uint8Array(event.data as ArrayBuffer));
       const type = decoding.readVarUint(decoder);
       if (type === MESSAGE_SYNC) {
@@ -178,7 +246,16 @@ export class EaselProvider {
         encoding.writeVarUint(encoder, MESSAGE_SYNC);
         const syncType = syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
         if (encoding.length(encoder) > 1) socket.send(encoding.toUint8Array(encoder));
-        if (syncType === syncProtocol.messageYjsSyncStep2) this.markSynced();
+        if (syncType === syncProtocol.messageYjsSyncStep2 && !socketSynced) {
+          socketSynced = true;
+          if (this.syncTimer) clearTimeout(this.syncTimer);
+          this.syncTimer = null;
+          this.healthyTimer = setTimeout(() => {
+            this.healthyTimer = null;
+            this.retries = 0;
+          }, HEALTHY_AFTER_MS);
+          this.markSynced();
+        }
       } else if (type === MESSAGE_AWARENESS) {
         awarenessProtocol.applyAwarenessUpdate(
           this.awareness,
@@ -201,19 +278,27 @@ export class EaselProvider {
     };
 
     socket.onclose = (event) => {
-      if (this.closed) return;
-      if (event.code === 4403) {
+      if (socket !== this.socket || this.closed) return;
+      if (this.syncTimer) clearTimeout(this.syncTimer);
+      if (this.healthyTimer) clearTimeout(this.healthyTimer);
+      this.syncTimer = null;
+      this.healthyTimer = null;
+      if (event.code === CLOSE_ACCESS_ENDED) {
         this.revoke();
+        return;
+      }
+      if (event.code === CLOSE_WORKSPACE_UNAVAILABLE) {
+        this.halt(event.reason || WORKSPACE_UNAVAILABLE);
         return;
       }
       if (!this.opened && typeof navigator !== "undefined" && navigator.onLine !== false)
         void this.probeAccess();
       this.setStatus("disconnected");
       this.retries++;
-      this.timer = setTimeout(
-        () => this.connect(),
-        Math.min(30000, 500 * 2 ** Math.min(this.retries, 6)),
-      );
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        this.connect();
+      }, reconnectDelay(this.retries));
     };
 
     socket.onerror = () => socket.close();
@@ -229,10 +314,15 @@ export class EaselProvider {
 
   destroy() {
     this.closed = true;
-    if (this.timer) clearTimeout(this.timer);
+    this.clearTimers();
+    if (this.awarenessTimer) clearTimeout(this.awarenessTimer);
+    this.awarenessTimer = null;
     this.doc.off("update", this.onDocUpdate);
     this.awareness.off("update", this.onAwarenessUpdate);
-    if (typeof window !== "undefined") window.removeEventListener("beforeunload", this.onUnload);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("beforeunload", this.onUnload);
+      window.removeEventListener("online", this.onOnline);
+    }
     awarenessProtocol.removeAwarenessStates(this.awareness, [this.doc.clientID], "destroy");
     this.socket?.close();
     this.offline?.destroy();
