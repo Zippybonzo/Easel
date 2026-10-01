@@ -5,13 +5,18 @@ import {
   OAUTH_VERIFIER_COOKIE,
 } from "@/server/auth/constants";
 import { discordClient } from "@/server/auth/discord";
+import { publicOrigin } from "@/server/auth/origin";
 import { generateCodeVerifier, generateState } from "arctic";
 import { cookies } from "next/headers";
 
 export async function GET(request: Request) {
   const state = generateState();
   const codeVerifier = generateCodeVerifier();
-  const url = discordClient().createAuthorizationURL(state, codeVerifier, DISCORD_SCOPES);
+  const url = discordClient(publicOrigin(request)).createAuthorizationURL(
+    state,
+    codeVerifier,
+    DISCORD_SCOPES,
+  );
 
   const store = await cookies();
   const secure = new URL(request.url).protocol === "https:";

@@ -15,12 +15,12 @@ export type DiscordMember = {
   joined_at: string;
 };
 
-export function discordClient(): Discord {
+export function discordClient(origin?: string): Discord {
   const e = env();
   return new Discord(
     e.DISCORD_CLIENT_ID ?? "",
     e.DISCORD_CLIENT_SECRET ?? "",
-    `${e.APP_URL}/auth/discord/callback`,
+    `${(origin ?? e.APP_URL).replace(/\/+$/, "")}/auth/discord/callback`,
   );
 }
 

@@ -11,8 +11,9 @@ export function SwitchAccount({ redirectTo }: { redirectTo: string }) {
       onClick={async () => {
         try {
           await apiPost("/api/auth/logout");
+        } catch {
         } finally {
-          await clearOfflineDocs();
+          await clearOfflineDocs().catch(() => {});
           window.location.assign(`/login?redirect=${encodeURIComponent(redirectTo)}`);
         }
       }}

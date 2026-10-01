@@ -1,4 +1,5 @@
 import { requestIpHash } from "@/server/admin/ip";
+import { isTrustedOrigin } from "@/server/auth/origin";
 import { authenticatePassword } from "@/server/auth/password";
 import { safeRedirect, startSession } from "@/server/auth/sign-in";
 import { db } from "@/server/db/client";
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
     );
 
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin)
+  if (origin && !isTrustedOrigin(origin, request.headers.get("host")))
     return new Response("Forbidden", { status: 403 });
 
   const form = await request.formData().catch(() => null);

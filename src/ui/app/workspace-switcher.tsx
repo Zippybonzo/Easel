@@ -60,8 +60,9 @@ export function WorkspaceSwitcher() {
   const logout = async () => {
     try {
       await apiPost("/api/auth/logout");
+    } catch {
     } finally {
-      await clearOfflineDocs();
+      await clearOfflineDocs().catch(() => {});
       window.location.assign("/login");
     }
   };

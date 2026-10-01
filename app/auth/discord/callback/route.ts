@@ -10,7 +10,8 @@ import {
   SESSION_TTL_MS,
 } from "@/server/auth/constants";
 import { avatarUrl, discordClient, fetchDiscordUser, fetchUserGuilds } from "@/server/auth/discord";
-import { startSession } from "@/server/auth/sign-in";
+import { publicOrigin } from "@/server/auth/origin";
+import { safeRedirect, startSession } from "@/server/auth/sign-in";
 import { env } from "@/server/cf";
 import { all, db } from "@/server/db/client";
 import { chunked, placeholders } from "@/server/db/in-list";
@@ -26,8 +27,6 @@ import {
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 
-const fail = (code: string) => Response.redirect(`${env().APP_URL}/login?error=${code}`, 302);
-
 async function hasWorkspaceForGuilds(guildIds: string[]): Promise<boolean> {
   for (const slice of chunked(guildIds)) {
     const rows = await all<{ id: string }>(
@@ -40,6 +39,8 @@ async function hasWorkspaceForGuilds(guildIds: string[]): Promise<boolean> {
 }
 
 export async function GET(request: Request) {
+  const origin = publicOrigin(request);
+  const fail = (code: string) => Response.redirect(`${origin}/login?error=${code}`, 302);
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
 
   let accessToken: string;
   try {
-    const tokens = await discordClient().validateAuthorizationCode(code, verifier);
+    const tokens = await discordClient(origin).validateAuthorizationCode(code, verifier);
     accessToken = tokens.accessToken();
   } catch {
     return fail("token");
@@ -135,5 +136,5 @@ export async function GET(request: Request) {
     activeWorkspaceIds: active.map((m) => m.workspace.id),
   });
 
-  return Response.redirect(`${env().APP_URL}${redirect ?? "/"}`, 302);
+  return Response.redirect(`${origin}${safeRedirect(redirect)}`, 302);
 }
