@@ -29,6 +29,18 @@ export function useEmptyDocument(
 
   useEffect(() => {
     const root = wrapper.current;
+    if (!active || !empty) return;
+    const dismiss = () => setEmpty(false);
+    window.addEventListener("easel:focus-editor-start", dismiss);
+    root?.addEventListener("focusin", dismiss);
+    return () => {
+      window.removeEventListener("easel:focus-editor-start", dismiss);
+      root?.removeEventListener("focusin", dismiss);
+    };
+  }, [active, empty, wrapper]);
+
+  useEffect(() => {
+    const root = wrapper.current;
     if (!active || !empty || !root) return;
     let frame = 0;
     const check = () => {
