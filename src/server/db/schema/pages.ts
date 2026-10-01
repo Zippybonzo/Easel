@@ -69,7 +69,11 @@ export const pages = sqliteTable(
     index("pages_ws_kind_idx").on(t.workspaceId, t.kind, t.archived),
     index("pages_ws_edited_idx").on(t.workspaceId, t.lastEditedAt),
     index("pages_parent_idx").on(t.parentType, t.parentId, t.sortIndex),
-    index("pages_database_idx").on(t.databaseId),
+    index("pages_parent_archived_idx").on(t.parentId, t.archived, t.sortIndex),
+    index("pages_db_archived_idx").on(t.databaseId, t.archived, t.sortIndex, t.id),
+    index("pages_private_idx")
+      .on(t.workspaceId, t.createdBy, t.sortIndex)
+      .where(sql`parent_type = 'workspace_private'`),
     index("pages_teamspace_idx").on(t.teamspaceId),
     index("pages_archived_idx").on(t.archived),
     index("pages_edited_idx").on(t.lastEditedAt),
