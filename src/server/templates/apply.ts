@@ -20,7 +20,7 @@ type Target = Awaited<ReturnType<typeof requirePage>>;
 
 export type AppliedTemplate = { pageId: string; databaseIds: string[] };
 
-async function requireEmptyTarget(user: SessionUser, pageId: string): Promise<Target> {
+export async function requireEmptyTarget(user: SessionUser, pageId: string): Promise<Target> {
   await requirePermission(user, pageId, "edit");
   const page = await requirePage(pageId);
   if (page.archived) throw badRequest("This page is in the trash");
@@ -39,7 +39,7 @@ function dayOffset(text: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-function seedValue(text: string): string {
+export function seedValue(text: string): string {
   return text
     .split(/\s*->\s*/)
     .map(dayOffset)
@@ -127,7 +127,7 @@ function resolveRefs(
   });
 }
 
-async function writeDocument(user: SessionUser, pageId: string, blocks: unknown[]) {
+export async function writeDocument(user: SessionUser, pageId: string, blocks: unknown[]) {
   const normalised = normaliseBlocks(blocks, EASEL_BLOCK_SCHEMA);
   await replaceDocument(pageId, normalised, user.id);
   await syncPageFileRefs(pageId, { blocks: normalised }, user);

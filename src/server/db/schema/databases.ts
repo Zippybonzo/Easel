@@ -11,8 +11,24 @@ export const databases = sqliteTable("databases", {
   nextId: real("next_id").notNull().default(1),
   depGraphJson: json<Record<string, string[]>>("dep_graph_json"),
   timeDependent: bool("time_dependent").notNull().default(0),
+  sourceTitle: text("source_title"),
   ...timestamps,
 });
+
+export const databaseSources = sqliteTable(
+  "database_sources",
+  {
+    containerId: text("container_id").notNull(),
+    sourceId: text("source_id").notNull(),
+    sortIndex: real("sort_index").notNull().default(0),
+    createdBy: text("created_by"),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.containerId, t.sourceId] }),
+    index("database_sources_source_idx").on(t.sourceId),
+  ],
+);
 
 export const properties = sqliteTable(
   "properties",
@@ -119,11 +135,13 @@ export const views = sqliteTable(
     locked: bool("locked").notNull().default(0),
     ownerBlockId: text("owner_block_id"),
     ownerPageId: text("owner_page_id"),
+    containerId: text("container_id"),
     ...timestamps,
   },
   (t) => [
     index("views_db_idx").on(t.databaseId, t.sortIndex),
     index("views_owner_block_idx").on(t.ownerBlockId),
+    index("views_container_idx").on(t.containerId, t.sortIndex),
   ],
 );
 

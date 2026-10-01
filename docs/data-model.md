@@ -24,6 +24,8 @@ erDiagram
   pages ||--o| databases : "is a database"
   databases ||--o{ properties : "has columns"
   databases ||--o{ views : "has views"
+  databases ||--o{ database_sources : "holds sources"
+  database_sources }o--|| databases : "is a source"
   properties ||--o{ select_options : "has options"
   properties ||--o{ property_values : "typed by"
   properties ||--o{ property_history : "changes"
@@ -44,6 +46,21 @@ Everything is a page. `pages.kind` is `page` or `database`; a database's rows ar
 source of truth, mirrored as BlockNote JSON in `page_documents.snapshot_json`. Only the
 references the rest of the system needs (linked pages, embedded databases, attached files)
 are extracted into `page_block_index`.
+
+## Data sources
+
+A database page is also its own first data source: its `properties` and its rows. Further
+sources are listed in `database_sources (container_id, source_id, sort_index)`, and each one
+is an ordinary database with its own page, properties and rows. A source created from inside
+a database is a child page of it (`parent_type = 'page'`), so it inherits the container's
+permissions and goes to the trash with it; a linked source stays wherever it already lives.
+
+`views.database_id` is always the source a view reads. `views.container_id` is set when the
+view appears in a different database from the one it reads, so a database's views are those
+with `container_id = id`, plus its own views with `container_id IS NULL`. View edits are
+checked against the container; row access is still checked against the source.
+`databases.source_title` names a container's own source when it should differ from the page
+title (a "CRM" database whose first source is "Companies").
 
 ## Property values
 

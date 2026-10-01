@@ -169,6 +169,71 @@ const document = createDocument({
         responses: { 201: jsonBody(z.object({ row: rowSchema })) },
       },
     },
+    "/databases/{databaseId}/sources": {
+      get: {
+        summary: "List a database's data sources",
+        responses: { 200: jsonBody(z.object({ sources: z.array(z.any()) })) },
+      },
+      post: {
+        summary: "Add a new data source, or link an existing database as one",
+        requestBody: jsonBody(
+          z.union([
+            z.object({
+              mode: z.literal("new"),
+              title: z.string().optional(),
+              layout: z.string().optional(),
+            }),
+            z.object({
+              mode: z.literal("link"),
+              sourceId: z.string(),
+              layout: z.string().optional(),
+            }),
+          ]),
+        ),
+        responses: { 201: jsonBody(z.object({ sourceId: z.string(), view: z.any() })) },
+      },
+      patch: {
+        summary: "Reorder data sources",
+        requestBody: jsonBody(z.object({ order: z.array(z.string()) })),
+        responses: { 200: jsonBody(z.object({ ok: z.boolean() })) },
+      },
+    },
+    "/databases/{databaseId}/sources/{sourceId}": {
+      patch: {
+        summary: "Rename a data source",
+        requestBody: jsonBody(z.object({ title: z.string() })),
+        responses: { 200: jsonBody(z.object({ ok: z.boolean() })) },
+      },
+      delete: {
+        summary: "Remove a data source; ?delete=1 also trashes one created inside the database",
+        responses: { 200: jsonBody(z.object({ archived: z.boolean() })) },
+      },
+    },
+    "/databases/from-template": {
+      post: {
+        summary: "Create a database from a template, an empty layout, or a linked data source",
+        requestBody: jsonBody(
+          z.object({
+            target: z.union([
+              z.object({ pageId: z.string() }),
+              z.object({ parentType: z.string(), parentId: z.string().nullable() }),
+            ]),
+            templateId: z.string().optional(),
+            layout: z.string().optional(),
+            linkSourceId: z.string().optional(),
+          }),
+        ),
+        responses: {
+          201: jsonBody(
+            z.object({
+              pageId: z.string(),
+              databaseId: z.string(),
+              viewId: z.string().optional(),
+            }),
+          ),
+        },
+      },
+    },
     "/rows/{pageId}/values": {
       patch: {
         summary: "Update row property values",
@@ -186,6 +251,7 @@ const document = createDocument({
             sorts: z.array(zSort).optional(),
             group: zGroup.nullable().optional(),
             options: z.record(z.any()).optional(),
+            sourceId: z.string().optional(),
           }),
         ),
         responses: { 200: jsonBody(z.object({ view: z.any() })) },

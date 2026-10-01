@@ -43,6 +43,8 @@ const STEPS: Step[] = [
   [scoped("form_submissions", "form_view_id", VIEWS)],
   [scoped("forms", "view_id", VIEWS)],
   [scoped("views", "database_id", DATABASES)],
+  [scoped("views", "container_id", DATABASES)],
+  [scoped("database_sources", "container_id", DATABASES)],
   [
     scoped(
       "select_options",

@@ -30,6 +30,8 @@ export type ColumnLayout = {
   wrap: boolean[];
   rowHeight: number;
   measured: boolean;
+  lines: boolean;
+  icons: boolean;
 };
 
 export type GridHandlers = {
@@ -114,6 +116,8 @@ export const TableRow = memo(function TableRow({
         left={i < frozen ? lefts[i] : undefined}
         lastFrozen={i === frozen - 1}
         wrap={layout.wrap[i]!}
+        lines={layout.lines}
+        icons={layout.icons}
         active={state.activeCol === i}
         inRange={i >= state.rangeC0 && i <= state.rangeC1}
         editing={state.editingCol === i}
@@ -221,6 +225,8 @@ function GridCell({
   left,
   lastFrozen,
   wrap,
+  lines,
+  icons,
   active,
   inRange,
   editing,
@@ -235,6 +241,8 @@ function GridCell({
   left?: number;
   lastFrozen: boolean;
   wrap: boolean;
+  lines: boolean;
+  icons: boolean;
   active: boolean;
   inRange: boolean;
   editing: boolean;
@@ -292,7 +300,8 @@ function GridCell({
       data-section={section}
       data-col={property.id}
       className={cn(
-        "relative flex shrink-0 border-r border-[var(--border)] px-2",
+        "relative flex shrink-0 px-2",
+        lines && "border-r border-[var(--border)]",
         wrap ? "items-start py-[6px]" : "items-center overflow-hidden",
         left !== undefined && "z-[5] bg-[var(--bg-primary)]",
         lastFrozen && "shadow-[1px_0_0_var(--border-strong)]",
@@ -325,6 +334,7 @@ function GridCell({
             row={row}
             value={value}
             wrap={wrap}
+            icons={icons}
             readOnly={readOnly}
             onChange={(next) => handlers.commit(row.id, property.id, next)}
           />
@@ -359,6 +369,7 @@ function CellDisplay({
   row,
   value,
   wrap,
+  icons,
   readOnly,
   onChange,
 }: {
@@ -366,6 +377,7 @@ function CellDisplay({
   row: RowDTO;
   value: any;
   wrap: boolean;
+  icons: boolean;
   readOnly: boolean;
   onChange: (value: unknown) => void;
 }) {
@@ -375,7 +387,7 @@ function CellDisplay({
     case "title":
       return (
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          <PageIcon icon={row.icon} size={16} className="shrink-0" />
+          {icons ? <PageIcon icon={row.icon} size={16} className="shrink-0" /> : null}
           <span className={cn("min-w-0 font-medium", textClass(wrap))}>
             {inlineToPlain(value) || row.title}
           </span>

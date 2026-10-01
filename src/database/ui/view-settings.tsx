@@ -1,0 +1,1058 @@
+"use client";
+
+import { cn } from "@/lib/cn";
+import { apiDelete, apiPost } from "@/lib/fetcher";
+import { Icon } from "@/ui/icon";
+import { Input } from "@/ui/inputs";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import { PageIcon } from "@/ui/page-icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
+import {
+  ArrowDownUp,
+  ArrowUpRight,
+  CalendarPlus,
+  Check,
+  Copy,
+  CopyPlus,
+  Database,
+  Eye,
+  EyeOff,
+  Filter,
+  Layers,
+  Link2,
+  Lock,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  Settings2,
+  Trash2,
+  Unlink,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useRef, useState } from "react";
+import { boardGroupableTypes, groupableTypes } from "../groups";
+import { sourceTitle } from "../sources";
+import type { DatabaseStore } from "../store";
+import type { DataSourceDTO, ViewDTO, ViewOptions } from "../types";
+import { LinkSource, NewSource } from "./add-view";
+import { useDatabase } from "./context";
+import { LayoutGrid } from "./layout-grid";
+import { layoutIcons, layoutLabels, propertyIcons } from "./layout-meta";
+import {
+  ChoiceRow,
+  Divider,
+  PanelHeader,
+  SectionLabel,
+  SettingRow,
+  ToggleRow,
+  rowClass,
+} from "./settings-rows";
+import { changeViewSource, removeDataSource, renameDataSource } from "./source-actions";
+
+type Panel =
+  | "main"
+  | "layout"
+  | "properties"
+  | "group"
+  | "subGroup"
+  | "sources"
+  | "new-source"
+  | "link-source";
+
+const GROUPABLE_LAYOUTS = new Set(["table", "board", "list", "gallery"]);
+const NO_PROPERTIES = new Set(["chart", "form"]);
+const LOAD_LIMITS = [10, 25, 50, 100, 10000];
+
+const openAsChoices: { value: "side" | "center" | "full"; label: string }[] = [
+  { value: "side", label: "Side peek" },
+  { value: "center", label: "Center peek" },
+  { value: "full", label: "Full page" },
+];
+
+const sizeChoices: { value: "small" | "medium" | "large"; label: string }[] = [
+  { value: "small", label: "Small" },
+  { value: "medium", label: "Medium" },
+  { value: "large", label: "Large" },
+];
+
+export function ViewSettingsButton({
+  store,
+  className,
+  inline,
+  linked,
+  onOpenFilter,
+  onOpenSort,
+  onSubscribe,
+}: {
+  store: DatabaseStore;
+  className: string;
+  inline?: boolean;
+  linked?: boolean;
+  onOpenFilter: () => void;
+  onOpenSort: () => void;
+  onSubscribe: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState<Panel>("main");
+  const handoff = useRef<(() => void) | null>(null);
+
+  const close = () => {
+    setOpen(false);
+    setPanel("main");
+  };
+  const handOver = (next: () => void) => {
+    handoff.current = next;
+    close();
+  };
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setPanel("main");
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button type="button" className={className} aria-label="View settings">
+          <MoreHorizontal size={16} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="w-[300px] p-1"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => {
+          const next = handoff.current;
+          if (!next) return;
+          handoff.current = null;
+          e.preventDefault();
+          requestAnimationFrame(next);
+        }}
+      >
+        {panel === "main" ? (
+          <MainPanel
+            store={store}
+            linked={linked}
+            onPanel={setPanel}
+            onClose={close}
+            onOpenFilter={() => handOver(onOpenFilter)}
+            onOpenSort={() => handOver(onOpenSort)}
+            onSubscribe={() => handOver(onSubscribe)}
+          />
+        ) : panel === "layout" ? (
+          <LayoutPanel
+            store={store}
+            inline={inline}
+            onBack={() => setPanel("main")}
+            onClose={close}
+          />
+        ) : panel === "properties" ? (
+          <PropertiesPanel store={store} onBack={() => setPanel("main")} onClose={close} />
+        ) : panel === "group" || panel === "subGroup" ? (
+          <GroupPanel store={store} field={panel} onBack={() => setPanel("main")} onClose={close} />
+        ) : panel === "sources" ? (
+          <SourcesPanel
+            store={store}
+            linked={linked}
+            onBack={() => setPanel("main")}
+            onClose={close}
+            onPanel={setPanel}
+          />
+        ) : panel === "new-source" ? (
+          <NewSource
+            store={store}
+            onBack={() => setPanel("sources")}
+            onDone={(viewId) => {
+              close();
+              store.setViewId(viewId);
+            }}
+          />
+        ) : (
+          <LinkSource
+            store={store}
+            onBack={() => setPanel("sources")}
+            onDone={(viewId) => {
+              close();
+              store.setViewId(viewId);
+            }}
+          />
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function countFilters(filter: any): number {
+  if (!filter?.conditions) return 0;
+  return filter.conditions.reduce(
+    (n: number, c: any) => n + ("conditions" in c ? countFilters(c) : 1),
+    0,
+  );
+}
+
+function MainPanel({
+  store,
+  linked,
+  onPanel,
+  onClose,
+  onOpenFilter,
+  onOpenSort,
+  onSubscribe,
+}: {
+  store: DatabaseStore;
+  linked?: boolean;
+  onPanel: (panel: Panel) => void;
+  onClose: () => void;
+  onOpenFilter: () => void;
+  onOpenSort: () => void;
+  onSubscribe: () => void;
+}) {
+  const { database, container, view, updateView, setViewId, refresh, source, sources } = store;
+  const { readOnly } = useDatabase();
+  const { toast } = useToast();
+  const [name, setName] = useState(view?.name ?? "");
+  if (!database || !container || !view) return null;
+
+  const visible = view.visibleProperties ?? database.properties.map((p) => p.id);
+  const shownCount = database.properties.filter(
+    (p) => visible.includes(p.id) || p.type === "title",
+  ).length;
+  const filterCount = countFilters(view.filter);
+  const groupName = (field: "group" | "subGroup") => {
+    const id = view[field]?.propertyId;
+    return id ? (database.properties.find((p) => p.id === id)?.name ?? "None") : "None";
+  };
+  const ownViews = container.views.length;
+  const commitName = () => {
+    const next = name.trim();
+    if (next && next !== view.name) updateView({ name: next });
+    else setName(view.name);
+  };
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center gap-1.5 px-1.5 pb-1 pt-1.5">
+        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] shadow-[inset_0_0_0_1px_var(--border)]">
+          <Icon
+            name={layoutIcons[view.layout]}
+            size={16}
+            className="text-[var(--text-secondary)]"
+          />
+        </span>
+        <Input
+          aria-label="View name"
+          value={name}
+          disabled={readOnly}
+          maxLength={120}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={commitName}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+          className="h-[30px]"
+        />
+      </div>
+      <SettingRow
+        icon={<Icon name={layoutIcons[view.layout]} size={16} />}
+        label="Layout"
+        value={layoutLabels[view.layout]}
+        onClick={() => onPanel("layout")}
+      />
+      {NO_PROPERTIES.has(view.layout) ? null : (
+        <SettingRow
+          icon={<Settings2 size={16} />}
+          label="Property visibility"
+          value={`${shownCount} shown`}
+          onClick={() => onPanel("properties")}
+        />
+      )}
+      {view.layout === "form" ? null : (
+        <>
+          <SettingRow
+            icon={<Filter size={16} />}
+            label="Filter"
+            value={
+              filterCount ? `${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : "None"
+            }
+            onClick={onOpenFilter}
+          />
+          <SettingRow
+            icon={<ArrowDownUp size={16} />}
+            label="Sort"
+            value={
+              view.sorts.length
+                ? `${view.sorts.length} ${view.sorts.length === 1 ? "sort" : "sorts"}`
+                : "None"
+            }
+            onClick={onOpenSort}
+          />
+        </>
+      )}
+      {GROUPABLE_LAYOUTS.has(view.layout) ? (
+        <SettingRow
+          icon={<Layers size={16} />}
+          label="Group"
+          value={groupName("group")}
+          onClick={() => onPanel("group")}
+        />
+      ) : null}
+      {view.layout === "board" || view.layout === "table" ? (
+        <SettingRow
+          icon={<Layers size={16} />}
+          label="Sub-group"
+          value={groupName("subGroup")}
+          onClick={() => onPanel("subGroup")}
+        />
+      ) : null}
+      <Divider />
+      {!linked || sources.length > 1 ? (
+        <SettingRow
+          icon={<Database size={16} />}
+          label="Data source"
+          value={source ? sourceTitle(source) : container.title}
+          onClick={() => onPanel("sources")}
+        />
+      ) : null}
+      {readOnly && !view.locked ? null : (
+        <ToggleRow
+          icon={<Lock size={16} />}
+          label="Lock view"
+          checked={view.locked}
+          disabled={!!store.container?.locked}
+          onChange={(v) => updateView({ locked: v })}
+        />
+      )}
+      <SettingRow
+        icon={<Link2 size={16} />}
+        label="Copy link to view"
+        chevron={false}
+        onClick={() => {
+          void navigator.clipboard.writeText(`${location.origin}/${container.pageId}/v/${view.id}`);
+          toast("Link to view copied");
+          onClose();
+        }}
+      />
+      {view.layout === "calendar" ? (
+        <SettingRow
+          icon={<CalendarPlus size={16} />}
+          label="Subscribe in a calendar app"
+          chevron={false}
+          onClick={onSubscribe}
+        />
+      ) : null}
+      {readOnly ? null : (
+        <>
+          <SettingRow
+            icon={<Copy size={16} />}
+            label="Duplicate view"
+            chevron={false}
+            onClick={async () => {
+              onClose();
+              try {
+                const res = await apiPost<{ view: ViewDTO }>(`/api/views/${view.id}/duplicate`);
+                await refresh();
+                setViewId(res.view.id);
+              } catch (e) {
+                toast((e as Error).message || "Could not duplicate the view", { tone: "error" });
+              }
+            }}
+          />
+          <SettingRow
+            icon={<Trash2 size={16} />}
+            label="Delete view"
+            chevron={false}
+            destructive
+            disabled={ownViews <= 1}
+            onClick={async () => {
+              onClose();
+              try {
+                await apiDelete(`/api/views/${view.id}`);
+                setViewId(undefined);
+                await refresh();
+              } catch (e) {
+                toast((e as Error).message || "Could not delete the view", { tone: "error" });
+              }
+            }}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+function LayoutPanel({
+  store,
+  inline,
+  onBack,
+  onClose,
+}: {
+  store: DatabaseStore;
+  inline?: boolean;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const { view, updateView } = store;
+  const { readOnly } = useDatabase();
+  if (!view) return null;
+  return (
+    <div className="flex flex-col">
+      <PanelHeader title="Layout" onBack={onBack} onClose={onClose} />
+      <div className="px-0.5 pb-1">
+        <LayoutGrid
+          value={view.layout}
+          disabled={() => readOnly}
+          onSelect={(layout) => layout !== view.layout && updateView({ layout })}
+        />
+      </div>
+      <Divider />
+      <LayoutOptions store={store} view={view} inline={inline} />
+    </div>
+  );
+}
+
+function LayoutOptions({
+  store,
+  view,
+  inline,
+}: {
+  store: DatabaseStore;
+  view: ViewDTO;
+  inline?: boolean;
+}) {
+  const { database, updateView } = store;
+  const { readOnly } = useDatabase();
+  if (!database) return null;
+  const options = view.options;
+  const set = (patch: ViewOptions) => updateView({ options: patch });
+  const props = database.properties;
+  const dateTypes =
+    view.layout === "calendar" ? ["date", "created_time", "last_edited_time"] : ["date"];
+  const dateChoices = props
+    .filter((p) => dateTypes.includes(p.type))
+    .map((p) => ({
+      value: p.id,
+      label: p.name,
+      icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+    }));
+  const previewChoices = [
+    { value: "none", label: "None" },
+    { value: "cover", label: "Page cover" },
+    ...props.filter((p) => p.type === "files").map((p) => ({ value: p.id, label: p.name })),
+  ];
+  const rows: ReactNode[] = [];
+  const title = inline ? (
+    <ToggleRow
+      key="title"
+      label="Show database title"
+      checked={options.showTitle !== false}
+      disabled={readOnly}
+      onChange={(v) => set({ showTitle: v })}
+    />
+  ) : null;
+  const pageIcons = (
+    <ToggleRow
+      key="icons"
+      label="Show page icon"
+      checked={options.pageIcons !== false}
+      disabled={readOnly}
+      onChange={(v) => set({ pageIcons: v })}
+    />
+  );
+  const openAs = (
+    <ChoiceRow
+      key="open"
+      label="Open pages in"
+      value={options.openAs ?? "side"}
+      options={openAsChoices}
+      disabled={readOnly}
+      onChange={(v) => set({ openAs: v })}
+    />
+  );
+  const loadLimit = (
+    <ChoiceRow
+      key="limit"
+      label="Load limit"
+      value={String(options.loadLimit ?? 50)}
+      options={LOAD_LIMITS.map((n) => ({
+        value: String(n),
+        label: n >= 10000 ? "All" : `${n} pages`,
+      }))}
+      disabled={readOnly}
+      onChange={(v) => set({ loadLimit: Number(v) })}
+    />
+  );
+  const card = [
+    <ChoiceRow
+      key="preview"
+      label="Card preview"
+      value={options.cardPreview ?? (view.layout === "gallery" ? "cover" : "none")}
+      options={previewChoices}
+      disabled={readOnly}
+      onChange={(v) => set({ cardPreview: v })}
+    />,
+    <ChoiceRow
+      key="size"
+      label="Card size"
+      value={options.cardSize ?? "medium"}
+      options={sizeChoices}
+      disabled={readOnly}
+      onChange={(v) => set({ cardSize: v })}
+    />,
+    <ToggleRow
+      key="fit"
+      label="Fit image"
+      checked={!!options.fitImage}
+      disabled={readOnly}
+      onChange={(v) => set({ fitImage: v })}
+    />,
+  ];
+
+  switch (view.layout) {
+    case "table":
+      rows.push(
+        title,
+        <ToggleRow
+          key="lines"
+          label="Show vertical lines"
+          checked={options.showVerticalLines !== false}
+          disabled={readOnly}
+          onChange={(v) => set({ showVerticalLines: v })}
+        />,
+        pageIcons,
+        <ToggleRow
+          key="wrap"
+          label="Wrap all content"
+          checked={!!options.wrap}
+          disabled={readOnly}
+          onChange={(v) => set({ wrap: v, wrapColumns: {} } as ViewOptions)}
+        />,
+        openAs,
+        loadLimit,
+      );
+      break;
+    case "board": {
+      const groupChoices = props
+        .filter((p) => boardGroupableTypes.includes(p.type))
+        .map((p) => ({
+          value: p.id,
+          label: p.name,
+          icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+        }));
+      rows.push(
+        title,
+        <ChoiceRow
+          key="group"
+          label="Group by"
+          value={view.group?.propertyId}
+          options={groupChoices}
+          disabled={readOnly}
+          onChange={(id) => updateView({ group: { propertyId: id } })}
+        />,
+        ...card,
+        <ToggleRow
+          key="color"
+          label="Color columns"
+          checked={!!options.colorColumns}
+          disabled={readOnly}
+          onChange={(v) => set({ colorColumns: v })}
+        />,
+        <ToggleRow
+          key="empty"
+          label="Hide empty groups"
+          checked={!!options.hideEmptyGroups}
+          disabled={readOnly}
+          onChange={(v) => set({ hideEmptyGroups: v })}
+        />,
+        pageIcons,
+        openAs,
+        loadLimit,
+      );
+      break;
+    }
+    case "gallery":
+      rows.push(title, ...card, pageIcons, openAs, loadLimit);
+      break;
+    case "list":
+      rows.push(title, pageIcons, openAs, loadLimit);
+      break;
+    case "calendar":
+      rows.push(
+        title,
+        <ChoiceRow
+          key="date"
+          label="Show calendar by"
+          value={options.dateProperty}
+          options={dateChoices}
+          disabled={readOnly}
+          onChange={(id) => set({ dateProperty: id })}
+        />,
+        <ToggleRow
+          key="weekends"
+          label="Show weekends"
+          checked={options.showWeekends !== false}
+          disabled={readOnly}
+          onChange={(v) => set({ showWeekends: v })}
+        />,
+        openAs,
+      );
+      break;
+    case "timeline":
+      rows.push(
+        title,
+        <ChoiceRow
+          key="date"
+          label="Show timeline by"
+          value={options.dateProperty}
+          options={dateChoices}
+          disabled={readOnly}
+          onChange={(id) => set({ dateProperty: id })}
+        />,
+        <ToggleRow
+          key="table"
+          label="Show table"
+          checked={!!options.showTable}
+          disabled={readOnly}
+          onChange={(v) => set({ showTable: v })}
+        />,
+        openAs,
+      );
+      break;
+    case "map":
+      rows.push(
+        title,
+        <ChoiceRow
+          key="place"
+          label="Map by"
+          value={options.placeProperty}
+          options={props
+            .filter((p) => p.type === "place")
+            .map((p) => ({ value: p.id, label: p.name }))}
+          disabled={readOnly}
+          onChange={(id) => set({ placeProperty: id, mapView: undefined })}
+        />,
+        openAs,
+      );
+      break;
+    case "feed":
+      rows.push(title, openAs, loadLimit);
+      break;
+    default:
+      rows.push(title);
+  }
+  const shown = rows.filter(Boolean);
+  if (!shown.length)
+    return (
+      <p className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">
+        {view.layout === "chart"
+          ? "Chart settings live on the chart itself."
+          : "Edit the form’s questions and settings in the form builder."}
+      </p>
+    );
+  return <div className="flex flex-col pb-0.5">{shown}</div>;
+}
+
+function PropertiesPanel({
+  store,
+  onBack,
+  onClose,
+}: {
+  store: DatabaseStore;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const { database, view, updateView, refresh } = store;
+  const { readOnly } = useDatabase();
+  const [query, setQuery] = useState("");
+  if (!database || !view) return null;
+  const visible = view.visibleProperties ?? database.properties.map((p) => p.id);
+  const match = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase());
+  const shown = database.properties.filter(
+    (p) => (visible.includes(p.id) || p.type === "title") && match(p.name),
+  );
+  const hidden = database.properties.filter(
+    (p) => !visible.includes(p.id) && p.type !== "title" && match(p.name),
+  );
+  const toggle = (id: string) =>
+    updateView({
+      visibleProperties: visible.includes(id) ? visible.filter((v) => v !== id) : [...visible, id],
+    });
+
+  const row = (p: (typeof database.properties)[number], on: boolean) => (
+    <div key={p.id} className={cn(rowClass, "cursor-default pr-1")}>
+      <Icon
+        name={propertyIcons[p.type] ?? "Square"}
+        size={16}
+        className="text-[var(--text-secondary)]"
+      />
+      <span className="min-w-0 flex-1 truncate">{p.name}</span>
+      {p.type === "title" ? null : (
+        <button
+          type="button"
+          disabled={readOnly}
+          aria-label={on ? `Hide ${p.name}` : `Show ${p.name}`}
+          onClick={() => toggle(p.id)}
+          className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:opacity-40"
+        >
+          {on ? <Eye size={15} /> : <EyeOff size={15} />}
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col">
+      <PanelHeader title="Property visibility" onBack={onBack} onClose={onClose} />
+      <div className="relative px-1.5 pb-1">
+        <Search
+          size={13}
+          className="pointer-events-none absolute left-3.5 top-[9px] text-[var(--text-tertiary)]"
+        />
+        <Input
+          autoFocus
+          placeholder="Search for a property…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="h-[30px] pl-7"
+        />
+      </div>
+      <div className="flex items-center justify-between pr-1">
+        <SectionLabel>Shown in {view.layout}</SectionLabel>
+        {shown.length > 1 && !readOnly ? (
+          <button
+            type="button"
+            className="easel-hover rounded-[6px] px-1.5 py-0.5 text-[12px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+            onClick={() =>
+              updateView({
+                visibleProperties: database.properties
+                  .filter((p) => p.type === "title")
+                  .map((p) => p.id),
+              })
+            }
+          >
+            Hide all
+          </button>
+        ) : null}
+      </div>
+      {shown.map((p) => row(p, true))}
+      {hidden.length ? (
+        <>
+          <div className="flex items-center justify-between pr-1">
+            <SectionLabel>Hidden</SectionLabel>
+            {readOnly ? null : (
+              <button
+                type="button"
+                className="easel-hover rounded-[6px] px-1.5 py-0.5 text-[12px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+                onClick={() =>
+                  updateView({ visibleProperties: database.properties.map((p) => p.id) })
+                }
+              >
+                Show all
+              </button>
+            )}
+          </div>
+          {hidden.map((p) => row(p, false))}
+        </>
+      ) : null}
+      {readOnly ? null : (
+        <>
+          <Divider />
+          <SettingRow
+            icon={<Plus size={16} />}
+            label="New property"
+            chevron={false}
+            onClick={async () => {
+              await apiPost(`/api/databases/${database.pageId}/properties`, {
+                name: "Property",
+                type: "text",
+              });
+              await refresh();
+            }}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+function GroupPanel({
+  store,
+  field,
+  onBack,
+  onClose,
+}: {
+  store: DatabaseStore;
+  field: "group" | "subGroup";
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const { database, view, updateView } = store;
+  const { readOnly } = useDatabase();
+  if (!database || !view) return null;
+  const current = view[field];
+  const allowed =
+    view.layout === "board" && field === "group" ? boardGroupableTypes : groupableTypes();
+  const candidates = database.properties.filter((p) => allowed.includes(p.type));
+  const pick = (patch: ViewDTO["group"]) => updateView({ [field]: patch } as Partial<ViewDTO>);
+
+  return (
+    <div className="flex flex-col">
+      <PanelHeader
+        title={field === "group" ? "Group" : "Sub-group"}
+        onBack={onBack}
+        onClose={onClose}
+      />
+      <SectionLabel>Group by</SectionLabel>
+      {view.layout === "board" && field === "group" ? null : (
+        <SettingRow
+          label="None"
+          chevron={false}
+          disabled={readOnly}
+          onClick={() => pick(null)}
+          trailing={!current ? <Check size={14} className="text-[var(--text-secondary)]" /> : null}
+        />
+      )}
+      {candidates.map((p) => (
+        <SettingRow
+          key={p.id}
+          icon={<Icon name={propertyIcons[p.type] ?? "Square"} size={16} />}
+          label={p.name}
+          chevron={false}
+          disabled={readOnly}
+          onClick={() => pick({ propertyId: p.id })}
+          trailing={
+            current?.propertyId === p.id ? (
+              <Check size={14} className="text-[var(--text-secondary)]" />
+            ) : null
+          }
+        />
+      ))}
+      {current ? (
+        <>
+          <Divider />
+          <ToggleRow
+            label="Hide empty groups"
+            checked={!!current.hideEmpty}
+            disabled={readOnly}
+            onChange={(v) => pick({ ...current, hideEmpty: v })}
+          />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function SourcesPanel({
+  store,
+  linked,
+  onBack,
+  onClose,
+  onPanel,
+}: {
+  store: DatabaseStore;
+  linked?: boolean;
+  onBack: () => void;
+  onClose: () => void;
+  onPanel: (panel: Panel) => void;
+}) {
+  const { container, view, sources, refresh, setViewId } = store;
+  const { readOnly } = useDatabase();
+  const { toast } = useToast();
+  const router = useRouter();
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!container || !view) return null;
+  const containerId = container.pageId;
+  const canSwitch = !readOnly && view.layout !== "form";
+
+  const switchTo = async (source: DataSourceDTO) => {
+    if (!canSwitch || busy || source.id === view.databaseId || !source.accessible) return;
+    setBusy(true);
+    try {
+      await changeViewSource(view.id, source.id);
+      await refresh();
+    } catch (e) {
+      toast((e as Error).message || "Could not change the data source", { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rename = async (source: DataSourceDTO, title: string) => {
+    setRenaming(null);
+    if (!title.trim() || title.trim() === source.title) return;
+    try {
+      await renameDataSource(containerId, source.id, title.trim());
+      await refresh();
+    } catch (e) {
+      toast((e as Error).message || "Could not rename the data source", { tone: "error" });
+    }
+  };
+
+  const remove = async (source: DataSourceDTO, deleteSource: boolean) => {
+    const name = sourceTitle(source);
+    const message = deleteSource
+      ? `Move “${name}” to the trash? Its pages go with it, and its views here are removed.`
+      : `Remove “${name}” from this database? Its views here are removed. The data source itself stays where it is.`;
+    if (!confirm(message)) return;
+    try {
+      await removeDataSource(containerId, source.id, deleteSource);
+      if (view.databaseId === source.id) setViewId(undefined);
+      await refresh();
+      if (deleteSource) window.dispatchEvent(new Event("easel:sidebar-refresh"));
+      toast(deleteSource ? "Data source moved to the trash" : "Data source removed");
+    } catch (e) {
+      toast((e as Error).message || "Could not remove the data source", { tone: "error" });
+    }
+  };
+
+  return (
+    <div className="flex flex-col">
+      <PanelHeader title="Data sources" onBack={onBack} onClose={onClose} />
+      <SectionLabel>
+        {view.layout === "form" ? "This form writes to" : "This view shows"}
+      </SectionLabel>
+      {sources.map((source) =>
+        renaming === source.id ? (
+          <div key={source.id} className="px-1.5 py-0.5">
+            <Input
+              autoFocus
+              defaultValue={source.title}
+              maxLength={2000}
+              className="h-[30px]"
+              onBlur={(e) => void rename(source, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  setRenaming(null);
+                }
+              }}
+            />
+          </div>
+        ) : (
+          <div
+            key={source.id}
+            className={cn(
+              rowClass,
+              "group/source pr-1",
+              (!canSwitch || !source.accessible) && "cursor-default",
+            )}
+            onClick={() => void switchTo(source)}
+          >
+            <PageIcon icon={source.icon} size={16} kind="database" />
+            <span className="min-w-0 flex-1 truncate">{sourceTitle(source)}</span>
+            {source.origin === "linked" ? (
+              <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">Linked</span>
+            ) : null}
+            {source.id === view.databaseId ? (
+              <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
+            ) : null}
+            {readOnly || linked ? null : (
+              <SourceMenu
+                source={source}
+                onRename={() => setRenaming(source.id)}
+                onOpen={() => {
+                  onClose();
+                  router.push(`/${source.id}`);
+                }}
+                onRemove={() => void remove(source, false)}
+                onDelete={() => void remove(source, true)}
+              />
+            )}
+          </div>
+        ),
+      )}
+      {readOnly || linked ? null : (
+        <>
+          <Divider />
+          <SettingRow
+            icon={<CopyPlus size={16} />}
+            label="New data source"
+            chevron={false}
+            onClick={() => onPanel("new-source")}
+          />
+          <SettingRow
+            icon={<Link2 size={16} />}
+            label="Link existing data source"
+            chevron={false}
+            onClick={() => onPanel("link-source")}
+          />
+        </>
+      )}
+      <p className="px-2 pb-1.5 pt-1 text-[12px] leading-[16px] text-[var(--text-tertiary)]">
+        Each data source keeps its own properties and pages. Views pick which one they show.
+      </p>
+    </div>
+  );
+}
+
+function SourceMenu({
+  source,
+  onRename,
+  onOpen,
+  onRemove,
+  onDelete,
+}: {
+  source: DataSourceDTO;
+  onRename: () => void;
+  onOpen: () => void;
+  onRemove: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <Menu modal={false}>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Options for ${sourceTitle(source)}`}
+          onClick={(e) => e.stopPropagation()}
+          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/source:opacity-100 data-[state=open]:opacity-100"
+        >
+          <MoreHorizontal size={15} />
+        </button>
+      </MenuTrigger>
+      <MenuContent align="end" className="w-[230px]" onClick={(e) => e.stopPropagation()}>
+        <MenuItem
+          icon={<Pencil size={15} />}
+          disabled={!source.accessible || (source.origin !== "self" && !source.canEdit)}
+          onSelect={onRename}
+        >
+          Rename
+        </MenuItem>
+        {source.origin === "self" ? null : (
+          <MenuItem
+            icon={<ArrowUpRight size={15} />}
+            disabled={!source.accessible}
+            onSelect={onOpen}
+          >
+            Open as full page
+          </MenuItem>
+        )}
+        {source.origin === "self" ? null : (
+          <>
+            <MenuSeparator />
+            <MenuItem icon={<Unlink size={15} />} onSelect={onRemove}>
+              Remove from database
+            </MenuItem>
+            {source.origin === "child" ? (
+              <MenuItem
+                icon={<Trash2 size={15} />}
+                destructive
+                disabled={!source.canEdit}
+                onSelect={onDelete}
+              >
+                Delete data source
+              </MenuItem>
+            ) : null}
+          </>
+        )}
+      </MenuContent>
+    </Menu>
+  );
+}

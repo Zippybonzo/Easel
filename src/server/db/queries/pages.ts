@@ -17,6 +17,7 @@ import { chunked } from "../in-list";
 import {
   activity,
   calendarFeeds,
+  databaseSources,
   databases,
   pageBlockIndex,
   pageDocuments,
@@ -407,6 +408,9 @@ export async function deletePagePermanently(pageId: string): Promise<void> {
       db().delete(relations).where(inArray(relations.fromPageId, slice)),
       db().delete(relations).where(inArray(relations.toPageId, slice)),
       db().delete(calendarFeeds).where(inArray(calendarFeeds.databaseId, slice)),
+      db().delete(databaseSources).where(inArray(databaseSources.containerId, slice)),
+      db().delete(databaseSources).where(inArray(databaseSources.sourceId, slice)),
+      db().delete(views).where(inArray(views.containerId, slice)),
     ] as [any, ...any[]]);
   }
 }
@@ -443,6 +447,18 @@ async function copyableCount(rootId: string): Promise<number> {
   return row?.n ?? 1;
 }
 
+type CopiedSchemas = Map<string, { id: string; ids: Map<string, string> }>;
+
+const remapIds = <T>(value: T, ids: Map<string, string>): T => {
+  if (typeof value === "string") return (ids.get(value) ?? value) as T;
+  if (Array.isArray(value)) return value.map((v) => remapIds(v, ids)) as T;
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [ids.get(k) ?? k, remapIds(v, ids)]),
+    ) as T;
+  return value;
+};
+
 async function copyPage(
   source: PageRow,
   actorId: string,
@@ -452,6 +468,7 @@ async function copyPage(
     withChildren?: boolean;
     titleSuffix?: string;
   },
+  copied: CopiedSchemas = new Map(),
 ): Promise<PageRow> {
   const pageId = source.id;
   const now = nowIso();
@@ -522,7 +539,11 @@ async function copyPage(
     );
   }
 
-  if (source.kind === "database") await duplicateDatabaseSchema(pageId, newPageId, actorId, now);
+  if (source.kind === "database")
+    copied.set(pageId, {
+      id: newPageId,
+      ids: await duplicateDatabaseSchema(pageId, newPageId, actorId, now),
+    });
   await copyPageFileRefs(pageId, newPageId);
 
   if (options.withChildren !== false) {
@@ -538,12 +559,19 @@ async function copyPage(
       )
       .orderBy(asc(pages.sortIndex));
     for (const child of children)
-      await copyPage(child, actorId, {
-        parentType: source.kind === "database" ? "database" : "page",
-        parentId: newPageId,
-        titleSuffix: "",
-      });
+      await copyPage(
+        child,
+        actorId,
+        {
+          parentType:
+            source.kind === "database" && child.parentType === "database" ? "database" : "page",
+          parentId: newPageId,
+          titleSuffix: "",
+        },
+        copied,
+      );
   }
+  if (source.kind === "database") await duplicateDataSources(pageId, newPageId, actorId, copied);
 
   await recordActivity({
     actorId,
@@ -561,9 +589,9 @@ async function duplicateDatabaseSchema(
   targetId: string,
   actorId: string,
   now: string,
-): Promise<void> {
+): Promise<Map<string, string>> {
   const src = await db().query.databases.findFirst({ where: eq(databases.pageId, sourceId) });
-  if (!src) return;
+  if (!src) return new Map();
   const props = await db().select().from(properties).where(eq(properties.databaseId, sourceId));
   const propIdMap = new Map<string, string>();
   const optionIdMap = new Map<string, string>();
@@ -600,29 +628,97 @@ async function duplicateDatabaseSchema(
         nextId: 1,
         depGraphJson: null,
         timeDependent: src.timeDependent,
+        sourceTitle: src.sourceTitle,
         createdAt: now,
         updatedAt: now,
       }),
   );
 
-  const viewRows = await db().select().from(views).where(eq(views.databaseId, sourceId));
-  for (const v of viewRows) {
+  const ids = new Map([...propIdMap, ...optionIdMap]);
+  const viewRows = await db()
+    .select()
+    .from(views)
+    .where(and(eq(views.databaseId, sourceId), isNull(views.containerId)));
+  for (const v of viewRows)
     stmts.push(
       db()
         .insert(views)
+        .values(copiedView(v, ids, actorId, now, { databaseId: targetId })),
+    );
+
+  await db().batch(stmts as [any, ...any[]]);
+  return ids;
+}
+
+function copiedView(
+  v: typeof views.$inferSelect,
+  ids: Map<string, string>,
+  actorId: string,
+  now: string,
+  target: { databaseId?: string; containerId?: string | null } = {},
+): typeof views.$inferInsert {
+  return {
+    ...v,
+    id: newId(),
+    databaseId: target.databaseId ?? v.databaseId,
+    containerId: target.containerId === undefined ? v.containerId : target.containerId,
+    filterJson: remapIds(v.filterJson, ids),
+    sortsJson: remapIds(v.sortsJson, ids),
+    groupJson: remapIds(v.groupJson, ids),
+    subGroupJson: remapIds(v.subGroupJson, ids),
+    visiblePropertiesJson: remapIds(v.visiblePropertiesJson, ids),
+    optionsJson: remapIds(v.optionsJson, ids),
+    createdBy: actorId,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+async function duplicateDataSources(
+  sourceId: string,
+  targetId: string,
+  actorId: string,
+  copied: CopiedSchemas,
+): Promise<void> {
+  const links = await db()
+    .select()
+    .from(databaseSources)
+    .where(eq(databaseSources.containerId, sourceId));
+  if (!links.length) return;
+  const now = nowIso();
+  const own = copied.get(sourceId)?.ids ?? new Map<string, string>();
+  const stmts: any[] = [];
+  for (const link of links) {
+    const child = copied.get(link.sourceId);
+    stmts.push(
+      db()
+        .insert(databaseSources)
         .values({
-          ...v,
-          id: newId(),
-          databaseId: targetId,
-          visiblePropertiesJson:
-            v.visiblePropertiesJson?.map((id) => propIdMap.get(id) ?? id) ?? null,
+          ...link,
+          containerId: targetId,
+          sourceId: child?.id ?? link.sourceId,
           createdBy: actorId,
           createdAt: now,
           updatedAt: now,
         }),
     );
   }
-
+  const hosted = await db().select().from(views).where(eq(views.containerId, sourceId));
+  for (const v of hosted) {
+    if (v.ownerBlockId) continue;
+    const child = copied.get(v.databaseId);
+    const ids = new Map([...own, ...(child?.ids ?? [])]);
+    stmts.push(
+      db()
+        .insert(views)
+        .values(
+          copiedView(v, ids, actorId, now, {
+            databaseId: child?.id ?? v.databaseId,
+            containerId: targetId,
+          }),
+        ),
+    );
+  }
   await db().batch(stmts as [any, ...any[]]);
 }
 

@@ -15,7 +15,6 @@ export const projectTracker: BuiltInTemplate = {
     bullet([{ text: "Goal: ", bold: true }, "What success looks like"]),
     bullet([{ text: "Owner: ", bold: true }, "Who is accountable"]),
     bullet([{ text: "Target date: ", bold: true }, "When it should ship"]),
-    h(2, "Tasks"),
     databaseBlock("tasks", "Tasks"),
     h(2, "Notes"),
     p("Decisions, links and context."),

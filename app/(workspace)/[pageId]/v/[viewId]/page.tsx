@@ -35,7 +35,10 @@ export default async function ViewRoute({
   const [level, page, view] = await Promise.all([
     resolvePagePermission(auth?.user ?? null, pageId),
     getPage(pageId),
-    first("SELECT 1 AS ok FROM views WHERE id = ? AND database_id = ?", [viewId, pageId]),
+    first(
+      "SELECT 1 AS ok FROM views WHERE id = ? AND (container_id = ? OR (database_id = ? AND container_id IS NULL))",
+      [viewId, pageId, pageId],
+    ),
   ]);
   if (level === "none") notFound();
   if (!page || page.kind !== "database" || !view) notFound();

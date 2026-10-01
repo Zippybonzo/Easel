@@ -65,7 +65,11 @@ export function BoardView({ store }: { store: DatabaseStore }) {
   const preview = view?.options.cardPreview ?? "none";
   const fitImage = !!view?.options.fitImage;
   const large = view?.options.cardSize === "large";
-  const cardLook = useMemo(() => ({ preview, fitImage, large }), [preview, fitImage, large]);
+  const icons = view?.options.pageIcons !== false;
+  const cardLook = useMemo(
+    () => ({ preview, fitImage, large, icons }),
+    [preview, fitImage, large, icons],
+  );
 
   if (!database || !view) return null;
 
@@ -495,7 +499,7 @@ function valueForKey(property: PropertyDTO, key: string): unknown {
   return key || null;
 }
 
-type CardLook = { preview: string; fitImage: boolean; large: boolean };
+type CardLook = { preview: string; fitImage: boolean; large: boolean; icons: boolean };
 
 function SortableCard({
   row,
@@ -545,7 +549,7 @@ const Card = memo(function Card({
   dragging?: boolean;
 }) {
   const { openRow, updateValue } = useDatabase();
-  const { preview, fitImage, large } = look;
+  const { preview, fitImage, large, icons } = look;
   const coverFileId =
     preview !== "none" && preview !== "cover"
       ? ((row.values[preview] as string[]) ?? [])[0]
@@ -573,7 +577,7 @@ const Card = memo(function Card({
       ) : null}
       <div className="p-2.5">
         <div className="flex items-start gap-1.5">
-          <PageIcon icon={row.icon} size={16} fallback={false} />
+          {icons ? <PageIcon icon={row.icon} size={16} fallback={false} /> : null}
           <span className="min-w-0 flex-1 break-words text-[14px] font-medium">
             {row.title || "Untitled"}
           </span>

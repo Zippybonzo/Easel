@@ -123,6 +123,18 @@ Notion-fidelity pass. `[ ]` open, `[x]` done.
       with no `SuggestionMenuController` to replace it. It now uses the same Notion menu as the
       page editor, with a forms-specific item list: a new Question, every existing property you
       can ask about, and the block types the builder schema actually supports.
+- [x] Data sources: a database holds several sources, each view picks one, and existing
+      databases can be linked in. Views gained `container_id`; see docs/data-model.md.
+- [x] "Add a new view" and the view settings Layout panel are a Notion-style icon grid. View
+      settings is one panel with Layout, Property visibility, Filter, Sort, Group, Data source,
+      Lock view, and per-layout options that were stored but had no UI: vertical lines, page
+      icons, wrap all content, open pages in, load limit, card preview, card size, fit image,
+      color columns, calendar and timeline date properties.
+- [x] Inline databases show their title (with a "Show database title" toggle); linked views
+      show it with an arrow linking to the source.
+- [x] Database templates gallery, the "Get started with" bar on empty pages, and the sidebar's
+      "+ Database" opening the gallery.
+- [ ] Notion's Dashboard layout (several charts in one view) is not built.
 - [ ] Row drag-to-reorder in the table view. `movePage` would do it, but it requires "full"
       permission, and reordering rows should only need "edit" — needs a decision before wiring.
 

@@ -1,105 +1,168 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
-import type { TemplateLayout } from "@/templates";
+import type { DatabaseLayout } from "@/templates/databases";
 import {
   CalendarDays,
+  ClipboardList,
   Columns3,
   FileUp,
   GanttChart,
   LayoutGrid,
   LayoutTemplate,
   List,
-  Table,
+  Loader2,
+  MoreHorizontal,
+  Table2,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
 import { useToast } from "../toast";
+import { openDatabaseTemplates } from "./database-picker";
 import { OPEN_TEMPLATES_EVENT } from "./host";
 
-const LAYOUTS: { layout: TemplateLayout; label: string; icon: React.ReactNode }[] = [
-  { layout: "table", label: "Table", icon: <Table size={16} /> },
-  { layout: "board", label: "Board", icon: <Columns3 size={16} /> },
-  { layout: "list", label: "List", icon: <List size={16} /> },
-  { layout: "calendar", label: "Calendar", icon: <CalendarDays size={16} /> },
-  { layout: "timeline", label: "Timeline", icon: <GanttChart size={16} /> },
-  { layout: "gallery", label: "Gallery", icon: <LayoutGrid size={16} /> },
+const LAYOUTS: { layout: DatabaseLayout; label: string; icon: React.ReactNode }[] = [
+  { layout: "table", label: "Table", icon: <Table2 size={15} /> },
+  { layout: "board", label: "Board", icon: <Columns3 size={15} /> },
+  { layout: "list", label: "List", icon: <List size={15} /> },
+  { layout: "calendar", label: "Calendar", icon: <CalendarDays size={15} /> },
+  { layout: "timeline", label: "Timeline", icon: <GanttChart size={15} /> },
+  { layout: "gallery", label: "Gallery", icon: <LayoutGrid size={15} /> },
 ];
 
-function StarterRow({
-  icon,
-  children,
-  onClick,
-  disabled,
-}: {
-  icon: React.ReactNode;
-  children: React.ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="easel-hover -ml-1.5 flex h-[30px] w-full max-w-[260px] items-center gap-2 rounded-[8px] px-1.5 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-50"
-    >
-      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
-        {icon}
-      </span>
-      {children}
-    </button>
-  );
+const chipClass =
+  "easel-hover flex h-9 shrink-0 items-center gap-2 rounded-full bg-[var(--bg-hover)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-60";
+
+function useDock(anchor: React.RefObject<HTMLDivElement | null>) {
+  const [box, setBox] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const node = anchor.current;
+    if (!node) return;
+    const measure = () => {
+      const rect = node.getBoundingClientRect();
+      setBox((prev) =>
+        prev && prev.left === rect.left && prev.width === rect.width
+          ? prev
+          : { left: rect.left, width: rect.width },
+      );
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    let el: HTMLElement | null = node;
+    for (let depth = 0; el && depth < 6; depth++) {
+      observer?.observe(el);
+      el = el.parentElement;
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [anchor]);
+  return box;
 }
 
 export function EmptyPageStarter({ pageId }: { pageId: string }) {
-  const router = useRouter();
   const { toast } = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const anchor = useRef<HTMLDivElement | null>(null);
+  const box = useDock(anchor);
 
-  const convert = async (layout: TemplateLayout) => {
+  const convert = async (layout: DatabaseLayout) => {
     if (busy) return;
-    setBusy(true);
+    setBusy(layout);
     try {
-      await apiPost(`/api/pages/${pageId}/convert-to-database`, { layout });
-      router.refresh();
+      await apiPost("/api/databases/from-template", { target: { pageId }, layout });
+      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+      window.location.reload();
     } catch (e) {
       toast((e as Error).message || "Could not create the database", { tone: "error" });
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   return (
-    <div className="mb-4 mt-1 flex flex-col" data-testid="empty-page-starter">
-      <p className="mb-1.5 text-[14px] text-[var(--text-tertiary)]">
-        Press Enter to continue with an empty page, or pick a template
-      </p>
-      <StarterRow
-        icon={<LayoutTemplate size={16} />}
-        onClick={() =>
-          window.dispatchEvent(new CustomEvent(OPEN_TEMPLATES_EVENT, { detail: { pageId } }))
-        }
+    <div ref={anchor} data-testid="empty-page-starter" className="h-0">
+      <div
+        className={cn(
+          "fixed bottom-[calc(28px+var(--safe-bottom,0px))] z-20 flex flex-col gap-2.5",
+          box ? "opacity-100" : "opacity-0",
+        )}
+        style={box ? { left: box.left, width: box.width } : undefined}
       >
-        Templates
-      </StarterRow>
-      {LAYOUTS.map((item) => (
-        <StarterRow
-          key={item.layout}
-          icon={item.icon}
-          disabled={busy}
-          onClick={() => convert(item.layout)}
-        >
-          {item.label}
-        </StarterRow>
-      ))}
-      <StarterRow
-        icon={<FileUp size={16} />}
-        onClick={() =>
-          window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "import" }))
-        }
-      >
-        Import
-      </StarterRow>
+        <p className="px-1 text-[14px] font-medium text-[var(--text-tertiary)]">Get started with</p>
+        <div className="easel-scroll easel-touch-scroll -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1">
+          <button
+            type="button"
+            className={chipClass}
+            onClick={() => openDatabaseTemplates({ pageId })}
+          >
+            <Table2 size={16} className="text-[var(--text-secondary)]" />
+            Database
+          </button>
+          <button
+            type="button"
+            className={chipClass}
+            disabled={!!busy}
+            onClick={() => void convert("form")}
+          >
+            {busy === "form" ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <ClipboardList size={16} className="text-[var(--text-secondary)]" />
+            )}
+            Form
+          </button>
+          <button
+            type="button"
+            className={chipClass}
+            onClick={() =>
+              window.dispatchEvent(new CustomEvent(OPEN_TEMPLATES_EVENT, { detail: { pageId } }))
+            }
+          >
+            <LayoutTemplate size={16} className="text-[var(--text-secondary)]" />
+            Templates
+          </button>
+          <Menu>
+            <MenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="More ways to start"
+                className={cn(chipClass, "w-9 justify-center px-0")}
+              >
+                {busy && busy !== "form" ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <MoreHorizontal size={16} />
+                )}
+              </button>
+            </MenuTrigger>
+            <MenuContent align="start" side="top" className="w-[220px]">
+              <MenuLabel>Turn into a database</MenuLabel>
+              {LAYOUTS.map((item) => (
+                <MenuItem
+                  key={item.layout}
+                  icon={item.icon}
+                  disabled={!!busy}
+                  onSelect={() => void convert(item.layout)}
+                >
+                  {item.label}
+                </MenuItem>
+              ))}
+              <MenuSeparator />
+              <MenuItem
+                icon={<FileUp size={15} />}
+                onSelect={() =>
+                  window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "import" }))
+                }
+              >
+                Import
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        </div>
+      </div>
     </div>
   );
 }

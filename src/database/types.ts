@@ -94,6 +94,7 @@ export type TableOptions = {
   repeat?: RepeatConfig | null;
   defaultTemplateId?: string | null;
   pageIcons?: boolean;
+  showTitle?: boolean;
 };
 
 export type BoardOptions = TableOptions & {
@@ -251,6 +252,7 @@ export type ViewDTO = {
   isDefault: boolean;
   locked: boolean;
   ownerBlockId?: string | null;
+  containerId?: string | null;
 };
 
 export type RowDTO = {
@@ -295,6 +297,20 @@ export type QueryResult = {
   total: number;
 };
 
+export type DataSourceOrigin = "self" | "child" | "linked";
+
+export type DataSourceDTO = {
+  id: string;
+  title: string;
+  icon?: any;
+  origin: DataSourceOrigin;
+  accessible: boolean;
+  canEdit: boolean;
+  titlePropertyId: string;
+  locked: boolean;
+  properties: PropertyDTO[];
+};
+
 export type DatabaseDTO = {
   pageId: string;
   title: string;
@@ -306,4 +322,6 @@ export type DatabaseDTO = {
   locked: boolean;
   properties: PropertyDTO[];
   views: ViewDTO[];
+  sources?: DataSourceDTO[];
+  containerId?: string;
 };

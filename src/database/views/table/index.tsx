@@ -170,6 +170,8 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   const colOffsets = useMemo(() => prefixOffsets(widths), [widths]);
   const colWin = useColumnWindow(scrollerRef, headerRef, widths, frozen);
   const rowHeight = ROW_HEIGHTS[view?.options.rowHeight ?? "small"];
+  const lines = view?.options.showVerticalLines !== false;
+  const icons = view?.options.pageIcons !== false;
   const layout = useMemo<ColumnLayout>(
     () => ({
       properties: visibleProps,
@@ -180,8 +182,10 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       wrap: wrapFlags,
       rowHeight,
       measured: anyWrap,
+      lines,
+      icons,
     }),
-    [visibleProps, widths, lefts, frozen, colWin, wrapFlags, rowHeight, anyWrap],
+    [visibleProps, widths, lefts, frozen, colWin, wrapFlags, rowHeight, anyWrap, lines, icons],
   );
 
   const sections = useMemo(

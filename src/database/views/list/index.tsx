@@ -82,6 +82,7 @@ export function ListView({ store }: { store: DatabaseStore }) {
           row={row}
           sideProps={sideProps}
           sortable={sortable}
+          icons={view?.options.pageIcons !== false}
           onOpen={() => openRow(row.id)}
           onChange={(propertyId, value) => updateValue(row.id, propertyId, value)}
         />
@@ -151,12 +152,14 @@ function ListRow({
   row,
   sideProps,
   sortable,
+  icons,
   onOpen,
   onChange,
 }: {
   row: RowDTO;
   sideProps: PropertyDTO[];
   sortable: boolean;
+  icons: boolean;
   onOpen: () => void;
   onChange: (propertyId: string, value: unknown) => void;
 }) {
@@ -193,7 +196,7 @@ function ListRow({
           onClick={onOpen}
           className="flex min-w-0 flex-1 items-center gap-2 px-1 py-2 text-left"
         >
-          <PageIcon icon={row.icon} size={18} />
+          {icons ? <PageIcon icon={row.icon} size={18} /> : null}
           <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
             {row.title || "Untitled"}
           </span>

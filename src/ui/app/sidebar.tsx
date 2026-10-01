@@ -58,6 +58,7 @@ import { ErrorBoundary } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../menu";
 import { PageIcon } from "../page-icon";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover";
+import { DatabaseTemplatesHost, openDatabaseTemplates } from "../templates/database-picker";
 import { TemplatesHost, openTemplates } from "../templates/host";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
@@ -539,6 +540,13 @@ export const Sidebar = memo(function Sidebar({
 
   const createDatabase = useCallback(
     async (container: Container) => {
+      if (container.parentType !== "database") {
+        openDatabaseTemplates({
+          parentType: container.parentType,
+          parentId: container.parentId,
+        });
+        return;
+      }
       try {
         const created = await apiPost<{ databaseId: string }>("/api/databases", {
           ...container,
@@ -802,6 +810,7 @@ export const Sidebar = memo(function Sidebar({
             </div>
           )}
           <TemplatesHost />
+          <DatabaseTemplatesHost />
         </aside>
         {mobile || !inboxMounted ? null : (
           <ErrorBoundary
@@ -860,7 +869,7 @@ function AddMenu({
         </MenuItem>
         <MenuItem
           icon={<Database size={15} />}
-          description="A table with typed properties"
+          description="From a template or empty"
           onSelect={onCreateDatabase}
         >
           Database
@@ -1560,7 +1569,11 @@ const TreeItem = memo(function TreeItem({
                 <AddMenu
                   label="Add a page inside"
                   onCreatePage={() => void addChild("page")}
-                  onCreateDatabase={() => void addChild("database")}
+                  onCreateDatabase={() =>
+                    node.kind === "database"
+                      ? void addChild("database")
+                      : openDatabaseTemplates({ parentType: "page", parentId: node.id })
+                  }
                   onCreateFromTemplate={
                     node.kind === "database"
                       ? undefined

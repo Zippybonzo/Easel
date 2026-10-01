@@ -26,24 +26,28 @@ export function SearchList({
   placeholder,
   onSelect,
   autoFocus = true,
+  exclude,
 }: {
   kind: "page" | "database";
   placeholder?: string;
   onSelect: (target: SearchTarget) => void;
   autoFocus?: boolean;
+  exclude?: string[];
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchTarget[]>([]);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState(0);
   const request = useRef(0);
+  const skip = useRef(new Set<string>());
+  skip.current = new Set(exclude ?? []);
 
   const search = useMemo(
     () =>
       debounce((q: string, id: number) => {
         const done = (list: SearchTarget[]) => {
           if (id !== request.current) return;
-          setResults(list);
+          setResults(skip.current.size ? list.filter((t) => !skip.current.has(t.id)) : list);
           setActive(0);
           setLoading(false);
         };
