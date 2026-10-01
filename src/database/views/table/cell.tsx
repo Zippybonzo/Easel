@@ -336,7 +336,7 @@ function GridCell({
           tabIndex={-1}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => handlers.openRow(row.id)}
-          className="easel-hover absolute right-1.5 top-[5px] flex h-[22px] items-center gap-1 rounded-[6px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 shadow-[var(--shadow-card)] transition-opacity duration-100 hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)] group-hover/row:opacity-100"
+          className="easel-hover absolute right-1.5 top-[5px] flex h-[22px] items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 shadow-[var(--shadow-card)] transition-opacity duration-100 hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)] group-hover/row:opacity-100"
         >
           <Maximize2 size={11} /> Open
         </button>

@@ -201,7 +201,7 @@ function PageEditorSession(props: PageEditorProps) {
       return (
         <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
           <div
-            className="mb-3 flex items-center gap-2 rounded-[6px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
+            className="mb-3 flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
             role="status"
           >
             {status === "disconnected" ? <WifiOff size={14} /> : <Lock size={14} />}
@@ -666,7 +666,7 @@ class EditorBoundary extends Component<
     if (!this.state.crashed) return this.props.children;
     if (this.props.fallback !== undefined) return this.props.fallback;
     return (
-      <div className="rounded-[6px] border border-[var(--border)] bg-[var(--bg-hover)] p-4 text-[13px] text-[var(--text-secondary)]">
+      <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-hover)] p-4 text-[13px] text-[var(--text-secondary)]">
         <div className="mb-2 font-medium text-[var(--text-primary)]">Editor failed to load</div>
         <div className="mb-3">This can happen after a fast navigation. Your content is safe.</div>
         <button

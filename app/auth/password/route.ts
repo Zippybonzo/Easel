@@ -38,7 +38,8 @@ export async function POST(request: Request) {
     (m) => m.membership.status === "active" && m.workspace.status === "active",
   );
   const admin = await platformAdminKind(user);
-  if (!active.length && !tenancyEnabled() && !admin) return fail("guild", redirect);
+  const joining = redirect.startsWith("/join/");
+  if (!active.length && !tenancyEnabled() && !admin && !joining) return fail("guild", redirect);
 
   await startSession({
     userId: user.id,

@@ -609,7 +609,7 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
         ) : null}
 
         {hasRange ? (
-          <div className="mt-2 flex gap-1 rounded-[6px] bg-[var(--bg-hover)] p-0.5">
+          <div className="mt-2 flex gap-1 rounded-[8px] bg-[var(--bg-hover)] p-0.5">
             {(["start", "end"] as const).map((which) => (
               <button
                 key={which}

@@ -426,7 +426,7 @@ export function QuickFind({
           {activeFilterCount ? (
             <button
               type="button"
-              className="easel-hover ml-auto rounded-[6px] px-2 py-1 text-[12px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover ml-auto rounded-[8px] px-2 py-1 text-[12px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
               onClick={() => setFilters(emptyFilters)}
             >
               Reset
@@ -611,7 +611,7 @@ export function QuickFind({
 }
 
 const itemClass =
-  "flex min-h-[36px] cursor-pointer items-center gap-2.5 rounded-[6px] px-2 py-1 outline-none data-[selected=true]:bg-[var(--bg-hover)]";
+  "flex min-h-[36px] cursor-pointer items-center gap-2.5 rounded-[8px] px-2 py-1 outline-none data-[selected=true]:bg-[var(--bg-hover)]";
 
 const groupClass =
   "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-tertiary)]";

@@ -61,7 +61,7 @@ export function TeamspaceSettings({
               <PopoverTrigger asChild disabled={!canManage}>
                 <button
                   type="button"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] hover:bg-[var(--bg-hover)]"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] hover:bg-[var(--bg-hover)]"
                   title="Change icon"
                 >
                   {ts.icon ? (

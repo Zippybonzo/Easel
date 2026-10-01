@@ -32,13 +32,14 @@ export default async function MembersPage() {
         roleSource: admin ? m.role_source : null,
         status: m.status,
         statusReason: admin ? m.status_reason : null,
-        guest: m.source === "invite",
+        guest: m.role === "guest",
       }))}
       mappings={mappings}
       guildRoles={guildRoles}
       canManage={admin}
       isOwner={auth.role === "owner"}
       seats={seats}
+      discordLinked={!!auth.workspace.discordGuildId}
     />
   );
 }

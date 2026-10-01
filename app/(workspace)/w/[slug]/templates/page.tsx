@@ -37,7 +37,7 @@ export default async function TemplatesPage() {
         </p>
         <TemplateGallery
           target={{ parentType: "workspace_private", parentId: null }}
-          className="mb-10 h-[min(680px,80vh)] overflow-hidden rounded-[10px] border border-[var(--border)]"
+          className="mb-10 h-[min(680px,80vh)] overflow-hidden rounded-[12px] border border-[var(--border)]"
         />
         <h2 className="mb-2 text-[14px] font-medium text-[var(--text-secondary)]">
           Database templates

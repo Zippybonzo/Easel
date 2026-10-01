@@ -149,7 +149,7 @@ function ActionEditor({
   const problem = actionProblem(action);
 
   return (
-    <div className="rounded-[8px] border border-[var(--border)] p-2">
+    <div className="rounded-[10px] border border-[var(--border)] p-2">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
           {describeAction(action)}
@@ -181,7 +181,7 @@ function ActionEditor({
         />
       ) : null}
       {(action.type === "add_page" || action.type === "open_page") && picking ? (
-        <div className="mt-1.5 overflow-hidden rounded-[6px] border border-[var(--border)]">
+        <div className="mt-1.5 overflow-hidden rounded-[8px] border border-[var(--border)]">
           <SearchList
             kind={action.type === "add_page" ? "database" : "page"}
             onSelect={(target) => {
@@ -203,7 +203,7 @@ function ActionEditor({
         !picking ? (
           <button
             type="button"
-            className="easel-hover mt-1 flex h-7 w-full items-center gap-1.5 rounded-[6px] px-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]"
+            className="easel-hover mt-1 flex h-7 w-full items-center gap-1.5 rounded-[8px] px-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]"
             onClick={() => setPicking(true)}
           >
             <PageIcon
@@ -269,7 +269,7 @@ function ButtonConfig({ block, editor, onDone }: { block: any; editor: any; onDo
         <MenuTrigger asChild>
           <button
             type="button"
-            className="easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             <Plus size={14} />
             Add action
@@ -366,7 +366,7 @@ function ButtonView({ block, editor }: { block: any; editor: any }) {
             onClick={run}
             disabled={running}
             className={cn(
-              "easel-hover inline-flex h-7 max-w-full items-center gap-1.5 rounded-[6px] px-2 text-[14px] font-medium",
+              "easel-hover inline-flex h-7 max-w-full items-center gap-1.5 rounded-[8px] px-2 text-[14px] font-medium",
               block.props.style === "primary"
                 ? "bg-[var(--accent)] text-white hover:opacity-90"
                 : "bg-[var(--bg-hover)] text-[var(--text-primary)] hover:bg-[var(--bg-active)]",

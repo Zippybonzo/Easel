@@ -745,7 +745,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
           <MenuTrigger asChild>
             <button
               type="button"
-              className="easel-hover flex h-7 items-center gap-1 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
               {zoom.label}
               <ChevronDown size={13} className="text-[var(--text-tertiary)]" />
@@ -773,7 +773,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
         </Tooltip>
         <button
           type="button"
-          className="easel-hover h-7 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="easel-hover h-7 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           onClick={() => scrollToDay(today)}
         >
           Today
@@ -809,7 +809,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
         onScroll={onScroll}
         onKeyDown={onKeyDown}
         tabIndex={-1}
-        className="easel-scroll easel-touch-scroll relative overflow-auto overscroll-x-contain rounded-[8px] border border-[var(--border)] bg-[var(--bg-primary)] outline-none"
+        className="easel-scroll easel-touch-scroll relative overflow-auto overscroll-x-contain rounded-[10px] border border-[var(--border)] bg-[var(--bg-primary)] outline-none"
         style={{ maxHeight: "max(360px, calc(100vh - 240px))" }}
       >
         <div className="relative" style={{ width: panelWidth + contentWidth }}>
@@ -998,7 +998,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                   return (
                     <div
                       key={`ghost:${item.row.id}`}
-                      className="pointer-events-none absolute flex items-center rounded-[6px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-hover)] px-2 text-[12px] text-[var(--text-tertiary)]"
+                      className="pointer-events-none absolute flex items-center rounded-[8px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-hover)] px-2 text-[12px] text-[var(--text-tertiary)]"
                       style={{
                         left: (ghost.day - range.start) * dayWidth,
                         top: barTop(index),
@@ -1092,7 +1092,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                       <button
                         type="button"
                         onClick={() => void createDated()}
-                        className="easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                        className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
                       >
                         <Plus size={15} /> New
                       </button>
@@ -1269,7 +1269,7 @@ const Bar = memo(function Bar({
       >
         <div
           className={cn(
-            "easel-hover flex h-full items-center rounded-[6px] text-[13px] transition-shadow duration-100",
+            "easel-hover flex h-full items-center rounded-[8px] text-[13px] transition-shadow duration-100",
             readOnly ? "cursor-pointer" : dragging ? "cursor-grabbing" : "cursor-grab",
             selected && "ring-2 ring-[var(--accent)]/60",
           )}
@@ -1410,7 +1410,7 @@ function SectionHeader({
         type="button"
         onClick={onToggle}
         aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
-        className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+        className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
       >
         <ChevronRight
           size={14}

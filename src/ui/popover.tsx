@@ -22,7 +22,7 @@ export function PopoverContent({
         sideOffset={sideOffset}
         collisionPadding={12}
         className={cn(
-          "easel-popper easel-scroll z-50 overflow-y-auto overflow-x-hidden rounded-[10px] bg-[var(--bg-primary)] text-[14px]",
+          "easel-popper easel-scroll z-50 overflow-y-auto overflow-x-hidden rounded-[12px] bg-[var(--bg-primary)] text-[14px]",
           className,
         )}
         style={{

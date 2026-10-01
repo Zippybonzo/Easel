@@ -30,7 +30,7 @@ export type AcceptResult = { ok: true; pageId: string } | { ok: false; reason: I
 const rankSql = (column: string) =>
   `CASE ${column} WHEN 'full' THEN 4 WHEN 'edit' THEN 3 WHEN 'comment' THEN 2 ELSE 1 END`;
 
-const newToken = (): string => {
+export const newToken = (): string => {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);

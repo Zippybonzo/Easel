@@ -100,7 +100,7 @@ export type PageMeta = {
 };
 
 const topbarIconClass =
-  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
+  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
 
 function TopbarImpl({
   breadcrumbs,
@@ -231,7 +231,7 @@ function TopbarImpl({
               onClick={onExpandSidebar}
               aria-label="Open sidebar"
             >
-              <PanelLeft size={18} strokeWidth={1.75} />
+              <PanelLeft size={18} />
             </button>
           </Tooltip>
         ) : null}
@@ -249,7 +249,7 @@ function TopbarImpl({
                     <button
                       type="button"
                       aria-label="Show hidden pages in path"
-                      className="easel-hover rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                      className="easel-hover rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                     >
                       …
                     </button>
@@ -280,7 +280,7 @@ function TopbarImpl({
                 <Link
                   href={entry.href ?? `/${entry.id}`}
                   onNavigate={() => openCrumb(entry)}
-                  className="easel-hover flex min-w-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                  className="easel-hover flex min-w-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                 >
                   <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
                   <span className="max-w-[140px] truncate sm:max-w-[220px]">
@@ -337,7 +337,7 @@ function TopbarImpl({
                 <button
                   type="button"
                   className={cn(
-                    "easel-hover easel-tap-target relative flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]",
+                    "easel-hover easel-tap-target relative flex h-7 w-7 items-center justify-center rounded-[10px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]",
                     activePanel === "comments" && "bg-[var(--tb-hover)]",
                   )}
                   onClick={() => onTogglePanel(activePanel === "comments" ? null : "comments")}
@@ -400,7 +400,7 @@ function TopbarImpl({
                           type="button"
                           onClick={() => patch({ font })}
                           className={cn(
-                            "easel-hover flex flex-col items-center gap-0.5 rounded-[6px] py-1.5 hover:bg-[var(--bg-hover)]",
+                            "easel-hover flex flex-col items-center gap-0.5 rounded-[8px] py-1.5 hover:bg-[var(--bg-hover)]",
                             page.font === font && "text-[var(--accent)]",
                           )}
                         >

@@ -30,7 +30,7 @@ export function CoverPicker({
             key={t}
             type="button"
             onClick={() => setTab(t)}
-            className={`h-6 rounded-[6px] px-2 text-[13px] capitalize transition-colors ${
+            className={`h-6 rounded-[8px] px-2 text-[13px] capitalize transition-colors ${
               tab === t
                 ? "bg-[var(--bg-hover)]"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
@@ -52,7 +52,7 @@ export function CoverPicker({
               type="button"
               title={g.name}
               onClick={() => onChange({ type: "gradient", id: g.id, position: 50 })}
-              className="h-16 rounded-[6px] transition-transform hover:scale-[1.03]"
+              className="h-16 rounded-[8px] transition-transform hover:scale-[1.03]"
               style={{ background: g.css }}
             />
           ))}
@@ -61,7 +61,7 @@ export function CoverPicker({
 
       {tab === "upload" ? (
         <div className="flex flex-col items-center gap-2 p-6">
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-[8px] border border-dashed border-[var(--border-strong)] px-6 py-8 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-[10px] border border-dashed border-[var(--border-strong)] px-6 py-8 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
             {uploading ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}
             {uploading ? "Uploading…" : "Upload an image"}
             <input

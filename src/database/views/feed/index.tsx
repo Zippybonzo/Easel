@@ -109,7 +109,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
             <button
               type="button"
               onClick={() => createRow()}
-              className="easel-hover flex h-7 items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-2.5 text-[13px] hover:bg-[var(--bg-active)]"
+              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-2.5 text-[13px] hover:bg-[var(--bg-active)]"
             >
               <Plus size={14} /> New
             </button>
@@ -125,7 +125,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
           <MenuTrigger asChild disabled={readOnly}>
             <button
               type="button"
-              className="easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 hover:bg-[var(--bg-hover)] disabled:cursor-default disabled:opacity-60"
+              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)] disabled:cursor-default disabled:opacity-60"
             >
               <span className="text-[var(--text-tertiary)]">Time</span>
               <span className="text-[var(--text-primary)]">
@@ -150,7 +150,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
           disabled={readOnly}
           onClick={() => store.updateView({ options: { showPageContent: !full } })}
           className={cn(
-            "easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 hover:bg-[var(--bg-hover)] disabled:cursor-default disabled:opacity-60",
+            "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)] disabled:cursor-default disabled:opacity-60",
             full && "bg-[var(--bg-hover)]",
           )}
         >
@@ -160,7 +160,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
           <button
             type="button"
             onClick={() => void sortNewest()}
-            className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
           >
             <ArrowDownWideNarrow size={14} /> Sort newest first
           </button>
@@ -179,7 +179,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
             <button
               type="button"
               onClick={() => openRow(row.id)}
-              className="block w-full rounded-[8px] bg-[var(--bg-primary)] p-4 text-left outline-none transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+              className="block w-full rounded-[10px] bg-[var(--bg-primary)] p-4 text-left outline-none transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
               style={{ boxShadow: "var(--shadow-card)" }}
             >
               <div className="flex items-center gap-2 text-[13px] text-[var(--text-tertiary)]">
@@ -244,7 +244,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
       {!readOnly ? (
         <button
           type="button"
-          className="easel-hover flex h-9 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          className="easel-hover flex h-9 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
           onClick={() => createRow()}
         >
           <Plus size={15} /> New

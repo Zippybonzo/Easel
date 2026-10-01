@@ -54,7 +54,7 @@ function RemoveButton({ onClick, name }: { onClick: () => void; name: string }) 
       type="button"
       aria-label={name}
       onClick={onClick}
-      className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
+      className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
     >
       <Trash2 size={14} />
     </button>
@@ -66,7 +66,7 @@ function AddRow({ children, onClick }: { children: React.ReactNode; onClick?: ()
     <button
       type="button"
       onClick={onClick}
-      className="easel-hover flex h-8 items-center gap-1.5 self-start rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+      className="easel-hover flex h-8 items-center gap-1.5 self-start rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
     >
       <Plus size={14} />
       {children}
@@ -274,7 +274,7 @@ function ActionCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-[10px] p-3 shadow-[inset_0_0_0_1px_var(--border)]">
+    <div className="rounded-[12px] p-3 shadow-[inset_0_0_0_1px_var(--border)]">
       <div className="mb-2 flex items-center gap-2 text-[14px] font-medium">
         <span className="text-[var(--text-tertiary)]">{icon}</span>
         <span className="flex-1">{title}</span>
@@ -447,7 +447,7 @@ function NotifyAction({
           {action.userIds.map((id) => (
             <span
               key={id}
-              className="inline-flex h-6 items-center gap-1 rounded-[6px] bg-[var(--bg-hover)] pl-2 pr-1 text-[13px]"
+              className="inline-flex h-6 items-center gap-1 rounded-[8px] bg-[var(--bg-hover)] pl-2 pr-1 text-[13px]"
             >
               {members.find((m) => m.id === id)?.name ?? "Former member"}
               <button
@@ -465,7 +465,7 @@ function NotifyAction({
             <MenuTrigger asChild>
               <button
                 type="button"
-                className="easel-hover flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
               >
                 <Plus size={12} /> Add
               </button>
@@ -768,7 +768,7 @@ export function AutomationEditor({
                   <MenuTrigger asChild>
                     <button
                       type="button"
-                      className="easel-hover flex h-8 items-center gap-1.5 self-start rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                      className="easel-hover flex h-8 items-center gap-1.5 self-start rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                     >
                       <Plus size={14} /> Add action
                     </button>

@@ -203,7 +203,7 @@ export function CalendarScreen() {
             </Button>
             <button
               type="button"
-              className="easel-hover h-7 rounded-[6px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="easel-hover h-7 rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               onClick={() => setCursor(today)}
             >
               Today
@@ -217,7 +217,7 @@ export function CalendarScreen() {
             >
               <ChevronRight size={16} />
             </Button>
-            <div className="ml-2 flex rounded-[6px] bg-[var(--bg-hover)] p-0.5">
+            <div className="ml-2 flex rounded-[8px] bg-[var(--bg-hover)] p-0.5">
               {(["month", "week"] as const).map((m) => (
                 <button
                   key={m}

@@ -51,7 +51,7 @@ export const QuestionBlock = createReactBlockSpec(
       };
 
       return (
-        <div className="group my-2 rounded-[10px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow focus-within:shadow-[var(--shadow-card-hover)]">
+        <div className="group my-2 rounded-[12px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow focus-within:shadow-[var(--shadow-card-hover)]">
           <div className="mb-1 flex items-center gap-2">
             <span className="flex items-center gap-1 text-[12px] text-[var(--text-tertiary)]">
               <Icon name={propertyIcons[property?.type ?? "text"] ?? "Square"} size={13} />

@@ -100,7 +100,7 @@ const PageAction = forwardRef<
     ref={ref}
     type="button"
     {...props}
-    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] max-sm:w-[30px] max-sm:justify-center max-sm:px-0"
+    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] max-sm:w-[30px] max-sm:justify-center max-sm:px-0"
   >
     <span className="flex h-[15px] w-[15px] items-center justify-center">{icon}</span>
     <span className="max-sm:sr-only">{children}</span>
@@ -261,6 +261,7 @@ export function PageView({
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const coverRef = useRef<HTMLDivElement | null>(null);
+  const coverSize = useRef<{ width: number; height: number } | null>(null);
   const columnRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const showStarter = useEmptyDocument(
@@ -387,16 +388,49 @@ export function PageView({
   };
 
   const position = draftPosition ?? cover?.position ?? 50;
+  const coverImage =
+    cover?.type === "file"
+      ? fileSrc(cover.fileId, "large")
+      : cover?.type === "external"
+        ? cover.url
+        : null;
+
+  useEffect(() => {
+    coverSize.current = null;
+    if (!repositioning || !coverImage) return;
+    const image = new Image();
+    image.onload = () => {
+      coverSize.current = { width: image.naturalWidth, height: image.naturalHeight };
+    };
+    image.src = coverImage;
+    return () => {
+      image.onload = null;
+    };
+  }, [repositioning, coverImage]);
+
+  useEffect(() => {
+    if (!repositioning) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setRepositioning(false);
+      setDraftPosition(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [repositioning]);
 
   const startReposition = (e: React.PointerEvent) => {
-    if (!repositioning || !cover) return;
+    if (!repositioning || !cover || e.button !== 0) return;
+    if (e.target instanceof Element && e.target.closest("button, a")) return;
     const element = coverRef.current;
     if (!element) return;
+    const travel = coverTravel(element, coverSize.current);
+    if (travel < 1) return;
     e.preventDefault();
     element.setPointerCapture(e.pointerId);
     const startY = e.clientY;
     const startPosition = position;
-    const travel = Math.max(1, element.clientHeight);
     let latest = startPosition;
 
     const move = (ev: PointerEvent) => {
@@ -420,11 +454,9 @@ export function PageView({
   const coverStyle =
     cover?.type === "gradient"
       ? { background: gradientCss(cover.id) }
-      : cover?.type === "file"
-        ? { backgroundImage: `url(${fileSrc(cover.fileId, "large")})` }
-        : cover?.type === "external"
-          ? { backgroundImage: `url(${cover.url})` }
-          : undefined;
+      : coverImage
+        ? { backgroundImage: `url(${coverImage})` }
+        : undefined;
 
   const fontFamily =
     page.font === "serif"
@@ -451,7 +483,7 @@ export function PageView({
           onPointerDown={startReposition}
           className={cn(
             "group relative w-full bg-cover",
-            repositioning ? "cursor-grab active:cursor-grabbing" : null,
+            repositioning ? "cursor-grab touch-none active:cursor-grabbing" : null,
           )}
           style={{
             ...coverStyle,
@@ -521,14 +553,16 @@ export function PageView({
                           />
                         </PopoverContent>
                       </Popover>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        className="bg-[var(--bg-primary)]"
-                        onClick={() => setRepositioning(true)}
-                      >
-                        Reposition
-                      </Button>
+                      {coverImage ? (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="bg-[var(--bg-primary)]"
+                          onClick={() => setRepositioning(true)}
+                        >
+                          Reposition
+                        </Button>
+                      ) : null}
                     </>
                   ) : null}
                 </>
@@ -547,7 +581,7 @@ export function PageView({
                   <button
                     type="button"
                     className={cn(
-                      "easel-hover rounded-[8px] hover:bg-[var(--bg-hover)]",
+                      "easel-hover rounded-[10px] hover:bg-[var(--bg-hover)]",
                       PAGE_ICON_BOX_CLASS,
                     )}
                     aria-label="Change page icon"
@@ -698,6 +732,13 @@ export function PageView({
       </div>
     </article>
   );
+}
+
+function coverTravel(element: HTMLElement, natural: { width: number; height: number } | null) {
+  const { clientWidth: width, clientHeight: height } = element;
+  if (!natural?.width || !natural.height) return Math.max(1, height);
+  const scale = Math.max(width / natural.width, height / natural.height);
+  return natural.height * scale - height;
 }
 
 const UNSPLASH_REFERRAL = "https://unsplash.com/?utm_source=easel&utm_medium=referral";

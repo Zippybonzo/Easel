@@ -30,7 +30,7 @@ function EmbedView({ block, editor }: { block: any; editor: any }) {
     return (
       <form
         contentEditable={false}
-        className="flex flex-col gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-3 py-3"
+        className="flex flex-col gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3"
         onSubmit={(e) => {
           e.preventDefault();
           const url = httpUrl(draft.trim());
@@ -77,7 +77,7 @@ function EmbedView({ block, editor }: { block: any; editor: any }) {
           src={src}
           title={meta?.name ?? "Embed"}
           height={block.props.height}
-          className="w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg-hover)]"
+          className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-hover)]"
           allow="accelerometer; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
           allowFullScreen
           sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms"
@@ -86,7 +86,7 @@ function EmbedView({ block, editor }: { block: any; editor: any }) {
           onError={() => setFailed(true)}
         />
       ) : href ? (
-        <div className="flex items-center gap-2 rounded-[6px] border border-[var(--border)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
+        <div className="flex items-center gap-2 rounded-[8px] border border-[var(--border)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
           <ExternalLink size={15} className="shrink-0" />
           <a
             href={href}
@@ -109,7 +109,7 @@ function EmbedView({ block, editor }: { block: any; editor: any }) {
           ) : null}
         </div>
       ) : (
-        <div className="flex items-center gap-2 rounded-[6px] border border-[var(--border)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
+        <div className="flex items-center gap-2 rounded-[8px] border border-[var(--border)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
           <Link2 size={15} />
           This link cannot be embedded
         </div>

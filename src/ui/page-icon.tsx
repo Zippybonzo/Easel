@@ -28,11 +28,7 @@ export function PageIcon({
     if (!fallback) return null;
     const Fallback = kind === "database" ? Table2 : FileText;
     return (
-      <Fallback
-        size={size}
-        strokeWidth={1.5}
-        className={cn("shrink-0 text-[var(--text-tertiary)]", className)}
-      />
+      <Fallback size={size} className={cn("shrink-0 text-[var(--text-tertiary)]", className)} />
     );
   }
   if (icon.type === "emoji")
@@ -49,6 +45,7 @@ export function PageIcon({
       <Icon
         name={icon.name}
         size={size}
+        strokeWidth={size >= 32 ? 1.75 : undefined}
         className={cn("shrink-0", className)}
         style={icon.color ? { color: `var(--color-text-${icon.color})` } : undefined}
       />

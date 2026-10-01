@@ -151,7 +151,7 @@ export function ChartView({ store }: { store: DatabaseStore }) {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
               <Settings2 size={14} /> Chart settings
             </button>
@@ -432,7 +432,7 @@ function ChartTooltip({
 
   return (
     <div
-      className="easel-tooltip pointer-events-none min-w-[152px] max-w-[260px] rounded-[6px] bg-[var(--bg-tooltip)] px-2.5 py-2 text-[12px] leading-[16px] text-white/90"
+      className="easel-tooltip pointer-events-none min-w-[152px] max-w-[260px] rounded-[8px] bg-[var(--bg-tooltip)] px-2.5 py-2 text-[12px] leading-[16px] text-white/90"
       style={{ boxShadow: "var(--shadow-popover)" }}
     >
       <div className="truncate font-medium">{heading || "Empty"}</div>

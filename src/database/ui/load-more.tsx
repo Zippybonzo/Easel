@@ -59,7 +59,7 @@ export function LoadMore({
             type="button"
             disabled={loading}
             onClick={run}
-            className="easel-hover flex h-6 items-center gap-1 rounded-[6px] px-1.5 font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             {loading ? <Loader2 size={13} className="animate-spin" /> : null}
             Retry
@@ -70,7 +70,7 @@ export function LoadMore({
           type="button"
           disabled={loading}
           onClick={run}
-          className="easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
         >
           {loading ? <Loader2 size={13} className="animate-spin" /> : null}
           {label}

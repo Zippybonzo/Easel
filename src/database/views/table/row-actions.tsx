@@ -12,7 +12,7 @@ import { propertyIcons } from "../../ui/layout-meta";
 import { isClearable } from "./paste";
 
 const barButton =
-  "easel-hover flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
+  "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 
 export function RowActionBar({
   count,
@@ -45,7 +45,7 @@ export function RowActionBar({
     <Popover open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
       <PopoverAnchor asChild>
         <div
-          className="easel-fade-up fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-0.5 rounded-[10px] bg-[var(--bg-primary)] p-1 text-[13px]"
+          className="easel-fade-up fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-0.5 rounded-[12px] bg-[var(--bg-primary)] p-1 text-[13px]"
           style={{ boxShadow: "var(--shadow-popover)" }}
           role="toolbar"
           aria-label="Selected rows"
@@ -110,7 +110,7 @@ export function RowActionBar({
           </Menu>
           <button
             type="button"
-            className="easel-hover flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="easel-hover flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             onClick={onClear}
             aria-label="Clear selection"
           >
@@ -126,7 +126,7 @@ export function RowActionBar({
               {editing.name}
               <span className="ml-auto font-normal text-[var(--text-tertiary)]">{count} rows</span>
             </div>
-            <div className="min-h-[30px] rounded-[6px] bg-[var(--bg-input)] px-2 py-1">
+            <div className="min-h-[30px] rounded-[8px] bg-[var(--bg-input)] px-2 py-1">
               <PropertyCell
                 property={editing}
                 row={{ ...sample, values: { ...sample.values, [editing.id]: draft } }}

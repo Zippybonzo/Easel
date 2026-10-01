@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { INBOX_PANEL_ID } from "@/lib/inbox";
 import { formatCombo } from "@/lib/keyboard";
 import { isWorkspaceHome, isWorkspaceScreen, workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
@@ -30,6 +31,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -52,12 +54,15 @@ import {
   ContextMenuTrigger,
 } from "../context-menu";
 import { TeamspaceIconDisplay } from "../emoji-picker";
+import { ErrorBoundary } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../menu";
 import { PageIcon } from "../page-icon";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover";
 import { TemplatesHost, openTemplates } from "../templates/host";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { useLatch } from "../use-latch";
+import { HeaderButton } from "./header-button";
 import { announceNavigation, peekNavigation } from "./nav-intent";
 import { useWorkspace } from "./providers";
 import {
@@ -84,6 +89,13 @@ const RECENT_LIMIT = 5;
 const PAGE_PATH = /^\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/;
 
 const clampWidth = (value: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, value));
+
+const publishWidth = (value: number) =>
+  document.documentElement.style.setProperty("--sidebar-width", `${value}px`);
+
+const loadInboxPanel = () => import("./inbox-panel");
+
+const InboxPanel = dynamic(() => loadInboxPanel().then((m) => m.InboxPanel), { ssr: false });
 
 type Container = {
   parentType: MoveTarget["parentType"];
@@ -370,9 +382,12 @@ export const Sidebar = memo(function Sidebar({
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [peeking, setPeeking] = useState(false);
   const [data, setData] = useState(tree);
+  const [inboxOpen, setInboxOpen] = useState(false);
   const asideRef = useRef<HTMLElement | null>(null);
   const widthRef = useRef(DEFAULT_WIDTH);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inboxButtonRef = useRef<HTMLButtonElement | null>(null);
+  const inboxOpenRef = useRef(false);
   const refreshSeq = useRef(0);
   const pathStoreRef = useRef<ActiveStore | null>(null);
   pathStoreRef.current ??= createActiveStore(pathname);
@@ -391,6 +406,22 @@ export const Sidebar = memo(function Sidebar({
     if (match) setData((prev) => bumpRecent(prev, match[1]!));
   }, [pathname]);
 
+  const inboxMounted = useLatch(inboxOpen);
+  inboxOpenRef.current = inboxOpen;
+
+  const toggleInbox = useCallback(() => setInboxOpen((open) => !open), []);
+
+  const closeInbox = useCallback((options?: { restoreFocus?: boolean }) => {
+    setInboxOpen(false);
+    if (options?.restoreFocus !== false) inboxButtonRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const warmInbox = useCallback(() => {
+    void loadInboxPanel().then((m) => m.warmInbox(workspace.id));
+  }, [workspace.id]);
+
+  useEffect(() => setInboxOpen(false), [pathname, collapsed, mobile]);
+
   const favoriteIds = useMemo(
     () => new Set(data.favorites.map((node) => node.id)),
     [data.favorites],
@@ -403,6 +434,8 @@ export const Sidebar = memo(function Sidebar({
       widthRef.current = stored;
     }
   }, []);
+
+  useEffect(() => publishWidth(width), [width]);
 
   const refresh = useCallback(async () => {
     const seq = ++refreshSeq.current;
@@ -424,6 +457,7 @@ export const Sidebar = memo(function Sidebar({
     const clamped = clampWidth(next);
     widthRef.current = clamped;
     if (asideRef.current) asideRef.current.style.width = `${clamped}px`;
+    publishWidth(clamped);
     return clamped;
   };
 
@@ -525,8 +559,14 @@ export const Sidebar = memo(function Sidebar({
   };
   const closePeek = () => {
     if (peekTimer.current) clearTimeout(peekTimer.current);
+    if (inboxOpenRef.current) return;
     peekTimer.current = setTimeout(() => setPeeking(false), PEEK_CLOSE_DELAY);
   };
+
+  useEffect(() => {
+    if (inboxOpen || !collapsed || mobile) return;
+    if (!asideRef.current?.matches(":hover")) closePeek();
+  }, [inboxOpen]);
 
   const visible = mobile ? mobileOpen : !collapsed || peeking;
 
@@ -543,7 +583,7 @@ export const Sidebar = memo(function Sidebar({
           className={cn(
             "relative z-30 flex h-full shrink-0 flex-col bg-[var(--bg-sidebar)] text-[14px]",
             "transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
-            !mobile && collapsed && "fixed left-0 top-0 rounded-r-[10px]",
+            !mobile && collapsed && "fixed left-0 top-0 rounded-r-[12px]",
             !mobile && collapsed && !peeking && "-translate-x-full opacity-0",
             mobile && "easel-touch-scroll fixed inset-y-0 left-0 z-50",
             mobile && !mobileOpen && "-translate-x-full",
@@ -580,24 +620,39 @@ export const Sidebar = memo(function Sidebar({
                 shortcut="mod+\"
                 onClick={() => onCollapsedChange(true)}
               >
-                <PanelLeft size={18} strokeWidth={1.75} />
+                <PanelLeft size={18} />
               </HeaderButton>
             )}
             <div className="flex-1" />
-            <HeaderButton
-              label="Inbox"
-              href={workspacePath(workspace.slug, "inbox")}
-              active={isWorkspaceScreen(pathname, workspace.slug, "inbox")}
-              badge={unreadCount}
-            >
-              <Inbox size={18} strokeWidth={1.75} />
-            </HeaderButton>
+            {mobile ? (
+              <HeaderButton
+                label="Inbox"
+                href={workspacePath(workspace.slug, "inbox")}
+                active={isWorkspaceScreen(pathname, workspace.slug, "inbox")}
+                badge={unreadCount}
+              >
+                <Inbox size={18} />
+              </HeaderButton>
+            ) : (
+              <HeaderButton
+                label="Inbox"
+                onClick={toggleInbox}
+                active={inboxOpen || isWorkspaceScreen(pathname, workspace.slug, "inbox")}
+                badge={unreadCount}
+                expanded={inboxOpen}
+                controls={INBOX_PANEL_ID}
+                buttonRef={inboxButtonRef}
+                onIntent={warmInbox}
+              >
+                <Inbox size={18} />
+              </HeaderButton>
+            )}
             <HeaderButton
               label="New page"
               shortcut="mod+shift+n"
               onClick={() => createPage({ parentType: "workspace_private", parentId: null })}
             >
-              <SquarePen size={17} strokeWidth={1.75} />
+              <SquarePen size={17} />
             </HeaderButton>
           </div>
 
@@ -608,7 +663,7 @@ export const Sidebar = memo(function Sidebar({
           <nav aria-label="Workspace" className="flex shrink-0 items-center gap-1 px-2 pb-3">
             <NavTab
               label="Home"
-              icon={<Home size={17} strokeWidth={1.75} />}
+              icon={<Home size={17} />}
               href={workspacePath(workspace.slug)}
               active={
                 isWorkspaceHome(pathname, workspace.slug) ||
@@ -620,13 +675,13 @@ export const Sidebar = memo(function Sidebar({
             />
             <NavTab
               label="Calendar"
-              icon={<CalendarDays size={17} strokeWidth={1.75} />}
+              icon={<CalendarDays size={17} />}
               href={workspacePath(workspace.slug, "calendar")}
               active={isWorkspaceScreen(pathname, workspace.slug, "calendar")}
             />
             <NavTab
               label="Updates"
-              icon={<Clock3 size={17} strokeWidth={1.75} />}
+              icon={<Clock3 size={17} />}
               href={workspacePath(workspace.slug, "updates")}
               active={isWorkspaceScreen(pathname, workspace.slug, "updates")}
             />
@@ -710,7 +765,7 @@ export const Sidebar = memo(function Sidebar({
                 active={isWorkspaceScreen(pathname, workspace.slug, "templates")}
                 tooltipSide="top"
               >
-                <LayoutTemplate size={17} strokeWidth={1.75} />
+                <LayoutTemplate size={17} />
               </HeaderButton>
             )}
             <TrashPopover mobile={mobile} variant="icon" />
@@ -722,7 +777,7 @@ export const Sidebar = memo(function Sidebar({
                 window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "" }))
               }
             >
-              <Settings size={17} strokeWidth={1.75} />
+              <Settings size={17} />
             </HeaderButton>
           </div>
 
@@ -748,10 +803,28 @@ export const Sidebar = memo(function Sidebar({
           )}
           <TemplatesHost />
         </aside>
+        {mobile || !inboxMounted ? null : (
+          <ErrorBoundary
+            label="Inbox"
+            resetKey={inboxOpen}
+            fallback={() => <InboxCrash onClose={closeInbox} />}
+          >
+            <InboxPanel open={inboxOpen} onClose={closeInbox} triggerRef={inboxButtonRef} />
+          </ErrorBoundary>
+        )}
       </ActivePathContext.Provider>
     </SidebarDndProvider>
   );
 });
+
+function InboxCrash({ onClose }: { onClose: () => void }) {
+  const { toast } = useToast();
+  useEffect(() => {
+    toast("Inbox could not be opened. Please try again.", { tone: "error" });
+    onClose();
+  }, []);
+  return null;
+}
 
 function AddMenu({
   onCreatePage,
@@ -806,72 +879,14 @@ function AddMenu({
   );
 }
 
-function HeaderButton({
-  label,
-  shortcut,
-  onClick,
-  href,
-  active,
-  badge,
-  size = "default",
-  tooltipSide = "bottom",
-  children,
-}: {
-  label: string;
-  shortcut?: string;
-  onClick?: () => void;
-  href?: string;
-  active?: boolean;
-  badge?: number;
-  size?: "default" | "touch";
-  tooltipSide?: "top" | "bottom";
-  children: React.ReactNode;
-}) {
-  const className = cn(
-    "easel-hover relative flex shrink-0 items-center justify-center rounded-[6px]",
-    size === "touch" ? "easel-tap-target h-9 w-9" : "h-7 w-7",
-    active
-      ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
-      : "text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]",
-  );
-  const content = (
-    <>
-      {children}
-      {badge ? (
-        <span className="absolute -right-0.5 -top-0.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-[var(--bg-sidebar)]">
-          {badge > 99 ? "99+" : badge}
-        </span>
-      ) : null}
-    </>
-  );
-  return (
-    <Tooltip label={label} shortcut={shortcut} side={tooltipSide}>
-      {href ? (
-        <Link
-          href={href}
-          className={className}
-          aria-label={badge ? `${label} (${badge} unread)` : label}
-          aria-current={active ? "page" : undefined}
-        >
-          {content}
-        </Link>
-      ) : (
-        <button type="button" className={className} onClick={onClick} aria-label={label}>
-          {content}
-        </button>
-      )}
-    </Tooltip>
-  );
-}
-
 function SearchBox({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]"
+      className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[10px] px-2 text-left text-[14px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]"
     >
-      <Search size={15} strokeWidth={1.75} className="shrink-0" />
+      <Search size={15} className="shrink-0" />
       <span className="flex-1 truncate">Search</span>
       <kbd
         suppressHydrationWarning
@@ -905,7 +920,7 @@ function NavTab({
       aria-label={label}
       aria-current={(current ?? active) ? "page" : undefined}
       className={cn(
-        "easel-hover flex h-[30px] shrink-0 items-center gap-1.5 rounded-[8px] text-[14px]",
+        "easel-hover flex h-[30px] shrink-0 items-center gap-1.5 rounded-[10px] text-[14px]",
         showLabel ? "pl-2 pr-2.5" : "w-[30px] justify-center",
         active
           ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
@@ -931,7 +946,7 @@ const RecentRow = memo(function RecentRow({ node }: { node: SidebarNode }) {
       onClick={(e) => navigate(e, node)}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "easel-hover flex h-[30px] min-w-0 items-center gap-1.5 rounded-[6px] px-1",
+        "easel-hover flex h-[30px] min-w-0 items-center gap-1.5 rounded-[8px] px-1",
         active
           ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
           : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]",
@@ -960,7 +975,7 @@ function SidebarRow({
     <button
       type="button"
       className={cn(
-        "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[6px] px-1 text-[14px] hover:bg-[var(--sidebar-hover)]",
+        "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-1 text-[14px] hover:bg-[var(--sidebar-hover)]",
         muted ? "text-[var(--text-tertiary)]" : "text-[var(--sidebar-text)]",
       )}
       onClick={onClick}
@@ -995,7 +1010,7 @@ function Section({
     <div className="mb-4 last:mb-0">
       <div
         className={cn(
-          "group easel-hover flex h-[26px] items-center gap-1 rounded-[6px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)]",
+          "group easel-hover flex h-[26px] items-center gap-1 rounded-[8px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)]",
           insideClass(active, zone),
         )}
         onDragOver={
@@ -1087,7 +1102,7 @@ const TeamspaceRow = memo(function TeamspaceRow({
     <div role="treeitem" aria-expanded={open}>
       <div
         className={cn(
-          "group easel-hover relative flex h-[30px] items-center rounded-[6px] pr-1 hover:bg-[var(--sidebar-hover)]",
+          "group easel-hover relative flex h-[30px] items-center rounded-[8px] pr-1 hover:bg-[var(--sidebar-hover)]",
           insideClass(isOver, zone),
         )}
         style={{ paddingLeft: INDENT_BASE }}
@@ -1475,7 +1490,7 @@ const TreeItem = memo(function TreeItem({
                 onDrop={onDrop}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group easel-hover relative flex h-[30px] cursor-pointer select-none items-center rounded-[6px] pr-1",
+                  "group easel-hover relative flex h-[30px] cursor-pointer select-none items-center rounded-[8px] pr-1",
                   active
                     ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
                     : "hover:bg-[var(--sidebar-hover)]",
@@ -1685,7 +1700,7 @@ function RenamePopover({
       onFocusOutside={(e) => e.preventDefault()}
       onPointerDownOutside={() => void commit()}
     >
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)]">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)]">
         <PageIcon icon={node.icon} size={16} kind={node.kind} />
       </span>
       <input
@@ -1701,7 +1716,7 @@ function RenamePopover({
             void commit();
           }
         }}
-        className="h-7 min-w-0 flex-1 rounded-[6px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none placeholder:text-[var(--text-quaternary)] focus:shadow-[var(--shadow-focus)]"
+        className="h-7 min-w-0 flex-1 rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none placeholder:text-[var(--text-quaternary)] focus:shadow-[var(--shadow-focus)]"
       />
     </PopoverContent>
   );

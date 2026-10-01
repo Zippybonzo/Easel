@@ -21,12 +21,12 @@ const button = cva(
         ghost: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
       },
       size: {
-        xs: "h-6 px-1.5 text-[12px] rounded-[6px]",
-        sm: "h-7 px-2 text-[14px] rounded-[6px]",
-        md: "h-8 px-2.5 text-[14px] rounded-[6px]",
-        lg: "h-9 px-3 text-[14px] rounded-[8px]",
-        icon: "h-7 w-7 rounded-[8px]",
-        iconSm: "h-6 w-6 rounded-[6px]",
+        xs: "h-6 px-1.5 text-[12px] rounded-[8px]",
+        sm: "h-7 px-2 text-[14px] rounded-[8px]",
+        md: "h-8 px-2.5 text-[14px] rounded-[8px]",
+        lg: "h-9 px-3 text-[14px] rounded-[10px]",
+        icon: "h-7 w-7 rounded-[10px]",
+        iconSm: "h-6 w-6 rounded-[8px]",
       },
     },
     defaultVariants: { variant: "default", size: "md" },
@@ -54,7 +54,7 @@ Button.displayName = "Button";
 export { button as buttonVariants };
 
 export const iconButtonClass =
-  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40";
+  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40";
 
 export const iconButtonSmClass =
-  "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]";
+  "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]";

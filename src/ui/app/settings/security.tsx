@@ -81,7 +81,7 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
           ))}
         </div>
       ) : (
-        <div className="flex items-center gap-3 rounded-[8px] bg-[var(--bg-hover)] px-4 py-4">
+        <div className="flex items-center gap-3 rounded-[10px] bg-[var(--bg-hover)] px-4 py-4">
           <ShieldCheck size={18} className="shrink-0 text-[var(--text-secondary)]" />
           <p className="text-[14px] text-[var(--text-secondary)]">
             Nobody from the platform has inspected this workspace.

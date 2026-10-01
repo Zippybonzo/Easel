@@ -15,7 +15,7 @@
   --bn-colors-border: var(--border);
   --bn-colors-side-menu: var(--text-tertiary);
   --bn-font-family: var(--font-sans);
-  --bn-border-radius: 6px;
+  --bn-border-radius: 10px;
   font-family: var(--font-sans);
   color: var(--text-primary);
 }
@@ -151,7 +151,7 @@
   width: 24px;
   height: 24px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-tertiary);
   box-shadow: none;
@@ -201,7 +201,7 @@
 
 .easel-editor [data-content-type="codeBlock"] {
   background: var(--bg-sidebar);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 0;
   font-family: var(--font-mono);
   font-size: 14px;
@@ -270,7 +270,7 @@
   display: flex;
   gap: 8px;
   padding: 16px;
-  border-radius: 6px;
+  border-radius: 8px;
   align-items: flex-start;
 }
 
@@ -298,7 +298,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--text-secondary);
 }
 
@@ -318,7 +318,7 @@
 .easel-editor .bn-formatting-toolbar {
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
-  border-radius: 10px;
+  border-radius: 12px;
   height: 32px;
   padding: 0 2px;
   display: flex;
@@ -329,7 +329,7 @@
 .easel-editor .bn-formatting-toolbar button {
   height: 24px;
   min-width: 24px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .easel-editor .bn-formatting-toolbar button:hover {
@@ -342,7 +342,7 @@
   overflow-y: auto;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
-  border-radius: 10px;
+  border-radius: 12px;
   padding: 8px;
 }
 
@@ -352,7 +352,7 @@
   align-items: center;
   height: 40px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .easel-editor .bn-suggestion-menu-item[aria-selected="true"] {
@@ -467,7 +467,7 @@
   height: 33px;
   padding: 0 4px;
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   color: var(--text-primary);
@@ -484,7 +484,7 @@
   height: 25px;
   padding: 0 5px;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-primary);
   font-size: 14px;
@@ -518,7 +518,7 @@
   min-width: 0;
   padding: 0 4px 0 6px;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   box-shadow: none;
   color: var(--text-primary);
@@ -535,7 +535,7 @@
 .easel-editor .bn-color-picker-dropdown,
 .easel-editor .bn-popover-content {
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   padding: 4px;
@@ -544,7 +544,7 @@
 
 .easel-editor .bn-menu-dropdown [role="menuitem"],
 .easel-editor .bn-menu-dropdown [role="option"] {
-  border-radius: 6px;
+  border-radius: 8px;
   min-height: 28px;
   font-size: 14px;
   transition: background-color var(--dur-hover) ease-in;
@@ -553,13 +553,13 @@
 .easel-editor .bn-editor [data-content-type="codeBlock"] {
   background: var(--bg-sidebar);
   color: var(--text-primary);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .easel-editor .bn-editor [data-file-block] .bn-add-file-button {
   background: var(--bg-hover);
   color: var(--text-secondary);
-  border-radius: 6px;
+  border-radius: 8px;
   transition: background-color var(--dur-hover) ease-in;
 }
 
@@ -707,7 +707,7 @@
   --bn-colors-tooltip-text: #ffffff;
   --bn-colors-tooltip-background: var(--bg-tooltip);
   --bn-colors-border: var(--border);
-  --bn-border-radius: 8px;
+  --bn-border-radius: 10px;
   font-family: var(--font-sans);
 }
 
@@ -720,7 +720,7 @@
   max-width: calc(100vw - 24px);
   padding: 4px;
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 14px;
@@ -738,7 +738,7 @@
   gap: 8px;
   min-height: 28px;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 14px;
   color: var(--text-primary);
   cursor: pointer;
@@ -758,7 +758,7 @@
   background: var(--bg-hover);
   color: var(--text-tertiary);
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .bn-table-handle:hover {
@@ -802,7 +802,7 @@
 
 .easel-editor .bn-block:has(> .bn-block-content[data-content-type="syncedBlock"]) {
   position: relative;
-  border-radius: 6px;
+  border-radius: 8px;
   transition: box-shadow var(--dur-hover) ease-in;
 }
 
@@ -838,7 +838,7 @@
   gap: 2px;
   height: 28px;
   padding: 0 2px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   opacity: 0;

@@ -201,7 +201,7 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
             <button
               type="button"
               onClick={() => setOtherOpen((open) => !open)}
-              className="easel-hover flex h-8 w-full items-center gap-1 rounded-[6px] pl-3 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-8 w-full items-center gap-1 rounded-[8px] pl-3 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
               aria-expanded={otherOpen}
             >
               <ChevronRight

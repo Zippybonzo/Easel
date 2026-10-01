@@ -71,7 +71,7 @@ export function PageAnalyticsPanel({ pageId }: { pageId: string }) {
             key={r.value}
             onClick={() => setRange(r.value)}
             className={cn(
-              "easel-hover h-7 rounded-[8px] px-2.5 text-[13px] font-medium",
+              "easel-hover h-7 rounded-[10px] px-2.5 text-[13px] font-medium",
               range === r.value
                 ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                 : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
@@ -119,7 +119,7 @@ export function PageAnalyticsPanel({ pageId }: { pageId: string }) {
                 {data.editors.map((e) => (
                   <li
                     key={e.userId}
-                    className="easel-hover -mx-2 flex items-center gap-2 rounded-[6px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+                    className="easel-hover -mx-2 flex items-center gap-2 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
                   >
                     <Avatar name={e.name} src={e.avatarUrl} userId={e.userId} size={22} />
                     <span className="min-w-0 flex-1 truncate text-[14px]">{e.name}</span>

@@ -183,7 +183,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
             onClick={() => setFilter(f.id)}
             aria-pressed={filter === f.id}
             className={cn(
-              "easel-hover h-7 rounded-[6px] px-2.5 text-[13px] font-medium",
+              "easel-hover h-7 rounded-[8px] px-2.5 text-[13px] font-medium",
               filter === f.id
                 ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                 : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
@@ -195,7 +195,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
       </div>
 
       {compose ? (
-        <div className="mx-2 mb-2 rounded-[10px] bg-[var(--bg-sidebar)] px-2 py-2">
+        <div className="mx-2 mb-2 rounded-[12px] bg-[var(--bg-sidebar)] px-2 py-2">
           {compose.quote ? (
             <div className="mb-1.5 line-clamp-2 border-l-2 border-[var(--color-text-orange)] pl-2 text-[13px] text-[var(--text-secondary)]">
               {compose.quote}
@@ -228,7 +228,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
               <div
                 key={root.threadId}
                 id={`thread-${root.threadId}`}
-                className="mx-2 mb-1 rounded-[10px] px-2 py-1.5 transition-colors duration-100 hover:bg-[var(--bg-sidebar)]"
+                className="mx-2 mb-1 rounded-[12px] px-2 py-1.5 transition-colors duration-100 hover:bg-[var(--bg-sidebar)]"
               >
                 {quote ? (
                   <button

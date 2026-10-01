@@ -23,7 +23,7 @@ export function BulkActionBar({
 
   return (
     <div
-      className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-[6px] bg-[#2f3437] px-3 py-2 text-[13px] text-white/90 easel-fade-up"
+      className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-[8px] bg-[#2f3437] px-3 py-2 text-[13px] text-white/90 easel-fade-up"
       style={{ boxShadow: "var(--shadow-popover)" }}
       role="toolbar"
     >

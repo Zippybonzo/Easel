@@ -22,7 +22,7 @@ export const GET = route(async (request) => {
       roleSource: admin ? m.role_source : undefined,
       status: m.status,
       statusReason: admin ? m.status_reason : undefined,
-      guest: m.source === "invite",
+      guest: m.role === "guest",
       discordRoles: admin && m.discord_roles_json ? JSON.parse(m.discord_roles_json) : [],
       lastSeenAt: admin ? (m.last_active_at ?? m.last_seen_at) : undefined,
     }))

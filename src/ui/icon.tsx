@@ -206,15 +206,7 @@ type IconProps = { name: string; size?: number } & Omit<LucideProps, "size" | "r
 export function Icon({ name, size = 16, className, style, ...props }: IconProps) {
   const Bundled = BUNDLED[name] ?? BUNDLED[canonical(name)];
   if (Bundled)
-    return (
-      <Bundled
-        size={size}
-        strokeWidth={1.75}
-        className={cn("shrink-0", className)}
-        style={style}
-        {...props}
-      />
-    );
+    return <Bundled size={size} className={cn("shrink-0", className)} style={style} {...props} />;
   return <LazyIcon name={name} size={size} className={className} style={style} {...props} />;
 }
 
@@ -249,16 +241,6 @@ function LazyIcon({ name, size = 16, className, style, ...props }: IconProps) {
         style={{ width: size, height: size, ...style }}
       />
     );
-  if (node === null)
-    return <Square size={size} strokeWidth={1.75} className={classes} style={style} {...props} />;
-  return (
-    <LucideIcon
-      iconNode={node}
-      size={size}
-      strokeWidth={1.75}
-      className={classes}
-      style={style}
-      {...props}
-    />
-  );
+  if (node === null) return <Square size={size} className={classes} style={style} {...props} />;
+  return <LucideIcon iconNode={node} size={size} className={classes} style={style} {...props} />;
 }

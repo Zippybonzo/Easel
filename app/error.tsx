@@ -15,7 +15,7 @@ export default function GlobalError({ error, reset }: { error: Error; reset: () 
       <button
         type="button"
         onClick={reset}
-        className="mt-2 inline-flex h-9 items-center rounded-[6px] bg-[var(--accent)] px-4 text-[14px] font-medium text-white"
+        className="mt-2 inline-flex h-9 items-center rounded-[8px] bg-[var(--accent)] px-4 text-[14px] font-medium text-white"
       >
         Try again
       </button>

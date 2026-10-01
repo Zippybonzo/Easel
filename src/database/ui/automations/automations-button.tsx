@@ -24,7 +24,7 @@ import { AutomationEditor } from "./automation-editor";
 import { describeAutomation } from "./summary";
 
 const toolbarIconClass =
-  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]";
+  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]";
 
 export function AutomationsButton({ databaseId }: { databaseId: string }) {
   const { database } = useDatabase();
@@ -136,7 +136,7 @@ export function AutomationsButton({ databaseId }: { databaseId: string }) {
               list.automations.map((automation) => (
                 <div
                   key={automation.id}
-                  className="group/automation easel-hover flex items-start gap-2 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)]"
+                  className="group/automation easel-hover flex items-start gap-2 rounded-[10px] px-2 py-2 hover:bg-[var(--bg-hover)]"
                 >
                   <button
                     type="button"
@@ -171,7 +171,7 @@ export function AutomationsButton({ databaseId }: { databaseId: string }) {
                   <button
                     type="button"
                     aria-label="Delete automation"
-                    className="easel-hover mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--danger)] focus:opacity-100 group-hover/automation:opacity-100"
+                    className="easel-hover mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--danger)] focus:opacity-100 group-hover/automation:opacity-100"
                     onClick={() => void remove(automation)}
                   >
                     <Trash2 size={13} />

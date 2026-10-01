@@ -36,7 +36,7 @@ export function TrashList({ pages }: { pages: any[] }) {
         filtered.map((page) => (
           <div
             key={page.id}
-            className="easel-hover group flex items-center gap-2.5 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)]"
+            className="easel-hover group flex items-center gap-2.5 rounded-[10px] px-2 py-2 hover:bg-[var(--bg-hover)]"
           >
             <PageIcon
               icon={page.icon_json ? JSON.parse(page.icon_json) : null}

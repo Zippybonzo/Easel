@@ -176,7 +176,7 @@ export function TemplateGallery({
             onClick={() => setCategory(c.id)}
             aria-current={category === c.id ? "true" : undefined}
             className={cn(
-              "easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] whitespace-nowrap",
+              "easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] whitespace-nowrap",
               category === c.id
                 ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
@@ -269,7 +269,7 @@ function TemplateRow({
       onClick={onClick}
       aria-current={active ? "true" : undefined}
       className={cn(
-        "easel-hover flex h-[32px] w-full shrink-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] md:w-full",
+        "easel-hover flex h-[32px] w-full shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] md:w-full",
         active
           ? "bg-[var(--bg-active)] font-medium"
           : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",

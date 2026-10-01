@@ -123,7 +123,7 @@ function DateMention({
             });
           }}
         />
-        <label className="mt-2 flex h-8 items-center justify-between rounded-[6px] px-1 text-[13px]">
+        <label className="mt-2 flex h-8 items-center justify-between rounded-[8px] px-1 text-[13px]">
           <span className="flex items-center gap-2">
             <AlarmClock size={14} className="text-[var(--text-tertiary)]" />
             Remind me{reminder ? ` at ${formatReminderTime(reminder)}` : ""}

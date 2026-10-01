@@ -45,7 +45,7 @@ export function AccountSettings({
           </div>
         </div>
         <p className="mt-3 text-[13px] text-[var(--text-tertiary)]">
-          Your name and avatar come from Discord and refresh when you sign in.
+          If you sign in with Discord, your name and avatar come from Discord and refresh each time.
         </p>
       </section>
 
