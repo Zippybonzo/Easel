@@ -53,6 +53,13 @@ const MEMBERSHIP_RECHECK_MS = 5 * 60_000;
 
 type DocumentRow = { yjs_state: ArrayBuffer | null; snapshot_json: string | null };
 
+const fingerprint = async (value: string): Promise<string> =>
+  btoa(
+    String.fromCharCode(
+      ...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))),
+    ),
+  );
+
 const isSocket = (origin: unknown): origin is WebSocket =>
   !!origin && typeof origin === "object" && "serializeAttachment" in origin;
 
@@ -84,6 +91,9 @@ export class PageDocument extends DurableObject<EaselEnv> {
   private alarmAt = 0;
   private workspaceCheckedAt = 0;
   private refusedUntil = 0;
+  private indexedTextHash: string | null = null;
+  private blockIndexHash: string | null = null;
+  private remindersHash: string | null = null;
 
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     super(ctx, env);
@@ -630,7 +640,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     if (this.ctx.getWebSockets().length <= 1) {
       if (this.hadEditors) {
         this.hadEditors = false;
-        await this.writeSnapshot(true);
+        await this.writeSnapshot(false);
       }
       this.releaseDoc();
     }
@@ -672,6 +682,9 @@ export class PageDocument extends DurableObject<EaselEnv> {
     });
     fresh.destroy();
     this.compact();
+    this.indexedTextHash = null;
+    this.blockIndexHash = null;
+    this.remindersHash = null;
     await this.writeSnapshot(true);
     this.broadcastCustom("document_replaced", { pageId });
     this.releaseDoc();
@@ -725,6 +738,13 @@ export class PageDocument extends DurableObject<EaselEnv> {
       console.error("refusing to replace stored content with a blank document", pageId);
       return;
     }
+    const [textHash, blockIndexHash, remindersHash] = await Promise.all([
+      fingerprint(plainText),
+      fingerprint(JSON.stringify(entries)),
+      fingerprint(JSON.stringify(reminders)),
+    ]);
+    const blockIndexChanged = blockIndexHash !== this.blockIndexHash;
+    const remindersChanged = remindersHash !== this.remindersHash;
     const state = Y.encodeStateAsUpdate(doc);
 
     const written = await this.env.DB.batch([
@@ -734,14 +754,18 @@ export class PageDocument extends DurableObject<EaselEnv> {
          ON CONFLICT(page_id) DO UPDATE SET snapshot_json = excluded.snapshot_json,
            yjs_state = excluded.yjs_state, plain_text = excluded.plain_text, updated_at = excluded.updated_at`,
       ).bind(pageId, snapshotJson, state.buffer as ArrayBuffer, plainText, now, pageId),
-      this.env.DB.prepare(
-        `DELETE FROM page_block_index WHERE page_id = ? AND ${ACTIVE_WORKSPACE_GUARD}`,
-      ).bind(pageId, pageId),
+      ...(blockIndexChanged
+        ? [
+            this.env.DB.prepare(
+              `DELETE FROM page_block_index WHERE page_id = ? AND ${ACTIVE_WORKSPACE_GUARD}`,
+            ).bind(pageId, pageId),
+          ]
+        : []),
       this.env.DB.prepare(
         `UPDATE pages SET last_edited_at = ?, last_edited_by = COALESCE(?, last_edited_by), updated_at = ?
          WHERE id = ? AND workspace_id IN (SELECT id FROM workspace WHERE status = 'active')`,
       ).bind(now, lastEditor, now, pageId),
-      ...reminderStatements(this.env.DB, pageId, reminders),
+      ...(remindersChanged ? reminderStatements(this.env.DB, pageId, reminders) : []),
     ]);
     if (!written[0]?.meta?.changes) {
       this.dirty = true;
@@ -749,11 +773,12 @@ export class PageDocument extends DurableObject<EaselEnv> {
       this.refuseWrites();
       return;
     }
+    if (remindersChanged) this.remindersHash = remindersHash;
 
     // Index rows go out in chunks so we never hold one enormous statement array
     // alongside the encoded document.
     let chunk: D1PreparedStatement[] = [];
-    for (const entry of entries) {
+    for (const entry of blockIndexChanged ? entries : []) {
       chunk.push(
         this.env.DB.prepare(
           `INSERT OR REPLACE INTO page_block_index (page_id, block_id, block_type, ref_page_id, ref_database_id, ref_view_id, ref_file_id)
@@ -774,8 +799,12 @@ export class PageDocument extends DurableObject<EaselEnv> {
       }
     }
     if (chunk.length) await this.env.DB.batch(chunk);
+    if (blockIndexChanged) this.blockIndexHash = blockIndexHash;
 
-    await this.env.JOBS.send({ type: "index_page", pageId });
+    if (textHash !== this.indexedTextHash) {
+      await this.env.JOBS.send({ type: "index_page", pageId });
+      this.indexedTextHash = textHash;
+    }
     await this.sendFileClaims(pageId, claimed);
 
     const elapsed = Date.now() - this.lastVersionAt;

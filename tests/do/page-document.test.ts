@@ -1073,3 +1073,78 @@ describe("PageDocument presence", () => {
     bob.close();
   });
 });
+
+describe("PageDocument derived writes", () => {
+  beforeAll(prepareSchema);
+
+  it("rewrites the block index and requeues search only when what they read changed", async () => {
+    const pageId = "page-derived";
+    const fileId = "01JBBBBBBBBBBBBBBBBBBBBBBB";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const editor = await openClient(pageId, "edit", { userId: "alice" });
+    const sent: { type: string }[] = [];
+    await runInDurableObject(stubFor(pageId), async (instance: unknown) => {
+      const target = instance as { env: Record<string, unknown> };
+      target.env = Object.assign(Object.create(target.env), {
+        JOBS: { send: async (body: { type: string }) => void sent.push(body) },
+      });
+    });
+    const indexJobs = () => sent.filter((job) => job.type === "index_page").length;
+    const blockIds = async () =>
+      (
+        await env.DB.prepare("SELECT block_id FROM page_block_index WHERE page_id = ?")
+          .bind(pageId)
+          .all<{ block_id: string }>()
+      ).results.map((row) => row.block_id);
+    const plantSentinel = () =>
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO page_block_index (page_id, block_id, block_type) VALUES (?, 'sentinel', 'x')",
+      )
+        .bind(pageId)
+        .run();
+    const indexed = async (count: number, text: string) =>
+      (await waitFor(async () => indexJobs() >= count)) &&
+      indexJobs() === count &&
+      !!(await documentRow(pageId))?.plain_text?.includes(text);
+
+    await plantSentinel();
+    appendToGroup(editor.doc, "first words");
+    expect(await indexed(1, "first words")).toBe(true);
+    expect(await blockIds()).not.toContain("sentinel");
+
+    await plantSentinel();
+    await forceSnapshot(pageId);
+    expect(indexJobs()).toBe(1);
+    expect(await blockIds()).toContain("sentinel");
+
+    appendToGroup(editor.doc, "more words");
+    expect(await indexed(2, "more words")).toBe(true);
+    expect(await blockIds()).toContain("sentinel");
+
+    editor.doc.transact(() => {
+      const group = editor.doc.getXmlFragment("document").get(0) as Y.XmlElement;
+      const container = new Y.XmlElement("blockContainer");
+      container.setAttribute("id", "derived-img");
+      const image = new Y.XmlElement("image");
+      image.setAttribute("url", `/api/files/${fileId}`);
+      container.insert(0, [image]);
+      group.insert(group.length, [container]);
+    });
+    expect(await indexed(3, fileId)).toBe(true);
+    const ids = await blockIds();
+    expect(ids).toContain("derived-img");
+    expect(ids).not.toContain("sentinel");
+
+    const before = await env.DB.prepare("SELECT updated_at FROM page_documents WHERE page_id = ?")
+      .bind(pageId)
+      .first<{ updated_at: string }>();
+    await sleep(50);
+    editor.close();
+    await sleep(300);
+    const after = await env.DB.prepare("SELECT updated_at FROM page_documents WHERE page_id = ?")
+      .bind(pageId)
+      .first<{ updated_at: string }>();
+    expect(after?.updated_at).toBe(before?.updated_at);
+    expect(indexJobs()).toBe(3);
+  }, 20_000);
+});
