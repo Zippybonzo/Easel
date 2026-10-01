@@ -2,6 +2,8 @@
 
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type BoardMove, type CardDrop, applyBoardMove, planBoardMove, undoOf } from "./board-move";
+import { sortRows } from "./sorts";
 import type {
   DatabaseDTO,
   DateWindow,
@@ -38,6 +40,8 @@ export type DatabaseDataOptions = {
 export type ValuePatches = Map<string, Record<string, unknown>>;
 export type EditLog = { seq: number; last: Map<string, number> };
 export type Edit = { seq: number; keys: string[]; previous: ValuePatches };
+export type MoveLog = { active: number; seq: number };
+export type ReloadMark = { busy: boolean; seq: number };
 
 type Member = { id: string; name: string; avatarUrl: string | null };
 
@@ -137,6 +141,11 @@ export function finishEdit(log: EditLog, edit: Edit) {
   for (const key of edit.keys) if (log.last.get(key) === edit.seq) log.last.delete(key);
 }
 
+export const markReload = (log: MoveLog): ReloadMark => ({ busy: log.active > 0, seq: log.seq });
+
+export const reloadIsStale = (log: MoveLog, mark: ReloadMark): boolean =>
+  mark.busy || log.active > 0 || log.seq !== mark.seq;
+
 export function useDatabaseData(databaseId: string, options: DatabaseDataOptions = {}) {
   const [database, setDatabase] = useState<DatabaseDTO | null>(null);
   const [viewId, setViewId] = useState<string | undefined>(options.initialViewId);
@@ -159,6 +168,10 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   const viewSaveDenied = useRef(false);
   const inflightEdits = useRef(new Map<string, number>());
   const edits = useRef<EditLog>({ seq: 0, last: new Map() });
+  const moves = useRef<MoveLog>({ active: 0, seq: 0 });
+  const moveOwner = useRef(new Map<string, number>());
+  const moveQueue = useRef<Promise<void>>(Promise.resolve());
+  const reloadSoon = useRef<() => void>(() => {});
   const quietTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadMoreBusy = useRef(false);
   const lastError = useRef({ message: "", at: 0 });
@@ -287,8 +300,13 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       await flushViewSave();
       try {
         const body = queryBody(targetView, overrides);
+        const mark = markReload(moves.current);
         const res = await apiPost<QueryResult>(`/api/databases/${databaseId}/query`, body);
         if (id !== requestId.current) return;
+        if (mode === "quiet" && reloadIsStale(moves.current, mark)) {
+          reloadSoon.current();
+          return;
+        }
         const current = live.current.view;
         if (current && current.id !== targetView.id) return;
         resultQuery.current = body;
@@ -428,6 +446,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       void loadRows(current, { limit: Math.min(10000, Math.max(base, loaded)) }, "quiet");
     }, QUIET_RELOAD_MS);
   }, [loadRows]);
+  reloadSoon.current = scheduleQuietReload;
 
   const rollback = useCallback((edit: Edit) => {
     const restore = rollbackOf(edits.current, edit);
@@ -486,6 +505,86 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     (pageId: string, propertyId: string, value: unknown): Promise<void> =>
       updateValues(pageId, { [propertyId]: value }).catch(() => {}),
     [updateValues],
+  );
+
+  const rollbackMove = useCallback((edit: Edit, undo: BoardMove | null) => {
+    const restore = rollbackOf(edits.current, edit);
+    const owned = !!undo && moveOwner.current.get(undo.rowId) === edit.seq;
+    setResult((prev) => {
+      if (!prev) return prev;
+      if (owned && undo)
+        return applyBoardMove(prev, { ...undo, values: restore.get(undo.rowId) ?? null });
+      return restore.size ? restoreValues(prev, restore) : prev;
+    });
+  }, []);
+
+  const moveCard = useCallback(
+    (drop: CardDrop): Promise<void> => {
+      const { database, view, localState, readOnly } = live.current;
+      const current = resultRef.current;
+      const property = database?.properties.find((p) => p.id === view?.group?.propertyId);
+      if (readOnly || !database || !view || !property || !current?.groups) return Promise.resolve();
+      const sorts = localState.sorts ?? view.sorts;
+      const move = planBoardMove(current.groups, property, drop, { sorted: sorts.length > 0 });
+      if (!move) return Promise.resolve();
+      const properties = new Map(database.properties.map((p) => [p.id, p]));
+      const settle = sorts.length
+        ? (rows: RowDTO[]) => sortRows(rows, sorts, properties)
+        : undefined;
+      const patches: ValuePatches = move.values ? new Map([[move.rowId, move.values]]) : new Map();
+      const edit = beginEdit(edits.current, current, patches);
+      const undo = undoOf(current, move);
+      moveOwner.current.set(move.rowId, edit.seq);
+      moves.current.active += 1;
+      moves.current.seq += 1;
+      setResult((prev) => (prev ? applyBoardMove(prev, move, settle) : prev));
+
+      const send = async () => {
+        try {
+          const patched = move.values
+            ? await apiPatch<{ row: RowDTO | null }>(`/api/rows/${move.rowId}/values`, {
+                values: move.values,
+              })
+            : null;
+          const reordered = move.reorder
+            ? await apiPost<{ sortIndex: number }>("/api/rows/reorder", {
+                databaseId: database.pageId,
+                pageId: move.rowId,
+                beforeId: move.beforeId,
+                afterId: move.afterId,
+                groupKey: move.toKey,
+                viewId: view.id,
+              })
+            : null;
+          const settled =
+            moveOwner.current.get(move.rowId) === edit.seq &&
+            !inflightEdits.current.get(move.rowId);
+          if (settled)
+            setResult((prev) =>
+              prev
+                ? mapRows(prev, move.rowId, (r) => ({
+                    ...r,
+                    ...patched?.row,
+                    sortIndex: reordered?.sortIndex ?? r.sortIndex,
+                  }))
+                : prev,
+            );
+        } catch (e) {
+          rollbackMove(edit, undo);
+          reportError(messageOf(e, "Couldn't move the card"));
+        } finally {
+          moves.current.active -= 1;
+          moves.current.seq += 1;
+          if (moveOwner.current.get(move.rowId) === edit.seq) moveOwner.current.delete(move.rowId);
+          finishEdit(edits.current, edit);
+          scheduleQuietReload();
+        }
+      };
+      const queued = moveQueue.current.then(send);
+      moveQueue.current = queued;
+      return queued;
+    },
+    [scheduleQuietReload, rollbackMove, reportError],
   );
 
   const writeCells = useCallback(
@@ -734,6 +833,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     updateView,
     updateValue,
     updateValues,
+    moveCard,
     writeCells,
     createRow,
     loadMore,

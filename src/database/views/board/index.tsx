@@ -34,6 +34,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight, MoreHorizontal, Plus } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import { aggregationShortLabel, formatAggregation } from "../../aggregate";
+import { COLUMN_PREFIX, droppedBelow } from "../../board-move";
 import { boardGroupableTypes } from "../../groups";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
@@ -45,7 +46,7 @@ import { RowContextMenu } from "../../ui/row-context-menu";
 
 export function BoardView({ store }: { store: DatabaseStore }) {
   const { database, view, groups, rows, updateView, refresh, hiddenGroups } = store;
-  const { readOnly, updateValue } = useDatabase();
+  const { readOnly } = useDatabase();
   const { toast } = useToast();
   const [dragging, setDragging] = useState<RowDTO | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
@@ -99,38 +100,21 @@ export function BoardView({ store }: { store: DatabaseStore }) {
   const columns = (groups ?? []).filter(
     (g) => !(view.options.hideEmptyGroups || view.group?.hideEmpty) || g.count > 0,
   );
-  const droppable = boardGroupableTypes.includes(groupProperty.type);
-
-  const onDragEnd = async (event: DragEndEvent) => {
+  const onDragEnd = (event: DragEndEvent) => {
     setDragging(null);
-    const rowId = String(event.active.id);
-    const overId = event.over?.id ? String(event.over.id) : null;
-    if (!overId) return;
-    const targetKey = overId.startsWith("column:")
-      ? overId.slice(7)
-      : findColumnOf(columns, overId);
-    if (targetKey === null || targetKey === undefined) return;
-    const row = rows.find((r) => r.id === rowId);
-    if (!row) return;
-    const currentKey = findColumnOf(columns, rowId);
-    if (currentKey !== targetKey && droppable) {
-      const value = dropValue(groupProperty, row.values[groupProperty.id], currentKey, targetKey);
-      await updateValue(rowId, groupProperty.id, value);
-    }
-    if (!overId.startsWith("column:")) {
-      try {
-        await apiPost("/api/rows/reorder", {
-          databaseId: database.pageId,
-          pageId: rowId,
-          beforeId: overId,
-          groupKey: targetKey,
-          viewId: view.id,
-        });
-        await store.reloadRows();
-      } catch (e) {
-        toast((e as Error).message || "Couldn't move the card", { tone: "error" });
-      }
-    }
+    const { active, over } = event;
+    if (!over || readOnly) return;
+    const fromKey = active.data.current?.columnKey;
+    const toKey = over.data.current?.columnKey;
+    if (typeof fromKey !== "string" || typeof toKey !== "string") return;
+    const overId = String(over.id);
+    void store.moveCard({
+      rowId: String(active.id),
+      fromKey,
+      toKey,
+      overId: overId.startsWith(COLUMN_PREFIX) ? null : overId,
+      below: droppedBelow(active.rect.current.translated, over.rect),
+    });
   };
 
   return (
@@ -188,11 +172,6 @@ export function BoardView({ store }: { store: DatabaseStore }) {
   );
 }
 
-function findColumnOf(columns: GroupResult[], rowId: string): string | null {
-  for (const column of columns) if (column.rows?.some((r) => r.id === rowId)) return column.key;
-  return null;
-}
-
 function BoardColumn({
   column,
   store,
@@ -208,7 +187,11 @@ function BoardColumn({
 }) {
   const { view, updateView, createRow } = store;
   const { readOnly } = useDatabase();
-  const { setNodeRef, isOver } = useDroppable({ id: `column:${column.key}` });
+  const { setNodeRef, isOver } = useDroppable({
+    id: `${COLUMN_PREFIX}${column.key}`,
+    data: { columnKey: column.key },
+    disabled: readOnly,
+  });
   const collapsed = !!view?.group?.collapsed?.includes(column.key);
   const setCollapsed = (next: boolean) => {
     if (!view) return;
@@ -373,7 +356,13 @@ function BoardColumn({
           strategy={verticalListSortingStrategy}
         >
           {(column.rows ?? []).map((row) => (
-            <SortableCard key={row.id} row={row} cardProps={cardProps} look={cardLook} />
+            <SortableCard
+              key={row.id}
+              row={row}
+              columnKey={column.key}
+              cardProps={cardProps}
+              look={cardLook}
+            />
           ))}
         </SortableContext>
         {column.nextCursor ? (
@@ -455,20 +444,6 @@ function calculationOf(
   return null;
 }
 
-function dropValue(
-  property: PropertyDTO,
-  current: unknown,
-  fromKey: string | null,
-  toKey: string,
-): unknown {
-  if (property.type === "multi_select" || property.type === "person") {
-    const kept = ((current as string[]) ?? []).filter((k) => k !== fromKey && k !== toKey);
-    return toKey ? [...kept, toKey] : kept;
-  }
-  if (property.type === "checkbox") return toKey === "true";
-  return toKey || null;
-}
-
 function HiddenGroups({
   hidden,
   status,
@@ -524,15 +499,20 @@ type CardLook = { preview: string; fitImage: boolean; large: boolean };
 
 function SortableCard({
   row,
+  columnKey,
   cardProps,
   look,
 }: {
   row: RowDTO;
+  columnKey: string;
   cardProps: PropertyDTO[];
   look: CardLook;
 }) {
+  const { readOnly } = useDatabase();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: row.id,
+    data: { columnKey },
+    disabled: readOnly,
   });
   return (
     <RowContextMenu rowId={row.id}>
