@@ -40,6 +40,8 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/ui/context-menu";
+import { blockMarqueeExtension, marqueeBlocks } from "./block-marquee";
+import { BlockMarqueeLayer } from "./block-marquee-layer";
 import { BlockHandleMenu, blockLink } from "./block-menu";
 import { EaselEditorContext } from "./blocks/editor-context";
 import { codeHighlightExtension } from "./code-highlight";
@@ -315,7 +317,7 @@ function CollaborativeEditor({
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true, splitCells: true },
       trailingBlock: true,
       animations: false,
-      extensions: [codeHighlightExtension(), markdownShortcutsExtension()],
+      extensions: [codeHighlightExtension(), markdownShortcutsExtension(), blockMarqueeExtension()],
     },
     [pageId],
   );
@@ -387,6 +389,8 @@ function CollaborativeEditor({
   if (!editor) return <EditorSkeleton font={font} smallText={smallText} />;
 
   const getTargetBlocks = (): any[] => {
+    const marquee = marqueeBlocks(editor);
+    if (marquee.length) return marquee;
     const sel = editor.getSelection() as any;
     if (sel?.blocks?.length) return sel.blocks;
     const cursor = editor.getTextCursorPosition() as any;
@@ -637,6 +641,7 @@ function CollaborativeEditor({
           {pastedUrl ? (
             <PasteUrlMenu editor={editor} pasted={pastedUrl} onClose={closePasteMenu} />
           ) : null}
+          <BlockMarqueeLayer editor={editor} />
         </div>
       </EaselEditorContext.Provider>
     </EditorBoundary>

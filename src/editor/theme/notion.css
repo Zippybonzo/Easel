@@ -922,3 +922,65 @@
   color: var(--text-tertiary);
   text-decoration-color: var(--text-quaternary);
 }
+
+/* ---------------------------------------------------------------- *
+ * Block selection (drag a rectangle from the page margin)
+ * ---------------------------------------------------------------- */
+
+.easel-marquee-box {
+  position: fixed;
+  z-index: 30;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .easel-marquee-box {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+html[data-easel-marquee],
+html[data-easel-marquee] * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  cursor: default !important;
+}
+
+html[data-easel-marquee] .bn-side-menu {
+  visibility: hidden;
+}
+
+.easel-editor
+  .bn-block-outer.easel-block-selected
+  .bn-block-content:not(.bn-block-content .bn-block-content) {
+  position: relative;
+}
+
+.easel-editor
+  .bn-block-outer.easel-block-selected
+  .bn-block-content:not(.bn-block-content .bn-block-content)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: var(--selection);
+  pointer-events: none;
+}
+
+.easel-editor .bn-editor.easel-block-selecting {
+  caret-color: transparent;
+}
+
+.easel-editor .bn-editor.easel-block-selecting ::selection {
+  background: transparent;
+}
+
+.easel-editor .bn-editor.easel-block-selecting .ProseMirror-selectednode,
+.easel-editor .bn-editor.easel-block-selecting .ProseMirror-selectednode > * {
+  outline: none;
+}
+
+.easel-editor .bn-container:has(> .bn-editor.easel-block-selecting) .bn-formatting-toolbar,
+.easel-editor .bn-container:has(> .bn-editor.easel-block-selecting) .bn-link-toolbar {
+  display: none;
+}
