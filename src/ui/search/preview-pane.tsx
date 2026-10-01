@@ -136,7 +136,7 @@ export function PreviewPane({
     <aside
       aria-label="Preview"
       className={cn(
-        "w-[300px] shrink-0 flex-col border-l border-[var(--border)] lg:w-[340px]",
+        "w-[320px] shrink-0 flex-col border-l border-[var(--border)] lg:w-[420px]",
         className,
       )}
     >

@@ -55,60 +55,59 @@ export function DatabasePreviewTable({ database }: { database: DatabasePreview }
           </span>
         </div>
       ) : null}
-      <table className="w-full table-fixed border-collapse text-[12px]">
-        <thead>
-          <tr className="border-b border-[var(--border)] text-[11px] text-[var(--text-tertiary)]">
-            <th
-              scope="col"
-              className={cn("h-[28px] pr-2 text-left font-normal", columns.length && "w-[42%]")}
-            >
-              <span className="flex min-w-0 items-center gap-1">
-                <Icon name="Type" size={12} className="shrink-0" />
-                <span className="truncate">{titleName}</span>
-              </span>
-            </th>
-            {columns.map((column) => (
-              <th
-                key={column.id}
-                scope="col"
-                className="h-[28px] border-l border-[var(--border)] px-1.5 text-left font-normal"
-              >
+      <div className="easel-scroll -mx-1 overflow-x-auto px-1">
+        <table className="min-w-full border-collapse text-[12px]">
+          <thead>
+            <tr className="border-b border-[var(--border)] text-[11px] text-[var(--text-tertiary)]">
+              <th scope="col" className="h-[28px] min-w-[140px] pr-2 text-left font-normal">
                 <span className="flex min-w-0 items-center gap-1">
-                  <Icon name={headerIcon(column.type)} size={12} className="shrink-0" />
-                  <span className="truncate">{column.name}</span>
+                  <Icon name="Type" size={12} className="shrink-0" />
+                  <span className="truncate">{titleName}</span>
                 </span>
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} className="border-b border-[var(--border)]">
-              <td className="h-[28px] pr-2">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  {row.icon ? <PageIcon icon={row.icon as PageIconValue} size={13} /> : null}
-                  <span
-                    className={cn(
-                      "truncate font-medium",
-                      !row.title && "font-normal text-[var(--text-tertiary)]",
-                    )}
-                  >
-                    {row.title || "Untitled"}
-                  </span>
-                </span>
-              </td>
               {columns.map((column) => (
-                <td
+                <th
                   key={column.id}
-                  className="h-[28px] overflow-hidden border-l border-[var(--border)] px-1.5"
+                  scope="col"
+                  className="h-[28px] whitespace-nowrap border-l border-[var(--border)] px-1.5 text-left font-normal"
                 >
-                  <PreviewValue cell={row.cells[column.id]} />
-                </td>
+                  <span className="flex min-w-0 items-center gap-1">
+                    <Icon name={headerIcon(column.type)} size={12} className="shrink-0" />
+                    <span className="truncate">{column.name}</span>
+                  </span>
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} className="border-b border-[var(--border)]">
+                <td className="h-[28px] pr-2">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {row.icon ? <PageIcon icon={row.icon as PageIconValue} size={13} /> : null}
+                    <span
+                      className={cn(
+                        "truncate font-medium",
+                        !row.title && "font-normal text-[var(--text-tertiary)]",
+                      )}
+                    >
+                      {row.title || "Untitled"}
+                    </span>
+                  </span>
+                </td>
+                {columns.map((column) => (
+                  <td
+                    key={column.id}
+                    className="h-[28px] max-w-[180px] whitespace-nowrap border-l border-[var(--border)] px-1.5"
+                  >
+                    <PreviewValue cell={row.cells[column.id]} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className="mt-2 text-[11px] text-[var(--text-tertiary)]">
         {rows.length ? (total === 1 ? "1 row" : `${total.toLocaleString()} rows`) : "No rows yet"}
       </p>

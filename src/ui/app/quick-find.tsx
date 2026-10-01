@@ -286,7 +286,7 @@ export function QuickFind({
         onValueChange={setValue}
         loop
         data-state={state}
-        className="easel-modal flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-auto sm:max-h-[78vh] sm:w-[min(860px,calc(100vw-32px))] sm:rounded-[14px] md:h-[min(620px,80vh)] md:max-h-none"
+        className="easel-modal flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-auto sm:max-h-[78vh] sm:w-[min(960px,calc(100vw-32px))] sm:rounded-[14px] md:h-[min(620px,80vh)] md:max-h-none"
         style={{
           boxShadow: "var(--shadow-popover)",
           paddingTop: "var(--safe-top)",
