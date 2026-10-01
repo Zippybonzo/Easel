@@ -150,6 +150,7 @@ export function IconPicker({
                 <div className="flex h-7 flex-1 items-center gap-1.5 rounded-[6px] bg-[var(--bg-hover)] px-2">
                   <Search size={13} className="shrink-0 text-[var(--text-tertiary)]" />
                   <input
+                    data-bare
                     placeholder="Filter..."
                     value={query}
                     onChange={(e) => {

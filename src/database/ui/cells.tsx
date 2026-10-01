@@ -189,6 +189,7 @@ function TitleCell({ property, value, row, readOnly, onChange, variant }: CellPr
         />
       ) : (
         <input
+          data-bare
           className={cn(cellBase, "flex-1 bg-transparent font-medium")}
           value={draft}
           readOnly={readOnly}
@@ -222,6 +223,7 @@ function TextCell({ property, value, readOnly, onChange, variant }: CellProps) {
     );
   return (
     <input
+      data-bare
       className={cn(cellBase, "bg-transparent")}
       value={draft}
       readOnly={readOnly}
@@ -276,6 +278,7 @@ function SimpleTextCell({
 
   return (
     <input
+      data-bare
       type={type}
       className={cn(cellBase, "bg-transparent")}
       value={draft}
@@ -360,6 +363,7 @@ function NumberCell({ property, value, readOnly, onChange }: CellProps) {
 
   return (
     <input
+      data-bare
       inputMode="decimal"
       className={cn(cellBase, "bg-transparent tabular-nums")}
       value={editing ? draft : formatNumber(value ?? null, config)}
@@ -890,6 +894,7 @@ function UrlCell({ property, value, readOnly, onChange, variant }: CellProps) {
 
   return (
     <input
+      data-bare
       className={cn(cellBase, "bg-transparent")}
       value={draft}
       readOnly={readOnly}
