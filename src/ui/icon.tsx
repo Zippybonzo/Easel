@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { readStorage, writeStorage } from "@/lib/storage";
 import {
   AlignLeft,
   ArrowUpRight,
@@ -85,11 +86,21 @@ type Registry = {
   keys: Map<string, string>;
 };
 
+const STORAGE_KEY = "easel-icon-nodes";
+const CACHE_LIMIT = 120;
+
 const toPascal = (kebab: string) =>
   kebab
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join("");
+
+const squash = (name: string) => name.replace(/[^a-z0-9]/gi, "").toLowerCase();
+
+const canonical = (name: string) => {
+  const bare = /^Lucide[A-Z0-9]/.test(name) ? name.slice(6) : name;
+  return bare.length > 4 && bare.endsWith("Icon") ? bare.slice(0, -4) : bare;
+};
 
 let registry: Promise<Registry> | null = null;
 
@@ -101,6 +112,8 @@ function loadRegistry() {
       keys.set(key, key);
       const pascal = toPascal(key);
       if (!keys.has(pascal)) keys.set(pascal, key);
+      const squashed = squash(key);
+      if (!keys.has(squashed)) keys.set(squashed, key);
     }
     return { imports: dynamicIconImports as unknown as Registry["imports"], keys };
   });
@@ -111,23 +124,69 @@ function loadRegistry() {
   return pending;
 }
 
-const loaded = new Map<string, IconNode | null>();
+const resolve = (name: string, keys: Registry["keys"]) =>
+  keys.get(name) ?? keys.get(canonical(name)) ?? keys.get(squash(canonical(name)));
+
+const isIconNode = (value: unknown): value is IconNode =>
+  Array.isArray(value) &&
+  value.every(
+    (part) =>
+      Array.isArray(part) &&
+      typeof part[0] === "string" &&
+      typeof part[1] === "object" &&
+      part[1] !== null,
+  );
+
+function readCache(): [string, IconNode][] {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed: unknown = JSON.parse(readStorage(STORAGE_KEY) ?? "null");
+    if (!parsed || typeof parsed !== "object") return [];
+    return Object.entries(parsed).filter((entry): entry is [string, IconNode] =>
+      isIconNode(entry[1]),
+    );
+  } catch {
+    return [];
+  }
+}
+
+const loaded = new Map<string, IconNode | null>(readCache());
 const requested = new Set<string>();
 const watchers = new Map<string, Set<() => void>>();
+
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function persist() {
+  if (persistTimer) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    const entries = [...loaded]
+      .filter((entry): entry is [string, IconNode] => entry[1] !== null)
+      .slice(-CACHE_LIMIT);
+    writeStorage(STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  }, 1500);
+}
 
 function request(name: string) {
   if (loaded.has(name) || requested.has(name)) return;
   requested.add(name);
   loadRegistry()
     .then(async ({ imports, keys }) => {
-      const key = keys.get(name);
-      loaded.set(name, key ? (await imports[key]!()).__iconNode : null);
+      const key = resolve(name, keys);
+      const node = key ? (await imports[key]!()).__iconNode : null;
+      loaded.set(name, node);
+      if (node) persist();
     })
     .catch(() => {})
     .finally(() => {
       requested.delete(name);
       for (const notify of watchers.get(name) ?? []) notify();
     });
+}
+
+export async function resolveIconKey(name: string) {
+  const { keys } = await loadRegistry();
+  return resolve(name, keys) ?? null;
 }
 
 let namesPromise: Promise<string[]> | null = null;
@@ -145,7 +204,7 @@ export function loadIconNames() {
 type IconProps = { name: string; size?: number } & Omit<LucideProps, "size" | "ref">;
 
 export function Icon({ name, size = 16, className, style, ...props }: IconProps) {
-  const Bundled = BUNDLED[name];
+  const Bundled = BUNDLED[name] ?? BUNDLED[canonical(name)];
   if (Bundled)
     return (
       <Bundled
