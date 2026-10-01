@@ -56,13 +56,21 @@ export function providerOf(raw: string): EmbedProvider | null {
   return null;
 }
 
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value.replace(/%(?![0-9a-f]{2})/gi, "%25"));
+  } catch {
+    return value;
+  }
+}
+
 function mapsEmbed(url: URL): string | null {
   const path = url.pathname;
   if (path.startsWith("/maps/embed")) return `https://www.google.com${path}${url.search}`;
   const place = /^\/maps\/(?:place|search)\/([^/]+)/.exec(path);
   const at = /\/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)(?:,(\d+(?:\.\d+)?)z)?/.exec(path);
   const q = url.searchParams.get("q") ?? url.searchParams.get("query");
-  const query = place ? decodeURIComponent(place[1]!.replace(/\+/g, " ")) : q;
+  const query = place ? safeDecode(place[1]!.replace(/\+/g, " ")) : q;
   const params = new URLSearchParams();
   if (query) params.set("q", query);
   else if (at) params.set("q", `${at[1]},${at[2]}`);

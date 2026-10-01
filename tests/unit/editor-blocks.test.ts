@@ -167,6 +167,13 @@ describe("URL classification for paste and embeds", () => {
     expect(embedSource("https://www.google.com/maps")).toBeNull();
   });
 
+  it("survives malformed escapes in Google Maps place links", () => {
+    expect(embedSource("https://www.google.com/maps/place/100%25+Pure%/@1,2,3z")).toBe(
+      "https://www.google.com/maps?q=100%25+Pure%25&z=3&output=embed",
+    );
+    expect(() => embedSource("https://www.google.com/maps/place/%E0%A4%A/")).not.toThrow();
+  });
+
   it("finds Easel page ids only on the same origin", () => {
     const id = "01J9ZZZZZZZZZZZZZZZZZZZZZZ";
     expect(internalPageId(`https://easel.test/${id}`, "https://easel.test")).toBe(id);
