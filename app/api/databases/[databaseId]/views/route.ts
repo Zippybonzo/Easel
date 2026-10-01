@@ -1,4 +1,5 @@
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { requireSourceOf } from "@/server/db/queries/data-sources";
 import { loadViews } from "@/server/db/queries/database";
 import { createView } from "@/server/db/queries/views";
 import { requirePermission } from "@/server/permissions";
@@ -34,9 +35,21 @@ export const POST = route(async (request, { params }) => {
       ]),
       ownerBlockId: z.string().nullable().optional(),
       ownerPageId: z.string().nullable().optional(),
+      sourceId: z.string().nullable().optional(),
     }),
   );
   if (body.ownerPageId) await requirePermission(user, body.ownerPageId, "edit");
-  const view = await createView({ databaseId, actorId: user.id, ...body });
+  const { sourceId, ...rest } = body;
+  const external = !!sourceId && sourceId !== databaseId;
+  if (external) {
+    await requireSourceOf(databaseId, sourceId);
+    await requirePermission(user, sourceId, "view");
+  }
+  const view = await createView({
+    ...rest,
+    databaseId: external ? sourceId : databaseId,
+    containerId: external ? databaseId : null,
+    actorId: user.id,
+  });
   return json({ view }, { status: 201 });
 });

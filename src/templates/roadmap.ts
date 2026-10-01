@@ -12,7 +12,6 @@ export const roadmap: BuiltInTemplate = {
     callout("Every initiative has a date range, an owner and a status.", "🗺️", "blue"),
     h(2, "Themes"),
     p("The two or three bets this roadmap is organised around."),
-    h(2, "Initiatives"),
     databaseBlock("initiatives", "Initiatives"),
   ],
   databases: [

@@ -57,6 +57,7 @@ export const TableHeader = forwardRef<
       left={i < frozen ? lefts[i] : undefined}
       lastFrozen={i === frozen - 1}
       wrap={layout.wrap[i]!}
+      lines={layout.lines}
       store={store}
       properties={properties}
     />
@@ -121,6 +122,7 @@ function ColumnHeader({
   left,
   lastFrozen,
   wrap,
+  lines,
   store,
   properties,
 }: {
@@ -130,6 +132,7 @@ function ColumnHeader({
   left?: number;
   lastFrozen: boolean;
   wrap: boolean;
+  lines: boolean;
   store: DatabaseStore;
   properties: PropertyDTO[];
 }) {
@@ -174,7 +177,8 @@ function ColumnHeader({
     <div
       data-col={property.id}
       className={cn(
-        "group/col relative flex shrink-0 items-center border-r border-[var(--border)] px-1",
+        "group/col relative flex shrink-0 items-center px-1",
+        lines && "border-r border-[var(--border)]",
         left !== undefined && "z-[5] bg-[var(--bg-primary)]",
         lastFrozen && "shadow-[1px_0_0_var(--border-strong)]",
       )}

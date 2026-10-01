@@ -4,6 +4,7 @@ import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type BoardMove, type CardDrop, applyBoardMove, planBoardMove, undoOf } from "./board-move";
 import { sortRows } from "./sorts";
+import { sourceById, sourceDatabase, sourcesOf } from "./sources";
 import type {
   DatabaseDTO,
   DateWindow,
@@ -147,7 +148,7 @@ export const reloadIsStale = (log: MoveLog, mark: ReloadMark): boolean =>
   mark.busy || log.active > 0 || log.seq !== mark.seq;
 
 export function useDatabaseData(databaseId: string, options: DatabaseDataOptions = {}) {
-  const [database, setDatabase] = useState<DatabaseDTO | null>(null);
+  const [container, setDatabase] = useState<DatabaseDTO | null>(null);
   const [viewId, setViewId] = useState<string | undefined>(options.initialViewId);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -178,11 +179,19 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   const previousViewId = useRef<string | undefined>(undefined);
 
   const view = useMemo(
-    () => database?.views.find((v) => v.id === viewId) ?? database?.views[0] ?? null,
-    [database, viewId],
+    () => container?.views.find((v) => v.id === viewId) ?? container?.views[0] ?? null,
+    [container, viewId],
   );
+  const sourceId = view?.databaseId ?? databaseId;
+  const database = useMemo(
+    () => (container ? sourceDatabase(container, sourceId) : null),
+    [container, sourceId],
+  );
+  const source = useMemo(() => sourceById(container, sourceId), [container, sourceId]);
+  const sourceAccessible = source ? source.accessible : true;
 
   const live = useRef({
+    container,
     database,
     view,
     viewId,
@@ -193,6 +202,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     onError: options.onError,
   });
   live.current = {
+    container,
     database,
     view,
     viewId,
@@ -290,7 +300,16 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       mode: "replace" | "quiet" = "replace",
     ) => {
       if (!targetView || !live.current.queryRows) return;
-      const { dateWindow } = live.current;
+      const { dateWindow, container: schema } = live.current;
+      const target = sourceById(schema, targetView.databaseId);
+      if (target && !target.accessible) {
+        ++requestId.current;
+        resultQuery.current = null;
+        setResult(null);
+        setQueryError(null);
+        setLoading(false);
+        return;
+      }
       if (WINDOWED_LAYOUTS.has(targetView.layout) && dateWindow?.viewId !== targetView.id) return;
       const id = ++requestId.current;
       if (mode === "replace") {
@@ -301,7 +320,10 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       try {
         const body = queryBody(targetView, overrides);
         const mark = markReload(moves.current);
-        const res = await apiPost<QueryResult>(`/api/databases/${databaseId}/query`, body);
+        const res = await apiPost<QueryResult>(
+          `/api/databases/${targetView.databaseId}/query`,
+          body,
+        );
         if (id !== requestId.current) return;
         if (mode === "quiet" && reloadIsStale(moves.current, mark)) {
           reloadSoon.current();
@@ -316,7 +338,9 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
         setLoadMoreError(null);
       } catch (e) {
         if (id !== requestId.current || mode !== "replace") return;
-        if (isAccessError(e)) setFailure({ message: NO_ACCESS_MESSAGE, access: true });
+        if (isAccessError(e) && targetView.databaseId === databaseId)
+          setFailure({ message: NO_ACCESS_MESSAGE, access: true });
+        else if (isAccessError(e)) setQueryError("You do not have access to this data source");
         else setQueryError(messageOf(e, "This view could not be loaded"));
       } finally {
         if (id === requestId.current) setLoading(false);
@@ -341,6 +365,8 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     view?.options.loadLimit,
     view?.options.aggregations,
     view?.layout,
+    view?.databaseId,
+    sourceAccessible,
     localState,
     dateWindow,
   ]);
@@ -381,7 +407,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   }, [loadSchemaSafely, loadRows]);
 
   const updateView = useCallback(
-    async (patch: Partial<ViewDTO> & { options?: ViewOptions }) => {
+    async (patch: Partial<Omit<ViewDTO, "options">> & { options?: ViewOptions }) => {
       const current = live.current.view;
       if (!current) return;
       setDatabase((db) =>
@@ -625,9 +651,10 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       const touched = new Set(updates.flatMap((u) => Object.keys(u.values)));
       for (const values of creates) for (const key of Object.keys(values)) touched.add(key);
       try {
+        const target = live.current.database?.pageId ?? databaseId;
         for (const chunk of chunkBulk(flattenCells(updates), creates)) {
           const res = await apiPost<{ rows: RowDTO[]; created: string[] }>(
-            `/api/databases/${databaseId}/rows/bulk`,
+            `/api/databases/${target}/rows/bulk`,
             chunk,
           );
           const fresh = new Set(res.created);
@@ -698,8 +725,9 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       templateId?: string,
     ): Promise<RowDTO | null> => {
       let created: { row: RowDTO };
+      const target = live.current.database?.pageId ?? databaseId;
       try {
-        created = await apiPost<{ row: RowDTO }>(`/api/databases/${databaseId}/rows`, {
+        created = await apiPost<{ row: RowDTO }>(`/api/databases/${target}/rows`, {
           values,
           index,
           templateId,
@@ -737,7 +765,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       setLoadingMore(true);
       setLoadMoreError(null);
       try {
-        const res = await apiPost<QueryResult>(`/api/databases/${databaseId}/query`, {
+        const res = await apiPost<QueryResult>(`/api/databases/${target.databaseId}/query`, {
           ...base,
           limit: queryBody(target).limit,
           ...extra,
@@ -809,8 +837,14 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
 
   const reloadRows = useCallback(() => loadRows(live.current.view, {}, "quiet"), [loadRows]);
 
+  const sources = useMemo(() => sourcesOf(container), [container]);
+
   return {
     database,
+    container,
+    sources,
+    source,
+    sourceAccessible,
     view,
     viewId: view?.id,
     setViewId,

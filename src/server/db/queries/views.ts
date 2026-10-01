@@ -1,5 +1,6 @@
 import type { ViewDTO, ViewOptions } from "@/database/types";
-import { notFound } from "@/lib/errors";
+import type { PropertyDTO } from "@/database/types";
+import { badRequest, notFound } from "@/lib/errors";
 import { newId, shortToken } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, asc, eq } from "drizzle-orm";
@@ -7,7 +8,7 @@ import { all, db } from "../client";
 import type { ViewLayout } from "../schema";
 import { forms, views } from "../schema";
 import { recordActivity } from "./activity";
-import { loadProperties, toViewDTO } from "./database";
+import { hostedBy, loadProperties, toViewDTO, viewHostOf } from "./database";
 import { inSameWorkspace } from "./lookup";
 
 export function defaultOptionsFor(layout: ViewLayout): ViewOptions {
@@ -80,8 +81,41 @@ export const layoutDisplayName: Record<ViewLayout, string> = {
   form: "Form",
 };
 
+export function initialViewConfig(
+  layout: ViewLayout,
+  props: PropertyDTO[],
+  overrides: ViewOptions = {},
+): {
+  options: ViewOptions;
+  group: { propertyId: string } | null;
+  sorts: { property: string; direction: "asc" | "desc" }[];
+  visible: string[];
+} {
+  const options = { ...defaultOptionsFor(layout), ...overrides };
+  if (options.xAxis) options.xAxis = { ...options.xAxis };
+  if ((layout === "calendar" || layout === "timeline") && !options.dateProperty)
+    options.dateProperty = props.find((p) => p.type === "date")?.id;
+  if (layout === "map" && !options.placeProperty)
+    options.placeProperty = props.find((p) => p.type === "place")?.id;
+  if (layout === "chart" && options.xAxis && !options.xAxis.propertyId)
+    options.xAxis.propertyId =
+      props.find((p) => ["select", "status", "date"].includes(p.type))?.id ?? props[0]?.id ?? "";
+  const groupProp =
+    layout === "board"
+      ? (props.find((p) => p.type === "status") ?? props.find((p) => p.type === "select"))
+      : undefined;
+  const created = layout === "feed" ? props.find((p) => p.type === "created_time") : undefined;
+  return {
+    options,
+    group: groupProp ? { propertyId: groupProp.id } : null,
+    sorts: created ? [{ property: created.id, direction: "desc" }] : [],
+    visible: props.filter((p) => !p.hiddenByDefault).map((p) => p.id),
+  };
+}
+
 export async function createView(input: {
   databaseId: string;
+  containerId?: string | null;
   name?: string;
   layout: ViewLayout;
   actorId: string;
@@ -94,32 +128,16 @@ export async function createView(input: {
     throw notFound("Page not found");
   const id = newId();
   const now = nowIso();
+  const containerId =
+    input.containerId && input.containerId !== input.databaseId ? input.containerId : null;
+  const host = containerId ?? input.databaseId;
   const existing = await db()
     .select({ sortIndex: views.sortIndex })
     .from(views)
-    .where(eq(views.databaseId, input.databaseId));
+    .where(hostedBy(host));
   const sortIndex = existing.reduce((m, v) => Math.max(m, v.sortIndex), 0) + 1024;
   const props = await loadProperties(input.databaseId);
-
-  const options = { ...defaultOptionsFor(input.layout), ...(input.options ?? {}) };
-  if (input.layout === "calendar" && !options.dateProperty)
-    options.dateProperty = props.find((p) => p.type === "date")?.id;
-  if (input.layout === "timeline" && !options.dateProperty)
-    options.dateProperty = props.find((p) => p.type === "date")?.id;
-  if (input.layout === "map" && !options.placeProperty)
-    options.placeProperty = props.find((p) => p.type === "place")?.id;
-  if (input.layout === "chart" && options.xAxis && !options.xAxis.propertyId)
-    options.xAxis.propertyId =
-      props.find((p) => ["select", "status", "date"].includes(p.type))?.id ?? props[0]?.id ?? "";
-
-  const groupJson =
-    input.layout === "board"
-      ? (() => {
-          const statusProp =
-            props.find((p) => p.type === "status") ?? props.find((p) => p.type === "select");
-          return statusProp ? { propertyId: statusProp.id } : null;
-        })()
-      : null;
+  const config = initialViewConfig(input.layout, props, input.options);
 
   await db()
     .insert(views)
@@ -130,22 +148,17 @@ export async function createView(input: {
       layout: input.layout,
       sortIndex,
       filterJson: null,
-      sortsJson:
-        input.layout === "feed"
-          ? (() => {
-              const created = props.find((p) => p.type === "created_time");
-              return created ? [{ property: created.id, direction: "desc" as const }] : [];
-            })()
-          : [],
-      groupJson,
+      sortsJson: config.sorts,
+      groupJson: config.group,
       subGroupJson: null,
-      visiblePropertiesJson: props.filter((p) => !p.hiddenByDefault).map((p) => p.id),
-      optionsJson: options,
+      visiblePropertiesJson: config.visible,
+      optionsJson: config.options,
       isDefault: input.isDefault ? 1 : existing.length === 0 ? 1 : 0,
       createdBy: input.actorId,
       locked: 0,
       ownerBlockId: input.ownerBlockId ?? null,
       ownerPageId: input.ownerPageId ?? null,
+      containerId,
       createdAt: now,
       updatedAt: now,
     });
@@ -176,7 +189,7 @@ export async function createView(input: {
   await recordActivity({
     actorId: input.actorId,
     databaseId: input.databaseId,
-    pageId: input.databaseId,
+    pageId: host,
     kind: "view.created",
     payload: { viewId: id, layout: input.layout },
   });
@@ -231,15 +244,88 @@ export async function updateView(
     await db()
       .update(views)
       .set({ isDefault: 0 })
-      .where(and(eq(views.databaseId, existing.databaseId)));
+      .where(hostedBy(viewHostOf(existing)));
     await db().update(views).set({ isDefault: 1 }).where(eq(views.id, viewId));
   }
   await recordActivity({
     actorId,
     databaseId: existing.databaseId,
-    pageId: existing.databaseId,
+    pageId: viewHostOf(existing),
     kind: "view.changed",
     payload: { viewId, keys: Object.keys(patch) },
+  });
+  const row = await db().query.views.findFirst({ where: eq(views.id, viewId) });
+  return toViewDTO(row!);
+}
+
+const DISPLAY_OPTIONS = [
+  "wrap",
+  "showVerticalLines",
+  "openAs",
+  "rowHeight",
+  "showRowNumbers",
+  "loadLimit",
+  "pageIcons",
+  "showTitle",
+  "cardSize",
+  "colorColumns",
+  "hideEmptyGroups",
+  "fitImage",
+  "showWeekends",
+  "startWeekOn",
+  "mode",
+  "zoom",
+  "showTable",
+  "chartType",
+  "orientation",
+  "colorScheme",
+  "showDataLabels",
+  "showLegend",
+  "height",
+  "gridLines",
+  "smoothLines",
+  "feedTime",
+  "showPageContent",
+] as const;
+
+export async function retargetView(
+  viewId: string,
+  sourceId: string,
+  actorId: string,
+): Promise<ViewDTO> {
+  const existing = await db().query.views.findFirst({ where: eq(views.id, viewId) });
+  if (!existing) throw notFound("View not found");
+  if (existing.databaseId === sourceId) return toViewDTO(existing);
+  if (existing.layout === "form") throw badRequest("A form’s data source can’t be changed");
+  const host = viewHostOf(existing);
+  const props = await loadProperties(sourceId);
+  const kept: ViewOptions = {};
+  const previous = (existing.optionsJson ?? {}) as Record<string, unknown>;
+  for (const key of DISPLAY_OPTIONS)
+    if (previous[key] !== undefined) (kept as Record<string, unknown>)[key] = previous[key];
+  if (["none", "cover", "content"].includes(String(previous.cardPreview)))
+    kept.cardPreview = previous.cardPreview as string;
+  const config = initialViewConfig(existing.layout, props, kept);
+  await db()
+    .update(views)
+    .set({
+      databaseId: sourceId,
+      containerId: sourceId === host ? null : host,
+      filterJson: null,
+      sortsJson: config.sorts,
+      groupJson: config.group,
+      subGroupJson: null,
+      visiblePropertiesJson: config.visible,
+      optionsJson: config.options,
+      updatedAt: nowIso(),
+    })
+    .where(eq(views.id, viewId));
+  await recordActivity({
+    actorId,
+    databaseId: sourceId,
+    pageId: host,
+    kind: "view.changed",
+    payload: { viewId, keys: ["source"] },
   });
   const row = await db().query.views.findFirst({ where: eq(views.id, viewId) });
   return toViewDTO(row!);
@@ -251,7 +337,7 @@ export async function deleteView(viewId: string, actorId: string): Promise<void>
   const siblings = await db()
     .select()
     .from(views)
-    .where(eq(views.databaseId, existing.databaseId))
+    .where(hostedBy(viewHostOf(existing)))
     .orderBy(asc(views.sortIndex));
   if (siblings.filter((v) => !v.ownerBlockId).length <= 1 && !existing.ownerBlockId)
     throw notFound("A database needs at least one view");
@@ -260,13 +346,13 @@ export async function deleteView(viewId: string, actorId: string): Promise<void>
     db().delete(forms).where(eq(forms.viewId, viewId)),
   ] as [any, ...any[]]);
   if (existing.isDefault) {
-    const next = siblings.find((v) => v.id !== viewId);
+    const next = siblings.find((v) => v.id !== viewId && !v.ownerBlockId);
     if (next) await db().update(views).set({ isDefault: 1 }).where(eq(views.id, next.id));
   }
   await recordActivity({
     actorId,
     databaseId: existing.databaseId,
-    pageId: existing.databaseId,
+    pageId: viewHostOf(existing),
     kind: "view.deleted",
     payload: { viewId },
   });
@@ -311,9 +397,9 @@ export async function reorderViews(databaseId: string, orderedIds: string[]): Pr
       db()
         .update(views)
         .set({ sortIndex: (i + 1) * 1024, updatedAt: now })
-        .where(and(eq(views.id, id), eq(views.databaseId, databaseId))),
+        .where(and(eq(views.id, id), hostedBy(databaseId))),
     ) as [any, ...any[]],
   );
 }
 
-export { views, all };
+export { views, all, hostedBy, viewHostOf };

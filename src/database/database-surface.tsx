@@ -17,6 +17,7 @@ import {
   type FileRefLite,
   type PageRefLite,
 } from "./ui/context";
+import { DatabaseTitle } from "./ui/database-title";
 import { RowPeek } from "./ui/row-peek";
 import { DatabaseToolbar } from "./ui/toolbar";
 import { TableView } from "./views/table";
@@ -213,7 +214,11 @@ export function DatabaseSurface({
     if (!rowId) return;
     apiGet<{ databaseId: string }>(`/api/rows/${rowId}`)
       .then((r) => {
-        if (r.databaseId !== databaseId) return;
+        if (r.databaseId !== view.databaseId) {
+          const host = store.container?.views.find((v) => v.databaseId === r.databaseId);
+          if (!host) return;
+          store.setViewId(host.id);
+        }
         const openAs = view.options.openAs === "center" ? "center" : "side";
         setPeek({ pageId: rowId, mode: openAs });
       })
@@ -301,12 +306,19 @@ export function DatabaseSurface({
 
   if (!database || !view || !contextValue) return <TableSkeleton rows={inline ? 4 : 8} />;
 
-  const createView = async (layout: string) => {
-    await apiPost(`/api/databases/${databaseId}/views`, {
-      layout,
-      ownerBlockId: linked ? ownerBlockId : null,
-    });
-    refresh();
+  const createView = async (layout: string, sourceId: string): Promise<string | null> => {
+    try {
+      const res = await apiPost<{ view: ViewDTO }>(`/api/databases/${databaseId}/views`, {
+        layout,
+        sourceId: sourceId === databaseId ? null : sourceId,
+        ownerBlockId: linked ? ownerBlockId : null,
+      });
+      await refresh();
+      return res.view.id;
+    } catch (e) {
+      toastRef.current((e as Error).message || "Could not add the view", { tone: "error" });
+      return null;
+    }
   };
 
   const queryNotice = store.queryError ? (
@@ -322,6 +334,15 @@ export function DatabaseSurface({
   return (
     <DatabaseContext.Provider value={contextValue}>
       <div className="flex w-full flex-col">
+        {inline && !chartOnly && view.options.showTitle !== false && store.container ? (
+          <DatabaseTitle
+            databaseId={store.container.pageId}
+            title={store.container.title}
+            icon={store.container.icon}
+            linked={linked}
+            readOnly={!!forcedReadOnly || store.container.locked}
+          />
+        ) : null}
         {!chartOnly ? (
           <DatabaseToolbar
             store={store}
@@ -339,8 +360,19 @@ export function DatabaseSurface({
             </div>
           ) : null}
           {queryNotice}
-          {store.queryError && !store.result ? null : (
-            <ErrorBoundary resetKey={`${view.id}:${view.layout}`} label="This view">
+          {!store.sourceAccessible ? (
+            <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
+              <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
+              <span className="min-w-0 flex-1">
+                You do not have access to this view’s data source. Ask someone with access to share
+                it with you.
+              </span>
+            </div>
+          ) : store.queryError && !store.result ? null : (
+            <ErrorBoundary
+              resetKey={`${view.id}:${view.layout}:${view.databaseId}`}
+              label="This view"
+            >
               <LayoutView view={view} store={store} inline={inline} />
             </ErrorBoundary>
           )}

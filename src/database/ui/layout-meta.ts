@@ -24,6 +24,21 @@ export const layoutIcons = {
   form: "ClipboardList",
 } as const;
 
+export type LayoutId = keyof typeof layoutLabels;
+
+export const layoutOrder: LayoutId[] = [
+  "table",
+  "board",
+  "gallery",
+  "list",
+  "chart",
+  "timeline",
+  "feed",
+  "map",
+  "calendar",
+  "form",
+];
+
 export const propertyIcons: Record<string, string> = {
   title: "Type",
   text: "AlignLeft",

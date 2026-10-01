@@ -1,8 +1,9 @@
 import { zFilterGroup, zGroup, zSort } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
-import { loadView } from "@/server/db/queries/database";
+import { requireSourceOf } from "@/server/db/queries/data-sources";
+import { loadView, viewHostOf } from "@/server/db/queries/database";
 import { requireRowsOf } from "@/server/db/queries/rows";
-import { deleteView, updateView } from "@/server/db/queries/views";
+import { deleteView, retargetView, updateView } from "@/server/db/queries/views";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
 
@@ -32,13 +33,14 @@ const body = z.object({
   isDefault: z.boolean().optional(),
   locked: z.boolean().optional(),
   sortIndex: z.number().optional(),
+  sourceId: z.string().min(1).optional(),
 });
 
 export const GET = route(async (_request, { params }) => {
   const { viewId } = await params;
   const { user } = await requireAuthContext();
   const view = await loadView(viewId);
-  await requirePermission(user, view.databaseId, "view");
+  await requirePermission(user, viewHostOf(view), "view");
   return json({ view });
 });
 
@@ -46,10 +48,17 @@ export const PATCH = route(async (request, { params }) => {
   const { viewId } = await params;
   const { user } = await requireAuthContext();
   const existing = await loadView(viewId);
-  await requirePermission(user, existing.databaseId, "edit");
-  const patch = await parseBody(request, body);
+  const host = viewHostOf(existing);
+  await requirePermission(user, host, "edit");
+  const { sourceId, ...patch } = await parseBody(request, body);
+  if (sourceId && sourceId !== existing.databaseId) {
+    await requireSourceOf(host, sourceId);
+    await requirePermission(user, sourceId, "view");
+    await retargetView(viewId, sourceId, user.id);
+  }
+  const target = sourceId ?? existing.databaseId;
   const templateId = (patch.options as any)?.repeat?.templateId;
-  if (templateId) await requireRowsOf(existing.databaseId, [String(templateId)]);
+  if (templateId) await requireRowsOf(target, [String(templateId)]);
   return json({ view: await updateView(viewId, patch as any, user.id) });
 });
 
@@ -57,7 +66,7 @@ export const DELETE = route(async (_request, { params }) => {
   const { viewId } = await params;
   const { user } = await requireAuthContext();
   const existing = await loadView(viewId);
-  await requirePermission(user, existing.databaseId, "edit");
+  await requirePermission(user, viewHostOf(existing), "edit");
   await deleteView(viewId, user.id);
   return json({ ok: true });
 });

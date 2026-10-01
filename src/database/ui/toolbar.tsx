@@ -2,54 +2,38 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
-import { Button } from "@/ui/button";
 import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
 import { Chip } from "@/ui/chip";
 import { Icon } from "@/ui/icon";
-import { Input, Select, Switch } from "@/ui/inputs";
-import {
-  Menu,
-  MenuCheckboxItem,
-  MenuContent,
-  MenuItem,
-  MenuLabel,
-  MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "@/ui/menu";
+import { Input } from "@/ui/inputs";
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import {
   ArrowDownUp,
-  CalendarPlus,
   ChevronDown,
   Copy,
   Filter,
-  Layers,
-  Link2,
-  ListFilter,
   Maximize2,
-  MoreHorizontal,
   Pencil,
   Plus,
   Search,
-  Settings2,
   Trash2,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { propertyType } from "../properties/registry";
 import { filterOperatorLabels, unaryOperators } from "../properties/registry.types";
+import { hasManySources, sourceById, sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
+import type { ViewDTO } from "../types";
+import { AddViewButton } from "./add-view";
 import { AutomationsButton } from "./automations";
 import { useDatabase } from "./context";
 import { FilterEditor } from "./filter-editor";
-import { GroupEditor } from "./group-editor";
-import { layoutIcons, layoutLabels } from "./layout-meta";
-import { PropertiesMenu } from "./properties-menu";
+import { type LayoutId, layoutIcons } from "./layout-meta";
 import { SortEditor } from "./sort-editor";
+import { ViewSettingsButton } from "./view-settings";
 
 const toolbarIconClass =
   "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]";
@@ -64,16 +48,16 @@ export function DatabaseToolbar({
   store: DatabaseStore;
   inline?: boolean;
   linked?: boolean;
-  onCreateView: (layout: string) => void;
+  onCreateView: (layout: LayoutId, sourceId: string) => Promise<string | null>;
   onOpenFullPage?: () => void;
 }) {
-  const { database, view, setViewId, updateView, createRow, refresh } = store;
+  const { database, container, view, setViewId, updateView } = store;
   const { readOnly } = useDatabase();
-  const { toast } = useToast();
   const [searchOpen, setSearchOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [subscribeOpen, setSubscribeOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
 
   useEffect(() => {
     const open = (e: Event) => {
@@ -87,6 +71,11 @@ export function DatabaseToolbar({
 
   const filterCount = countFilters(view.filter);
   const sortCount = view.sorts.length;
+  const multiSource = hasManySources(container);
+  const tabTitle = (v: ViewDTO) => {
+    const src = sourceById(container, v.databaseId);
+    return src ? `${v.name} · ${sourceTitle(src)}` : v.name;
+  };
 
   return (
     <div className="flex flex-col gap-1">
@@ -110,13 +99,16 @@ export function DatabaseToolbar({
               ) : (
                 <button
                   type="button"
+                  title={multiSource ? tabTitle(v) : undefined}
                   className={cn(
                     "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] font-medium",
                     v.id === view.id
                       ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                       : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
                   )}
-                  onClick={() => (v.id === view.id ? setRenaming(v.id) : setViewId(v.id))}
+                  onClick={() =>
+                    v.id === view.id ? !readOnly && setRenaming(v.id) : setViewId(v.id)
+                  }
                 >
                   <Icon name={layoutIcons[v.layout]} size={15} />
                   {v.name}
@@ -124,25 +116,15 @@ export function DatabaseToolbar({
               )}
             </div>
           ))}
-          <Menu>
-            <MenuTrigger asChild>
-              <button type="button" className={toolbarIconClass} aria-label="Add a view">
-                <Plus size={16} />
-              </button>
-            </MenuTrigger>
-            <MenuContent>
-              <MenuLabel>New view</MenuLabel>
-              {Object.entries(layoutLabels).map(([layout, label]) => (
-                <MenuItem
-                  key={layout}
-                  icon={<Icon name={layoutIcons[layout as keyof typeof layoutIcons]} size={15} />}
-                  onSelect={() => onCreateView(layout)}
-                >
-                  {label}
-                </MenuItem>
-              ))}
-            </MenuContent>
-          </Menu>
+          {readOnly ? null : (
+            <AddViewButton
+              store={store}
+              className={toolbarIconClass}
+              allowSources={!linked}
+              onCreateView={onCreateView}
+              onCreated={(id) => setViewId(id)}
+            />
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 pb-1">
@@ -165,7 +147,7 @@ export function DatabaseToolbar({
             </PopoverContent>
           </Popover>
 
-          <Popover>
+          <Popover open={sortOpen} onOpenChange={setSortOpen}>
             <PopoverTrigger asChild>
               <button
                 type="button"
@@ -229,104 +211,17 @@ export function DatabaseToolbar({
             </button>
           ) : null}
 
-          <Menu>
-            <MenuTrigger asChild>
-              <button type="button" className={toolbarIconClass} aria-label="View options">
-                <MoreHorizontal size={16} />
-              </button>
-            </MenuTrigger>
-            <MenuContent align="end" className="w-[260px]">
-              <MenuLabel>Layout</MenuLabel>
-              {Object.entries(layoutLabels).map(([layout, label]) => (
-                <MenuItem
-                  key={layout}
-                  icon={<Icon name={layoutIcons[layout as keyof typeof layoutIcons]} size={15} />}
-                  onSelect={() => updateView({ layout: layout as any })}
-                >
-                  {label}
-                  {view.layout === layout ? " ✓" : ""}
-                </MenuItem>
-              ))}
-              <MenuSeparator />
-              <MenuSub>
-                <MenuSubTrigger icon={<Settings2 size={15} />}>Properties</MenuSubTrigger>
-                <MenuSubContent>
-                  <PropertiesMenu store={store} />
-                </MenuSubContent>
-              </MenuSub>
-              <MenuSub>
-                <MenuSubTrigger icon={<Layers size={15} />}>Group</MenuSubTrigger>
-                <MenuSubContent>
-                  <GroupEditor store={store} field="group" />
-                </MenuSubContent>
-              </MenuSub>
-              <MenuSub>
-                <MenuSubTrigger icon={<Layers size={15} />}>Sub-group</MenuSubTrigger>
-                <MenuSubContent>
-                  <GroupEditor store={store} field="subGroup" />
-                </MenuSubContent>
-              </MenuSub>
-              <MenuSub>
-                <MenuSubTrigger icon={<ListFilter size={15} />}>Load limit</MenuSubTrigger>
-                <MenuSubContent>
-                  {[10, 25, 50, 100, 10000].map((limit) => (
-                    <MenuItem
-                      key={limit}
-                      onSelect={() => updateView({ options: { loadLimit: limit } })}
-                    >
-                      {limit === 10000 ? "All" : limit}
-                      {view.options.loadLimit === limit ? " ✓" : ""}
-                    </MenuItem>
-                  ))}
-                </MenuSubContent>
-              </MenuSub>
-              <MenuSeparator />
-              <MenuCheckboxItem
-                checked={view.locked}
-                onCheckedChange={(v) => updateView({ locked: v })}
-              >
-                Lock views
-              </MenuCheckboxItem>
-              <MenuItem
-                icon={<Link2 size={15} />}
-                onSelect={() => {
-                  navigator.clipboard.writeText(
-                    `${location.origin}/${database.pageId}/v/${view.id}`,
-                  );
-                  toast("Link to view copied");
-                }}
-              >
-                Copy link to view
-              </MenuItem>
-              {view.layout === "calendar" ? (
-                <MenuItem icon={<CalendarPlus size={15} />} onSelect={() => setSubscribeOpen(true)}>
-                  Subscribe
-                </MenuItem>
-              ) : null}
-              <MenuItem
-                icon={<Copy size={15} />}
-                onSelect={async () => {
-                  await apiPost(`/api/views/${view.id}/duplicate`);
-                  refresh();
-                }}
-              >
-                Duplicate view
-              </MenuItem>
-              <MenuItem
-                icon={<Trash2 size={15} />}
-                destructive
-                onSelect={async () => {
-                  await apiDelete(`/api/views/${view.id}`);
-                  setViewId(undefined);
-                  refresh();
-                }}
-              >
-                Delete view
-              </MenuItem>
-            </MenuContent>
-          </Menu>
+          <ViewSettingsButton
+            store={store}
+            className={toolbarIconClass}
+            inline={inline}
+            linked={linked}
+            onOpenFilter={() => setFilterOpen(true)}
+            onOpenSort={() => setSortOpen(true)}
+            onSubscribe={() => setSubscribeOpen(true)}
+          />
 
-          <NewRowButton store={store} />
+          {readOnly || !store.sourceAccessible ? null : <NewRowButton store={store} />}
         </div>
       </div>
 
@@ -344,6 +239,8 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   const { toast } = useToast();
   const [templates, setTemplates] = useState<{ id: string; title: string }[] | null>(null);
   const databaseId = store.database?.pageId;
+
+  useEffect(() => setTemplates(null), [databaseId]);
 
   const loadTemplates = useCallback(async () => {
     if (!databaseId) return;

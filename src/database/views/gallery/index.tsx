@@ -76,7 +76,9 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                 ) : null}
                 <div className="p-3">
                   <div className="flex items-start gap-1.5">
-                    <PageIcon icon={row.icon} size={16} fallback={false} />
+                    {view.options.pageIcons !== false ? (
+                      <PageIcon icon={row.icon} size={16} fallback={false} />
+                    ) : null}
                     <span className="min-w-0 break-words text-[14px] font-medium">
                       {row.title || "Untitled"}
                     </span>
