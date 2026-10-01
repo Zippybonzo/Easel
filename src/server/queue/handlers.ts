@@ -5,7 +5,7 @@ import { purgeWorkspaceStep } from "../admin/purge";
 import { sendDiscordDm, sendDiscordWebhook, workspaceWebhookUrl } from "../auth/discord";
 import { edgePutJson } from "../cache/edge";
 import { env } from "../cf";
-import { all, db, first, run } from "../db/client";
+import { all, db, first, raw, run } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
 import { createNotification } from "../db/queries/notifications";
 import { archiveSubtree } from "../db/queries/pages";
@@ -479,17 +479,13 @@ async function handleRewriteImages(
 }
 
 export async function dedupeOk(key: string, windowMs: number): Promise<boolean> {
-  const existing = await first<{ expires_at: string }>(
-    "SELECT expires_at FROM jobs_dedup WHERE key = ?",
-    [key],
-  );
-  const now = Date.now();
-  if (existing && new Date(existing.expires_at).getTime() > now) return false;
-  await run(
-    "INSERT INTO jobs_dedup (key, expires_at) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET expires_at = excluded.expires_at",
-    [key, plusMs(windowMs)],
-  );
-  return true;
+  const result = await raw()
+    .prepare(
+      "INSERT INTO jobs_dedup (key, expires_at) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET expires_at = excluded.expires_at WHERE jobs_dedup.expires_at <= ?",
+    )
+    .bind(key, plusMs(windowMs), nowIso())
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
 }
 
 export { newId, pageBlockIndex, pages, importJobs, eq };

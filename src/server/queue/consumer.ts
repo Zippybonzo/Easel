@@ -1,11 +1,13 @@
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
+import { env } from "../cf";
 import { db } from "../db/client";
 import { jobFailures } from "../db/schema";
 import { jobWorkspaceId } from "./failures";
 import { dedupeOk, flushDigest, handleJob } from "./handlers";
-import { enqueue } from "./producer";
 import { type Job, dedupKey, dedupWindowMs } from "./types";
+
+const INDEX_FOLLOW_UP_SECONDS = 3;
 
 export async function consumeBatch(batch: MessageBatch<Job>): Promise<void> {
   for (const message of batch.messages) {
@@ -18,8 +20,14 @@ export async function consumeBatch(batch: MessageBatch<Job>): Promise<void> {
       }
       const key = (job as { force?: boolean }).force ? null : dedupKey(job);
       if (key && message.attempts === 1 && !(await dedupeOk(key, dedupWindowMs(job)))) {
-        if (job.type === "index_page")
-          await enqueue({ type: "index_page", pageId: job.pageId, force: true }, 3);
+        if (
+          job.type === "index_page" &&
+          (await dedupeOk(`index-tail:${job.pageId}`, INDEX_FOLLOW_UP_SECONDS * 1000))
+        )
+          await env().JOBS.send(
+            { type: "index_page", pageId: job.pageId, force: true } satisfies Job,
+            { delaySeconds: INDEX_FOLLOW_UP_SECONDS },
+          );
         message.ack();
         continue;
       }
