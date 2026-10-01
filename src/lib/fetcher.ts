@@ -35,7 +35,14 @@ export async function api<T = any>(
   });
   if (res.status === 204) return undefined as T;
   const text = await res.text();
-  const data = text ? JSON.parse(text) : undefined;
+  let data: any;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    if (res.ok)
+      throw new ApiError(res.status, "bad_response", "The server sent an unreadable response");
+    data = undefined;
+  }
   if (!res.ok) {
     const err = data?.error ?? {};
     throw new ApiError(
