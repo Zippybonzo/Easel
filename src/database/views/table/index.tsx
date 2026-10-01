@@ -37,6 +37,8 @@ import {
   type GridHandlers,
   type RowState,
   TableRow,
+  gutterClass,
+  gutterStyle,
   stickyStyle,
 } from "./cell";
 import { clipboardMatrix, serialiseHTML, serialiseTSV } from "./clipboard";
@@ -112,7 +114,7 @@ const columnWidth = (property: PropertyDTO, view: ViewDTO | null): number =>
   property.width ??
   (property.type === "title" ? 280 : 180);
 
-export function TableView({ store }: { store: DatabaseStore }) {
+export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolean }) {
   const { database, view, rows, groups, aggregations, updateView } = store;
   const { readOnly, openRow, members, pageRefs, fileRefs, updateValue } = useDatabase();
   const { toast } = useToast();
@@ -146,9 +148,9 @@ export function TableView({ store }: { store: DatabaseStore }) {
       return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
     });
     return ordered.filter((p) => ids.includes(p.id) || p.type === "title");
-  }, [database, view?.visibleProperties]);
+  }, [database?.properties, view?.visibleProperties]);
 
-  const options = useMemo(() => (view ? tableOptions(view) : {}), [view]);
+  const options = useMemo(() => (view ? tableOptions(view) : {}), [view?.options]);
   const widths = useMemo(
     () => visibleProps.map((p) => columnWidth(p, view)),
     [visibleProps, view?.options.columnWidths],
@@ -547,9 +549,7 @@ export function TableView({ store }: { store: DatabaseStore }) {
   latest.current = {
     commit: (rowId, propertyId, value) => {
       if (cancelEdit.current) return;
-      updateValue(rowId, propertyId, value).catch((e: Error) =>
-        toast(e.message || "That change could not be saved"),
-      );
+      void updateValue(rowId, propertyId, value);
     },
     endEdit: () => {
       setEditing(null);
@@ -669,7 +669,7 @@ export function TableView({ store }: { store: DatabaseStore }) {
   }, [view?.id]);
 
   useEffect(() => {
-    if (store.loadingMore || printing) return;
+    if (store.loadingMore || store.loadMoreError || printing) return;
     for (let i = span.start; i < Math.min(items.length, span.end + 20); i++) {
       const item = items[i]!;
       if (item.kind !== "load") continue;
@@ -677,7 +677,7 @@ export function TableView({ store }: { store: DatabaseStore }) {
       else void store.loadMore();
       return;
     }
-  }, [span.start, span.end, items, store.loadingMore, printing]);
+  }, [span.start, span.end, items, store.loadingMore, store.loadMoreError, printing]);
 
   const onKeyDownCapture = (e: React.KeyboardEvent) => {
     if (!editing) return;
@@ -896,19 +896,32 @@ export function TableView({ store }: { store: DatabaseStore }) {
         );
       case "load":
         return (
-          <LoadMore
+          <div
             key={item.key}
-            onLoad={() => (groups ? void store.loadMoreGroup(item.section) : void store.loadMore())}
-            loading={store.loadingMore}
-            className="sticky left-0 h-[33px] min-h-[33px] w-max border-b border-[var(--border)] pl-[60px]"
-          />
+            className="flex h-[33px] border-b border-[var(--border)] [--row-tint:transparent]"
+          >
+            <div className={gutterClass} style={gutterStyle} />
+            <div className="sticky" style={{ left: GUTTER_WIDTH }}>
+              <LoadMore
+                onLoad={() => (groups ? store.loadMoreGroup(item.section) : store.loadMore())}
+                loading={store.loadingMore}
+                failed={!!store.loadMoreError}
+                className="h-full w-max"
+              />
+            </div>
+          </div>
         );
       case "new":
         return (
-          <div key={item.key} className="h-[33px] border-b border-[var(--border)]">
+          <div
+            key={item.key}
+            className="flex h-[33px] border-b border-[var(--border)] [--row-tint:transparent]"
+          >
+            <div className={gutterClass} style={gutterStyle} />
             <button
               type="button"
-              className="easel-hover sticky left-0 flex h-full items-center gap-1.5 rounded-[6px] pl-[66px] pr-3 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover sticky flex h-full items-center gap-1.5 rounded-[6px] pl-[2px] pr-3 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              style={{ left: GUTTER_WIDTH }}
               onClick={() => void store.createRow(groupValues(item.section))}
             >
               <Plus size={15} /> New
@@ -935,7 +948,12 @@ export function TableView({ store }: { store: DatabaseStore }) {
     >
       <div
         ref={rootRef}
-        className="relative w-full outline-none"
+        data-hang={hang || undefined}
+        className={cn(
+          "group/table relative w-full outline-none",
+          hang &&
+            "lg:ml-[calc(min(64px,var(--editor-gutter))*-1)] lg:w-[calc(100%_+_min(64px,var(--editor-gutter)))]",
+        )}
         role="grid"
         aria-rowcount={store.total}
         aria-colcount={visibleProps.length}
@@ -1039,18 +1057,28 @@ function GroupHeader({
 }) {
   return (
     <div
-      className="flex items-end border-b border-[var(--border)]"
+      className="group/grp flex items-end border-b border-[var(--border)] [--row-tint:transparent]"
       style={{ height: GROUP_HEIGHT }}
     >
-      <div className="group/grp sticky left-0 flex h-[36px] items-center gap-1.5 pl-[36px] pr-2">
-        <button
-          type="button"
-          className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-          onClick={onToggle}
-          aria-label={collapsed ? "Expand group" : "Collapse group"}
-        >
-          {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
-        </button>
+      <div
+        className={cn(gutterClass, "flex items-end justify-end self-stretch pr-1")}
+        style={gutterStyle}
+      >
+        <span className="flex h-[36px] items-center lg:group-data-[hang]/table:mb-px">
+          <button
+            type="button"
+            className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            onClick={onToggle}
+            aria-label={collapsed ? "Expand group" : "Collapse group"}
+          >
+            {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+          </button>
+        </span>
+      </div>
+      <div
+        className="sticky flex h-[36px] items-center gap-1.5 pl-[2px] pr-2"
+        style={{ left: GUTTER_WIDTH }}
+      >
         <span
           className="rounded-[4px] px-1.5 text-[14px] font-medium leading-[22px]"
           style={{ background: group.color ? `var(--chip-${group.color})` : "var(--bg-hover)" }}
@@ -1161,10 +1189,7 @@ function FooterRow({
 
   return (
     <div className="flex items-stretch [--row-tint:transparent]">
-      <div
-        className="z-[6] shrink-0 bg-[var(--bg-primary)]"
-        style={{ ...stickyStyle(0), width: GUTTER_WIDTH }}
-      />
+      <div className={gutterClass} style={gutterStyle} />
       {cells}
       <div className="shrink-0" style={{ width: ADD_COLUMN_WIDTH }} />
     </div>
