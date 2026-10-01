@@ -1,15 +1,24 @@
 "use client";
 
 import { apiPost } from "@/lib/fetcher";
+import {
+  type InboxFilter,
+  type InboxItem,
+  filterInbox,
+  markInboxRead,
+  parseJsonField,
+  payloadSnippet,
+} from "@/lib/inbox";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import { Inbox } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";
 import { EmptyState } from "../empty-state";
-import { PageIcon } from "../page-icon";
+import { PageIcon, type PageIconValue } from "../page-icon";
+import { useToast } from "../toast";
 import { useWorkspace } from "./providers";
 
 const LABELS: Record<string, string> = {
@@ -27,11 +36,93 @@ const LABELS: Record<string, string> = {
   automation: "Automation",
 };
 
-export function InboxList({ notifications }: { notifications: any[] }) {
-  const { setUnreadCount, workspace } = useWorkspace();
+export function useInboxActions(apply: (ids?: string[]) => void) {
+  const { unreadCount, setUnreadCount } = useWorkspace();
+  const { toast } = useToast();
+  const unreadRef = useRef(unreadCount);
+  unreadRef.current = unreadCount;
+
+  const markAllRead = useCallback(async () => {
+    try {
+      await apiPost("/api/notifications/read", {});
+    } catch {
+      toast("Couldn't mark notifications as read", { tone: "error" });
+      return;
+    }
+    apply();
+    setUnreadCount(0);
+  }, [apply, setUnreadCount, toast]);
+
+  const markRead = useCallback(
+    async (item: InboxItem) => {
+      if (item.read_at) return;
+      try {
+        await apiPost("/api/notifications/read", { ids: [item.id] });
+      } catch {
+        return;
+      }
+      apply([item.id]);
+      setUnreadCount(Math.max(0, unreadRef.current - 1));
+    },
+    [apply, setUnreadCount],
+  );
+
+  return { markAllRead, markRead };
+}
+
+export function InboxRow({
+  item,
+  onOpen,
+}: {
+  item: InboxItem;
+  onOpen: (item: InboxItem, event: React.MouseEvent) => void;
+}) {
+  const { workspace } = useWorkspace();
+  const snippet = payloadSnippet(item.payload_json);
+  return (
+    <Link
+      href={item.page_id ? `/${item.page_id}` : workspacePath(workspace.slug)}
+      onClick={(event) => onOpen(item, event)}
+      className={`easel-hover flex gap-2.5 rounded-[10px] px-2 py-2.5 hover:bg-[var(--bg-hover)] ${
+        item.read_at ? "" : "bg-[var(--accent-bg)]"
+      }`}
+    >
+      <Avatar
+        name={item.global_name || item.username || "Easel"}
+        src={item.avatar_url}
+        userId={item.actor_id ?? "system"}
+        size={26}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px]">
+          <span className="font-medium">{item.global_name || item.username || "Easel"}</span>{" "}
+          {LABELS[item.kind] ?? item.kind}
+        </span>
+        {item.page_title ? (
+          <span className="mt-0.5 flex items-center gap-1 text-[13px] text-[var(--text-secondary)]">
+            <PageIcon icon={parseJsonField(item.page_icon) as PageIconValue} size={14} />
+            {item.page_title}
+          </span>
+        ) : null}
+        {snippet ? (
+          <span className="mt-0.5 block truncate text-[13px] text-[var(--text-tertiary)]">
+            {snippet}
+          </span>
+        ) : null}
+      </span>
+      <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+        {relativeTime(item.created_at)}
+      </span>
+    </Link>
+  );
+}
+
+export function InboxList({ notifications }: { notifications: InboxItem[] }) {
   const [items, setItems] = useState(notifications);
-  const [tab, setTab] = useState<"unread" | "all">("unread");
-  const shown = tab === "unread" ? items.filter((n) => !n.read_at) : items;
+  const [tab, setTab] = useState<InboxFilter>("unread");
+  const shown = filterInbox(items, tab);
+  const apply = useCallback((ids?: string[]) => setItems((prev) => markInboxRead(prev, ids)), []);
+  const { markAllRead, markRead } = useInboxActions(apply);
 
   return (
     <div>
@@ -48,71 +139,13 @@ export function InboxList({ notifications }: { notifications: any[] }) {
             {t}
           </button>
         ))}
-        <Button
-          size="sm"
-          variant="subtle"
-          className="ml-auto"
-          onClick={async () => {
-            await apiPost("/api/notifications/read", {});
-            setItems((prev) => prev.map((n) => ({ ...n, read_at: new Date().toISOString() })));
-            setUnreadCount(0);
-          }}
-        >
+        <Button size="sm" variant="subtle" className="ml-auto" onClick={() => void markAllRead()}>
           Mark all as read
         </Button>
       </div>
 
       {shown.length ? (
-        shown.map((n) => (
-          <Link
-            key={n.id}
-            href={n.page_id ? `/${n.page_id}` : workspacePath(workspace.slug)}
-            onClick={async () => {
-              if (!n.read_at) {
-                await apiPost("/api/notifications/read", { ids: [n.id] });
-                setItems((prev) =>
-                  prev.map((x) =>
-                    x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x,
-                  ),
-                );
-              }
-            }}
-            className={`easel-hover flex gap-2.5 rounded-[10px] px-2 py-2.5 hover:bg-[var(--bg-hover)] ${
-              n.read_at ? "" : "bg-[var(--accent-bg)]"
-            }`}
-          >
-            <Avatar
-              name={n.global_name || n.username || "Easel"}
-              src={n.avatar_url}
-              userId={n.actor_id ?? "system"}
-              size={26}
-            />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[14px]">
-                <span className="font-medium">{n.global_name || n.username || "Easel"}</span>{" "}
-                {LABELS[n.kind] ?? n.kind}
-              </span>
-              {n.page_title ? (
-                <span className="mt-0.5 flex items-center gap-1 text-[13px] text-[var(--text-secondary)]">
-                  <PageIcon icon={n.page_icon ? JSON.parse(n.page_icon) : null} size={14} />
-                  {n.page_title}
-                </span>
-              ) : null}
-              {(() => {
-                const payload =
-                  typeof n.payload_json === "string" ? JSON.parse(n.payload_json) : n.payload_json;
-                return payload?.snippet ? (
-                  <span className="mt-0.5 block truncate text-[13px] text-[var(--text-tertiary)]">
-                    {payload.snippet}
-                  </span>
-                ) : null;
-              })()}
-            </span>
-            <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-              {relativeTime(n.created_at)}
-            </span>
-          </Link>
-        ))
+        shown.map((n) => <InboxRow key={n.id} item={n} onOpen={(item) => void markRead(item)} />)
       ) : (
         <EmptyState
           icon={<Inbox size={18} />}

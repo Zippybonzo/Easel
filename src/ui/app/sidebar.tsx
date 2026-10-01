@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { INBOX_PANEL_ID } from "@/lib/inbox";
 import { formatCombo } from "@/lib/keyboard";
 import { isWorkspaceHome, isWorkspaceScreen, workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
@@ -30,6 +31,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -52,12 +54,15 @@ import {
   ContextMenuTrigger,
 } from "../context-menu";
 import { TeamspaceIconDisplay } from "../emoji-picker";
+import { ErrorBoundary } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../menu";
 import { PageIcon } from "../page-icon";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover";
 import { TemplatesHost, openTemplates } from "../templates/host";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { useLatch } from "../use-latch";
+import { HeaderButton } from "./header-button";
 import { announceNavigation, peekNavigation } from "./nav-intent";
 import { useWorkspace } from "./providers";
 import {
@@ -84,6 +89,13 @@ const RECENT_LIMIT = 5;
 const PAGE_PATH = /^\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/;
 
 const clampWidth = (value: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, value));
+
+const publishWidth = (value: number) =>
+  document.documentElement.style.setProperty("--sidebar-width", `${value}px`);
+
+const loadInboxPanel = () => import("./inbox-panel");
+
+const InboxPanel = dynamic(() => loadInboxPanel().then((m) => m.InboxPanel), { ssr: false });
 
 type Container = {
   parentType: MoveTarget["parentType"];
@@ -370,9 +382,12 @@ export const Sidebar = memo(function Sidebar({
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [peeking, setPeeking] = useState(false);
   const [data, setData] = useState(tree);
+  const [inboxOpen, setInboxOpen] = useState(false);
   const asideRef = useRef<HTMLElement | null>(null);
   const widthRef = useRef(DEFAULT_WIDTH);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inboxButtonRef = useRef<HTMLButtonElement | null>(null);
+  const inboxOpenRef = useRef(false);
   const refreshSeq = useRef(0);
   const pathStoreRef = useRef<ActiveStore | null>(null);
   pathStoreRef.current ??= createActiveStore(pathname);
@@ -391,6 +406,22 @@ export const Sidebar = memo(function Sidebar({
     if (match) setData((prev) => bumpRecent(prev, match[1]!));
   }, [pathname]);
 
+  const inboxMounted = useLatch(inboxOpen);
+  inboxOpenRef.current = inboxOpen;
+
+  const toggleInbox = useCallback(() => setInboxOpen((open) => !open), []);
+
+  const closeInbox = useCallback((options?: { restoreFocus?: boolean }) => {
+    setInboxOpen(false);
+    if (options?.restoreFocus !== false) inboxButtonRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const warmInbox = useCallback(() => {
+    void loadInboxPanel().then((m) => m.warmInbox(workspace.id));
+  }, [workspace.id]);
+
+  useEffect(() => setInboxOpen(false), [pathname, collapsed, mobile]);
+
   const favoriteIds = useMemo(
     () => new Set(data.favorites.map((node) => node.id)),
     [data.favorites],
@@ -403,6 +434,8 @@ export const Sidebar = memo(function Sidebar({
       widthRef.current = stored;
     }
   }, []);
+
+  useEffect(() => publishWidth(width), [width]);
 
   const refresh = useCallback(async () => {
     const seq = ++refreshSeq.current;
@@ -424,6 +457,7 @@ export const Sidebar = memo(function Sidebar({
     const clamped = clampWidth(next);
     widthRef.current = clamped;
     if (asideRef.current) asideRef.current.style.width = `${clamped}px`;
+    publishWidth(clamped);
     return clamped;
   };
 
@@ -525,8 +559,14 @@ export const Sidebar = memo(function Sidebar({
   };
   const closePeek = () => {
     if (peekTimer.current) clearTimeout(peekTimer.current);
+    if (inboxOpenRef.current) return;
     peekTimer.current = setTimeout(() => setPeeking(false), PEEK_CLOSE_DELAY);
   };
+
+  useEffect(() => {
+    if (inboxOpen || !collapsed || mobile) return;
+    if (!asideRef.current?.matches(":hover")) closePeek();
+  }, [inboxOpen]);
 
   const visible = mobile ? mobileOpen : !collapsed || peeking;
 
@@ -584,14 +624,29 @@ export const Sidebar = memo(function Sidebar({
               </HeaderButton>
             )}
             <div className="flex-1" />
-            <HeaderButton
-              label="Inbox"
-              href={workspacePath(workspace.slug, "inbox")}
-              active={isWorkspaceScreen(pathname, workspace.slug, "inbox")}
-              badge={unreadCount}
-            >
-              <Inbox size={18} />
-            </HeaderButton>
+            {mobile ? (
+              <HeaderButton
+                label="Inbox"
+                href={workspacePath(workspace.slug, "inbox")}
+                active={isWorkspaceScreen(pathname, workspace.slug, "inbox")}
+                badge={unreadCount}
+              >
+                <Inbox size={18} />
+              </HeaderButton>
+            ) : (
+              <HeaderButton
+                label="Inbox"
+                onClick={toggleInbox}
+                active={inboxOpen || isWorkspaceScreen(pathname, workspace.slug, "inbox")}
+                badge={unreadCount}
+                expanded={inboxOpen}
+                controls={INBOX_PANEL_ID}
+                buttonRef={inboxButtonRef}
+                onIntent={warmInbox}
+              >
+                <Inbox size={18} />
+              </HeaderButton>
+            )}
             <HeaderButton
               label="New page"
               shortcut="mod+shift+n"
@@ -748,10 +803,28 @@ export const Sidebar = memo(function Sidebar({
           )}
           <TemplatesHost />
         </aside>
+        {mobile || !inboxMounted ? null : (
+          <ErrorBoundary
+            label="Inbox"
+            resetKey={inboxOpen}
+            fallback={() => <InboxCrash onClose={closeInbox} />}
+          >
+            <InboxPanel open={inboxOpen} onClose={closeInbox} triggerRef={inboxButtonRef} />
+          </ErrorBoundary>
+        )}
       </ActivePathContext.Provider>
     </SidebarDndProvider>
   );
 });
+
+function InboxCrash({ onClose }: { onClose: () => void }) {
+  const { toast } = useToast();
+  useEffect(() => {
+    toast("Inbox could not be opened. Please try again.", { tone: "error" });
+    onClose();
+  }, []);
+  return null;
+}
 
 function AddMenu({
   onCreatePage,
@@ -803,64 +876,6 @@ function AddMenu({
         ) : null}
       </MenuContent>
     </Menu>
-  );
-}
-
-function HeaderButton({
-  label,
-  shortcut,
-  onClick,
-  href,
-  active,
-  badge,
-  size = "default",
-  tooltipSide = "bottom",
-  children,
-}: {
-  label: string;
-  shortcut?: string;
-  onClick?: () => void;
-  href?: string;
-  active?: boolean;
-  badge?: number;
-  size?: "default" | "touch";
-  tooltipSide?: "top" | "bottom";
-  children: React.ReactNode;
-}) {
-  const className = cn(
-    "easel-hover relative flex shrink-0 items-center justify-center rounded-[8px]",
-    size === "touch" ? "easel-tap-target h-9 w-9" : "h-7 w-7",
-    active
-      ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
-      : "text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]",
-  );
-  const content = (
-    <>
-      {children}
-      {badge ? (
-        <span className="absolute -right-0.5 -top-0.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-[var(--bg-sidebar)]">
-          {badge > 99 ? "99+" : badge}
-        </span>
-      ) : null}
-    </>
-  );
-  return (
-    <Tooltip label={label} shortcut={shortcut} side={tooltipSide}>
-      {href ? (
-        <Link
-          href={href}
-          className={className}
-          aria-label={badge ? `${label} (${badge} unread)` : label}
-          aria-current={active ? "page" : undefined}
-        >
-          {content}
-        </Link>
-      ) : (
-        <button type="button" className={className} onClick={onClick} aria-label={label}>
-          {content}
-        </button>
-      )}
-    </Tooltip>
   );
 }
 

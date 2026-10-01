@@ -266,6 +266,28 @@
   }
 }
 
+@keyframes easel-inbox-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes easel-inbox-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
 @keyframes easel-shimmer {
   from {
     background-position: -400px 0;
@@ -342,6 +364,12 @@
 }
 .easel-slide-in {
   animation: easel-slide-in var(--dur-panel) var(--ease-out);
+}
+.easel-inbox {
+  animation: easel-inbox-in 160ms var(--ease-out) both;
+}
+.easel-inbox[data-state="closed"] {
+  animation: easel-inbox-out 120ms var(--ease-in-out) both;
 }
 .easel-toast {
   animation: easel-toast-in 200ms var(--ease-out) both;
