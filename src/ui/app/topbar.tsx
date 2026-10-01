@@ -23,9 +23,10 @@ import {
   Trash2,
   Type,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { AvatarStack } from "../avatar";
 import { Button } from "../button";
 import {
@@ -43,10 +44,26 @@ import { PageIcon } from "../page-icon";
 import { printPage } from "../print";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { useLatch } from "../use-latch";
 import { PageMenuExtras } from "../wiki/page-menu";
-import { MoveToDialog } from "./move-to";
-import { useWorkspace } from "./providers";
-import { ShareDialog } from "./share-dialog";
+import { usePresence, useWorkspace } from "./providers";
+
+const loadShareDialog = () => import("./share-dialog").then((m) => m.ShareDialog);
+
+const ShareDialog = dynamic(loadShareDialog, { ssr: false });
+
+const AnchoredShareDialog = dynamic(loadShareDialog, {
+  ssr: false,
+  loading: () => (
+    <Button size="sm" variant="subtle" className="text-[var(--tb-text)] hover:bg-[var(--tb-hover)]">
+      Share
+    </Button>
+  ),
+});
+
+const MoveToDialog = dynamic(() => import("./move-to").then((m) => m.MoveToDialog), {
+  ssr: false,
+});
 
 function countWords(): number | null {
   const root = document.querySelector(".easel-editor .bn-editor");
@@ -84,7 +101,7 @@ export type PageMeta = {
 const topbarIconClass =
   "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
 
-export function Topbar({
+function TopbarImpl({
   breadcrumbs,
   page,
   sidebarCollapsed,
@@ -108,15 +125,22 @@ export function Topbar({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const { presence, user, workspace } = useWorkspace();
+  const { user, workspace } = useWorkspace();
+  const presence = usePresence();
   const [favorite, setFavorite] = useState(page?.favorite ?? false);
   const [shareOpen, setShareOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const shareMounted = useLatch(shareOpen);
+  const moveMounted = useLatch(moveOpen);
   const [wordCount, setWordCount] = useState<number | null>(null);
 
   useEffect(() => setFavorite(page?.favorite ?? false), [page?.favorite, page?.id]);
 
-  const onPage = page ? presence.filter((p) => p.pageId === page.id && p.userId !== user.id) : [];
+  const pageId = page?.id;
+  const onPage = useMemo(
+    () => (pageId ? presence.filter((p) => p.pageId === pageId && p.userId !== user.id) : []),
+    [presence, pageId, user.id],
+  );
 
   const patch = async (body: Record<string, unknown>) => {
     if (!page) return;
@@ -263,7 +287,7 @@ export function Topbar({
           {page ? (
             <>
               {mobile ? null : (
-                <ShareDialog
+                <AnchoredShareDialog
                   pageId={page.id}
                   open={shareOpen}
                   onOpenChange={setShareOpen}
@@ -526,8 +550,10 @@ export function Topbar({
           ) : null}
         </div>
       </div>
-      {page ? <MoveToDialog pageId={page.id} open={moveOpen} onOpenChange={setMoveOpen} /> : null}
-      {page && mobile ? (
+      {page && moveMounted ? (
+        <MoveToDialog pageId={page.id} open={moveOpen} onOpenChange={setMoveOpen} />
+      ) : null}
+      {page && mobile && shareMounted ? (
         <ShareDialog
           pageId={page.id}
           open={shareOpen}
@@ -538,3 +564,5 @@ export function Topbar({
     </header>
   );
 }
+
+export const Topbar = memo(TopbarImpl);

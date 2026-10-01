@@ -7,8 +7,9 @@ import type { SearchHit } from "@/server/search";
 import { Loader2, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "../empty-state";
+import { ErrorNotice } from "../error-boundary";
 import { Input, Select } from "../inputs";
 import { PageIcon } from "../page-icon";
 
@@ -27,6 +28,8 @@ export function SearchResults({
   const [query, setQuery] = useState(initialQuery);
   const [hits, setHits] = useState(initialHits);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const requestRef = useRef(0);
   const [teamspaceId, setTeamspaceId] = useState("");
   const [createdBy, setCreatedBy] = useState("");
   const [titleOnly, setTitleOnly] = useState(false);
@@ -34,31 +37,50 @@ export function SearchResults({
 
   const run = useMemo(
     () =>
-      debounce(async (q: string, filters: Record<string, string>) => {
+      debounce(async (q: string, filters: Record<string, string>, requestId: number) => {
         if (!q.trim()) {
           setHits([]);
+          setFailed(false);
           setLoading(false);
           return;
         }
         const params = new URLSearchParams({ q, limit: "30", ...filters });
         try {
           const res = await apiGet<{ hits: SearchHit[] }>(`/api/search?${params}`);
+          if (requestId !== requestRef.current) return;
           setHits(res.hits);
+          setFailed(false);
+        } catch {
+          if (requestId !== requestRef.current) return;
+          setHits([]);
+          setFailed(true);
         } finally {
-          setLoading(false);
+          if (requestId === requestRef.current) setLoading(false);
         }
       }, 200),
     [],
   );
 
-  useEffect(() => {
+  useEffect(() => () => run.cancel(), [run]);
+
+  const start = useCallback(() => {
+    const requestId = ++requestRef.current;
     setLoading(!!query.trim());
-    run(query, {
-      ...(teamspaceId ? { teamspaceId } : {}),
-      ...(createdBy ? { createdBy } : {}),
-      ...(titleOnly ? { titleOnly: "1" } : {}),
-    });
+    setFailed(false);
+    run(
+      query,
+      {
+        ...(teamspaceId ? { teamspaceId } : {}),
+        ...(createdBy ? { createdBy } : {}),
+        ...(titleOnly ? { titleOnly: "1" } : {}),
+      },
+      requestId,
+    );
   }, [query, teamspaceId, createdBy, titleOnly, run]);
+
+  useEffect(() => {
+    start();
+  }, [start]);
 
   return (
     <div>
@@ -143,6 +165,12 @@ export function SearchResults({
             </Link>
           ))}
         </div>
+      ) : failed ? (
+        <ErrorNotice
+          title="Search failed"
+          detail="Check your connection and try again."
+          onRetry={start}
+        />
       ) : query.trim() && !loading ? (
         <EmptyState
           icon={<Search size={18} />}

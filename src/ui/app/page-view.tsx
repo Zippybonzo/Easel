@@ -8,10 +8,11 @@ import { isEmptyDocument } from "@/templates/empty";
 import { requestComment } from "@/ui/comments/compose-request";
 import { ImagePlus, Info, Lock, MessageSquarePlus, Smile } from "lucide-react";
 import dynamic from "next/dynamic";
-import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../button";
 import { CoverPicker, type CoverValue, gradientCss } from "../cover-picker";
 import { IconPicker } from "../emoji-picker";
+import { ErrorBoundary } from "../error-boundary";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
@@ -23,30 +24,37 @@ import { PageExtras } from "../wiki/page-extras";
 import { useWorkspace } from "./providers";
 import { useShell } from "./shell";
 
-const PageEditor = dynamic(() => import("@/editor/editor").then((m) => m.PageEditor), {
-  ssr: false,
-  loading: () => (
-    <div className="flex flex-col gap-3 pt-2">
-      <Skeleton className="h-[20px] w-full" />
-      <Skeleton className="h-[20px] w-[92%]" />
-      <Skeleton className="h-[20px] w-[70%]" />
-    </div>
-  ),
-});
-
-const ReadOnlyEditor = dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
-  ssr: false,
-  loading: () => <Skeleton className="h-32 w-full" />,
-});
-
-const DatabaseSurface = dynamic(
-  () => import("@/database/database-surface").then((m) => m.DatabaseSurface),
-  { ssr: false, loading: () => <Skeleton className="h-64 w-full" /> },
+const PageEditor = memo(
+  dynamic(() => import("@/editor/editor").then((m) => m.PageEditor), {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-col gap-3 pt-2">
+        <Skeleton className="h-[20px] w-full" />
+        <Skeleton className="h-[20px] w-[92%]" />
+        <Skeleton className="h-[20px] w-[70%]" />
+      </div>
+    ),
+  }),
 );
 
-const PropertiesStripStandalone = dynamic(
-  () => import("@/database/ui/row-properties").then((m) => m.RowProperties),
-  { ssr: false },
+const ReadOnlyEditor = memo(
+  dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
+    ssr: false,
+    loading: () => <Skeleton className="h-32 w-full" />,
+  }),
+);
+
+const DatabaseSurface = memo(
+  dynamic(() => import("@/database/database-surface").then((m) => m.DatabaseSurface), {
+    ssr: false,
+    loading: () => <Skeleton className="h-64 w-full" />,
+  }),
+);
+
+const PropertiesStripStandalone = memo(
+  dynamic(() => import("@/database/ui/row-properties").then((m) => m.RowProperties), {
+    ssr: false,
+  }),
 );
 
 export type PageViewProps = {
@@ -82,13 +90,97 @@ const PageAction = forwardRef<
     ref={ref}
     type="button"
     {...props}
-    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] max-sm:w-[30px] max-sm:justify-center max-sm:px-0"
   >
     <span className="flex h-[15px] w-[15px] items-center justify-center">{icon}</span>
-    {children}
+    <span className="max-sm:sr-only">{children}</span>
   </button>
 ));
 PageAction.displayName = "PageAction";
+
+type PageBodyProps = {
+  page: PageViewProps["page"];
+  document: any[];
+  canEdit: boolean;
+  backlinks: PageViewProps["backlinks"];
+  viewId?: string;
+  showStarter: boolean;
+  editorRef: React.RefObject<HTMLDivElement | null>;
+};
+
+const PageBody = memo(function PageBody({
+  page,
+  document: initialDocument,
+  canEdit,
+  backlinks,
+  viewId,
+  showStarter,
+  editorRef,
+}: PageBodyProps) {
+  const { user } = useWorkspace();
+  const editorUser = useMemo(
+    () => ({ id: user.id, name: user.name, color: user.color, avatarUrl: user.avatarUrl }),
+    [user.id, user.name, user.color, user.avatarUrl],
+  );
+
+  return (
+    <>
+      {showStarter ? <EmptyPageStarter pageId={page.id} /> : null}
+
+      <ErrorBoundary label="Page details" compact resetKey={page.id}>
+        <PageExtras pageId={page.id} backlinks={backlinks} />
+      </ErrorBoundary>
+
+      {page.databaseId ? (
+        <div className="mb-6">
+          <ErrorBoundary label="Properties" resetKey={page.id}>
+            <PropertiesStripStandalone
+              pageId={page.id}
+              databaseId={page.databaseId}
+              readOnly={!canEdit}
+            />
+          </ErrorBoundary>
+        </div>
+      ) : null}
+
+      {page.kind !== "database" || page.wiki ? (
+        canEdit && !page.locked ? (
+          <div ref={editorRef}>
+            <PageEditor
+              key={page.id}
+              pageId={page.id}
+              user={editorUser}
+              initialContent={initialDocument}
+              editable
+              font={page.font}
+              smallText={page.smallText}
+              teamspaceId={page.teamspaceId}
+            />
+          </div>
+        ) : (
+          <ReadOnlyEditor
+            key={page.id}
+            content={initialDocument}
+            font={page.font}
+            smallText={page.smallText}
+          />
+        )
+      ) : null}
+      {page.kind === "database" ? (
+        <div className={page.wiki ? "mt-6" : undefined}>
+          <ErrorBoundary label="Database" resetKey={`${page.id}:${viewId ?? ""}`}>
+            <DatabaseSurface
+              databaseId={page.id}
+              initialViewId={viewId}
+              readOnly={!canEdit}
+              ownerBlockId={null}
+            />
+          </ErrorBoundary>
+        </div>
+      ) : null}
+    </>
+  );
+});
 
 export function PageView({
   page,
@@ -97,7 +189,6 @@ export function PageView({
   backlinks,
   viewId,
 }: PageViewProps) {
-  const { user } = useWorkspace();
   const { toast } = useToast();
   const { openPanel } = useShell();
   const [title, setTitle] = useState(page.title);
@@ -110,6 +201,7 @@ export function PageView({
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const coverRef = useRef<HTMLDivElement | null>(null);
+  const columnRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const showStarter = useEmptyDocument(
     page.id,
@@ -141,10 +233,30 @@ export function PageView({
   }, [page.id]);
   useEffect(() => autosize(descriptionRef.current), [description, showDescription]);
 
+  useEffect(() => {
+    const column = columnRef.current;
+    if (!column) return;
+    let width = column.clientWidth;
+    const fit = () => {
+      autosize(titleRef.current);
+      autosize(descriptionRef.current);
+    };
+    const observer = new ResizeObserver(() => {
+      if (column.clientWidth === width) return;
+      width = column.clientWidth;
+      fit();
+    });
+    observer.observe(column);
+    void document.fonts?.ready.then(fit);
+    return () => observer.disconnect();
+  }, []);
+
   const saveTitle = useCallback(
     debounce(async (next: string) => {
       await apiPatch(`/api/pages/${page.id}`, { title: next });
-      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+      window.dispatchEvent(
+        new CustomEvent("easel:page-meta", { detail: { id: page.id, title: next } }),
+      );
     }, 500),
     [page.id],
   );
@@ -157,8 +269,18 @@ export function PageView({
   );
 
   const patch = async (body: Record<string, unknown>) => {
-    await apiPatch(`/api/pages/${page.id}`, body);
-    window.dispatchEvent(new Event("easel:sidebar-refresh"));
+    try {
+      await apiPatch(`/api/pages/${page.id}`, body);
+    } catch (error) {
+      toast(error instanceof Error && error.message ? error.message : "Could not save the change", {
+        tone: "error",
+      });
+      return;
+    }
+    if ("icon" in body)
+      window.dispatchEvent(
+        new CustomEvent("easel:page-meta", { detail: { id: page.id, icon: body.icon ?? null } }),
+      );
   };
 
   const position = draftPosition ?? cover?.position ?? 50;
@@ -172,15 +294,18 @@ export function PageView({
     const startY = e.clientY;
     const startPosition = position;
     const travel = Math.max(1, element.clientHeight);
+    let latest = startPosition;
 
     const move = (ev: PointerEvent) => {
       const delta = ((ev.clientY - startY) / travel) * 100;
-      setDraftPosition(Math.min(100, Math.max(0, startPosition - delta)));
+      latest = Math.min(100, Math.max(0, startPosition - delta));
+      element.style.backgroundPosition = `center ${latest}%`;
     };
     const up = () => {
       element.removeEventListener("pointermove", move);
       element.removeEventListener("pointerup", up);
       element.removeEventListener("pointercancel", up);
+      if (latest !== startPosition) setDraftPosition(latest);
     };
     element.addEventListener("pointermove", move);
     element.addEventListener("pointerup", up);
@@ -308,7 +433,11 @@ export function PageView({
         </div>
       ) : null}
 
-      <div className="group/page mx-auto px-[var(--editor-gutter)]" style={columnStyle}>
+      <div
+        ref={columnRef}
+        className="group/page mx-auto px-[var(--editor-gutter)]"
+        style={columnStyle}
+      >
         <div
           className={cn(
             "flex flex-col",
@@ -346,7 +475,7 @@ export function PageView({
 
           <div className="mt-2 flex min-h-[28px] items-center gap-1">
             {canEdit ? (
-              <div className="-ml-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/page:opacity-100">
+              <div className="-ml-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/page:opacity-100 [@media(pointer:coarse)]:opacity-100">
                 {!icon ? (
                   <Popover>
                     <PopoverTrigger asChild>
@@ -405,6 +534,7 @@ export function PageView({
 
           <textarea
             ref={titleRef}
+            data-bare
             value={title}
             readOnly={!canEdit || page.locked}
             placeholder="Untitled"
@@ -426,6 +556,7 @@ export function PageView({
           {showDescription ? (
             <textarea
               ref={descriptionRef}
+              data-bare
               value={description}
               readOnly={!canEdit || page.locked}
               placeholder="Add a description"
@@ -443,58 +574,15 @@ export function PageView({
           <div className="mb-2" />
         </div>
 
-        {showStarter ? <EmptyPageStarter pageId={page.id} /> : null}
-
-        <PageExtras pageId={page.id} backlinks={backlinks} />
-
-        {page.databaseId ? (
-          <div className="mb-6">
-            <PropertiesStripStandalone
-              pageId={page.id}
-              databaseId={page.databaseId}
-              readOnly={!canEdit}
-            />
-          </div>
-        ) : null}
-
-        {page.kind !== "database" || page.wiki ? (
-          canEdit && !page.locked ? (
-            <div ref={editorRef}>
-              <PageEditor
-                key={page.id}
-                pageId={page.id}
-                user={{
-                  id: user.id,
-                  name: user.name,
-                  color: user.color,
-                  avatarUrl: user.avatarUrl,
-                }}
-                initialContent={initialDocument}
-                editable
-                font={page.font}
-                smallText={page.smallText}
-                teamspaceId={page.teamspaceId}
-              />
-            </div>
-          ) : (
-            <ReadOnlyEditor
-              key={page.id}
-              content={initialDocument}
-              font={page.font}
-              smallText={page.smallText}
-            />
-          )
-        ) : null}
-        {page.kind === "database" ? (
-          <div className={page.wiki ? "mt-6" : undefined}>
-            <DatabaseSurface
-              databaseId={page.id}
-              initialViewId={viewId}
-              readOnly={!canEdit}
-              ownerBlockId={null}
-            />
-          </div>
-        ) : null}
+        <PageBody
+          page={page}
+          document={initialDocument}
+          canEdit={canEdit}
+          backlinks={backlinks}
+          viewId={viewId}
+          showStarter={showStarter}
+          editorRef={editorRef}
+        />
       </div>
     </article>
   );

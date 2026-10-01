@@ -27,6 +27,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../avatar";
+import { ErrorNotice } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
 import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
@@ -91,6 +92,8 @@ export function QuickFind({
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const searchRequest = useRef(0);
   const [value, setValue] = useState("");
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [members, setMembers] = useState<Member[]>([]);
@@ -101,6 +104,7 @@ export function QuickFind({
     setQuery("");
     setHits([]);
     setValue("");
+    setSearchFailed(false);
     setFilters(emptyFilters);
     apiGet<RecentItem[]>("/api/pages/recent")
       .then((r: any) =>
@@ -117,9 +121,10 @@ export function QuickFind({
 
   const search = useMemo(
     () =>
-      debounce(async (text: string, active: Filters) => {
+      debounce(async (text: string, active: Filters, requestId: number) => {
         if (!text.trim()) {
           setHits([]);
+          setSearchFailed(false);
           setLoading(false);
           return;
         }
@@ -131,18 +136,36 @@ export function QuickFind({
           if (active.kind) params.set("types", active.kind);
           if (active.after) params.set("after", active.after.value);
           const res = await apiGet<{ hits: SearchHit[] }>(`/api/search?${params}`);
+          if (requestId !== searchRequest.current) return;
           setHits(res.hits);
+          setSearchFailed(false);
           setValue(res.hits[0] ? `page:${res.hits[0].pageId}` : "");
+        } catch {
+          if (requestId !== searchRequest.current) return;
+          setHits([]);
+          setValue("");
+          setSearchFailed(true);
         } finally {
-          setLoading(false);
+          if (requestId === searchRequest.current) setLoading(false);
         }
       }, 150),
     [],
   );
 
+  useEffect(() => () => search.cancel(), [search]);
+
   useEffect(() => {
+    const requestId = ++searchRequest.current;
     setLoading(!!query.trim());
-    search(query, filters);
+    setSearchFailed(false);
+    search(query, filters, requestId);
+  }, [query, filters, search]);
+
+  const retrySearch = useCallback(() => {
+    const requestId = ++searchRequest.current;
+    setLoading(!!query.trim());
+    setSearchFailed(false);
+    search(query, filters, requestId);
   }, [query, filters, search]);
 
   const go = useCallback(
@@ -210,6 +233,7 @@ export function QuickFind({
           <Search size={18} className="shrink-0 text-[var(--text-tertiary)]" />
           <Command.Input
             autoFocus
+            data-bare
             value={query}
             onValueChange={setQuery}
             placeholder={`Search in ${workspace.name}…`}
@@ -337,7 +361,13 @@ export function QuickFind({
         <div className="flex min-h-0 flex-1">
           <Command.List className="easel-scroll min-w-0 flex-1 overflow-y-auto p-2">
             <Command.Empty className="px-3 py-10 text-center text-[13px] text-[var(--text-tertiary)]">
-              {searching ? "No results found" : "Start typing to search"}
+              {searchFailed ? (
+                <ErrorNotice compact title="Search failed" onRetry={retrySearch} />
+              ) : searching ? (
+                "No results found"
+              ) : (
+                "Start typing to search"
+              )}
             </Command.Empty>
 
             {!searching && recent.length ? (
@@ -653,23 +683,26 @@ function PreviewPane({
   onOpen: (id: string) => void;
   onCopyLink: (id: string) => void;
 }) {
-  const [data, setData] = useState<PreviewData | null>(
+  const [loaded, setLoaded] = useState<PreviewData | null>(
     pageId ? (previewCache.get(pageId) ?? null) : null,
   );
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const requestRef = useRef(0);
 
   useEffect(() => {
-    if (!pageId) {
-      setData(null);
-      return;
-    }
-    const cached = previewCache.get(pageId);
-    if (cached) {
-      setData(cached);
-      return;
-    }
     const token = ++requestRef.current;
+    setFailed(false);
+    if (!pageId) {
+      setLoaded(null);
+      setLoading(false);
+      return;
+    }
+    if (previewCache.has(pageId)) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const timer = setTimeout(() => {
       Promise.all([
@@ -680,32 +713,51 @@ function PreviewPane({
         ).catch(() => null),
       ]).then(([meta, doc, crumbs]) => {
         if (token !== requestRef.current) return;
+        setLoading(false);
         const page = meta?.page;
+        if (!page) {
+          setLoaded(null);
+          setFailed(true);
+          return;
+        }
         const next: PreviewData = {
           id: pageId,
-          title: page?.title ?? "Untitled",
-          icon: page?.iconJson ?? null,
-          kind: (page?.kind as "page" | "database") ?? "page",
-          lastEditedAt: page?.lastEditedAt ?? null,
+          title: page.title ?? "Untitled",
+          icon: page.iconJson ?? null,
+          kind: (page.kind as "page" | "database") ?? "page",
+          lastEditedAt: page.lastEditedAt ?? null,
           path: crumbs?.ancestors ?? [],
           lines: blockLines(doc?.blocks ?? []),
         };
-        previewCache.set(pageId, next);
-        setData(next);
-        setLoading(false);
+        if (doc && crumbs) previewCache.set(pageId, next);
+        setLoaded(next);
       });
     }, 120);
     return () => {
       clearTimeout(timer);
-      setLoading(false);
     };
-  }, [pageId]);
+  }, [pageId, attempt]);
+
+  const data =
+    (pageId ? previewCache.get(pageId) : undefined) ??
+    (loaded && loaded.id === pageId ? loaded : null);
 
   return (
     <div className="hidden w-[340px] shrink-0 flex-col border-l border-[var(--border)] lg:flex">
       {!pageId ? (
         <div className="flex flex-1 items-center justify-center px-6 text-center text-[12px] text-[var(--text-tertiary)]">
           Select a result to preview it
+        </div>
+      ) : failed ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-[12px] text-[var(--text-tertiary)]">
+          Could not load the preview
+          <button
+            type="button"
+            onClick={() => setAttempt((n) => n + 1)}
+            className="easel-hover rounded-[6px] px-2 py-1 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          >
+            Try again
+          </button>
         </div>
       ) : !data ? (
         <div className="flex flex-col gap-2 p-4">

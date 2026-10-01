@@ -122,6 +122,7 @@ export function MoveToDialog({
           <Search size={15} className="shrink-0 text-[var(--text-tertiary)]" />
           <input
             ref={inputRef}
+            data-bare
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);

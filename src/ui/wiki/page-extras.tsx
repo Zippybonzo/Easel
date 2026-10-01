@@ -45,7 +45,6 @@ export function PageExtras({
     setConverting(true);
     try {
       await apiPost(`/api/pages/${pageId}/wiki`);
-      window.dispatchEvent(new Event("easel:sidebar-refresh"));
       window.dispatchEvent(new Event(PAGE_EXTRAS_REFRESH));
       setWikiOpen(false);
       toast("Turned into a wiki");

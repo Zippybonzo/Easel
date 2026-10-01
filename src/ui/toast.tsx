@@ -2,7 +2,15 @@
 
 import { newId } from "@/lib/ids";
 import { CheckCircle2, TriangleAlert, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 export type Toast = {
   id: string;
@@ -50,8 +58,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     return id;
   }, []);
 
+  const value = useMemo(() => ({ toast, dismiss }), [toast, dismiss]);
+
   return (
-    <ToastContext.Provider value={{ toast, dismiss }}>
+    <ToastContext.Provider value={value}>
       {children}
       <div
         className="pointer-events-none fixed bottom-4 left-4 z-[100] flex flex-col gap-2"
