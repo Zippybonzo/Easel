@@ -12,6 +12,8 @@ import { EmptyState } from "../empty-state";
 import { ErrorNotice } from "../error-boundary";
 import { Input, Select } from "../inputs";
 import { PageIcon } from "../page-icon";
+import { crumbFor } from "../search/crumbs";
+import { Highlight } from "../search/highlight";
 
 export function SearchResults({
   initialQuery,
@@ -34,6 +36,10 @@ export function SearchResults({
   const [createdBy, setCreatedBy] = useState("");
   const [titleOnly, setTitleOnly] = useState(false);
   const [offset, setOffset] = useState(0);
+  const teamspaceNames = useMemo(
+    () => new Map(teamspaces.map((t) => [t.id, t.name])),
+    [teamspaces],
+  );
 
   const run = useMemo(
     () =>
@@ -138,32 +144,42 @@ export function SearchResults({
 
       {hits.length ? (
         <div className="flex flex-col">
-          {hits.map((hit) => (
-            <Link
-              key={hit.pageId}
-              href={`/${hit.pageId}`}
-              className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
-            >
-              <PageIcon icon={hit.icon} size={18} kind={hit.kind} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium">{hit.title}</span>
-                {hit.path.length ? (
-                  <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
-                    {hit.path.map((p) => p.title).join(" / ")}
+          {hits.map((hit) => {
+            const crumb = crumbFor(
+              hit.teamspaceId ? teamspaceNames.get(hit.teamspaceId) : undefined,
+              hit.path,
+            );
+            return (
+              <Link
+                key={hit.pageId}
+                href={`/${hit.pageId}`}
+                className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
+              >
+                <PageIcon icon={hit.icon} size={20} kind={hit.kind} />
+                <span className="min-w-0 flex-1">
+                  <Highlight
+                    text={hit.title || "Untitled"}
+                    query={query}
+                    className="block truncate text-[15px] font-medium"
+                  />
+                  {crumb ? (
+                    <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                      {crumb}
+                    </span>
+                  ) : null}
+                  <span
+                    className="mt-0.5 block text-[13px] text-[var(--text-secondary)] [&_mark]:bg-[var(--accent-bg)] [&_mark]:text-[var(--text-primary)]"
+                    dangerouslySetInnerHTML={{ __html: hit.snippet }}
+                  />
+                </span>
+                {hit.lastEditedAt ? (
+                  <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                    {relativeTime(hit.lastEditedAt)}
                   </span>
                 ) : null}
-                <span
-                  className="mt-0.5 block text-[13px] text-[var(--text-secondary)] [&_mark]:bg-[var(--accent-bg)] [&_mark]:text-[var(--text-primary)]"
-                  dangerouslySetInnerHTML={{ __html: hit.snippet }}
-                />
-              </span>
-              {hit.lastEditedAt ? (
-                <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-                  {relativeTime(hit.lastEditedAt)}
-                </span>
-              ) : null}
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </div>
       ) : failed ? (
         <ErrorNotice
