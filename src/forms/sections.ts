@@ -38,6 +38,12 @@ export function parseJsonProp<T>(raw: unknown, fallback: T): T {
   }
 }
 
+export const parseOverride = (raw: unknown): Record<string, any> =>
+  parseJsonProp<Record<string, any>>(raw, {});
+
+export const parseConditional = (raw: unknown): Conditional =>
+  parseJsonProp<Conditional>(raw, null);
+
 export function parseRouting(raw: unknown): SectionRouting {
   const parsed = parseJsonProp<Partial<SectionRouting>>(raw, {});
   return {

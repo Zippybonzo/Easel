@@ -35,7 +35,10 @@ export default async function PublishedPage({
   const { page, workspace } = found;
 
   const [doc, children] = await Promise.all([
-    db().query.pageDocuments.findFirst({ where: eq(pageDocuments.pageId, page.id) }),
+    db().query.pageDocuments.findFirst({
+      columns: { snapshotJson: true },
+      where: eq(pageDocuments.pageId, page.id),
+    }),
     publicChildren(page.id, workspace.id),
   ]);
 

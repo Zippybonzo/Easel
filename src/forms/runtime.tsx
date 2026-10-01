@@ -9,13 +9,14 @@ import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { QuestionInput } from "./inputs";
 import { applyOverride } from "./overrides";
-import { parseConditional, parseOverride } from "./question-block";
 import {
   type Conditional,
   type FormSection,
   effectiveAnswers,
   evaluateConditional,
   isHttpsUrl,
+  parseConditional,
+  parseOverride,
   questionIdsIn,
   resolveNext,
   splitSections,
