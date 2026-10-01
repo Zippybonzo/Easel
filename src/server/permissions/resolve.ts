@@ -50,39 +50,45 @@ export async function resolvePagePermission(
 const PAGE_ACCESS_SQL =
   "SELECT id, workspace_id as workspaceId, parent_type as parentType, parent_id as parentId, teamspace_id as teamspaceId, archived, kind, created_by as createdBy FROM pages WHERE id IN";
 
+async function inChunks<T>(ids: string[], query: (slice: string[]) => Promise<T[]>): Promise<T[]> {
+  const slices = chunked(ids);
+  if (slices.length === 1) return query(slices[0]!);
+  return (await Promise.all(slices.map(query))).flat();
+}
+
 async function pageAccessRows(pageIds: string[]): Promise<Map<string, PageAccessRow>> {
   const out = new Map<string, PageAccessRow>();
-  for (const slice of chunked(pageIds))
-    for (const row of await all<PageAccessRow>(
-      `${PAGE_ACCESS_SQL} (${placeholders(slice)})`,
-      slice,
-    ))
-      out.set(row.id, row);
+  for (const row of await inChunks(pageIds, (slice) =>
+    all<PageAccessRow>(`${PAGE_ACCESS_SQL} (${placeholders(slice)})`, slice),
+  ))
+    out.set(row.id, row);
   return out;
 }
 
 async function sharesByPage(pageIds: string[]): Promise<Map<string, ShareInput[]>> {
   const out = new Map<string, ShareInput[]>();
-  for (const slice of chunked(pageIds))
-    for (const row of await all<ShareInput & { pageId: string }>(
+  for (const row of await inChunks(pageIds, (slice) =>
+    all<ShareInput & { pageId: string }>(
       `SELECT page_id AS pageId, subject_type AS subjectType, subject_id AS subjectId, role FROM page_shares WHERE page_id IN (${placeholders(slice)})`,
       slice,
-    ))
-      out.set(row.pageId, [
-        ...(out.get(row.pageId) ?? []),
-        { subjectType: row.subjectType, subjectId: row.subjectId, role: row.role },
-      ]);
+    ),
+  ))
+    out.set(row.pageId, [
+      ...(out.get(row.pageId) ?? []),
+      { subjectType: row.subjectType, subjectId: row.subjectId, role: row.role },
+    ]);
   return out;
 }
 
 async function publishedPageIds(pageIds: string[]): Promise<Set<string>> {
   const out = new Set<string>();
-  for (const slice of chunked(pageIds))
-    for (const row of await all<{ page_id: string }>(
+  for (const row of await inChunks(pageIds, (slice) =>
+    all<{ page_id: string }>(
       `SELECT page_id FROM published_pages WHERE page_id IN (${placeholders(slice)})`,
       slice,
-    ))
-      out.add(row.page_id);
+    ),
+  ))
+    out.add(row.page_id);
   return out;
 }
 
@@ -90,12 +96,13 @@ type TeamspaceAccess = NonNullable<ComputeInput["teamspace"]> & { workspaceId: s
 
 async function teamspacesById(ids: string[]): Promise<Map<string, TeamspaceAccess>> {
   const out = new Map<string, TeamspaceAccess>();
-  for (const slice of chunked(ids))
-    for (const row of await all<TeamspaceAccess>(
+  for (const row of await inChunks(ids, (slice) =>
+    all<TeamspaceAccess>(
       `SELECT id, access, default_role AS defaultRole, workspace_id AS workspaceId FROM teamspaces WHERE id IN (${placeholders(slice)})`,
       slice,
-    ))
-      out.set(row.id, row);
+    ),
+  ))
+    out.set(row.id, row);
   return out;
 }
 
@@ -104,16 +111,28 @@ async function membershipRoles(
   teamspaceIds: string[],
 ): Promise<Map<string, NonNullable<ComputeInput["membershipRole"]>>> {
   const out = new Map<string, NonNullable<ComputeInput["membershipRole"]>>();
-  for (const slice of chunked(teamspaceIds))
-    for (const row of await all<{
-      teamspace_id: string;
-      role: NonNullable<ComputeInput["membershipRole"]>;
-    }>(
+  for (const row of await inChunks(teamspaceIds, (slice) =>
+    all<{ teamspace_id: string; role: NonNullable<ComputeInput["membershipRole"]> }>(
       `SELECT teamspace_id, role FROM teamspace_members WHERE user_id = ? AND teamspace_id IN (${placeholders(slice)})`,
       [userId, ...slice],
-    ))
-      out.set(row.teamspace_id, row.role);
+    ),
+  ))
+    out.set(row.teamspace_id, row.role);
   return out;
+}
+
+async function workspaceRoles(
+  userId: string,
+  workspaceIds: string[],
+): Promise<Map<string, WorkspaceRole | null>> {
+  const roles = new Map<string, WorkspaceRole | null>();
+  await Promise.all(
+    workspaceIds.map(async (wsId) => {
+      const membership = await getMembership(wsId, userId);
+      roles.set(wsId, membership?.status === "active" ? membership.role : null);
+    }),
+  );
+  return roles;
 }
 
 const ROOT_ANCESTORS_SQL = (
@@ -137,14 +156,13 @@ async function privateRoots(
     string,
     { parentType: string; createdBy: string | null; depth: number }
   >();
-  for (const slice of chunked(nested))
-    for (const row of await all<{
-      start: string;
-      parentType: string;
-      createdBy: string | null;
-      depth: number;
-    }>(ROOT_ANCESTORS_SQL(placeholders(slice)), slice))
-      if ((deepest.get(row.start)?.depth ?? -1) < row.depth) deepest.set(row.start, row);
+  for (const row of await inChunks(nested, (slice) =>
+    all<{ start: string; parentType: string; createdBy: string | null; depth: number }>(
+      ROOT_ANCESTORS_SQL(placeholders(slice)),
+      slice,
+    ),
+  ))
+    if ((deepest.get(row.start)?.depth ?? -1) < row.depth) deepest.set(row.start, row);
   const out = new Map<string, { createdBy: string | null }>();
   for (const [id, root] of deepest)
     if (root.parentType === "workspace_private") out.set(id, { createdBy: root.createdBy });
@@ -158,17 +176,21 @@ export async function resolvePagePermissions(
 ): Promise<Map<string, PermissionLevel>> {
   const unique = [...new Set(pageIds)];
   const levels = new Map<string, PermissionLevel>();
-  const rows = await pageAccessRows(unique);
-  const pending: PageAccessRow[] = [];
+  const misses: string[] = [];
   for (const id of unique) {
-    const page = rows.get(id);
     const hit =
-      page && user && !options.skipCache
-        ? localGet<PermissionLevel>(cacheKey(user, id))
-        : undefined;
-    if (!page) levels.set(id, "none");
-    else if (hit !== undefined) levels.set(id, hit);
-    else pending.push(page);
+      user && !options.skipCache ? localGet<PermissionLevel>(cacheKey(user, id)) : undefined;
+    if (hit !== undefined) levels.set(id, hit);
+    else misses.push(id);
+  }
+  if (!misses.length) return levels;
+
+  const rows = await pageAccessRows(misses);
+  const pending: PageAccessRow[] = [];
+  for (const id of misses) {
+    const page = rows.get(id);
+    if (page) pending.push(page);
+    else levels.set(id, "none");
   }
   if (!pending.length) return levels;
 
@@ -176,47 +198,50 @@ export async function resolvePagePermissions(
   const workspaceIds = [
     ...new Set(pending.map((p) => p.workspaceId).filter((id): id is string => !!id)),
   ];
-  const [shares, published, workspaces] = await Promise.all([
+  const bound = boundWorkspaceId(user);
+  const scope = Promise.all(workspaceIds.map((id) => getWorkspaceById(id))).then(
+    async (workspaces) => {
+      const usableWorkspaces = new Map(
+        workspaces
+          .filter((w) => w && isUsable(w) && (!bound || w.id === bound))
+          .map((w) => [w!.id, w!]),
+      );
+      const inUsableWorkspace = pending.filter(
+        (page) => page.workspaceId && usableWorkspaces.has(page.workspaceId),
+      );
+      if (!user) return { usableWorkspaces, inUsableWorkspace, access: null };
+      const teamspaceIds = [
+        ...new Set(inUsableWorkspace.map((p) => p.teamspaceId).filter((id): id is string => !!id)),
+      ];
+      const [roles, teamspaceRows, memberships, roots] = await Promise.all([
+        workspaceRoles(user.id, [...usableWorkspaces.keys()]),
+        teamspacesById(teamspaceIds),
+        membershipRoles(user.id, teamspaceIds),
+        privateRoots(inUsableWorkspace),
+      ]);
+      return {
+        usableWorkspaces,
+        inUsableWorkspace,
+        access: { roles, teamspaceRows, memberships, roots },
+      };
+    },
+  );
+  const [shares, published, { usableWorkspaces, inUsableWorkspace, access }] = await Promise.all([
     sharesByPage(ids),
     publishedPageIds(ids),
-    Promise.all(workspaceIds.map((id) => getWorkspaceById(id))),
+    scope,
   ]);
-  const usableWorkspaces = new Map(
-    workspaces
-      .filter((w) => {
-        const bound = boundWorkspaceId(user);
-        return w && isUsable(w) && (!bound || w.id === bound);
-      })
-      .map((w) => [w!.id, w!]),
-  );
   const isPublished = (id: string) =>
     published.has(id) || (shares.get(id) ?? []).some((s) => s.subjectType === "public");
-  const inUsableWorkspace: PageAccessRow[] = [];
   for (const page of pending)
-    if (page.workspaceId && usableWorkspaces.has(page.workspaceId)) inUsableWorkspace.push(page);
-    else levels.set(page.id, "none");
-  if (!user) {
+    if (!page.workspaceId || !usableWorkspaces.has(page.workspaceId)) levels.set(page.id, "none");
+  if (!user || !access) {
     for (const page of inUsableWorkspace)
       levels.set(page.id, isPublished(page.id) ? "view" : "none");
     return levels;
   }
 
-  const roles = new Map<string, WorkspaceRole | null>();
-  await Promise.all(
-    [...usableWorkspaces.keys()].map(async (wsId) => {
-      const membership = await getMembership(wsId, user.id);
-      roles.set(wsId, membership?.status === "active" ? membership.role : null);
-    }),
-  );
-
-  const teamspaceIds = [
-    ...new Set(inUsableWorkspace.map((p) => p.teamspaceId).filter((id): id is string => !!id)),
-  ];
-  const [teamspaceRows, memberships, roots] = await Promise.all([
-    teamspacesById(teamspaceIds),
-    membershipRoles(user.id, teamspaceIds),
-    privateRoots(inUsableWorkspace),
-  ]);
+  const { roles, teamspaceRows, memberships, roots } = access;
   for (const page of inUsableWorkspace) {
     const ws = usableWorkspaces.get(page.workspaceId!)!;
     const role = roles.get(ws.id) ?? null;
