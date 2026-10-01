@@ -1,12 +1,13 @@
 "use client";
 
 import { debounce } from "@/lib/debounce";
-import { apiGet } from "@/lib/fetcher";
+import { ApiError, apiGet } from "@/lib/fetcher";
 import { Input } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { FileText, Link2, Lock, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
@@ -19,32 +20,61 @@ type PageRef = {
   archived?: boolean;
 };
 
-const cache = new Map<string, PageRef>();
-const denied = new Set<string>();
+const SUMMARY_TTL_MS = 60_000;
+const summaries = new Map<string, { page: PageRef | null; at: number }>();
+const inflight = new Map<string, Promise<PageRef | null>>();
 
-export type PageRefState = { page: PageRef | null; status: "loading" | "ready" | "denied" };
+export type PageRefState = {
+  page: PageRef | null;
+  status: "loading" | "ready" | "denied" | "error";
+};
+
+const refState = (page: PageRef | null): PageRefState =>
+  page ? { page, status: "ready" } : { page: null, status: "denied" };
+
+function readSummary(pageId: string | undefined): { state: PageRefState; fresh: boolean } {
+  if (!pageId) return { state: { page: null, status: "denied" }, fresh: true };
+  const hit = summaries.get(pageId);
+  if (!hit) return { state: { page: null, status: "loading" }, fresh: false };
+  return { state: refState(hit.page), fresh: Date.now() - hit.at < SUMMARY_TTL_MS };
+}
+
+function loadSummary(pageId: string): Promise<PageRef | null> {
+  const pending = inflight.get(pageId);
+  if (pending) return pending;
+  const request = apiGet<PageRef>(`/api/pages/${pageId}?summary=1`)
+    .then((page) => {
+      summaries.set(pageId, { page, at: Date.now() });
+      return page;
+    })
+    .catch((error) => {
+      if (!(error instanceof ApiError) || (error.status !== 403 && error.status !== 404))
+        throw error;
+      summaries.set(pageId, { page: null, at: Date.now() });
+      return null;
+    })
+    .finally(() => inflight.delete(pageId));
+  inflight.set(pageId, request);
+  return request;
+}
 
 export function usePageRefState(pageId: string | undefined): PageRefState {
-  const [state, setState] = useState<PageRefState>(() => {
-    if (!pageId) return { page: null, status: "denied" };
-    if (cache.has(pageId)) return { page: cache.get(pageId)!, status: "ready" };
-    if (denied.has(pageId)) return { page: null, status: "denied" };
-    return { page: null, status: "loading" };
-  });
+  const [state, setState] = useState<PageRefState>(() => readSummary(pageId).state);
 
   useEffect(() => {
-    if (!pageId) return setState({ page: null, status: "denied" });
-    if (cache.has(pageId)) return setState({ page: cache.get(pageId)!, status: "ready" });
-    if (denied.has(pageId)) return setState({ page: null, status: "denied" });
+    const { state: current, fresh } = readSummary(pageId);
+    setState((prev) =>
+      prev.status === current.status && prev.page === current.page ? prev : current,
+    );
+    if (!pageId || fresh) return;
     let cancelled = false;
-    apiGet<PageRef>(`/api/pages/${pageId}?summary=1`)
+    loadSummary(pageId)
       .then((page) => {
-        cache.set(pageId, page);
-        if (!cancelled) setState({ page, status: "ready" });
+        if (!cancelled) setState(refState(page));
       })
       .catch(() => {
-        denied.add(pageId);
-        if (!cancelled) setState({ page: null, status: "denied" });
+        if (!cancelled)
+          setState((prev) => (prev.status === "loading" ? { page: null, status: "error" } : prev));
       });
     return () => {
       cancelled = true;
@@ -61,9 +91,11 @@ export function usePageRef(pageId: string | undefined): PageRef | null {
 function PageLinkInner({
   pageId,
   variant,
+  title,
 }: {
   pageId: string;
   variant: "child" | "link";
+  title?: string;
 }) {
   const router = useRouter();
   const { page, status } = usePageRefState(pageId);
@@ -97,7 +129,7 @@ function PageLinkInner({
         }`}
         title={page?.archived ? "This page is in the trash" : undefined}
       >
-        {page?.title || "Untitled"}
+        {(page ? page.title : title) || "Untitled"}
       </span>
       {variant === "link" ? (
         <span className="text-[11px] text-[var(--text-tertiary)] opacity-0 group-hover:opacity-100">
@@ -215,7 +247,7 @@ export const ChildPage = createReactBlockSpec(
   {
     render: ({ block }) =>
       block.props.pageId ? (
-        <PageLinkInner pageId={block.props.pageId} variant="child" />
+        <PageLinkInner pageId={block.props.pageId} variant="child" title={block.props.title} />
       ) : (
         <div className="py-1 text-[var(--text-tertiary)]">Untitled page</div>
       ),
@@ -231,7 +263,10 @@ export const LinkToPage = createReactBlockSpec(
   {
     render: ({ block, editor }) => {
       const [open, setOpen] = useState(!block.props.pageId);
-      if (block.props.pageId) return <PageLinkInner pageId={block.props.pageId} variant="link" />;
+      if (block.props.pageId)
+        return (
+          <PageLinkInner pageId={block.props.pageId} variant="link" title={block.props.title} />
+        );
       return (
         <PageSearchPicker
           open={open}
@@ -419,6 +454,29 @@ export const Breadcrumb = createReactBlockSpec(
   },
 );
 
+type Heading = { id: string; text: string; level: number };
+
+const HEADING_TYPES = new Set(["heading", "toggleHeading"]);
+
+function documentHeadings(doc: PMNode): Heading[] {
+  const list: Heading[] = [];
+  doc.descendants((node) => {
+    if (node.isTextblock) return false;
+    if (node.type.name !== "blockContainer") return true;
+    const content = node.firstChild;
+    if (content && HEADING_TYPES.has(content.type.name)) {
+      const text = content.textContent.trim();
+      if (text) list.push({ id: node.attrs.id, level: Number(content.attrs.level ?? 1), text });
+    }
+    return true;
+  });
+  return list;
+}
+
+const sameHeadings = (a: Heading[], b: Heading[]) =>
+  a.length === b.length &&
+  a.every((h, i) => h.id === b[i]!.id && h.level === b[i]!.level && h.text === b[i]!.text);
+
 export const TableOfContents = createReactBlockSpec(
   {
     type: "tableOfContents",
@@ -427,26 +485,11 @@ export const TableOfContents = createReactBlockSpec(
   },
   {
     render: ({ editor }) => {
-      const [headings, setHeadings] = useState<{ id: string; text: string; level: number }[]>([]);
+      const [headings, setHeadings] = useState<Heading[]>([]);
       useEffect(() => {
         const update = () => {
-          const list: { id: string; text: string; level: number }[] = [];
-          const walk = (blocks: any[]) => {
-            for (const b of blocks) {
-              if (b.type === "heading" || b.type === "toggleHeading")
-                list.push({
-                  id: b.id,
-                  level: Number(b.props?.level ?? 1),
-                  text: (b.content ?? [])
-                    .map((c: any) => c.text ?? "")
-                    .join("")
-                    .trim(),
-                });
-              if (b.children?.length) walk(b.children);
-            }
-          };
-          walk(editor.document as any[]);
-          setHeadings(list.filter((h) => h.text));
+          const next = documentHeadings(editor.prosemirrorState.doc);
+          setHeadings((prev) => (sameHeadings(prev, next) ? prev : next));
         };
         update();
         return editor.onChange(update) as unknown as () => void;
