@@ -1081,10 +1081,10 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                         loading={item.key === "__undated" ? undated.loading : store.loadingMore}
                         onLoad={() =>
                           item.key === "__undated"
-                            ? void undated.loadMore()
+                            ? undated.loadMore()
                             : item.key
-                              ? void store.loadMoreGroup(item.key)
-                              : void store.loadMore()
+                              ? store.loadMoreGroup(item.key)
+                              : store.loadMore()
                         }
                       />
                     ) : (
