@@ -107,6 +107,22 @@ const PageAction = forwardRef<
 ));
 PageAction.displayName = "PageAction";
 
+const ownMetaEvents = new WeakSet<Event>();
+
+function emitPageMeta(detail: Record<string, unknown>) {
+  const event = new CustomEvent("easel:page-meta", { detail });
+  ownMetaEvents.add(event);
+  window.dispatchEvent(event);
+}
+
+function isBusyElement(element: Element | null): boolean {
+  if (!element || element === document.body) return false;
+  if (element instanceof HTMLElement && element.isContentEditable) return true;
+  return !!element.closest(
+    "input, textarea, select, article, [role='dialog'], [role='menu'], [role='listbox']",
+  );
+}
+
 type PageBodyProps = {
   page: PageViewProps["page"];
   document: any[];
@@ -237,7 +253,39 @@ export function PageView({
 
   useEffect(() => autosize(titleRef.current), [title]);
 
-  useEffect(() => clearNavigation(page.id), [page.id]);
+  const editable = canEdit && !page.locked;
+
+  useEffect(() => {
+    clearNavigation(page.id);
+    const el = titleRef.current;
+    if (!el || !editable || page.title || !isEmptyDocument(initialDocument)) return;
+    if (isBusyElement(document.activeElement)) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [page.id]);
+
+  const showTitle = useCallback(
+    (next: string) => {
+      document.title = `${next || "Untitled"} · Easel`;
+      window.dispatchEvent(
+        new CustomEvent("easel:page-title", { detail: { id: page.id, title: next } }),
+      );
+    },
+    [page.id],
+  );
+
+  useEffect(() => {
+    const onMeta = (event: Event) => {
+      if (ownMetaEvents.has(event)) return;
+      const detail = (event as CustomEvent<{ id?: unknown; title?: unknown } | null>).detail;
+      if (!detail || detail.id !== page.id || typeof detail.title !== "string") return;
+      if (document.activeElement === titleRef.current) return;
+      setTitle(detail.title);
+      showTitle(detail.title);
+    };
+    window.addEventListener("easel:page-meta", onMeta);
+    return () => window.removeEventListener("easel:page-meta", onMeta);
+  }, [page.id, showTitle]);
 
   useEffect(() => {
     if (location.hash.startsWith("#comment-")) openPanel("comments");
@@ -265,9 +313,7 @@ export function PageView({
   const saveTitle = useCallback(
     debounce(async (next: string) => {
       await apiPatch(`/api/pages/${page.id}`, { title: next });
-      window.dispatchEvent(
-        new CustomEvent("easel:page-meta", { detail: { id: page.id, title: next } }),
-      );
+      emitPageMeta({ id: page.id, title: next });
     }, 500),
     [page.id],
   );
@@ -288,10 +334,7 @@ export function PageView({
       });
       return;
     }
-    if ("icon" in body)
-      window.dispatchEvent(
-        new CustomEvent("easel:page-meta", { detail: { id: page.id, icon: body.icon ?? null } }),
-      );
+    if ("icon" in body) emitPageMeta({ id: page.id, icon: body.icon ?? null });
   };
 
   const position = draftPosition ?? cover?.position ?? 50;
@@ -536,7 +579,7 @@ export function PageView({
             ref={titleRef}
             data-bare
             value={title}
-            readOnly={!canEdit || page.locked}
+            readOnly={!editable}
             placeholder="Untitled"
             rows={1}
             className={cn(
@@ -547,6 +590,7 @@ export function PageView({
             onChange={(e) => {
               setTitle(e.target.value);
               saveTitle(e.target.value);
+              showTitle(e.target.value);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {

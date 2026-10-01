@@ -134,10 +134,33 @@ function TopbarImpl({
   const shareMounted = useLatch(shareOpen);
   const moveMounted = useLatch(moveOpen);
   const [wordCount, setWordCount] = useState<number | null>(null);
+  const [liveTitle, setLiveTitle] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => setFavorite(page?.favorite ?? false), [page?.favorite, page?.id]);
 
   const pageId = page?.id;
+
+  useEffect(() => setLiveTitle(null), [pageId]);
+
+  useEffect(() => {
+    const onTitle = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: unknown; title?: unknown } | null>).detail;
+      if (!detail || typeof detail.id !== "string" || typeof detail.title !== "string") return;
+      setLiveTitle({ id: detail.id, title: detail.title });
+    };
+    window.addEventListener("easel:page-title", onTitle);
+    return () => window.removeEventListener("easel:page-title", onTitle);
+  }, []);
+
+  const crumbs = useMemo(
+    () =>
+      liveTitle
+        ? breadcrumbs.map((entry) =>
+            entry.id === liveTitle.id && !entry.href ? { ...entry, title: liveTitle.title } : entry,
+          )
+        : breadcrumbs,
+    [breadcrumbs, liveTitle],
+  );
 
   const openCrumb = (entry: BreadcrumbEntry) => {
     if (entry.href || entry.id === pageId) return;
@@ -164,15 +187,11 @@ function TopbarImpl({
 
   // A phone has room for the current page only; wider screens keep the trail.
   const shown = mobile
-    ? breadcrumbs.slice(-1)
-    : breadcrumbs.length > 4
-      ? [
-          breadcrumbs[0]!,
-          { id: "__ellipsis", title: "…" } as BreadcrumbEntry,
-          ...breadcrumbs.slice(-2),
-        ]
-      : breadcrumbs;
-  const hidden = !mobile && breadcrumbs.length > 4 ? breadcrumbs.slice(1, -2) : [];
+    ? crumbs.slice(-1)
+    : crumbs.length > 4
+      ? [crumbs[0]!, { id: "__ellipsis", title: "…" } as BreadcrumbEntry, ...crumbs.slice(-2)]
+      : crumbs;
+  const hidden = !mobile && crumbs.length > 4 ? crumbs.slice(1, -2) : [];
 
   return (
     <header
