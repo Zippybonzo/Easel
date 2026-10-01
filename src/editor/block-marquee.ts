@@ -21,6 +21,7 @@ export type MarqueeBounds = { left: number; right: number };
 export type MarqueeRow = MarqueeRect & { id: string; parent: string | null };
 
 export const MARQUEE_REACH = 16;
+export const MARQUEE_EDGE = 2;
 
 export function rectFromPoints(a: MarqueePoint, b: MarqueePoint): MarqueeRect {
   return {
@@ -49,7 +50,9 @@ export function pickBlocks(
   const area = reachContent(rect, bounds);
   const hit = new Set<string>();
   for (const row of rows) {
-    if (intersects(area, row)) hit.add(row.id);
+    const edge = Math.min(MARQUEE_EDGE, (row.bottom - row.top) / 4);
+    if (intersects(area, { ...row, top: row.top + edge, bottom: row.bottom - edge }))
+      hit.add(row.id);
   }
   if (!hit.size) return [];
   const parents = new Map(rows.map((row) => [row.id, row.parent]));

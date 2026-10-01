@@ -158,3 +158,15 @@ describe("sameIds", () => {
     expect(sameIds([], [])).toBe(true);
   });
 });
+
+describe("pickBlocks edge tolerance", () => {
+  it("ignores a block the rectangle only grazes", () => {
+    const rect = rectFromPoints({ x: 40, y: 23 }, { x: 300, y: 70 });
+    expect(pickBlocks(page, rect, bounds)).toEqual(["b"]);
+  });
+
+  it("still selects a block the rectangle clearly enters", () => {
+    const rect = rectFromPoints({ x: 40, y: 18 }, { x: 300, y: 40 });
+    expect(pickBlocks(page, rect, bounds)).toEqual(["a", "b"]);
+  });
+});
