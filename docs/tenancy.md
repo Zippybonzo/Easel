@@ -109,6 +109,31 @@ OAuth setting is broken.
   and its membership is marked manual, so the Discord sync leaves it alone. Everything it writes
   goes in one batch, and the creation is recorded in the admin audit log.
 
+## Invite links and workspaces without Discord
+
+A workspace doesn't need a Discord server. Admins create invite links in **Settings → People →
+Invite links**, optionally limited by expiry (1, 7 or 30 days) and number of uses, and can copy or
+turn them off at any time. Opening `/join/<token>` offers **Continue with Discord** first and, below
+it, a form to create an account with a name, username and password. People who already have an
+account sign in and press **Join**.
+
+- Joining creates an active `member` membership with `source = 'link'` and `role_source =
+  'manual'`. The Discord sync never suspends, re-derives or pauses `link` memberships, even in a
+  workspace that is also linked to a server, so leaving the server doesn't cost link members their
+  access.
+- The member seat limit applies, and the claim is atomic: the membership insert and the use count
+  run in one batch guarded by the link's validity and the seat count, so a one-use link can't be
+  claimed twice. A failed password sign-up deletes the account it just created.
+- A guest who opens a member link becomes a member. Links never revive memberships an admin
+  removed or paused; only people who left on their own can rejoin.
+- Password sign-ups get a placeholder `local:<id>` Discord id, like `pnpm user:add` accounts, and
+  never receive Discord DMs. They are limited to 10 per hour per network.
+- Owners can **Disconnect** the Discord server in **Settings → Workspace**. Everyone keeps their
+  access and role, their memberships become `link` memberships, role mapping and resync are
+  hidden, and new people join with invite links.
+- Tokens are stored as-is in `workspace_join_links` so admins can copy a link again later; the
+  table is only readable by workspace admins through the API.
+
 ## Discord setup
 
 - The bot needs the **Server Members Intent** (privileged). The hourly sync pages through the

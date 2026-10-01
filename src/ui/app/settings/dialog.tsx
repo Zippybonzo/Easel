@@ -358,6 +358,7 @@ export function SettingsDialog({
                       guildRoles={data.roleMappings?.guildRoles ?? data.members.guildRoles ?? []}
                       canManage={["owner", "admin"].includes(user.role)}
                       isOwner={user.role === "owner"}
+                      discordLinked={!!data.ws?.workspace?.discordGuildId}
                     />
                   ) : (
                     <SettingsSkeleton />

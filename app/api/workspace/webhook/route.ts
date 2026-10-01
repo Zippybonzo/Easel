@@ -21,6 +21,7 @@ export const GET = route(async () => {
   return json({
     configured: !!url,
     hint: url ? webhookHint(url) : null,
+    guildLinked: !!ctx.workspace.discordGuildId,
     guildName: ctx.workspace.discordGuildName,
     slug: ctx.workspace.slug,
     quotas: {

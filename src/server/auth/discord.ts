@@ -125,9 +125,12 @@ export async function sendDiscordWebhook(
   return res.ok;
 }
 
+export const hasDiscordAccount = (discordUserId: string | null | undefined): boolean =>
+  !!discordUserId && !discordUserId.startsWith("local:");
+
 export async function sendDiscordDm(discordUserId: string, content: string): Promise<boolean> {
   const token = env().DISCORD_BOT_TOKEN;
-  if (!token) return false;
+  if (!token || !hasDiscordAccount(discordUserId)) return false;
   const channelRes = await fetch("https://discord.com/api/v10/users/@me/channels", {
     method: "POST",
     headers: { authorization: `Bot ${token}`, "content-type": "application/json" },

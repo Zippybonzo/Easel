@@ -5,7 +5,9 @@ layouts, block-based forms, teamspaces, realtime multiplayer editing, page histo
 search and publishing. It runs entirely on Cloudflare: one Worker, D1, R2, Durable Objects,
 KV, Queues and Cron Triggers.
 
-Sign-in is Discord only, and workspace roles follow Discord guild roles.
+Sign-in is Discord by default, and workspace roles can follow Discord guild roles. Workspaces don't
+need a Discord server: admins can share invite links that let people join with a username and
+password.
 
 **Easel has no AI features.** `pnpm audit:no-ai` fails the build if an AI dependency, an `ai`
 binding in a `wrangler*.json*` config, or an "Ask AI" string appears anywhere in the repo, and CI

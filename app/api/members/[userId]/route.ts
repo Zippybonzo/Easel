@@ -43,8 +43,8 @@ export const PATCH = route(async (request, { params }) => {
   if (body.role) {
     if (body.role === "owner" && ctx.role !== "owner")
       throw forbidden("Only an owner can make someone an owner");
-    if (target.source === "invite" && body.role !== "guest")
-      throw badRequest("Guests join through the workspace's Discord server to become members");
+    if (target.role === "guest" && target.source === "invite" && body.role !== "guest")
+      throw badRequest("Send guests a workspace invite link to make them members");
     await setMemberRole(ctx.workspace.id, userId, body.role, ctx.user.id);
     await recordActivity({
       actorId: ctx.user.id,

@@ -14,6 +14,7 @@ import { useWorkspace } from "../providers";
 type WorkspaceOverview = {
   configured: boolean;
   hint: string | null;
+  guildLinked: boolean;
   guildName: string | null;
   slug: string;
   quotas: {
@@ -36,7 +37,8 @@ export function WorkspaceSettingsForm({
   canManage: boolean;
 }) {
   const { toast } = useToast();
-  const { setWorkspace } = useWorkspace();
+  const { setWorkspace, user } = useWorkspace();
+  const [disconnecting, setDisconnecting] = useState(false);
   const [settings, setSettings] = useState(workspace.settings);
   const [iconFileId, setIconFileId] = useState<string | null>(workspace.iconFileId ?? null);
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null);
@@ -119,24 +121,74 @@ export function WorkspaceSettingsForm({
         />
       </Stack>
 
-      <Stack label="Discord server" description="This workspace is bound to one Discord server.">
-        <div className="text-[14px]">
-          {overview?.guildName ?? "Connected server"}{" "}
-          <span className="text-[var(--text-tertiary)]">· /w/{workspace.slug}</span>
-        </div>
-      </Stack>
+      {overview && !overview.guildLinked ? (
+        <Stack
+          label="Discord server"
+          description="Not connected. People join with invite links from Settings → People, and can still sign in with Discord."
+        >
+          <div className="text-[14px] text-[var(--text-secondary)]">
+            No server <span className="text-[var(--text-tertiary)]">· /w/{workspace.slug}</span>
+          </div>
+        </Stack>
+      ) : (
+        <>
+          <Stack
+            label="Discord server"
+            description="Members of this server can sign in, and roles sync from it. Invite links work alongside it."
+          >
+            <div className="flex items-center gap-3 text-[14px]">
+              <span className="min-w-0 truncate">
+                {overview?.guildName ?? "Connected server"}{" "}
+                <span className="text-[var(--text-tertiary)]">· /w/{workspace.slug}</span>
+              </span>
+              {user.role === "owner" && overview?.guildLinked ? (
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  className="ml-auto shrink-0"
+                  disabled={disconnecting}
+                  onClick={async () => {
+                    if (
+                      !confirm(
+                        "Disconnect the Discord server? Everyone keeps their access and role, roles stop syncing from Discord, and new people join with invite links.",
+                      )
+                    )
+                      return;
+                    setDisconnecting(true);
+                    try {
+                      await apiDelete("/api/workspace/discord");
+                      setOverview((prev) =>
+                        prev ? { ...prev, guildLinked: false, guildName: null } : prev,
+                      );
+                      toast("Discord server disconnected");
+                    } catch (e) {
+                      toast(e instanceof ApiError ? e.message : "Could not disconnect", {
+                        tone: "error",
+                      });
+                    } finally {
+                      setDisconnecting(false);
+                    }
+                  }}
+                >
+                  Disconnect
+                </Button>
+              ) : null}
+            </div>
+          </Stack>
 
-      <Stack
-        label="Discord invite link"
-        description="Shown to people who are not in the server yet."
-      >
-        <Input
-          defaultValue={settings.discordInviteUrl ?? ""}
-          disabled={!canManage}
-          placeholder="https://discord.gg/…"
-          onBlur={(e) => patch({ settings: { discordInviteUrl: e.target.value } })}
-        />
-      </Stack>
+          <Stack
+            label="Discord invite link"
+            description="Shown to people who are not in the server yet."
+          >
+            <Input
+              defaultValue={settings.discordInviteUrl ?? ""}
+              disabled={!canManage}
+              placeholder="https://discord.gg/…"
+              onBlur={(e) => patch({ settings: { discordInviteUrl: e.target.value } })}
+            />
+          </Stack>
+        </>
+      )}
 
       <section className="mt-6 border-t border-[var(--border)] pt-4">
         <h2 className="mb-1 text-[15px] font-semibold">Version history</h2>

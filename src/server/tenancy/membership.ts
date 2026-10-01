@@ -139,7 +139,7 @@ export async function applyDiscordMemberships(
       syncedAt: now,
       updatedAt: now,
     };
-    if (prev?.statusReason && STICKY.includes(prev.statusReason)) {
+    if (prev?.source === "link" || (prev?.statusReason && STICKY.includes(prev.statusReason))) {
       writes.push({
         userId: obs.userId,
         values: base,

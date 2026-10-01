@@ -30,6 +30,8 @@ export type RoleSource =
   | "legacy"
   | "manual";
 
+export type MembershipSource = "discord" | "invite" | "link";
+
 export const workspaceMembers = sqliteTable(
   "workspace_members",
   {
@@ -41,7 +43,7 @@ export const workspaceMembers = sqliteTable(
     statusReason: text("status_reason").$type<MembershipStatusReason>(),
     statusChangedAt: text("status_changed_at"),
     statusChangedBy: text("status_changed_by"),
-    source: text("source").$type<"discord" | "invite">().notNull(),
+    source: text("source").$type<MembershipSource>().notNull(),
     discordRolesJson: json<string[]>("discord_roles_json").notNull(),
     discordNick: text("discord_nick"),
     invitedBy: text("invited_by"),
@@ -136,6 +138,26 @@ export const workspaceInvites = sqliteTable(
     uniqueIndex("workspace_invites_token_uq").on(t.tokenHash),
     index("workspace_invites_ws_idx").on(t.workspaceId, t.createdAt),
     index("workspace_invites_page_idx").on(t.pageId),
+  ],
+);
+
+export const workspaceJoinLinks = sqliteTable(
+  "workspace_join_links",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    token: text("token").notNull(),
+    createdBy: text("created_by").notNull(),
+    maxUses: integer("max_uses"),
+    uses: integer("uses").notNull().default(0),
+    expiresAt: text("expires_at"),
+    revokedAt: text("revoked_at"),
+    lastUsedAt: text("last_used_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("workspace_join_links_token_uq").on(t.token),
+    index("workspace_join_links_ws_idx").on(t.workspaceId, t.createdAt),
   ],
 );
 

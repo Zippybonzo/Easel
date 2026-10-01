@@ -76,7 +76,7 @@ export async function GET(request: Request) {
   });
   if (existing?.bannedAt) return fail("banned");
 
-  const followingInvite = !!redirect?.startsWith("/invite/");
+  const followingInvite = !!redirect?.startsWith("/invite/") || !!redirect?.startsWith("/join/");
   const open = tenancyEnabled() || followingInvite;
   if (!existing && !open && !(await hasWorkspaceForGuilds(guilds.map((g) => g.id))))
     return fail("guild");

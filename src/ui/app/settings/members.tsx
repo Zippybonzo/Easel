@@ -10,6 +10,7 @@ import { useToast } from "@/ui/toast";
 import { Loader2, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
+import { InviteLinks } from "./invite-links";
 
 type Member = {
   id: string;
@@ -89,6 +90,7 @@ export function MembersSettings({
   canManage,
   isOwner,
   seats: initialSeats,
+  discordLinked = true,
 }: {
   members: Member[];
   mappings: any[];
@@ -96,6 +98,7 @@ export function MembersSettings({
   canManage: boolean;
   isOwner: boolean;
   seats?: SeatUsage | null;
+  discordLinked?: boolean;
 }) {
   const { toast } = useToast();
   const { user: me } = useWorkspace();
@@ -136,7 +139,7 @@ export function MembersSettings({
   return (
     <div>
       <div className="mb-4 flex items-center gap-2">
-        {canManage ? (
+        {canManage && discordLinked ? (
           <Button
             size="sm"
             variant="subtle"
@@ -171,6 +174,8 @@ export function MembersSettings({
           </p>
         </div>
       ) : null}
+
+      {canManage ? <InviteLinks discordLinked={discordLinked} /> : null}
 
       {canManage ? (
         <div className="mb-2 flex items-center gap-1">
@@ -292,7 +297,7 @@ export function MembersSettings({
         </p>
       ) : null}
 
-      {canManage ? (
+      {canManage && discordLinked ? (
         <section className="mt-10 border-t border-[var(--border)] pt-5">
           <h2 className="mb-1 text-[15px] font-semibold">Discord role mapping</h2>
           <p className="mb-3 text-[13px] text-[var(--text-secondary)]">
