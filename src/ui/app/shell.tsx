@@ -24,7 +24,9 @@ import { ErrorBoundary, ErrorNotice } from "../error-boundary";
 import { useToast } from "../toast";
 import { useLatch } from "../use-latch";
 import { useInternalLinkRouting } from "./internal-links";
+import { clearNavigation, peekNavigation, useNavIntent } from "./nav-intent";
 import type { PanelKind } from "./panels";
+import { PendingPage } from "./pending-page";
 import { useTheme, useWorkspace } from "./providers";
 import { Sidebar } from "./sidebar";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
@@ -366,7 +368,10 @@ export function Shell({
                   onOpenMobileNav={openMobileNav}
                 />
               </ErrorBoundary>
-              {children}
+              <div className="relative">
+                {children}
+                <PendingOverlay pathname={pathname} />
+              </div>
             </main>
             {activePanel && pageMeta ? (
               <ErrorBoundary
@@ -432,4 +437,39 @@ export function PageChrome({
     };
   }, [JSON.stringify(breadcrumbs), JSON.stringify(meta)]);
   return null;
+}
+
+const PAGE_ID_PATH = /^\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/;
+const PENDING_TIMEOUT_MS = 10_000;
+
+function PendingOverlay({ pathname }: { pathname: string }) {
+  const intent = useNavIntent();
+  const ref = useRef<HTMLDivElement | null>(null);
+  const lastPath = useRef(pathname);
+  const currentId = PAGE_ID_PATH.exec(pathname)?.[1] ?? null;
+  const show = !!intent && intent.id !== currentId;
+
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    const pending = peekNavigation();
+    if (pending && PAGE_ID_PATH.exec(pathname)?.[1] !== pending.id) clearNavigation(pending.id);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!intent) return;
+    const timer = setTimeout(() => clearNavigation(intent.id), PENDING_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [intent]);
+
+  useEffect(() => {
+    if (show) ref.current?.closest("main")?.scrollTo({ top: 0 });
+  }, [show]);
+
+  if (!show) return null;
+  return (
+    <div ref={ref} className="absolute inset-0 z-[3] bg-[var(--bg-primary)]">
+      <PendingPage pending={intent} />
+    </div>
+  );
 }
