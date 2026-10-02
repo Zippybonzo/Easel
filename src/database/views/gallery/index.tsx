@@ -6,13 +6,14 @@ import { Chip } from "@/ui/chip";
 import { EmptyState } from "@/ui/empty-state";
 import { LayoutGrid, Plus } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell, hasCardValue } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
+import { useViewSelection } from "../../ui/use-view-selection";
 
 const HEIGHTS = { small: 120, medium: 180, large: 260 };
 
@@ -25,6 +26,19 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
     const ids = view.visibleProperties ?? [];
     return database.properties.filter((p) => ids.includes(p.id) && p.type !== "title");
   }, [database, view]);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const order = useMemo(
+    () => (groups ? groups.flatMap((g) => (g.rows ?? []).map((r) => r.id)) : rows.map((r) => r.id)),
+    [rows, groups],
+  );
+  const empty = !rows.length && !groups && readOnly;
+  const selection = useViewSelection({
+    store,
+    rootRef,
+    order,
+    visible: cardProps,
+    ready: !empty,
+  });
 
   if (!database || !view) return null;
   const statusGroups =
@@ -47,12 +61,26 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                 : undefined;
           const shownProps = cardProps.filter((p) => hasCardValue(p, row.values[p.id]));
           return (
-            <RowContextMenu key={row.id} rowId={row.id}>
+            <RowContextMenu
+              key={row.id}
+              rowId={row.id}
+              getSelection={selection.getSelection}
+              onChanged={selection.onRowsChanged}
+            >
               <button
                 type="button"
-                onClick={() => openRow(row.id)}
-                className="overflow-hidden rounded-[10px] bg-[var(--bg-primary)] text-left transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
-                style={{ boxShadow: "var(--shadow-card)" }}
+                data-marquee-id={row.id}
+                data-selected={selection.selected.has(row.id) || undefined}
+                onClick={(e) => {
+                  if (!selection.pick(e, row.id)) openRow(row.id);
+                }}
+                className="overflow-hidden rounded-[10px] bg-[var(--bg-primary)] text-left transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
+                style={{
+                  boxShadow: "var(--shadow-card)",
+                  backgroundImage: selection.selected.has(row.id)
+                    ? "linear-gradient(var(--accent-bg), var(--accent-bg))"
+                    : undefined,
+                }}
               >
                 {preview !== "none" ? (
                   fileId ? (
@@ -120,8 +148,15 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
     </>
   );
 
+  const root = (content: React.ReactNode) => (
+    <div ref={rootRef} className="relative outline-none" {...selection.rootProps}>
+      {selection.bar}
+      {content}
+    </div>
+  );
+
   if (groups)
-    return (
+    return root(
       <div className="flex flex-col gap-6">
         {groups.map((group) => (
           <div key={group.key}>
@@ -149,11 +184,10 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
             )}
           </div>
         ))}
-      </div>
+      </div>,
     );
 
-  if (!rows.length && readOnly)
-    return <EmptyState compact icon={<LayoutGrid size={18} />} title="No cards yet" />;
+  if (empty) return <EmptyState compact icon={<LayoutGrid size={18} />} title="No cards yet" />;
 
-  return renderCards(rows, store.loadMore, store.hasMore);
+  return root(renderCards(rows, store.loadMore, store.hasMore));
 }
