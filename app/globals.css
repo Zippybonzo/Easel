@@ -693,27 +693,7 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   transform: scale(0.97);
 }
 
-/* Disclosure: height from a 0fr/1fr grid row, content fades, chevron turns. */
-.easel-collapse {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--dur-collapse) var(--ease-out);
-}
-.easel-collapse > * {
-  min-height: 0;
-  overflow: hidden;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity var(--dur-hover) var(--ease-out), visibility 0s linear var(--dur-collapse);
-}
-.easel-collapse[data-open="true"] {
-  grid-template-rows: 1fr;
-}
-.easel-collapse[data-open="true"] > * {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity var(--dur-fade) var(--ease-out), visibility 0s;
-}
+/* Disclosure chevrons turn a quarter; the sidebar tree and sections animate height with collapseClass(). */
 .easel-chevron {
   transition: transform var(--dur-collapse) var(--ease-out);
 }
