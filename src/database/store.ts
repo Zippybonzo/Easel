@@ -30,13 +30,29 @@ export type QueryState = {
 
 export type ViewWindow = DateWindow & { viewId: string };
 
+export type ViewPatch = Partial<Omit<ViewDTO, "options">> & { options?: ViewOptions };
+
+/**
+ * A view that only exists inside another view's settings (a dashboard widget). Its
+ * container is already loaded, and changes to it go to `onChange` instead of the API.
+ */
+export type VirtualView = {
+  container: DatabaseDTO;
+  members?: Member[];
+  onChange: (patch: ViewPatch) => void;
+  onRefresh?: () => Promise<unknown>;
+};
+
 export type DatabaseDataOptions = {
   ownerBlockId?: string | null;
   initialViewId?: string;
   readOnly?: boolean;
   queryRows?: boolean;
   onError?: (message: string) => void;
+  virtual?: VirtualView;
 };
+
+const UNQUERIED_LAYOUTS = new Set(["dashboard"]);
 
 export type ValuePatches = Map<string, Record<string, unknown>>;
 export type EditLog = { seq: number; last: Map<string, number> };
@@ -148,7 +164,8 @@ export const reloadIsStale = (log: MoveLog, mark: ReloadMark): boolean =>
   mark.busy || log.active > 0 || log.seq !== mark.seq;
 
 export function useDatabaseData(databaseId: string, options: DatabaseDataOptions = {}) {
-  const [container, setDatabase] = useState<DatabaseDTO | null>(null);
+  const virtual = options.virtual;
+  const [container, setDatabase] = useState<DatabaseDTO | null>(virtual?.container ?? null);
   const [viewId, setViewId] = useState<string | undefined>(options.initialViewId);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -200,6 +217,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     readOnly: !!options.readOnly,
     queryRows: options.queryRows !== false,
     onError: options.onError,
+    virtual,
   });
   live.current = {
     container,
@@ -211,7 +229,12 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     readOnly: !!options.readOnly,
     queryRows: options.queryRows !== false,
     onError: options.onError,
+    virtual,
   };
+
+  useEffect(() => {
+    if (virtual) setDatabase(virtual.container);
+  }, [virtual?.container]);
 
   const reportError = useCallback((message: string) => {
     const now = Date.now();
@@ -222,6 +245,11 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   }, []);
 
   const loadSchema = useCallback(async () => {
+    const hosted = live.current.virtual;
+    if (hosted) {
+      await hosted.onRefresh?.();
+      return live.current.virtual?.container ?? hosted.container;
+    }
     const res = await apiGet<DatabaseDTO>(
       `/api/databases/${databaseId}${options.ownerBlockId ? `?ownerBlockId=${options.ownerBlockId}` : ""}`,
     );
@@ -302,7 +330,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       if (!targetView || !live.current.queryRows) return;
       const { dateWindow, container: schema } = live.current;
       const target = sourceById(schema, targetView.databaseId);
-      if (target && !target.accessible) {
+      if ((target && !target.accessible) || UNQUERIED_LAYOUTS.has(targetView.layout)) {
         ++requestId.current;
         resultQuery.current = null;
         setResult(null);
@@ -350,6 +378,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   );
 
   useEffect(() => {
+    if (live.current.virtual) return;
     void loadSchemaSafely();
     apiGet<{ users: Member[] }>("/api/members")
       .then((r) => setMembers(r.users))
@@ -407,9 +436,13 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   }, [loadSchemaSafely, loadRows]);
 
   const updateView = useCallback(
-    async (patch: Partial<Omit<ViewDTO, "options">> & { options?: ViewOptions }) => {
+    async (patch: ViewPatch) => {
       const current = live.current.view;
       if (!current) return;
+      if (live.current.virtual) {
+        if (!live.current.readOnly) live.current.virtual.onChange(patch);
+        return;
+      }
       setDatabase((db) =>
         db
           ? {
@@ -861,7 +894,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     accessDenied: !!failure?.access,
     queryError,
     loadMoreError,
-    members,
+    members: virtual?.members ?? members,
     refresh,
     retry,
     updateView,

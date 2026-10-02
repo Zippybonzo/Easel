@@ -25,6 +25,7 @@ import {
   Heading4,
   Image,
   Info,
+  LayoutDashboard,
   LayoutGrid,
   Link2,
   List,
@@ -328,6 +329,7 @@ export function buildSlashItems(
     ["Timeline", "timeline", "Add a timeline.", GanttChart],
     ["Map", "map", "Add a map of places.", MapIcon],
     ["Feed", "feed", "Add a feed of pages.", Newspaper],
+    ["Dashboard", "dashboard", "Add charts, numbers and views side by side.", LayoutDashboard],
   ] as const;
   for (const [label, layout, subtext, LayoutIcon] of layouts)
     add(

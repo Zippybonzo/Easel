@@ -32,6 +32,7 @@ export const POST = route(async (request, { params }) => {
         "map",
         "feed",
         "form",
+        "dashboard",
       ]),
       ownerBlockId: z.string().nullable().optional(),
       ownerPageId: z.string().nullable().optional(),

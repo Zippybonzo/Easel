@@ -72,6 +72,7 @@ export function DatabaseToolbar({
   const filterCount = countFilters(view.filter);
   const sortCount = view.sorts.length;
   const multiSource = hasManySources(container);
+  const rowTools = view.layout !== "dashboard";
   const tabTitle = (v: ViewDTO) => {
     const src = sourceById(container, v.databaseId);
     return src ? `${v.name} · ${sourceTitle(src)}` : v.name;
@@ -136,6 +137,7 @@ export function DatabaseToolbar({
                 className={cn(
                   toolbarIconClass,
                   filterCount && "w-auto gap-1 px-1.5 text-[var(--accent)]",
+                  !rowTools && "hidden",
                 )}
               >
                 <Filter size={16} />
@@ -155,6 +157,7 @@ export function DatabaseToolbar({
                 className={cn(
                   toolbarIconClass,
                   sortCount && "w-auto gap-1 px-1.5 text-[var(--accent)]",
+                  !rowTools && "hidden",
                 )}
               >
                 <ArrowDownUp size={16} />
@@ -168,7 +171,7 @@ export function DatabaseToolbar({
 
           {readOnly ? null : <AutomationsButton databaseId={database.pageId} />}
 
-          {searchOpen ? (
+          {!rowTools ? null : searchOpen ? (
             <span className="flex items-center gap-1">
               <Input
                 autoFocus
@@ -221,7 +224,7 @@ export function DatabaseToolbar({
             onSubscribe={() => setSubscribeOpen(true)}
           />
 
-          {readOnly || !store.sourceAccessible ? null : <NewRowButton store={store} />}
+          {readOnly || !store.sourceAccessible || !rowTools ? null : <NewRowButton store={store} />}
         </div>
       </div>
 

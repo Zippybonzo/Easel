@@ -36,6 +36,13 @@ import { boardGroupableTypes, groupableTypes } from "../groups";
 import { sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
 import type { DataSourceDTO, ViewDTO, ViewOptions } from "../types";
+import {
+  MAX_WIDGETS,
+  compactDashboard,
+  dashboardOf,
+  trustDashboard,
+  widgetCount,
+} from "../views/dashboard/config";
 import { LinkSource, NewSource } from "./add-view";
 import { useDatabase } from "./context";
 import { LayoutGrid } from "./layout-grid";
@@ -62,7 +69,8 @@ type Panel =
   | "link-source";
 
 const GROUPABLE_LAYOUTS = new Set(["table", "board", "list", "gallery"]);
-const NO_PROPERTIES = new Set(["chart", "form"]);
+const NO_PROPERTIES = new Set(["chart", "form", "dashboard"]);
+const NO_ROW_QUERY = new Set(["form", "dashboard"]);
 const LOAD_LIMITS = [10, 25, 50, 100, 10000];
 
 const openAsChoices: { value: "side" | "center" | "full"; label: string }[] = [
@@ -272,7 +280,7 @@ function MainPanel({
           onClick={() => onPanel("properties")}
         />
       )}
-      {view.layout === "form" ? null : (
+      {NO_ROW_QUERY.has(view.layout) ? null : (
         <>
           <SettingRow
             icon={<Filter size={16} />}
@@ -311,7 +319,7 @@ function MainPanel({
         />
       ) : null}
       <Divider />
-      {!linked || sources.length > 1 ? (
+      {(!linked || sources.length > 1) && view.layout !== "dashboard" ? (
         <SettingRow
           icon={<Database size={16} />}
           label="Data source"
@@ -642,6 +650,42 @@ function LayoutOptions({
     case "feed":
       rows.push(title, openAs, loadLimit);
       break;
+    case "dashboard": {
+      const dashboard = dashboardOf(options);
+      const count = widgetCount(dashboard);
+      const setDashboard = (next: typeof dashboard) =>
+        set({ dashboard: trustDashboard(compactDashboard(next)) });
+      rows.push(
+        title,
+        <ChoiceRow
+          key="refresh"
+          label="Refresh data"
+          value={dashboard.refresh ?? "open"}
+          options={[
+            { value: "open", label: "When opened" },
+            { value: "minute", label: "Every minute" },
+            { value: "five_minutes", label: "Every 5 minutes" },
+          ]}
+          disabled={readOnly}
+          onChange={(refresh) => setDashboard({ ...dashboard, refresh })}
+        />,
+        <SettingRow key="count" label="Widgets" value={`${count} of ${MAX_WIDGETS}`} />,
+        readOnly || !count ? null : (
+          <SettingRow
+            key="clear"
+            icon={<Trash2 size={16} />}
+            label="Remove all widgets"
+            chevron={false}
+            destructive
+            onClick={() => {
+              if (confirm(`Remove all ${count} widgets from this dashboard?`))
+                setDashboard({ ...dashboard, rows: [] });
+            }}
+          />
+        ),
+      );
+      break;
+    }
     default:
       rows.push(title);
   }

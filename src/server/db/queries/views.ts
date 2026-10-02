@@ -63,6 +63,8 @@ export function defaultOptionsFor(layout: ViewLayout): ViewOptions {
       return { openAs: "side", loadLimit: 200 };
     case "feed":
       return { openAs: "side", loadLimit: 20, feedTime: "created", showPageContent: false };
+    case "dashboard":
+      return { dashboard: { rows: [] } };
     default:
       return { openAs: "center" };
   }
@@ -79,6 +81,7 @@ export const layoutDisplayName: Record<ViewLayout, string> = {
   map: "Map",
   feed: "Feed",
   form: "Form",
+  dashboard: "Dashboard",
 };
 
 export function initialViewConfig(
@@ -286,6 +289,7 @@ const DISPLAY_OPTIONS = [
   "smoothLines",
   "feedTime",
   "showPageContent",
+  "dashboard",
 ] as const;
 
 export async function retargetView(

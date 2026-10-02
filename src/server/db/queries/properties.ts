@@ -54,7 +54,8 @@ export async function createDatabase(input: {
     | "chart"
     | "map"
     | "feed"
-    | "form";
+    | "form"
+    | "dashboard";
   withDefaultProperties?: boolean;
 }): Promise<{ databaseId: string; viewId: string }> {
   const { createPage } = await import("./pages");

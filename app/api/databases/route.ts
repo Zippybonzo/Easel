@@ -24,6 +24,7 @@ const body = z.object({
       "map",
       "feed",
       "form",
+      "dashboard",
     ])
     .default("table"),
 });
