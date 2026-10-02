@@ -256,14 +256,11 @@ export function DashboardView({ store }: { store: DatabaseStore; inline?: boolea
 
   return (
     <DashboardContext.Provider value={api}>
-      {/* Inline database blocks shrink to their content; a dashboard should fill the line. */}
-      <div className="w-screen max-w-full">
-        {config.rows.length ? (
-          <DashboardGrid setDraft={setDraft} commit={commit} />
-        ) : (
-          <DashboardEmpty onStart={(next) => commit(next)} sourceId={defaultSourceId} />
-        )}
-      </div>
+      {config.rows.length ? (
+        <DashboardGrid setDraft={setDraft} commit={commit} />
+      ) : (
+        <DashboardEmpty onStart={(next) => commit(next)} sourceId={defaultSourceId} />
+      )}
       {expanded ? (
         <ExpandedWidget
           widgetId={expanded}

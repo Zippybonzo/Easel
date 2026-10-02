@@ -29,7 +29,7 @@ export const ChildDatabase = createReactBlockSpec(
   {
     render: ({ block, editor }) =>
       block.props.databaseId ? (
-        <div contentEditable={false} className="my-2">
+        <div contentEditable={false} className="my-2 w-full">
           <DatabaseSurface
             databaseId={block.props.databaseId}
             initialViewId={block.props.viewId || undefined}

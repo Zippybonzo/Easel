@@ -130,7 +130,7 @@ export function ViewSettingsButton({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-[300px] p-1"
+        className="w-[316px] p-1"
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => {
           const next = handoff.current;
