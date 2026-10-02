@@ -161,7 +161,11 @@ export function ViewTabs({
   };
 
   return (
-    <div ref={outerRef} className="relative flex min-w-0 flex-1 items-center overflow-x-clip">
+    <div
+      ref={outerRef}
+      data-view-tabs=""
+      className="relative flex min-w-0 flex-1 items-center overflow-x-clip"
+    >
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}

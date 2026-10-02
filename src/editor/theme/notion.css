@@ -1566,6 +1566,11 @@ html[data-easel-resizing] * {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
+/* The bulk bar sits where the view tabs are, like Notion, so the tabs step aside. */
+[data-view-tabs][data-covered] {
+  visibility: hidden;
+}
+
 html[data-easel-marquee="box"],
 html[data-easel-marquee="box"] * {
   -webkit-user-select: none !important;

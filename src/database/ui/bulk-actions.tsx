@@ -104,6 +104,19 @@ function Bar({
   const [moving, setMoving] = useState(false);
   const reopenGuard = useRef<string | null>(null);
   const keepMenuFocus = useRef(false);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (leaving) return;
+    const tabs = barRef.current
+      ?.closest("[data-database-surface]")
+      ?.querySelector<HTMLElement>("[data-view-tabs]");
+    if (!tabs) return;
+    tabs.dataset.covered = "";
+    return () => {
+      delete tabs.dataset.covered;
+    };
+  }, [leaving]);
 
   const editable = useMemo(
     () => (readOnly ? [] : properties.filter(bulkEditable)),
@@ -137,6 +150,7 @@ function Bar({
 
   return (
     <div
+      ref={barRef}
       role="toolbar"
       aria-label={`${ids.length} selected`}
       data-no-marquee
