@@ -3,6 +3,7 @@ import { EASEL_BLOCK_SCHEMA, normaliseBlocks } from "@/lib/block-schema";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { DATABASE_REF_PREFIX, builtInTemplate } from "@/templates";
 import type { BuiltInTemplate, TemplateBlock, TemplateDatabase, TemplateLayout } from "@/templates";
+import { seedValue } from "@/templates/databases";
 import { isEmptyDocument } from "@/templates/empty";
 import type { SessionUser } from "../auth/session";
 import { loadProperties, loadViews } from "../db/queries/database";
@@ -29,21 +30,6 @@ export async function requireEmptyTarget(user: SessionUser, pageId: string): Pro
   if (!isEmptyDocument(await pageSnapshot(pageId)))
     throw conflict("Templates can only be applied to an empty page");
   return page;
-}
-
-function dayOffset(text: string): string {
-  const match = /^([+-]\d+)d$/.exec(text.trim());
-  if (!match) return text;
-  const date = new Date();
-  date.setUTCDate(date.getUTCDate() + Number(match[1]));
-  return date.toISOString().slice(0, 10);
-}
-
-export function seedValue(text: string): string {
-  return text
-    .split(/\s*->\s*/)
-    .map(dayOffset)
-    .join(" -> ");
 }
 
 async function seedRows(databaseId: string, spec: TemplateDatabase, actorId: string) {
