@@ -77,14 +77,17 @@ export async function readSession(
   sessionId: string,
 ): Promise<{ session: Session; user: SessionUser } | null> {
   const key = kvKey(sessionId);
+  const local = localGet<{ session: Session; user: SessionUser }>(key);
   const cached =
-    localGet<{ session: Session; user: SessionUser }>(key) ??
+    local ??
     ((await env().SESSIONS.get(key, "json")) as {
       session: Session;
       user: SessionUser;
     } | null);
   if (cached) {
-    localSet(key, cached, LOCAL_SESSION_TTL_MS);
+    // Only a KV read starts the clock; re-arming on every hit let a busy isolate keep a
+    // signed-out or disabled session alive indefinitely.
+    if (!local) localSet(key, cached, LOCAL_SESSION_TTL_MS);
     if (new Date(cached.session.expiresAt).getTime() < Date.now()) return null;
     if (cached.user.banned) return null;
     return cached;
