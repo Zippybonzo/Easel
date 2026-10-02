@@ -110,7 +110,7 @@ export function DatabaseToolbar({
                     v.id === view.id ? !readOnly && setRenaming(v.id) : setViewId(v.id)
                   }
                 >
-                  <Icon name={layoutIcons[v.layout]} size={15} />
+                  <Icon name={v.icon || layoutIcons[v.layout]} size={15} />
                   {v.name}
                 </button>
               )}

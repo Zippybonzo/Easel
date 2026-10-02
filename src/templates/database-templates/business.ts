@@ -652,6 +652,7 @@ const hiring: DatabaseTemplate = {
           icon: "Megaphone",
           filter: where({ property: "Status", operator: "is", value: "Open" }),
           properties: ["Team", "Location", "Hiring manager"],
+          options: { cardPreview: "none" },
         },
       ],
       rows: [
