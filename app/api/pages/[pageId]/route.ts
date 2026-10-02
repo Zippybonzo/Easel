@@ -1,4 +1,5 @@
 import { forbidden, notFound } from "@/lib/errors";
+import { compactPageStyle, resolvePageStyle, zPageStyle } from "@/lib/page-style";
 import { zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
@@ -17,6 +18,7 @@ const patchBody = z.object({
   fullWidth: z.boolean().optional(),
   smallText: z.boolean().optional(),
   font: z.enum(["default", "serif", "mono"]).optional(),
+  style: zPageStyle.nullable().optional(),
   locked: z.boolean().optional(),
 });
 
@@ -45,7 +47,16 @@ export const PATCH = route(async (request, { params }) => {
   const patch = await parseBody(request, patchBody);
   if (patch.locked !== undefined && level !== "full")
     throw forbidden("Only people with full access can lock a page");
-  const page = await updatePage(pageId, patch, user.id);
+  const page = await updatePage(
+    pageId,
+    {
+      ...patch,
+      ...(patch.style !== undefined
+        ? { style: patch.style ? compactPageStyle(resolvePageStyle(patch.style)) : null }
+        : {}),
+    },
+    user.id,
+  );
   if (patch.icon !== undefined || patch.cover !== undefined)
     await syncPageFileRefs(pageId, { icon: patch.icon, cover: patch.cover }, user);
   if (patch.locked !== undefined) await setPageLock(pageId, patch.locked);

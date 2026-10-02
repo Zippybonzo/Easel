@@ -1,5 +1,6 @@
 import { AppError, badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
+import type { PageStyle } from "@/lib/page-style";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
@@ -200,6 +201,7 @@ export type UpdatePageInput = Partial<{
   fullWidth: boolean;
   smallText: boolean;
   font: "default" | "serif" | "mono";
+  style: Partial<PageStyle> | null;
   locked: boolean;
 }>;
 
@@ -218,6 +220,7 @@ export async function updatePage(
   if (patch.fullWidth !== undefined) set.fullWidth = patch.fullWidth ? 1 : 0;
   if (patch.smallText !== undefined) set.smallText = patch.smallText ? 1 : 0;
   if (patch.font !== undefined) set.font = patch.font;
+  if (patch.style !== undefined) set.styleJson = patch.style;
   if (patch.locked !== undefined) set.locked = patch.locked ? 1 : 0;
 
   await db().update(pages).set(set).where(eq(pages.id, pageId));

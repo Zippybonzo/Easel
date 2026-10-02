@@ -1,3 +1,4 @@
+import { pageStyleAttributes, resolvePageStyle } from "@/lib/page-style";
 import { fileSrc } from "@/lib/upload";
 import { db } from "@/server/db/client";
 import { loadPublicPage, publicChildren } from "@/server/db/queries/public-pages";
@@ -43,6 +44,9 @@ export default async function PublishedPage({
   ]);
 
   const cover = page.coverJson as any;
+  const style = resolvePageStyle(page.styleJson);
+  const titleFont = style.headingFont === "default" ? page.font : style.headingFont;
+  const centered = style.titleAlign === "center";
   const coverStyle =
     cover?.type === "gradient"
       ? { background: gradientCss(cover.id) }
@@ -53,7 +57,7 @@ export default async function PublishedPage({
           : undefined;
 
   return (
-    <article className="pb-32">
+    <article className="pb-32" {...pageStyleAttributes(style)}>
       {cover ? (
         <div
           className="h-[30vh] max-h-[280px] w-full bg-cover"
@@ -65,12 +69,13 @@ export default async function PublishedPage({
         style={{ maxWidth: page.fullWidth ? "none" : "calc(var(--editor-width) + 192px)" }}
       >
         {page.iconJson ? (
-          <div className={cover ? "-mt-12" : "pt-16"}>
+          <div className={`${cover ? "-mt-12" : "pt-16"} ${centered ? "flex justify-center" : ""}`}>
             <PageIcon icon={page.iconJson as any} size={78} kind={page.kind as any} />
           </div>
         ) : null}
         <h1
-          className={`mb-4 text-[length:var(--title-size)] font-bold leading-tight ${page.iconJson ? "pt-2" : "pt-16"}`}
+          className={`mb-4 text-[length:var(--title-size)] font-bold leading-tight ${page.iconJson ? "pt-2" : "pt-16"} ${centered ? "text-center" : ""}`}
+          style={titleFont === "default" ? undefined : { fontFamily: `var(--font-${titleFont})` }}
         >
           {page.title || "Untitled"}
         </h1>
