@@ -1110,7 +1110,7 @@ const RecentRow = memo(function RecentRow({ node }: { node: SidebarNode }) {
           "easel-hover flex h-[30px] min-w-0 items-center gap-1.5 rounded-[8px] px-1",
           active
             ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
-            : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]",
+            : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
         )}
       >
         <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
@@ -1227,7 +1227,7 @@ function Section({
           <ContextMenuTrigger asChild>
             <div
               className={cn(
-                "group easel-hover flex h-[26px] items-center gap-1 rounded-[8px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)]",
+                "group easel-hover flex h-[26px] items-center gap-1 rounded-[8px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
                 insideClass(active, zone),
               )}
               onDragOver={
@@ -1340,7 +1340,7 @@ const TeamspaceRow = memo(function TeamspaceRow({
           <ContextMenuTrigger asChild>
             <div
               className={cn(
-                "group easel-hover relative flex h-[30px] items-center rounded-[8px] pr-1 hover:bg-[var(--sidebar-hover)]",
+                "group easel-hover relative flex h-[30px] items-center rounded-[8px] pr-1 hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
                 insideClass(isOver, zone),
               )}
               style={{ paddingLeft: INDENT_BASE }}
@@ -1848,7 +1848,7 @@ const TreeItem = memo(function TreeItem({
                   "group easel-hover relative flex h-[30px] cursor-pointer select-none items-center rounded-[8px] pr-1",
                   active
                     ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
-                    : "hover:bg-[var(--sidebar-hover)]",
+                    : "hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
                   draggingId === node.id && "opacity-40",
                   insideClass(isOver, zone),
                 )}

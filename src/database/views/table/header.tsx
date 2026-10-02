@@ -203,7 +203,7 @@ function ColumnHeader({
           >
             <button
               type="button"
-              className="easel-hover flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[8px] px-1.5 text-left hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[8px] px-1.5 text-left hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] group-data-[state=open]/col:bg-[var(--bg-hover)]"
             >
               <Icon
                 name={propertyIcons[property.type] ?? "Square"}
