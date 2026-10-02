@@ -1,20 +1,20 @@
 "use client";
 
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
+import type { MenuInput } from "@/lib/menu-entries";
 import { Icon } from "@/ui/icon";
-import { ArrowLeftRight, Copy, EyeOff, Pencil, Trash2, Wand2 } from "@/ui/icons";
-import { Input, Select, Switch } from "@/ui/inputs";
+import { ArrowLeftRight, Copy, EyeOff, Trash2, Wand2 } from "@/ui/icons";
+import { Input } from "@/ui/inputs";
 import {
   Menu,
   MenuContent,
-  MenuItem,
-  MenuLabel,
   MenuSeparator,
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
   MenuTrigger,
 } from "@/ui/menu";
+import { MenuEntries } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
 import { convertibleTypes, isDestructive } from "../convert";
@@ -40,20 +40,125 @@ const DUPLICABLE_WITH_VALUES = new Set([
   "place",
 ]);
 
+/**
+ * The property actions that do not need a form, as menu entries. The column
+ * header's dropdown and its right-click menu are both built from these.
+ */
+export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) {
+  const { refresh, view, updateView, database } = store;
+  const { toast } = useToast();
+  const title = property.type === "title";
+  const visibleIds = () => view?.visibleProperties ?? database?.properties.map((p) => p.id) ?? [];
+
+  const type: MenuInput = {
+    type: "sub",
+    label: `Type: ${propertyRegistry[property.type].label}`,
+    icon: <Icon name={propertyIcons[property.type] ?? "Square"} size={15} />,
+    entries: convertibleTypes(property.type).map(
+      (next): MenuInput => ({
+        type: "item",
+        label: propertyRegistry[next].label,
+        icon: <Icon name={propertyIcons[next] ?? "Square"} size={15} />,
+        onSelect: async () => {
+          if (
+            isDestructive(property.type, next) &&
+            !confirm("This conversion may lose data. Continue?")
+          )
+            return;
+          await apiPost(`/api/properties/${property.id}/convert`, { type: next });
+          refresh();
+          toast(`Changed to ${propertyRegistry[next].label}`);
+        },
+      }),
+    ),
+  };
+
+  const manage: MenuInput[] = [
+    {
+      type: "item",
+      label: "Hide in view",
+      icon: <EyeOff size={15} />,
+      disabled: title,
+      onSelect: () =>
+        updateView({ visibleProperties: visibleIds().filter((v) => v !== property.id) }),
+    },
+    {
+      type: "item",
+      label: "Duplicate property",
+      icon: <Copy size={15} />,
+      disabled: title,
+      onSelect: async () => {
+        await apiPost(`/api/properties/${property.id}/duplicate`, { withValues: false });
+        refresh();
+      },
+    },
+    DUPLICABLE_WITH_VALUES.has(property.type) && {
+      type: "item",
+      label: "Duplicate with values",
+      icon: <Copy size={15} />,
+      onSelect: async () => {
+        await apiPost(`/api/properties/${property.id}/duplicate`, { withValues: true });
+        refresh();
+      },
+    },
+    {
+      type: "item",
+      label: "Move left",
+      icon: <ArrowLeftRight size={15} />,
+      onSelect: () => {
+        const visible = visibleIds();
+        const index = visible.indexOf(property.id);
+        if (index <= 0) return;
+        const next = [...visible];
+        next.splice(index - 1, 0, ...next.splice(index, 1));
+        updateView({ visibleProperties: next });
+      },
+    },
+  ];
+
+  const remove: MenuInput = {
+    type: "item",
+    label: "Delete property",
+    icon: <Trash2 size={15} />,
+    danger: true,
+    disabled: title,
+    onSelect: async () => {
+      await apiDelete(`/api/properties/${property.id}`);
+      refresh();
+      toast("Property deleted — it can be restored for 30 days", {
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            await apiPost(`/api/properties/${property.id}/restore`);
+            refresh();
+          },
+        },
+      });
+    },
+  };
+
+  return { type, manage, remove };
+}
+
 export function PropertyMenu({
   property,
   store,
   children,
   extra,
+  open,
+  onOpenChange,
 }: {
   property: PropertyDTO;
   store: DatabaseStore;
   children: React.ReactNode;
   extra?: React.ReactNode;
+  /** Controlled open state, so a right-click menu can open this one. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const { refresh, view, updateView, database } = store;
-  const { toast } = useToast();
+  const { refresh } = store;
   const [name, setName] = useState(property.name);
+  const entries = usePropertyEntries(property, store);
 
   const rename = async () => {
     if (name.trim() && name !== property.name) {
@@ -63,7 +168,7 @@ export function PropertyMenu({
   };
 
   return (
-    <Menu>
+    <Menu open={open} onOpenChange={onOpenChange}>
       <MenuTrigger asChild>{children}</MenuTrigger>
       <MenuContent className="w-[260px]">
         <div className="px-1 pb-2">
@@ -74,31 +179,7 @@ export function PropertyMenu({
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
         </div>
-        <MenuSub>
-          <MenuSubTrigger icon={<Icon name={propertyIcons[property.type] ?? "Square"} size={15} />}>
-            Type: {propertyRegistry[property.type].label}
-          </MenuSubTrigger>
-          <MenuSubContent>
-            {convertibleTypes(property.type).map((type) => (
-              <MenuItem
-                key={type}
-                icon={<Icon name={propertyIcons[type] ?? "Square"} size={15} />}
-                onSelect={async () => {
-                  if (
-                    isDestructive(property.type, type) &&
-                    !confirm("This conversion may lose data. Continue?")
-                  )
-                    return;
-                  await apiPost(`/api/properties/${property.id}/convert`, { type });
-                  refresh();
-                  toast(`Changed to ${propertyRegistry[type].label}`);
-                }}
-              >
-                {propertyRegistry[type].label}
-              </MenuItem>
-            ))}
-          </MenuSubContent>
-        </MenuSub>
+        <MenuEntries entries={[entries.type]} />
         <MenuSub>
           <MenuSubTrigger icon={<Wand2 size={15} />}>Configure</MenuSubTrigger>
           <MenuSubContent>
@@ -107,71 +188,9 @@ export function PropertyMenu({
         </MenuSub>
         {extra}
         <MenuSeparator />
-        <MenuItem
-          icon={<EyeOff size={15} />}
-          disabled={property.type === "title"}
-          onSelect={() => {
-            const visible = view?.visibleProperties ?? database?.properties.map((p) => p.id) ?? [];
-            updateView({ visibleProperties: visible.filter((v) => v !== property.id) });
-          }}
-        >
-          Hide in view
-        </MenuItem>
-        <MenuItem
-          icon={<Copy size={15} />}
-          disabled={property.type === "title"}
-          onSelect={async () => {
-            await apiPost(`/api/properties/${property.id}/duplicate`, { withValues: false });
-            refresh();
-          }}
-        >
-          Duplicate property
-        </MenuItem>
-        {DUPLICABLE_WITH_VALUES.has(property.type) ? (
-          <MenuItem
-            icon={<Copy size={15} />}
-            onSelect={async () => {
-              await apiPost(`/api/properties/${property.id}/duplicate`, { withValues: true });
-              refresh();
-            }}
-          >
-            Duplicate with values
-          </MenuItem>
-        ) : null}
-        <MenuItem
-          icon={<ArrowLeftRight size={15} />}
-          onSelect={() => {
-            const visible = view?.visibleProperties ?? database?.properties.map((p) => p.id) ?? [];
-            const index = visible.indexOf(property.id);
-            if (index <= 0) return;
-            const next = [...visible];
-            next.splice(index - 1, 0, ...next.splice(index, 1));
-            updateView({ visibleProperties: next });
-          }}
-        >
-          Move left
-        </MenuItem>
+        <MenuEntries entries={entries.manage} />
         <MenuSeparator />
-        <MenuItem
-          icon={<Trash2 size={15} />}
-          destructive
-          disabled={property.type === "title"}
-          onSelect={async () => {
-            await apiDelete(`/api/properties/${property.id}`);
-            refresh();
-            toast("Property deleted — it can be restored for 30 days", {
-              action: {
-                label: "Undo",
-                onClick: async () => {
-                  await apiPost(`/api/properties/${property.id}/restore`);
-                  refresh();
-                },
-              },
-            });
-          }}
-        >
-          Delete property
-        </MenuItem>
+        <MenuEntries entries={[entries.remove]} />
       </MenuContent>
     </Menu>
   );
