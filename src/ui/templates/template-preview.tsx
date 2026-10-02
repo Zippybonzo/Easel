@@ -45,6 +45,8 @@ const WIDTHS: Partial<Record<string, number>> = {
   relation: 200,
   files: 150,
   unique_id: 100,
+  created_time: 200,
+  last_edited_time: 200,
 };
 
 const widthOf = (property: PropertyDTO) => WIDTHS[property.type] ?? 160;
