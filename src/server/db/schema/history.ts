@@ -14,6 +14,7 @@ export const pageVersions = sqliteTable(
     title: text("title"),
     iconJson: json<any>("icon_json"),
     coverJson: json<any>("cover_json"),
+    description: text("description"),
     plainText: text("plain_text"),
     createdBy: text("created_by"),
     createdAt: text("created_at").notNull(),
