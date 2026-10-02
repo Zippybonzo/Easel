@@ -1,5 +1,6 @@
 "use client";
 
+import { compactNumber } from "@/lib/compact-number";
 import { useMemo } from "react";
 import {
   Bar,
@@ -56,9 +57,7 @@ export const formatPercent = (fraction: number) => {
 };
 
 const formatTick = (value: number) =>
-  Math.abs(value) >= 10000
-    ? value.toLocaleString("en-GB", { notation: "compact", maximumFractionDigits: 1 })
-    : formatValue(value);
+  Math.abs(value) >= 10000 ? compactNumber(value) : formatValue(value);
 
 export const hasChartData = (data: ChartData | null | undefined): data is ChartData =>
   !!data && data.categories.length > 0;

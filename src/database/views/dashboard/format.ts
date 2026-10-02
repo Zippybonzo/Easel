@@ -1,3 +1,4 @@
+import { compactNumber } from "@/lib/compact-number";
 import { formatAggregation } from "../../aggregate";
 import { filterOperatorLabels, unaryOperators } from "../../properties/registry.types";
 import {
@@ -26,8 +27,7 @@ export function formatFigure(
 ): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "number" && (COUNTS.has(aggregation) || !property)) {
-    if (Math.abs(value) >= 1_000_000)
-      return value.toLocaleString("en-GB", { notation: "compact", maximumFractionDigits: 1 });
+    if (Math.abs(value) >= 1_000_000) return compactNumber(value);
     return value.toLocaleString("en-GB", { maximumFractionDigits: 2 });
   }
   const formatted = formatAggregation(aggregation, value, property);
