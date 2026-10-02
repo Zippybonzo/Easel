@@ -658,8 +658,8 @@ function PreviewChart({
           className="relative h-[180px] w-[180px] shrink-0 rounded-full"
           style={{ background: `conic-gradient(${stops})` }}
         >
-          <span className="absolute inset-[42px] flex flex-col items-center justify-center rounded-full bg-[var(--bg-primary)]">
-            <span className="text-[20px] font-semibold">
+          <span className="absolute inset-[30px] flex flex-col items-center justify-center rounded-full bg-[var(--bg-primary)]">
+            <span className="text-[16px] font-semibold tabular-nums">
               {yProp ? formatTotal("sum", total, yProp) : total}
             </span>
             <span className="text-[12px] text-[var(--text-tertiary)]">

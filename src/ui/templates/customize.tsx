@@ -71,6 +71,13 @@ export function TemplateCustomizer({
   const [flash, setFlash] = useState<{ names: string[]; stamp: number } | null>(null);
   const stamp = useRef(0);
   const all = templateFeatures(template);
+  const groups = template.sources
+    .map((source) => ({
+      key: source.key,
+      title: source.title,
+      features: all.filter((f) => (f.source ?? template.sources[0].key) === source.key),
+    }))
+    .filter((group) => group.features.length);
 
   const toggle = (id: string) => {
     const next = toggleFeature(template, features, id);
@@ -119,20 +126,31 @@ export function TemplateCustomizer({
             Select features to turn on or off
           </p>
         </div>
-        <div
-          role="group"
-          aria-label="Features"
-          className="easel-scroll flex min-h-0 flex-1 flex-wrap content-start gap-2 overflow-y-auto px-4 pb-4 pt-4 sm:px-6 sm:pt-5"
-        >
-          {all.map((f) => (
-            <FeatureChip
-              key={f.id}
-              label={f.label}
-              icon={f.icon}
-              description={f.description}
-              on={features.includes(f.id)}
-              onToggle={() => toggle(f.id)}
-            />
+        <div className="easel-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 pt-4 sm:px-6 sm:pt-5">
+          {groups.map((group) => (
+            <div
+              key={group.key}
+              role="group"
+              aria-label={groups.length > 1 ? `${group.title} features` : "Features"}
+            >
+              {groups.length > 1 ? (
+                <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+                  {group.title}
+                </div>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {group.features.map((f) => (
+                  <FeatureChip
+                    key={f.id}
+                    label={f.label}
+                    icon={f.icon}
+                    description={f.description}
+                    on={features.includes(f.id)}
+                    onToggle={() => toggle(f.id)}
+                  />
+                ))}
+              </div>
+            </div>
           ))}
         </div>
         <div className="hidden shrink-0 px-6 pb-6 pt-3 md:block">{continueButton}</div>

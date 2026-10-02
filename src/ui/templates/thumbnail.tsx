@@ -373,19 +373,19 @@ export const DatabaseThumbnail = memo(function DatabaseThumbnail({
         <span className="text-[13px] leading-none">{source.emoji ?? template.emoji}</span>
         <span className="truncate">{source.title}</span>
       </div>
-      <div className="flex gap-1">
+      <div className="flex gap-1 overflow-hidden">
         {source.views.slice(0, 3).map((v, i) => (
           <span
             key={v.name}
             className={cn(
-              "flex min-w-0 items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-medium",
+              "flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-medium",
               i === 0
                 ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                 : "text-[var(--text-tertiary)]",
             )}
           >
             {v.icon ? <Icon name={v.icon} size={10} className="shrink-0" /> : null}
-            <span className="truncate">{v.name}</span>
+            <span>{v.name}</span>
           </span>
         ))}
       </div>

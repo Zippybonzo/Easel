@@ -240,11 +240,13 @@ function PageDetail({
         </Button>
       </div>
       <div className="easel-scroll min-h-0 flex-1 overflow-y-auto pb-10">
-        {item.kind === "page" ? (
-          <BuiltInPreview template={item.template} />
-        ) : (
-          <WorkspacePreview template={item.template} />
-        )}
+        <div className="mx-auto w-full max-w-[900px]">
+          {item.kind === "page" ? (
+            <BuiltInPreview template={item.template} />
+          ) : (
+            <WorkspacePreview template={item.template} />
+          )}
+        </div>
       </div>
     </div>
   );

@@ -47,7 +47,7 @@ export function DatabaseTemplatesHost() {
         maxWidth={1040}
         fullScreenOnMobile
         hideClose
-        className="flex h-[min(780px,88vh)] flex-col"
+        className="flex h-full flex-col md:h-[min(780px,88vh)]"
         aria-describedby={undefined}
       >
         {target ? (

@@ -63,7 +63,7 @@ const tasks: DatabaseTemplate = {
           layout: "board",
           icon: "CircleArrowRight",
           group: { property: "Status" },
-          properties: ["Assignee", "Due date", "Priority", "Task type", "Past due"],
+          properties: ["Assignee", "Due date", "Priority", "Task type"],
         },
         {
           name: "My Tasks",
