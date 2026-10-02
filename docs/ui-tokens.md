@@ -62,6 +62,18 @@ Reveals are 100–200ms ease-out and nothing bounces. Hover backgrounds ease in 
 Hover states never move layout — space is always reserved. Everything is disabled under
 `prefers-reduced-motion`.
 
+## Icons
+
+Import UI icons from `@/ui/icons` (Lucide-style names, Phosphor glyphs underneath). Sizes 14,
+15 and 16 all draw the glyph at its 16px design scale, hinted onto the pixel grid; line glyphs
+are 1px on 1x screens and 1.5px on 2x screens. Icons inherit `currentColor`; don't tune
+`strokeWidth` per call site. View layouts and property types render through
+`<Icon name="view.*">` / `<Icon name="prop.*">` (see `src/database/ui/layout-meta.ts`); any
+other `<Icon name>` is an icon someone picked and loads from Lucide. To add a Phosphor glyph,
+reference `ph.<Name>_<weight>` in `src/ui/icons.tsx` and run
+`pnpm exec tsx scripts/build-icons.ts`; otherwise add the name to the Lucide fallback block at
+the bottom of that file.
+
 ## Accessibility
 
 Focus rings are 2px accent with a 2px offset. Tables use `role="grid"`, the sidebar uses
