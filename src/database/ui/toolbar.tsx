@@ -19,6 +19,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useCallback, useEffect, useState } from "react";
+import { formatOperand } from "../filter-labels";
 import { propertyType } from "../properties/registry";
 import { filterOperatorLabels, unaryOperators } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
@@ -353,7 +354,7 @@ function TemplateActions({
 }
 
 function FilterChips({ store }: { store: DatabaseStore }) {
-  const { database, view, updateView } = store;
+  const { database, view, updateView, members } = store;
   if (!database || !view?.filter?.conditions?.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-1 py-1">
@@ -372,7 +373,7 @@ function FilterChips({ store }: { store: DatabaseStore }) {
           condition.operator;
         const valueLabel = (unaryOperators as string[]).includes(condition.operator)
           ? ""
-          : formatOperand(property, condition.value);
+          : formatOperand(property, condition.value, members);
         return (
           <Chip
             key={index}
@@ -392,15 +393,6 @@ function FilterChips({ store }: { store: DatabaseStore }) {
       })}
     </div>
   );
-}
-
-function formatOperand(property: any, value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (["select", "status", "multi_select"].includes(property.type))
-    return property.options?.find((o: any) => o.id === value)?.name ?? String(value);
-  if (typeof value === "object" && value && "kind" in value)
-    return String((value as any).kind).replace(/_/g, " ");
-  return String(value);
 }
 
 export function countFilters(filter: any): number {
