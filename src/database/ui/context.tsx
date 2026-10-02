@@ -20,6 +20,7 @@ export type DatabaseContextValue = {
   /** Re-runs the view's query without the loading state, for after rows were added or removed. */
   reloadRows: () => Promise<void>;
   registerPageRefs: (ids: string[]) => void;
+  ownerPageId?: string | null;
 };
 
 export const DatabaseContext = createContext<DatabaseContextValue | null>(null);

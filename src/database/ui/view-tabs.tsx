@@ -1,0 +1,472 @@
+"use client";
+
+import { cn } from "@/lib/cn";
+import { apiDelete } from "@/lib/fetcher";
+import { Button } from "@/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader } from "@/ui/dialog";
+import { ChevronDown } from "@/ui/icons";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
+import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
+import {
+  DndContext,
+  type DragEndEvent,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { restrictToHorizontalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
+import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { sourceById, sourceTitle } from "../sources";
+import type { DatabaseStore } from "../store";
+import type { ViewDTO } from "../types";
+import { fitTabs, moveView, orderViews } from "../view-tabs";
+import { changeViewSource } from "./source-actions";
+import { SourcePicker } from "./source-picker";
+import { ViewIcon } from "./view-icon";
+import { ViewMenuContent } from "./view-menu";
+import { ViewRenameContent } from "./view-rename";
+
+const GAP = 4;
+const ADD_WIDTH = 28;
+
+const tabClass = (compact: boolean) =>
+  cn(
+    "flex shrink-0 select-none items-center whitespace-nowrap font-medium outline-none",
+    compact
+      ? "h-7 gap-1.5 rounded-[8px] px-2 text-[14px]"
+      : "h-8 gap-1.5 rounded-[10px] px-3 text-[15px]",
+  );
+
+function TabFace({ view, compact }: { view: ViewDTO; compact: boolean }) {
+  return (
+    <>
+      <ViewIcon view={view} size={16} className="shrink-0" />
+      <span className={cn("truncate leading-none", compact ? "max-w-[180px]" : "max-w-[220px]")}>
+        {view.name || "Untitled"}
+      </span>
+    </>
+  );
+}
+
+export function ViewTabs({
+  store,
+  compact,
+  canEdit,
+  ownerPageId,
+  addButton,
+  onEditView,
+  onManageCalendar,
+}: {
+  store: DatabaseStore;
+  compact: boolean;
+  canEdit: boolean;
+  ownerPageId?: string | null;
+  addButton: ReactNode;
+  onEditView: (viewId: string) => void;
+  onManageCalendar: (viewId: string) => void;
+}) {
+  const { container, view: current, setViewId, updateView, refresh } = store;
+  const { toast } = useToast();
+  const views = useMemo(() => orderViews(container?.views ?? []), [container?.views]);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [popover, setPopover] = useState<{ id: string; kind: "rename" | "source" } | null>(null);
+  const [deleting, setDeleting] = useState<ViewDTO | null>(null);
+  const [widths, setWidths] = useState<number[]>([]);
+  const [moreWidth, setMoreWidth] = useState(0);
+  const [available, setAvailable] = useState(Number.POSITIVE_INFINITY);
+  const outerRef = useRef<HTMLDivElement | null>(null);
+  const measureRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef(new Map<string, HTMLButtonElement>());
+  const handoff = useRef<(() => void) | null>(null);
+  const dragged = useRef(false);
+  const closed = useRef({ id: "", at: 0 });
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const multiSource = (store.sources?.length ?? 0) > 1;
+  const signature = views.map((v) => `${v.id}:${v.name}:${v.icon ?? ""}:${v.layout}`).join("|");
+
+  useLayoutEffect(() => {
+    const outer = outerRef.current;
+    const measure = measureRef.current;
+    if (!outer || !measure) return;
+    const read = () => {
+      const faces = [...measure.children] as HTMLElement[];
+      const more = faces.pop();
+      setWidths(faces.map((el) => el.getBoundingClientRect().width));
+      setMoreWidth(more?.getBoundingClientRect().width ?? 0);
+      setAvailable(outer.clientWidth - (addButton ? ADD_WIDTH + GAP : 0));
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(outer);
+    observer.observe(measure);
+    return () => observer.disconnect();
+  }, [signature, compact, !!addButton]);
+
+  const activeIndex = views.findIndex((v) => v.id === current?.id);
+  const { visible, hidden } = useMemo(
+    () =>
+      widths.length === views.length
+        ? fitTabs(widths, available, { gap: GAP, moreWidth, activeIndex })
+        : { visible: views.map((_, i) => i), hidden: [] as number[] },
+    [widths, available, moreWidth, activeIndex, views],
+  );
+  const shown = visible.map((i) => views[i]!);
+  const overflow = hidden.map((i) => views[i]!);
+
+  if (!container || !current) return null;
+
+  const openMenu = (viewId: string) => {
+    setPopover(null);
+    setMenuFor(viewId);
+  };
+
+  const onDragEnd = (event: DragEndEvent) => {
+    dragged.current = true;
+    requestAnimationFrame(() => {
+      dragged.current = false;
+    });
+    if (!event.over || event.active.id === event.over.id) return;
+    const moved = moveView(views, String(event.active.id), String(event.over.id));
+    if (moved) void updateView({ sortIndex: moved.sortIndex }, String(event.active.id));
+  };
+
+  const remove = async (target: ViewDTO) => {
+    try {
+      await apiDelete(`/api/views/${target.id}`);
+      if (target.id === current.id) setViewId(views.find((v) => v.id !== target.id)?.id);
+      await refresh();
+      toast("View deleted");
+    } catch (e) {
+      toast((e as Error).message || "Could not delete the view", { tone: "error" });
+    }
+  };
+
+  const retarget = async (target: ViewDTO, sourceId: string) => {
+    try {
+      await changeViewSource(target.id, sourceId);
+      await refresh();
+    } catch (e) {
+      toast((e as Error).message || "Could not change the data source", { tone: "error" });
+    }
+  };
+
+  const titleOf = (v: ViewDTO) => {
+    if (!multiSource) return undefined;
+    const src = sourceById(container, v.databaseId);
+    return src ? `${v.name} · ${sourceTitle(src)}` : v.name;
+  };
+
+  return (
+    <div ref={outerRef} className="relative flex min-w-0 flex-1 items-center">
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        modifiers={[restrictToHorizontalAxis, restrictToParentElement]}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => {
+          dragged.current = false;
+        }}
+      >
+        <SortableContext items={shown.map((v) => v.id)} strategy={horizontalListSortingStrategy}>
+          <div role="tablist" aria-label="Views" className="flex min-w-0 items-center gap-1">
+            {shown.map((v) => (
+              <SortableTab
+                key={v.id}
+                view={v}
+                active={v.id === current.id}
+                compact={compact}
+                draggable={canEdit && !container.locked}
+                title={titleOf(v)}
+                menuOpen={menuFor === v.id}
+                renaming={popover?.id === v.id}
+                tabRef={(node) => {
+                  if (node) tabRefs.current.set(v.id, node);
+                  else tabRefs.current.delete(v.id);
+                }}
+                onClick={() => {
+                  if (dragged.current) return;
+                  const justClosed =
+                    closed.current.id === v.id && performance.now() - closed.current.at < 400;
+                  if (v.id === current.id) {
+                    if (!justClosed) openMenu(v.id);
+                  } else setViewId(v.id);
+                }}
+                onContextMenu={() => openMenu(v.id)}
+                menu={
+                  <Menu
+                    modal={false}
+                    open={menuFor === v.id}
+                    onOpenChange={(open) => {
+                      if (!open) closed.current = { id: v.id, at: performance.now() };
+                      setMenuFor(open ? v.id : null);
+                    }}
+                  >
+                    <MenuTrigger asChild>
+                      <span
+                        aria-hidden
+                        tabIndex={-1}
+                        className="pointer-events-none absolute inset-0"
+                      />
+                    </MenuTrigger>
+                    <ViewMenuContent
+                      store={store}
+                      view={v}
+                      canEdit={canEdit}
+                      ownerPageId={ownerPageId}
+                      isLast={views.length <= 1}
+                      onRename={() => {
+                        handoff.current = () => setPopover({ id: v.id, kind: "rename" });
+                      }}
+                      onPickSource={() => {
+                        handoff.current = () => setPopover({ id: v.id, kind: "source" });
+                      }}
+                      onEdit={() => {
+                        handoff.current = () => onEditView(v.id);
+                      }}
+                      onDelete={() => {
+                        handoff.current = () => setDeleting(v);
+                      }}
+                      onManageCalendar={() => {
+                        handoff.current = () => onManageCalendar(v.id);
+                      }}
+                      onCloseAutoFocus={(e) => {
+                        e.preventDefault();
+                        const next = handoff.current;
+                        handoff.current = null;
+                        if (next) requestAnimationFrame(next);
+                        else tabRefs.current.get(v.id)?.focus({ preventScroll: true });
+                      }}
+                    />
+                  </Menu>
+                }
+                rename={
+                  popover?.id !== v.id ? null : popover.kind === "rename" ? (
+                    <ViewRenameContent
+                      view={v}
+                      onName={(name) => void updateView({ name }, v.id)}
+                      onIcon={(icon) => void updateView({ icon }, v.id)}
+                      onDone={() => setPopover(null)}
+                    />
+                  ) : (
+                    <PopoverContent align="start" sideOffset={6} className="w-[380px] p-0">
+                      <SourcePicker
+                        title="Show another data source"
+                        exclude={[v.databaseId]}
+                        onSelect={(db) => {
+                          setPopover(null);
+                          void retarget(v, db.id);
+                        }}
+                      />
+                    </PopoverContent>
+                  )
+                }
+                onRenameOpenChange={(open) => !open && setPopover(null)}
+              />
+            ))}
+            {overflow.length ? (
+              <MoreViews
+                views={overflow}
+                compact={compact}
+                onSelect={(id) => setViewId(id)}
+                onContextMenu={(id) => {
+                  setViewId(id);
+                  requestAnimationFrame(() => openMenu(id));
+                }}
+              />
+            ) : null}
+          </div>
+        </SortableContext>
+      </DndContext>
+      {addButton ? <span className="ml-1 flex shrink-0">{addButton}</span> : null}
+
+      <div
+        aria-hidden
+        className="pointer-events-none invisible absolute left-0 top-0 h-0 w-0 overflow-hidden"
+      >
+        <div ref={measureRef} className="flex w-max items-center">
+          {views.map((v) => (
+            <span key={v.id} className={tabClass(compact)}>
+              <TabFace view={v} compact={compact} />
+            </span>
+          ))}
+          <span className={tabClass(compact)}>
+            {views.length} more
+            <ChevronDown size={14} />
+          </span>
+        </div>
+      </div>
+
+      <DeleteViewDialog
+        view={deleting}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        onConfirm={(target) => {
+          setDeleting(null);
+          void remove(target);
+        }}
+      />
+    </div>
+  );
+}
+
+function SortableTab({
+  view,
+  active,
+  compact,
+  draggable,
+  title,
+  menuOpen,
+  renaming,
+  tabRef,
+  onClick,
+  onContextMenu,
+  menu,
+  rename,
+  onRenameOpenChange,
+}: {
+  view: ViewDTO;
+  active: boolean;
+  compact: boolean;
+  draggable: boolean;
+  title?: string;
+  menuOpen: boolean;
+  renaming: boolean;
+  tabRef: (node: HTMLButtonElement | null) => void;
+  onClick: () => void;
+  onContextMenu: () => void;
+  menu: ReactNode;
+  rename: ReactNode;
+  onRenameOpenChange: (open: boolean) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: view.id,
+    disabled: !draggable,
+  });
+
+  return (
+    <Popover open={renaming} onOpenChange={onRenameOpenChange}>
+      <PopoverAnchor asChild>
+        <div
+          ref={setNodeRef}
+          className={cn("relative flex min-w-0 shrink-0", isDragging && "z-10")}
+          style={{ transform: CSS.Translate.toString(transform), transition }}
+        >
+          <button
+            ref={tabRef}
+            type="button"
+            {...attributes}
+            {...listeners}
+            role="tab"
+            aria-selected={active}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            title={title}
+            onClick={onClick}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              onContextMenu();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+                e.preventDefault();
+                onContextMenu();
+              }
+            }}
+            className={cn(
+              tabClass(compact),
+              "transition-[background-color,color,box-shadow] duration-[var(--dur-panel)] ease-[var(--ease-out)]",
+              active || menuOpen || renaming
+                ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+              isDragging && "cursor-grabbing bg-[var(--bg-active)] shadow-[var(--shadow-card)]",
+            )}
+          >
+            <TabFace view={view} compact={compact} />
+          </button>
+          {menu}
+        </div>
+      </PopoverAnchor>
+      {rename}
+    </Popover>
+  );
+}
+
+function MoreViews({
+  views,
+  compact,
+  onSelect,
+  onContextMenu,
+}: {
+  views: ViewDTO[];
+  compact: boolean;
+  onSelect: (viewId: string) => void;
+  onContextMenu: (viewId: string) => void;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            tabClass(compact),
+            "easel-hover text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]",
+          )}
+        >
+          {views.length} more
+          <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
+        </button>
+      </MenuTrigger>
+      <MenuContent align="start" sideOffset={6} className="w-[240px]">
+        {views.map((v) => (
+          <MenuItem
+            key={v.id}
+            icon={<ViewIcon view={v} size={16} />}
+            onSelect={() => onSelect(v.id)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              onContextMenu(v.id);
+            }}
+          >
+            {v.name || "Untitled"}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
+  );
+}
+
+function DeleteViewDialog({
+  view,
+  onOpenChange,
+  onConfirm,
+}: {
+  view: ViewDTO | null;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: (view: ViewDTO) => void;
+}) {
+  return (
+    <Dialog open={!!view} onOpenChange={onOpenChange}>
+      <DialogContent maxWidth={400}>
+        <DialogHeader
+          title="Delete this view?"
+          description={
+            view
+              ? `“${view.name || "Untitled"}” will be removed for everyone. The pages in the database stay as they are.`
+              : undefined
+          }
+        />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button variant="dangerFill" autoFocus onClick={() => view && onConfirm(view)}>
+            Delete
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
