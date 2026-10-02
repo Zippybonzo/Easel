@@ -1,5 +1,6 @@
 "use client";
 
+import { SidebarViewItem } from "@/database/ui/sidebar-view-item";
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { INBOX_PANEL_ID } from "@/lib/inbox";
@@ -946,9 +947,12 @@ function NavTab({
   alwaysLabel?: boolean;
 }) {
   const showLabel = alwaysLabel || active;
+  const prefetch = usePrefetchOnIntent(href);
   const link = (
     <Link
       href={href}
+      prefetch={false}
+      {...prefetch}
       aria-label={label}
       aria-current={(current ?? active) ? "page" : undefined}
       className={cn(
@@ -1247,13 +1251,18 @@ const TreeList = memo(function TreeList({
   onRefresh: () => Promise<void>;
   toast: Notify;
 }) {
-  const nodesRef = useRef(nodes);
-  nodesRef.current = nodes;
+  const views = nodes.filter((n) => n.view);
+  const pages = views.length ? nodes.filter((n) => !n.view) : nodes;
+  const nodesRef = useRef(pages);
+  nodesRef.current = pages;
   const indexOf = useCallback((id: string) => nodesRef.current.findIndex((n) => n.id === id), []);
 
   return (
     <>
-      {nodes.map((node) => (
+      {views.map((node) => (
+        <SidebarViewItem key={node.id} node={node} indent={INDENT_BASE + depth * INDENT_STEP} />
+      ))}
+      {pages.map((node) => (
         <TreeItem
           key={node.id}
           node={node}
@@ -1337,6 +1346,21 @@ const TreeItem = memo(function TreeItem({
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const reload = (e: Event) => {
+      const detail = (e as CustomEvent<{ parentId?: string; expand?: boolean }>).detail;
+      if (detail?.parentId !== node.id) return;
+      apiGet<SidebarNode[]>(`/api/pages/${node.id}/children?tree=1`)
+        .then((kids) => {
+          setChildren(kids);
+          if (detail.expand) setOpen(true);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("easel:sidebar-children", reload);
+    return () => window.removeEventListener("easel:sidebar-children", reload);
+  }, [node.id]);
 
   const restoreExpanded = useRef(node.hasChildren && expandedIds().has(node.id));
   useEffect(() => {

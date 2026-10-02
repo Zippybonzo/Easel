@@ -27,7 +27,6 @@ import {
   Type,
 } from "@/ui/icons";
 import {
-  BlockColorsItem,
   DragHandleMenu,
   type DragHandleMenuProps,
   TableColumnHeaderItem,
@@ -37,6 +36,7 @@ import {
 } from "@blocknote/react";
 import type { ReactNode } from "react";
 import { useEaselEditorContext } from "./blocks/editor-context";
+import { BlockColorMenuItem } from "./color-menu";
 
 export const TURN_INTO: [string, string, Record<string, unknown>, LucideIcon][] = [
   ["Text", "paragraph", {}, Type],
@@ -153,12 +153,7 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
           </Components.Generic.Menu.Dropdown>
         </Components.Generic.Menu.Root>
       ) : null}
-      <BlockColorsItem {...props}>
-        <span className="flex items-center gap-2">
-          {icon(Palette)}
-          Color
-        </span>
-      </BlockColorsItem>
+      <BlockColorMenuItem {...props} icon={icon(Palette)} />
       <TableRowHeaderItem {...(props as any)}>Header row</TableRowHeaderItem>
       <TableColumnHeaderItem {...(props as any)}>Header column</TableColumnHeaderItem>
       <Components.Generic.Menu.Divider className="bn-menu-divider" />

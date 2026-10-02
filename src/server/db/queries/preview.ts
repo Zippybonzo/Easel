@@ -291,13 +291,12 @@ async function databasePreview(
   page: PageRecord,
   timezone: string,
 ): Promise<DatabasePreview> {
-  const propsPromise = propertyMap(page.id);
-  const [view, workspace] = await Promise.all([
+  const [props, view, workspace] = await Promise.all([
+    propertyMap(page.id),
     defaultView(page.id),
     page.workspace_id ? getWorkspaceById(page.workspace_id) : null,
   ]);
-  const [props, result] = await Promise.all([
-    propsPromise,
+  const [result] = await Promise.all([
     queryRows({
       databaseId: page.id,
       filter: view?.filter ?? null,
@@ -307,6 +306,7 @@ async function databasePreview(
       viewer,
       timezone,
       weekStart: workspace?.settingsJson.startWeekOn,
+      properties: props,
     }),
   ]);
   const columns = previewColumns(view, props);

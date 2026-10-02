@@ -1,11 +1,23 @@
-import { propertyType } from "@/database/properties/registry";
+import type { PropertyDTO } from "@/database/types";
 import { badRequest, notFound } from "@/lib/errors";
 import {
+  cleanTemplateConfig,
+  parseTemplateValue,
+  templateViewConfig,
+} from "@/templates/database-preview";
+import {
   type DatabaseLayout,
-  type DatabaseTemplate,
-  type DatabaseTemplateSource,
-  RELATION_TO,
+  RELATION_REVERSE,
+  ROLLUP_RELATION,
+  ROLLUP_TARGET,
+  type ResolvedProperty,
+  type ResolvedSource,
+  type ResolvedTemplate,
   databaseTemplate,
+  relationTarget,
+  resolveDatabaseTemplate,
+  seedTitle,
+  splitRelation,
 } from "@/templates/databases";
 import { eq } from "drizzle-orm";
 import type { SessionUser } from "../auth/session";
@@ -13,14 +25,17 @@ import { db } from "../db/client";
 import { addNewSource } from "../db/queries/data-sources";
 import { loadProperties } from "../db/queries/database";
 import { createPage, requirePage, updatePage } from "../db/queries/pages";
-import { createDatabase, createProperty } from "../db/queries/properties";
+import { createDatabase, createProperty, updateProperty } from "../db/queries/properties";
+import { recomputeDatabase } from "../db/queries/recompute";
 import { createRow } from "../db/queries/row-writes";
 import { setPropertyValues } from "../db/queries/values";
 import { createView, deleteView, updateView } from "../db/queries/views";
-import { databases } from "../db/schema";
+import { databases, pages } from "../db/schema";
+import { compileFormula, resultTypeName } from "../formulas";
+import { propTypeMap } from "../formulas/bridge";
 import { requirePermission } from "../permissions/resolve";
 import { requireParentPermission } from "../permissions/targets";
-import { requireEmptyTarget, seedValue, writeDocument } from "./apply";
+import { requireEmptyTarget, writeDocument } from "./apply";
 
 export type DatabaseTarget =
   | { pageId: string }
@@ -68,123 +83,260 @@ async function place(user: SessionUser, target: DatabaseTarget, workspaceId: str
   } satisfies Placed;
 }
 
-const relationTarget = (config: Record<string, unknown> | undefined) =>
-  typeof config?.[RELATION_TO] === "string" ? (config[RELATION_TO] as string) : null;
+type Built = {
+  ids: Map<string, string>;
+  props: Map<string, Map<string, PropertyDTO>>;
+};
 
-async function addProperties(
-  databaseId: string,
-  spec: DatabaseTemplateSource,
-  actorId: string,
-  wantRelations: boolean,
-  ids: Map<string, string>,
-) {
-  for (const property of spec.properties) {
-    const target = relationTarget(property.config);
-    if (!!target !== wantRelations) continue;
-    if (!target) {
-      await createProperty({ databaseId, actorId, ...property });
-      continue;
-    }
-    const targetDatabaseId = ids.get(target);
-    if (!targetDatabaseId) continue;
-    const { [RELATION_TO]: _, ...config } = property.config ?? {};
-    await createProperty({
-      databaseId,
-      actorId,
-      name: property.name,
-      type: "relation",
-      config: { ...config, targetDatabaseId },
-    });
+const kindOf = (property: ResolvedProperty) =>
+  relationTarget(property.config)
+    ? 1
+    : property.type === "formula"
+      ? 2
+      : property.type === "rollup"
+        ? 3
+        : 0;
+
+async function refreshProps(built: Built, key: string) {
+  const list = await loadProperties(built.ids.get(key)!);
+  built.props.set(key, new Map(list.map((p) => [p.name, p])));
+  return built.props.get(key)!;
+}
+
+async function addProperties(resolved: ResolvedTemplate, built: Built, actorId: string) {
+  for (const source of resolved.sources) {
+    const props = await refreshProps(built, source.key);
+    const title = [...props.values()].find((p) => p.type === "title");
+    if (title && title.name !== source.titleName)
+      await updateProperty(title.id, { name: source.titleName }, actorId);
   }
+
+  const order = (source: ResolvedSource, property: ResolvedProperty) =>
+    (source.properties.indexOf(property) + 2) * 1024;
+
+  for (const kind of [0, 1, 2, 3]) {
+    for (const source of resolved.sources) {
+      const databaseId = built.ids.get(source.key)!;
+      for (const property of source.properties) {
+        if (kindOf(property) !== kind) continue;
+        const sortIndex = order(source, property);
+        if (kind === 0) {
+          const created = await createProperty({
+            databaseId,
+            actorId,
+            name: property.name,
+            type: property.type,
+            config: cleanTemplateConfig(property.config),
+            options: property.options,
+            sortIndex,
+          });
+          const first = created.options?.find((o) => o.group === "todo") ?? created.options?.[0];
+          if (created.type === "status" && first)
+            await updateProperty(created.id, { config: { defaultOptionId: first.id } }, actorId);
+        } else if (kind === 1) {
+          const targetKey = relationTarget(property.config)!;
+          const targetDatabaseId = built.ids.get(targetKey);
+          if (!targetDatabaseId) continue;
+          const created = await createProperty({
+            databaseId,
+            actorId,
+            name: property.name,
+            type: "relation",
+            config: { ...cleanTemplateConfig(property.config), targetDatabaseId },
+            sortIndex,
+          });
+          const mirrorId = created.config?.syncedPropertyId;
+          const mirrorName =
+            typeof property.config?.[RELATION_REVERSE] === "string"
+              ? (property.config[RELATION_REVERSE] as string)
+              : source.title;
+          if (typeof mirrorId === "string")
+            await updateProperty(mirrorId, { name: mirrorName }, actorId);
+        } else if (kind === 2) {
+          const own = await refreshProps(built, source.key);
+          const expression = String(property.config?.expression ?? "");
+          const compiled = compileFormula(expression, propTypeMap([...own.values()]));
+          await createProperty({
+            databaseId,
+            actorId,
+            name: property.name,
+            type: "formula",
+            config: {
+              ...cleanTemplateConfig(property.config),
+              expression,
+              resultType: compiled.ok ? resultTypeName(compiled.compiled.resultType) : "null",
+            },
+            sortIndex,
+          });
+        } else {
+          const own = await refreshProps(built, source.key);
+          const via = own.get(String(property.config?.[ROLLUP_RELATION] ?? ""));
+          const targetKey = [...built.ids].find(
+            ([, id]) => id === via?.config?.targetDatabaseId,
+          )?.[0];
+          const target = targetKey
+            ? (await refreshProps(built, targetKey)).get(String(property.config?.[ROLLUP_TARGET]))
+            : undefined;
+          if (!via || !target) continue;
+          await createProperty({
+            databaseId,
+            actorId,
+            name: property.name,
+            type: "rollup",
+            config: {
+              ...cleanTemplateConfig(property.config),
+              relationPropertyId: via.id,
+              targetPropertyId: target.id,
+            },
+            sortIndex,
+          });
+        }
+      }
+    }
+  }
+  for (const source of resolved.sources) await refreshProps(built, source.key);
 }
 
 async function addViews(
-  databaseId: string,
+  source: ResolvedSource,
   containerId: string,
-  spec: DatabaseTemplateSource,
+  built: Built,
   actorId: string,
-  name: (view: { name: string }) => string,
 ): Promise<string[]> {
+  const databaseId = built.ids.get(source.key)!;
+  const props = built.props.get(source.key)!;
+  const titleId = [...props.values()].find((p) => p.type === "title")?.id;
+  const everything = [
+    ...(titleId ? [titleId] : []),
+    ...[...source.properties, ...source.mirrors].map((p) => props.get(p.name)?.id),
+  ].filter((id): id is string => !!id);
+
   const made: string[] = [];
-  for (const view of spec.views) {
+  for (const view of source.views) {
+    const config = templateViewConfig(view, props, everything);
     const created = await createView({
       databaseId,
       containerId,
       layout: view.layout,
-      name: name(view),
+      name: view.name,
       actorId,
+      options: config.options,
     });
+    await updateView(
+      created.id,
+      {
+        ...(view.icon ? { icon: view.icon } : {}),
+        ...(config.filter ? { filter: config.filter } : {}),
+        ...(config.sorts.length ? { sorts: config.sorts } : {}),
+        ...(config.group ? { group: config.group } : {}),
+        visibleProperties: config.visibleProperties,
+      },
+      actorId,
+    );
     made.push(created.id);
   }
   return made;
 }
 
-type SeededRows = Map<string, Map<string, string>>;
-
-async function seed(
-  databaseId: string,
-  spec: DatabaseTemplateSource,
+function seedValues(
+  values: Record<string, string> | undefined,
+  props: Map<string, PropertyDTO>,
   actorId: string,
-  rows: SeededRows,
+  now: Date,
 ) {
-  const props = await loadProperties(databaseId);
-  const byName = new Map(props.map((p) => [p.name, p]));
-  const created = new Map<string, string>();
-  for (const row of spec.rows ?? []) {
-    const values: Record<string, unknown> = {};
-    for (const [name, text] of Object.entries(row.values ?? {})) {
-      const prop = byName.get(name);
-      if (!prop || prop.type === "relation") continue;
-      const parsed = propertyType(prop.type).parse?.(
-        seedValue(text),
-        prop.config as never,
-        { options: prop.options } as never,
-      );
-      if (parsed !== undefined) values[prop.id] = parsed;
-    }
-    const made = await createRow({ databaseId, actorId, title: row.title, values });
-    created.set(row.title, made.id);
+  const out: Record<string, unknown> = {};
+  for (const [name, text] of Object.entries(values ?? {})) {
+    const prop = props.get(name);
+    if (!prop || prop.type === "relation") continue;
+    const parsed = parseTemplateValue(prop, text, actorId, now);
+    if (parsed.value !== undefined) out[prop.id] = parsed.value;
   }
-  rows.set(spec.key, created);
+  return out;
 }
 
-async function seedRelations(
-  databaseId: string,
-  spec: DatabaseTemplateSource,
-  actorId: string,
-  rows: SeededRows,
-) {
-  const relations = spec.properties.filter((p) => relationTarget(p.config));
-  if (!relations.length) return;
-  const props = await loadProperties(databaseId);
-  const byName = new Map(props.map((p) => [p.name, p]));
-  for (const row of spec.rows ?? []) {
-    const patch: Record<string, unknown> = {};
-    for (const property of relations) {
-      const text = row.values?.[property.name];
-      const prop = byName.get(property.name);
-      const targets = rows.get(relationTarget(property.config)!);
-      if (!text || !prop || !targets) continue;
-      const ids = text
-        .split(",")
-        .map((title) => targets.get(title.trim()))
-        .filter((id): id is string => !!id);
-      if (ids.length) patch[prop.id] = ids;
+async function setIcon(pageId: string, emoji: string | undefined) {
+  if (!emoji) return;
+  await db()
+    .update(pages)
+    .set({ iconJson: { type: "emoji", emoji } })
+    .where(eq(pages.id, pageId));
+}
+
+async function seedRows(resolved: ResolvedTemplate, built: Built, user: SessionUser) {
+  const now = new Date();
+  const created = new Map<string, Map<string, string>>();
+  for (const source of resolved.sources) {
+    const databaseId = built.ids.get(source.key)!;
+    const props = built.props.get(source.key)!;
+    const titles = new Map<string, string>();
+    for (const row of source.rows) {
+      const made = await createRow({
+        databaseId,
+        actorId: user.id,
+        title: seedTitle(row.title, now),
+        values: seedValues(row.values, props, user.id, now),
+        skipAutomations: true,
+      });
+      titles.set(row.title, made.id);
+      await setIcon(made.id, row.icon);
+      if (row.body?.length) await writeDocument(user, made.id, row.body);
     }
-    const pageId = rows.get(spec.key)?.get(row.title);
-    if (pageId && Object.keys(patch).length)
-      await setPropertyValues(pageId, databaseId, patch, actorId, { skipAutomations: true });
+    for (const page of source.pages) {
+      const made = await createRow({
+        databaseId,
+        actorId: user.id,
+        title: page.title,
+        values: seedValues(page.values, props, user.id, now),
+        isTemplate: true,
+      });
+      await setIcon(made.id, page.icon);
+      await writeDocument(user, made.id, page.body);
+    }
+    created.set(source.key, titles);
   }
+
+  for (const source of resolved.sources) {
+    const databaseId = built.ids.get(source.key)!;
+    const props = built.props.get(source.key)!;
+    for (const row of source.rows) {
+      const patch: Record<string, unknown> = {};
+      for (const [name, text] of Object.entries(row.values ?? {})) {
+        const prop = props.get(name);
+        if (prop?.type !== "relation") continue;
+        const targetKey = [...built.ids].find(
+          ([, id]) => id === prop.config?.targetDatabaseId,
+        )?.[0];
+        const targets = targetKey ? created.get(targetKey) : undefined;
+        const ids = splitRelation(text)
+          .map((title) => targets?.get(title))
+          .filter((id): id is string => !!id);
+        if (ids.length) patch[prop.id] = prop.config?.limit === "single" ? ids.slice(0, 1) : ids;
+      }
+      const pageId = created.get(source.key)?.get(row.title);
+      if (pageId && Object.keys(patch).length)
+        await setPropertyValues(pageId, databaseId, patch, user.id, { skipAutomations: true });
+    }
+  }
+
+  const computed = resolved.sources.filter((s) =>
+    s.properties.some((p) => p.type === "formula" || p.type === "rollup"),
+  );
+  const ordered = [
+    ...computed.filter((s) => !s.properties.some((p) => p.type === "rollup")),
+    ...computed.filter((s) => s.properties.some((p) => p.type === "rollup")),
+  ];
+  for (const source of ordered) await recomputeDatabase(built.ids.get(source.key)!);
 }
 
 async function buildTemplate(
-  template: DatabaseTemplate,
+  resolved: ResolvedTemplate,
   databaseId: string,
   placeholderViewId: string,
-  actorId: string,
+  user: SessionUser,
 ): Promise<string> {
-  const [own, ...rest] = template.sources;
-  const ids = new Map<string, string>([[own.key, databaseId]]);
+  const actorId = user.id;
+  const [own, ...rest] = resolved.sources;
+  const built: Built = { ids: new Map([[own.key, databaseId]]), props: new Map() };
   for (const spec of rest) {
     const added = await addNewSource({
       containerId: databaseId,
@@ -194,37 +346,28 @@ async function buildTemplate(
       withDefaultProperties: false,
       withView: false,
     });
-    ids.set(spec.key, added.sourceId);
+    built.ids.set(spec.key, added.sourceId);
   }
-  for (const spec of template.sources)
-    await addProperties(ids.get(spec.key)!, spec, actorId, false, ids);
-  for (const spec of template.sources)
-    await addProperties(ids.get(spec.key)!, spec, actorId, true, ids);
+  await addProperties(resolved, built, actorId);
 
-  const multi = rest.length > 0;
-  const viewName = (spec: DatabaseTemplateSource) => (view: { name: string }) =>
-    multi && spec.views.length === 1 ? spec.title : view.name;
-  const [first] = await addViews(databaseId, databaseId, own, actorId, viewName(own));
-  for (const spec of rest)
-    await addViews(ids.get(spec.key)!, databaseId, spec, actorId, viewName(spec));
+  const [first] = await addViews(own, databaseId, built, actorId);
+  for (const spec of rest) await addViews(spec, databaseId, built, actorId);
   await updateView(first!, { isDefault: true }, actorId);
   await deleteView(placeholderViewId, actorId);
-  if (multi)
+  if (rest.length)
     await db()
       .update(databases)
       .set({ sourceTitle: own.title })
       .where(eq(databases.pageId, databaseId));
 
-  const rows: SeededRows = new Map();
-  for (const spec of template.sources) await seed(ids.get(spec.key)!, spec, actorId, rows);
-  for (const spec of template.sources) await seedRelations(ids.get(spec.key)!, spec, actorId, rows);
+  await seedRows(resolved, built, user);
   return first!;
 }
 
 export async function createDatabaseFromTemplate(
   user: SessionUser,
   target: DatabaseTarget,
-  choice: { templateId: string } | { layout: DatabaseLayout },
+  choice: { templateId: string; features?: string[] } | { layout: DatabaseLayout },
   workspaceId: string | null = null,
 ): Promise<CreatedDatabase> {
   const template = "templateId" in choice ? databaseTemplate(choice.templateId) : null;
@@ -245,7 +388,9 @@ export async function createDatabaseFromTemplate(
   if (template && !placed.hasIcon) patch.icon = { type: "emoji", emoji: template.emoji };
   if (Object.keys(patch).length) await updatePage(created.databaseId, patch, user.id);
   if (!template) return { pageId: created.databaseId, ...created };
-  const viewId = await buildTemplate(template, created.databaseId, created.viewId, user.id);
+  const features = "features" in choice ? choice.features : undefined;
+  const resolved = resolveDatabaseTemplate(template, features);
+  const viewId = await buildTemplate(resolved, created.databaseId, created.viewId, user);
   return { pageId: created.databaseId, databaseId: created.databaseId, viewId };
 }
 

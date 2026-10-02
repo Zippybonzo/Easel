@@ -18,20 +18,20 @@ import {
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
 import { viewerTimezone } from "../../properties/date";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
 import type { AggregationId, GroupResult, PropertyDTO, RowDTO, ViewDTO } from "../../types";
+import { BulkActionBar } from "../../ui/bulk-actions";
+import type { CellPatch } from "../../ui/bulk-values";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
-import {
-  type RowAction,
-  deleteRows,
-  duplicateRows,
-  rowActionMessage,
-} from "../../ui/row-operations";
+import { orderedSelection, spanInBand } from "../../ui/marquee";
+import { type RowAction, deleteRows } from "../../ui/row-operations";
+import { pressedOn, stickyTopFor, useMarquee } from "../../ui/use-marquee";
+import { useRowActions } from "../../ui/use-row-actions";
 import {
   type ColumnLayout,
   EMPTY_ROW_STATE,
@@ -43,7 +43,7 @@ import {
   stickyStyle,
 } from "./cell";
 import { clipboardMatrix, serialiseHTML, serialiseTSV } from "./clipboard";
-import { copyText, inPopper, isTextField, scrollHostBy, viewportOf } from "./dom";
+import { inPopper, isTextField, isWindow, scrollHostBy, scrollParentOf, viewportOf } from "./dom";
 import {
   type CellPos,
   type GridRange,
@@ -76,7 +76,6 @@ import {
   planClear,
   planPaste,
 } from "./paste";
-import { RowActionBar } from "./row-actions";
 import { useColumnWindow, useRowWindow } from "./use-window";
 import { prefixOffsets, scrollToReveal, stickyLefts } from "./virtual";
 
@@ -98,6 +97,19 @@ const TYPE_TO_EDIT = new Set([
   "relation",
 ]);
 const CLICK_TOGGLES = new Set(["checkbox", "button"]);
+// Presses here keep their own meaning; anywhere else in the table starts a rectangle.
+const NO_MARQUEE = [
+  "[data-cell]",
+  "[data-no-marquee]",
+  "button",
+  "a[href]",
+  "input",
+  "textarea",
+  "select",
+  "[role=checkbox]",
+  "[role=separator]",
+  "[contenteditable=true]",
+].join(", ");
 
 type Selection = {
   section: string;
@@ -107,7 +119,7 @@ type Selection = {
   focusCol: string;
 };
 type Editing = { rowId: string; colId: string; initial: string | null };
-type UndoEntry = { restore: CellValues[]; created: string[] };
+type UndoEntry = { restore: CellValues[]; created: string[]; deleted?: string[] };
 type Resolved = { section: string; anchor: CellPos; focus: CellPos; range: GridRange };
 
 const columnWidth = (property: PropertyDTO, view: ViewDTO | null): number =>
@@ -119,6 +131,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   const { database, view, rows, groups, aggregations, updateView } = store;
   const { readOnly, openRow, members, pageRefs, fileRefs, updateValue } = useDatabase();
   const { toast } = useToast();
+  const rowActions = useRowActions();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -150,6 +163,11 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     });
     return ordered.filter((p) => ids.includes(p.id) || p.type === "title");
   }, [database?.properties, view?.visibleProperties]);
+
+  const editableOrder = useMemo(() => {
+    const shown = new Set(visibleProps.map((p) => p.id));
+    return [...visibleProps, ...(database?.properties ?? []).filter((p) => !shown.has(p.id))];
+  }, [visibleProps, database?.properties]);
 
   const options = useMemo(() => (view ? tableOptions(view) : {}), [view?.options]);
   const widths = useMemo(
@@ -210,12 +228,51 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     [sections, groups, collapsed, readOnly],
   );
   const itemIndex = useMemo(() => new Map(items.map((item, i) => [item.key, i])), [items]);
+  const allIds = useMemo(() => items.flatMap((i) => (i.kind === "row" ? [i.key] : [])), [items]);
+  const selectedRef = useRef<ReadonlySet<string>>(selected);
+  selectedRef.current = selected;
   const [measured, setMeasured] = useState<Map<string, number>>(() => new Map());
   const offsets = useMemo(
     () => prefixOffsets(itemSizes(items, rowHeight, anyWrap ? measured : undefined)),
     [items, rowHeight, anyWrap, measured],
   );
   const { span, hostRef, printing } = useRowWindow(bodyRef, offsets, Math.min(items.length, 100));
+
+  // The header sticks just below the page's own sticky topbar rather than under it.
+  const [stickyTop, setStickyTop] = useState(0);
+  const mounted = !!database && !!view;
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (rootRef.current) setStickyTop(stickyTopFor(rootRef.current));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [mounted]);
+
+  // Once the header is stuck there, the bulk bar docks over it instead of above it.
+  const [stuck, setStuck] = useState(false);
+  const selecting = selected.size > 0;
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!selecting || !root) return setStuck(false);
+    const host = scrollParentOf(root);
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const top = isWindow(host) ? 0 : host.getBoundingClientRect().top;
+      setStuck(root.getBoundingClientRect().top < top + stickyTop - 1);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    check();
+    host.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      host.removeEventListener("scroll", schedule);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [selecting, stickyTop]);
 
   const measureObserver = useRef<ResizeObserver | null>(null);
   const measureNodes = useRef(new Map<string, HTMLElement>());
@@ -316,7 +373,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
           end: top + offsets[index + 1]!,
           viewStart: 0,
           viewEnd: viewport.height,
-          padStart: HEADER_HEIGHT,
+          padStart: HEADER_HEIGHT + stickyTop,
           padEnd: 8,
         }),
       );
@@ -410,7 +467,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   };
 
   const pushUndo = (entry: UndoEntry) => {
-    if (!entry.restore.length && !entry.created.length) return;
+    if (!entry.restore.length && !entry.created.length && !entry.deleted?.length) return;
     undoStack.current.push(entry);
     if (undoStack.current.length > UNDO_LIMIT) undoStack.current.shift();
   };
@@ -418,6 +475,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   const undo = async () => {
     const entry = undoStack.current.pop();
     if (!entry || !database) return;
+    if (entry.deleted?.length) return void rowActions.restore(entry.deleted);
     try {
       if (entry.restore.length) await store.writeCells(entry.restore);
       if (entry.created.length) {
@@ -531,10 +589,31 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   };
 
   const toggleRow = (rowId: string, shift: boolean) => {
-    const order = items.flatMap((item) => (item.kind === "row" ? [item.key] : []));
-    setSelected((prev) => toggleRowSelection(order, prev, rowId, rowAnchor.current, shift));
+    const anchor = rowAnchor.current;
+    setSelected((prev) => toggleRowSelection(allIds, prev, rowId, anchor, shift));
     rowAnchor.current = rowId;
+    setSel(null);
+    focusRoot();
   };
+
+  const clearRows = () => {
+    if (selectedRef.current.size) setSelected(new Set());
+  };
+
+  const deleteSelected = async () => {
+    const ids = orderedSelection(allIds, selected);
+    if (!ids.length || readOnly) return;
+    if (await rowActions.remove(ids)) {
+      setSelected(new Set());
+      setSel(null);
+      pushUndo({ restore: [], created: [], deleted: ids });
+    }
+  };
+
+  const writeSelected = (patches: CellPatch[]) =>
+    void write(patches).catch((e: Error) =>
+      toast(e.message || "Those rows could not be updated", { tone: "error" }),
+    );
 
   const addBelow = (row: RowDTO, section: string) => {
     if (groups) return void store.createRow(groupValues(section));
@@ -596,6 +675,45 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     [readOnly, anyWrap, measure],
   );
 
+  useMarquee({
+    rootRef,
+    ready: !!database && !!view,
+    enabled: true,
+    startsAt: (target) => !!rootRef.current && !pressedOn(target, rootRef.current, NO_MARQUEE),
+    hitTest: (rect) => {
+      const body = bodyRef.current;
+      if (!body) return [];
+      const top = body.getBoundingClientRect().top;
+      const { start, end } = spanInBand(offsets, rect.top - top, rect.bottom - top);
+      const ids: string[] = [];
+      for (let i = start; i < end; i++) {
+        const item = items[i];
+        if (item?.kind === "row") ids.push(item.key);
+      }
+      return ids;
+    },
+    selection: () => selectedRef.current,
+    onChange: (next) => setSelected(next),
+    onStart: () => {
+      if (editing) {
+        commitOpenEditor();
+        setEditing(null);
+      }
+      setSel(null);
+      focusRoot();
+    },
+    onCommit: () => {
+      const first = allIds.find((id) => selectedRef.current.has(id));
+      if (first) rowAnchor.current = first;
+      focusRoot();
+    },
+    onEmptyClick: () => {
+      clearRows();
+      setSel(null);
+    },
+    scrollX: () => scrollerRef.current,
+  });
+
   const clipboard = useRef({
     copy: (_e: ClipboardEvent, _cut: boolean) => {},
     paste: (_e: ClipboardEvent) => {},
@@ -630,8 +748,10 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     const onDown = (e: MouseEvent) => {
       const target = e.target as Element | null;
       if (!target || rootRef.current?.contains(target) || inPopper(target)) return;
-      if (target.closest("[role=toolbar]")) return;
+      if (target.closest("[role=toolbar], [role=status]")) return;
       setSel(null);
+      if (!e.shiftKey && !e.metaKey && !e.ctrlKey && selectedRef.current.size)
+        setSelected(new Set());
     };
     const onUp = () => {
       drag.current = null;
@@ -674,6 +794,16 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   }, [view?.id]);
 
   useEffect(() => {
+    setSelected((prev) => {
+      if (!prev.size) return prev;
+      const present = new Set(allIds);
+      for (const id of prev)
+        if (!present.has(id)) return new Set([...prev].filter((x) => present.has(x)));
+      return prev;
+    });
+  }, [allIds]);
+
+  useEffect(() => {
     if (store.loadingMore || store.loadMoreError || printing) return;
     for (let i = span.start; i < Math.min(items.length, span.end + 20); i++) {
       const item = items[i]!;
@@ -712,9 +842,25 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (editing || e.target !== rootRef.current) return;
+    if (editing) return;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
+    // Row shortcuts also work from a gutter checkbox or the bulk bar, which keep focus.
+    if (e.target !== rootRef.current) {
+      const target = e.target as Element;
+      if (!rootRef.current?.contains(target) || isTextField(target) || inPopper(target)) return;
+      if (target.closest("[role=toolbar]") && !mod) return;
+      if (mod && key === "a") {
+        e.preventDefault();
+        setSel(null);
+        setSelected(new Set(allIds));
+        focusRoot();
+      } else if (!mod && selected.size && (e.key === "Backspace" || e.key === "Delete")) {
+        e.preventDefault();
+        void deleteSelected();
+      }
+      return;
+    }
     if (e.key === "Escape") {
       if (resolved && !isSingleCell(resolved.range)) select(resolved.section, resolved.anchor);
       else if (resolved) setSel(null);
@@ -726,11 +872,17 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       void undo();
       return;
     }
-    if (!resolved) return;
     if (mod && key === "a") {
       e.preventDefault();
-      const count = sectionMap.get(resolved.section)?.rows.length ?? 0;
-      select(resolved.section, { r: 0, c: 0 }, { r: count - 1, c: visibleProps.length - 1 });
+      setSel(null);
+      setSelected(new Set(allIds));
+      return;
+    }
+    if (!resolved) {
+      if (selected.size && !mod && (e.key === "Backspace" || e.key === "Delete")) {
+        e.preventDefault();
+        void deleteSelected();
+      }
       return;
     }
     if (e.key === "Enter" && !e.shiftKey && !mod) {
@@ -773,6 +925,18 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     const hit = cellFromEvent(e.target);
     if (!hit) return;
     if (editing && editing.rowId === hit.rowId && editing.colId === hit.colId) return;
+    const rowPick = e.metaKey || e.ctrlKey || (e.shiftKey && selected.size > 0 && !resolved);
+    if (rowPick) {
+      e.preventDefault();
+      if (editing) {
+        commitOpenEditor();
+        setEditing(null);
+      }
+      focusRoot();
+      toggleRow(hit.rowId, e.shiftKey);
+      return;
+    }
+    clearRows();
     if (editing) {
       commitOpenEditor();
       setEditing(null);
@@ -843,8 +1007,6 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     await store.reloadRows();
   };
 
-  const allIds = useMemo(() => items.flatMap((i) => (i.kind === "row" ? [i.key] : [])), [items]);
-
   if (!database || !view) return null;
 
   const stateFor = (item: Extract<GridItem, { kind: "row" }>): RowState => {
@@ -875,7 +1037,6 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             layout={layout}
             state={stateFor(item)}
             selected={selected.has(item.key)}
-            selecting={selected.size > 0}
             sortable={sortable}
             readOnly={readOnly}
             handlers={handlers}
@@ -940,7 +1101,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   const top = offsets[span.start] ?? 0;
   const bottom = total - (offsets[span.end] ?? total);
   const visible = items.slice(span.start, span.end);
-  const selectedIds = [...selected];
+  const selectedIds = selected.size ? orderedSelection(allIds, selected) : [];
 
   return (
     <DndContext
@@ -954,6 +1115,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       <div
         ref={rootRef}
         data-hang={hang || undefined}
+        data-selecting={selected.size ? "" : undefined}
         className={cn(
           "group/table relative w-full outline-none",
           hang &&
@@ -977,15 +1139,40 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
         onBlur={onBlur}
       >
         <TableHeader
+          stickyTop={stickyTop}
           ref={headerRef}
           store={store}
           layout={layout}
           allSelected={selected.size > 0 && selected.size === allIds.length}
           someSelected={selected.size > 0}
-          onSelectAll={(on) => setSelected(on ? new Set(allIds) : new Set())}
+          onSelectAll={(on) => {
+            setSel(null);
+            setSelected(on ? new Set(allIds) : new Set());
+          }}
           onWheelX={(dx) => {
             if (scrollerRef.current) scrollerRef.current.scrollLeft += dx;
           }}
+          bar={
+            <BulkActionBar
+              ids={selectedIds}
+              rowById={(id) => rowById.get(id)}
+              visible={visibleProps}
+              properties={editableOrder}
+              readOnly={readOnly}
+              onWrite={writeSelected}
+              onRemoved={(ids, action) => {
+                if (action === "delete") pushUndo({ restore: [], created: [], deleted: ids });
+                setSelected(new Set());
+                setSel(null);
+              }}
+              onClear={() => setSelected(new Set())}
+              onSelectAll={() => setSelected(new Set(allIds))}
+              className={cn(
+                "absolute left-0 z-30 max-w-[calc(100%-8px)] lg:group-data-[hang]/table:left-[64px] lg:group-data-[hang]/table:max-w-[calc(100%-72px)]",
+                stuck ? "top-px" : "bottom-full mb-1",
+              )}
+            />
+          }
         />
         <div ref={scrollerRef} className="easel-scroll w-full overflow-x-auto overflow-y-hidden">
           <div className="min-w-max">
@@ -1006,35 +1193,6 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
           </div>
         </div>
       </div>
-      {selected.size ? (
-        <RowActionBar
-          count={selected.size}
-          properties={visibleProps}
-          sample={rowById.get(selectedIds[0]!) ?? null}
-          readOnly={readOnly}
-          onClear={() => setSelected(new Set())}
-          onSelectAll={() => setSelected(new Set(allIds))}
-          onCopy={() => void copyText(serialiseTSV(selectedRowsMatrix()))}
-          onApply={(property, value) =>
-            void write(selectedIds.map((pageId) => ({ pageId, values: { [property.id]: value } })))
-              .then(() => undefined)
-              .catch((e: Error) => toast(e.message || "Those rows could not be updated"))
-          }
-          onDuplicate={async () => {
-            await duplicateRows(database.pageId, selectedIds);
-            await store.reloadRows();
-            setSelected(new Set());
-            toast(rowActionMessage("duplicate", selectedIds.length));
-          }}
-          onDelete={async () => {
-            await deleteRows(database.pageId, selectedIds);
-            await store.reloadRows();
-            setSelected(new Set());
-            setSel(null);
-            toast(rowActionMessage("delete", selectedIds.length));
-          }}
-        />
-      ) : null}
       <DragOverlay dropAnimation={dragDropAnimation()}>
         {dragging ? (
           <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-primary)] px-2 py-1 text-[14px] shadow-[var(--shadow-popover)]">

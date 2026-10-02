@@ -9,15 +9,25 @@ import {
   TEMPLATE_CATEGORIES,
   previewBlocks,
 } from "@/templates";
-import { Building2, FileText } from "@/ui/icons";
+import {
+  DATABASE_TEMPLATES,
+  DATABASE_TEMPLATE_CATEGORIES,
+  type DatabaseTemplate,
+  templateMatches,
+} from "@/templates/databases";
+import { ArrowLeft, Loader2, Search } from "@/ui/icons";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../app/providers";
 import { Button } from "../button";
+import { Icon } from "../icon";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
+import { TemplateCustomizer } from "./customize-lazy";
+import { DatabaseThumbnail, PageThumbnail, TemplateCard } from "./thumbnail";
 
 const ReadOnlyEditor = dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
   ssr: false,
@@ -30,9 +40,53 @@ export type TemplateTarget =
 
 type WorkspaceTemplate = { id: string; title: string; icon: PageIconValue };
 
-type Selection = { kind: "built-in"; id: string } | { kind: "workspace"; id: string };
+type Item =
+  | { key: string; kind: "page"; category: string; template: BuiltInTemplate }
+  | { key: string; kind: "database"; category: string; template: DatabaseTemplate }
+  | { key: string; kind: "workspace"; category: string; template: WorkspaceTemplate };
 
+const SUGGESTED = "suggested";
 const WORKSPACE = "workspace";
+
+const SUGGESTED_KEYS = [
+  "database:tasks",
+  "database:projects",
+  "database:docs",
+  "page:meeting-notes",
+  "database:classes",
+  "page:weekly-plan",
+  "database:crm",
+  "database:habit-tracker",
+  "page:design-spec",
+];
+
+const CATEGORY_ICONS: Record<string, string> = {
+  [SUGGESTED]: "Sparkles",
+  projects: "SquareKanban",
+  docs: "BookOpen",
+  meetings: "CalendarDays",
+  engineering: "Code",
+  design: "Palette",
+  marketing: "Megaphone",
+  people: "Users",
+  school: "GraduationCap",
+  personal: "Heart",
+  finance: "Wallet",
+  [WORKSPACE]: "Building2",
+};
+
+function galleryCategories(): { id: string; label: string }[] {
+  const list: { id: string; label: string }[] = DATABASE_TEMPLATE_CATEGORIES.map((c) => ({
+    id: c.id,
+    label: c.label,
+  }));
+  for (const c of TEMPLATE_CATEGORIES)
+    if (!list.some((existing) => existing.id === c.id)) {
+      const after = list.findIndex((existing) => existing.id === "engineering");
+      list.splice(after >= 0 ? after + 1 : list.length, 0, { id: c.id, label: c.label });
+    }
+  return list;
+}
 
 function useWorkspaceTemplates(enabled: boolean) {
   const [items, setItems] = useState<WorkspaceTemplate[] | null>(null);
@@ -92,6 +146,112 @@ function WorkspacePreview({ template }: { template: WorkspaceTemplate }) {
   );
 }
 
+function WorkspaceThumbnail({ template }: { template: WorkspaceTemplate }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-bold">
+        <PageIcon icon={template.icon} size={15} />
+        <span className="truncate">{template.title || "Untitled"}</span>
+      </div>
+      {[82, 64, 74, 48, 58].map((width, i) => (
+        <span
+          key={i}
+          className="block h-[7px] rounded-full bg-[var(--bg-active)]"
+          style={{ width: `${width}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
+  if (item.kind === "database")
+    return (
+      <TemplateCard
+        title={item.template.name}
+        emoji={item.template.emoji}
+        description={item.template.description}
+        tint={item.template.tint}
+        badge="Database"
+        onPick={onOpen}
+      >
+        <DatabaseThumbnail template={item.template} />
+      </TemplateCard>
+    );
+  if (item.kind === "page")
+    return (
+      <TemplateCard
+        title={item.template.name}
+        emoji={item.template.emoji}
+        description={item.template.description}
+        badge="Page"
+        onPick={onOpen}
+      >
+        <PageThumbnail template={item.template} />
+      </TemplateCard>
+    );
+  return (
+    <TemplateCard
+      title={item.template.title || "Untitled"}
+      emoji={<PageIcon icon={item.template.icon} size={15} />}
+      description="Copies this page, including its sub-pages and databases."
+      onPick={onOpen}
+    >
+      <WorkspaceThumbnail template={item.template} />
+    </TemplateCard>
+  );
+}
+
+function PageDetail({
+  item,
+  busy,
+  onBack,
+  onUse,
+}: {
+  item: Extract<Item, { kind: "page" | "workspace" }>;
+  busy: boolean;
+  onBack: () => void;
+  onUse: () => void;
+}) {
+  const name = item.kind === "page" ? item.template.name : item.template.title || "Untitled";
+  const description =
+    item.kind === "page"
+      ? item.template.description
+      : "Copies this page, including its sub-pages and databases.";
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <DialogPrimitive.Title className="sr-only">{name}</DialogPrimitive.Title>
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-[var(--border)] py-3 pl-3 pr-12 sm:pl-4">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to templates"
+          className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+        >
+          <ArrowLeft size={18} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[15px] font-semibold">{name}</div>
+          <div className="truncate text-[13px] text-[var(--text-secondary)]">{description}</div>
+        </div>
+        <Button variant="primary" disabled={busy} onClick={onUse}>
+          {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+          {busy ? "Adding…" : "Use template"}
+        </Button>
+      </div>
+      <div className="easel-scroll min-h-0 flex-1 overflow-y-auto pb-10">
+        <div className="mx-auto w-full max-w-[900px]">
+          {item.kind === "page" ? (
+            <BuiltInPreview template={item.template} />
+          ) : (
+            <WorkspacePreview template={item.template} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function TemplateGallery({
   target,
   onDone,
@@ -104,179 +264,220 @@ export function TemplateGallery({
   const { user } = useWorkspace();
   const { toast } = useToast();
   const router = useRouter();
-  const [category, setCategory] = useState<string>(TEMPLATE_CATEGORIES[0]!.id);
-  const [selection, setSelection] = useState<Selection>({
-    kind: "built-in",
-    id: BUILT_IN_TEMPLATES[0]!.id,
-  });
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<string>(SUGGESTED);
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const member = user.role !== "guest";
   const workspaceTemplates = useWorkspaceTemplates(member);
 
-  const visibleBuiltIn = BUILT_IN_TEMPLATES.filter((t) => t.category === category);
-  const showingWorkspace = category === WORKSPACE;
+  const items = useMemo<Item[]>(
+    () => [
+      ...DATABASE_TEMPLATES.map(
+        (t): Item => ({
+          key: `database:${t.id}`,
+          kind: "database",
+          category: t.category,
+          template: t,
+        }),
+      ),
+      ...BUILT_IN_TEMPLATES.map(
+        (t): Item => ({ key: `page:${t.id}`, kind: "page", category: t.category, template: t }),
+      ),
+      ...(workspaceTemplates ?? []).map(
+        (t): Item => ({
+          key: `workspace:${t.id}`,
+          kind: "workspace",
+          category: WORKSPACE,
+          template: t,
+        }),
+      ),
+    ],
+    [workspaceTemplates],
+  );
 
-  useEffect(() => {
-    if (showingWorkspace) {
-      const first = workspaceTemplates?.[0];
-      if (first) setSelection({ kind: "workspace", id: first.id });
-    } else if (visibleBuiltIn[0]) setSelection({ kind: "built-in", id: visibleBuiltIn[0].id });
-  }, [category, showingWorkspace, workspaceTemplates === null]);
+  const categories = useMemo(
+    () => [
+      { id: SUGGESTED, label: "Suggested" },
+      ...galleryCategories().filter((c) => items.some((i) => i.category === c.id)),
+      ...(member ? [{ id: WORKSPACE, label: "Workspace templates" }] : []),
+    ],
+    [items, member],
+  );
 
-  const selectedBuiltIn =
-    selection.kind === "built-in" ? BUILT_IN_TEMPLATES.find((t) => t.id === selection.id) : null;
-  const selectedWorkspace =
-    selection.kind === "workspace" ? workspaceTemplates?.find((t) => t.id === selection.id) : null;
-  const canUse = !!(selectedBuiltIn || selectedWorkspace);
+  const needle = query.trim().toLowerCase();
+  const matches = (item: Item) => {
+    if (item.kind === "database") return templateMatches(item.template, needle);
+    const t = item.template;
+    const text =
+      item.kind === "page"
+        ? `${item.template.name} ${item.template.description} ${item.template.title}`
+        : (t as WorkspaceTemplate).title;
+    return needle.split(/\s+/).every((word) => text.toLowerCase().includes(word));
+  };
+  const shown = needle
+    ? items.filter(matches)
+    : category === SUGGESTED
+      ? SUGGESTED_KEYS.map((key) => items.find((i) => i.key === key)).filter((i): i is Item => !!i)
+      : items.filter((i) => i.category === category);
+  const heading = needle
+    ? `${shown.length} ${shown.length === 1 ? "result" : "results"}`
+    : (categories.find((c) => c.id === category)?.label ?? "");
 
-  const use = async () => {
-    if (!canUse || busy) return;
+  const open = openKey ? items.find((i) => i.key === openKey) : undefined;
+
+  const finish = async (pageId: string) => {
+    window.dispatchEvent(new Event("easel:sidebar-refresh"));
+    onDone?.();
+    if ("pageId" in target) window.location.reload();
+    else router.push(`/${pageId}`);
+  };
+
+  const applyPage = async (item: Extract<Item, { kind: "page" | "workspace" }>) => {
+    if (busy) return;
     setBusy(true);
     try {
       const body =
-        selection.kind === "built-in"
-          ? { templateId: selection.id }
-          : { sourcePageId: selection.id };
-      if ("pageId" in target) {
-        await apiPost(`/api/pages/${target.pageId}/apply-template`, body);
-        window.dispatchEvent(new Event("easel:sidebar-refresh"));
-        onDone?.();
-        window.location.reload();
-        return;
-      }
-      const page = await apiPost<{ id: string }>("/api/pages", target);
-      await apiPost(`/api/pages/${page.id}/apply-template`, body);
-      window.dispatchEvent(new Event("easel:sidebar-refresh"));
-      onDone?.();
-      router.push(`/${page.id}`);
+        item.kind === "page"
+          ? { templateId: item.template.id }
+          : { sourcePageId: item.template.id };
+      const pageId =
+        "pageId" in target
+          ? target.pageId
+          : (await apiPost<{ id: string }>("/api/pages", target)).id;
+      await apiPost(`/api/pages/${pageId}/apply-template`, body);
+      await finish(pageId);
     } catch (e) {
       toast((e as Error).message || "Could not use this template", { tone: "error" });
       setBusy(false);
     }
   };
 
-  const categories = [
-    ...TEMPLATE_CATEGORIES,
-    ...(member ? [{ id: WORKSPACE, label: "Workspace templates" }] : []),
-  ];
+  const createDatabase = async (template: DatabaseTemplate, features: string[]) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await apiPost<{ pageId: string }>("/api/databases/from-template", {
+        target,
+        templateId: template.id,
+        features,
+      });
+      await finish(res.pageId);
+    } catch (e) {
+      toast((e as Error).message || "Could not create the database", { tone: "error" });
+      setBusy(false);
+    }
+  };
+
+  if (open?.kind === "database")
+    return (
+      <div className={cn("flex min-h-0 flex-col", className)}>
+        <DialogPrimitive.Title className="sr-only">
+          Customize {open.template.name}
+        </DialogPrimitive.Title>
+        <TemplateCustomizer
+          template={open.template}
+          busy={busy}
+          onBack={() => setOpenKey(null)}
+          onContinue={(features) => void createDatabase(open.template, features)}
+        />
+      </div>
+    );
+
+  if (open)
+    return (
+      <div className={cn("flex min-h-0 flex-col", className)}>
+        <PageDetail
+          item={open}
+          busy={busy}
+          onBack={() => setOpenKey(null)}
+          onUse={() => void applyPage(open)}
+        />
+      </div>
+    );
 
   return (
-    <div className={cn("flex min-h-0 flex-col md:flex-row", className)}>
-      <nav
-        aria-label="Template categories"
-        className="easel-scroll flex shrink-0 gap-0.5 overflow-x-auto border-b border-[var(--border)] p-2 md:w-[188px] md:flex-col md:overflow-y-auto md:border-b-0 md:border-r"
-      >
-        <div className="hidden px-2 pb-1 pt-2 text-[12px] font-medium text-[var(--text-tertiary)] md:block">
+    <div className={cn("flex min-h-0 flex-col", className)}>
+      <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] py-3 pl-4 pr-12 sm:pl-5">
+        <DialogPrimitive.Title className="shrink-0 text-[16px] font-semibold">
           Templates
-        </div>
-        {categories.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => setCategory(c.id)}
-            aria-current={category === c.id ? "true" : undefined}
-            className={cn(
-              "easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] whitespace-nowrap",
-              category === c.id
-                ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
-            )}
-          >
-            {c.id === WORKSPACE ? <Building2 size={14} /> : null}
-            {c.label}
-          </button>
-        ))}
-      </nav>
-
-      <div className="easel-scroll flex max-h-[180px] shrink-0 flex-row gap-1 overflow-x-auto border-b border-[var(--border)] p-2 md:max-h-none md:w-[224px] md:flex-col md:overflow-y-auto md:border-b-0 md:border-r">
-        {showingWorkspace ? (
-          workspaceTemplates === null ? (
-            <Skeleton className="h-8 w-full" />
-          ) : workspaceTemplates.length ? (
-            workspaceTemplates.map((t) => (
-              <TemplateRow
-                key={t.id}
-                active={selection.kind === "workspace" && selection.id === t.id}
-                onClick={() => setSelection({ kind: "workspace", id: t.id })}
-                icon={<PageIcon icon={t.icon} size={16} />}
-                label={t.title || "Untitled"}
-              />
-            ))
-          ) : (
-            <p className="px-2 py-3 text-[13px] leading-[1.5] text-[var(--text-tertiary)]">
-              No workspace templates yet. Open a page's menu and choose Use as template.
-            </p>
-          )
-        ) : (
-          visibleBuiltIn.map((t) => (
-            <TemplateRow
-              key={t.id}
-              active={selection.kind === "built-in" && selection.id === t.id}
-              onClick={() => setSelection({ kind: "built-in", id: t.id })}
-              icon={<span className="text-[15px] leading-none">{t.emoji}</span>}
-              label={t.name}
-            />
-          ))
-        )}
-        {!showingWorkspace && !visibleBuiltIn.length ? (
-          <p className="px-2 py-3 text-[13px] text-[var(--text-tertiary)]">
-            No templates in this category yet.
-          </p>
-        ) : null}
+        </DialogPrimitive.Title>
+        <label className="relative mx-auto block w-full max-w-[420px]">
+          <Search
+            size={15}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
+          />
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search templates"
+            aria-label="Search templates"
+            className="h-9 w-full rounded-[10px] bg-[var(--bg-input)] pl-9 pr-3 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
+          />
+        </label>
       </div>
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="easel-scroll min-h-[280px] flex-1 overflow-y-auto">
-          {selectedBuiltIn ? (
-            <BuiltInPreview template={selectedBuiltIn} />
-          ) : selectedWorkspace ? (
-            <WorkspacePreview template={selectedWorkspace} />
-          ) : (
-            <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-2 text-[var(--text-tertiary)]">
-              <FileText size={28} />
-              <span className="text-[14px]">Select a template to preview it</span>
-            </div>
-          )}
-        </div>
-        <div className="flex items-center gap-3 border-t border-[var(--border)] px-4 py-3">
-          <p className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-secondary)]">
-            {selectedBuiltIn?.description ??
-              (selectedWorkspace ? "Copies this page, including its sub-pages and databases." : "")}
-          </p>
-          <Button variant="primary" disabled={!canUse || busy} onClick={use}>
-            {busy ? "Adding…" : "Use template"}
-          </Button>
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <nav
+          aria-label="Template categories"
+          className="easel-scroll flex shrink-0 gap-0.5 overflow-x-auto border-b border-[var(--border)] p-2 md:w-[212px] md:flex-col md:overflow-y-auto md:border-b-0 md:border-r"
+        >
+          {categories.map((c) => {
+            const active = !needle && category === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  setCategory(c.id);
+                  setQuery("");
+                }}
+                aria-current={active ? "true" : undefined}
+                className={cn(
+                  "easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] whitespace-nowrap",
+                  active
+                    ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+                )}
+              >
+                <Icon
+                  name={CATEGORY_ICONS[c.id] ?? "LayoutTemplate"}
+                  size={15}
+                  className={active ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"}
+                />
+                {c.label}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="easel-scroll min-h-0 flex-1 overflow-y-auto">
+          <div className="px-4 pb-10 pt-4 sm:px-6 sm:pt-5">
+            <h2 className="mb-3 text-[14px] font-semibold text-[var(--text-secondary)]">
+              {heading}
+            </h2>
+            {category === WORKSPACE && !needle && workspaceTemplates === null ? (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <Skeleton className="h-[222px] rounded-[12px]" />
+                <Skeleton className="h-[222px] rounded-[12px]" />
+              </div>
+            ) : shown.length ? (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {shown.map((item) => (
+                  <ItemCard key={item.key} item={item} onOpen={() => setOpenKey(item.key)} />
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-[12px] bg-[var(--bg-hover)] px-4 py-8 text-center text-[14px] leading-[1.5] text-[var(--text-tertiary)]">
+                {needle
+                  ? `Nothing matches “${query.trim()}”.`
+                  : category === WORKSPACE
+                    ? "No workspace templates yet. Open a page’s menu and choose Use as template."
+                    : "No templates in this category yet."}
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </div>
-  );
-}
-
-function TemplateRow({
-  active,
-  onClick,
-  icon,
-  label,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={active ? "true" : undefined}
-      className={cn(
-        "easel-hover flex h-[32px] w-full shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] md:w-full",
-        active
-          ? "bg-[var(--bg-active)] font-medium"
-          : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
-      )}
-    >
-      <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center">{icon}</span>
-      <span className="truncate">{label}</span>
-    </button>
   );
 }

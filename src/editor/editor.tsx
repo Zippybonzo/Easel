@@ -6,7 +6,6 @@ import { useCreateBlockNote } from "@blocknote/react";
 import {
   AddCommentButton,
   BasicTextStyleButton,
-  ColorStyleButton,
   CreateLinkButton,
   FileCaptionButton,
   FilePanelController,
@@ -46,6 +45,7 @@ import { BlockHandleMenu, blockLink } from "./block-menu";
 import { EaselEditorContext } from "./blocks/editor-context";
 import { codeHighlightExtension } from "./code-highlight";
 import { type ConnectionStatus, EaselProvider } from "./collab/provider";
+import { TextColorButton } from "./color-menu";
 import { EaselThreadStore } from "./comments-store";
 import { singlePastedUrl } from "./embed-url";
 import { createFilePanel } from "./file-panel";
@@ -570,7 +570,7 @@ function CollaborativeEditor({
                         />
                         <BasicTextStyleButton basicTextStyle="strike" key="strikeStyleButton" />
                         <BasicTextStyleButton basicTextStyle="code" key="codeStyleButton" />
-                        <ColorStyleButton key="colorStyleButton" />
+                        <TextColorButton key="colorStyleButton" />
                       </FormattingToolbar>
                     )}
                   />

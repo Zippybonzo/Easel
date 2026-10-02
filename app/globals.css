@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "../src/ui/tokens.css";
 @import "../src/editor/theme/notion.css";
+@import "../src/editor/theme/page-themes.css";
 @import "../src/ui/print.css";
 
 @source "../node_modules/@blocknote/shadcn/dist/blocknote-shadcn.js";
@@ -796,8 +797,10 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 }
 
 /* Guarantees a comfortable hit area without changing the painted size. */
-.easel-tap-target {
-  position: relative;
+@layer base {
+  .easel-tap-target {
+    position: relative;
+  }
 }
 @media (pointer: coarse) {
   .easel-tap-target::after {

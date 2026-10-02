@@ -14,8 +14,17 @@ type Entry = { value: unknown; expiresAt: number };
 const MAX_ENTRIES = 2_000;
 const SWEEP_INTERVAL_MS = 1_000;
 
-const store = new Map<string, Entry>();
-const inflight = new Map<string, Promise<unknown>>();
+/**
+ * One store per isolate, not per module instance. The Worker entry (WebSocket admission,
+ * queue, cron, Durable Objects) and the Next.js server bundle each carry their own copy of
+ * this module, so module-scope Maps meant a socket upgrade re-ran the permission queries
+ * the page render had just cached, and an invalidation in one copy never reached the other.
+ */
+const shared = globalThis as typeof globalThis & {
+  __easelLocalCache?: { store: Map<string, Entry>; inflight: Map<string, Promise<unknown>> };
+};
+shared.__easelLocalCache ??= { store: new Map(), inflight: new Map() };
+const { store, inflight } = shared.__easelLocalCache;
 let lastSweep = 0;
 
 function prune(): void {

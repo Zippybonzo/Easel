@@ -34,7 +34,7 @@ import {
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { memo, useMemo, useState } from "react";
+import { type MouseEvent, memo, useMemo, useRef, useState } from "react";
 import { aggregationShortLabel, formatAggregation } from "../../aggregate";
 import { COLUMN_PREFIX, droppedBelow } from "../../board-move";
 import { boardGroupableTypes } from "../../groups";
@@ -45,6 +45,15 @@ import { PropertyCell, hasCardValue } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
+import type { RowAction } from "../../ui/row-operations";
+import { useViewSelection } from "../../ui/use-view-selection";
+
+type CardSelection = {
+  selected: ReadonlySet<string>;
+  pick: (e: MouseEvent, id: string) => boolean;
+  getSelection: () => string[];
+  onRowsChanged: (ids: string[], action: RowAction) => void;
+};
 
 export function BoardView({ store }: { store: DatabaseStore }) {
   const { database, view, groups, rows, updateView, refresh, hiddenGroups } = store;
@@ -71,6 +80,31 @@ export function BoardView({ store }: { store: DatabaseStore }) {
   const cardLook = useMemo(
     () => ({ preview, fitImage, large, icons }),
     [preview, fitImage, large, icons],
+  );
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const order = useMemo(
+    () =>
+      (groups ?? [])
+        .filter((g) => !view?.group?.collapsed?.includes(g.key))
+        .flatMap((g) => (g.rows ?? []).map((r) => r.id)),
+    [groups, view?.group?.collapsed],
+  );
+  const selection = useViewSelection({
+    store,
+    rootRef: scrollerRef,
+    order,
+    visible: cardProps,
+    anchorX: () => scrollerRef.current,
+    ready: !!groupProperty,
+  });
+  const cardSelection = useMemo<CardSelection>(
+    () => ({
+      selected: selection.selected,
+      pick: selection.pick,
+      getSelection: selection.getSelection,
+      onRowsChanged: selection.onRowsChanged,
+    }),
+    [selection.selected, selection.pick, selection.getSelection, selection.onRowsChanged],
   );
 
   if (!database || !view) return null;
@@ -133,43 +167,51 @@ export function BoardView({ store }: { store: DatabaseStore }) {
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <div className="easel-snap-x easel-touch-scroll flex gap-4 overflow-x-auto easel-scroll pb-4">
-        {columns.map((column) => (
-          <BoardColumn
-            key={column.key}
-            column={column}
-            store={store}
-            groupProperty={groupProperty}
-            cardProps={cardProps}
-            cardLook={cardLook}
-          />
-        ))}
-        {hiddenGroups.length ? (
-          <HiddenGroups
-            hidden={hiddenGroups}
-            status={groupProperty.type === "status"}
-            onShow={(key) =>
-              updateView({
-                group: {
-                  ...(view.group ?? { propertyId: groupProperty.id }),
-                  hidden: (view.group?.hidden ?? []).filter((k) => k !== key),
-                },
-              })
-            }
-          />
-        ) : null}
-        {!readOnly ? (
-          <AddGroup
-            onAdd={async (name) => {
-              try {
-                await apiPost(`/api/properties/${groupProperty.id}/options`, { name });
-                refresh();
-              } catch (e) {
-                toast((e as Error).message || "Couldn't add the group", { tone: "error" });
+      <div className="relative">
+        {selection.bar}
+        <div
+          ref={scrollerRef}
+          className="easel-snap-x easel-touch-scroll flex gap-4 overflow-x-auto easel-scroll pb-4 outline-none"
+          {...selection.rootProps}
+        >
+          {columns.map((column) => (
+            <BoardColumn
+              key={column.key}
+              column={column}
+              store={store}
+              groupProperty={groupProperty}
+              cardProps={cardProps}
+              cardLook={cardLook}
+              selection={cardSelection}
+            />
+          ))}
+          {hiddenGroups.length ? (
+            <HiddenGroups
+              hidden={hiddenGroups}
+              status={groupProperty.type === "status"}
+              onShow={(key) =>
+                updateView({
+                  group: {
+                    ...(view.group ?? { propertyId: groupProperty.id }),
+                    hidden: (view.group?.hidden ?? []).filter((k) => k !== key),
+                  },
+                })
               }
-            }}
-          />
-        ) : null}
+            />
+          ) : null}
+          {!readOnly ? (
+            <AddGroup
+              onAdd={async (name) => {
+                try {
+                  await apiPost(`/api/properties/${groupProperty.id}/options`, { name });
+                  refresh();
+                } catch (e) {
+                  toast((e as Error).message || "Couldn't add the group", { tone: "error" });
+                }
+              }}
+            />
+          ) : null}
+        </div>
       </div>
       <DragOverlay dropAnimation={dragDropAnimation()}>
         {dragging ? <Card row={dragging} cardProps={cardProps} look={cardLook} dragging /> : null}
@@ -184,12 +226,14 @@ function BoardColumn({
   groupProperty,
   cardProps,
   cardLook,
+  selection,
 }: {
   column: GroupResult;
   store: DatabaseStore;
   groupProperty: PropertyDTO;
   cardProps: PropertyDTO[];
   cardLook: CardLook;
+  selection: CardSelection;
 }) {
   const { view, updateView, createRow } = store;
   const { readOnly } = useDatabase();
@@ -368,6 +412,8 @@ function BoardColumn({
               columnKey={column.key}
               cardProps={cardProps}
               look={cardLook}
+              selected={selection.selected.has(row.id)}
+              selection={selection}
             />
           ))}
         </SortableContext>
@@ -508,11 +554,15 @@ function SortableCard({
   columnKey,
   cardProps,
   look,
+  selected,
+  selection,
 }: {
   row: RowDTO;
   columnKey: string;
   cardProps: PropertyDTO[];
   look: CardLook;
+  selected: boolean;
+  selection: CardSelection;
 }) {
   const { readOnly } = useDatabase();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -521,10 +571,17 @@ function SortableCard({
     disabled: readOnly,
   });
   return (
-    <RowContextMenu rowId={row.id}>
+    <RowContextMenu
+      rowId={row.id}
+      getSelection={selection.getSelection}
+      onChanged={selection.onRowsChanged}
+    >
       <div
         ref={setNodeRef}
-        className="easel-row-in rounded-[8px] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+        data-marquee-id={row.id}
+        data-selected={selected || undefined}
+        onClickCapture={(e) => selection.pick(e, row.id)}
+        className="easel-row-in rounded-[8px] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
         style={{
           transform: CSS.Transform.toString(transform),
           transition,
@@ -533,7 +590,7 @@ function SortableCard({
         {...attributes}
         {...listeners}
       >
-        <Card row={row} cardProps={cardProps} look={look} />
+        <Card row={row} cardProps={cardProps} look={look} selected={selected} />
       </div>
     </RowContextMenu>
   );
@@ -544,11 +601,13 @@ const Card = memo(function Card({
   cardProps,
   look,
   dragging,
+  selected,
 }: {
   row: RowDTO;
   cardProps: PropertyDTO[];
   look: CardLook;
   dragging?: boolean;
+  selected?: boolean;
 }) {
   const { openRow, updateValue } = useDatabase();
   const { preview, fitImage, large, icons } = look;
@@ -564,7 +623,12 @@ const Card = memo(function Card({
         "cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow",
         dragging ? "easel-lift" : "hover:shadow-[var(--shadow-card-hover)]",
       )}
-      style={{ boxShadow: dragging ? undefined : "var(--shadow-card)" }}
+      style={{
+        boxShadow: dragging ? undefined : "var(--shadow-card)",
+        backgroundImage: selected
+          ? "linear-gradient(var(--accent-bg), var(--accent-bg))"
+          : undefined,
+      }}
       onClick={() => openRow(row.id)}
     >
       {coverFileId ? (

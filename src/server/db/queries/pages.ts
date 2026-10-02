@@ -1,5 +1,6 @@
 import { AppError, badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
+import type { PageStyle } from "@/lib/page-style";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
@@ -200,6 +201,7 @@ export type UpdatePageInput = Partial<{
   fullWidth: boolean;
   smallText: boolean;
   font: "default" | "serif" | "mono";
+  style: Partial<PageStyle> | null;
   locked: boolean;
 }>;
 
@@ -218,6 +220,7 @@ export async function updatePage(
   if (patch.fullWidth !== undefined) set.fullWidth = patch.fullWidth ? 1 : 0;
   if (patch.smallText !== undefined) set.smallText = patch.smallText ? 1 : 0;
   if (patch.font !== undefined) set.font = patch.font;
+  if (patch.style !== undefined) set.styleJson = patch.style;
   if (patch.locked !== undefined) set.locked = patch.locked ? 1 : 0;
 
   await db().update(pages).set(set).where(eq(pages.id, pageId));
@@ -819,9 +822,11 @@ export async function toggleFavorite(userId: string, pageId: string): Promise<bo
 }
 
 export async function favoritePages(userId: string, workspaceId: string) {
+  // CROSS JOIN pins the join order: without fresh statistics SQLite preferred walking
+  // every live page in the workspace (workspace_id, archived) and probing favorites.
   return all<any>(
     `SELECT p.id, p.title, p.icon_json, p.kind, f.sort_index FROM page_favorites f
-     JOIN pages p ON p.id = f.page_id
+     CROSS JOIN pages p ON p.id = f.page_id
      WHERE f.user_id = ? AND p.workspace_id = ? AND p.archived = 0 ORDER BY f.sort_index`,
     [userId, workspaceId],
   );

@@ -9,7 +9,17 @@
     "binding": "ASSETS"
   },
   "observability": {
-    "enabled": true
+    "enabled": true,
+    // Every console line (each "api error", job failure and DO warning) is still kept for
+    // every request. Only the automatic one-entry-per-invocation records are off: with a
+    // Durable Object invocation per WebSocket message they were most of the log volume,
+    // and request counts, errors and CPU percentiles come from Workers metrics anyway.
+    // `wrangler tail` still shows every invocation live.
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": false
+    }
   },
   "d1_databases": [
     {

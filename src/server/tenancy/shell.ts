@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { type AuthContext, getAuth } from "../auth/current-user";
-import { getPage } from "../db/queries/pages";
+import { workspaceOfPage } from "../db/queries/lookup";
 import { type WorkspaceContext, requireWorkspaceContext } from "./context";
 import { getWorkspaceBySlug } from "./workspaces";
 
@@ -12,7 +12,7 @@ export async function pathWorkspaceId(): Promise<string | null> {
   const path = (await headers()).get("x-easel-path") ?? "/";
   const [first_, second] = path.split("/").filter(Boolean);
   if (first_ === "w" && second) return (await getWorkspaceBySlug(second))?.id ?? null;
-  if (first_ && PAGE_ID.test(first_)) return (await getPage(first_))?.workspaceId ?? null;
+  if (first_ && PAGE_ID.test(first_)) return workspaceOfPage(first_);
   return null;
 }
 

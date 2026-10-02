@@ -1,5 +1,6 @@
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { all } from "@/server/db/client";
+import { pickableDatabases } from "@/server/db/queries/database-picker";
 import { createDatabase } from "@/server/db/queries/properties";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import { filterVisiblePageIds } from "@/server/permissions";
@@ -28,8 +29,17 @@ const body = z.object({
     .default("table"),
 });
 
-export const GET = route(async () => {
+export const GET = route(async (request) => {
   const { user, workspace } = await requireWorkspaceContext();
+  const url = new URL(request.url);
+  if (url.searchParams.get("picker") === "1")
+    return json({
+      databases: await pickableDatabases(
+        user,
+        workspace.id,
+        (url.searchParams.get("q") ?? "").slice(0, 200),
+      ),
+    });
   const rows = await all<{ id: string; title: string }>(
     "SELECT id, title FROM pages WHERE workspace_id = ? AND kind = 'database' AND archived = 0 ORDER BY title LIMIT 200",
     [workspace.id],
