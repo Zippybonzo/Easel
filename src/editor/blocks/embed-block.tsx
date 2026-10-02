@@ -313,7 +313,6 @@ function EmbedFrame({
       height={height}
       className="easel-embed-iframe"
       allow={EMBED_ALLOW}
-      allowFullScreen
       sandbox={EMBED_SANDBOX}
       referrerPolicy="strict-origin-when-cross-origin"
       loading="lazy"

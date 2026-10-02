@@ -536,7 +536,7 @@ export const EMBED_SANDBOX =
   "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation";
 
 export const EMBED_ALLOW =
-  "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture; web-share";
+  "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
 
 export function embedHeight(raw: string, provider?: string | null): number {
   const id = (provider || providerOf(raw)) as EmbedProvider | null;

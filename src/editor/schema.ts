@@ -29,10 +29,14 @@ import {
   TableOfContents,
   ToggleHeading,
 } from "./blocks";
+import { CheckListItem } from "./blocks/check-list";
+import { ToggleListItem } from "./blocks/toggle-list";
 
 export const easelSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
+    checkListItem: CheckListItem(),
+    toggleListItem: ToggleListItem(),
     codeBlock: CodeBlock(),
     pageBreak: createPageBreakBlockSpec(),
     divider: Divider(),

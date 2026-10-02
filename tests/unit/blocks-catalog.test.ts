@@ -1,3 +1,4 @@
+import { CheckListItem } from "@/editor/blocks/check-list";
 import { filterLanguages, isMermaid, languageName } from "@/editor/blocks/code-block";
 import { clampEmbedHeight } from "@/editor/blocks/embed-block";
 import { clampPdfHeight } from "@/editor/blocks/pdf-block";
@@ -308,6 +309,27 @@ describe("new and changed block props", () => {
       "E = mc^2",
       "a+b",
     ]);
+  });
+});
+
+describe("markdown shortcuts", () => {
+  it("only turns [] into a to-do at the start of a line", () => {
+    const rules = (CheckListItem().extensions ?? []).flatMap((ext) => ext.inputRules ?? []);
+    expect(rules).toHaveLength(2);
+    const matches = (text: string) => rules.some((rule) => rule.find.test(text));
+    expect(matches("[] ")).toBe(true);
+    expect(matches("[x] ")).toBe(true);
+    expect(matches("[ ] ")).toBe(true);
+    expect(matches("see [] ")).toBe(false);
+    expect(matches("done [x] ")).toBe(false);
+  });
+
+  it("uses the fixed to-do and toggle specs in the editor schema", () => {
+    const specs = (easelSchemaWithColumns as any).blockSpecs;
+    const todoRules = specs.checkListItem.extensions.flatMap((ext: any) => ext.inputRules ?? []);
+    expect(todoRules.every((rule: any) => rule.find.source.startsWith("^"))).toBe(true);
+    expect(specs.toggleListItem.config.content).toBe("inline");
+    expect(specs.codeBlock.extensions.flatMap((ext: any) => ext.inputRules ?? [])).toHaveLength(1);
   });
 });
 

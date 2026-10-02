@@ -52,15 +52,26 @@ function SlashPreview({
   selectedIndex: number | undefined;
 }) {
   const [place, setPlace] = useState<{ top: number; side: "left" | "right" } | null>(null);
+  const [scrolled, setScrolled] = useState(0);
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const onScroll = () => setScrolled((n) => n + 1);
+    list.addEventListener("scroll", onScroll, { passive: true });
+    return () => list.removeEventListener("scroll", onScroll);
+  }, [listRef]);
   useLayoutEffect(() => {
+    void scrolled;
     const list = listRef.current;
     const row = list?.querySelector<HTMLElement>(`[data-index="${selectedIndex}"]`);
     if (!list || !row) return setPlace(null);
     const menu = list.parentElement!.getBoundingClientRect();
+    const view = list.getBoundingClientRect();
     const rowRect = row.getBoundingClientRect();
+    if (rowRect.bottom <= view.top || rowRect.top >= view.bottom) return setPlace(null);
     const side = menu.right + 236 > window.innerWidth ? "left" : "right";
     setPlace({ top: Math.max(0, Math.min(rowRect.top - menu.top - 6, menu.height - 72)), side });
-  }, [listRef, selectedIndex, item]);
+  }, [listRef, selectedIndex, item, scrolled]);
   if (!item?.subtext || !place) return null;
   return (
     <div

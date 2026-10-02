@@ -10,6 +10,7 @@ import { createReactBlockSpec } from "@blocknote/react";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BarButton, BlockBar, CaptionField } from "./block-chrome";
+import { withInputRules } from "./check-list";
 
 const options = {
   ...(codeBlockOptions as unknown as {
@@ -298,5 +299,23 @@ export const CodeBlock = createReactBlockSpec(
       </pre>
     ),
   },
-  base.extensions,
+  // The "```" rule swaps the paragraph for this React node view, which mounts its content
+  // element a tick later, so the caret lands after the block. Put it back inside.
+  withInputRules(base.extensions, (rule) => ({
+    ...rule,
+    replace: (context) => {
+      const result = rule.replace(context);
+      if (result) {
+        const editor = context.editor as any;
+        const id = editor.getTextCursorPosition().block.id;
+        setTimeout(() => {
+          try {
+            editor.setTextCursorPosition(id, "start");
+            editor.focus();
+          } catch {}
+        });
+      }
+      return result;
+    },
+  })),
 );

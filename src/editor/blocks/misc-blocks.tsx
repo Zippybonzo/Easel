@@ -41,7 +41,7 @@ export const Equation = createReactBlockSpec(
           <PopoverTrigger asChild>
             <div
               contentEditable={false}
-              className="my-1 cursor-pointer rounded-[4px] px-2 py-3 text-center hover:bg-[var(--bg-hover)]"
+              className="my-1 w-full cursor-pointer rounded-[4px] px-2 py-3 text-center hover:bg-[var(--bg-hover)]"
               dangerouslySetInnerHTML={{
                 __html: block.props.latex
                   ? renderKatex(block.props.latex, true)
@@ -114,8 +114,8 @@ export const Divider = createReactBlockSpec(
   { type: "divider", propSchema: { ...defaultProps }, content: "none" },
   {
     render: () => (
-      <div contentEditable={false} className="py-1.5">
-        <hr className="border-t border-[var(--border-strong)]" />
+      <div contentEditable={false} className="w-full py-1.5">
+        <hr className="w-full border-t border-[var(--border-strong)]" />
       </div>
     ),
   },

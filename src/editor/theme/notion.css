@@ -312,7 +312,9 @@ button.easel-code-lang:hover,
 }
 
 .easel-mermaid-svg {
-  max-width: 100%;
+  display: flex;
+  justify-content: center;
+  width: 100%;
 }
 
 .easel-mermaid-svg svg {
@@ -1272,6 +1274,7 @@ html[data-easel-resizing] * {
 
 .easel-bookmark {
   display: flex;
+  width: 100%;
   min-height: 72px;
   overflow: hidden;
   border-radius: 8px;
@@ -1307,11 +1310,13 @@ html[data-easel-resizing] * {
   }
 }
 
+/* BlockNote sizes file blocks to fit-content; a PDF fills the column until it is resized. */
 .easel-pdf {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: 100%;
+  width: 100vw;
+  max-width: 100%;
   border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--border-strong);
   background: var(--bg-sidebar);
@@ -1360,8 +1365,8 @@ html[data-easel-resizing] * {
   color: var(--text-secondary);
 }
 
-.easel-editor .bn-file-block-content-wrapper:has(> .easel-pdf) {
-  width: 100%;
+.easel-editor [data-content-type="pdf"] .bn-file-block-content-wrapper {
+  max-width: 100%;
 }
 
 /* Slash menu: the description card beside the highlighted item. */

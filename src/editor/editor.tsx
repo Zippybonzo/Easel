@@ -96,6 +96,10 @@ const dictionary = {
     default: "Press '/' for commands",
     emptyDocument: "Press '/' for commands",
   },
+  toggle_blocks: {
+    ...en.toggle_blocks,
+    add_block_button: "Empty toggle. Click or drop blocks inside.",
+  },
   file_blocks: {
     ...en.file_blocks,
     add_button_text: {
