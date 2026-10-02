@@ -27,7 +27,7 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useEffect, useMemo, useState } from "react";
+import { type ReactElement, memo, useEffect, useMemo, useState } from "react";
 import { AvatarStack } from "../avatar";
 import { Button } from "../button";
 import {
@@ -48,6 +48,7 @@ import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageMenuExtras } from "../wiki/page-menu";
 import { announceNavigation } from "./nav-intent";
+import { LinkContextMenu, PageContextMenu } from "./page-actions";
 import { PageStyleMenu } from "./page-style-menu";
 import { usePresence, useWorkspace } from "./providers";
 
@@ -101,6 +102,27 @@ export type PageMeta = {
   canShare: boolean;
   openThreads: number;
 };
+
+function CrumbMenu({
+  entry,
+  onRename,
+  children,
+}: {
+  entry: BreadcrumbEntry;
+  onRename?: () => void;
+  children: ReactElement;
+}) {
+  if (entry.href) return <LinkContextMenu href={entry.href}>{children}</LinkContextMenu>;
+  return (
+    <PageContextMenu
+      page={{ id: entry.id, title: entry.title, icon: entry.icon, kind: entry.kind }}
+      linksOnly
+      onRename={onRename}
+    >
+      {children}
+    </PageContextMenu>
+  );
+}
 
 const topbarIconClass =
   "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
@@ -280,19 +302,28 @@ function TopbarImpl({
                   </MenuContent>
                 </Menu>
               ) : (
-                <Link
-                  href={entry.href ?? `/${entry.id}`}
-                  prefetch={false}
-                  onPointerEnter={() => router.prefetch(entry.href ?? `/${entry.id}`)}
-                  onFocus={() => router.prefetch(entry.href ?? `/${entry.id}`)}
-                  onNavigate={() => openCrumb(entry)}
-                  className="easel-hover flex min-w-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                <CrumbMenu
+                  entry={entry}
+                  onRename={
+                    entry.id === pageId && page?.canEdit && !page.locked
+                      ? () => window.dispatchEvent(new Event("easel:focus-title"))
+                      : undefined
+                  }
                 >
-                  <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
-                  <span className="max-w-[140px] truncate sm:max-w-[220px]">
-                    {entry.title || "Untitled"}
-                  </span>
-                </Link>
+                  <Link
+                    href={entry.href ?? `/${entry.id}`}
+                    prefetch={false}
+                    onPointerEnter={() => router.prefetch(entry.href ?? `/${entry.id}`)}
+                    onFocus={() => router.prefetch(entry.href ?? `/${entry.id}`)}
+                    onNavigate={() => openCrumb(entry)}
+                    className="easel-hover flex min-w-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                  >
+                    <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
+                    <span className="max-w-[140px] truncate sm:max-w-[220px]">
+                      {entry.title || "Untitled"}
+                    </span>
+                  </Link>
+                </CrumbMenu>
               )}
             </span>
           ))}

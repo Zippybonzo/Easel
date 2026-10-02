@@ -1,5 +1,5 @@
 import { apiGet } from "@/lib/fetcher";
-import { type InboxItem, markInboxRead } from "@/lib/inbox";
+import { type InboxItem, markInboxRead, markInboxUnread } from "@/lib/inbox";
 
 const cache = new Map<string, InboxItem[]>();
 const inflight = new Map<string, Promise<number | null>>();
@@ -49,6 +49,16 @@ export function patchInbox(workspaceId: string, ids?: string[]) {
   const current = cache.get(workspaceId);
   if (!current) return;
   const next = markInboxRead(current, ids);
+  if (next === current) return;
+  revisions.set(workspaceId, revisionOf(workspaceId) + 1);
+  cache.set(workspaceId, next);
+  emit();
+}
+
+export function patchInboxUnread(workspaceId: string, ids: string[]) {
+  const current = cache.get(workspaceId);
+  if (!current) return;
+  const next = markInboxUnread(current, ids);
   if (next === current) return;
   revisions.set(workspaceId, revisionOf(workspaceId) + 1);
   cache.set(workspaceId, next);

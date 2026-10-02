@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { PageContextMenu } from "@/ui/app/page-actions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EventBar, chipStyle } from "./event-bar";
 import {
@@ -210,39 +211,48 @@ export function WeekGrid({
                   {blocks.map((block) => {
                     const active = drag?.id === block.event.id && drag.moved;
                     return (
-                      <div
+                      <PageContextMenu
                         key={block.event.id}
-                        role="button"
-                        tabIndex={0}
-                        onPointerDown={(e) => onPointerDown(e, block.event)}
-                        onPointerMove={onPointerMove}
-                        onPointerUp={(e) => onPointerUp(e, block.event)}
-                        onPointerCancel={() => setDrag(null)}
-                        onKeyDown={(e) => e.key === "Enter" && onOpen(block.event)}
-                        onClick={() => {
-                          if (!block.event.canEdit) onOpen(block.event);
+                        page={{
+                          id: block.event.id,
+                          title: block.event.title,
+                          icon: block.event.icon,
                         }}
-                        className={cn(
-                          "easel-hover absolute overflow-hidden rounded-[4px] px-1.5 py-0.5 text-[12px] leading-[15px] text-[var(--text-primary)] hover:brightness-95",
-                          block.event.canEdit ? "cursor-grab touch-none" : "cursor-pointer",
-                          active && "z-20 opacity-80 shadow-md",
-                        )}
-                        style={{
-                          ...chipStyle(block.event.databaseId),
-                          top: block.top,
-                          height: Math.max(block.height - 1, 18),
-                          left: `calc(${(block.column / block.columns) * 100}% + 1px)`,
-                          width: `calc(${100 / block.columns}% - 3px)`,
-                          transform: active ? `translate(${drag.dx}px, ${drag.dy}px)` : undefined,
-                        }}
+                        linksOnly
                       >
-                        <div className="truncate font-medium">{block.event.title}</div>
-                        {block.height >= 34 ? (
-                          <div className="truncate text-[var(--text-secondary)]">
-                            {formatTime(block.event.start)}
-                          </div>
-                        ) : null}
-                      </div>
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onPointerDown={(e) => onPointerDown(e, block.event)}
+                          onPointerMove={onPointerMove}
+                          onPointerUp={(e) => onPointerUp(e, block.event)}
+                          onPointerCancel={() => setDrag(null)}
+                          onKeyDown={(e) => e.key === "Enter" && onOpen(block.event)}
+                          onClick={() => {
+                            if (!block.event.canEdit) onOpen(block.event);
+                          }}
+                          className={cn(
+                            "easel-hover absolute overflow-hidden rounded-[4px] px-1.5 py-0.5 text-[12px] leading-[15px] text-[var(--text-primary)] hover:brightness-95",
+                            block.event.canEdit ? "cursor-grab touch-none" : "cursor-pointer",
+                            active && "z-20 opacity-80 shadow-md",
+                          )}
+                          style={{
+                            ...chipStyle(block.event.databaseId),
+                            top: block.top,
+                            height: Math.max(block.height - 1, 18),
+                            left: `calc(${(block.column / block.columns) * 100}% + 1px)`,
+                            width: `calc(${100 / block.columns}% - 3px)`,
+                            transform: active ? `translate(${drag.dx}px, ${drag.dy}px)` : undefined,
+                          }}
+                        >
+                          <div className="truncate font-medium">{block.event.title}</div>
+                          {block.height >= 34 ? (
+                            <div className="truncate text-[var(--text-secondary)]">
+                              {formatTime(block.event.start)}
+                            </div>
+                          ) : null}
+                        </div>
+                      </PageContextMenu>
                     );
                   })}
                   {day === today ? (

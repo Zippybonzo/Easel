@@ -3,9 +3,10 @@
 import { api } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
-import { Inbox } from "@/ui/icons";
+import { ArrowUpRight, Check, Inbox, X } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge, When } from "./common";
 import { ConfirmDialog, useAdminAction } from "./confirm";
@@ -55,6 +56,7 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const act = useAdminAction();
+  const router = useRouter();
 
   if (!requests.length)
     return <EmptyState compact icon={<Inbox size={18} />} title={`No ${status} requests`} />;
@@ -75,7 +77,42 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
         </thead>
         <tbody>
           {requests.map((r) => (
-            <Tr key={r.id}>
+            <Tr
+              key={r.id}
+              menu={
+                r.status === "pending"
+                  ? [
+                      {
+                        type: "item",
+                        label: "Approve",
+                        icon: <Check size={15} />,
+                        onSelect: () => {
+                          setName(r.requested_name);
+                          setSlug(r.requested_slug);
+                          setApproving(r);
+                        },
+                      },
+                      { type: "separator" },
+                      {
+                        type: "item",
+                        label: "Reject",
+                        icon: <X size={15} />,
+                        danger: true,
+                        onSelect: () => setRejecting(r),
+                      },
+                    ]
+                  : r.workspace_id
+                    ? [
+                        {
+                          type: "item",
+                          label: "Open workspace",
+                          icon: <ArrowUpRight size={15} />,
+                          onSelect: () => router.push(`/admin/workspaces/${r.workspace_id}`),
+                        },
+                      ]
+                    : []
+              }
+            >
               <Td className="max-w-[200px] truncate">
                 {r.discord_guild_id ? (
                   r.guild_name

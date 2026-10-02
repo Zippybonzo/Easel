@@ -3,6 +3,7 @@ import {
   countUnread,
   filterInbox,
   markInboxRead,
+  markInboxUnread,
   parseJsonField,
   payloadSnippet,
 } from "@/lib/inbox";
@@ -59,6 +60,17 @@ describe("inbox helpers", () => {
     expect(markInboxRead(items, ["b"])).toBe(items);
     expect(markInboxRead(items, ["missing"])).toBe(items);
     expect(markInboxRead([])).toEqual([]);
+  });
+
+  it("marks only the requested read items as unread", () => {
+    const next = markInboxUnread(items, ["b", "a"]);
+    expect(next.map((n) => n.read_at)).toEqual([null, null, null]);
+    expect(items[1]!.read_at).toBe("2026-01-02T00:00:00.000Z");
+  });
+
+  it("returns the same array when nothing becomes unread", () => {
+    expect(markInboxUnread(items, ["a", "missing"])).toBe(items);
+    expect(markInboxUnread([], ["a"])).toEqual([]);
   });
 
   it("parses json fields leniently", () => {

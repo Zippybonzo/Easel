@@ -2,6 +2,8 @@
 
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
+import type { MenuInput } from "@/lib/menu-entries";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { Icon } from "@/ui/icon";
 import {
   ArrowDown,
@@ -10,28 +12,23 @@ import {
   ArrowUp,
   Calculator,
   Filter,
+  Pencil,
   Pin,
   PinOff,
   Plus,
   WrapText,
 } from "@/ui/icons";
 import { Checkbox } from "@/ui/inputs";
-import {
-  MenuCheckboxItem,
-  MenuItem,
-  MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-} from "@/ui/menu";
-import { type ReactNode, forwardRef, useState } from "react";
+import { MenuSeparator } from "@/ui/menu";
+import { ContextMenuEntries, MenuEntries } from "@/ui/menu-entries";
+import { type ReactNode, forwardRef, useRef, useState } from "react";
 import { aggregationShortLabel } from "../../aggregate";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
 import type { AggregationId, PropertyDTO } from "../../types";
 import { propertyIcons } from "../../ui/layout-meta";
 import { NewPropertyMenu } from "../../ui/new-property-menu";
-import { PropertyMenu } from "../../ui/property-menu";
+import { PropertyMenu, usePropertyEntries } from "../../ui/property-menu";
 import { type ColumnLayout, gutterClass, gutterStyle, stickyStyle } from "./cell";
 import { ADD_COLUMN_WIDTH } from "./layout";
 import { type TableOptions, tableOptions, wrapPatch } from "./options";
@@ -147,6 +144,8 @@ function ColumnHeader({
   properties: PropertyDTO[];
 }) {
   const [resizing, setResizing] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const editRequested = useRef(false);
 
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -184,61 +183,120 @@ function ColumnHeader({
   };
 
   return (
-    <div
-      data-col={property.id}
-      className={cn(
-        "group/col relative flex shrink-0 items-center px-1",
-        lines && "border-r border-[var(--border)]",
-        left !== undefined && "z-[5] bg-[var(--bg-primary)]",
-        lastFrozen && "shadow-[1px_0_0_var(--border-strong)]",
-      )}
-      style={{ width, ...(left !== undefined ? stickyStyle(left) : {}) }}
-      role="columnheader"
-    >
-      <PropertyMenu
-        property={property}
-        store={store}
-        extra={
-          <ColumnMenuExtras
-            property={property}
-            index={index}
-            wrap={wrap}
-            store={store}
-            properties={properties}
-          />
-        }
-      >
-        <button
-          type="button"
-          className="easel-hover flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[8px] px-1.5 text-left hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
-        >
-          <Icon
-            name={propertyIcons[property.type] ?? "Square"}
-            size={14}
-            className="shrink-0 text-[var(--text-tertiary)]"
-          />
-          <span className="truncate">{property.name}</span>
-        </button>
-      </PropertyMenu>
-      <div
-        onPointerDown={startResize}
-        className="absolute -right-[5px] top-0 z-20 flex h-full w-[9px] cursor-col-resize justify-center"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={`Resize ${property.name}`}
-      >
-        <span
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          data-col={property.id}
           className={cn(
-            "h-full w-[3px] rounded-full bg-[var(--accent)] transition-opacity duration-150",
-            resizing ? "opacity-100" : "opacity-0 hover:opacity-60",
+            "group/col relative flex shrink-0 items-center px-1",
+            lines && "border-r border-[var(--border)]",
+            left !== undefined && "z-[5] bg-[var(--bg-primary)]",
+            lastFrozen && "shadow-[1px_0_0_var(--border-strong)]",
           )}
+          style={{ width, ...(left !== undefined ? stickyStyle(left) : {}) }}
+          role="columnheader"
+        >
+          <PropertyMenu
+            property={property}
+            store={store}
+            open={editing}
+            onOpenChange={setEditing}
+            extra={
+              <ColumnMenuExtras
+                property={property}
+                index={index}
+                wrap={wrap}
+                store={store}
+                properties={properties}
+              />
+            }
+          >
+            <button
+              type="button"
+              className="easel-hover flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[8px] px-1.5 text-left hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] group-data-[state=open]/col:bg-[var(--bg-hover)]"
+            >
+              <Icon
+                name={propertyIcons[property.type] ?? "Square"}
+                size={14}
+                className="shrink-0 text-[var(--text-tertiary)]"
+              />
+              <span className="truncate">{property.name}</span>
+            </button>
+          </PropertyMenu>
+          <div
+            onPointerDown={startResize}
+            className="absolute -right-[5px] top-0 z-20 flex h-full w-[9px] cursor-col-resize justify-center"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={`Resize ${property.name}`}
+          >
+            <span
+              className={cn(
+                "h-full w-[3px] rounded-full bg-[var(--accent)] transition-opacity duration-150",
+                resizing ? "opacity-100" : "opacity-0 hover:opacity-60",
+              )}
+            />
+          </div>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        onCloseAutoFocus={(event) => {
+          if (!editRequested.current) return;
+          editRequested.current = false;
+          event.preventDefault();
+        }}
+      >
+        <ColumnContextMenuBody
+          property={property}
+          index={index}
+          wrap={wrap}
+          store={store}
+          properties={properties}
+          onEdit={() => {
+            editRequested.current = true;
+            setEditing(true);
+          }}
         />
-      </div>
-    </div>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
-function ColumnMenuExtras({
+function ColumnContextMenuBody({
+  property,
+  index,
+  wrap,
+  store,
+  properties,
+  onEdit,
+}: {
+  property: PropertyDTO;
+  index: number;
+  wrap: boolean;
+  store: DatabaseStore;
+  properties: PropertyDTO[];
+  onEdit: () => void;
+}) {
+  const entries = usePropertyEntries(property, store);
+  const readOnly = !store.view || !store.database;
+  if (readOnly) return null;
+  return (
+    <ContextMenuEntries
+      entries={[
+        { type: "item", label: "Edit property", icon: <Pencil size={15} />, onSelect: onEdit },
+        { type: "separator" },
+        ...columnEntries({ property, index, wrap, store, properties }),
+        { type: "separator" },
+        entries.type,
+        ...entries.manage,
+        { type: "separator" },
+        entries.remove,
+      ]}
+    />
+  );
+}
+
+function columnEntries({
   property,
   index,
   wrap,
@@ -250,15 +308,14 @@ function ColumnMenuExtras({
   wrap: boolean;
   store: DatabaseStore;
   properties: PropertyDTO[];
-}) {
+}): MenuInput[] {
   const { view, database, updateView, refresh } = store;
-  if (!view || !database) return null;
+  if (!view || !database) return [];
   const options: TableOptions = tableOptions(view);
   const core = propertyType(property.type);
   const configured = view.options.aggregations ?? {};
   const agg = (configured[property.id] ?? "none") as AggregationId;
-  const frozenId = options.frozenPropertyId;
-  const frozenHere = frozenId === property.id;
+  const frozenHere = options.frozenPropertyId === property.id;
 
   const sortBy = (direction: "asc" | "desc") =>
     updateView({
@@ -293,57 +350,80 @@ function ColumnMenuExtras({
     refresh();
   };
 
+  return [
+    {
+      type: "item",
+      label: "Sort ascending",
+      icon: <ArrowUp size={15} />,
+      onSelect: () => sortBy("asc"),
+    },
+    {
+      type: "item",
+      label: "Sort descending",
+      icon: <ArrowDown size={15} />,
+      onSelect: () => sortBy("desc"),
+    },
+    { type: "item", label: "Filter", icon: <Filter size={15} />, onSelect: addFilter },
+    {
+      type: "sub",
+      label: `Calculate${agg !== "none" ? `: ${aggregationShortLabel[agg] ?? agg}` : ""}`,
+      icon: <Calculator size={15} />,
+      entries: [
+        {
+          type: "radios",
+          value: agg,
+          onChange: (next) =>
+            updateView({
+              options: { aggregations: { ...configured, [property.id]: next as AggregationId } },
+            }),
+          options: core.aggregations.map((a) => ({
+            value: a,
+            label: a === "none" ? "None" : (aggregationShortLabel[a] ?? a),
+          })),
+        },
+      ],
+    },
+    { type: "separator" },
+    {
+      type: "check",
+      label: "Wrap text",
+      icon: <WrapText size={15} />,
+      checked: wrap,
+      onChange: (on) => updateView({ options: wrapPatch(options, property.id, on) }),
+    },
+    {
+      type: "item",
+      label: frozenHere ? "Unfreeze columns" : "Freeze up to column",
+      icon: frozenHere ? <PinOff size={15} /> : <Pin size={15} />,
+      onSelect: () =>
+        updateView({ options: { frozenPropertyId: frozenHere ? null : property.id } }),
+    },
+    {
+      type: "item",
+      label: "Insert left",
+      icon: <ArrowLeftToLine size={15} />,
+      onSelect: () => void insert(index),
+    },
+    {
+      type: "item",
+      label: "Insert right",
+      icon: <ArrowRightToLine size={15} />,
+      onSelect: () => void insert(index + 1),
+    },
+  ];
+}
+
+function ColumnMenuExtras(props: {
+  property: PropertyDTO;
+  index: number;
+  wrap: boolean;
+  store: DatabaseStore;
+  properties: PropertyDTO[];
+}) {
   return (
     <>
       <MenuSeparator />
-      <MenuItem icon={<ArrowUp size={15} />} onSelect={() => sortBy("asc")}>
-        Sort ascending
-      </MenuItem>
-      <MenuItem icon={<ArrowDown size={15} />} onSelect={() => sortBy("desc")}>
-        Sort descending
-      </MenuItem>
-      <MenuItem icon={<Filter size={15} />} onSelect={addFilter}>
-        Filter
-      </MenuItem>
-      <MenuSub>
-        <MenuSubTrigger icon={<Calculator size={15} />}>
-          Calculate{agg !== "none" ? `: ${aggregationShortLabel[agg] ?? agg}` : ""}
-        </MenuSubTrigger>
-        <MenuSubContent>
-          {core.aggregations.map((a) => (
-            <MenuItem
-              key={a}
-              onSelect={() =>
-                updateView({ options: { aggregations: { ...configured, [property.id]: a } } })
-              }
-            >
-              {a === "none" ? "None" : (aggregationShortLabel[a] ?? a)}
-            </MenuItem>
-          ))}
-        </MenuSubContent>
-      </MenuSub>
-      <MenuSeparator />
-      <MenuCheckboxItem
-        icon={<WrapText size={15} />}
-        checked={wrap}
-        onCheckedChange={(on) => updateView({ options: wrapPatch(options, property.id, on) })}
-      >
-        Wrap text
-      </MenuCheckboxItem>
-      <MenuItem
-        icon={frozenHere ? <PinOff size={15} /> : <Pin size={15} />}
-        onSelect={() =>
-          updateView({ options: { frozenPropertyId: frozenHere ? null : property.id } })
-        }
-      >
-        {frozenHere ? "Unfreeze columns" : "Freeze up to column"}
-      </MenuItem>
-      <MenuItem icon={<ArrowLeftToLine size={15} />} onSelect={() => void insert(index)}>
-        Insert left
-      </MenuItem>
-      <MenuItem icon={<ArrowRightToLine size={15} />} onSelect={() => void insert(index + 1)}>
-        Insert right
-      </MenuItem>
+      <MenuEntries entries={columnEntries(props)} />
     </>
   );
 }

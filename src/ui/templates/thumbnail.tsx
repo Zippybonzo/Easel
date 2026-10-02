@@ -3,6 +3,7 @@
 import { propertyIcons } from "@/database/ui/layout-meta";
 import { cn } from "@/lib/cn";
 import { bgColorVar, calloutIconVar, chipVar } from "@/lib/colors";
+import type { MenuInput } from "@/lib/menu-entries";
 import type { BuiltInTemplate, TemplateBlock } from "@/templates";
 import {
   type DatabaseTemplate,
@@ -14,6 +15,7 @@ import {
 import { Loader2 } from "@/ui/icons";
 import { memo, useMemo } from "react";
 import { Icon } from "../icon";
+import { EntriesContextMenu } from "../menu-entries";
 
 type Cell =
   | { kind: "chip"; text: string; color: string; status: boolean }
@@ -499,6 +501,7 @@ export function TemplateCard({
   badge,
   busy,
   onPick,
+  menu,
   children,
 }: {
   title: string;
@@ -508,44 +511,48 @@ export function TemplateCard({
   badge?: string;
   busy?: boolean;
   onPick: () => void;
+  /** Right-click actions, for example Preview and Use template. */
+  menu?: MenuInput[];
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onPick}
-      disabled={busy}
-      className={cn(
-        "easel-hover group relative flex min-w-0 flex-col overflow-hidden rounded-[12px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-[box-shadow,transform] duration-200",
-        "hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)] focus-visible:shadow-[var(--shadow-focus)]",
-      )}
-    >
-      <div
-        className="relative h-[150px] shrink-0 overflow-hidden"
-        style={{ background: tint ? bgColorVar(tint) : "var(--bg-secondary)" }}
-        aria-hidden
+    <EntriesContextMenu entries={menu ?? []}>
+      <button
+        type="button"
+        onClick={onPick}
+        disabled={busy}
+        className={cn(
+          "easel-hover group relative flex min-w-0 flex-col overflow-hidden rounded-[12px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-[box-shadow,transform] duration-200",
+          "hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)] focus-visible:shadow-[var(--shadow-focus)]",
+        )}
       >
-        <div className="absolute bottom-0 left-5 right-0 top-5 overflow-hidden rounded-tl-[10px] bg-[var(--bg-primary)] px-3.5 pt-3 shadow-[inset_0_0_0_1px_var(--border),var(--shadow-card)] transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-1 motion-reduce:transition-none">
-          {children}
+        <div
+          className="relative h-[150px] shrink-0 overflow-hidden"
+          style={{ background: tint ? bgColorVar(tint) : "var(--bg-secondary)" }}
+          aria-hidden
+        >
+          <div className="absolute bottom-0 left-5 right-0 top-5 overflow-hidden rounded-tl-[10px] bg-[var(--bg-primary)] px-3.5 pt-3 shadow-[inset_0_0_0_1px_var(--border),var(--shadow-card)] transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-1 motion-reduce:transition-none">
+            {children}
+          </div>
         </div>
-      </div>
-      <div className="flex min-h-[72px] flex-col gap-0.5 border-t border-[var(--border)] px-4 py-3">
-        <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold leading-[20px]">
-          {emoji ? <span className="shrink-0 leading-none">{emoji}</span> : null}
-          <span className="truncate">{title}</span>
-          {busy ? <Loader2 size={13} className="shrink-0 animate-spin" /> : null}
-          {badge ? (
-            <span className="ml-auto shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[11px] font-medium leading-[18px] text-[var(--text-secondary)]">
-              {badge}
-            </span>
+        <div className="flex min-h-[72px] flex-col gap-0.5 border-t border-[var(--border)] px-4 py-3">
+          <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold leading-[20px]">
+            {emoji ? <span className="shrink-0 leading-none">{emoji}</span> : null}
+            <span className="truncate">{title}</span>
+            {busy ? <Loader2 size={13} className="shrink-0 animate-spin" /> : null}
+            {badge ? (
+              <span className="ml-auto shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[11px] font-medium leading-[18px] text-[var(--text-secondary)]">
+                {badge}
+              </span>
+            ) : null}
+          </div>
+          {description ? (
+            <p className="line-clamp-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+              {description}
+            </p>
           ) : null}
         </div>
-        {description ? (
-          <p className="line-clamp-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
-            {description}
-          </p>
-        ) : null}
-      </div>
-    </button>
+      </button>
+    </EntriesContextMenu>
   );
 }

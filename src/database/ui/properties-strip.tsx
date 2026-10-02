@@ -26,7 +26,7 @@ export function PropertiesStrip({ store, row }: { store: DatabaseStore; row: Row
     <div className="flex flex-col gap-0.5">
       {shown.map((property) => (
         <div key={property.id} className="group flex items-start gap-2">
-          <PropertyMenu property={property} store={store}>
+          <PropertyMenu property={property} store={store} contextMenu>
             <button
               type="button"
               className="flex h-7 w-[180px] shrink-0 items-center gap-1.5 rounded-[4px] px-1.5 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"

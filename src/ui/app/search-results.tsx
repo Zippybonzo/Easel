@@ -14,6 +14,7 @@ import { Input, Select } from "../inputs";
 import { PageIcon } from "../page-icon";
 import { crumbFor } from "../search/crumbs";
 import { Highlight } from "../search/highlight";
+import { PageContextMenu } from "./page-actions";
 
 export function SearchResults({
   initialQuery,
@@ -150,37 +151,41 @@ export function SearchResults({
               hit.path,
             );
             return (
-              <Link
+              <PageContextMenu
                 key={hit.pageId}
-                href={`/${hit.pageId}`}
-                prefetch={false}
-                onPointerEnter={() => router.prefetch(`/${hit.pageId}`)}
-                onFocus={() => router.prefetch(`/${hit.pageId}`)}
-                className="easel-hover flex gap-2.5 rounded-[10px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
+                page={{ id: hit.pageId, title: hit.title, icon: hit.icon, kind: hit.kind }}
               >
-                <PageIcon icon={hit.icon} size={20} kind={hit.kind} />
-                <span className="min-w-0 flex-1">
-                  <Highlight
-                    text={hit.title || "Untitled"}
-                    query={query}
-                    className="block truncate text-[15px] font-medium"
-                  />
-                  {crumb ? (
-                    <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
-                      {crumb}
+                <Link
+                  href={`/${hit.pageId}`}
+                  prefetch={false}
+                  onPointerEnter={() => router.prefetch(`/${hit.pageId}`)}
+                  onFocus={() => router.prefetch(`/${hit.pageId}`)}
+                  className="easel-hover flex gap-2.5 rounded-[10px] px-2 py-2.5 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                >
+                  <PageIcon icon={hit.icon} size={20} kind={hit.kind} />
+                  <span className="min-w-0 flex-1">
+                    <Highlight
+                      text={hit.title || "Untitled"}
+                      query={query}
+                      className="block truncate text-[15px] font-medium"
+                    />
+                    {crumb ? (
+                      <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                        {crumb}
+                      </span>
+                    ) : null}
+                    <span
+                      className="mt-0.5 block text-[13px] text-[var(--text-secondary)] [&_mark]:bg-[var(--accent-bg)] [&_mark]:text-[var(--text-primary)]"
+                      dangerouslySetInnerHTML={{ __html: hit.snippet }}
+                    />
+                  </span>
+                  {hit.lastEditedAt ? (
+                    <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                      {relativeTime(hit.lastEditedAt)}
                     </span>
                   ) : null}
-                  <span
-                    className="mt-0.5 block text-[13px] text-[var(--text-secondary)] [&_mark]:bg-[var(--accent-bg)] [&_mark]:text-[var(--text-primary)]"
-                    dangerouslySetInnerHTML={{ __html: hit.snippet }}
-                  />
-                </span>
-                {hit.lastEditedAt ? (
-                  <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-                    {relativeTime(hit.lastEditedAt)}
-                  </span>
-                ) : null}
-              </Link>
+                </Link>
+              </PageContextMenu>
             );
           })}
         </div>

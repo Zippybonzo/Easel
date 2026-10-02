@@ -3,6 +3,7 @@
 import { EASEL_BLOCK_SCHEMA, normaliseBlocks } from "@/lib/block-schema";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
+import type { MenuInput } from "@/lib/menu-entries";
 import {
   BUILT_IN_TEMPLATES,
   type BuiltInTemplate,
@@ -13,13 +14,15 @@ import {
   DATABASE_TEMPLATES,
   DATABASE_TEMPLATE_CATEGORIES,
   type DatabaseTemplate,
+  defaultFeatures,
   templateMatches,
 } from "@/templates/databases";
-import { ArrowLeft, Loader2, Search } from "@/ui/icons";
+import { ArrowLeft, ExternalLink, Eye, FilePlus, Link2, Loader2, Search } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { useLinkActions } from "../app/page-actions";
 import { useWorkspace } from "../app/providers";
 import { Button } from "../button";
 import { Icon } from "../icon";
@@ -164,10 +167,34 @@ function WorkspaceThumbnail({ template }: { template: WorkspaceTemplate }) {
   );
 }
 
-function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
+function ItemCard({ item, onOpen, onUse }: { item: Item; onOpen: () => void; onUse: () => void }) {
+  const links = useLinkActions();
+  const menu: MenuInput[] = [
+    {
+      type: "item",
+      label: item.kind === "database" ? "Customize" : "Preview",
+      icon: <Eye size={15} />,
+      onSelect: onOpen,
+    },
+    { type: "item", label: "Use template", icon: <FilePlus size={15} />, onSelect: onUse },
+    item.kind === "workspace" && { type: "separator" },
+    item.kind === "workspace" && {
+      type: "item",
+      label: "Open original page",
+      icon: <ExternalLink size={15} />,
+      onSelect: () => links.openInNewTab(`/${item.template.id}`),
+    },
+    item.kind === "workspace" && {
+      type: "item",
+      label: "Copy link",
+      icon: <Link2 size={15} />,
+      onSelect: () => void links.copyLink(`/${item.template.id}`),
+    },
+  ];
   if (item.kind === "database")
     return (
       <TemplateCard
+        menu={menu}
         title={item.template.name}
         emoji={item.template.emoji}
         description={item.template.description}
@@ -181,6 +208,7 @@ function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
   if (item.kind === "page")
     return (
       <TemplateCard
+        menu={menu}
         title={item.template.name}
         emoji={item.template.emoji}
         description={item.template.description}
@@ -192,6 +220,7 @@ function ItemCard({ item, onOpen }: { item: Item; onOpen: () => void }) {
     );
   return (
     <TemplateCard
+      menu={menu}
       title={item.template.title || "Untitled"}
       emoji={<PageIcon icon={item.template.icon} size={15} />}
       description="Copies this page, including its sub-pages and databases."
@@ -464,7 +493,16 @@ export function TemplateGallery({
             ) : shown.length ? (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {shown.map((item) => (
-                  <ItemCard key={item.key} item={item} onOpen={() => setOpenKey(item.key)} />
+                  <ItemCard
+                    key={item.key}
+                    item={item}
+                    onOpen={() => setOpenKey(item.key)}
+                    onUse={() =>
+                      void (item.kind === "database"
+                        ? createDatabase(item.template, defaultFeatures(item.template))
+                        : applyPage(item))
+                    }
+                  />
                 ))}
               </div>
             ) : (

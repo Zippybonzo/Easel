@@ -1,24 +1,29 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiPost } from "@/lib/fetcher";
+import { notionColors } from "@/lib/colors";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import type { MenuInput } from "@/lib/menu-entries";
 import { dragDropAnimation } from "@/lib/motion";
 import { fileSrc } from "@/lib/upload";
 import { iconButtonSmClass } from "@/ui/button";
-import { Chip } from "@/ui/chip";
+import { Chip, Dot } from "@/ui/chip";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { FadeImage } from "@/ui/fade-image";
-import { ChevronRight, MoreHorizontal, Plus } from "@/ui/icons";
-import { Input } from "@/ui/inputs";
 import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuLabel,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "@/ui/menu";
+  Calculator,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  MoreHorizontal,
+  Palette,
+  Pencil,
+  Plus,
+  Trash2,
+} from "@/ui/icons";
+import { Input } from "@/ui/inputs";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
+import { ContextMenuEntries, EntriesContextMenu, MenuEntries } from "@/ui/menu-entries";
 import { PageIcon } from "@/ui/page-icon";
 import { useToast } from "@/ui/toast";
 import {
@@ -261,133 +266,250 @@ function BoardColumn({
       ? (column.aggregations?.[calculation.property.id] ?? null)
       : column.count
     : null;
+  const [renaming, setRenaming] = useState(false);
+  const renameRequested = useRef(false);
+  const renameInput = useRef<HTMLInputElement>(null);
+  const renameCancelled = useRef(false);
+  const { toast } = useToast();
+  const hideGroup = () =>
+    updateView({
+      group: {
+        ...(view!.group ?? { propertyId: groupProperty.id }),
+        hidden: [...(view!.group?.hidden ?? []), column.key],
+      },
+    });
+
+  const option = ["select", "multi_select", "status"].includes(groupProperty.type)
+    ? groupProperty.options?.find((o) => o.id === column.key)
+    : undefined;
+  const optionUrl = option ? `/api/properties/${groupProperty.id}/options/${option.id}` : "";
+  const patchOption = async (body: Record<string, unknown>) => {
+    try {
+      await apiPatch(optionUrl, body);
+      store.refresh();
+    } catch (e) {
+      toast((e as Error).message || "Couldn't update the group", { tone: "error" });
+    }
+  };
+  const deleteGroup = async () => {
+    try {
+      const usage = await apiGet<{ count: number }>(`${optionUrl}/usage`);
+      if (usage.count > 0 && !confirm(`This group has ${usage.count} cards. Delete it?`)) return;
+      await apiDelete(optionUrl);
+      store.refresh();
+    } catch (e) {
+      toast((e as Error).message || "Couldn't delete the group", { tone: "error" });
+    }
+  };
+
+  const newCard = () => createRow({ [groupProperty.id]: valueForKey(groupProperty, column.key) });
+  const entries: MenuInput[] = [
+    !readOnly && { type: "item", label: "New card", icon: <Plus size={15} />, onSelect: newCard },
+    !readOnly &&
+      option && {
+        type: "item",
+        label: "Rename",
+        icon: <Pencil size={15} />,
+        onSelect: () => {
+          renameRequested.current = true;
+          setRenaming(true);
+        },
+      },
+    !readOnly &&
+      option && {
+        type: "sub",
+        label: "Colour",
+        icon: <Palette size={15} />,
+        entries: [
+          {
+            type: "radios",
+            value: option.color ?? "default",
+            onChange: (color) => void patchOption({ color }),
+            options: notionColors.map((color) => ({
+              value: color,
+              label: color[0]!.toUpperCase() + color.slice(1),
+              icon: <Dot color={color} />,
+            })),
+          },
+        ],
+      },
+    { type: "separator" },
+    {
+      type: "item",
+      label: collapsed ? "Expand" : "Collapse",
+      icon: <ChevronRight size={15} />,
+      onSelect: () => setCollapsed(!collapsed),
+    },
+    {
+      type: "item",
+      label: "Hide group",
+      icon: <EyeOff size={15} />,
+      onSelect: hideGroup,
+    },
+    {
+      type: "sub",
+      label: "Calculate",
+      icon: <Calculator size={15} />,
+      entries: [
+        {
+          type: "item",
+          label: "None",
+          onSelect: () => updateView({ options: { aggregation: "none", aggregations: {} } }),
+        },
+        {
+          type: "item",
+          label: "Count",
+          onSelect: () => updateView({ options: { aggregation: "count_all", aggregations: {} } }),
+        },
+        { type: "separator" },
+        { type: "label", label: "Property" },
+        ...(store.database?.properties ?? [])
+          .filter((p) => p.type !== "title")
+          .map(
+            (p): MenuInput => ({
+              type: "sub",
+              label: p.name,
+              entries: propertyType(p.type)
+                .aggregations.filter((a) => a !== "none" && a !== "percent_per_group")
+                .map(
+                  (a): MenuInput => ({
+                    type: "item",
+                    label: aggregationShortLabel[a] ?? a,
+                    onSelect: () =>
+                      updateView({ options: { aggregation: a, aggregations: { [p.id]: a } } }),
+                  }),
+                ),
+            }),
+          ),
+      ],
+    },
+    !readOnly && option && { type: "separator" },
+    !readOnly &&
+      option && {
+        type: "item",
+        label: "Delete group",
+        icon: <Trash2 size={15} />,
+        danger: true,
+        onSelect: () => void deleteGroup(),
+      },
+  ];
+
+  const focusRename = (event: Event) => {
+    if (!renameRequested.current) return;
+    renameRequested.current = false;
+    event.preventDefault();
+    requestAnimationFrame(() => renameInput.current?.focus());
+  };
+
+  const commitRename = (value: string) => {
+    setRenaming(false);
+    const name = value.trim();
+    if (renameCancelled.current) {
+      renameCancelled.current = false;
+      return;
+    }
+    if (name && name !== column.label) void patchOption({ name });
+  };
 
   if (collapsed)
     return (
-      <div className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[10px] bg-[var(--bg-sidebar)] py-2">
-        <button
-          type="button"
-          onClick={() => setCollapsed(false)}
-          aria-label="Expand column"
-          className={iconButtonSmClass}
-        >
-          <ChevronRight size={14} />
-        </button>
-        <span className="text-[13px] font-medium [writing-mode:vertical-rl]">{column.label}</span>
-        <span className="text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
-      </div>
+      <EntriesContextMenu entries={entries}>
+        <div className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[10px] bg-[var(--bg-sidebar)] py-2">
+          <button
+            type="button"
+            onClick={() => setCollapsed(false)}
+            aria-label="Expand column"
+            className={iconButtonSmClass}
+          >
+            <ChevronRight size={14} />
+          </button>
+          <span className="text-[13px] font-medium [writing-mode:vertical-rl]">{column.label}</span>
+          <span className="text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
+        </div>
+      </EntriesContextMenu>
     );
 
   return (
     <div className="group/column flex w-[260px] shrink-0 flex-col">
-      <div className="sticky top-0 z-10 mb-2 flex items-center gap-1.5 bg-[var(--bg-primary)] px-1 py-1">
-        {groupProperty.type === "status" ? (
-          <Chip color={column.color ?? "default"} variant="status" className="min-w-0">
-            {column.label}
-          </Chip>
-        ) : (
-          <span
-            className="truncate rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
-            style={{
-              background: column.color ? `var(--chip-${column.color})` : "var(--bg-hover)",
-            }}
-          >
-            {column.label}
-          </span>
-        )}
-        <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
-        {calculation && calculation.aggregation !== "count_all" ? (
-          <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-            {aggregationShortLabel[calculation.aggregation] ?? calculation.aggregation}{" "}
-            <span className="font-medium text-[var(--text-secondary)]">
-              {calculation.property
-                ? formatAggregation(calculation.aggregation, calculated, calculation.property)
-                : String(calculated ?? "")}
-            </span>
-          </span>
-        ) : null}
-        <Menu>
-          <MenuTrigger asChild>
-            <button
-              type="button"
-              className={cn(iconButtonSmClass, "ml-auto opacity-0 group-hover/column:opacity-100")}
-              aria-label="Column options"
-            >
-              <MoreHorizontal size={14} />
-            </button>
-          </MenuTrigger>
-          <MenuContent>
-            <MenuItem onSelect={() => setCollapsed(true)}>Collapse</MenuItem>
-            <MenuItem
-              onSelect={() =>
-                updateView({
-                  group: {
-                    ...(view!.group ?? { propertyId: groupProperty.id }),
-                    hidden: [...(view!.group?.hidden ?? []), column.key],
-                  },
-                })
-              }
-            >
-              Hide group
-            </MenuItem>
-            <MenuSub>
-              <MenuSubTrigger>Calculate</MenuSubTrigger>
-              <MenuSubContent>
-                <MenuItem
-                  onSelect={() =>
-                    updateView({ options: { aggregation: "none", aggregations: {} } })
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div className="sticky top-0 z-10 mb-2 flex items-center gap-1.5 bg-[var(--bg-primary)] px-1 py-1">
+            {renaming ? (
+              <Input
+                ref={renameInput}
+                className="h-7 min-w-0 flex-1"
+                defaultValue={column.label}
+                aria-label="Group name"
+                onFocus={(e) => e.currentTarget.select()}
+                onBlur={(e) => commitRename(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Escape") {
+                    renameCancelled.current = true;
+                    e.currentTarget.blur();
                   }
+                }}
+              />
+            ) : groupProperty.type === "status" ? (
+              <Chip color={column.color ?? "default"} variant="status" className="min-w-0">
+                {column.label}
+              </Chip>
+            ) : (
+              <span
+                className="truncate rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
+                style={{
+                  background: column.color ? `var(--chip-${column.color})` : "var(--bg-hover)",
+                }}
+              >
+                {column.label}
+              </span>
+            )}
+            <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
+            {calculation && calculation.aggregation !== "count_all" ? (
+              <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                {aggregationShortLabel[calculation.aggregation] ?? calculation.aggregation}{" "}
+                <span className="font-medium text-[var(--text-secondary)]">
+                  {calculation.property
+                    ? formatAggregation(calculation.aggregation, calculated, calculation.property)
+                    : String(calculated ?? "")}
+                </span>
+              </span>
+            ) : null}
+            <Menu>
+              <MenuTrigger asChild>
+                <button
+                  type="button"
+                  className={cn(
+                    iconButtonSmClass,
+                    "ml-auto opacity-0 group-hover/column:opacity-100",
+                  )}
+                  aria-label="Column options"
                 >
-                  None
-                </MenuItem>
-                <MenuItem
-                  onSelect={() =>
-                    updateView({ options: { aggregation: "count_all", aggregations: {} } })
-                  }
-                >
-                  Count
-                </MenuItem>
-                <MenuLabel>Property</MenuLabel>
-                {(store.database?.properties ?? [])
-                  .filter((p) => p.type !== "title")
-                  .map((p) => (
-                    <MenuSub key={p.id}>
-                      <MenuSubTrigger>{p.name}</MenuSubTrigger>
-                      <MenuSubContent>
-                        {propertyType(p.type)
-                          .aggregations.filter((a) => a !== "none" && a !== "percent_per_group")
-                          .map((a) => (
-                            <MenuItem
-                              key={a}
-                              onSelect={() =>
-                                updateView({
-                                  options: { aggregation: a, aggregations: { [p.id]: a } },
-                                })
-                              }
-                            >
-                              {aggregationShortLabel[a] ?? a}
-                            </MenuItem>
-                          ))}
-                      </MenuSubContent>
-                    </MenuSub>
-                  ))}
-              </MenuSubContent>
-            </MenuSub>
-          </MenuContent>
-        </Menu>
-        {!readOnly ? (
-          <button
-            type="button"
-            className={cn(iconButtonSmClass, "opacity-0 group-hover/column:opacity-100")}
-            onClick={() =>
-              createRow({ [groupProperty.id]: valueForKey(groupProperty, column.key) })
-            }
-            aria-label="Add a card"
-          >
-            <Plus size={14} />
-          </button>
-        ) : null}
-      </div>
+                  <MoreHorizontal size={14} />
+                </button>
+              </MenuTrigger>
+              <MenuContent onCloseAutoFocus={focusRename}>
+                <MenuEntries entries={entries} />
+              </MenuContent>
+            </Menu>
+            {!readOnly ? (
+              <button
+                type="button"
+                className={cn(iconButtonSmClass, "opacity-0 group-hover/column:opacity-100")}
+                onClick={() =>
+                  createRow({ [groupProperty.id]: valueForKey(groupProperty, column.key) })
+                }
+                aria-label="Add a card"
+              >
+                <Plus size={14} />
+              </button>
+            ) : null}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent onCloseAutoFocus={focusRename}>
+          <ContextMenuEntries entries={entries} />
+        </ContextMenuContent>
+      </ContextMenu>
 
       <div
         ref={setNodeRef}
@@ -511,31 +633,40 @@ function HiddenGroups({
         Hidden groups
       </div>
       {hidden.map((g) => (
-        <div
+        <EntriesContextMenu
           key={g.key}
-          className="flex h-8 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)]"
+          entries={[
+            {
+              type: "item",
+              label: "Show group",
+              icon: <Eye size={15} />,
+              onSelect: () => onShow(g.key),
+            },
+          ]}
         >
-          {status ? (
-            <Chip color={g.color ?? "default"} variant="status" className="min-w-0">
-              {g.label}
-            </Chip>
-          ) : (
-            <span
-              className="truncate rounded-[3px] px-1.5 text-[13px]"
-              style={{ background: g.color ? `var(--chip-${g.color})` : "var(--bg-hover)" }}
+          <div className="flex h-8 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)]">
+            {status ? (
+              <Chip color={g.color ?? "default"} variant="status" className="min-w-0">
+                {g.label}
+              </Chip>
+            ) : (
+              <span
+                className="truncate rounded-[3px] px-1.5 text-[13px]"
+                style={{ background: g.color ? `var(--chip-${g.color})` : "var(--bg-hover)" }}
+              >
+                {g.label}
+              </span>
+            )}
+            <span className="text-[12px] text-[var(--text-tertiary)]">{g.count}</span>
+            <button
+              type="button"
+              className="ml-auto text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+              onClick={() => onShow(g.key)}
             >
-              {g.label}
-            </span>
-          )}
-          <span className="text-[12px] text-[var(--text-tertiary)]">{g.count}</span>
-          <button
-            type="button"
-            className="ml-auto text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
-            onClick={() => onShow(g.key)}
-          >
-            Show
-          </button>
-        </div>
+              Show
+            </button>
+          </div>
+        </EntriesContextMenu>
       ))}
     </div>
   );

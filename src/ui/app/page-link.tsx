@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type CSSProperties, type ReactNode, useMemo } from "react";
 import { type NavIntent, announceNavigation } from "./nav-intent";
+import { PageContextMenu } from "./page-actions";
 
 /**
  * Prefetch a route when the pointer or focus reaches its link, not when the link scrolls
@@ -38,15 +39,19 @@ export function PageLink({
   const href = `/${intent.id}`;
   const prefetch = useIntentPrefetch(href);
   return (
-    <Link
-      href={href}
-      prefetch={false}
-      {...prefetch}
-      className={className}
-      style={style}
-      onNavigate={() => announceNavigation(intent)}
+    <PageContextMenu
+      page={{ id: intent.id, title: intent.title, icon: intent.icon, kind: intent.kind }}
     >
-      {children}
-    </Link>
+      <Link
+        href={href}
+        prefetch={false}
+        {...prefetch}
+        className={className}
+        style={style}
+        onNavigate={() => announceNavigation(intent)}
+      >
+        {children}
+      </Link>
+    </PageContextMenu>
   );
 }

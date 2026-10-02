@@ -3,12 +3,38 @@
 import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { type SwitcherWorkspace, pausedNote, roleLabel } from "@/lib/membership-labels";
+import type { MenuInput } from "@/lib/menu-entries";
 import { workspacePath } from "@/lib/paths";
-import { Check, ChevronDown, LogOut, Plus, Settings } from "@/ui/icons";
-import { useState } from "react";
+import {
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  Link2,
+  LogOut,
+  Plus,
+  Settings,
+  Users,
+} from "@/ui/icons";
+import { type ReactElement, useEffect, useState } from "react";
 import { Avatar } from "../avatar";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../context-menu";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../menu";
+import { ContextMenuEntries } from "../menu-entries";
+import { useLinkActions } from "./page-actions";
 import { useWorkspace } from "./providers";
+
+const openSettingsTab = (tab = "") =>
+  window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: tab }));
+
+async function logOut() {
+  try {
+    await apiPost("/api/auth/logout");
+  } catch {
+  } finally {
+    await clearOfflineDocs().catch(() => {});
+    window.location.assign("/login");
+  }
+}
 
 export function WorkspaceIcon({
   name,
@@ -54,18 +80,8 @@ export function WorkspaceSwitcher({ placement = "bottom" }: { placement?: "top" 
       .catch(() => setFailed(true));
   };
 
-  const openSettings = () =>
-    window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "" }));
-
-  const logout = async () => {
-    try {
-      await apiPost("/api/auth/logout");
-    } catch {
-    } finally {
-      await clearOfflineDocs().catch(() => {});
-      window.location.assign("/login");
-    }
-  };
+  const openSettings = () => openSettingsTab();
+  const logout = logOut;
 
   return (
     <Menu onOpenChange={(open) => open && load()}>
@@ -146,4 +162,96 @@ export function WorkspaceSwitcher({ placement = "bottom" }: { placement?: "top" 
       </MenuContent>
     </Menu>
   );
+}
+
+/** Right-click menu for the workspace button: the same destinations as its dropdown. */
+export function WorkspaceContextMenu({ children }: { children: ReactElement }) {
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent>
+        <WorkspaceMenuBody />
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+function WorkspaceMenuBody() {
+  const { user, workspace } = useWorkspace();
+  const links = useLinkActions();
+  const [list, setList] = useState<SwitcherWorkspace[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    apiGet<{ workspaces?: SwitcherWorkspace[] }>("/api/me")
+      .then((me) => live && setList(me.workspaces ?? []))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const others = (list ?? []).filter((w) => w.id !== workspace.id);
+  const entries: MenuInput[] = [
+    {
+      type: "item",
+      label: "Settings",
+      icon: <Settings size={15} />,
+      shortcut: "mod+,",
+      onSelect: () => openSettingsTab(),
+    },
+    user.role !== "guest" && {
+      type: "item",
+      label: "People",
+      icon: <Users size={15} />,
+      onSelect: () => openSettingsTab("members"),
+    },
+    {
+      type: "item",
+      label: "Copy workspace link",
+      icon: <Link2 size={15} />,
+      onSelect: () => void links.copyLink(workspacePath(workspace.slug)),
+    },
+    { type: "separator" },
+    {
+      type: "sub",
+      label: "Switch workspace",
+      icon: <ArrowLeftRight size={15} />,
+      entries: [
+        ...others.map(
+          (w): MenuInput => ({
+            type: "item",
+            label: w.name,
+            icon: (
+              <WorkspaceIcon
+                name={w.name}
+                iconFileId={w.iconFileId}
+                guildIcon={w.guildIcon}
+                size={16}
+              />
+            ),
+            disabled: !!pausedNote(w),
+            onSelect: () => window.location.assign(workspacePath(w.slug)),
+          }),
+        ),
+        !others.length && {
+          type: "item",
+          label: failed ? "Could not load workspaces" : list ? "No other workspaces" : "Loading…",
+          disabled: true,
+          onSelect: () => {},
+        },
+        { type: "separator" },
+        {
+          type: "item",
+          label: "Join or create a workspace",
+          icon: <Plus size={15} />,
+          onSelect: () => window.location.assign("/welcome"),
+        },
+      ],
+    },
+    { type: "separator" },
+    { type: "item", label: "Log out", icon: <LogOut size={15} />, onSelect: () => void logOut() },
+  ];
+  return <ContextMenuEntries entries={entries} />;
 }

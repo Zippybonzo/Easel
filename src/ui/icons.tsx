@@ -78,6 +78,11 @@ export const ChevronDownCircle = /* @__PURE__ */ icon(
 export const ChevronLeft = /* @__PURE__ */ icon("ChevronLeft", ph.CaretLeft_regular, "line");
 export const ChevronRight = /* @__PURE__ */ icon("ChevronRight", ph.CaretRight_regular, "line");
 export const ChevronUp = /* @__PURE__ */ icon("ChevronUp", ph.CaretUp_regular, "line");
+export const ChevronsDownUp = /* @__PURE__ */ icon(
+  "ChevronsDownUp",
+  ph.ArrowsInLineVertical_regular,
+  "line",
+);
 export const ChevronsLeft = /* @__PURE__ */ icon(
   "ChevronsLeft",
   ph.CaretDoubleLeft_regular,
@@ -86,6 +91,11 @@ export const ChevronsLeft = /* @__PURE__ */ icon(
 export const ChevronsRight = /* @__PURE__ */ icon(
   "ChevronsRight",
   ph.CaretDoubleRight_regular,
+  "line",
+);
+export const ChevronsUpDown = /* @__PURE__ */ icon(
+  "ChevronsUpDown",
+  ph.CaretUpDown_regular,
   "line",
 );
 export const CircleDashed = /* @__PURE__ */ icon("CircleDashed", ph.CircleDashed_regular, "line");
@@ -122,6 +132,7 @@ export const Eye = /* @__PURE__ */ icon("Eye", ph.Eye_regular, "line");
 export const EyeOff = /* @__PURE__ */ icon("EyeOff", ph.EyeSlash_regular, "line");
 export const Figma = /* @__PURE__ */ icon("Figma", ph.FigmaLogo_regular, "line");
 export const File = /* @__PURE__ */ icon("File", ph.File_regular, "line");
+export const FilePlus = /* @__PURE__ */ icon("FilePlus", ph.FilePlus_regular, "line");
 export const FileSpreadsheet = /* @__PURE__ */ icon("FileSpreadsheet", ph.FileXls_regular, "line");
 export const FileSymlink = /* @__PURE__ */ icon("FileSymlink", ph.ArrowSquareOut_regular, "line");
 export const FileText = /* @__PURE__ */ icon("FileText", ph.FileText_regular, "line");
@@ -144,6 +155,7 @@ export const Heading4 = /* @__PURE__ */ icon("Heading4", ph.TextHFour_regular, "
 export const History = /* @__PURE__ */ icon("History", ph.ClockCounterClockwise_regular, "line");
 export const Home = /* @__PURE__ */ icon("Home", ph.House_fill);
 export const Image = /* @__PURE__ */ icon("Image", ph.Image_regular, "line");
+export const ImageMinus = /* @__PURE__ */ icon("ImageMinus", ph.ImageBroken_regular, "line");
 export const ImagePlus = /* @__PURE__ */ icon("ImagePlus", ph.Image_regular, "line");
 export const Inbox = /* @__PURE__ */ icon("Inbox", ph.Tray_regular, "line");
 export const Info = /* @__PURE__ */ icon("Info", ph.Info_regular, "line");
@@ -170,6 +182,7 @@ export const Loader2 = /* @__PURE__ */ icon("Loader2", ph.CircleNotch_bold, "bol
 export const Lock = /* @__PURE__ */ icon("Lock", ph.LockSimple_regular, "line");
 export const LogOut = /* @__PURE__ */ icon("LogOut", ph.SignOut_regular, "line");
 export const Mail = /* @__PURE__ */ icon("Mail", ph.EnvelopeSimple_regular, "line");
+export const MailOpen = /* @__PURE__ */ icon("MailOpen", ph.EnvelopeOpen_regular, "line");
 const MapIcon = /* @__PURE__ */ icon("Map", ph.MapTrifold_regular, "line");
 export { MapIcon as Map };
 export const MapPin = /* @__PURE__ */ icon("MapPin", ph.MapPin_regular, "line");
@@ -195,6 +208,7 @@ export const MousePointerClick = /* @__PURE__ */ icon(
   ph.CursorClick_regular,
   "line",
 );
+export const Move = /* @__PURE__ */ icon("Move", ph.ArrowsOutCardinal_regular, "line");
 export const Music = /* @__PURE__ */ icon("Music", ph.MusicNote_regular, "line");
 export const Music2 = /* @__PURE__ */ icon("Music2", ph.MusicNotes_regular, "line");
 export const Network = /* @__PURE__ */ icon("Network", ph.TreeStructure_regular, "line");

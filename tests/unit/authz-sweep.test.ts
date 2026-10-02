@@ -33,6 +33,7 @@ const rowValues = await import("@app/api/rows/[pageId]/values/route");
 const workspaceMember = await import("@app/api/members/[userId]/route");
 const members = await import("@app/api/members/route");
 const notificationsRead = await import("@app/api/notifications/read/route");
+const notificationsUnread = await import("@app/api/notifications/unread/route");
 const pageRoute = await import("@app/api/pages/[pageId]/route");
 const pagesRoute = await import("@app/api/pages/route");
 const workspaceRoute = await import("@app/api/workspace/route");
@@ -411,6 +412,25 @@ describe("notifications", () => {
     expect(
       await rows(env, "SELECT COUNT(*) AS n FROM notifications WHERE read_at IS NULL"),
     ).toEqual([{ n: 0 }]);
+  });
+});
+
+describe("notifications marked unread", () => {
+  it("only reopens the caller's own notifications", async () => {
+    for (const [id, owner] of [
+      ["mine", "bob"],
+      ["theirs", "alice"],
+    ] as const)
+      await env.DB.prepare(
+        "INSERT INTO notifications (id, user_id, kind, payload_json, created_at, workspace_id, read_at) VALUES (?, ?, 'mention', '{}', '2026', 'ws-default', '2026')",
+      )
+        .bind(id, owner)
+        .run();
+    const res = await call(notificationsUnread.POST, { body: { ids: ["mine", "theirs"] } });
+    expect(res.status).toBe(200);
+    expect(
+      await rows(env, "SELECT id FROM notifications WHERE read_at IS NULL ORDER BY id"),
+    ).toEqual([{ id: "mine" }]);
   });
 });
 

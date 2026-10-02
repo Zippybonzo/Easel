@@ -40,6 +40,17 @@ export function markInboxRead(
   return changed ? next : items;
 }
 
+export function markInboxUnread(items: InboxItem[], ids: readonly string[]): InboxItem[] {
+  const only = new Set(ids);
+  let changed = false;
+  const next = items.map((item) => {
+    if (!item.read_at || !only.has(item.id)) return item;
+    changed = true;
+    return { ...item, read_at: null };
+  });
+  return changed ? next : items;
+}
+
 export function parseJsonField(value: unknown): unknown {
   if (typeof value !== "string") return value ?? null;
   try {
