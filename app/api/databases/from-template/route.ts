@@ -32,6 +32,7 @@ const target = z.union([
 const body = z.object({
   target,
   templateId: z.string().min(1).max(64).optional(),
+  features: z.array(z.string().min(1).max(64)).max(64).optional(),
   layout: layout.optional(),
   linkSourceId: z.string().min(1).max(64).optional(),
 });
@@ -47,7 +48,9 @@ export const POST = route(async (request) => {
     : await createDatabaseFromTemplate(
         user,
         input.target,
-        input.templateId ? { templateId: input.templateId } : { layout: input.layout! },
+        input.templateId
+          ? { templateId: input.templateId, features: input.features }
+          : { layout: input.layout! },
         workspaceId,
       );
   await invalidateSidebar();

@@ -1,6 +1,6 @@
 import { sourceDatabase, sourcesOf } from "@/database/sources";
 import type { DatabaseDTO } from "@/database/types";
-import { DATABASE_TEMPLATES } from "@/templates/databases";
+import { DATABASE_TEMPLATES, resolveDatabaseTemplate } from "@/templates/databases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_WORKSPACE,
@@ -386,7 +386,7 @@ describe("database templates", () => {
       body: { target: { parentType: "teamspace", parentId: "open" }, templateId },
     });
     expect(res.status).toBe(201);
-    const template = DATABASE_TEMPLATES.find((t) => t.id === templateId)!;
+    const template = resolveDatabaseTemplate(DATABASE_TEMPLATES.find((t) => t.id === templateId)!);
     const dto = await load(res.body.databaseId);
     expect(dto.sources?.length).toBe(template.sources.length);
     const expectedViews = template.sources.reduce((n, s) => n + s.views.length, 0);
@@ -401,10 +401,11 @@ describe("database templates", () => {
         expect(built?.properties.some((p) => p.name === property.name)).toBe(true);
       const count = await rows<{ n: number }>(
         env,
-        "SELECT COUNT(*) AS n FROM pages WHERE parent_type = 'database' AND parent_id = ?",
+        `SELECT COUNT(*) AS n FROM pages WHERE parent_type = 'database' AND parent_id = ?
+         AND json_extract(properties_cache_json, '$.__is_template') IS NOT 1`,
         [built!.id],
       );
-      expect(count[0]?.n).toBe(source.rows?.length ?? 0);
+      expect(count[0]?.n).toBe(source.rows.length);
     }
   });
 
@@ -414,14 +415,14 @@ describe("database templates", () => {
     });
     const dto = await load(res.body.databaseId);
     expect(dto.title).toBe("CRM");
-    expect(dto.sources?.map((s) => s.title)).toEqual(["Companies", "Contacts", "Deals"]);
-    const contacts = dto.sources![1]!;
+    expect(dto.sources?.map((s) => s.title)).toEqual(["Deals", "Companies", "Contacts"]);
+    const contacts = dto.sources![2]!;
     const company = contacts.properties.find((p) => p.name === "Company")!;
-    expect(company.config.targetDatabaseId).toBe(dto.pageId);
+    expect(company.config.targetDatabaseId).toBe(dto.sources![1]!.id);
     const ada = await rows<{ value_json: string }>(
       env,
       `SELECT v.value_json FROM property_values v JOIN pages p ON p.id = v.page_id
-       WHERE p.title = 'Ada Lovelace' AND v.property_id = ?`,
+       WHERE p.title = 'Maya Patel' AND v.property_id = ?`,
       [company.id],
     );
     const [contoso] = await rows<{ id: string }>(
@@ -442,7 +443,7 @@ describe("database templates", () => {
       env,
       "SELECT kind, title, icon_json FROM pages WHERE id = 'blank'",
     );
-    expect(page).toMatchObject({ kind: "database", title: "Tasks" });
+    expect(page).toMatchObject({ kind: "database", title: "Tasks Tracker" });
     expect(JSON.parse(page.icon_json)).toEqual({ type: "emoji", emoji: "✅" });
 
     await seedPage(env, "blank-form", { teamspaceId: "open", title: "Feedback", createdBy: "ann" });

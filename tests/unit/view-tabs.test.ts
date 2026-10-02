@@ -139,3 +139,21 @@ describe("data source breadcrumbs", () => {
     expect(breadcrumbOf({ root: null, path: [] })).toBe("");
   });
 });
+
+describe("view icons", () => {
+  it("reads bare icon names from templates as icons, not emoji", async () => {
+    const { viewIconValue } = await import("@/database/ui/view-icon");
+    expect(viewIconValue("Star")).toEqual({ type: "lucide", name: "Star", color: "default" });
+    expect(viewIconValue("circle-arrow-right")).toMatchObject({
+      type: "lucide",
+      name: "circle-arrow-right",
+    });
+    expect(viewIconValue("lucide:User:blue")).toEqual({
+      type: "lucide",
+      name: "User",
+      color: "blue",
+    });
+    expect(viewIconValue("⭐")).toEqual({ type: "emoji", emoji: "⭐" });
+    expect(viewIconValue(null)).toBeNull();
+  });
+});

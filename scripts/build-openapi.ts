@@ -219,6 +219,7 @@ const document = createDocument({
               z.object({ parentType: z.string(), parentId: z.string().nullable() }),
             ]),
             templateId: z.string().optional(),
+            features: z.array(z.string()).optional(),
             layout: z.string().optional(),
             linkSourceId: z.string().optional(),
           }),

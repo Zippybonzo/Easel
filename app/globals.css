@@ -458,8 +458,10 @@
 }
 
 /* Guarantees a comfortable hit area without changing the painted size. */
-.easel-tap-target {
-  position: relative;
+@layer base {
+  .easel-tap-target {
+    position: relative;
+  }
 }
 @media (pointer: coarse) {
   .easel-tap-target::after {

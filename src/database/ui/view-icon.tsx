@@ -6,8 +6,10 @@ import { PageIcon, type PageIconValue } from "@/ui/page-icon";
 import type { ViewDTO } from "../types";
 import { layoutIcons } from "./layout-meta";
 
+const ICON_NAME = /^[A-Za-z][A-Za-z0-9-]*$/;
+
 export const viewIconValue = (icon: string | null | undefined): PageIconValue =>
-  icon ? teamspaceIconToValue(icon) : null;
+  icon ? teamspaceIconToValue(ICON_NAME.test(icon) ? `lucide:${icon}` : icon) : null;
 
 export const viewIconString = (icon: PageIconValue): string | null =>
   teamspaceValueToString(icon ?? null);
