@@ -178,16 +178,20 @@ describe("views owned by a block", () => {
     );
   });
 
-  it("refuses to add views to a block that belongs to another page", async () => {
+  it("refuses to add views to a block on a page the user cannot edit", async () => {
     const tasks = await newDatabase("Tasks");
-    const a = await seedPage(env, "page-a", { teamspaceId: "open" });
+    const a = await seedPage(env, "page-a", { teamspaceId: "readers" });
     const b = await seedPage(env, "page-b", { teamspaceId: "open" });
     expect(
       (await addView(tasks, { layout: "table", ownerBlockId: "blk", ownerPageId: a })).status,
     ).toBe(201);
+    asUser("vic");
     expect(
       (await addView(tasks, { layout: "table", ownerBlockId: "blk", ownerPageId: b })).status,
-    ).toBe(404);
+    ).toBe(403);
+    expect(
+      (await addView(tasks, { layout: "table", ownerBlockId: "blk-b", ownerPageId: b })).status,
+    ).toBe(201);
   });
 
   it("copies a view into a block under its own name", async () => {

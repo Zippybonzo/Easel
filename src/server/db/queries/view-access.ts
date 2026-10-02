@@ -49,11 +49,11 @@ export async function requireViewCreator(user: SessionUser, hostId: string, owne
   }
   await requirePermission(user, owner.ownerPageId!, "edit");
   await requirePermission(user, hostId, "view");
-  const elsewhere = await first<{ id: string }>(
-    "SELECT id FROM views WHERE owner_block_id = ? AND (owner_page_id IS NULL OR owner_page_id <> ?) LIMIT 1",
+  const elsewhere = await first<{ owner_page_id: string | null }>(
+    "SELECT owner_page_id FROM views WHERE owner_block_id = ? AND (owner_page_id IS NULL OR owner_page_id <> ?) LIMIT 1",
     [owner.ownerBlockId, owner.ownerPageId],
   );
-  if (elsewhere) throw notFound("That block belongs to another page");
+  if (elsewhere) await requirePermission(user, elsewhere.owner_page_id ?? hostId, "edit");
 }
 
 export async function requireViewSource(
