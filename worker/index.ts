@@ -1,4 +1,3 @@
-import { DurableObject } from "cloudflare:workers";
 import handler from "../.open-next/worker.js";
 import { type EaselEnv, runWithEnv } from "../src/server/cf";
 import { runScheduled } from "../src/server/cron";
@@ -35,19 +34,7 @@ export class PageDocument extends PageDocumentDO {}
 export class WorkspacePresence extends WorkspacePresenceDO {}
 export class RateLimiter extends RateLimiterDO {}
 
-export class DOQueueHandler extends DurableObject<EaselEnv> {
-  override async fetch(request: Request): Promise<Response> {
-    try {
-      const mod = await (Function("p", "return import(p)") as any)(
-        "../.open-next/.build/durable-objects/queue.js",
-      );
-      const Handler = (mod as any).DOQueueHandler;
-      if (Handler) {
-        const instance = new Handler(this.ctx, this.env);
-        Object.setPrototypeOf(this, Handler.prototype);
-        return (instance as any).fetch(request);
-      }
-    } catch {}
-    return new Response("DOQueueHandler not initialized - run opennext build", { status: 500 });
-  }
-}
+// OpenNext's ISR revalidation queue. The previous wrapper loaded it with
+// Function("return import(p)"), which workerd refuses (no code generation from strings),
+// so every revalidation request failed with a 500.
+export { DOQueueHandler } from "../.open-next/worker.js";
