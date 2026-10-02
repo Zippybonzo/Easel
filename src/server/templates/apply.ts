@@ -1,15 +1,21 @@
 import { propertyType } from "@/database/properties/registry";
 import { EASEL_BLOCK_SCHEMA, normaliseBlocks } from "@/lib/block-schema";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
-import { DATABASE_REF_PREFIX, builtInTemplate } from "@/templates";
-import type { BuiltInTemplate, TemplateBlock, TemplateDatabase, TemplateLayout } from "@/templates";
+import { DATABASE_REF_PREFIX, PAGE_REF_PREFIX, builtInTemplate } from "@/templates";
+import type {
+  BuiltInTemplate,
+  TemplateBlock,
+  TemplateDatabase,
+  TemplateLayout,
+  TemplatePage,
+} from "@/templates";
 import { isEmptyDocument } from "@/templates/empty";
 import type { SessionUser } from "../auth/session";
 import { loadProperties, loadViews } from "../db/queries/database";
-import { duplicatePage, requirePage, updatePage } from "../db/queries/pages";
+import { createPage, duplicatePage, requirePage, updatePage } from "../db/queries/pages";
 import { createDatabase, createProperty } from "../db/queries/properties";
 import { createRow } from "../db/queries/row-writes";
-import { createView } from "../db/queries/views";
+import { createView, updateView } from "../db/queries/views";
 import { replaceDocument } from "../durable-objects/client";
 import { syncPageFileRefs } from "../files";
 import { requirePermission } from "../permissions/resolve";
@@ -64,7 +70,16 @@ async function seedRows(databaseId: string, spec: TemplateDatabase, actorId: str
       );
       if (parsed !== undefined) values[prop.id] = parsed;
     }
-    await createRow({ databaseId, actorId, title: row.title, values });
+    const created = await createRow({ databaseId, actorId, title: row.title, values });
+    if (row.icon || row.cover)
+      await updatePage(
+        created.id,
+        {
+          ...(row.icon ? { icon: { type: "emoji", emoji: row.icon } } : {}),
+          ...(row.cover ? { cover: { type: "gradient", id: row.cover } } : {}),
+        },
+        actorId,
+      );
   }
 }
 
@@ -103,12 +118,15 @@ async function buildDatabase(
     made.set(view.layout, id);
   }
   await seedRows(created.databaseId, spec, actorId);
-  return { databaseId: created.databaseId, viewId: made.get(spec.layout) ?? created.viewId };
+  const viewId = made.get(spec.layout) ?? created.viewId;
+  if (spec.viewOptions) await updateView(viewId, { options: spec.viewOptions as any }, actorId);
+  return { databaseId: created.databaseId, viewId };
 }
 
 function resolveRefs(
   blocks: TemplateBlock[],
   built: Map<string, { databaseId: string; viewId: string }>,
+  pageIds: Map<string, string> = new Map(),
 ): TemplateBlock[] {
   return blocks.map((block) => {
     let props = block.props;
@@ -119,12 +137,43 @@ function resolveRefs(
         : undefined;
       if (ref) props = { ...props, databaseId: ref.databaseId, viewId: ref.viewId };
     }
+    if (block.type === "childPage") {
+      const key = String(props?.pageId ?? "");
+      const id = key.startsWith(PAGE_REF_PREFIX)
+        ? pageIds.get(key.slice(PAGE_REF_PREFIX.length))
+        : key.startsWith(DATABASE_REF_PREFIX)
+          ? built.get(key.slice(DATABASE_REF_PREFIX.length))?.databaseId
+          : undefined;
+      if (id) props = { ...props, pageId: id };
+    }
     return {
       ...block,
       ...(props ? { props } : {}),
-      ...(block.children ? { children: resolveRefs(block.children, built) } : {}),
+      ...(block.children ? { children: resolveRefs(block.children, built, pageIds) } : {}),
     };
   });
+}
+
+async function buildSubPages(
+  user: SessionUser,
+  specs: TemplatePage[],
+  parentId: string,
+  workspaceId: string,
+): Promise<Map<string, string>> {
+  const ids = new Map<string, string>();
+  for (const spec of specs) {
+    const page = await createPage({
+      parentType: "page",
+      parentId,
+      workspaceId,
+      title: spec.title,
+      icon: spec.emoji ? { type: "emoji", emoji: spec.emoji } : null,
+      actorId: user.id,
+    });
+    if (spec.blocks?.length) await writeDocument(user, page.id, spec.blocks);
+    ids.set(spec.key, page.id);
+  }
+  return ids;
 }
 
 export async function writeDocument(user: SessionUser, pageId: string, blocks: unknown[]) {
@@ -146,13 +195,20 @@ export async function applyBuiltInTemplate(
   const built = new Map<string, { databaseId: string; viewId: string }>();
   for (const spec of template.databases ?? [])
     built.set(spec.key, await buildDatabase(spec, pageId, page.workspaceId, user.id));
+  const pageIds = await buildSubPages(user, template.pages ?? [], pageId, page.workspaceId);
 
-  await writeDocument(user, pageId, resolveRefs(template.blocks, built));
+  await writeDocument(user, pageId, resolveRefs(template.blocks, built, pageIds));
+  const settings = template.settings ?? {};
   await updatePage(
     pageId,
     {
       ...(page.title.trim() ? {} : { title: template.title }),
       ...(page.iconJson ? {} : { icon: { type: "emoji", emoji: template.emoji } }),
+      ...(settings.fullWidth ? { fullWidth: true } : {}),
+      ...(settings.style ? { style: settings.style } : {}),
+      ...(settings.cover && !page.coverJson
+        ? { cover: { type: "gradient", id: settings.cover } }
+        : {}),
     },
     user.id,
   );
