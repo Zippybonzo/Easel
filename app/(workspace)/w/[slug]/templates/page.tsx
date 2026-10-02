@@ -4,6 +4,7 @@ import { filterVisiblePageIds } from "@/server/permissions";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { PageLink } from "@/ui/app/page-link";
 import { PageChrome } from "@/ui/app/shell";
+import { Dialog } from "@/ui/dialog";
 import { PageIcon } from "@/ui/page-icon";
 import { TemplateGallery } from "@/ui/templates/gallery";
 
@@ -35,10 +36,13 @@ export default async function TemplatesPage() {
         <p className="mb-6 text-[14px] text-[var(--text-secondary)]">
           Start a new page from a template. Database templates live inside their database.
         </p>
-        <TemplateGallery
-          target={{ parentType: "workspace_private", parentId: null }}
-          className="mb-10 h-[min(680px,80vh)] overflow-hidden rounded-[12px] border border-[var(--border)]"
-        />
+        <Dialog open={false}>
+          {/* The gallery's headings are Radix dialog titles, which throw outside a dialog. */}
+          <TemplateGallery
+            target={{ parentType: "workspace_private", parentId: null }}
+            className="mb-10 h-[min(680px,80vh)] overflow-hidden rounded-[12px] border border-[var(--border)]"
+          />
+        </Dialog>
         <h2 className="mb-2 text-[14px] font-medium text-[var(--text-secondary)]">
           Database templates
         </h2>
