@@ -8,7 +8,9 @@ export {
   TableOfContents,
   usePageRef,
 } from "./page-blocks";
-export { Embed, Bookmark, EMBED_ALLOWLIST, normaliseEmbedUrl } from "./media-blocks";
+export { Embed, Bookmark } from "./media-blocks";
+export { CodeBlock } from "./code-block";
+export { Pdf } from "./pdf-block";
 export { Equation, InlineEquation, renderKatex, Divider } from "./misc-blocks";
 export { Mention } from "./mention";
 export { SyncedBlock } from "./synced-block";

@@ -495,6 +495,8 @@ export function blocksToPlainText(blocks: BlockJson[]): string {
       walkInline(block.content);
       if (block.props?.caption) parts.push(String(block.props.caption));
       if (block.props?.title) parts.push(String(block.props.title));
+      if (block.props?.name) parts.push(String(block.props.name));
+      if (block.props?.latex) parts.push(String(block.props.latex));
       if (block.props?.url) parts.push(String(block.props.url));
       if (block.children?.length) walk(block.children);
       parts.push("\n");

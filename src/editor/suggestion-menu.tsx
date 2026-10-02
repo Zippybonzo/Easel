@@ -5,7 +5,8 @@ import { Avatar } from "@/ui/avatar";
 import { AlarmClock, CalendarDays, Plus } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import type { SuggestionMenuProps } from "@blocknote/react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { EmojiItem } from "./emoji-items";
 import type { SlashItem } from "./slash-menu";
 
 export type MentionItem = {
@@ -41,6 +42,45 @@ function useScrollIntoView(selectedIndex: number | undefined) {
   return listRef;
 }
 
+function SlashPreview({
+  item,
+  listRef,
+  selectedIndex,
+}: {
+  item: SlashItem | undefined;
+  listRef: React.RefObject<HTMLDivElement | null>;
+  selectedIndex: number | undefined;
+}) {
+  const [place, setPlace] = useState<{ top: number; side: "left" | "right" } | null>(null);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const row = list?.querySelector<HTMLElement>(`[data-index="${selectedIndex}"]`);
+    if (!list || !row) return setPlace(null);
+    const menu = list.parentElement!.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const side = menu.right + 236 > window.innerWidth ? "left" : "right";
+    setPlace({ top: Math.max(0, Math.min(rowRect.top - menu.top - 6, menu.height - 72)), side });
+  }, [listRef, selectedIndex, item]);
+  if (!item?.subtext || !place) return null;
+  return (
+    <div
+      className="easel-slash-preview"
+      data-side={place.side}
+      style={{ top: place.top }}
+      aria-hidden
+    >
+      <div className="font-medium text-[var(--text-primary)]">{item.title}</div>
+      <div className="mt-0.5 text-[var(--text-secondary)]">{item.subtext}</div>
+      {item.badge ? (
+        <div className="mt-2 text-[12px] text-[var(--text-tertiary)]">
+          Type <span className="easel-kbd">{item.badge}</span>
+          {item.badge.length <= 4 && !/[@:[]/.test(item.badge) ? " and a space" : ""}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function SlashMenu({
   items: rawItems,
   loadingState,
@@ -58,53 +98,110 @@ export function SlashMenu({
   });
 
   return (
-    <div className="easel-suggestion-menu w-[336px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
+    <div className="relative">
+      <SlashPreview
+        item={selectedIndex === undefined ? undefined : items[selectedIndex]}
+        listRef={listRef}
+        selectedIndex={selectedIndex}
+      />
+      <div className="easel-suggestion-menu w-[324px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
+        <div
+          ref={listRef}
+          className="easel-scroll max-h-[min(380px,var(--radix-popper-available-height,380px))] overflow-y-auto py-1.5"
+          role="listbox"
+        >
+          {!items.length ? (
+            <div className="px-3 py-3 text-[14px] text-[var(--text-tertiary)]">
+              {loadingState === "loading-initial" ? "Loading…" : "No results"}
+            </div>
+          ) : null}
+          {groups.map((group) => (
+            <div key={group.group} className="pb-0.5">
+              <div className="px-3 pb-1 pt-1.5 text-[11px] font-medium tracking-wide text-[var(--text-tertiary)]">
+                {group.group}
+              </div>
+              {group.items.map(({ item, index }) => (
+                <button
+                  key={`${group.group}:${item.key ?? item.title}`}
+                  type="button"
+                  role="option"
+                  data-index={index}
+                  data-key={item.key}
+                  aria-selected={index === selectedIndex}
+                  title={item.subtext}
+                  className={cn(
+                    "mx-1.5 flex h-[30px] w-[calc(100%-12px)] cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 text-left text-[14px] text-[var(--text-primary)]",
+                    index === selectedIndex && "bg-[var(--bg-hover)]",
+                  )}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => onItemClick?.(item)}
+                >
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-secondary)]">
+                    {item.icon}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                  {item.badge ? (
+                    <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="flex h-[34px] items-center justify-between border-t border-[var(--border)] px-3 text-[12px] text-[var(--text-secondary)]">
+          <span className="font-medium">Close menu</span>
+          <span className="text-[var(--text-tertiary)]">esc</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function EmojiMenu({
+  items,
+  loadingState,
+  selectedIndex,
+  onItemClick,
+}: SuggestionMenuProps<EmojiItem>) {
+  const listRef = useScrollIntoView(selectedIndex);
+  if (!items.length && loadingState !== "loading-initial") return null;
+  return (
+    <div className="easel-suggestion-menu w-[260px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
+      <div className="px-3 pb-1 pt-2 text-[11px] font-medium tracking-wide text-[var(--text-tertiary)]">
+        Emoji
+      </div>
       <div
         ref={listRef}
-        className="easel-scroll max-h-[min(380px,var(--radix-popper-available-height,380px))] overflow-y-auto py-1.5"
+        className="easel-scroll max-h-[264px] overflow-y-auto pb-1.5"
         role="listbox"
       >
         {!items.length ? (
-          <div className="px-3 py-3 text-[14px] text-[var(--text-tertiary)]">
-            {loadingState === "loading-initial" ? "Loading…" : "No results"}
-          </div>
+          <div className="px-3 py-2 text-[13px] text-[var(--text-tertiary)]">Loading…</div>
         ) : null}
-        {groups.map((group) => (
-          <div key={group.group} className="pb-0.5">
-            <div className="px-3 pb-1 pt-1.5 text-[11px] font-medium tracking-wide text-[var(--text-tertiary)]">
-              {group.group}
-            </div>
-            {group.items.map(({ item, index }) => (
-              <button
-                key={`${group.group}:${item.title}`}
-                type="button"
-                role="option"
-                data-index={index}
-                aria-selected={index === selectedIndex}
-                className={cn(
-                  "mx-1.5 flex h-[30px] w-[calc(100%-12px)] cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 text-left text-[14px] text-[var(--text-primary)]",
-                  index === selectedIndex && "bg-[var(--bg-hover)]",
-                )}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => onItemClick?.(item)}
-              >
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-secondary)]">
-                  {item.icon}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{item.title}</span>
-                {item.badge ? (
-                  <span className="shrink-0 font-mono text-[12px] text-[var(--text-quaternary)]">
-                    {item.badge}
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </div>
+        {items.map((item, index) => (
+          <button
+            key={item.id}
+            type="button"
+            role="option"
+            data-index={index}
+            aria-selected={index === selectedIndex}
+            className={cn(
+              "mx-1.5 flex h-[30px] w-[calc(100%-12px)] cursor-pointer items-center gap-2 rounded-[8px] px-1.5 text-left text-[14px]",
+              index === selectedIndex && "bg-[var(--bg-hover)]",
+            )}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onItemClick?.(item)}
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[18px] leading-none">
+              {item.native}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]">
+              :{item.name}:
+            </span>
+          </button>
         ))}
-      </div>
-      <div className="flex h-[34px] items-center justify-between border-t border-[var(--border)] px-3 text-[12px] text-[var(--text-secondary)]">
-        <span className="font-medium">Close menu</span>
-        <span className="text-[var(--text-quaternary)]">esc</span>
       </div>
     </div>
   );

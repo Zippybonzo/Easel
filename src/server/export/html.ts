@@ -1,4 +1,4 @@
-import { EMBED_PROVIDERS, type EmbedProvider, embedSource, providerOf } from "@/editor/embed-url";
+import { EMBED_SANDBOX, embedSource, providerName, providerOf } from "@/editor/embed-url";
 import { mentionHref, mentionText } from "@/lib/block-schema";
 import { inlineToPlain, mergeRuns, textStyles } from "@/lib/rich-text";
 import type { Block } from "./markdown";
@@ -100,11 +100,16 @@ export function blocksToHtml(blocks: Block[]): string {
         );
         break;
       }
-      case "codeBlock":
+      case "codeBlock": {
+        const code = `<pre><code class="language-${esc(String(block.props?.language ?? "text"))}">${esc(inlineToPlain(block.content))}</code></pre>`;
+        const caption = String(block.props?.caption ?? "");
         out.push(
-          `<pre><code class="language-${esc(String(block.props?.language ?? "text"))}">${esc(inlineToPlain(block.content))}</code></pre>`,
+          caption
+            ? `<figure class="code">${code}<figcaption>${esc(caption)}</figcaption></figure>`
+            : code,
         );
         break;
+      }
       case "divider":
         out.push("<hr/>");
         break;
@@ -132,16 +137,27 @@ export function blocksToHtml(blocks: Block[]): string {
       case "embed": {
         const url = String(block.props?.url ?? "");
         const src = embedSource(url);
-        const provider = (block.props?.provider || providerOf(url)) as EmbedProvider | "";
-        const name = provider ? (EMBED_PROVIDERS[provider]?.name ?? "Embed") : "Embed";
-        const height = Math.max(120, Math.min(2000, Number(block.props?.height) || 420));
+        const name = providerName(block.props?.provider || providerOf(url));
+        const height = Math.max(80, Math.min(2000, Number(block.props?.height) || 420));
+        const width = Number(block.props?.previewWidth) || 0;
+        const caption = String(block.props?.caption ?? "");
+        const label = caption || (name === "Embed" ? url : name);
         out.push(
           src
-            ? `<figure class="embed"><iframe src="${esc(src)}" title="${esc(name)}" height="${height}" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><figcaption><a href="${esc(safeHref(url))}">${esc(name)}</a></figcaption></figure>`
+            ? `<figure class="embed"><iframe src="${esc(src)}" title="${esc(name === "Embed" ? url : name)}" height="${height}"${width ? ` width="${width}"` : ""} loading="lazy" sandbox="${EMBED_SANDBOX}" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><figcaption><a href="${esc(safeHref(url))}">${esc(label)}</a></figcaption></figure>`
             : safeHref(url)
-              ? `<p><a href="${esc(safeHref(url))}">${esc(url)}</a></p>`
+              ? `<p><a href="${esc(safeHref(url))}">${esc(caption || url)}</a></p>`
               : "",
         );
+        break;
+      }
+      case "pdf": {
+        const url = safeHref(block.props?.url);
+        const caption = String(block.props?.caption ?? "");
+        if (url)
+          out.push(
+            `<figure class="pdf"><a href="${esc(url)}">${esc(String(block.props?.name || "PDF"))}</a>${caption ? `<figcaption>${esc(caption)}</figcaption>` : ""}</figure>`,
+          );
         break;
       }
       case "button":

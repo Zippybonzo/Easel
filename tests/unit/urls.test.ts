@@ -1,10 +1,7 @@
-import {
-  EMBED_ORIGINS,
-  FRAME_ALLOWLIST,
-  httpUrl,
-  isEmbeddable,
-  normaliseEmbedUrl,
-} from "@/lib/urls";
+import { EMBED_SANDBOX, embedSource } from "@/editor/embed-url";
+import { FRAME_SOURCES, contentSecurityPolicy } from "@/lib/csp";
+import { frameVerdict } from "@/lib/frame-policy";
+import { httpUrl, isEmbeddable } from "@/lib/urls";
 import { assertPublicHttpUrl, fetchPublicText } from "@/server/safe-fetch";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type TestEnv, call, installTestEnv, seedUser, signIn } from "./support/harness";
@@ -39,46 +36,127 @@ describe("httpUrl", () => {
 
 describe("embeds", () => {
   it("normalises share links to their embeddable form", () => {
-    expect(normaliseEmbedUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe(
+    expect(embedSource("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe(
       "https://www.youtube.com/embed/dQw4w9WgXcQ",
     );
-    expect(normaliseEmbedUrl("https://youtu.be/dQw4w9WgXcQ")).toBe(
+    expect(embedSource("https://youtu.be/dQw4w9WgXcQ")).toBe(
       "https://www.youtube.com/embed/dQw4w9WgXcQ",
     );
-    expect(normaliseEmbedUrl("https://vimeo.com/12345")).toBe(
-      "https://player.vimeo.com/video/12345",
-    );
-    expect(normaliseEmbedUrl("https://www.loom.com/share/abc")).toBe(
-      "https://www.loom.com/embed/abc",
-    );
-    expect(normaliseEmbedUrl("https://x.com/someone/status/42")).toBe(
+    expect(embedSource("https://vimeo.com/12345")).toBe("https://player.vimeo.com/video/12345");
+    expect(embedSource("https://www.loom.com/share/abc")).toBe("https://www.loom.com/embed/abc");
+    expect(embedSource("https://x.com/someone/status/42")).toBe(
       "https://platform.twitter.com/embed/Tweet.html?id=42",
     );
   });
 
-  it("matches origins exactly", () => {
-    expect(isEmbeddable(normaliseEmbedUrl("https://www.youtube.com/watch?v=x"))).toBe(true);
-    expect(isEmbeddable("https://docs.google.com/document/d/1/preview")).toBe(true);
-    for (const bad of [
-      "https://evil.test/?youtube.com",
-      "https://youtube.com.evil.test/embed/x",
-      "https://evil.test/docs.google.com",
-      "http://www.youtube.com/embed/x",
-      "https://www.youtube.com:8443/embed/x",
+  it("frames any public https site but nothing else", () => {
+    for (const good of [
+      "https://www.youtube.com/embed/x",
+      "https://docs.google.com/document/d/1/preview",
       "https://example.com",
+      "https://indify.co/widgets/live/clock/abc",
+      "https://example.com:8443/widget",
+    ])
+      expect(isEmbeddable(good)).toBe(true);
+    for (const bad of [
+      "http://www.youtube.com/embed/x",
       "javascript:alert(1)",
-      "https://challenges.cloudflare.com/turnstile",
+      "data:text/html,<script>alert(1)</script>",
+      "https://user:pw@example.com/",
+      "https://localhost/x",
+      "https://app.localhost/x",
+      "https://127.0.0.1/",
+      "https://[::1]/",
+      "https://intranet/",
+      "not a url",
     ])
       expect(isEmbeddable(bad)).toBe(false);
   });
 
-  it("shares one allow-list with the CSP frame-src", async () => {
-    for (const origin of EMBED_ORIGINS) expect(FRAME_ALLOWLIST).toContain(origin);
+  it("sandboxes embeds without top navigation or modal dialogs", () => {
+    const flags = EMBED_SANDBOX.split(" ");
+    expect(flags).toEqual(expect.arrayContaining(["allow-scripts", "allow-same-origin"]));
+    for (const flag of flags) expect(flag).not.toMatch(/top-navigation|modals|downloads/);
+  });
+});
+
+describe("content security policy", () => {
+  const directives = (csp: string) =>
+    Object.fromEntries(
+      csp.split("; ").map((d) => {
+        const [name, ...values] = d.split(" ");
+        return [name, values.join(" ")];
+      }),
+    );
+
+  it("lets any https site be framed while everything else stays locked down", () => {
+    const csp = directives(contentSecurityPolicy({ nonce: "abc", embeddable: false }));
+    expect(csp["frame-src"]).toBe(FRAME_SOURCES.join(" "));
+    expect(csp["frame-src"]).not.toContain("*");
+    expect(csp["frame-src"]).not.toContain("http:");
+    expect(csp["object-src"]).toBe("'none'");
+    expect(csp["base-uri"]).toBe("'self'");
+    expect(csp["form-action"]).toBe("'self'");
+    expect(csp["frame-ancestors"]).toBe("'none'");
+    expect(csp["script-src"]).toContain("'nonce-abc'");
+    expect(csp["script-src"]).not.toContain("unsafe-eval");
+    expect(csp["default-src"]).toBe("'self'");
+  });
+
+  it("only lets published pages and forms be framed by other sites", async () => {
     const { NextRequest } = await import("next/server");
-    const response = middleware(new NextRequest("http://localhost/some-page"));
-    const csp = response.headers.get("content-security-policy") ?? "";
-    const frameSrc = csp.split("; ").find((d) => d.startsWith("frame-src")) ?? "";
-    expect(frameSrc).toBe(`frame-src 'self' ${FRAME_ALLOWLIST.join(" ")}`);
+    const page = middleware(new NextRequest("http://localhost/some-page"));
+    const published = middleware(new NextRequest("http://localhost/p/abc"));
+    const pageCsp = directives(page.headers.get("content-security-policy") ?? "");
+    const publishedCsp = directives(published.headers.get("content-security-policy") ?? "");
+    expect(pageCsp["frame-src"]).toBe("'self' https:");
+    expect(pageCsp["frame-ancestors"]).toBe("'none'");
+    expect(page.headers.get("x-frame-options")).toBe("DENY");
+    expect(publishedCsp["frame-ancestors"]).toBe("*");
+    expect(published.headers.get("x-frame-options")).toBeNull();
+  });
+});
+
+describe("frameVerdict", () => {
+  const headers = (init: Record<string, string>) => new Headers(init);
+  const app = "https://easel.example";
+
+  it("allows sites that send no framing policy", () => {
+    expect(frameVerdict(headers({}), app)).toBe("allowed");
+  });
+
+  it("honours X-Frame-Options", () => {
+    expect(frameVerdict(headers({ "x-frame-options": "DENY" }), app)).toBe("blocked");
+    expect(frameVerdict(headers({ "x-frame-options": "sameorigin" }), app)).toBe("blocked");
+    expect(frameVerdict(headers({ "x-frame-options": "ALLOW-FROM https://x" }), app)).toBe(
+      "allowed",
+    );
+  });
+
+  it("lets frame-ancestors override X-Frame-Options", () => {
+    expect(
+      frameVerdict(
+        headers({
+          "x-frame-options": "DENY",
+          "content-security-policy": "default-src 'self'; frame-ancestors https://*.example",
+        }),
+        app,
+      ),
+    ).toBe("allowed");
+  });
+
+  it("matches frame-ancestors sources like a browser", () => {
+    const csp = (value: string) => headers({ "content-security-policy": value });
+    expect(frameVerdict(csp("frame-ancestors 'none'"), app)).toBe("blocked");
+    expect(frameVerdict(csp("frame-ancestors 'self'"), app)).toBe("blocked");
+    expect(frameVerdict(csp("frame-ancestors *"), app)).toBe("allowed");
+    expect(frameVerdict(csp("frame-ancestors https:"), app)).toBe("allowed");
+    expect(frameVerdict(csp("frame-ancestors http:"), app)).toBe("blocked");
+    expect(frameVerdict(csp("frame-ancestors easel.example"), app)).toBe("allowed");
+    expect(frameVerdict(csp("frame-ancestors https://other.example"), app)).toBe("blocked");
+    expect(frameVerdict(csp("frame-ancestors https://easel.example:8443"), app)).toBe("blocked");
+    expect(frameVerdict(csp("frame-ancestors 'self' https://notion.so"), app)).toBe("blocked");
+    expect(frameVerdict(csp("frame-ancestors *, frame-ancestors 'none'"), app)).toBe("blocked");
   });
 });
 

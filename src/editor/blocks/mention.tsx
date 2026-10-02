@@ -2,7 +2,7 @@
 
 import { MENTION_KINDS } from "@/lib/block-schema";
 import { Calendar, useCalendarMonth } from "@/ui/date-picker";
-import { AlarmClock, Globe } from "@/ui/icons";
+import { AlarmClock } from "@/ui/icons";
 import { Switch } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -16,6 +16,7 @@ import {
   parseIsoDay,
   reminderAt,
 } from "../natural-date";
+import { Favicon } from "./block-chrome";
 import { useEaselEditorContext } from "./editor-context";
 import { announcePageRef, usePageRef } from "./page-blocks";
 
@@ -58,10 +59,10 @@ function LinkMention({ url, label }: { url: string; label: string }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-baseline gap-1 rounded-[4px] px-0.5 underline decoration-[var(--text-quaternary)] underline-offset-2 hover:bg-[var(--bg-hover)]"
+      className="easel-mention-link inline-flex items-baseline gap-1 rounded-[4px] px-0.5 underline decoration-[var(--text-quaternary)] underline-offset-2 hover:bg-[var(--bg-hover)]"
     >
-      <span className="relative top-[2px] inline-flex text-[var(--text-tertiary)]">
-        <Globe size={14} />
+      <span className="relative top-[2px] inline-flex">
+        <Favicon url={url} size={14} />
       </span>
       <span className="text-[var(--text-tertiary)]">{host}</span>
       {label && label !== url ? <span className="font-medium">{label}</span> : null}

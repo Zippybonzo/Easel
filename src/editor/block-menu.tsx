@@ -4,27 +4,15 @@ import { inlineToPlain } from "@/lib/rich-text";
 import { useShell } from "@/ui/app/shell";
 import { requestComment } from "@/ui/comments/compose-request";
 import {
-  CheckSquare,
-  Code2,
   Copy,
   Database,
-  Heading1,
-  Heading2,
-  Heading3,
-  Heading4,
-  Info,
   Link2,
-  List,
-  ListCollapse,
-  ListOrdered,
   type LucideIcon,
   MessageSquareText,
   Palette,
-  Quote,
   RefreshCw,
   Repeat2,
   Trash2,
-  Type,
 } from "@/ui/icons";
 import {
   BlockColorsItem,
@@ -37,37 +25,15 @@ import {
 } from "@blocknote/react";
 import type { ReactNode } from "react";
 import { useEaselEditorContext } from "./blocks/editor-context";
+import {
+  TEXT_TYPES,
+  TURN_INTO,
+  TURN_INTO_SPECIAL,
+  isTurnIntoActive,
+  turnIntoSpecial,
+} from "./turn-into";
 
-export const TURN_INTO: [string, string, Record<string, unknown>, LucideIcon][] = [
-  ["Text", "paragraph", {}, Type],
-  ["Heading 1", "heading", { level: 1, isToggleable: false }, Heading1],
-  ["Heading 2", "heading", { level: 2, isToggleable: false }, Heading2],
-  ["Heading 3", "heading", { level: 3, isToggleable: false }, Heading3],
-  ["Heading 4", "heading", { level: 4, isToggleable: false }, Heading4],
-  ["Bulleted list", "bulletListItem", {}, List],
-  ["Numbered list", "numberedListItem", {}, ListOrdered],
-  ["To-do list", "checkListItem", {}, CheckSquare],
-  ["Toggle list", "toggleListItem", {}, ListCollapse],
-  ["Toggle heading 1", "heading", { level: 1, isToggleable: true }, Heading1],
-  ["Toggle heading 2", "heading", { level: 2, isToggleable: true }, Heading2],
-  ["Toggle heading 3", "heading", { level: 3, isToggleable: true }, Heading3],
-  ["Quote", "quote", {}, Quote],
-  ["Callout", "callout", { icon: "💡", color: "gray" }, Info],
-  ["Code", "codeBlock", {}, Code2],
-];
-
-export const TEXT_TYPES = new Set([
-  "paragraph",
-  "heading",
-  "bulletListItem",
-  "numberedListItem",
-  "checkListItem",
-  "toggleListItem",
-  "quote",
-  "callout",
-  "codeBlock",
-  "toggleHeading",
-]);
+export { TEXT_TYPES, TURN_INTO, TURN_INTO_SPECIAL, isTurnIntoActive };
 
 export const icon = (Icon: LucideIcon) => <Icon size={16} className="shrink-0" />;
 
@@ -75,11 +41,30 @@ function Shortcut({ children }: { children: ReactNode }) {
   return <span className="ml-auto pl-4 text-[12px] text-[var(--text-tertiary)]">{children}</span>;
 }
 
-export const isTurnIntoActive = (block: any, type: string, p: Record<string, unknown>) =>
-  block.type === type &&
-  Object.entries(p).every(([k, v]) =>
-    k === "isToggleable" ? !!block.props?.[k] === v : k === "level" ? block.props?.[k] === v : true,
-  );
+const BLOCK_LABELS: Record<string, string> = {
+  image: "Image",
+  video: "Video",
+  audio: "Audio",
+  file: "File",
+  pdf: "PDF",
+  embed: "Embed",
+  bookmark: "Web bookmark",
+  table: "Table",
+  divider: "Divider",
+  equation: "Block equation",
+  tableOfContents: "Table of contents",
+  breadcrumb: "Breadcrumb",
+  button: "Button",
+  syncedBlock: "Synced block",
+  childPage: "Page",
+  linkToPage: "Link to page",
+  pageEmbed: "Embedded page",
+  childDatabase: "Database",
+  linkedDatabase: "Linked database",
+  chart: "Chart",
+  formEmbed: "Form",
+  pageBreak: "Page break",
+};
 
 export function blockLink(blockId: string) {
   return `${location.origin}${location.pathname}#block-${blockId}`;
@@ -114,22 +99,16 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
     });
   };
 
-  const turnIntoSynced = () => {
-    const current = editor.getBlock(block.id);
-    if (!current) return;
-    const { id: _id, ...rest } = JSON.parse(JSON.stringify(current));
-    void _id;
-    editor.replaceBlocks([current.id], [
-      { type: "syncedBlock", props: {}, children: [rest] },
-    ] as any);
-  };
+  const turnIntoSynced = () => void turnIntoSpecial(editor, block.id, "synced", { pageId });
 
   return (
     <DragHandleMenu {...props}>
       <Components.Generic.Menu.Label className="bn-menu-label">
         {block.type === "heading"
           ? `${block.props?.isToggleable ? "Toggle heading" : "Heading"} ${block.props?.level ?? 1}`
-          : (TURN_INTO.find(([, type]) => type === block.type)?.[0] ?? "Block")}
+          : (TURN_INTO.find(([, type]) => type === block.type)?.[0] ??
+            BLOCK_LABELS[block.type] ??
+            "Block")}
       </Components.Generic.Menu.Label>
       {canTurnInto ? (
         <Components.Generic.Menu.Root position="right" sub>
@@ -150,6 +129,18 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
                 {label}
               </Components.Generic.Menu.Item>
             ))}
+            {TURN_INTO_SPECIAL.filter(([, kind]) => kind !== "synced").map(
+              ([label, kind, Icon]) => (
+                <Components.Generic.Menu.Item
+                  key={label}
+                  className="bn-menu-item"
+                  icon={icon(Icon)}
+                  onClick={() => void turnIntoSpecial(editor, block.id, kind, { pageId })}
+                >
+                  {label}
+                </Components.Generic.Menu.Item>
+              ),
+            )}
           </Components.Generic.Menu.Dropdown>
         </Components.Generic.Menu.Root>
       ) : null}

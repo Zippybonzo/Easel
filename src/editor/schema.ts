@@ -1,7 +1,5 @@
-import { codeBlockOptions } from "@blocknote/code-block";
 import {
   BlockNoteSchema,
-  createCodeBlockSpec,
   createPageBreakBlockSpec,
   defaultBlockSpecs,
   defaultInlineContentSpecs,
@@ -16,6 +14,7 @@ import {
   ChartBlock,
   ChildDatabase,
   ChildPage,
+  CodeBlock,
   Divider,
   Embed,
   Equation,
@@ -25,6 +24,7 @@ import {
   LinkedDatabase,
   Mention,
   PageEmbed,
+  Pdf,
   SyncedBlock,
   TableOfContents,
   ToggleHeading,
@@ -33,7 +33,7 @@ import {
 export const easelSchema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
-    codeBlock: createCodeBlockSpec({ ...(codeBlockOptions as any), defaultLanguage: "text" }),
+    codeBlock: CodeBlock(),
     pageBreak: createPageBreakBlockSpec(),
     divider: Divider(),
     callout: Callout(),
@@ -46,6 +46,7 @@ export const easelSchema = BlockNoteSchema.create({
     chart: ChartBlock(),
     embed: Embed(),
     bookmark: Bookmark(),
+    pdf: Pdf(),
     equation: Equation(),
     tableOfContents: TableOfContents(),
     breadcrumb: Breadcrumb(),

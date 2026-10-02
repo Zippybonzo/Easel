@@ -7,7 +7,8 @@ import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec, createReactInlineContentSpec } from "@blocknote/react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { clearFreshBlock, isFreshBlock } from "./editor-context";
 
 function renderKatex(latex: string, displayMode: boolean): string {
   try {
@@ -30,8 +31,13 @@ export const Equation = createReactBlockSpec(
   {
     render: ({ block, editor }) => {
       const [draft, setDraft] = useState(block.props.latex);
+      const [open, setOpen] = useState(() => editor.isEditable && isFreshBlock(block.id));
+      useEffect(() => () => clearFreshBlock(block.id), [block.id]);
+      useEffect(() => {
+        if (open) setDraft(block.props.latex);
+      }, [open, block.props.latex]);
       return (
-        <Popover>
+        <Popover open={open} onOpenChange={(next) => setOpen(next && editor.isEditable)}>
           <PopoverTrigger asChild>
             <div
               contentEditable={false}
@@ -49,6 +55,14 @@ export const Equation = createReactBlockSpec(
               rows={3}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  editor.updateBlock(block, { props: { latex: draft } } as any);
+                  setOpen(false);
+                }
+              }}
               placeholder="E = mc^2"
               className="font-mono text-[13px]"
             />
@@ -56,13 +70,21 @@ export const Equation = createReactBlockSpec(
               className="my-2 rounded-[4px] bg-[var(--bg-hover)] p-3 text-center"
               dangerouslySetInnerHTML={{ __html: renderKatex(draft, true) }}
             />
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => editor.updateBlock(block, { props: { latex: draft } } as any)}
-            >
-              Done
-            </Button>
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] text-[var(--text-tertiary)]">
+                Shift+Enter for a new line
+              </span>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  editor.updateBlock(block, { props: { latex: draft } } as any);
+                  setOpen(false);
+                }}
+              >
+                Done
+              </Button>
+            </div>
           </PopoverContent>
         </Popover>
       );
