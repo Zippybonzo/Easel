@@ -112,6 +112,7 @@ export const viewLayouts = [
   "map",
   "feed",
   "form",
+  "dashboard",
 ] as const;
 export type ViewLayout = (typeof viewLayouts)[number];
 

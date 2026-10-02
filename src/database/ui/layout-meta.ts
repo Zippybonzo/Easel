@@ -9,6 +9,7 @@ export const layoutLabels = {
   map: "Map",
   feed: "Feed",
   form: "Form",
+  dashboard: "Dashboard",
 } as const;
 
 export const layoutIcons = {
@@ -22,6 +23,7 @@ export const layoutIcons = {
   map: "Map",
   feed: "Newspaper",
   form: "ClipboardList",
+  dashboard: "LayoutDashboard",
 } as const;
 
 export type LayoutId = keyof typeof layoutLabels;
@@ -32,6 +34,7 @@ export const layoutOrder: LayoutId[] = [
   "gallery",
   "list",
   "chart",
+  "dashboard",
   "timeline",
   "feed",
   "map",

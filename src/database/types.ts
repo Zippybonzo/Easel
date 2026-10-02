@@ -167,6 +167,49 @@ export type FeedOptions = TableOptions & {
 
 export type FormOptions = TableOptions;
 
+export type DashboardWidgetKind = "chart" | "number" | "view";
+export type DashboardChartType = "bar" | "line" | "donut";
+export type DashboardViewLayout = "table" | "list" | "board" | "gallery" | "calendar";
+
+export type DashboardChart = Omit<
+  ChartOptions,
+  keyof TableOptions | "chartType" | "compareToPrevious"
+> & { chartType: DashboardChartType };
+
+export type DashboardNumber = {
+  aggregation: AggregationId;
+  propertyId?: string;
+  compare?: "none" | "total";
+};
+
+export type DashboardMiniView = {
+  layout: DashboardViewLayout;
+  visibleProperties?: string[] | null;
+  options?: ViewOptions;
+};
+
+export type DashboardWidget = {
+  id: string;
+  kind: DashboardWidgetKind;
+  title?: string;
+  sourceId: string;
+  filter?: FilterGroup | null;
+  sorts?: SortSpec[];
+  group?: GroupSpec | null;
+  chart?: DashboardChart;
+  number?: DashboardNumber;
+  view?: DashboardMiniView;
+  /** Twelfths of the row. */
+  width?: number;
+};
+
+export type DashboardRow = { id: string; widgets: DashboardWidget[] };
+
+export type DashboardOptions = {
+  rows: DashboardRow[];
+  refresh?: "open" | "minute" | "five_minutes";
+};
+
 export type RepeatConfig = {
   enabled: boolean;
   frequency: "daily" | "weekly" | "monthly";
@@ -187,7 +230,7 @@ export type ViewOptions = Partial<
     MapOptions &
     FeedOptions &
     FormOptions
-> & { ownerBlock?: string; sidebar?: boolean };
+> & { ownerBlock?: string; sidebar?: boolean; dashboard?: DashboardOptions };
 
 export type PropertyDTO = {
   id: string;
@@ -240,7 +283,8 @@ export type ViewDTO = {
     | "chart"
     | "map"
     | "feed"
-    | "form";
+    | "form"
+    | "dashboard";
   icon?: string | null;
   sortIndex: number;
   filter?: FilterGroup | null;

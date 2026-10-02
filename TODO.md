@@ -134,7 +134,9 @@ Notion-fidelity pass. `[ ]` open, `[x]` done.
       show it with an arrow linking to the source.
 - [x] Database templates gallery, the "Get started with" bar on empty pages, and the sidebar's
       "+ Database" opening the gallery.
-- [ ] Notion's Dashboard layout (several charts in one view) is not built.
+- [x] Dashboard layout: a view of chart, number and embedded-view widgets in rows of up to
+      four, with drag to rearrange, resizable widths, per-widget source, filter, sort and group,
+      and aggregates computed server-side over the whole filtered set (`/widgets` endpoint).
 - [ ] Row drag-to-reorder in the table view. `movePage` would do it, but it requires "full"
       permission, and reordering rows should only need "edit" — needs a decision before wiring.
 

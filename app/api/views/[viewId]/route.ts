@@ -1,5 +1,7 @@
+import { dashboardOf, parseDashboard, sourceIdsOf } from "@/database/views/dashboard/config";
 import { zFilterGroup, zGroup, zSort } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { requireSourceOf } from "@/server/db/queries/data-sources";
 import { loadView, viewHostOf } from "@/server/db/queries/database";
 import { requireRowsOf } from "@/server/db/queries/rows";
 import { requireViewEditor, requireViewSource } from "@/server/db/queries/view-access";
@@ -21,6 +23,7 @@ const body = z.object({
       "map",
       "feed",
       "form",
+      "dashboard",
     ])
     .optional(),
   icon: z.string().max(200).nullable().optional(),
@@ -61,6 +64,13 @@ export const PATCH = route(async (request, { params }) => {
   const target = sourceId ?? existing.databaseId;
   const templateId = (patch.options as any)?.repeat?.templateId;
   if (templateId) await requireRowsOf(target, [String(templateId)]);
+  if (patch.options && "dashboard" in patch.options) {
+    const dashboard = parseDashboard(patch.options.dashboard);
+    const known = new Set(sourceIdsOf(dashboardOf(existing.options)));
+    for (const id of sourceIdsOf(dashboard))
+      if (!known.has(id)) await requireSourceOf(owner.host, id);
+    patch.options = { ...patch.options, dashboard };
+  }
   return json({ view: await updateView(viewId, patch as any, user.id) });
 });
 

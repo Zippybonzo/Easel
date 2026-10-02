@@ -62,6 +62,10 @@ const FormBuilder = dynamic(() => import("@/forms/builder").then((m) => m.FormBu
   ssr: false,
   loading: viewSkeleton,
 });
+const DashboardView = dynamic(() => import("./views/dashboard").then((m) => m.DashboardView), {
+  ssr: false,
+  loading: viewSkeleton,
+});
 
 function LayoutView({
   view,
@@ -93,6 +97,8 @@ function LayoutView({
       return <FeedView store={store} />;
     case "form":
       return <FormBuilder viewId={view.id} store={store} />;
+    case "dashboard":
+      return <DashboardView store={store} inline={inline} />;
   }
   return null;
 }

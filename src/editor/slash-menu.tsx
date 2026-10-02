@@ -39,6 +39,7 @@ import {
   Image,
   Info,
   Layers,
+  LayoutDashboard,
   LayoutGrid,
   Link2,
   List,
@@ -501,6 +502,13 @@ export function buildSlashItems(
     ["Chart view", "chart", "Visualise a database as a chart.", BarChart3, ["graph", "bar"]],
     ["Map view", "map", "Add a map of places.", MapIcon, ["location", "places"]],
     ["Feed view", "feed", "Add a feed of pages.", Newspaper, ["posts"]],
+    [
+      "Dashboard view",
+      "dashboard",
+      "Add charts, numbers and views side by side.",
+      LayoutDashboard,
+      ["widgets", "charts", "kpi", "numbers"],
+    ],
   ] as const;
   for (const [label, layout, subtext, LayoutIcon, extra] of layouts)
     add(

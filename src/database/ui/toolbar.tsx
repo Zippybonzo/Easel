@@ -71,6 +71,7 @@ export function DatabaseToolbar({
   const filterCount = countFilters(view.filter);
   const sortCount = view.sorts.length;
   const compact = !!inline || !!linked;
+  const rowTools = view.layout !== "dashboard";
 
   return (
     <div className="flex flex-col gap-1">
@@ -110,6 +111,7 @@ export function DatabaseToolbar({
                     toolbarIconClass,
                     filterCount &&
                       "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)]",
+                    !rowTools && "hidden",
                   )}
                 >
                   <ListFilter size={16} />
@@ -132,6 +134,7 @@ export function DatabaseToolbar({
                     toolbarIconClass,
                     sortCount &&
                       "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)]",
+                    !rowTools && "hidden",
                   )}
                 >
                   <ArrowDownUp size={16} />
@@ -150,7 +153,7 @@ export function DatabaseToolbar({
             </span>
           )}
 
-          <DatabaseSearch store={store} iconClass={toolbarIconClass} />
+          {rowTools ? <DatabaseSearch store={store} iconClass={toolbarIconClass} /> : null}
 
           {inline && onOpenFullPage ? (
             <Tooltip label="Open as full page">
@@ -177,7 +180,7 @@ export function DatabaseToolbar({
             onSubscribe={() => setFeedViewId(view.id)}
           />
 
-          {readOnly || !store.sourceAccessible ? null : <NewRowButton store={store} />}
+          {readOnly || !store.sourceAccessible || !rowTools ? null : <NewRowButton store={store} />}
         </div>
       </div>
 
