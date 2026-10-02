@@ -67,6 +67,7 @@ GET    /api/files/lookup?ids=               GET    /api/pages/lookup?ids=
 
 GET    /api/search?q=&teamspaceId=&createdBy=&titleOnly=&limit=&offset=
 GET    /api/notifications                   POST   /api/notifications/read
+POST   /api/notifications/unread
 GET/POST /api/notifications/prefs
 GET/POST /api/tokens                        DELETE /api/tokens/:id
 POST   /api/export/workspace.zip            POST/GET /api/import/notion

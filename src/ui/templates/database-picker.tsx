@@ -5,19 +5,34 @@ import { propertyIcons } from "@/database/ui/layout-meta";
 import { cn } from "@/lib/cn";
 import { bgColorVar, chipTextVar, chipVar } from "@/lib/colors";
 import { apiGet, apiPost } from "@/lib/fetcher";
+import type { MenuInput } from "@/lib/menu-entries";
 import {
   DATABASE_TEMPLATES,
   type DatabaseLayout,
   type DatabaseTemplate,
 } from "@/templates/databases";
-import { ArrowUpRight, ChevronDown, Loader2, Lock, Search, Table2, Users, X } from "@/ui/icons";
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ExternalLink,
+  FilePlus,
+  Link2,
+  Loader2,
+  Lock,
+  Search,
+  Table2,
+  Users,
+  X,
+} from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { useLinkActions } from "../app/page-actions";
 import { useWorkspace } from "../app/providers";
 import { Dialog, DialogContent } from "../dialog";
 import { Icon } from "../icon";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "../menu";
+import { EntriesContextMenu } from "../menu-entries";
 import { PageIcon } from "../page-icon";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
@@ -379,6 +394,7 @@ function CardShell({
   tint,
   busy,
   onPick,
+  menu,
   children,
 }: {
   title: string;
@@ -386,34 +402,37 @@ function CardShell({
   tint?: string;
   busy?: boolean;
   onPick: () => void;
+  menu?: MenuInput[];
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onPick}
-      disabled={busy}
-      className={cn(
-        "easel-hover group relative flex h-[188px] flex-col overflow-hidden rounded-[14px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow",
-        "hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)] focus-visible:shadow-[var(--shadow-focus)]",
-      )}
-      style={{ background: tint ? bgColorVar(tint) : "var(--bg-secondary)" }}
-    >
-      <div className="px-5 pb-3 pt-4">
-        <div className="flex items-center gap-2 text-[16px] font-semibold leading-[22px]">
-          <span className="truncate">{title}</span>
-          {busy ? <Loader2 size={14} className="shrink-0 animate-spin" /> : null}
-        </div>
-        {subtitle ? (
-          <div className="mt-0.5 truncate text-[14px] leading-[20px] text-[var(--text-secondary)]">
-            {subtitle}
+    <EntriesContextMenu entries={menu ?? []}>
+      <button
+        type="button"
+        onClick={onPick}
+        disabled={busy}
+        className={cn(
+          "easel-hover group relative flex h-[188px] flex-col overflow-hidden rounded-[14px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow",
+          "hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)] focus-visible:shadow-[var(--shadow-focus)]",
+        )}
+        style={{ background: tint ? bgColorVar(tint) : "var(--bg-secondary)" }}
+      >
+        <div className="px-5 pb-3 pt-4">
+          <div className="flex items-center gap-2 text-[16px] font-semibold leading-[22px]">
+            <span className="truncate">{title}</span>
+            {busy ? <Loader2 size={14} className="shrink-0 animate-spin" /> : null}
           </div>
-        ) : null}
-      </div>
-      <div className="relative ml-5 flex-1 overflow-hidden rounded-tl-[10px] bg-[var(--bg-primary)] px-4 pt-3 opacity-95 shadow-[inset_0_0_0_1px_var(--border)] transition-transform duration-200 group-hover:-translate-y-0.5">
-        {children}
-      </div>
-    </button>
+          {subtitle ? (
+            <div className="mt-0.5 truncate text-[14px] leading-[20px] text-[var(--text-secondary)]">
+              {subtitle}
+            </div>
+          ) : null}
+        </div>
+        <div className="relative ml-5 flex-1 overflow-hidden rounded-tl-[10px] bg-[var(--bg-primary)] px-4 pt-3 opacity-95 shadow-[inset_0_0_0_1px_var(--border)] transition-transform duration-200 group-hover:-translate-y-0.5">
+          {children}
+        </div>
+      </button>
+    </EntriesContextMenu>
   );
 }
 
@@ -529,6 +548,9 @@ function TemplateCard({
       tint={template.tint}
       busy={busy}
       onPick={onPick}
+      menu={[
+        { type: "item", label: "Use template", icon: <FilePlus size={15} />, onSelect: onPick },
+      ]}
     >
       <PreviewGrid
         icon={<span className="text-[14px] leading-none">{source.emoji ?? template.emoji}</span>}
@@ -581,6 +603,7 @@ function ExistingCard({
     ),
   );
   const extra = (schema?.sources?.length ?? 1) - 1;
+  const links = useLinkActions();
   return (
     <CardShell
       title={source.title || "Untitled"}
@@ -589,6 +612,22 @@ function ExistingCard({
       }
       busy={busy}
       onPick={onPick}
+      menu={[
+        { type: "item", label: "Link as a view", icon: <FilePlus size={15} />, onSelect: onPick },
+        { type: "separator" },
+        {
+          type: "item",
+          label: "Open in new tab",
+          icon: <ExternalLink size={15} />,
+          onSelect: () => links.openInNewTab(`/${source.id}`),
+        },
+        {
+          type: "item",
+          label: "Copy link",
+          icon: <Link2 size={15} />,
+          onSelect: () => void links.copyLink(`/${source.id}`),
+        },
+      ]}
     >
       <PreviewGrid
         icon={

@@ -266,6 +266,18 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
                         : attempt(() => apiDelete(`/api/comments/${c.id}`), "Could not delete")
                     }
                     onCopyLink={() => copyLink(c.id)}
+                    onToggleResolved={
+                      c.id === root.id
+                        ? () =>
+                            attempt(async () => {
+                              await apiPost(`/api/comments/${root.id}/resolve`, {
+                                pageId,
+                                resolved: !root.resolved,
+                              });
+                              toast(root.resolved ? "Thread reopened" : "Thread resolved");
+                            }, "Could not update the thread")
+                        : undefined
+                    }
                   />
                 ))}
                 <div className="mt-1 flex items-start gap-2 pb-1 pl-8">

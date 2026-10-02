@@ -2,10 +2,10 @@ import { workspacePath } from "@/lib/paths";
 import { workspaceTemplates } from "@/server/db/queries/pages";
 import { filterVisiblePageIds } from "@/server/permissions";
 import { requireShellContext } from "@/server/tenancy/shell";
+import { PageLink } from "@/ui/app/page-link";
 import { PageChrome } from "@/ui/app/shell";
 import { PageIcon } from "@/ui/page-icon";
 import { TemplateGallery } from "@/ui/templates/gallery";
-import Link from "next/link";
 
 export const metadata = { title: "Templates" };
 
@@ -44,9 +44,13 @@ export default async function TemplatesPage() {
         </h2>
         <div className="flex flex-col">
           {shown.map((t: any) => (
-            <Link
+            <PageLink
               key={t.id}
-              href={`/${t.id}`}
+              intent={{
+                id: t.id,
+                title: t.title ?? "",
+                icon: t.icon_json ? JSON.parse(t.icon_json) : null,
+              }}
               className="flex items-center gap-2 rounded-[4px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
             >
               <PageIcon icon={t.icon_json ? JSON.parse(t.icon_json) : null} size={18} />
@@ -56,7 +60,7 @@ export default async function TemplatesPage() {
                   in {t.database_title}
                 </span>
               ) : null}
-            </Link>
+            </PageLink>
           ))}
           {!shown.length ? (
             <p className="py-12 text-center text-[14px] text-[var(--text-tertiary)]">

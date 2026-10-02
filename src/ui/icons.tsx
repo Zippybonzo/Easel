@@ -60,6 +60,7 @@ export {
   EyeOff,
   Figma,
   File,
+  FilePlus,
   FileText,
   FileUp,
   Filter,

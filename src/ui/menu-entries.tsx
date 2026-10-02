@@ -50,6 +50,7 @@ export function EntriesContextMenu({
   native?: ContextMenuTriggerProps["native"];
   onOpenChange?: (open: boolean) => void;
 }) {
+  if (!tidyEntries(entries).length) return children;
   return (
     <ContextMenu onOpenChange={onOpenChange}>
       <ContextMenuTrigger asChild native={native}>

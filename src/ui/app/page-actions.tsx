@@ -149,6 +149,10 @@ export type PageMenuOptions = {
   open?: boolean;
   /** Only the navigation actions: Open, Open in new tab and Copy link. */
   linksOnly?: boolean;
+  /** Keyboard hints for the surface's own keys, for example Enter in quick find. */
+  shortcuts?: { open?: string; newTab?: string };
+  /** Runs after Open or Open in new tab, for surfaces that close themselves once you leave. */
+  afterOpen?: () => void;
   onRename?: () => void;
   inside?: { page: () => void; database: () => void };
 };
@@ -156,7 +160,7 @@ export type PageMenuOptions = {
 export function pageMenuEntries(
   page: PageRef,
   ctx: { actions: PageActions; favorite: boolean; member: boolean },
-  { open = true, linksOnly = false, onRename, inside }: PageMenuOptions = {},
+  { open = true, linksOnly = false, shortcuts, afterOpen, onRename, inside }: PageMenuOptions = {},
 ): MenuInput[] {
   const { actions, favorite } = ctx;
   const member = ctx.member && !linksOnly;
@@ -184,13 +188,21 @@ export function pageMenuEntries(
       type: "item",
       label: "Open",
       icon: <ArrowUpRight size={15} />,
-      onSelect: () => actions.open(page),
+      shortcut: shortcuts?.open,
+      onSelect: () => {
+        actions.open(page);
+        afterOpen?.();
+      },
     },
     {
       type: "item",
       label: "Open in new tab",
       icon: <ExternalLink size={15} />,
-      onSelect: () => actions.openInNewTab(href),
+      shortcut: shortcuts?.newTab,
+      onSelect: () => {
+        actions.openInNewTab(href);
+        afterOpen?.();
+      },
     },
     { type: "separator" },
     !linksOnly && {
@@ -261,18 +273,20 @@ export function PageContextMenu({
   page,
   children,
   native,
+  onCloseAutoFocus,
   ...options
 }: {
   page: PageRef;
   children: ReactElement;
   native?: ContextMenuTriggerProps["native"];
+  onCloseAutoFocus?: (event: Event) => void;
 } & PageMenuOptions) {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild native={native}>
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent>
+      <ContextMenuContent onCloseAutoFocus={onCloseAutoFocus}>
         <PageMenuBody page={page} variant="context" {...options} />
       </ContextMenuContent>
     </ContextMenu>

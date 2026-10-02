@@ -3,18 +3,21 @@
 import { EASEL_BLOCK_SCHEMA, normaliseBlocks } from "@/lib/block-schema";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
+import type { MenuInput } from "@/lib/menu-entries";
 import {
   BUILT_IN_TEMPLATES,
   type BuiltInTemplate,
   TEMPLATE_CATEGORIES,
   previewBlocks,
 } from "@/templates";
-import { Building2, FileText } from "@/ui/icons";
+import { Building2, ExternalLink, Eye, FilePlus, FileText, Link2 } from "@/ui/icons";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { useLinkActions } from "../app/page-actions";
 import { useWorkspace } from "../app/providers";
 import { Button } from "../button";
+import { EntriesContextMenu } from "../menu-entries";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
@@ -128,15 +131,18 @@ export function TemplateGallery({
   const selectedWorkspace =
     selection.kind === "workspace" ? workspaceTemplates?.find((t) => t.id === selection.id) : null;
   const canUse = !!(selectedBuiltIn || selectedWorkspace);
+  const links = useLinkActions();
 
-  const use = async () => {
-    if (!canUse || busy) return;
+  const use = async (chosen: Selection = selection) => {
+    const exists =
+      chosen.kind === "built-in"
+        ? BUILT_IN_TEMPLATES.some((t) => t.id === chosen.id)
+        : !!workspaceTemplates?.some((t) => t.id === chosen.id);
+    if (!exists || busy) return;
     setBusy(true);
     try {
       const body =
-        selection.kind === "built-in"
-          ? { templateId: selection.id }
-          : { sourcePageId: selection.id };
+        chosen.kind === "built-in" ? { templateId: chosen.id } : { sourcePageId: chosen.id };
       if ("pageId" in target) {
         await apiPost(`/api/pages/${target.pageId}/apply-template`, body);
         window.dispatchEvent(new Event("easel:sidebar-refresh"));
@@ -154,6 +160,34 @@ export function TemplateGallery({
       setBusy(false);
     }
   };
+
+  const menuFor = (chosen: Selection): MenuInput[] => [
+    {
+      type: "item",
+      label: "Use template",
+      icon: <FilePlus size={15} />,
+      onSelect: () => void use(chosen),
+    },
+    {
+      type: "item",
+      label: "Preview",
+      icon: <Eye size={15} />,
+      onSelect: () => setSelection(chosen),
+    },
+    chosen.kind === "workspace" && { type: "separator" },
+    chosen.kind === "workspace" && {
+      type: "item",
+      label: "Open original page",
+      icon: <ExternalLink size={15} />,
+      onSelect: () => links.openInNewTab(`/${chosen.id}`),
+    },
+    chosen.kind === "workspace" && {
+      type: "item",
+      label: "Copy link",
+      icon: <Link2 size={15} />,
+      onSelect: () => void links.copyLink(`/${chosen.id}`),
+    },
+  ];
 
   const categories = [
     ...TEMPLATE_CATEGORIES,
@@ -197,6 +231,7 @@ export function TemplateGallery({
               <TemplateRow
                 key={t.id}
                 active={selection.kind === "workspace" && selection.id === t.id}
+                menu={menuFor({ kind: "workspace", id: t.id })}
                 onClick={() => setSelection({ kind: "workspace", id: t.id })}
                 icon={<PageIcon icon={t.icon} size={16} />}
                 label={t.title || "Untitled"}
@@ -212,6 +247,7 @@ export function TemplateGallery({
             <TemplateRow
               key={t.id}
               active={selection.kind === "built-in" && selection.id === t.id}
+              menu={menuFor({ kind: "built-in", id: t.id })}
               onClick={() => setSelection({ kind: "built-in", id: t.id })}
               icon={<span className="text-[15px] leading-none">{t.emoji}</span>}
               label={t.name}
@@ -243,7 +279,7 @@ export function TemplateGallery({
             {selectedBuiltIn?.description ??
               (selectedWorkspace ? "Copies this page, including its sub-pages and databases." : "")}
           </p>
-          <Button variant="primary" disabled={!canUse || busy} onClick={use}>
+          <Button variant="primary" disabled={!canUse || busy} onClick={() => void use()}>
             {busy ? "Adding…" : "Use template"}
           </Button>
         </div>
@@ -257,26 +293,30 @@ function TemplateRow({
   onClick,
   icon,
   label,
+  menu,
 }: {
   active: boolean;
   onClick: () => void;
   icon: React.ReactNode;
   label: string;
+  menu?: MenuInput[];
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={active ? "true" : undefined}
-      className={cn(
-        "easel-hover flex h-[32px] w-full shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] md:w-full",
-        active
-          ? "bg-[var(--bg-active)] font-medium"
-          : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
-      )}
-    >
-      <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center">{icon}</span>
-      <span className="truncate">{label}</span>
-    </button>
+    <EntriesContextMenu entries={menu ?? []}>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-current={active ? "true" : undefined}
+        className={cn(
+          "easel-hover flex h-[32px] w-full shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] md:w-full",
+          active
+            ? "bg-[var(--bg-active)] font-medium"
+            : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
+        )}
+      >
+        <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center">{icon}</span>
+        <span className="truncate">{label}</span>
+      </button>
+    </EntriesContextMenu>
   );
 }

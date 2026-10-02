@@ -2,6 +2,7 @@
 
 import { Link2 } from "@/ui/icons";
 import Link from "next/link";
+import { PageContextMenu } from "../app/page-actions";
 import { PageIcon } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import type { BacklinksMode } from "./use-page-extras";
@@ -23,15 +24,20 @@ function BacklinkList({ links }: { links: BacklinkItem[] }) {
   return (
     <div className="flex flex-col gap-px">
       {links.map((link) => (
-        <Link
+        <PageContextMenu
           key={link.id}
-          href={`/${link.id}`}
-          prefetch={false}
-          className="easel-hover flex min-h-[30px] items-center gap-2 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
+          page={{ id: link.id, title: link.title, icon: parseIcon(link.icon_json) }}
+          linksOnly
         >
-          <PageIcon icon={parseIcon(link.icon_json)} size={16} />
-          <span className="truncate">{link.title || "Untitled"}</span>
-        </Link>
+          <Link
+            href={`/${link.id}`}
+            prefetch={false}
+            className="easel-hover flex min-h-[30px] items-center gap-2 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+          >
+            <PageIcon icon={parseIcon(link.icon_json)} size={16} />
+            <span className="truncate">{link.title || "Untitled"}</span>
+          </Link>
+        </PageContextMenu>
       ))}
     </div>
   );

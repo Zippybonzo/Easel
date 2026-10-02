@@ -16,7 +16,7 @@ import { Skeleton } from "../skeleton";
 import { Tooltip } from "../tooltip";
 import { headerButtonClass } from "./header-button";
 import { InboxRow, useInboxActions } from "./inbox-list";
-import { loadInbox, patchInbox, readInbox, subscribeInbox } from "./inbox-store";
+import { loadInbox, patchInbox, patchInboxUnread, readInbox, subscribeInbox } from "./inbox-store";
 import { useWorkspace } from "./providers";
 
 export { warmInbox } from "./inbox-store";
@@ -52,7 +52,11 @@ export function InboxPanel({
     () => null,
   );
   const apply = useCallback((ids?: string[]) => patchInbox(workspaceId, ids), [workspaceId]);
-  const { markAllRead, markRead } = useInboxActions(apply);
+  const applyUnread = useCallback(
+    (ids: string[]) => patchInboxUnread(workspaceId, ids),
+    [workspaceId],
+  );
+  const { markAllRead, markRead, markUnread } = useInboxActions(apply, applyUnread);
 
   if (open && !present) setPresent(true);
 
@@ -206,7 +210,15 @@ export function InboxPanel({
               <InboxSkeleton />
             )
           ) : shown.length ? (
-            shown.map((item) => <InboxRow key={item.id} item={item} onOpen={openItem} />)
+            shown.map((item) => (
+              <InboxRow
+                key={item.id}
+                item={item}
+                onOpen={openItem}
+                onMarkRead={(row) => void markRead(row)}
+                onMarkUnread={(row) => void markUnread(row)}
+              />
+            ))
           ) : (
             <InboxEmpty filter={filter} />
           )}

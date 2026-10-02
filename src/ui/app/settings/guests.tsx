@@ -4,7 +4,8 @@ import { ApiError, apiDelete, apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
-import { UserMinus } from "@/ui/icons";
+import { AtSign, UserMinus } from "@/ui/icons";
+import { EntriesContextMenu } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -83,67 +84,91 @@ export function GuestsSettings({
       ) : list.length ? (
         <div className="flex flex-col">
           {list.map((g) => (
-            <div key={g.id} className="border-b border-[var(--border)] py-3">
-              <div className="flex items-center gap-3">
-                <Avatar name={g.name} src={g.avatarUrl} userId={g.id} size={28} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[14px] font-medium">{g.name}</div>
-                  <div className="truncate text-[12px] text-[var(--text-tertiary)]">
-                    @{g.username} · joined {relativeTime(g.joinedAt)}
-                    {g.invitedByName ? ` · invited by ${g.invitedByName}` : ""}
-                  </div>
-                </div>
-                {confirming === g.id ? (
-                  <div className="flex items-center gap-1">
-                    <Button
-                      size="sm"
-                      variant="dangerFill"
-                      onClick={async () => {
-                        try {
-                          await apiDelete(`/api/members/${g.id}?guest=1`);
-                          setList((prev) => (prev ?? []).filter((x) => x.id !== g.id));
-                          setUsage((u) => (u ? { ...u, guests: Math.max(0, u.guests - 1) } : u));
-                          toast(`${g.name} was removed`);
-                        } catch (e) {
-                          toast(e instanceof ApiError ? e.message : "Could not remove that guest", {
-                            tone: "error",
-                          });
-                        } finally {
-                          setConfirming(null);
-                        }
-                      }}
-                    >
-                      Remove
-                    </Button>
-                    <Button size="sm" variant="subtle" onClick={() => setConfirming(null)}>
-                      Cancel
-                    </Button>
-                  </div>
-                ) : (
-                  <Button size="sm" variant="danger" onClick={() => setConfirming(g.id)}>
-                    <UserMinus size={14} /> Remove guest
-                  </Button>
-                )}
-              </div>
-              <div className="ml-[40px] mt-1.5 flex flex-col gap-0.5">
-                {g.pages.length ? (
-                  g.pages.map((p) => (
-                    <div key={p.id} className="truncate text-[13px] text-[var(--text-secondary)]">
-                      <Link href={`/${p.id}`} className="hover:underline">
-                        {p.title}
-                      </Link>{" "}
-                      <span className="text-[var(--text-tertiary)]">
-                        · {ROLE_LABEL[p.role] ?? p.role}
-                      </span>
+            <EntriesContextMenu
+              key={g.id}
+              entries={[
+                {
+                  type: "item",
+                  label: "Copy username",
+                  icon: <AtSign size={15} />,
+                  onSelect: () =>
+                    void navigator.clipboard.writeText(`@${g.username}`).catch(() => {}),
+                },
+                { type: "separator" },
+                {
+                  type: "item",
+                  label: "Remove guest",
+                  icon: <UserMinus size={15} />,
+                  danger: true,
+                  onSelect: () => setConfirming(g.id),
+                },
+              ]}
+            >
+              <div className="border-b border-[var(--border)] py-3">
+                <div className="flex items-center gap-3">
+                  <Avatar name={g.name} src={g.avatarUrl} userId={g.id} size={28} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[14px] font-medium">{g.name}</div>
+                    <div className="truncate text-[12px] text-[var(--text-tertiary)]">
+                      @{g.username} · joined {relativeTime(g.joinedAt)}
+                      {g.invitedByName ? ` · invited by ${g.invitedByName}` : ""}
                     </div>
-                  ))
-                ) : (
-                  <div className="text-[13px] text-[var(--text-tertiary)]">
-                    No pages shared right now.
                   </div>
-                )}
+                  {confirming === g.id ? (
+                    <div className="flex items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant="dangerFill"
+                        onClick={async () => {
+                          try {
+                            await apiDelete(`/api/members/${g.id}?guest=1`);
+                            setList((prev) => (prev ?? []).filter((x) => x.id !== g.id));
+                            setUsage((u) => (u ? { ...u, guests: Math.max(0, u.guests - 1) } : u));
+                            toast(`${g.name} was removed`);
+                          } catch (e) {
+                            toast(
+                              e instanceof ApiError ? e.message : "Could not remove that guest",
+                              {
+                                tone: "error",
+                              },
+                            );
+                          } finally {
+                            setConfirming(null);
+                          }
+                        }}
+                      >
+                        Remove
+                      </Button>
+                      <Button size="sm" variant="subtle" onClick={() => setConfirming(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button size="sm" variant="danger" onClick={() => setConfirming(g.id)}>
+                      <UserMinus size={14} /> Remove guest
+                    </Button>
+                  )}
+                </div>
+                <div className="ml-[40px] mt-1.5 flex flex-col gap-0.5">
+                  {g.pages.length ? (
+                    g.pages.map((p) => (
+                      <div key={p.id} className="truncate text-[13px] text-[var(--text-secondary)]">
+                        <Link href={`/${p.id}`} className="hover:underline">
+                          {p.title}
+                        </Link>{" "}
+                        <span className="text-[var(--text-tertiary)]">
+                          · {ROLE_LABEL[p.role] ?? p.role}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-[13px] text-[var(--text-tertiary)]">
+                      No pages shared right now.
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            </EntriesContextMenu>
           ))}
         </div>
       ) : (
