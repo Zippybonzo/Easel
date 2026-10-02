@@ -10,9 +10,10 @@ import { all, first, run } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
 import { fetchUsers } from "../db/queries/lookup";
 import { createNotification } from "../db/queries/notifications";
-import type { WorkspaceRole } from "../db/schema";
+import type { BacklinksMode, WorkspaceRole } from "../db/schema";
 import { atLeast } from "../permissions/types";
 import type { PermissionLevel } from "../permissions/types";
+import { parseBacklinksMode } from "./backlinks";
 
 const EXPIRY_WINDOW_MS = 7 * 86_400_000;
 const EXPIRY_BATCH = 500;
@@ -47,6 +48,34 @@ export async function readVerification(
     "SELECT verified_by, verified_at, verification_expires_at FROM pages WHERE id = ? AND workspace_id = ?",
     [pageId, workspaceId],
   );
+  return verificationOf(row, workspaceId, now);
+}
+
+/** Everything the page chrome asks for after load, in one read of the page row. */
+export async function readPageWikiState(
+  pageId: string,
+  workspaceId: string,
+  now: Date = new Date(),
+): Promise<{ verification: VerificationDTO | null; wiki: boolean; backlinksMode: BacklinksMode }> {
+  const row = await first<VerificationRow & { wiki: number | null; mode: string | null }>(
+    `SELECT verified_by, verified_at, verification_expires_at,
+       json_extract(page_settings_json, '$.wiki') AS wiki,
+       json_extract(page_settings_json, '$.backlinks') AS mode
+     FROM pages WHERE id = ? AND workspace_id = ?`,
+    [pageId, workspaceId],
+  );
+  return {
+    verification: await verificationOf(row, workspaceId, now),
+    wiki: row?.wiki === 1,
+    backlinksMode: parseBacklinksMode(row?.mode),
+  };
+}
+
+async function verificationOf(
+  row: VerificationRow | null,
+  workspaceId: string,
+  now: Date,
+): Promise<VerificationDTO | null> {
   if (!row?.verified_at) return null;
   const users = row.verified_by
     ? await fetchUsers([row.verified_by], workspaceId)
