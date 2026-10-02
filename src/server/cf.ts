@@ -28,6 +28,8 @@ export type EaselEnv = {
   TURNSTILE_SECRET_KEY?: string;
   UNSPLASH_ACCESS_KEY?: string;
   E2E_TEST_MODE?: string;
+  /** "1" logs per-request D1/KV/DO counts; see src/server/perf-log.ts. */
+  EASEL_PERF_LOG?: string;
 };
 
 type Scope = { env: EaselEnv; ctx: ExecutionContext | null };

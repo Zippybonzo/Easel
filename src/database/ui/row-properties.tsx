@@ -15,6 +15,8 @@ import {
 } from "./context";
 import { PropertiesStrip } from "./properties-strip";
 
+const noRow = () => undefined;
+const noWrites = async () => {};
 const NO_PAGE_REFS = new Map<string, PageRefLite>();
 const NO_FILE_REFS = new Map<string, FileRefLite>();
 
@@ -106,6 +108,8 @@ export function RowProperties({
             openRow: () => {},
             refresh: store.refresh,
             reloadRows,
+            rowById: noRow,
+            writeCells: noWrites,
             registerPageRefs: () => {},
           }
         : null,

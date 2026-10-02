@@ -22,6 +22,7 @@ export type PresenceUser = Omit<Attachment, never>;
 export class WorkspacePresence extends DurableObject<EaselEnv> {
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     super(ctx, env);
+    if (env.EASEL_PERF_LOG === "1") console.log(`[perf-do] {"do":"presence","event":"wake"}`);
     // Keepalives are answered by the runtime, so an idle workspace full of open tabs
     // never wakes this object.
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -76,6 +77,8 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (typeof message !== "string") return;
+    if (this.env.EASEL_PERF_LOG === "1")
+      console.log(`[perf-do] {"do":"presence","event":"message","t":${Date.now()}}`);
     const attachment = ws.deserializeAttachment() as Attachment | null;
     if (!attachment) return;
     try {
