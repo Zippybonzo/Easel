@@ -2,8 +2,27 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type CSSProperties, type ReactNode, useRef } from "react";
+import { type CSSProperties, type ReactNode, useMemo } from "react";
 import { type NavIntent, announceNavigation } from "./nav-intent";
+
+/**
+ * Prefetch a route when the pointer or focus reaches its link, not when the link scrolls
+ * into view. Next's default viewport prefetch is one Worker request per visible link per
+ * page load, which for lists (inbox, search, breadcrumbs, sidebar) adds up quickly.
+ * Spread the result onto a `<Link prefetch={false}>`.
+ */
+export function useIntentPrefetch(href: string | null | undefined) {
+  const router = useRouter();
+  return useMemo(() => {
+    let done = false;
+    const prefetch = () => {
+      if (done || !href) return;
+      done = true;
+      router.prefetch(href);
+    };
+    return { onPointerEnter: prefetch, onFocus: prefetch };
+  }, [router, href]);
+}
 
 export function PageLink({
   intent,
@@ -16,20 +35,13 @@ export function PageLink({
   style?: CSSProperties;
   children: ReactNode;
 }) {
-  const router = useRouter();
-  const prefetched = useRef(false);
   const href = `/${intent.id}`;
-  const prefetch = () => {
-    if (prefetched.current) return;
-    prefetched.current = true;
-    router.prefetch(href);
-  };
+  const prefetch = useIntentPrefetch(href);
   return (
     <Link
       href={href}
       prefetch={false}
-      onPointerEnter={prefetch}
-      onFocus={prefetch}
+      {...prefetch}
       className={className}
       style={style}
       onNavigate={() => announceNavigation(intent)}

@@ -161,6 +161,21 @@ describe("file reads", () => {
     expect((await read(ALICE_FILE)).status).toBe(404);
   });
 
+  it("lets the browser reuse a presigned redirect for less time than the URL is valid", async () => {
+    Object.assign(env, {
+      R2_ACCOUNT_ID: "acct",
+      R2_ACCESS_KEY_ID: "key",
+      R2_SECRET_ACCESS_KEY: "secret",
+    });
+    signIn("alice");
+    const { status, response } = await read(ALICE_FILE);
+    expect(status).toBe(302);
+    const location = new URL(response.headers.get("location")!);
+    expect(Number(location.searchParams.get("X-Amz-Expires"))).toBe(900);
+    expect(response.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(response.headers.get("content-security-policy")).toBe("sandbox");
+  });
+
   it("serves a file to anyone who can view a page it was placed on", async () => {
     await seedPage(env, "team-page", {
       teamspaceId: "ts-open",

@@ -279,6 +279,9 @@ function TopbarImpl({
               ) : (
                 <Link
                   href={entry.href ?? `/${entry.id}`}
+                  prefetch={false}
+                  onPointerEnter={() => router.prefetch(entry.href ?? `/${entry.id}`)}
+                  onFocus={() => router.prefetch(entry.href ?? `/${entry.id}`)}
                   onNavigate={() => openCrumb(entry)}
                   className="easel-hover flex min-w-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                 >

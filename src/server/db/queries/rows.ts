@@ -65,6 +65,8 @@ export type QueryOptions = {
   includeArchived?: boolean;
   pageIds?: string[];
   viewer?: SessionUser | null;
+  /** The database's property map, when the caller has already loaded it. */
+  properties?: Map<string, PropertyDTO>;
 };
 
 type JoinPlan = {
@@ -119,7 +121,7 @@ function buildJoins(props: Map<string, PropertyDTO>, needed: string[]): JoinPlan
 const encodeCursor = (offset: number) => btoa(String(offset));
 
 export async function queryRows(options: QueryOptions): Promise<QueryResult> {
-  const props = await propertyMap(options.databaseId);
+  const props = options.properties ?? (await propertyMap(options.databaseId));
   const now = new Date();
   const limit = Math.min(options.limit ?? 50, MAX_CANDIDATES);
   const offset = options.cursor ? Number(atob(options.cursor)) || 0 : 0;

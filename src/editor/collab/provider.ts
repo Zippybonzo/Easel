@@ -18,6 +18,7 @@ const CLOSE_SYNC_TIMEOUT = 4000;
 const CLOSE_ACCESS_ENDED = 4403;
 
 const AWARENESS_DELAY_MS = 100;
+const PING_INTERVAL_MS = 30_000;
 const SYNC_TIMEOUT_MS = 15_000;
 const HEALTHY_AFTER_MS = 10_000;
 const MAX_RETRY_DELAY_MS = 30_000;
@@ -46,6 +47,8 @@ export class EaselProvider {
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
   private healthyTimer: ReturnType<typeof setTimeout> | null = null;
   private awarenessTimer: ReturnType<typeof setTimeout> | null = null;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private localChanged = false;
   private pendingAwareness = new Set<number>();
   private statusListeners = new Set<(status: ConnectionStatus, reason?: string) => void>();
   private customListeners = new Set<CustomEventHandler>();
@@ -69,6 +72,7 @@ export class EaselProvider {
     this.url = `${protocol}//${host}/ws/${pageId}`;
 
     this.doc.on("update", this.onDocUpdate);
+    this.awareness.on("change", this.onAwarenessChange);
     this.awareness.on("update", this.onAwarenessUpdate);
     if (typeof window !== "undefined") {
       window.addEventListener("beforeunload", this.onUnload);
@@ -90,6 +94,20 @@ export class EaselProvider {
     this.timer = null;
     this.syncTimer = null;
     this.healthyTimer = null;
+    this.stopPing();
+  }
+
+  /** Keepalive answered by the Durable Object's auto-responder, so it never wakes it. */
+  private startPing(socket: WebSocket) {
+    this.stopPing();
+    this.pingTimer = setInterval(() => {
+      if (socket === this.socket && socket.readyState === WebSocket.OPEN) socket.send("ping");
+    }, PING_INTERVAL_MS);
+  }
+
+  private stopPing() {
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = null;
   }
 
   private halt(reason: string) {
@@ -129,11 +147,30 @@ export class EaselProvider {
     this.send(encoding.toUint8Array(encoder));
   };
 
+  private onAwarenessChange = ({ added }: { added: number[] }, origin: unknown) => {
+    if (origin !== "remote") {
+      this.localChanged = true;
+      return;
+    }
+    // Someone joined. The Durable Object forgets awareness when it hibernates, so they
+    // may not have our state yet; we no longer renew it while alone (see below).
+    if (added.some((id) => id !== this.doc.clientID) && this.awareness.getLocalState()) {
+      this.pendingAwareness.add(this.doc.clientID);
+      this.awarenessTimer ??= setTimeout(() => this.flushAwareness(), AWARENESS_DELAY_MS);
+    }
+  };
+
   private onAwarenessUpdate = (
     { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
     origin: unknown,
   ) => {
     if (origin === "remote") return;
+    const renewal = !this.localChanged && !added.length && !removed.length;
+    this.localChanged = false;
+    // y-protocols re-sends an unchanged state every 15s so peers do not time it out.
+    // With nobody else here that message only wakes the page's Durable Object from
+    // hibernation, so an idle tab would keep the object resident indefinitely.
+    if (renewal && this.awareness.getStates().size <= 1) return;
     for (const id of [...added, ...updated, ...removed]) this.pendingAwareness.add(id);
     if (removed.length) {
       this.flushAwareness();
@@ -216,6 +253,7 @@ export class EaselProvider {
       if (socket !== this.socket) return;
       this.opened = true;
       this.setStatus("connected");
+      this.startPing(socket);
       this.syncTimer = setTimeout(() => {
         this.syncTimer = null;
         if (socket === this.socket && !socketSynced)
@@ -279,6 +317,7 @@ export class EaselProvider {
 
     socket.onclose = (event) => {
       if (socket !== this.socket || this.closed) return;
+      this.stopPing();
       if (this.syncTimer) clearTimeout(this.syncTimer);
       if (this.healthyTimer) clearTimeout(this.healthyTimer);
       this.syncTimer = null;
@@ -318,6 +357,7 @@ export class EaselProvider {
     if (this.awarenessTimer) clearTimeout(this.awarenessTimer);
     this.awarenessTimer = null;
     this.doc.off("update", this.onDocUpdate);
+    this.awareness.off("change", this.onAwarenessChange);
     this.awareness.off("update", this.onAwarenessUpdate);
     if (typeof window !== "undefined") {
       window.removeEventListener("beforeunload", this.onUnload);

@@ -819,9 +819,11 @@ export async function toggleFavorite(userId: string, pageId: string): Promise<bo
 }
 
 export async function favoritePages(userId: string, workspaceId: string) {
+  // CROSS JOIN pins the join order: without fresh statistics SQLite preferred walking
+  // every live page in the workspace (workspace_id, archived) and probing favorites.
   return all<any>(
     `SELECT p.id, p.title, p.icon_json, p.kind, f.sort_index FROM page_favorites f
-     JOIN pages p ON p.id = f.page_id
+     CROSS JOIN pages p ON p.id = f.page_id
      WHERE f.user_id = ? AND p.workspace_id = ? AND p.archived = 0 ORDER BY f.sort_index`,
     [userId, workspaceId],
   );

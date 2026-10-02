@@ -1,5 +1,8 @@
+import * as encoding from "lib0/encoding";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as awarenessProtocol from "y-protocols/awareness";
+import * as syncProtocol from "y-protocols/sync";
+import * as Y from "yjs";
 
 const { EaselProvider, reconnectDelay } = await import("@/editor/collab/provider");
 
@@ -21,8 +24,10 @@ class FakeSocket {
   constructor(readonly url: string) {
     FakeSocket.all.push(this);
   }
-  send(data: Uint8Array) {
-    this.sent.push(data);
+  pings = 0;
+  send(data: Uint8Array | string) {
+    if (data === "ping") this.pings++;
+    else this.sent.push(data as Uint8Array);
   }
   close(code = 1005, reason = "") {
     if (this.readyState === FakeSocket.CLOSED) return;
@@ -38,6 +43,27 @@ class FakeSocket {
 
 const latest = () => FakeSocket.all[FakeSocket.all.length - 1]!;
 const awarenessMessages = (socket: FakeSocket) => socket.sent.filter((m) => m[0] === 1).length;
+
+function sync(socket: FakeSocket) {
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, 0);
+  syncProtocol.writeSyncStep2(encoder, new Y.Doc());
+  socket.onmessage?.({ data: encoding.toUint8Array(encoder).buffer });
+}
+
+function peerJoins(socket: FakeSocket): awarenessProtocol.Awareness {
+  const peer = new awarenessProtocol.Awareness(new Y.Doc());
+  clearInterval(peer._checkInterval);
+  peer.setLocalStateField("user", { name: "Peer" });
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, 1);
+  encoding.writeVarUint8Array(
+    encoder,
+    awarenessProtocol.encodeAwarenessUpdate(peer, [peer.clientID]),
+  );
+  socket.onmessage?.({ data: encoding.toUint8Array(encoder).buffer });
+  return peer;
+}
 
 describe("collab provider", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -144,6 +170,61 @@ describe("collab provider", () => {
     expect(provider.reason).toMatch(/session has expired/);
     vi.advanceTimersByTime(120_000);
     expect(FakeSocket.all).toHaveLength(1);
+    provider.destroy();
+  });
+
+  // What y-protocols' 15s check interval does to keep a state from timing out.
+  const renew = (awareness: awarenessProtocol.Awareness) =>
+    awareness.setLocalState(awareness.getLocalState());
+
+  it("does not renew its awareness while nobody else is on the page", () => {
+    const provider = new EaselProvider("page");
+    const socket = latest();
+    socket.open();
+    sync(socket);
+    provider.setUser({ id: "u1", name: "Me", color: "#000" });
+    vi.advanceTimersByTime(100);
+    const before = awarenessMessages(socket);
+    for (let i = 0; i < 4; i++) {
+      renew(provider.awareness);
+      vi.advanceTimersByTime(30_000);
+    }
+    expect(awarenessMessages(socket)).toBe(before);
+    expect(socket.pings).toBe(4);
+    provider.awareness.setLocalStateField("cursor", 1);
+    vi.advanceTimersByTime(100);
+    expect(awarenessMessages(socket)).toBe(before + 1);
+    provider.destroy();
+  });
+
+  it("re-announces itself when someone joins and renews while they stay", () => {
+    const provider = new EaselProvider("page");
+    const socket = latest();
+    socket.open();
+    sync(socket);
+    provider.setUser({ id: "u1", name: "Me", color: "#000" });
+    vi.advanceTimersByTime(100);
+    const before = awarenessMessages(socket);
+    const peer = peerJoins(socket);
+    expect(provider.awareness.getStates().has(peer.clientID)).toBe(true);
+    vi.advanceTimersByTime(100);
+    expect(awarenessMessages(socket)).toBe(before + 1);
+    renew(provider.awareness);
+    vi.advanceTimersByTime(100);
+    expect(awarenessMessages(socket)).toBe(before + 2);
+    provider.destroy();
+  });
+
+  it("stops pinging once the socket closes", () => {
+    const provider = new EaselProvider("page");
+    const socket = latest();
+    socket.open();
+    sync(socket);
+    vi.advanceTimersByTime(30_000);
+    expect(socket.pings).toBe(1);
+    socket.close(1006);
+    vi.advanceTimersByTime(90_000);
+    expect(socket.pings).toBe(1);
     provider.destroy();
   });
 });
