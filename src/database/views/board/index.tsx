@@ -2,9 +2,11 @@
 
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
+import { dragDropAnimation } from "@/lib/motion";
 import { fileSrc } from "@/lib/upload";
 import { iconButtonSmClass } from "@/ui/button";
 import { Chip } from "@/ui/chip";
+import { FadeImage } from "@/ui/fade-image";
 import { ChevronRight, MoreHorizontal, Plus } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import {
@@ -211,7 +213,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
           ) : null}
         </div>
       </div>
-      <DragOverlay>
+      <DragOverlay dropAnimation={dragDropAnimation()}>
         {dragging ? <Card row={dragging} cardProps={cardProps} look={cardLook} dragging /> : null}
       </DragOverlay>
     </DndContext>
@@ -390,7 +392,7 @@ function BoardColumn({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex min-h-[80px] flex-col gap-2 rounded-[10px] p-1 transition-colors duration-150",
+          "flex min-h-[80px] flex-col gap-2 rounded-[10px] p-1 transition-colors",
           isOver ? "bg-[var(--accent-bg)]" : "bg-[var(--bg-sidebar)]",
         )}
         style={
@@ -579,7 +581,7 @@ function SortableCard({
         data-marquee-id={row.id}
         data-selected={selected || undefined}
         onClickCapture={(e) => selection.pick(e, row.id)}
-        className="rounded-[8px] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
+        className="easel-row-in rounded-[8px] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
         style={{
           transform: CSS.Transform.toString(transform),
           transition,
@@ -618,10 +620,8 @@ const Card = memo(function Card({
   return (
     <div
       className={cn(
-        "cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow duration-150",
-        dragging
-          ? "rotate-2 shadow-[var(--shadow-popover)]"
-          : "hover:shadow-[var(--shadow-card-hover)]",
+        "cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow",
+        dragging ? "easel-lift" : "hover:shadow-[var(--shadow-card-hover)]",
       )}
       style={{
         boxShadow: dragging ? undefined : "var(--shadow-card)",
@@ -632,7 +632,7 @@ const Card = memo(function Card({
       onClick={() => openRow(row.id)}
     >
       {coverFileId ? (
-        <img
+        <FadeImage
           src={fileSrc(coverFileId, "medium")}
           alt=""
           className={cn("w-full object-cover", fitImage ? "object-contain" : "")}

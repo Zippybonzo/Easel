@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
+import { dragDropAnimation } from "@/lib/motion";
 import { ChevronDown, ChevronRight, GripVertical, Plus } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
@@ -1192,7 +1193,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
           </div>
         </div>
       </div>
-      <DragOverlay>
+      <DragOverlay dropAnimation={dragDropAnimation()}>
         {dragging ? (
           <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-primary)] px-2 py-1 text-[14px] shadow-[var(--shadow-popover)]">
             <GripVertical size={14} className="text-[var(--text-tertiary)]" />

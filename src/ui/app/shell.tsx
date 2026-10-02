@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import { matches } from "@/lib/keyboard";
+import { usePresence, useToggleMotion } from "@/lib/motion";
 import { isSettingsPath, settingsTabFromPath, workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
 import { useIsMobile } from "@/lib/use-media-query";
@@ -16,6 +17,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -147,11 +149,17 @@ export function Shell({
   const [scrolled, setScrolled] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const mainRef = useRef<HTMLElement | null>(null);
+  const lastPanel = useRef<PanelKind | null>(null);
   const isMobile = useIsMobile();
+  const panelPresence = usePresence(!!activePanel, 100);
+  const navPresence = usePresence(mobileNavOpen, 100);
+  if (activePanel) lastPanel.current = activePanel;
+  const shownPanel = activePanel ?? lastPanel.current;
   const quickFindMounted = useLatch(quickFind);
   const settingsMounted = useLatch(settingsOpen);
 
   useInternalLinkRouting();
+  useToggleMotion();
 
   useEffect(() => {
     const warm = () => {
@@ -194,7 +202,7 @@ export function Shell({
     return () => window.removeEventListener("easel:open-settings", handler as EventListener);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setCollapsed(readStorage("easel-sidebar-collapsed") === "1");
   }, []);
 
@@ -325,11 +333,12 @@ export function Shell({
         className="easel-viewport flex w-full overflow-hidden bg-[var(--bg-primary)]"
         style={{ height: "calc(100dvh - var(--easel-banner-height, 0px))" }}
       >
-        {isMobile && mobileNavOpen ? (
+        {isMobile && navPresence.mounted ? (
           <button
             type="button"
             aria-label="Close navigation"
             tabIndex={-1}
+            data-state={navPresence.state}
             className="easel-overlay fixed inset-0 z-40 bg-[var(--bg-overlay)]"
             onClick={closeMobileNav}
           />
@@ -375,17 +384,18 @@ export function Shell({
                 <PendingOverlay pathname={pathname} />
               </div>
             </main>
-            {activePanel && pageMeta ? (
+            {panelPresence.mounted && shownPanel && pageMeta ? (
               <ErrorBoundary
                 label="Panel"
-                resetKey={`${activePanel}:${pageMeta.id}`}
+                resetKey={`${shownPanel}:${pageMeta.id}`}
                 fallback={({ reset }) => (
                   <PanelCrash mobile={isMobile} onClose={closePanel} onRetry={reset} />
                 )}
               >
                 <RightPanel
-                  kind={activePanel}
+                  kind={shownPanel}
                   pageId={pageMeta.id}
+                  closing={!activePanel}
                   onClose={closePanel}
                   mobile={isMobile}
                 />

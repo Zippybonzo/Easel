@@ -5,7 +5,7 @@ import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import type { ReactNode } from "react";
 
 export const TooltipProvider = ({ children }: { children: ReactNode }) => (
-  <TooltipPrimitive.Provider delayDuration={500} skipDelayDuration={400}>
+  <TooltipPrimitive.Provider delayDuration={500} skipDelayDuration={500} disableHoverableContent>
     {children}
   </TooltipPrimitive.Provider>
 );

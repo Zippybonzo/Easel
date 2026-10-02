@@ -57,11 +57,44 @@ shadows.
 
 ## Motion
 
-Reveals are 100–200ms ease-out and nothing bounces. Hover backgrounds ease in over
-`--dur-hover` (90ms). Menus animate `opacity 0→1` with
-`scale .96→1` over 100ms; modals fade and rise 12px over 150ms; panels slide in 150ms.
-Hover states never move layout — space is always reserved. Everything is disabled under
-`prefers-reduced-motion`.
+Easel moves the way Notion does: quickly, quietly, and never in the way of input. Reveals are
+80-200ms, entrances ease out, exits are faster than the entrance and start leaving at once (no
+slow-start curve, so closing never feels laggy), nothing bounces
+or overshoots, and no animation ever delays a click or a keystroke (exiting layers drop
+`pointer-events`). The only transition longer than 200ms is the sidebar collapsing. Every rule
+lives in `app/globals.css` ("Motion") and is driven by Radix `data-state` / `data-side`
+attributes, with no animation library.
+
+Tokens (`src/ui/tokens.css`): `--ease-out` (fades, pops, collapses; `cubic-bezier(.2,0,0,1)`),
+`--ease-spatial` (sidebar, peeks, panels, sheets; `cubic-bezier(.32,.72,0,1)`), `--ease-exit`
+(exits), `--dur-hover` 90ms, `--dur-press` 70ms, `--dur-pop-in` 110ms, `--dur-pop-out` 80ms,
+`--dur-modal` 160ms, `--dur-modal-out` 100ms, `--dur-fade` 150ms, `--dur-collapse` 180ms,
+`--dur-toast` 200ms, `--dur-panel` 200ms, `--dur-sidebar` 240ms. Tailwind's own `transition-*`
+utilities default to `--dur-hover` / `--ease-out`, so a bare `transition-colors` matches
+`.easel-hover`.
+
+| Surface | Motion |
+|---|---|
+| Menus, dropdowns, popovers, selects, context menus (`.easel-popper`) | fade and scale .96 to 1 in 110ms from the trigger side (`--radix-popper-transform-origin`) with a 4px slide away from the trigger; exit 80ms fade and scale .98. BlockNote's own shadcn menus are bridged onto the same rule. |
+| Dialogs, quick find, template gallery (`.easel-overlay`, `.easel-modal`) | overlay fades 150ms; content fades, rises 6px and scales .985 to 1 in 160ms; exit 100ms. Phones: bottom sheet / drawer 200ms, exit 100ms. |
+| Tooltips (`.easel-tooltip`) | 500ms open delay, then a 110ms fade. Moving to a neighbouring trigger within 500ms opens it with no animation (`instant-open`) and drops the closing one, so there is no flicker. |
+| Toasts | rise 8px and fade in 200ms; the slot grows from 0 so the stack glides up; exit 120ms fade while the slot collapses in 160ms. |
+| Sidebar | collapsing eases the margin so the page widens with it (240ms) while the sidebar fades in 150ms. Collapsed, hovering the left edge peeks a floating, rounded sidebar that slides in from the left and out again after a 220ms grace. Nothing animates until the stored state has painted. Tree children and sections open with a 180ms height and fade (`collapseClass` in `sidebar.tsx`); chevrons rotate 90deg (`.easel-chevron`). |
+| Editor toggles | the chevron turns 180ms; children transition `height` and `opacity` (`interpolate-size`, `display ... allow-discrete`). Only while `<html data-toggling>` is set, so documents that load with open toggles do not animate. |
+| Side peek, comments and history panels | the peek slides in from the right edge in 200ms and out in 80ms; the panel slot animates its width so the page beside it eases over. The centre peek is a dialog. |
+| Databases | switching view fades the new view in (150ms) and dims the old rows after 150ms of loading; rows and cards added after a view has settled fade in (`.easel-row-in` inside `[data-settled]`); a picked-up board card lifts (rotate 2deg, scale 1.02, popover shadow, 120ms) and drops with a 160ms settle; checkbox fills ease and the tick wipes in left to right (140ms); row hover background eases over `--dur-hover`. |
+| Page load | skeletons stay invisible for 120ms so fast loads never flash one, then fade in with a faint shimmer; the editor, the arriving page (`app/(workspace)/template.tsx`), covers and card images fade in once loaded (`FadeImage`, `useImageReady`). |
+| Buttons | hover background over `--dur-hover`; pressed buttons dip to scale .97 and darken (`.easel-press`). |
+
+Hover states never move layout; space is always reserved. The one deliberate exception to the
+200ms ceiling besides the sidebar is the comment-jump highlight (600ms), which is an attention
+cue rather than a response to input.
+
+`prefers-reduced-motion: reduce` collapses every animation and transition to 0.01ms with no
+delay (including inline dnd-kit transitions) and removes smooth scrolling; the end states are
+unchanged, so nothing depends on an animation finishing. `dragDropAnimation()` and
+`usePresence()` in `src/lib/motion.ts` are the two JS helpers; the latter keeps something
+mounted for its exit.
 
 ## Accessibility
 

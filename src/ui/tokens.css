@@ -98,13 +98,21 @@
   --chip-text-pink: var(--text-primary);
   --chip-text-red: var(--text-primary);
 
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spatial: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0, 0, 0.58, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --dur-hover: 90ms;
+  --dur-press: 70ms;
   --dur-pop-in: 110ms;
   --dur-pop-out: 80ms;
-  --dur-modal: 180ms;
+  --dur-modal: 160ms;
+  --dur-modal-out: 100ms;
+  --dur-fade: 150ms;
+  --dur-collapse: 180ms;
+  --dur-toast: 200ms;
   --dur-panel: 200ms;
+  --dur-sidebar: 240ms;
 
   --editor-width: 708px;
   --sidebar-width: 240px;

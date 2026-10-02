@@ -201,7 +201,7 @@ function ListRow({
         data-marquee-id={row.id}
         style={{ transform: CSS.Transform.toString(transform), transition }}
         className={cn(
-          "easel-hover group flex w-full items-center gap-1 rounded-[4px] border-b border-[var(--border)] pr-2",
+          "easel-hover easel-row-in group flex w-full items-center gap-1 rounded-[4px] border-b border-[var(--border)] pr-2",
           selected
             ? "bg-[var(--accent-bg)]"
             : "hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",

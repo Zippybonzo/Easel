@@ -228,7 +228,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
               <div
                 key={root.threadId}
                 id={`thread-${root.threadId}`}
-                className="mx-2 mb-1 rounded-[12px] px-2 py-1.5 transition-colors duration-100 hover:bg-[var(--bg-sidebar)]"
+                className="mx-2 mb-1 rounded-[12px] px-2 py-1.5 transition-colors hover:bg-[var(--bg-sidebar)]"
               >
                 {quote ? (
                   <button

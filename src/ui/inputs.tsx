@@ -58,12 +58,12 @@ export function Checkbox({
       disabled={disabled}
       onCheckedChange={(v) => onCheckedChange(v === true)}
       className={cn(
-        "easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border-strong)] data-[state=checked]:border-[var(--accent)] data-[state=checked]:bg-[var(--accent)] disabled:opacity-40",
+        "easel-checkbox flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border-strong)] data-[state=checked]:border-[var(--accent)] data-[state=checked]:bg-[var(--accent)] disabled:opacity-40",
         className,
       )}
     >
       <CheckboxPrimitive.Indicator>
-        <Check size={12} strokeWidth={3} className="text-white" />
+        <Check size={12} strokeWidth={3} className="easel-check text-white" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );
@@ -86,7 +86,7 @@ export function Switch({
       checked={checked}
       disabled={disabled}
       onCheckedChange={onCheckedChange}
-      className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors duration-150 data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
+      className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
     >
       <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[1px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=checked]:translate-x-[12px]" />
     </SwitchPrimitive.Root>

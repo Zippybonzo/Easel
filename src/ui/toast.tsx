@@ -29,7 +29,7 @@ const ToastContext = createContext<ToastContextValue>({ toast: () => "", dismiss
 
 export const useToast = () => useContext(ToastContext);
 
-const EXIT_MS = 140;
+const EXIT_MS = 200;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -64,17 +64,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div
-        className="pointer-events-none fixed bottom-4 left-4 z-[100] flex flex-col gap-2"
+        className="pointer-events-none fixed bottom-4 left-4 z-[100] flex flex-col"
         role="status"
         aria-live="polite"
       >
         {toasts.map((t) => (
-          <ToastItem
-            key={t.id}
-            toast={t}
-            leaving={leaving.has(t.id)}
-            onDismiss={() => dismiss(t.id)}
-          />
+          <div key={t.id} className="easel-toast-slot" data-leaving={leaving.has(t.id)}>
+            <div>
+              <div className="pt-2">
+                <ToastItem toast={t} leaving={leaving.has(t.id)} onDismiss={() => dismiss(t.id)} />
+              </div>
+            </div>
+          </div>
         ))}
       </div>
     </ToastContext.Provider>

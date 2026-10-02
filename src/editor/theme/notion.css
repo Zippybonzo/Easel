@@ -1611,3 +1611,77 @@ html[data-easel-marquee] .bn-side-menu {
 .easel-editor .bn-container:has(> .bn-editor.easel-block-selecting) .bn-link-toolbar {
   display: none;
 }
+
+/* ==== Motion: toggle blocks (motion agent) ====
+ * Toggle and toggle-heading children ease open and shut: height and opacity
+ * transition and BlockNote's `display: none` is held back until the exit has
+ * played (allow-discrete). The transitions only exist while
+ * <html data-toggling> is set (see useToggleMotion), so an editor that loads
+ * with open toggles does not animate them in. Browsers without
+ * interpolate-size still fade.
+ */
+.easel-editor .bn-toggle-button {
+  transition: transform var(--dur-collapse) var(--ease-out), background-color var(--dur-hover)
+    var(--ease-out);
+}
+
+.easel-editor .easel-toggle-chevron {
+  transition: transform var(--dur-collapse) var(--ease-out);
+}
+
+:root[data-toggling]
+  .easel-editor
+  .bn-block:has(> .bn-block-content > div > .bn-toggle-wrapper)
+  > .bn-block-group,
+:root[data-toggling]
+  .easel-editor
+  .bn-block:has(> .react-renderer > .bn-block-content > div > .bn-toggle-wrapper)
+  > .bn-block-group {
+  transition:
+    height var(--dur-collapse) var(--ease-out),
+    opacity var(--dur-fade) var(--ease-out),
+    display var(--dur-collapse) allow-discrete,
+    overflow var(--dur-collapse) step-end allow-discrete;
+}
+
+:root[data-toggling]
+  .easel-editor
+  .bn-block:has(> .bn-block-content > div > .bn-toggle-wrapper[data-show-children="false"])
+  > .bn-block-group,
+:root[data-toggling]
+  .easel-editor
+  .bn-block:has(
+    > .react-renderer > .bn-block-content > div > .bn-toggle-wrapper[data-show-children="false"]
+  )
+  > .bn-block-group {
+  height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    height var(--dur-collapse) var(--ease-out),
+    opacity var(--dur-hover) var(--ease-exit),
+    display var(--dur-collapse) allow-discrete,
+    overflow var(--dur-collapse) step-start allow-discrete;
+}
+
+@starting-style {
+  :root[data-toggling]
+    .easel-editor
+    .bn-block:has(> .bn-block-content > div > .bn-toggle-wrapper[data-show-children="true"])
+    > .bn-block-group,
+  :root[data-toggling]
+    .easel-editor
+    .bn-block:has(
+      > .react-renderer > .bn-block-content > div > .bn-toggle-wrapper[data-show-children="true"]
+    )
+    > .bn-block-group {
+    height: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+}
+
+.easel-editor .bn-block-content[data-content-type="checkListItem"] .bn-inline-content {
+  transition: color var(--dur-hover) var(--ease-out);
+}
+/* ==== end motion ==== */
