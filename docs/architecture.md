@@ -38,7 +38,8 @@ which is atomic. Denormalised columns (`pages.database_id`, `pages.teamspace_id`
 
 `PageDocument` owns the Yjs document. Updates are appended to the Durable Object's own SQLite
 (`updates(seq, bytes, ts, user_id)`), compacted to a single state vector every 50 updates or
-256 KB, and mirrored to D1 about two seconds after an edit: BlockNote JSON into
+256 KB and whenever a snapshot is written, and mirrored to D1 two seconds after the last edit
+(at least every ten seconds while edits keep arriving): BlockNote JSON into
 `page_documents.snapshot_json`, derived text into `plain_text`, and block references into
 `page_block_index`. The DO remembers hashes of what it last wrote, so the block index rewrite,
 reminder statements and `index_page` job are skipped when an edit didn't change them.
@@ -50,8 +51,9 @@ stop holding anything. Keepalive pings are answered by `setWebSocketAutoResponse
 wakes the object. Editor clients skip y-protocols' 15-second awareness renewal while nobody
 else is on the page (it exists so peers do not time the state out) and re-announce their state
 when a peer appears, so an idle tab sends only those pings and the page's object stays
-hibernated instead of waking four times a minute. `PageDocument` releases its `Y.Doc` once the last socket closes and the
-snapshot is durable, keeps one pending snapshot alarm rather than re-arming per keystroke, and
+hibernated instead of waking four times a minute. `PageDocument` releases its `Y.Doc` once the
+last socket closes and the snapshot is durable, keeps one pending snapshot alarm rather than
+re-arming per keystroke (the alarm pushes itself back while typing continues), and
 holds `locked` in memory instead of reading storage per message. Cursor and selection
 awareness is relayed between sockets without loading the document and without a server-side
 awareness timer, so an open tab doesn't keep the object awake; clients coalesce their own
