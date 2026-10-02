@@ -92,13 +92,16 @@ visited set, so a form whose rules loop back on themselves terminates.
 ## Caching and invalidation
 
 KV writes are the scarcest quota here, so each cache sits in the cheapest tier that is still
-correct for it. `cache/local` is an isolate-scope Map (free, single-flighted, bounded);
-`cache/edge` is the colo-local Cache API (free, unmetered); KV is reserved for state that must
-be readable from any colo.
+correct for it. `cache/local` is an isolate-scope Map (free, single-flighted, bounded) kept on
+`globalThis`, so the Worker entry's copy of `src/server` (sockets, queue, cron) and the Next.js
+bundle's copy read and invalidate the same entries; `cache/edge` is the colo-local Cache API
+(free, unmetered); KV is reserved for state that must be readable from any colo.
 
 | Cache | Where | Invalidated by |
 |---|---|---|
-| Session | `sess:<id>` in KV, fronted by a 60s isolate cache | logout, role change, user disabled |
+| Session | `sess:<id>` in KV, fronted by a 60s isolate cache (not renewed on hits) | logout, role change, user disabled |
+| Page → workspace | `pws:<page>` in the isolate, 60s | TTL (a page never changes workspace) |
+| Inline file redirect | browser, 5 min private / 1 h published, inside the presigned URL's lifetime | expiry only |
 | Permission | `perm:<user>:<page>` in the isolate, 30s | TTL, plus `bumpPermissionVersion` locally on share, move, role change |
 | Sidebar | not cached — read from D1 | n/a |
 | OpenGraph | `og:<url>` in the Cache API, 24h | expiry only |
@@ -109,3 +112,11 @@ Rate limits are counters, not caches. Authenticated guards (`search`, `presign`,
 `places`) use an isolate-local fixed window: exact per isolate, approximate globally, free.
 The unauthenticated form endpoint uses the shared `RateLimiter` Durable Object, which keeps
 counters in memory only and lets itself be evicted between bursts.
+
+## Measuring
+
+Set `EASEL_PERF_LOG=1` in `.dev.vars` and run the preview. Each request then logs one `[perf]`
+JSON line (D1 statements and batches, rows read and written, KV reads and writes, Durable
+Object calls, the most frequent SQL) once its body and `waitUntil` work have finished, and the
+Durable Objects log `[perf-do]` lines for wakes, messages, alarms, compactions and snapshot
+writes. Unset, production pays one string comparison per request.
