@@ -3,6 +3,7 @@
 import { api } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
+import { UserMinus, UserPlus } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { useState } from "react";
 import { Badge, Section, When, userLabel } from "./common";
@@ -96,7 +97,19 @@ export function AdminsScreen({
             </thead>
             <tbody>
               {tableAdmins.map((u) => (
-                <Tr key={u.id}>
+                <Tr
+                  key={u.id}
+                  menu={[
+                    {
+                      type: "item",
+                      label: "Revoke access",
+                      icon: <UserMinus size={15} />,
+                      danger: true,
+                      disabled: u.id === selfId,
+                      onSelect: () => setRevoking(u),
+                    },
+                  ]}
+                >
                   <Td>{userLabel(u)}</Td>
                   <Td className="text-[var(--text-secondary)]">{u.note ?? ""}</Td>
                   <Td className="whitespace-nowrap text-[var(--text-secondary)]">
@@ -144,7 +157,17 @@ export function AdminsScreen({
             <Table>
               <tbody>
                 {results.map((u) => (
-                  <Tr key={u.id}>
+                  <Tr
+                    key={u.id}
+                    menu={[
+                      {
+                        type: "item",
+                        label: "Grant access",
+                        icon: <UserPlus size={15} />,
+                        onSelect: () => setGranting(u),
+                      },
+                    ]}
+                  >
                     <Td>{userLabel(u)}</Td>
                     <Td className="font-mono text-[13px] text-[var(--text-secondary)]">
                       {u.discord_id}

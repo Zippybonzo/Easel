@@ -1713,7 +1713,10 @@ const TreeItem = memo(function TreeItem({
   useEffect(() => {
     const onRefreshEvent = (event: Event) => {
       const parent = (event as CustomEvent<{ parentId?: string | null } | null>).detail?.parentId;
-      if (parent === node.id && childrenLoaded) void loadChildren().catch(() => {});
+      if (parent !== node.id || !childrenLoaded) return;
+      apiGet<SidebarNode[]>(`/api/pages/${node.id}/children?tree=1`)
+        .then(setChildren)
+        .catch(() => {});
     };
     const onTrashed = (event: Event) => {
       const id = (event as CustomEvent<{ id?: string } | null>).detail?.id;

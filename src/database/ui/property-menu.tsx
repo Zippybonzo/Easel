@@ -2,8 +2,9 @@
 
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
 import type { MenuInput } from "@/lib/menu-entries";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { Icon } from "@/ui/icon";
-import { ArrowLeftRight, Copy, EyeOff, Trash2, Wand2 } from "@/ui/icons";
+import { ArrowLeftRight, Copy, EyeOff, Pencil, Trash2, Wand2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import {
   Menu,
@@ -14,9 +15,9 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@/ui/menu";
-import { MenuEntries } from "@/ui/menu-entries";
+import { ContextMenuEntries, MenuEntries } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { convertibleTypes, isDestructive } from "../convert";
 import { propertyRegistry } from "../properties/registry";
 import type { DatabaseStore } from "../store";
@@ -147,6 +148,7 @@ export function PropertyMenu({
   extra,
   open,
   onOpenChange,
+  contextMenu,
 }: {
   property: PropertyDTO;
   store: DatabaseStore;
@@ -155,10 +157,19 @@ export function PropertyMenu({
   /** Controlled open state, so a right-click menu can open this one. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Also give the trigger a right-click menu with the same actions. */
+  contextMenu?: boolean;
 }) {
   const { refresh } = store;
   const [name, setName] = useState(property.name);
+  const [innerOpen, setInnerOpen] = useState(false);
+  const editRequested = useRef(false);
   const entries = usePropertyEntries(property, store);
+  const isOpen = open ?? innerOpen;
+  const changeOpen = (next: boolean) => {
+    setInnerOpen(next);
+    onOpenChange?.(next);
+  };
 
   const rename = async () => {
     if (name.trim() && name !== property.name) {
@@ -168,8 +179,42 @@ export function PropertyMenu({
   };
 
   return (
-    <Menu open={open} onOpenChange={onOpenChange}>
-      <MenuTrigger asChild>{children}</MenuTrigger>
+    <Menu open={isOpen} onOpenChange={changeOpen}>
+      {contextMenu ? (
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <MenuTrigger asChild>{children}</MenuTrigger>
+          </ContextMenuTrigger>
+          <ContextMenuContent
+            onCloseAutoFocus={(event) => {
+              if (!editRequested.current) return;
+              editRequested.current = false;
+              event.preventDefault();
+            }}
+          >
+            <ContextMenuEntries
+              entries={[
+                {
+                  type: "item",
+                  label: "Edit property",
+                  icon: <Pencil size={15} />,
+                  onSelect: () => {
+                    editRequested.current = true;
+                    changeOpen(true);
+                  },
+                },
+                { type: "separator" },
+                entries.type,
+                ...entries.manage,
+                { type: "separator" },
+                entries.remove,
+              ]}
+            />
+          </ContextMenuContent>
+        </ContextMenu>
+      ) : (
+        <MenuTrigger asChild>{children}</MenuTrigger>
+      )}
       <MenuContent className="w-[260px]">
         <div className="px-1 pb-2">
           <Input
