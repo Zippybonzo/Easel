@@ -5,15 +5,21 @@ import { runScheduled } from "../src/server/cron";
 import { PageDocument as PageDocumentDO } from "../src/server/durable-objects/page-document";
 import { RateLimiter as RateLimiterDO } from "../src/server/durable-objects/rate-limiter";
 import { WorkspacePresence as WorkspacePresenceDO } from "../src/server/durable-objects/workspace-presence";
+import { withRequestStats } from "../src/server/perf-log";
 import { consumeBatch } from "../src/server/queue/consumer";
 import type { Job } from "../src/server/queue/types";
 import { handleWebSocket, isWebSocketRoute } from "../src/server/ws";
 
+function serve(request: Request, env: EaselEnv, ctx: ExecutionContext): Promise<Response> {
+  if (isWebSocketRoute(new URL(request.url))) return handleWebSocket(request, env, ctx);
+  return handler.fetch(request as never, env as never, ctx) as Promise<Response>;
+}
+
 export default {
   async fetch(request: Request, env: EaselEnv, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
-    if (isWebSocketRoute(url)) return handleWebSocket(request, env, ctx);
-    return handler.fetch(request as never, env as never, ctx);
+    if (env.EASEL_PERF_LOG === "1")
+      return withRequestStats(request, env, ctx, (e, c) => serve(request, e, c));
+    return serve(request, env, ctx);
   },
 
   async queue(batch: MessageBatch<unknown>, env: EaselEnv, ctx: ExecutionContext): Promise<void> {

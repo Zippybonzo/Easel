@@ -95,8 +95,14 @@ export class PageDocument extends DurableObject<EaselEnv> {
   private blockIndexHash: string | null = null;
   private remindersHash: string | null = null;
 
+  private trace(event: string, data?: Record<string, unknown>): void {
+    if (this.env.EASEL_PERF_LOG === "1")
+      console.log(`[perf-do] ${JSON.stringify({ t: Date.now(), do: "page", event, ...data })}`);
+  }
+
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     super(ctx, env);
+    this.trace("wake");
     // Answered by the runtime without waking the object: keepalive pings from idle
     // tabs are the most common inbound message, and they should cost nothing.
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -330,6 +336,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
 
   private writeBase(doc: Y.Doc): void {
     const state = Y.encodeStateAsUpdate(doc);
+    this.trace("compact", { bytes: state.byteLength });
     this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec("DELETE FROM updates");
       this.ctx.storage.sql.exec("DELETE FROM base");
@@ -521,6 +528,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const attachment = ws.deserializeAttachment() as Attachment | null;
     const decoder = decoding.createDecoder(new Uint8Array(message));
     const messageType = decoding.readVarUint(decoder);
+    this.trace("message", { type: messageType, bytes: message.byteLength });
 
     if (messageType === MESSAGE_AWARENESS) {
       if (!this.pageId) return;
@@ -651,6 +659,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
   }
 
   override async alarm(): Promise<void> {
+    this.trace("alarm", { dirty: this.dirty, loaded: !!this.doc });
     this.alarmAt = 0;
     if (!this.dirty) {
       this.releaseDoc();
@@ -707,6 +716,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
     if (!doc || !pageId) return;
     if (!this.dirty && !force) return;
     if (Date.now() < this.refusedUntil) return;
+    const startedAt = Date.now();
+    const previousTextHash = this.indexedTextHash;
     this.dirty = false;
     const claimed = this.ctx.storage.sql
       .exec("SELECT seq, file_id, user_id FROM file_claims ORDER BY seq")
@@ -807,6 +818,13 @@ export class PageDocument extends DurableObject<EaselEnv> {
     }
     await this.sendFileClaims(pageId, claimed);
 
+    this.trace("snapshot", {
+      ms: Date.now() - startedAt,
+      json: snapshotJson.length,
+      state: state.byteLength,
+      blockIndex: blockIndexChanged,
+      reindex: textHash !== previousTextHash,
+    });
     const elapsed = Date.now() - this.lastVersionAt;
     if (elapsed > VERSION_INTERVAL_MS) {
       this.lastVersionAt = Date.now();
