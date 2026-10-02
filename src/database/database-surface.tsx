@@ -134,7 +134,6 @@ export function DatabaseSurface({
     mode: "side" | "center";
     closing?: boolean;
   } | null>(null);
-  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [settledView, setSettledView] = useState<string | null>(null);
   const [pageRefs, setPageRefs] = useState<Map<string, PageRefLite>>(new Map());
   const [fileRefs, setFileRefs] = useState(new Map<string, FileRefLite>());
@@ -171,6 +170,14 @@ export function DatabaseSurface({
   useEffect(() => {
     if (view?.id) viewChanged.current?.(view.id);
   }, [view?.id]);
+
+  // The timer starts once the closing state has rendered, so a busy frame cannot cut the exit short.
+  const peekClosing = !!peek?.closing;
+  useEffect(() => {
+    if (!peekClosing) return;
+    const timer = setTimeout(() => setPeek((prev) => (prev?.closing ? null : prev)), 100);
+    return () => clearTimeout(timer);
+  }, [peekClosing]);
 
   // Rows added once a view has settled fade in; the first paint of a view does not.
   useEffect(() => {
@@ -263,8 +270,6 @@ export function DatabaseSurface({
   // The peek stays mounted for its exit animation; opening a row meanwhile replaces it.
   const closePeek = useCallback(() => {
     setPeek((prev) => (prev ? { ...prev, closing: true } : prev));
-    if (peekTimer.current) clearTimeout(peekTimer.current);
-    peekTimer.current = setTimeout(() => setPeek((prev) => (prev?.closing ? null : prev)), 100);
     const url = new URL(location.href);
     url.searchParams.delete("p");
     history.replaceState(null, "", url.toString());

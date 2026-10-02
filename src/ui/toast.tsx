@@ -29,7 +29,7 @@ const ToastContext = createContext<ToastContextValue>({ toast: () => "", dismiss
 
 export const useToast = () => useContext(ToastContext);
 
-const EXIT_MS = 160;
+const EXIT_MS = 200;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
