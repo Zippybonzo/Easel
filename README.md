@@ -15,26 +15,33 @@ runs it on every push and pull request.
 
 ## What is in the box
 
-- **Pages** — BlockNote editor restyled to Notion, with callouts, toggles, toggle headings,
-  code blocks with Shiki highlighting, tables, equations (KaTeX), embeds, bookmarks, synced
-  blocks, buttons, columns, table of contents, breadcrumbs, and inline page/person/date
-  mentions.
+- **Pages** — BlockNote editor restyled to Notion, with Notion's block catalogue: callouts
+  that hold nested blocks, toggles, toggle headings 1–4, code blocks with Shiki highlighting and
+  Mermaid diagrams, tables, equations (KaTeX), 2–5 resizable columns, PDFs, bookmarks, any https
+  site as a sandboxed embed plus 29 named embeds, synced blocks, buttons, table of contents,
+  breadcrumbs, `:` emoji, and inline page/person/date mentions. Pages take a theme (Soft,
+  Outline, Accent, Compact) with an accent colour, heading font, spacing and title alignment, and
+  every block can take a text or background colour.
 - **Databases** — 23 property types including formula, relation (one- and two-way), rollup and
-  unique ID; table, board, gallery, list, calendar, timeline, chart, dashboard, map, feed and form layouts;
-  filters up to three levels deep, multi-sorts, grouping and sub-grouping, and per-column
-  calculations computed over the whole filtered set rather than the loaded page.
+  unique ID; table, board, gallery, list, calendar, timeline, chart, dashboard, map, feed and
+  form layouts; filters up to three levels deep, multi-sorts, grouping and sub-grouping, and
+  per-column calculations computed over the whole filtered set rather than the loaded page.
+  Views have icons and a Notion-style menu, rows select by dragging a rectangle, and searching
+  matches titles, text, option names and people.
 - **Data sources** — a database can hold several data sources, each with its own properties
   and pages, and each view picks the source it shows. Add a new one from "Add a new view", or
   link an existing database so a CRM can hold Companies, Contacts and Deals side by side.
-- **Database templates** — a gallery of ready-made databases (tasks, projects, CRM, content
-  calendar, hiring, inventory and more), reachable from an empty page's "Get started with" bar
-  and the sidebar's "+" menu, alongside an empty database and linked views of existing ones.
+- **Templates** — 19 ready-made databases (tasks, projects, CRM, content calendar, hiring,
+  classes and assignments, budgets and more) with a Customize step that switches optional
+  features on and off against a live preview, plus page templates such as a Student hub and a
+  Team home. Reachable from an empty page's "Get started with" bar and the sidebar's "+" menu.
 - **Forms** — built out of question blocks bound to properties, with conditional logic, file
   questions, Turnstile on anonymous forms, and a responses tab with per-question summaries.
 - **Realtime** — one Durable Object per page running the Yjs sync protocol over hibernating
   WebSockets, with cursors, presence and read-only enforcement in the DO itself.
-- **History** — versions per editing session, a diff view, restore (which is itself versioned),
-  and per-property change history.
+- **History** — a version at the end of each editing session, a full-screen viewer that renders
+  any version with its changes highlighted, restore (which is itself versioned), and
+  per-property change history.
 - **Sharing** — Notion's permission model exactly, including teamspace access types, page-level
   overrides, guests, access requests, and publishing to the web.
 
@@ -134,6 +141,16 @@ pnpm run deploy
 | `pnpm test:e2e` | Playwright against the preview build |
 | `pnpm audit:no-ai` | fail if anything AI-shaped appears |
 | `pnpm docs:api` | regenerate `docs/openapi.json` |
+
+To preview without Cloudflare credentials, build and serve against the local bindings in
+`wrangler.local-verify.jsonc`:
+
+```bash
+WRANGLER_CONFIG=wrangler.local-verify.jsonc EASEL_SKIP_BUILD_TYPECHECK=1 \
+  pnpm exec opennextjs-cloudflare build -c wrangler.local-verify.jsonc
+pnpm exec wrangler d1 migrations apply easel --local -c wrangler.local-verify.jsonc
+pnpm exec wrangler dev -c wrangler.local-verify.jsonc
+```
 
 ## Continuous integration
 
