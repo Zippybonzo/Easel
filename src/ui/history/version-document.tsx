@@ -18,7 +18,10 @@ const SHADES: Record<ChangeKind, string> = {
   changed: "var(--color-text-blue)",
 };
 
-/** Change bars are keyed to block ids, so they follow the blocks BlockNote renders. */
+/**
+ * Change bars are keyed to block ids, so they follow the blocks BlockNote renders. They use
+ * ::after because BlockNote draws list markers with ::before.
+ */
 export function changeStyles(changes: Record<string, ChangeKind>): string {
   const byKind: Record<ChangeKind, string[]> = { added: [], removed: [], changed: [] };
   for (const [id, kind] of Object.entries(changes))
@@ -31,7 +34,7 @@ export function changeStyles(changes: Record<string, ChangeKind>): string {
     if (!selectors.length) continue;
     rules.push(
       `${selectors.join(",")}{position:relative}`,
-      `${selectors.map((s) => `${s}::before`).join(",")}{content:"";position:absolute;left:-14px;top:4px;bottom:4px;width:3px;border-radius:2px;background:${SHADES[kind]};pointer-events:none}`,
+      `${selectors.map((s) => `${s}::after`).join(",")}{content:"";position:absolute;left:-14px;top:4px;bottom:4px;width:3px;border-radius:2px;background:${SHADES[kind]};pointer-events:none}`,
     );
     if (kind === "removed")
       rules.push(

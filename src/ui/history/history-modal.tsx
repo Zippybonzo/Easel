@@ -35,6 +35,10 @@ const HIGHLIGHT_KEY = "easel-history-highlight";
 
 type Shown = { version: VersionDetail; previous: VersionDetail | null };
 
+/** Changes whenever the rendered document must be rebuilt; the live page also changes as it is edited. */
+const documentKeyFor = (version: VersionDetail, previous: VersionDetail | null) =>
+  `${version.id}@${version.createdAt}:${previous ? `${previous.id}@${previous.createdAt}` : "plain"}`;
+
 const errorText = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback;
 
@@ -55,6 +59,7 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
   const [minHeight, setMinHeight] = useState<number | undefined>(undefined);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const pendingScroll = useRef<number | null>(null);
+  const shownKey = useRef("");
 
   const saved = useMemo<ListEntry[]>(
     () =>
@@ -96,12 +101,14 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
       .then(([version, previous]) => {
         if (!live) return;
         const el = scrollRef.current;
-        if (el) {
+        if (el && shownKey.current && shownKey.current !== documentKeyFor(version, previous)) {
           pendingScroll.current = el.scrollTop;
           setMinHeight(el.scrollHeight);
         }
         if (version.id === CURRENT) setCurrentAt(version.createdAt);
-        setShown({ version, previous });
+        setShown((prev) =>
+          prev?.version === version && prev.previous === previous ? prev : { version, previous },
+        );
         setLoading(false);
       })
       .catch((error) => {
@@ -150,8 +157,9 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
     [shown, highlight],
   );
   const documentKey = shown
-    ? `${shown.version.id}:${view?.highlighted ? (shown.previous?.id ?? "") : "plain"}`
+    ? documentKeyFor(shown.version, view?.highlighted ? shown.previous : null)
     : "";
+  shownKey.current = documentKey;
 
   const isCurrent = versionId === CURRENT;
   const canRestore = page.canEdit && !page.locked && !isCurrent && !!shown && !failed;
@@ -164,16 +172,27 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
         : "";
   const noPrevious = !previousId && !awaitingPrevious;
 
-  const afterRestore = useCallback(() => {
-    router.refresh();
-    window.dispatchEvent(new Event("easel:sidebar-refresh"));
-  }, [router]);
+  const afterRestore = useCallback(
+    (restored?: VersionDetail) => {
+      router.refresh();
+      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+      // The page keeps its own title state, which a refresh only resets when the server value
+      // differs from the one it first loaded with.
+      if (restored)
+        window.dispatchEvent(
+          new CustomEvent("easel:page-meta", {
+            detail: { id: page.id, title: restored.title, icon: restored.icon ?? null },
+          }),
+        );
+    },
+    [page.id, router],
+  );
 
   const undo = useCallback(
     async (id: string) => {
       try {
         await restoreVersionById(page.id, id);
-        afterRestore();
+        afterRestore(await loadVersion(page.id, id).catch(() => undefined));
         toast("Restore undone");
       } catch (error) {
         toast(errorText(error, "Could not undo the restore"), { tone: "error" });
@@ -188,13 +207,16 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
     try {
       const { previousVersionId } = await restoreVersionById(page.id, versionId);
       setConfirming(false);
-      afterRestore();
+      close();
+      // After the URL change: Next applies a history.replaceState as a restore of the current
+      // tree, which would drop a refresh that was still in flight.
+      const restored = shown.version;
+      setTimeout(() => afterRestore(restored), 0);
       toast(`Restored the version from ${versionPhrase(shown.version.createdAt)}`, {
         tone: "success",
         duration: 8000,
         action: { label: "Undo", onClick: () => void undo(previousVersionId) },
       });
-      close();
     } catch (error) {
       toast(errorText(error, "Could not restore this version"), { tone: "error" });
     } finally {
@@ -426,6 +448,9 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
           </Tooltip>
         </footer>
 
+        {confirming ? (
+          <div className="easel-overlay absolute inset-0 z-30 bg-[var(--bg-overlay)]" aria-hidden />
+        ) : null}
         <Dialog open={confirming} onOpenChange={(open) => !restoring && setConfirming(open)}>
           <DialogContent maxWidth={420} hideClose aria-describedby={undefined}>
             <div className="px-5 pb-2 pt-5">
