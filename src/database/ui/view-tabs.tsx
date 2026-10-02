@@ -196,6 +196,11 @@ export function ViewTabs({
                   } else setViewId(v.id);
                 }}
                 onContextMenu={() => openMenu(v.id)}
+                onArrow={(step) => {
+                  const index = shown.findIndex((x) => x.id === v.id);
+                  const next = shown[(index + step + shown.length) % shown.length];
+                  if (next) tabRefs.current.get(next.id)?.focus();
+                }}
                 menu={
                   <Menu
                     modal={false}
@@ -323,6 +328,7 @@ function SortableTab({
   tabRef,
   onClick,
   onContextMenu,
+  onArrow,
   menu,
   rename,
   onRenameOpenChange,
@@ -337,6 +343,7 @@ function SortableTab({
   tabRef: (node: HTMLButtonElement | null) => void;
   onClick: () => void;
   onContextMenu: () => void;
+  onArrow: (step: 1 | -1) => void;
   menu: ReactNode;
   rename: ReactNode;
   onRenameOpenChange: (open: boolean) => void;
@@ -360,6 +367,7 @@ function SortableTab({
             {...attributes}
             {...listeners}
             role="tab"
+            tabIndex={active ? 0 : -1}
             aria-selected={active}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
@@ -373,6 +381,9 @@ function SortableTab({
               if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
                 e.preventDefault();
                 onContextMenu();
+              } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                e.preventDefault();
+                onArrow(e.key === "ArrowRight" ? 1 : -1);
               }
             }}
             className={cn(
