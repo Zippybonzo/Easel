@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec, createReactInlineContentSpec } from "@blocknote/react";
 import { useEffect, useState } from "react";
+import { clearFreshBlock, isFreshBlock } from "./editor-context";
 
 // KaTeX and its stylesheet are ~75 KB gzipped; only pages with an equation load them.
 type Render = (latex: string, displayMode: boolean) => string;
@@ -44,12 +45,17 @@ export const Equation = createReactBlockSpec(
     render: ({ block, editor }) => {
       useKatexReady();
       const [draft, setDraft] = useState(block.props.latex);
+      const [open, setOpen] = useState(() => editor.isEditable && isFreshBlock(block.id));
+      useEffect(() => () => clearFreshBlock(block.id), [block.id]);
+      useEffect(() => {
+        if (open) setDraft(block.props.latex);
+      }, [open, block.props.latex]);
       return (
-        <Popover>
+        <Popover open={open} onOpenChange={(next) => setOpen(next && editor.isEditable)}>
           <PopoverTrigger asChild>
             <div
               contentEditable={false}
-              className="my-1 cursor-pointer rounded-[4px] px-2 py-3 text-center hover:bg-[var(--bg-hover)]"
+              className="my-1 w-full cursor-pointer rounded-[4px] px-2 py-3 text-center hover:bg-[var(--bg-hover)]"
               dangerouslySetInnerHTML={{
                 __html: block.props.latex
                   ? renderKatex(block.props.latex, true)
@@ -63,6 +69,14 @@ export const Equation = createReactBlockSpec(
               rows={3}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  editor.updateBlock(block, { props: { latex: draft } } as any);
+                  setOpen(false);
+                }
+              }}
               placeholder="E = mc^2"
               className="font-mono text-[13px]"
             />
@@ -70,13 +84,21 @@ export const Equation = createReactBlockSpec(
               className="my-2 rounded-[4px] bg-[var(--bg-hover)] p-3 text-center"
               dangerouslySetInnerHTML={{ __html: renderKatex(draft, true) }}
             />
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => editor.updateBlock(block, { props: { latex: draft } } as any)}
-            >
-              Done
-            </Button>
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] text-[var(--text-tertiary)]">
+                Shift+Enter for a new line
+              </span>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  editor.updateBlock(block, { props: { latex: draft } } as any);
+                  setOpen(false);
+                }}
+              >
+                Done
+              </Button>
+            </div>
           </PopoverContent>
         </Popover>
       );
@@ -111,8 +133,8 @@ export const Divider = createReactBlockSpec(
   { type: "divider", propSchema: { ...defaultProps }, content: "none" },
   {
     render: () => (
-      <div contentEditable={false} className="py-1.5">
-        <hr className="border-t border-[var(--border-strong)]" />
+      <div contentEditable={false} className="w-full py-1.5">
+        <hr className="w-full border-t border-[var(--border-strong)]" />
       </div>
     ),
   },

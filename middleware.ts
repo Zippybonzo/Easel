@@ -1,4 +1,4 @@
-import { FRAME_ALLOWLIST } from "@/lib/urls";
+import { contentSecurityPolicy } from "@/lib/csp";
 import { type NextRequest, NextResponse } from "next/server";
 
 export function middleware(request: NextRequest) {
@@ -6,21 +6,7 @@ export function middleware(request: NextRequest) {
   const isEmbeddable =
     request.nextUrl.pathname.startsWith("/f/") || request.nextUrl.pathname.startsWith("/p/");
 
-  const csp = [
-    "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-inline' https://challenges.cloudflare.com`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https:",
-    "media-src 'self' blob: https:",
-    "font-src 'self' data:",
-    "connect-src 'self' ws: wss: https:",
-    `frame-src 'self' ${FRAME_ALLOWLIST.join(" ")}`,
-    "worker-src 'self' blob:",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    isEmbeddable ? "frame-ancestors *" : "frame-ancestors 'none'",
-  ].join("; ");
+  const csp = contentSecurityPolicy({ nonce, embeddable: isEmbeddable });
 
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);

@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEaselEditorContext } from "./blocks/editor-context";
 import { createLinkedView } from "./blocks/linked-view";
-import { embedSource, internalPageId, linkLabel, providerOf } from "./embed-url";
+import { canEmbed, embedHeight, internalPageId, linkLabel, providerOf } from "./embed-url";
 import { liveView } from "./live-view";
 
 export type PastedUrl = {
@@ -99,11 +99,13 @@ async function applyChoice(
   }
   if (choice === "bookmark")
     return placeBlock(editor, pasted, { type: "bookmark", props: { url: pasted.url } });
-  if (choice === "embed")
+  if (choice === "embed") {
+    const provider = providerOf(pasted.url) ?? "";
     return placeBlock(editor, pasted, {
       type: "embed",
-      props: { url: pasted.url, provider: providerOf(pasted.url) ?? "" },
+      props: { url: pasted.url, provider, height: embedHeight(pasted.url, provider) },
     });
+  }
   const pageId = internalPageId(pasted.url, location.origin);
   const label = pageId ? "" : (await linkTitle(pasted.url)) || linkLabel(pasted.url);
   const range = linkRange(editor, pasted);
@@ -132,7 +134,7 @@ export function PasteUrlMenu({
   onClose: () => void;
 }) {
   const pageId = internalPageId(pasted.url, location.origin);
-  const canEmbed = !pageId && !!embedSource(pasted.url);
+  const embeddable = !pageId && canEmbed(pasted.url, location.origin);
   const { pageId: hostPageId } = useEaselEditorContext();
   const [target, setTarget] = useState<LinkedTarget | null>(null);
 
@@ -154,23 +156,21 @@ export function PasteUrlMenu({
   }, [pageId, pasted.url, hostPageId]);
 
   const choices: { id: Choice; label: string; icon: React.ReactNode }[] = [
-    { id: "dismiss", label: "Dismiss", icon: <Link2 size={15} /> },
     {
       id: "mention",
       label: pageId ? (target ? "Mention database" : "Mention page") : "Mention",
       icon: <AtSign size={15} />,
     },
+    { id: "dismiss", label: "URL", icon: <Link2 size={15} /> },
     ...(target
       ? [{ id: "linked" as const, label: "Create linked view", icon: <Database size={15} /> }]
       : []),
     ...(pageId
       ? []
-      : [{ id: "bookmark" as const, label: "Create bookmark", icon: <Bookmark size={15} /> }]),
-    ...(canEmbed
-      ? [{ id: "embed" as const, label: "Create embed", icon: <PanelTop size={15} /> }]
-      : []),
+      : [{ id: "bookmark" as const, label: "Bookmark", icon: <Bookmark size={15} /> }]),
+    ...(embeddable ? [{ id: "embed" as const, label: "Embed", icon: <PanelTop size={15} /> }] : []),
   ];
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(1);
   const ref = useRef<HTMLDivElement | null>(null);
   const state = useRef({ active, choices });
   state.current = { active, choices };

@@ -199,46 +199,278 @@
   color: inherit;
 }
 
-.easel-editor [data-content-type="codeBlock"] {
-  background: var(--bg-sidebar);
-  border-radius: 8px;
+.easel-editor .bn-block-content[data-content-type="codeBlock"] {
+  position: relative;
   padding: 0;
+  margin-block: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  border-radius: 0;
+}
+
+.easel-code-figure {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+}
+
+.easel-code {
+  position: relative;
+  border-radius: 8px;
+  background: var(--bg-sidebar);
   font-family: var(--font-mono);
   font-size: 14px;
   line-height: 1.5;
-  position: relative;
-  overflow-x: auto;
 }
 
-.easel-editor .bn-block-content[data-content-type="codeBlock"] > pre {
-  padding: 36px 20px 20px;
-  tab-size: 2;
-}
-
-.easel-editor .bn-block-content[data-content-type="codeBlock"] > div > select {
-  top: 8px;
-  left: 12px;
-  padding: 2px 6px;
-  border-radius: 4px;
+.easel-code-bar {
+  position: absolute;
+  inset: 6px 8px auto 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   font-family: var(--font-sans);
-  font-size: 12px;
-  color: var(--text-tertiary);
   opacity: 0;
-  transition: opacity var(--dur-hover) ease-in, background-color var(--dur-hover) ease-in;
+  transition: opacity var(--dur-hover) ease-in;
 }
 
-.easel-editor .bn-block-content[data-content-type="codeBlock"]:hover > div > select,
-.easel-editor .bn-block-content[data-content-type="codeBlock"] > div > select:focus {
+.easel-code:hover .easel-code-bar,
+.easel-code:focus-within .easel-code-bar,
+.easel-code-bar:has([data-open], [data-state="open"]) {
   opacity: 1;
 }
 
-.easel-editor .bn-block-content[data-content-type="codeBlock"] > div > select:hover {
+.easel-code-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-hover) ease-in;
+}
+
+button.easel-code-lang:hover,
+.easel-code-lang[data-open] {
   background: var(--bg-hover);
 }
 
-.easel-editor .bn-block-content[data-content-type="codeBlock"] > div > select > option {
-  color: var(--text-primary);
+.easel-code-panes {
+  display: flex;
+  flex-direction: column;
+}
+
+.easel-code-pre {
+  margin: 0;
+  padding: 34px 20px 20px;
+  overflow-x: auto;
+  white-space: pre;
+  tab-size: 2;
+  font: inherit;
+}
+
+.easel-code-pre > code {
+  font: inherit;
+  background: none;
+  color: inherit;
+  padding: 0;
+}
+
+.easel-code[data-wrap] .easel-code-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.easel-code[data-mermaid][data-view="preview"] .easel-code-pre {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.easel-code[data-mermaid][data-view="split"] .easel-code-pre {
+  border-bottom: 1px solid var(--border);
+}
+
+.easel-mermaid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 36px 20px 20px;
+  overflow-x: auto;
+  font-family: var(--font-sans);
+}
+
+.easel-code[data-view="split"] .easel-mermaid {
+  padding-top: 20px;
+}
+
+.easel-mermaid-svg {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.easel-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.easel-mermaid-empty {
+  padding: 12px 0;
+  font-size: 14px;
+  color: var(--text-tertiary);
+}
+
+.easel-mermaid-error {
+  align-self: stretch;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  color: var(--danger);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.easel-segmented {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-right: 4px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--bg-hover);
+}
+
+.easel-segmented > button {
+  height: 18px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-hover) ease-in, color var(--dur-hover) ease-in;
+}
+
+.easel-segmented > button[data-active] {
   background: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+}
+
+.easel-segmented > button:disabled {
+  cursor: default;
+}
+
+/* Hover toolbars that float over a block (code, embeds). */
+.easel-block-bar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  font-family: var(--font-sans);
+}
+
+.easel-bar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-hover) ease-in, color var(--dur-hover) ease-in;
+}
+
+.easel-bar-button:hover,
+.easel-bar-button[data-state="open"] {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.easel-bar-button[data-active] {
+  color: var(--accent);
+}
+
+.easel-bar-button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.easel-bar-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--border-strong);
+}
+
+.easel-block-caption {
+  margin-top: 6px;
+  padding: 0 2px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.easel-caption-input {
+  width: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.easel-caption-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.easel-block-placeholder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) ease-in;
+}
+
+.easel-block-placeholder:hover {
+  background: var(--bg-active);
+}
+
+.easel-popover-search {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.easel-popover-search:focus {
+  box-shadow: var(--shadow-focus);
 }
 
 .easel-editor [data-content-type="table"] table,
@@ -550,12 +782,6 @@
   transition: background-color var(--dur-hover) ease-in;
 }
 
-.easel-editor .bn-editor [data-content-type="codeBlock"] {
-  background: var(--bg-sidebar);
-  color: var(--text-primary);
-  border-radius: 8px;
-}
-
 .easel-editor .bn-editor [data-file-block] .bn-add-file-button {
   background: var(--bg-hover);
   color: var(--text-secondary);
@@ -632,9 +858,9 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.easel-editor [data-content-type="codeBlock"] {
+.easel-editor .easel-code-pre,
+.easel-editor .easel-mermaid {
   max-width: 100%;
-  overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -650,9 +876,16 @@
     --level: 17px;
   }
 
-  .easel-editor [data-content-type="codeBlock"] {
-    padding: 30px 12px 12px;
+  .easel-editor .easel-code {
     font-size: 13px;
+  }
+
+  .easel-editor .easel-code-pre {
+    padding: 32px 12px 12px;
+  }
+
+  .easel-editor .easel-code-bar {
+    opacity: 1;
   }
 
   .easel-editor .easel-callout {
@@ -792,8 +1025,402 @@
   .easel-editor
   [data-content-type="codeBlock"]
   pre
-  span[style*="--shiki-dark"] {
+  span[style*="--shiki-dark"],
+:root[data-theme="dark"] .easel-gist-code span[style*="--shiki-dark"] {
   color: var(--shiki-dark) !important;
+}
+
+/* ---------------------------------------------------------------- *
+ * Embeds, bookmarks, PDFs
+ * ---------------------------------------------------------------- */
+
+.easel-editor .bn-block-content[data-content-type="embed"],
+.easel-editor .bn-block-content[data-content-type="bookmark"],
+.easel-editor .bn-block-content[data-content-type="pdf"] {
+  padding-block: 4px;
+}
+
+.easel-embed {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 0;
+}
+
+.easel-embed[data-align="center"] {
+  align-items: center;
+}
+
+.easel-embed[data-align="right"] {
+  align-items: flex-end;
+}
+
+.easel-embed[data-align] > .easel-block-caption {
+  align-self: stretch;
+}
+
+.easel-embed[data-align="center"] > .easel-block-caption {
+  text-align: center;
+}
+
+.easel-embed-box {
+  position: relative;
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+.easel-embed-box[data-framed] {
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.easel-embed-iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color-scheme: normal;
+}
+
+.easel-embed-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+  background: linear-gradient(
+      100deg,
+      transparent 20%,
+      color-mix(in srgb, var(--bg-primary) 55%, transparent) 50%,
+      transparent 80%
+    )
+    var(--bg-hover);
+  background-size: 200% 100%;
+  animation: easel-embed-shimmer 1.4s linear infinite;
+  pointer-events: none;
+}
+
+.easel-gist .easel-embed-loading {
+  position: relative;
+  min-height: 120px;
+}
+
+@keyframes easel-embed-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.easel-embed-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  cursor: inherit;
+}
+
+.easel-embed-bar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  height: 28px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-hover) ease-in;
+}
+
+.easel-embed-box:hover .easel-embed-bar,
+.easel-embed-bar[data-pinned],
+.easel-embed-bar:has([data-state="open"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.easel-embed-box[data-resizing] .easel-embed-bar {
+  opacity: 0;
+}
+
+.easel-resize-x {
+  position: absolute;
+  top: 50%;
+  z-index: 4;
+  width: 6px;
+  height: min(48px, 40%);
+  border-radius: 6px;
+  background: rgba(15, 15, 15, 0.6);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+  transform: translateY(-50%);
+  opacity: 0;
+  cursor: col-resize;
+  touch-action: none;
+  transition: opacity var(--dur-hover) ease-in;
+}
+
+.easel-resize-x[data-side="left"] {
+  left: 6px;
+}
+
+.easel-resize-x[data-side="right"] {
+  right: 6px;
+}
+
+.easel-resize-y {
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  z-index: 4;
+  width: min(48px, 30%);
+  height: 10px;
+  transform: translateX(-50%);
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.easel-resize-y::after {
+  content: "";
+  position: absolute;
+  inset: 2px 0;
+  border-radius: 6px;
+  background: rgba(15, 15, 15, 0.6);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+  opacity: 0;
+  transition: opacity var(--dur-hover) ease-in;
+}
+
+.easel-embed-box:hover .easel-resize-x,
+.easel-embed-box[data-resizing] .easel-resize-x,
+.easel-embed-box:hover .easel-resize-y::after,
+.easel-embed-box[data-resizing] .easel-resize-y::after,
+.easel-pdf:hover .easel-resize-y::after {
+  opacity: 1;
+}
+
+html[data-easel-resizing] iframe {
+  pointer-events: none;
+}
+
+html[data-easel-resizing],
+html[data-easel-resizing] * {
+  user-select: none !important;
+}
+
+.easel-embed-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  background: var(--bg-primary);
+}
+
+.easel-gist {
+  overflow-y: auto;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.easel-gist-file + .easel-gist-file {
+  border-top: 1px solid var(--border);
+}
+
+.easel-gist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sidebar);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.easel-gist-head a {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.easel-gist-code,
+.easel-gist-code > pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 12px 14px;
+  background: transparent !important;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.easel-gist-code > pre {
+  padding: 0;
+}
+
+.easel-bookmark {
+  display: flex;
+  width: 100%;
+  min-height: 72px;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: inherit;
+  text-decoration: none !important;
+  transition: background-color var(--dur-hover) ease-in;
+}
+
+.easel-bookmark:hover {
+  background: var(--bg-hover) !important;
+}
+
+.easel-bookmark-image {
+  position: relative;
+  flex: 0 0 33%;
+  max-width: 250px;
+  min-height: 106px;
+}
+
+.easel-bookmark-image > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0 8px 8px 0;
+}
+
+@media (max-width: 520px) {
+  .easel-bookmark-image {
+    display: none;
+  }
+}
+
+/* BlockNote sizes file blocks to fit-content; a PDF fills the column until it is resized. */
+.easel-pdf {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  max-width: 100%;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  background: var(--bg-sidebar);
+}
+
+.easel-pdf-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.easel-pdf-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.easel-pdf-page {
+  flex-shrink: 0;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+}
+
+.easel-pdf-page > canvas {
+  display: block;
+}
+
+.easel-pdf-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: auto;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.easel-editor [data-content-type="pdf"] .bn-file-block-content-wrapper {
+  max-width: 100%;
+}
+
+/* Slash menu: the description card beside the highlighted item. */
+.easel-slash-preview {
+  position: absolute;
+  z-index: 1;
+  width: 228px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+  animation: easel-preview-in var(--dur-pop-in) var(--ease-out);
+}
+
+.easel-slash-preview[data-side="right"] {
+  left: calc(100% + 8px);
+}
+
+.easel-slash-preview[data-side="left"] {
+  right: calc(100% + 8px);
+}
+
+@keyframes easel-preview-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.easel-kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+/* xl-multi-column paints a hard-coded grey bar while a column boundary is hovered. */
+.easel-editor .bn-block-column[style*="col-resize"][style*="box-shadow"] {
+  box-shadow: 3px 0 0 var(--accent-ring) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .easel-embed-loading {
+    animation: none;
+  }
 }
 
 .easel-editor {

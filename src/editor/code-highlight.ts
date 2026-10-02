@@ -108,6 +108,23 @@ function tokenize(code: string, lang: string): Token[] {
   return out;
 }
 
+export async function highlightHtml(code: string, language: string): Promise<string | null> {
+  const lang = resolveLanguage(language);
+  if (!lang || code.length > MAX_CODE_LENGTH) return null;
+  try {
+    highlighterPromise ??= options.createHighlighter();
+    highlighter = await highlighterPromise;
+    if (!highlighter.getLoadedLanguages().includes(lang)) await highlighter.loadLanguage(lang);
+    return highlighter.codeToHtml(code, {
+      lang,
+      themes: { light: "github-light", dark: "github-dark" },
+      defaultColor: "light",
+    }) as string;
+  } catch {
+    return null;
+  }
+}
+
 function ensure(lang: string, view: EditorView | null) {
   if (loaded.has(lang) || failed.has(lang)) return;
   if (view) {

@@ -82,6 +82,24 @@ export function markdownToBlocks(markdown: string): BlockJson[] {
       stack.length = 0;
       continue;
     }
+    if (trimmed.startsWith("$$")) {
+      const inline = /^\$\$(.+)\$\$$/.exec(trimmed);
+      const latex: string[] = [];
+      if (inline) latex.push(inline[1]!.trim());
+      else {
+        if (trimmed.length > 2) latex.push(trimmed.slice(2));
+        i++;
+        while (i < lines.length && !lines[i]!.trim().endsWith("$$")) {
+          latex.push(lines[i]!);
+          i++;
+        }
+        const closing = lines[i]?.trim().replace(/\$\$$/, "");
+        if (closing) latex.push(closing);
+      }
+      blocks.push(block("equation", { latex: latex.join("\n").trim() }));
+      stack.length = 0;
+      continue;
+    }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed);
     if (heading) {
       blocks.push(

@@ -1,4 +1,4 @@
-import { EMBED_PROVIDERS, type EmbedProvider, providerOf } from "@/editor/embed-url";
+import { providerName, providerOf } from "@/editor/embed-url";
 import { inlineToMarkdown, inlineToPlain } from "@/lib/rich-text";
 
 export type Block = {
@@ -43,9 +43,15 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
       case "callout":
         out.push(`> ${block.props?.icon ?? "💡"} ${text}`);
         break;
-      case "codeBlock":
-        out.push(`\`\`\`${block.props?.language ?? ""}\n${inlineToPlain(block.content)}\n\`\`\``);
+      case "codeBlock": {
+        const code = inlineToPlain(block.content);
+        const fence = code.includes("```") ? "````" : "```";
+        const language =
+          block.props?.language && block.props.language !== "text" ? block.props.language : "";
+        out.push(`${fence}${language}\n${code}\n${fence}`);
+        if (block.props?.caption) out.push(`*${block.props.caption}*`);
         break;
+      }
       case "divider":
         out.push("---");
         break;
@@ -60,18 +66,17 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
       case "video":
       case "audio":
       case "file":
-        out.push(`[${block.props?.name ?? block.type}](${block.props?.url ?? ""})`);
+      case "pdf":
+        out.push(`[${block.props?.name || block.type}](${block.props?.url ?? ""})`);
+        if (block.props?.caption) out.push(`*${block.props.caption}*`);
         break;
       case "bookmark":
         out.push(`[${block.props?.title ?? block.props?.url ?? ""}](${block.props?.url ?? ""})`);
         break;
       case "embed": {
         const url = String(block.props?.url ?? "");
-        const provider = (block.props?.provider || providerOf(url)) as EmbedProvider | "";
-        if (url)
-          out.push(
-            `[${provider ? (EMBED_PROVIDERS[provider]?.name ?? "Embed") : "Embed"}](${url})`,
-          );
+        const name = providerName(block.props?.provider || providerOf(url));
+        if (url) out.push(`[${block.props?.caption || (name === "Embed" ? url : name)}](${url})`);
         break;
       }
       case "equation":

@@ -7,6 +7,7 @@ import {
 } from "@/editor/button-actions";
 import { commentBodyToInline, inlineToCommentBlocks } from "@/editor/comment-body";
 import {
+  EMBED_SANDBOX,
   embedSource,
   internalPageId,
   matchesProvider,
@@ -140,7 +141,7 @@ describe("URL classification for paste and embeds", () => {
     expect(matchesProvider("https://vimeo.com/1", "")).toBe(true);
   });
 
-  it("builds embed sources only for allow-listed origins", () => {
+  it("builds provider embed sources and frames any other https site as is", () => {
     expect(embedSource("https://www.youtube.com/watch?v=abc")).toBe(
       "https://www.youtube.com/embed/abc",
     );
@@ -148,10 +149,13 @@ describe("URL classification for paste and embeds", () => {
     expect(embedSource("https://www.loom.com/share/xyz")).toBe("https://www.loom.com/embed/xyz");
     expect(embedSource("https://codepen.io/me/pen/abc")).toBe("https://codepen.io/me/embed/abc");
     expect(embedSource("https://www.figma.com/file/abc")).toContain("https://www.figma.com/embed?");
-    expect(embedSource("https://example.com/page")).toBeNull();
-    expect(embedSource("https://www.youtube.com.evil.com/embed/x")).toBeNull();
-    expect(embedSource("https://www.google.com/search?q=secret")).toBeNull();
+    expect(embedSource("https://example.com/page")).toBe("https://example.com/page");
+    expect(providerOf("https://www.youtube.com.evil.com/embed/x")).toBeNull();
     expect(embedSource("http://www.youtube.com/embed/x")).toBe("https://www.youtube.com/embed/x");
+    expect(embedSource("http://example.com/widget")).toBe("https://example.com/widget");
+    expect(embedSource("javascript:alert(1)")).toBeNull();
+    expect(embedSource("https://localhost/x")).toBeNull();
+    expect(embedSource("https://www.youtube.com/watch?nothing=1")).toBeNull();
   });
 
   it("turns Google Maps links into keyless embeds", () => {
@@ -465,14 +469,19 @@ describe("exports", () => {
     );
   });
 
-  it("exports embeds as sandboxed allow-listed iframes, or links otherwise", () => {
+  it("exports embeds as sandboxed iframes, or links when they cannot be framed", () => {
     const html = blocksToHtml([
       { id: "e", type: "embed", props: { url: "https://youtu.be/abc", height: 300 } },
-      { id: "f", type: "embed", props: { url: "https://example.com/x" } },
+      { id: "f", type: "embed", props: { url: "https://example.com/x", caption: "A widget" } },
+      { id: "g", type: "embed", props: { url: "https://gist.github.com/me/0123abcd" } },
     ]);
     expect(html).toContain('<iframe src="https://www.youtube.com/embed/abc" title="YouTube"');
-    expect(html).toContain("sandbox=");
-    expect(html).toContain('<p><a href="https://example.com/x">https://example.com/x</a></p>');
+    expect(html).toContain(`sandbox="${EMBED_SANDBOX}"`);
+    expect(html).toContain('<iframe src="https://example.com/x"');
+    expect(html).toContain('<figcaption><a href="https://example.com/x">A widget</a></figcaption>');
+    expect(html).toContain(
+      '<p><a href="https://gist.github.com/me/0123abcd">https://gist.github.com/me/0123abcd</a></p>',
+    );
     const md = blocksToMarkdown([
       { id: "e", type: "embed", props: { url: "https://youtu.be/abc" } },
       { id: "l", type: "linkedDatabase", props: { databaseId: "D", title: "Tasks" } },
