@@ -134,8 +134,11 @@ async function loadSources(
   containerId: string,
   self: DataSourceDTO,
   viewer: SessionUser | null | undefined,
+  extra: string[] = [],
 ): Promise<DataSourceDTO[]> {
-  const ids = await linkedSourceIds(containerId);
+  const ids = [...new Set([...(await linkedSourceIds(containerId)), ...extra])].filter(
+    (id) => id !== containerId,
+  );
   if (!ids.length) return [self];
   const [found, levels] = await Promise.all([
     sourceRows(ids),
@@ -192,6 +195,7 @@ export async function loadDatabase(
       properties: props,
     },
     access?.viewer,
+    ownerBlockId ? allViews.map((v) => v.databaseId) : [],
   );
   const known = new Set(sources.map((s) => s.id));
   const viewList = allViews.filter((v) => known.has(v.databaseId));
