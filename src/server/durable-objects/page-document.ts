@@ -5,6 +5,7 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
 import type { EaselEnv } from "../cf";
+import { captureSessionVersion } from "../db/queries/version-capture";
 import { type ReminderRow, reminderStatements } from "../reminders/extract";
 
 const MESSAGE_SYNC = 0;
@@ -747,6 +748,18 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const remindersChanged = remindersHash !== this.remindersHash;
     const state = Y.encodeStateAsUpdate(doc);
 
+    // The stored document is about to be overwritten: keep it as a version first, so every
+    // version is how the page looked at the end of an editing session.
+    if (Date.now() - this.lastVersionAt > VERSION_INTERVAL_MS) {
+      this.lastVersionAt = Date.now();
+      await this.ctx.storage.put("lastVersionAt", this.lastVersionAt);
+      try {
+        await captureSessionVersion(this.env.DB, pageId);
+      } catch (e) {
+        console.error("page version could not be captured", e);
+      }
+    }
+
     const written = await this.env.DB.batch([
       this.env.DB.prepare(
         `INSERT INTO page_documents (page_id, snapshot_json, yjs_state, plain_text, snapshot_version, updated_at)
@@ -806,18 +819,6 @@ export class PageDocument extends DurableObject<EaselEnv> {
       this.indexedTextHash = textHash;
     }
     await this.sendFileClaims(pageId, claimed);
-
-    const elapsed = Date.now() - this.lastVersionAt;
-    if (elapsed > VERSION_INTERVAL_MS) {
-      this.lastVersionAt = Date.now();
-      await this.ctx.storage.put("lastVersionAt", this.lastVersionAt);
-      await this.env.JOBS.send({
-        type: "maybe_version",
-        pageId,
-        reason: "interval",
-        actorId: lastEditor,
-      });
-    }
   }
 
   private lastEditorId(): string | null {
