@@ -47,7 +47,10 @@ behave.
 
 Durable Objects are billed by memory held over wall-clock time, so both classes are built to
 stop holding anything. Keepalive pings are answered by `setWebSocketAutoResponse`, which never
-wakes the object. `PageDocument` releases its `Y.Doc` once the last socket closes and the
+wakes the object. Editor clients skip y-protocols' 15-second awareness renewal while nobody
+else is on the page (it exists so peers do not time the state out) and re-announce their state
+when a peer appears, so an idle tab sends only those pings and the page's object stays
+hibernated instead of waking four times a minute. `PageDocument` releases its `Y.Doc` once the last socket closes and the
 snapshot is durable, keeps one pending snapshot alarm rather than re-arming per keystroke, and
 holds `locked` in memory instead of reading storage per message. Cursor and selection
 awareness is relayed between sockets without loading the document and without a server-side
