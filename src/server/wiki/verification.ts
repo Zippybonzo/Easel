@@ -135,12 +135,14 @@ type ExpiredRow = {
 };
 
 export async function notifyExpiredVerifications(now: Date = new Date()): Promise<number> {
+  // The unary + keeps SQLite off pages_archived_idx (every live page in every workspace)
+  // so the hourly run reads pages_verification_expiry_idx instead.
   const rows = await all<ExpiredRow>(
     `SELECT p.id, p.title, p.workspace_id, p.verified_by, p.verified_at, p.verification_expires_at
      FROM pages p JOIN workspace w ON w.id = p.workspace_id
      WHERE p.verification_expires_at IS NOT NULL AND p.verified_at IS NOT NULL
        AND p.verification_expires_at <= ? AND p.verification_expires_at > ?
-       AND p.archived = 0 AND w.status = 'active'
+       AND +p.archived = 0 AND w.status = 'active'
      LIMIT ?`,
     [now.toISOString(), new Date(now.getTime() - EXPIRY_WINDOW_MS).toISOString(), EXPIRY_BATCH],
   );

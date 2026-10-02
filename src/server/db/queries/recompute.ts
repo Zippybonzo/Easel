@@ -442,9 +442,10 @@ export async function recomputeDatabase(databaseId: string): Promise<number> {
 }
 
 export async function timeDependentDatabases(): Promise<string[]> {
+  // Driven from databases: the unary + stops SQLite starting from every live page.
   const rows = await all<{ page_id: string }>(
     `SELECT d.page_id FROM databases d
-     JOIN pages p ON p.id = d.page_id AND p.archived = 0
+     JOIN pages p ON p.id = d.page_id AND +p.archived = 0
      JOIN workspace w ON w.id = p.workspace_id AND w.status = 'active'
      WHERE d.time_dependent = 1`,
   );
