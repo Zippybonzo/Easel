@@ -47,9 +47,11 @@ export const TableHeader = forwardRef<
     onWheelX: (dx: number) => void;
     /** Drawn just above the header row and sticky with it: the bulk actions bar. */
     bar?: ReactNode;
+    /** Where the header sticks, below any sticky bar of the page around it. */
+    stickyTop?: number;
   }
 >(function TableHeader(
-  { store, layout, allSelected, someSelected, onSelectAll, onWheelX, bar },
+  { store, layout, allSelected, someSelected, onSelectAll, onWheelX, bar, stickyTop = 0 },
   ref,
 ) {
   const { properties, widths, lefts, frozen, win } = layout;
@@ -76,7 +78,7 @@ export const TableHeader = forwardRef<
     columns.push(<div key="after" className="shrink-0" style={{ width: win.after }} />);
 
   return (
-    <div className="sticky top-0 z-20" data-no-marquee>
+    <div className="sticky z-20" style={{ top: stickyTop }} data-no-marquee>
       {bar}
       <div
         ref={ref}

@@ -82,6 +82,9 @@ function stickyInset(host: ScrollHost) {
   return first.getBoundingClientRect().height;
 }
 
+/** Height of the sticky bar (the page topbar) at the top of the element's scroller. */
+export const stickyTopFor = (element: HTMLElement) => stickyInset(scrollParentOf(element));
+
 const scrollTopOf = (host: ScrollHost) => (isWindow(host) ? window.scrollY : host.scrollTop);
 const scrollLeftOf = (host: ScrollHost) => (isWindow(host) ? window.scrollX : host.scrollLeft);
 
@@ -102,6 +105,16 @@ export function claimsOutside(root: HTMLElement, target: Element, point: Point):
   const surface = root.closest(MARGIN);
   if (root.closest(".bn-editor") && !surface?.contains(target)) return false;
   return point.y >= root.getBoundingClientRect().top - TOP_TOLERANCE;
+}
+
+/**
+ * Whether a press inside `root` lands on something matching `selector` that
+ * belongs to the view, ignoring matches around it (an editor that embeds the
+ * database is itself `[contenteditable]`).
+ */
+export function pressedOn(target: Element, root: Element, selector: string): boolean {
+  const hit = target.closest(selector);
+  return !!hit && root.contains(hit);
 }
 
 /** Ids of `[data-marquee-id]` elements under a rectangle, reaching in from the margins. */

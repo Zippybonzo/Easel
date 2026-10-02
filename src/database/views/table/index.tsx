@@ -17,7 +17,7 @@ import {
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
 import { viewerTimezone } from "../../properties/date";
 import { propertyType } from "../../properties/registry";
@@ -29,7 +29,7 @@ import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { orderedSelection, spanInBand } from "../../ui/marquee";
 import { type RowAction, deleteRows } from "../../ui/row-operations";
-import { useMarquee } from "../../ui/use-marquee";
+import { pressedOn, stickyTopFor, useMarquee } from "../../ui/use-marquee";
 import { useRowActions } from "../../ui/use-row-actions";
 import {
   type ColumnLayout,
@@ -42,7 +42,7 @@ import {
   stickyStyle,
 } from "./cell";
 import { clipboardMatrix, serialiseHTML, serialiseTSV } from "./clipboard";
-import { inPopper, isTextField, scrollHostBy, viewportOf } from "./dom";
+import { inPopper, isTextField, isWindow, scrollHostBy, scrollParentOf, viewportOf } from "./dom";
 import {
   type CellPos,
   type GridRange,
@@ -237,6 +237,42 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   );
   const { span, hostRef, printing } = useRowWindow(bodyRef, offsets, Math.min(items.length, 100));
 
+  // The header sticks just below the page's own sticky topbar rather than under it.
+  const [stickyTop, setStickyTop] = useState(0);
+  const mounted = !!database && !!view;
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (rootRef.current) setStickyTop(stickyTopFor(rootRef.current));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [mounted]);
+
+  // Once the header is stuck there, the bulk bar docks over it instead of above it.
+  const [stuck, setStuck] = useState(false);
+  const selecting = selected.size > 0;
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!selecting || !root) return setStuck(false);
+    const host = scrollParentOf(root);
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const top = isWindow(host) ? 0 : host.getBoundingClientRect().top;
+      setStuck(root.getBoundingClientRect().top < top + stickyTop - 1);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    check();
+    host.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      host.removeEventListener("scroll", schedule);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [selecting, stickyTop]);
+
   const measureObserver = useRef<ResizeObserver | null>(null);
   const measureNodes = useRef(new Map<string, HTMLElement>());
   const measurePending = useRef(new Map<string, number>());
@@ -336,7 +372,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
           end: top + offsets[index + 1]!,
           viewStart: 0,
           viewEnd: viewport.height,
-          padStart: HEADER_HEIGHT,
+          padStart: HEADER_HEIGHT + stickyTop,
           padEnd: 8,
         }),
       );
@@ -552,9 +588,11 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   };
 
   const toggleRow = (rowId: string, shift: boolean) => {
-    setSelected((prev) => toggleRowSelection(allIds, prev, rowId, rowAnchor.current, shift));
+    const anchor = rowAnchor.current;
+    setSelected((prev) => toggleRowSelection(allIds, prev, rowId, anchor, shift));
     rowAnchor.current = rowId;
     setSel(null);
+    focusRoot();
   };
 
   const clearRows = () => {
@@ -640,7 +678,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     rootRef,
     ready: !!database && !!view,
     enabled: true,
-    startsAt: (target) => !target.closest(NO_MARQUEE),
+    startsAt: (target) => !!rootRef.current && !pressedOn(target, rootRef.current, NO_MARQUEE),
     hitTest: (rect) => {
       const body = bodyRef.current;
       if (!body) return [];
@@ -803,9 +841,25 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (editing || e.target !== rootRef.current) return;
+    if (editing) return;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
+    // Row shortcuts also work from a gutter checkbox or the bulk bar, which keep focus.
+    if (e.target !== rootRef.current) {
+      const target = e.target as Element;
+      if (!rootRef.current?.contains(target) || isTextField(target) || inPopper(target)) return;
+      if (target.closest("[role=toolbar]") && !mod) return;
+      if (mod && key === "a") {
+        e.preventDefault();
+        setSel(null);
+        setSelected(new Set(allIds));
+        focusRoot();
+      } else if (!mod && selected.size && (e.key === "Backspace" || e.key === "Delete")) {
+        e.preventDefault();
+        void deleteSelected();
+      }
+      return;
+    }
     if (e.key === "Escape") {
       if (resolved && !isSingleCell(resolved.range)) select(resolved.section, resolved.anchor);
       else if (resolved) setSel(null);
@@ -1084,6 +1138,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
         onBlur={onBlur}
       >
         <TableHeader
+          stickyTop={stickyTop}
           ref={headerRef}
           store={store}
           layout={layout}
@@ -1111,8 +1166,10 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
               }}
               onClear={() => setSelected(new Set())}
               onSelectAll={() => setSelected(new Set(allIds))}
-              className="absolute bottom-full z-30 mb-1"
-              style={{ left: GUTTER_WIDTH, maxWidth: `calc(100% - ${GUTTER_WIDTH + 8}px)` }}
+              className={cn(
+                "absolute left-0 z-30 max-w-[calc(100%-8px)] lg:group-data-[hang]/table:left-[64px] lg:group-data-[hang]/table:max-w-[calc(100%-72px)]",
+                stuck ? "top-px" : "bottom-full mb-1",
+              )}
             />
           }
         />

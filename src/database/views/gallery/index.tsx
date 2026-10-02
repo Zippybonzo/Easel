@@ -74,13 +74,15 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                 onClick={(e) => {
                   if (!selection.pick(e, row.id)) openRow(row.id);
                 }}
-                className="overflow-hidden rounded-[10px] bg-[var(--bg-primary)] text-left transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
-                style={{
-                  boxShadow: "var(--shadow-card)",
-                  backgroundImage: selection.selected.has(row.id)
-                    ? "linear-gradient(var(--accent-bg), var(--accent-bg))"
-                    : undefined,
-                }}
+                className="flex flex-col overflow-hidden rounded-[10px] bg-[var(--bg-primary)] text-left transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+                style={
+                  selection.selected.has(row.id)
+                    ? {
+                        boxShadow: "0 0 0 2px var(--accent-ring), var(--shadow-card)",
+                        backgroundImage: "linear-gradient(var(--accent-bg), var(--accent-bg))",
+                      }
+                    : { boxShadow: "var(--shadow-card)" }
+                }
               >
                 {preview !== "none" ? (
                   fileId ? (

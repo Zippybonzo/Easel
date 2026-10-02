@@ -7,6 +7,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,10 +20,12 @@ import { BulkActionBar } from "./bulk-actions";
 import { useDatabase } from "./context";
 import { orderedSelection } from "./marquee";
 import type { RowAction } from "./row-operations";
-import { domHitTest, useMarquee } from "./use-marquee";
+import { domHitTest, pressedOn, stickyTopFor, useMarquee } from "./use-marquee";
 import { useRowActions } from "./use-row-actions";
 
 const EMPTY: ReadonlySet<string> = new Set();
+// The bar's height plus its gap, so it sits fully in view when docked at the top.
+const BAR_SPACE = 40;
 
 // Cards and rows keep their own press (open, drag); empty space draws a rectangle.
 const NO_MARQUEE = [
@@ -78,6 +81,17 @@ export function useViewSelection({
 
   useEffect(() => setSelected(EMPTY), [store.view?.id]);
 
+  // Keeps the bar in view below the page's sticky topbar once the layout scrolls past it.
+  const [stickyTop, setStickyTop] = useState(0);
+  useLayoutEffect(() => {
+    if (!ready || !rootRef.current) return;
+    const root = rootRef.current;
+    const measure = () => setStickyTop(stickyTopFor(root));
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [ready, rootRef]);
+
   useEffect(() => {
     setSelected((prev) => {
       if (!prev.size) return prev;
@@ -114,7 +128,7 @@ export function useViewSelection({
     rootRef,
     ready: !!database && ready,
     enabled: true,
-    startsAt: (target) => !target.closest(NO_MARQUEE),
+    startsAt: (target) => !!rootRef.current && !pressedOn(target, rootRef.current, NO_MARQUEE),
     hitTest: (rect) => (rootRef.current ? domHitTest(rootRef.current, rect) : []),
     selection: () => latest.current,
     onChange: setSelected,
@@ -175,7 +189,11 @@ export function useViewSelection({
   }, [visible, database?.properties]);
 
   const bar = (
-    <div className="pointer-events-none sticky top-0 z-30 h-0" data-no-marquee>
+    <div
+      className="pointer-events-none sticky z-30 h-0"
+      style={{ top: stickyTop + BAR_SPACE }}
+      data-no-marquee
+    >
       <BulkActionBar
         ids={ids}
         rowById={rowById}
