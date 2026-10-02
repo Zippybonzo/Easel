@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["lucide-react", "date-fns", "recharts"],
   },
   eslint: { ignoreDuringBuilds: true },
+  typescript: { ignoreBuildErrors: process.env.EASEL_SKIP_BUILD_TYPECHECK === "1" },
   serverExternalPackages: ["@cf-wasm/photon", "pdfjs-dist"],
   webpack: (config) => {
     config.experiments = { ...config.experiments, asyncWebAssembly: true, layers: true };
@@ -17,6 +18,8 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
 };
 
-initOpenNextCloudflareForDev();
+initOpenNextCloudflareForDev(
+  process.env.WRANGLER_CONFIG ? { configPath: process.env.WRANGLER_CONFIG } : undefined,
+);
 
 export default nextConfig;
