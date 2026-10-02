@@ -1,20 +1,32 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiGet, apiPost } from "@/lib/fetcher";
+import { apiGet } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
 import { relativeTime } from "@/lib/time";
-import { Check, Clock, Loader2, MessageSquare, RotateCcw, X } from "@/ui/icons";
+import { Clock, Loader2, Plus, RotateCcw, X } from "@/ui/icons";
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button, iconButtonClass } from "../button";
 import { CommentsPanel } from "../comments/comments-panel";
 import { EmptyState } from "../empty-state";
 import { ErrorBoundary } from "../error-boundary";
+import {
+  CURRENT,
+  loadMoreVersions,
+  loadVersion,
+  reloadVersions,
+  saveVersionNow,
+  setVersionParam,
+  useVersionList,
+} from "../history/api";
+import { type ListEntry, VersionList } from "../history/version-list";
 import { PanelError } from "../panel-error";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
+import { Tooltip } from "../tooltip";
 
 const PageAnalyticsPanel = dynamic(
   () => import("../analytics/panel").then((m) => m.PageAnalyticsPanel),
@@ -110,140 +122,102 @@ export function RightPanel({
 }
 
 export function HistoryPanel({ pageId }: { pageId: string }) {
-  const [groups, setGroups] = useState<{ day: string; versions: any[] }[] | null>(null);
-  const [restoring, setRestoring] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const list = useVersionList(pageId, 0);
+  const [saving, setSaving] = useState(false);
   const { toast } = useToast();
+  const params = useSearchParams();
+  const openId = params.get("version");
 
-  useEffect(() => {
-    let live = true;
-    setFailed(false);
-    setGroups(null);
-    apiGet<{ groups: any[] }>(`/api/pages/${pageId}/versions`)
-      .then((r) => live && setGroups(r.groups))
-      .catch(() => live && setFailed(true));
-    return () => {
-      live = false;
-    };
-  }, [pageId, attempt]);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const { created } = await saveVersionNow(pageId);
+      toast(created ? "Version saved" : "No changes since the last version", {
+        tone: created ? "success" : "default",
+      });
+    } catch (error) {
+      toast(error instanceof Error && error.message ? error.message : "Could not save a version", {
+        tone: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
 
-  if (failed)
+  const entries = useMemo<ListEntry[]>(
+    () =>
+      list.versions.map((v) => ({
+        id: v.id,
+        createdAt: v.createdAt,
+        reason: v.reason,
+        author: v.author,
+      })),
+    [list.versions],
+  );
+
+  if (list.status === "error" && !list.versions.length)
     return (
-      <PanelError title="Could not load page history" onRetry={() => setAttempt((n) => n + 1)} />
-    );
-
-  if (!groups)
-    return (
-      <div className="flex flex-col gap-2 p-4">
-        <Skeleton className="h-8 w-full" />
-        <Skeleton className="h-8 w-full" />
-      </div>
-    );
-
-  if (!groups.length)
-    return (
-      <EmptyState
-        compact
-        icon={<RotateCcw size={18} />}
-        title="No versions yet"
-        description="Easel saves a version as you edit, so you can always come back."
-      />
+      <PanelError title="Could not load page history" onRetry={() => void reloadVersions(pageId)} />
     );
 
   return (
     <div className="flex flex-col p-2">
-      <Button
-        size="sm"
-        variant="subtle"
-        className="mb-2 self-start"
-        onClick={async () => {
-          try {
-            await apiPost(`/api/pages/${pageId}/versions`);
-            const r = await apiGet<{ groups: any[] }>(`/api/pages/${pageId}/versions`);
-            setGroups(r.groups);
-            toast("Version saved");
-          } catch (error) {
-            toast(
-              error instanceof Error && error.message ? error.message : "Could not save a version",
-              {
-                tone: "error",
-              },
-            );
-          }
-        }}
-      >
-        Save a version now
-      </Button>
-      {groups.map((group) => (
-        <div key={group.day} className="mb-3">
-          <div className="px-2 pb-1 pt-1 text-[12px] font-medium text-[var(--text-tertiary)]">
-            {new Date(group.day).toLocaleDateString("en-GB", {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            })}
-          </div>
-          {group.versions.map((v) => (
-            <div
-              key={v.id}
-              className="easel-hover group flex items-center gap-2 rounded-[10px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
-            >
-              <Avatar
-                name={v.global_name || v.username || "System"}
-                src={v.avatar_url}
-                userId={v.created_by ?? "system"}
-                size={22}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[13px]">
-                  {new Date(v.created_at).toLocaleTimeString("en-GB", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </div>
-                <div className="truncate text-[11px] text-[var(--text-tertiary)]">
-                  {v.global_name || v.username || "Automatic"} · {v.reason}
-                </div>
-              </div>
-              <a
-                className="easel-grip easel-hover rounded-[8px] px-1.5 py-0.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
-                href={`/${pageId}?version=${v.id}`}
-              >
-                View
-              </a>
-              <button
-                type="button"
-                className="easel-grip easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]"
-                aria-label="Restore this version"
-                onClick={async () => {
-                  setRestoring(v.id);
-                  try {
-                    await apiPost(`/api/pages/${pageId}/versions/${v.id}/restore`);
-                    toast("Version restored");
-                    location.reload();
-                  } catch (error) {
-                    toast(
-                      error instanceof Error && error.message
-                        ? error.message
-                        : "Could not restore this version",
-                      { tone: "error" },
-                    );
-                  } finally {
-                    setRestoring(null);
-                  }
-                }}
-              >
-                {restoring === v.id ? (
-                  <Loader2 size={13} className="easel-spin" />
-                ) : (
-                  <RotateCcw size={13} />
-                )}
-              </button>
-            </div>
-          ))}
+      <Tooltip label="Keep how the page looks right now as a version" side="bottom" align="start">
+        <Button
+          size="sm"
+          variant="subtle"
+          className="self-start"
+          disabled={saving}
+          onClick={() => void save()}
+        >
+          {saving ? <Loader2 size={14} className="easel-spin" /> : <Plus size={15} />}
+          Save a version now
+        </Button>
+      </Tooltip>
+      {list.status === "loading" && !list.versions.length ? (
+        <div className="flex flex-col gap-2 p-2">
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-[80%]" />
         </div>
-      ))}
+      ) : (
+        <>
+          <VersionList
+            variant="panel"
+            entries={entries}
+            current={{ lastEditedAt: null }}
+            selectedId={openId}
+            onSelect={(id) => setVersionParam(id)}
+            onPreview={(id) => {
+              if (id !== CURRENT) void loadVersion(pageId, id).catch(() => {});
+            }}
+          />
+          {!entries.length ? (
+            <EmptyState
+              compact
+              icon={<RotateCcw size={18} />}
+              title="No earlier versions yet"
+              description="Easel keeps a version at the end of each editing session, so you can always come back."
+            />
+          ) : null}
+        </>
+      )}
+      {list.nextCursor ? (
+        <Button
+          size="sm"
+          variant="subtle"
+          className="mt-1"
+          disabled={list.loadingMore}
+          onClick={() =>
+            void loadMoreVersions(pageId).catch(() =>
+              toast("Could not load more versions", { tone: "error" }),
+            )
+          }
+        >
+          {list.loadingMore ? <Loader2 size={14} className="easel-spin" /> : null}
+          Load older versions
+        </Button>
+      ) : null}
     </div>
   );
 }
