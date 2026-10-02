@@ -182,5 +182,6 @@ open-source use) for the column layout block. If you ever need to close the sour
 package for the in-house `columnList` / `column` blocks and relicense.
 
 Easel matches Notion's design language. It does not use Notion's name, logo, wordmark, icons
-or marketing assets — the mark in `public/logo.svg` is original, the icons are Lucide, and the
-typeface is Inter.
+or marketing assets — the mark in `public/logo.svg` is original, the interface icons are
+Phosphor (MIT) plus a few original glyphs, the icons people can pick for pages are Lucide, and
+the typeface is Inter.

@@ -819,7 +819,7 @@ export function TemplatePreview({
                   : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
               )}
             >
-              <Icon name={v.icon ?? layoutIcons[v.layout]} size={15} />
+              <Icon name={v.icon ?? layoutIcons[v.layout]} glyph="solid" size={15} />
               {v.name}
             </button>
           );
