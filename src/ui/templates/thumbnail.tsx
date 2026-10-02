@@ -384,7 +384,7 @@ export const DatabaseThumbnail = memo(function DatabaseThumbnail({
                 : "text-[var(--text-tertiary)]",
             )}
           >
-            {v.icon ? <Icon name={v.icon} size={10} className="shrink-0" /> : null}
+            {v.icon ? <Icon name={v.icon} glyph="solid" size={10} className="shrink-0" /> : null}
             <span>{v.name}</span>
           </span>
         ))}

@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { readStorage, writeStorage } from "@/lib/storage";
 import { type IconNode, Icon as LucideIcon, type LucideProps, Square } from "lucide-react";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import * as icons from "./icons";
 import * as custom from "./icons/custom";
 import { type IconComponent, createIcon as icon } from "./icons/glyph";
 import * as ph from "./icons/phosphor";
@@ -54,6 +55,132 @@ const UI: Record<string, IconComponent> = {
 };
 
 export const uiIconNames = Object.keys(UI);
+
+/*
+ * Lucide names the app itself chooses (template categories, feature chips, template view
+ * icons) render from the UI set when asked with `glyph`. Line glyphs come from ./icons plus
+ * the names below; "solid" prefers the filled glyphs Notion uses in view tabs.
+ */
+const LINE: Record<string, IconComponent> = {
+  ...(Object.fromEntries(Object.entries(icons).filter(([name]) => /^[A-Z]/.test(name))) as Record<
+    string,
+    IconComponent
+  >),
+  Award: icon("Award", ph.Medal_regular, "line"),
+  Banknote: icon("Banknote", ph.Money_regular, "line"),
+  BookOpen: icon("BookOpen", ph.BookOpen_regular, "line"),
+  Boxes: icon("Boxes", ph.Package_regular, "line"),
+  Brain: icon("Brain", ph.Brain_regular, "line"),
+  Briefcase: icon("Briefcase", ph.Briefcase_regular, "line"),
+  Bug: icon("Bug", ph.Bug_regular, "line"),
+  CalendarCheck: icon("CalendarCheck", ph.CalendarCheck_regular, "line"),
+  CalendarClock: icon("CalendarClock", ph.CalendarDots_regular, "line"),
+  CalendarRange: icon("CalendarRange", ph.CalendarDots_regular, "line"),
+  ChartColumn: icon("ChartColumn", ph.ChartBar_regular, "line"),
+  ChartPie: icon("ChartPie", ph.ChartPie_regular, "line"),
+  ChefHat: icon("ChefHat", ph.ChefHat_regular, "line"),
+  CircleArrowRight: icon("CircleArrowRight", ph.ArrowCircleRight_regular, "line"),
+  CircleCheck: icon("CircleCheck", ph.CheckCircle_regular, "line"),
+  Code: icon("Code", ph.Code_regular, "line"),
+  Coins: icon("Coins", ph.Coins_regular, "line"),
+  Contact: icon("Contact", ph.AddressBook_regular, "line"),
+  CookingPot: icon("CookingPot", ph.CookingPot_regular, "line"),
+  CreditCard: icon("CreditCard", ph.CreditCard_regular, "line"),
+  Dumbbell: icon("Dumbbell", ph.Barbell_regular, "line"),
+  Flag: icon("Flag", ph.Flag_regular, "line"),
+  Flame: icon("Flame", ph.Flame_regular, "line"),
+  Footprints: icon("Footprints", ph.Footprints_regular, "line"),
+  Gauge: icon("Gauge", ph.Gauge_regular, "line"),
+  GlassWater: icon("GlassWater", ph.PintGlass_regular, "line"),
+  GraduationCap: icon("GraduationCap", ph.GraduationCap_regular, "line"),
+  Heart: icon("Heart", ph.Heart_regular, "line"),
+  HeartPulse: icon("HeartPulse", ph.Heartbeat_regular, "line"),
+  House: icon("House", ph.House_regular, "line"),
+  Library: icon("Library", ph.Books_regular, "line"),
+  Lightbulb: icon("Lightbulb", ph.Lightbulb_regular, "line"),
+  Linkedin: icon("Linkedin", ph.LinkedinLogo_regular, "line"),
+  Luggage: icon("Luggage", ph.SuitcaseRolling_regular, "line"),
+  Megaphone: icon("Megaphone", ph.Megaphone_regular, "line"),
+  Mic: icon("Mic", ph.Microphone_regular, "line"),
+  MonitorSmartphone: icon("MonitorSmartphone", ph.Devices_regular, "line"),
+  NotebookPen: icon("NotebookPen", ph.NotePencil_regular, "line"),
+  Package: icon("Package", ph.Package_regular, "line"),
+  Percent: icon("Percent", ph.Percent_regular, "line"),
+  Receipt: icon("Receipt", ph.Receipt_regular, "line"),
+  Repeat: icon("Repeat", ph.Repeat_regular, "line"),
+  Route: icon("Route", ph.Path_regular, "line"),
+  Salad: icon("Salad", ph.BowlFood_regular, "line"),
+  Scale: icon("Scale", ph.Scales_regular, "line"),
+  School: icon("School", ph.Student_regular, "line"),
+  Shapes: icon("Shapes", ph.Shapes_regular, "line"),
+  Sparkles: icon("Sparkles", ph.Sparkle_regular, "line"),
+  Tag: icon("Tag", ph.Tag_regular, "line"),
+  Tags: icon("Tags", ph.Tag_regular, "line"),
+  Target: icon("Target", ph.Target_regular, "line"),
+  ThumbsUp: icon("ThumbsUp", ph.ThumbsUp_regular, "line"),
+  Ticket: icon("Ticket", ph.Ticket_regular, "line"),
+  Timer: icon("Timer", ph.Timer_regular, "line"),
+  TrendingUp: icon("TrendingUp", ph.TrendUp_regular, "line"),
+  Truck: icon("Truck", ph.Truck_regular, "line"),
+  UserPen: icon("UserPen", ph.User_regular, "line"),
+  Utensils: icon("Utensils", ph.ForkKnife_regular, "line"),
+  Wallet: icon("Wallet", ph.Wallet_regular, "line"),
+  Warehouse: icon("Warehouse", ph.Warehouse_regular, "line"),
+};
+
+const SOLID: Record<string, IconComponent> = {
+  AlarmClock: icon("AlarmClock", ph.Alarm_fill),
+  BookOpen: icon("BookOpen", ph.BookOpen_fill),
+  Boxes: icon("Boxes", ph.Package_fill),
+  Briefcase: icon("Briefcase", ph.Briefcase_fill),
+  Bug: icon("Bug", ph.Bug_fill),
+  Building2: icon("Building2", ph.Buildings_fill),
+  Calendar: UI["view.calendar"]!,
+  CalendarCheck: icon("CalendarCheck", ph.CalendarCheck_fill),
+  CalendarClock: UI["view.calendar"]!,
+  CalendarDays: UI["view.calendar"]!,
+  CalendarRange: UI["view.calendar"]!,
+  ChartColumn: UI["view.chart"]!,
+  ChartPie: icon("ChartPie", ph.ChartPie_fill),
+  ChefHat: icon("ChefHat", ph.ChefHat_fill),
+  CircleArrowRight: icon("CircleArrowRight", ph.ArrowCircleRight_fill),
+  Clock: UI["prop.created_time"]!,
+  Contact: icon("Contact", ph.AddressBook_fill),
+  Flame: icon("Flame", ph.Flame_fill),
+  GanttChart: UI["view.timeline"]!,
+  GraduationCap: icon("GraduationCap", ph.GraduationCap_fill),
+  Heart: icon("Heart", ph.Heart_fill),
+  History: UI["prop.last_edited_time"]!,
+  Library: icon("Library", ph.Books_fill),
+  List: UI["view.list"]!,
+  Luggage: icon("Luggage", ph.SuitcaseRolling_fill),
+  Megaphone: icon("Megaphone", ph.Megaphone_fill),
+  Package: icon("Package", ph.Package_fill),
+  Receipt: icon("Receipt", ph.Receipt_fill),
+  Route: icon("Route", ph.Path_bold, "bold"),
+  School: icon("School", ph.Student_fill),
+  Shapes: icon("Shapes", ph.Shapes_fill),
+  SquareKanban: UI["view.board"]!,
+  Star: icon("Star", ph.Star_fill),
+  Target: icon("Target", ph.Target_fill),
+  Ticket: icon("Ticket", ph.Ticket_fill),
+  Timer: icon("Timer", ph.Timer_fill),
+  TrendingUp: icon("TrendingUp", ph.TrendUp_bold, "bold"),
+  TriangleAlert: icon("TriangleAlert", ph.Warning_fill),
+  Truck: icon("Truck", ph.Truck_fill),
+  User: icon("User", ph.User_fill),
+  Users: UI["prop.person"]!,
+  Utensils: icon("Utensils", ph.ForkKnife_fill),
+};
+
+export type AppGlyph = "line" | "solid";
+
+/** The UI-set glyph for a Lucide name the app chose, or undefined to load it from Lucide. */
+export function appIcon(name: string, glyph: AppGlyph = "line"): IconComponent | undefined {
+  if (UI[name]) return UI[name];
+  const key = canonical(name);
+  return (glyph === "solid" ? SOLID[key] : undefined) ?? LINE[key];
+}
 
 type Registry = {
   imports: Record<string, () => Promise<{ __iconNode: IconNode }>>;
@@ -177,8 +304,20 @@ export function loadIconNames() {
 
 type IconProps = { name: string; size?: number } & Omit<LucideProps, "size" | "ref">;
 
-export function Icon({ name, size = 16, className, style, ...props }: IconProps) {
-  const Bundled = UI[name];
+/**
+ * `glyph` marks a Lucide name the app chose rather than one a person picked, so it can render
+ * from the UI set (solid where Notion is). Without it, names other than view.* / prop.* load
+ * from Lucide exactly as the icon picker showed them.
+ */
+export function Icon({
+  name,
+  size = 16,
+  className,
+  style,
+  glyph,
+  ...props
+}: IconProps & { glyph?: AppGlyph }) {
+  const Bundled = glyph ? appIcon(name, glyph) : UI[name];
   if (Bundled)
     return <Bundled size={size} className={cn("shrink-0", className)} style={style} {...props} />;
   return <LazyIcon name={name} size={size} className={className} style={style} {...props} />;

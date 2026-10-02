@@ -442,6 +442,7 @@ export function TemplateGallery({
               >
                 <Icon
                   name={CATEGORY_ICONS[c.id] ?? "LayoutTemplate"}
+                  glyph="line"
                   size={15}
                   className={active ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"}
                 />

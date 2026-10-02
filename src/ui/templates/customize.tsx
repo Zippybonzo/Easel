@@ -44,6 +44,7 @@ function FeatureChip({
       >
         <Icon
           name={icon}
+          glyph="line"
           size={15}
           className={cn(
             "shrink-0 transition-colors duration-150",

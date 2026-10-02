@@ -1,5 +1,6 @@
 import { layoutIcons, propertyIcons } from "@/database/ui/layout-meta";
-import { uiIconNames } from "@/ui/icon";
+import { DATABASE_TEMPLATES } from "@/templates/databases";
+import { appIcon, uiIconNames } from "@/ui/icon";
 import * as icons from "@/ui/icons";
 import { frame } from "@/ui/icons/glyph";
 import { type ComponentType, createElement } from "react";
@@ -103,6 +104,23 @@ describe("Icon by name", () => {
   it("has a glyph for every view layout and property type", () => {
     for (const name of [...Object.values(layoutIcons), ...Object.values(propertyIcons)])
       expect(uiIconNames).toContain(name);
+  });
+
+  it("draws every icon a template names from the UI set", () => {
+    const viewIcons = new Set<string>();
+    const featureIcons = new Set<string>();
+    for (const template of DATABASE_TEMPLATES) {
+      for (const source of template.sources)
+        for (const view of source.views) if (view.icon) viewIcons.add(view.icon);
+      for (const feature of template.features ?? []) featureIcons.add(feature.icon);
+    }
+    expect(viewIcons.size).toBeGreaterThan(10);
+    for (const name of viewIcons) expect(appIcon(name, "solid"), name).toBeDefined();
+    for (const name of featureIcons) expect(appIcon(name, "line"), name).toBeDefined();
+    expect(appIcon("Star", "solid")).not.toBe(icons.Star);
+    expect(appIcon("LucideStar", "solid")).toBe(appIcon("Star", "solid"));
+    expect(appIcon("Star", "line")).toBe(icons.Star);
+    expect(appIcon("Accessibility")).toBeUndefined();
   });
 
   it("never shadows a name the icon picker can store", () => {
