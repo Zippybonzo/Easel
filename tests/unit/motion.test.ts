@@ -1,0 +1,78 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const read = (path: string) => readFileSync(path, "utf8");
+const globals = read("app/globals.css");
+const tokens = read("src/ui/tokens.css");
+const notion = read("src/editor/theme/notion.css");
+
+const toMs = (value: string, unit: string) => (unit === "s" ? Number(value) * 1000 : Number(value));
+
+function durations(css: string) {
+  return [...css.matchAll(/(?<![\w.-])(\d*\.?\d+)(ms|s)\b/g)].map((m) => ({
+    ms: toMs(m[1]!, m[2]!),
+    text: m[0],
+  }));
+}
+
+describe("motion tokens", () => {
+  const dur = Object.fromEntries(
+    [...tokens.matchAll(/--dur-([a-z-]+):\s*(\d+)ms/g)].map((m) => [m[1]!, Number(m[2])]),
+  );
+
+  it("keeps every shared duration at or under 250ms", () => {
+    expect(Object.keys(dur).length).toBeGreaterThan(8);
+    for (const [name, ms] of Object.entries(dur)) expect(ms, name).toBeLessThanOrEqual(250);
+  });
+
+  it("makes exits at least as quick as their entrances", () => {
+    expect(dur["pop-out"]).toBeLessThanOrEqual(dur["pop-in"]!);
+    expect(dur["modal-out"]).toBeLessThanOrEqual(dur.modal!);
+  });
+
+  it("keeps hover quicker than any reveal", () => {
+    expect(dur.hover).toBeLessThanOrEqual(dur["pop-in"]!);
+  });
+});
+
+describe("motion rules", () => {
+  it("never declares a literal duration over 250ms outside shimmer and spinner loops", () => {
+    const motion = globals.slice(
+      globals.indexOf("* Motion"),
+      globals.indexOf(".easel-comment-flash"),
+    );
+    const lines = motion.split("\n").filter((l) => !/easel-shimmer|easel-spin/.test(l));
+    for (const { ms, text } of durations(lines.join("\n")))
+      expect(ms, text).toBeLessThanOrEqual(250);
+  });
+
+  it("collapses animations and transitions under prefers-reduced-motion", () => {
+    const block = globals.slice(globals.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(block).toMatch(/animation-duration:\s*0\.01ms\s*!important/);
+    expect(block).toMatch(/transition-duration:\s*0\.01ms\s*!important/);
+  });
+
+  it("hands tooltips over without a flicker inside the skip-delay window", () => {
+    expect(globals).toMatch(/\.easel-tooltip\[data-state="instant-open"\]\s*{\s*animation:\s*none/);
+    expect(globals).toMatch(
+      /\.easel-tooltip\[data-state="instant-open"\]\)\s*\.easel-tooltip\[data-state="closed"\]/,
+    );
+  });
+
+  it("animates every floating surface out as well as in", () => {
+    for (const cls of [
+      "easel-popper",
+      "easel-overlay",
+      "easel-modal",
+      "easel-peek",
+      "easel-panel-slot",
+    ])
+      expect(globals, cls).toContain(`.${cls}[data-state="closed"]`);
+  });
+
+  it("only animates toggle children while a toggle is being used", () => {
+    expect(notion).toContain(":root[data-toggling]");
+    expect(notion).toContain("allow-discrete");
+    expect(notion).toContain("@starting-style");
+  });
+});

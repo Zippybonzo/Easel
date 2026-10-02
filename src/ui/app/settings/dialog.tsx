@@ -304,7 +304,7 @@ export function SettingsDialog({
             <DialogPrimitive.Description className="mb-6 mt-1 border-b border-[var(--border)] pb-4 text-[14px] text-[var(--text-secondary)]">
               {active.description}
             </DialogPrimitive.Description>
-            <div className="pb-10">
+            <div key={active.id} className="easel-fade pb-10">
               <ErrorBoundary label={active.label} resetKey={active.id}>
                 {active.id === "account" ? (
                   <AccountSettings

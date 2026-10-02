@@ -469,7 +469,7 @@
   --easel-slide-x: -4px;
 }
 .easel-popper[data-state="closed"] {
-  animation: easel-pop-out var(--dur-pop-out) var(--ease-in) both;
+  animation: easel-pop-out var(--dur-pop-out) var(--ease-exit) both;
   pointer-events: none;
 }
 
@@ -482,7 +482,7 @@
   animation: easel-pop-in var(--dur-pop-in) var(--ease-out) both;
 }
 [class~="data-[state=closed]:animate-out"][data-state="closed"] {
-  animation: easel-pop-out var(--dur-pop-out) var(--ease-in) both;
+  animation: easel-pop-out var(--dur-pop-out) var(--ease-exit) both;
   pointer-events: none;
 }
 
@@ -496,7 +496,7 @@
   animation: easel-fade-in var(--dur-fade) var(--ease-out) both;
 }
 .easel-overlay[data-state="closed"] {
-  animation: easel-fade-out var(--dur-modal-out) var(--ease-in) both;
+  animation: easel-fade-out var(--dur-modal-out) var(--ease-exit) both;
   pointer-events: none;
 }
 
@@ -504,7 +504,7 @@
   animation: easel-modal-in var(--dur-modal) var(--ease-out) both;
 }
 .easel-modal[data-state="closed"] {
-  animation: easel-modal-out var(--dur-modal-out) var(--ease-in) both;
+  animation: easel-modal-out var(--dur-modal-out) var(--ease-exit) both;
   pointer-events: none;
 }
 
@@ -549,7 +549,7 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   animation: easel-fade-up-in var(--dur-fade) var(--ease-out);
 }
 .easel-fade-up[data-state="closed"] {
-  animation: easel-fade-up-out var(--dur-modal-out) var(--ease-in) both;
+  animation: easel-fade-up-out var(--dur-modal-out) var(--ease-exit) both;
   pointer-events: none;
 }
 .easel-slide-in {
@@ -572,15 +572,15 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
     border-radius;
   transition-duration: var(--dur-sidebar), var(--dur-sidebar), var(--dur-fade), var(--dur-sidebar),
     var(--dur-sidebar), var(--dur-sidebar), var(--dur-sidebar), var(--dur-sidebar);
-  transition-timing-function: var(--ease-out);
+  transition-timing-function: var(--ease-spatial);
 }
 
 /* Side peek: slides in from the right edge and back out. */
 .easel-peek {
-  animation: easel-peek-in var(--dur-panel) var(--ease-out) both;
+  animation: easel-peek-in var(--dur-panel) var(--ease-spatial) both;
 }
 .easel-peek[data-state="closed"] {
-  animation: easel-peek-out var(--dur-pop-out) var(--ease-in) both;
+  animation: easel-peek-out var(--dur-pop-out) var(--ease-exit) both;
   pointer-events: none;
 }
 
@@ -593,10 +593,10 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   flex-shrink: 0;
   overflow: hidden;
   width: var(--panel-width);
-  animation: easel-panel-in var(--dur-panel) var(--ease-out) both;
+  animation: easel-panel-in var(--dur-panel) var(--ease-spatial) both;
 }
 .easel-panel-slot[data-state="closed"] {
-  animation: easel-panel-out var(--dur-pop-out) var(--ease-in) both;
+  animation: easel-panel-out var(--dur-pop-out) var(--ease-exit) both;
   pointer-events: none;
 }
 
@@ -608,7 +608,7 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 }
 .easel-toast-slot[data-leaving="true"] {
   grid-template-rows: 0fr;
-  animation: easel-toast-slot-out 160ms var(--ease-in) both;
+  animation: easel-toast-slot-out 160ms var(--ease-exit) both;
   pointer-events: none;
 }
 .easel-toast-slot > * {
@@ -618,7 +618,7 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   animation: easel-toast-in var(--dur-toast) var(--ease-out) both;
 }
 .easel-toast[data-leaving="true"] {
-  animation: easel-toast-out 120ms var(--ease-in) both;
+  animation: easel-toast-out 120ms var(--ease-exit) both;
 }
 
 .easel-spin {
@@ -894,18 +894,18 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 }
 
 .easel-sheet {
-  animation: easel-sheet-in var(--dur-panel) var(--ease-out) both;
+  animation: easel-sheet-in var(--dur-panel) var(--ease-spatial) both;
 }
 .easel-sheet[data-state="closed"] {
-  animation: easel-sheet-out var(--dur-modal-out) var(--ease-in) both;
+  animation: easel-sheet-out var(--dur-modal-out) var(--ease-exit) both;
   pointer-events: none;
 }
 
 .easel-drawer {
-  animation: easel-drawer-in var(--dur-panel) var(--ease-out) both;
+  animation: easel-drawer-in var(--dur-panel) var(--ease-spatial) both;
 }
 .easel-drawer[data-state="closed"] {
-  animation: easel-drawer-out var(--dur-modal-out) var(--ease-in) both;
+  animation: easel-drawer-out var(--dur-modal-out) var(--ease-exit) both;
   pointer-events: none;
 }
 

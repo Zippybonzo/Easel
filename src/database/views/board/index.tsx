@@ -348,7 +348,7 @@ function BoardColumn({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex min-h-[80px] flex-col gap-2 rounded-[10px] p-1 transition-colors duration-150",
+          "flex min-h-[80px] flex-col gap-2 rounded-[10px] p-1 transition-colors",
           isOver ? "bg-[var(--accent-bg)]" : "bg-[var(--bg-sidebar)]",
         )}
         style={
