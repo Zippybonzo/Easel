@@ -21,7 +21,15 @@ const COMPACT_EVERY = 50;
 const COMPACT_BYTES = 256 * 1024;
 const MAX_ROW_BYTES = 1024 * 1024;
 
+/**
+ * D1 gets a snapshot this long after the last edit, and at least this often while edits
+ * keep arriving. Every snapshot rebuilds the block tree, rewrites the page's document
+ * row and requeues search indexing, so a steady typist should not pay that every 2s.
+ */
 const SNAPSHOT_DEBOUNCE_MS = 2000;
+const SNAPSHOT_MAX_WAIT_MS = 10_000;
+/** A file reference is a 26-character id; anything shorter cannot carry one. */
+const MIN_CLAIM_BYTES = 26;
 const VERSION_INTERVAL_MS = 10 * 60 * 1000;
 /** Cap on the plain-text column; it feeds search, which does not need a whole book. */
 const PLAIN_TEXT_LIMIT = 100_000;
@@ -89,14 +97,23 @@ export class PageDocument extends DurableObject<EaselEnv> {
   private lastEditor: string | null = null;
   /** Mirrors the scheduled alarm so the hot path never touches storage to check it. */
   private alarmAt = 0;
+  /** In memory only: after an eviction both read 0, which makes a pending alarm write at once. */
+  private lastEditAt = 0;
+  private dirtySince = 0;
   private workspaceCheckedAt = 0;
   private refusedUntil = 0;
   private indexedTextHash: string | null = null;
   private blockIndexHash: string | null = null;
   private remindersHash: string | null = null;
 
+  private trace(event: string, data?: Record<string, unknown>): void {
+    if (this.env.EASEL_PERF_LOG === "1")
+      console.log(`[perf-do] ${JSON.stringify({ t: Date.now(), do: "page", event, ...data })}`);
+  }
+
   constructor(ctx: DurableObjectState, env: EaselEnv) {
     super(ctx, env);
+    this.trace("wake");
     // Answered by the runtime without waking the object: keepalive pings from idle
     // tabs are the most common inbound message, and they should cost nothing.
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -229,7 +246,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
       }
       this.broadcastUpdate(update, socket);
       this.persistUpdate(update, userId);
-      if (userId) this.claimFiles(userId, () => fileIdsInUpdate(update));
+      if (userId && update.byteLength >= MIN_CLAIM_BYTES)
+        this.claimFiles(userId, () => fileIdsInUpdate(update));
     });
     this.doc = doc;
     return doc;
@@ -328,8 +346,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
     seeded.destroy();
   }
 
-  private writeBase(doc: Y.Doc): void {
-    const state = Y.encodeStateAsUpdate(doc);
+  private writeBase(doc: Y.Doc, state = Y.encodeStateAsUpdate(doc)): void {
+    this.trace("compact", { bytes: state.byteLength });
     this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec("DELETE FROM updates");
       this.ctx.storage.sql.exec("DELETE FROM base");
@@ -346,6 +364,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
 
   private persistUpdate(update: Uint8Array, userId: string | null): void {
     this.markDirty();
+    this.lastEditAt = Date.now();
+    this.dirtySince ||= this.lastEditAt;
     this.scheduleSnapshot();
     try {
       if (update.byteLength <= MAX_ROW_BYTES) {
@@ -521,6 +541,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const attachment = ws.deserializeAttachment() as Attachment | null;
     const decoder = decoding.createDecoder(new Uint8Array(message));
     const messageType = decoding.readVarUint(decoder);
+    this.trace("message", { type: messageType, bytes: message.byteLength });
 
     if (messageType === MESSAGE_AWARENESS) {
       if (!this.pageId) return;
@@ -651,9 +672,21 @@ export class PageDocument extends DurableObject<EaselEnv> {
   }
 
   override async alarm(): Promise<void> {
+    this.trace("alarm", { dirty: this.dirty, loaded: !!this.doc });
     this.alarmAt = 0;
     if (!this.dirty) {
       this.releaseDoc();
+      return;
+    }
+    // The alarm is armed once per burst rather than per keystroke, so it can fire while
+    // edits are still arriving; push it back to 2s after the latest one, up to the cap.
+    const due = Math.min(
+      this.lastEditAt + SNAPSHOT_DEBOUNCE_MS,
+      this.dirtySince + SNAPSHOT_MAX_WAIT_MS,
+    );
+    if (this.doc && due > Date.now()) {
+      this.alarmAt = due;
+      await this.ctx.storage.setAlarm(due);
       return;
     }
     try {
@@ -707,7 +740,10 @@ export class PageDocument extends DurableObject<EaselEnv> {
     if (!doc || !pageId) return;
     if (!this.dirty && !force) return;
     if (Date.now() < this.refusedUntil) return;
+    const startedAt = Date.now();
+    const previousTextHash = this.indexedTextHash;
     this.dirty = false;
+    this.dirtySince = 0;
     const claimed = this.ctx.storage.sql
       .exec("SELECT seq, file_id, user_id FROM file_claims ORDER BY seq")
       .toArray();
@@ -746,6 +782,15 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const blockIndexChanged = blockIndexHash !== this.blockIndexHash;
     const remindersChanged = remindersHash !== this.remindersHash;
     const state = Y.encodeStateAsUpdate(doc);
+    // The full state is already encoded, so fold the update log into it now, before
+    // anything can await and append to the log, instead of encoding again at the next
+    // 50-update compaction.
+    if (this.updatesSinceCompact > 0)
+      try {
+        this.writeBase(doc, state);
+      } catch (e) {
+        console.error("page document base could not be persisted", e);
+      }
 
     const written = await this.env.DB.batch([
       this.env.DB.prepare(
@@ -807,6 +852,13 @@ export class PageDocument extends DurableObject<EaselEnv> {
     }
     await this.sendFileClaims(pageId, claimed);
 
+    this.trace("snapshot", {
+      ms: Date.now() - startedAt,
+      json: snapshotJson.length,
+      state: state.byteLength,
+      blockIndex: blockIndexChanged,
+      reindex: textHash !== previousTextHash,
+    });
     const elapsed = Date.now() - this.lastVersionAt;
     if (elapsed > VERSION_INTERVAL_MS) {
       this.lastVersionAt = Date.now();

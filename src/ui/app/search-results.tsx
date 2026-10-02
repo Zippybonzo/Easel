@@ -153,6 +153,9 @@ export function SearchResults({
               <Link
                 key={hit.pageId}
                 href={`/${hit.pageId}`}
+                prefetch={false}
+                onPointerEnter={() => router.prefetch(`/${hit.pageId}`)}
+                onFocus={() => router.prefetch(`/${hit.pageId}`)}
                 className="easel-hover flex gap-2.5 rounded-[10px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
               >
                 <PageIcon icon={hit.icon} size={20} kind={hit.kind} />
