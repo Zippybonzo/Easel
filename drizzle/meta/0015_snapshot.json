@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "bed71e09-ad32-4389-91e7-2e92878fd3d9",
-  "prevId": "a2af87f1-7f88-41c6-9a42-c5728c3d93c3",
+  "id": "e63e23f1-e508-48ee-959e-93a193070c85",
+  "prevId": "bed71e09-ad32-4389-91e7-2e92878fd3d9",
   "tables": {
     "workspace": {
       "name": "workspace",
@@ -2716,6 +2716,13 @@
         },
         "cover_json": {
           "name": "cover_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
