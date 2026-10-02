@@ -19,6 +19,7 @@ import { Button } from "../button";
 import { EmptyState } from "../empty-state";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { useToast } from "../toast";
+import { useIntentPrefetch } from "./page-link";
 import { useWorkspace } from "./providers";
 
 const LABELS: Record<string, string> = {
@@ -79,9 +80,13 @@ export function InboxRow({
 }) {
   const { workspace } = useWorkspace();
   const snippet = payloadSnippet(item.payload_json);
+  const href = item.page_id ? `/${item.page_id}` : workspacePath(workspace.slug);
+  const prefetch = useIntentPrefetch(href);
   return (
     <Link
-      href={item.page_id ? `/${item.page_id}` : workspacePath(workspace.slug)}
+      href={href}
+      prefetch={false}
+      {...prefetch}
       onClick={(event) => onOpen(item, event)}
       className={`easel-hover flex gap-2.5 rounded-[10px] px-2 py-2.5 hover:bg-[var(--bg-hover)] ${
         item.read_at ? "" : "bg-[var(--accent-bg)]"

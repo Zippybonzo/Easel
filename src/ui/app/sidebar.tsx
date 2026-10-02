@@ -923,9 +923,12 @@ function NavTab({
   alwaysLabel?: boolean;
 }) {
   const showLabel = alwaysLabel || active;
+  const prefetch = usePrefetchOnIntent(href);
   const link = (
     <Link
       href={href}
+      prefetch={false}
+      {...prefetch}
       aria-label={label}
       aria-current={(current ?? active) ? "page" : undefined}
       className={cn(
