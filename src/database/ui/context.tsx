@@ -24,6 +24,7 @@ export type DatabaseContextValue = {
   /** Writes many cells at once, optimistically. */
   writeCells: (updates: { pageId: string; values: Record<string, unknown> }[]) => Promise<unknown>;
   registerPageRefs: (ids: string[]) => void;
+  ownerPageId?: string | null;
 };
 
 export const DatabaseContext = createContext<DatabaseContextValue | null>(null);

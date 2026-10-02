@@ -23,6 +23,7 @@
   --accent-hover: rgb(0, 117, 211);
   --accent-bg: rgba(35, 131, 226, 0.1);
   --selection: rgba(35, 131, 226, 0.28);
+  --search-highlight: rgba(255, 196, 0, 0.42);
   --danger: rgb(235, 87, 87);
   --bg-tooltip: rgb(15, 15, 15);
   --bg-input: rgba(242, 241, 238, 0.6);
@@ -164,6 +165,7 @@
   --accent: rgb(35, 131, 226);
   --accent-bg: rgba(35, 131, 226, 0.2);
   --selection: rgba(35, 131, 226, 0.35);
+  --search-highlight: rgba(255, 196, 0, 0.3);
   --danger: rgb(255, 115, 105);
   --bg-tooltip: rgb(47, 47, 47);
   --bg-input: rgba(255, 255, 255, 0.055);

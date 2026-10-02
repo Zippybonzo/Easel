@@ -187,7 +187,7 @@ export type ViewOptions = Partial<
     MapOptions &
     FeedOptions &
     FormOptions
-> & { ownerBlock?: string };
+> & { ownerBlock?: string; sidebar?: boolean };
 
 export type PropertyDTO = {
   id: string;
