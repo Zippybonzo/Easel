@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { fileSrc } from "@/lib/upload";
 import { Chip } from "@/ui/chip";
 import { EmptyState } from "@/ui/empty-state";
+import { gradientCss } from "@/ui/gradients";
 import { LayoutGrid, Plus } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useMemo } from "react";
@@ -36,7 +37,10 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
     <>
       <div
         className="grid gap-3 sm:gap-4"
-        style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(240px, 100%), 1fr))" }}
+        style={{
+          gridTemplateColumns:
+            "repeat(auto-fill, minmax(min(var(--gallery-card-min, 240px), 100%), 1fr))",
+        }}
       >
         {list.map((row) => {
           const fileId =
@@ -55,7 +59,12 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                 style={{ boxShadow: "var(--shadow-card)" }}
               >
                 {preview !== "none" ? (
-                  fileId ? (
+                  preview === "cover" && row.cover?.type === "gradient" ? (
+                    <div
+                      className="w-full"
+                      style={{ height: coverHeight, background: gradientCss(row.cover.id) }}
+                    />
+                  ) : fileId ? (
                     <img
                       src={fileSrc(fileId, "medium")}
                       alt=""

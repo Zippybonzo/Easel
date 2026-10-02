@@ -333,7 +333,7 @@ export function DatabaseSurface({
 
   return (
     <DatabaseContext.Provider value={contextValue}>
-      <div className="flex w-full flex-col">
+      <div className="easel-db-surface flex w-full flex-col">
         {inline && !chartOnly && view.options.showTitle !== false && store.container ? (
           <DatabaseTitle
             databaseId={store.container.pageId}
