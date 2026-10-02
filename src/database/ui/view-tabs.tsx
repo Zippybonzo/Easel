@@ -161,7 +161,7 @@ export function ViewTabs({
   };
 
   return (
-    <div ref={outerRef} className="relative flex min-w-0 flex-1 items-center">
+    <div ref={outerRef} className="relative flex min-w-0 flex-1 items-center overflow-x-clip">
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -299,7 +299,8 @@ export function ViewTabs({
             </span>
           ))}
           <span className={tabClass(compact)}>
-            {views.length} more
+            {views.length}
+            <span className="max-sm:hidden">more</span>
             <ChevronDown size={14} />
           </span>
         </div>
@@ -358,7 +359,11 @@ function SortableTab({
       <PopoverAnchor asChild>
         <div
           ref={setNodeRef}
-          className={cn("relative flex min-w-0 shrink-0", isDragging && "z-10")}
+          className={cn(
+            "relative flex min-w-0",
+            active ? "shrink" : "shrink-0",
+            isDragging && "z-10",
+          )}
           style={{ transform: CSS.Translate.toString(transform), transition }}
         >
           <button
@@ -388,6 +393,7 @@ function SortableTab({
             }}
             className={cn(
               tabClass(compact),
+              active && "min-w-0 max-w-full shrink",
               "transition-[background-color,color,box-shadow] duration-[var(--dur-panel)] ease-[var(--ease-out)]",
               active || menuOpen || renaming
                 ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
@@ -421,12 +427,14 @@ function MoreViews({
       <MenuTrigger asChild>
         <button
           type="button"
+          aria-label={`${views.length} more views`}
           className={cn(
             tabClass(compact),
             "easel-hover text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]",
           )}
         >
-          {views.length} more
+          {views.length}
+          <span className="max-sm:hidden">more</span>
           <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
         </button>
       </MenuTrigger>

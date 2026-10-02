@@ -143,7 +143,11 @@ export function DatabaseToolbar({
             </PopoverContent>
           </Popover>
 
-          {readOnly ? null : <AutomationsButton databaseId={database.pageId} />}
+          {readOnly ? null : (
+            <span className="contents max-sm:hidden">
+              <AutomationsButton databaseId={database.pageId} />
+            </span>
+          )}
 
           <DatabaseSearch store={store} iconClass={toolbarIconClass} />
 
