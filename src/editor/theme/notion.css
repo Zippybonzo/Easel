@@ -1032,7 +1032,7 @@ html[data-easel-marquee] .bn-side-menu {
   overflow: hidden;
   transition:
     height var(--dur-collapse) var(--ease-out),
-    opacity var(--dur-hover) var(--ease-in),
+    opacity var(--dur-hover) var(--ease-exit),
     display var(--dur-collapse) allow-discrete,
     overflow var(--dur-collapse) step-start allow-discrete;
 }

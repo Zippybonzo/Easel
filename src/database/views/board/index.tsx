@@ -2,11 +2,11 @@
 
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
-import { fileSrc } from "@/lib/upload";
 import { dragDropAnimation } from "@/lib/motion";
+import { fileSrc } from "@/lib/upload";
 import { iconButtonSmClass } from "@/ui/button";
-import { FadeImage } from "@/ui/fade-image";
 import { Chip } from "@/ui/chip";
+import { FadeImage } from "@/ui/fade-image";
 import { ChevronRight, MoreHorizontal, Plus } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import {

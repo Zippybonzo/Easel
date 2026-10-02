@@ -1165,8 +1165,8 @@ const TeamspaceRow = memo(function TeamspaceRow({
             </span>
             <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex">
               <span className="easel-chevron flex" data-open={open}>
-                  <ChevronRight size={13} />
-                </span>
+                <ChevronRight size={13} />
+              </span>
             </span>
           </span>
           <span className="ml-0.5 truncate text-[14px] font-medium text-[var(--sidebar-text)]">
@@ -1556,8 +1556,8 @@ const TreeItem = memo(function TreeItem({
                       </span>
                       <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex">
                         <span className="easel-chevron flex" data-open={open}>
-                  <ChevronRight size={13} />
-                </span>
+                          <ChevronRight size={13} />
+                        </span>
                       </span>
                     </>
                   ) : (
