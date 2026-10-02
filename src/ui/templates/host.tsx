@@ -1,8 +1,24 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { Dialog, DialogContent, DialogHeader } from "../dialog";
-import { TemplateGallery, type TemplateTarget } from "./gallery";
+import { Dialog, DialogContent } from "../dialog";
+import { Skeleton } from "../skeleton";
+import type { TemplateTarget } from "./gallery";
+
+const TemplateGallery = dynamic(() => import("./gallery").then((m) => m.TemplateGallery), {
+  ssr: false,
+  loading: () => (
+    <div className="flex flex-col gap-4 p-6">
+      <Skeleton className="mx-auto h-9 w-full max-w-[420px] rounded-[10px]" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Skeleton className="h-[222px] rounded-[12px]" />
+        <Skeleton className="h-[222px] rounded-[12px]" />
+        <Skeleton className="h-[222px] rounded-[12px]" />
+      </div>
+    </div>
+  ),
+});
 
 export const OPEN_TEMPLATES_EVENT = "easel:open-templates";
 
@@ -25,12 +41,11 @@ export function TemplatesHost() {
   return (
     <Dialog open={!!target} onOpenChange={(open) => !open && setTarget(null)}>
       <DialogContent
-        maxWidth={1080}
+        maxWidth={1120}
         fullScreenOnMobile
-        className="flex h-[min(720px,85vh)] flex-col"
+        className="flex h-full flex-col md:h-[min(780px,88vh)]"
         aria-describedby={undefined}
       >
-        <DialogHeader title="Templates" />
         {target ? (
           <TemplateGallery
             target={target}

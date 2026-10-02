@@ -103,7 +103,9 @@ describe("built-in templates", () => {
       expect(after.map(textOf)).toEqual(
         before.map((b) =>
           Array.isArray(b.content)
-            ? (b.content as { text: string }[]).map((n) => n.text).join("")
+            ? (b.content as { text?: string; content?: { text: string }[] }[])
+                .map((n) => n.text ?? (n.content ?? []).map((c) => c.text).join(""))
+                .join("")
             : "",
         ),
       );

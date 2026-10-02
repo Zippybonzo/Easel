@@ -1,6 +1,6 @@
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
-import { requireSourceOf } from "@/server/db/queries/data-sources";
 import { loadViews } from "@/server/db/queries/database";
+import { requireViewCreator, requireViewSource } from "@/server/db/queries/view-access";
 import { createView } from "@/server/db/queries/views";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
@@ -16,11 +16,10 @@ export const GET = route(async (request, { params }) => {
 export const POST = route(async (request, { params }) => {
   const { databaseId } = await params;
   const { user } = await requireAuthContext();
-  await requirePermission(user, databaseId, "edit");
   const body = await parseBody(
     request,
     z.object({
-      name: z.string().optional(),
+      name: z.string().max(120).optional(),
       layout: z.enum([
         "table",
         "board",
@@ -34,18 +33,15 @@ export const POST = route(async (request, { params }) => {
         "form",
         "dashboard",
       ]),
-      ownerBlockId: z.string().nullable().optional(),
+      ownerBlockId: z.string().max(64).nullable().optional(),
       ownerPageId: z.string().nullable().optional(),
       sourceId: z.string().nullable().optional(),
     }),
   );
-  if (body.ownerPageId) await requirePermission(user, body.ownerPageId, "edit");
+  await requireViewCreator(user, databaseId, body);
   const { sourceId, ...rest } = body;
   const external = !!sourceId && sourceId !== databaseId;
-  if (external) {
-    await requireSourceOf(databaseId, sourceId);
-    await requirePermission(user, sourceId, "view");
-  }
+  if (external) await requireViewSource(user, databaseId, sourceId, body);
   const view = await createView({
     ...rest,
     databaseId: external ? sourceId : databaseId,

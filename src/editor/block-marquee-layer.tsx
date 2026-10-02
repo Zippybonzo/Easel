@@ -1,5 +1,6 @@
 "use client";
 
+import { type MarqueeTarget, claimingTarget, targetInside } from "@/ui/marquee-targets";
 import type { EditorView } from "@tiptap/pm/view";
 import { useEffect } from "react";
 import {
@@ -13,6 +14,7 @@ import {
   leavesBlock,
   pickBlocks,
   previewBlockSelection,
+  reachContent,
   rectFromPoints,
   sameIds,
 } from "./block-marquee";
@@ -40,6 +42,9 @@ type Drag = {
   inset: number;
   measured: Measured | null;
   ids: string[];
+  additive: boolean;
+  /** An inline database the rectangle is selecting rows in instead of blocks. */
+  delegate: MarqueeTarget | null;
 };
 
 function scrollContainerOf(element: HTMLElement): HTMLElement | null {
@@ -162,10 +167,32 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
         overlay.style.width = `${Math.max(0, right - left)}px`;
         overlay.style.height = `${Math.max(0, visibleBottom - visibleTop)}px`;
       }
-      const ids =
+      let ids =
         current.mode === "box" || leavesBlock(current.measured.rows, rect, current.anchor)
           ? pickBlocks(current.measured.rows, rect, current.measured.bounds)
           : [];
+      // A rectangle over nothing but an inline database selects its rows, as
+      // long as it stays there; reaching other blocks selects blocks again.
+      const block =
+        current.mode === "box" && ids.length === 1
+          ? view.dom.querySelector(`${BLOCK}[data-id="${CSS.escape(ids[0]!)}"]`)
+          : null;
+      const delegate = block ? targetInside(block) : null;
+      if (current.delegate && current.delegate !== delegate) current.delegate.cancel();
+      current.delegate = delegate;
+      if (delegate) {
+        const reached = reachContent(rect, current.measured.bounds);
+        delegate.preview(
+          {
+            left: reached.left - dx,
+            right: reached.right - dx,
+            top: reached.top - dy,
+            bottom: reached.bottom - dy,
+          },
+          current.additive,
+        );
+        ids = [];
+      }
       if (!sameIds(ids, current.ids)) {
         current.ids = ids;
         previewBlockSelection(view, ids);
@@ -217,6 +244,7 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
     function cancel() {
       const current = drag;
       stop();
+      current?.delegate?.cancel();
       const view = liveView(editor);
       if (current?.active && view) clearBlockSelection(view);
     }
@@ -257,6 +285,7 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
         update(current, false);
       }
       stop();
+      current.delegate?.commit();
       if (!current.active || (current.mode === "text" && !current.ids.length)) return;
       const ids = current.ids;
       window.clearTimeout(commitTimer);
@@ -288,6 +317,13 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
       if (mode === "box" && event.clientY < view.dom.getBoundingClientRect().top - TOP_TOLERANCE) {
         return;
       }
+      // A database outside the editor (below a wiki page's body, say) owns the
+      // margin beside it.
+      if (
+        mode === "box" &&
+        claimingTarget({ x: event.clientX, y: event.clientY }, target, view.dom)
+      )
+        return;
       const box = container.getBoundingClientRect();
       const point = { x: event.clientX, y: event.clientY };
       drag = {
@@ -305,6 +341,8 @@ export function BlockMarqueeLayer({ editor }: { editor: any }) {
         inset: 0,
         measured: null,
         ids: [],
+        additive: event.shiftKey,
+        delegate: null,
       };
       window.addEventListener("pointermove", onMove, true);
       window.addEventListener("pointerup", onUp, true);

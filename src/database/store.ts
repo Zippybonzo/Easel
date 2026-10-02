@@ -30,7 +30,7 @@ export type QueryState = {
 
 export type ViewWindow = DateWindow & { viewId: string };
 
-export type ViewPatch = Partial<Omit<ViewDTO, "options">> & { options?: ViewOptions };
+export type ViewPatch = Partial<Omit<ViewDTO, "options" | "id">> & { options?: ViewOptions };
 
 /**
  * A view that only exists inside another view's settings (a dashboard widget). Its
@@ -436,13 +436,16 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   }, [loadSchemaSafely, loadRows]);
 
   const updateView = useCallback(
-    async (patch: ViewPatch) => {
-      const current = live.current.view;
+    async (patch: ViewPatch, targetId?: string) => {
+      const current = targetId
+        ? live.current.container?.views.find((v) => v.id === targetId)
+        : live.current.view;
       if (!current) return;
       if (live.current.virtual) {
         if (!live.current.readOnly) live.current.virtual.onChange(patch);
         return;
       }
+      if (pendingView.current && pendingView.current.viewId !== current.id) void flushViewSave();
       setDatabase((db) =>
         db
           ? {

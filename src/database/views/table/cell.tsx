@@ -83,7 +83,6 @@ export const TableRow = memo(function TableRow({
   layout,
   state,
   selected,
-  selecting,
   sortable,
   readOnly,
   handlers,
@@ -93,7 +92,6 @@ export const TableRow = memo(function TableRow({
   layout: ColumnLayout;
   state: RowState;
   selected: boolean;
-  selecting: boolean;
   sortable: boolean;
   readOnly: boolean;
   handlers: GridHandlers;
@@ -197,8 +195,8 @@ export const TableRow = memo(function TableRow({
           ) : null}
           <span
             className={cn(
-              "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/row:opacity-100",
-              selected || selecting ? "opacity-100" : "opacity-0",
+              "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/row:opacity-100 group-data-[selecting]/table:opacity-100",
+              selected ? "opacity-100" : "opacity-0",
             )}
             onClickCapture={(e) => {
               e.preventDefault();

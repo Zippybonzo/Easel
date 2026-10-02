@@ -77,6 +77,33 @@ describe("verification", () => {
     expect((await get("doc")).body.verification).toBeNull();
   });
 
+  it("reads verification, wiki and backlinks mode for the page chrome in one query", async () => {
+    await env.DB.prepare(
+      `UPDATE pages SET page_settings_json = '{"wiki":true,"backlinks":"expanded"}' WHERE id = 'doc'`,
+    ).run();
+    asUser("mia");
+    await verify("doc", { expiry: "never" });
+    const { wrapD1, newStats } = await import("@/server/perf-log");
+    const stats = newStats();
+    const real = env.DB;
+    (env as { DB: D1Database }).DB = wrapD1(real, stats);
+    try {
+      const read = await get("doc");
+      expect(read.body).toMatchObject({
+        verification: { status: "verified", verifiedBy: { id: "mia" } },
+        wiki: true,
+        backlinksMode: "expanded",
+        canVerify: true,
+      });
+    } finally {
+      (env as { DB: D1Database }).DB = real;
+    }
+    const pageRowReads = Object.entries(stats.sql).filter(([sql]) =>
+      /^SELECT (verified_by|json_extract\(page_settings_json)/.test(sql),
+    );
+    expect(pageRowReads.reduce((n, [, count]) => n + count, 0)).toBe(1);
+  });
+
   it("refuses members who can only edit, guests and outsiders", async () => {
     asUser("abe");
     expect((await verify("doc", { expiry: "week" })).status).toBe(403);

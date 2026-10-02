@@ -1,7 +1,7 @@
 "use client";
 
 import { SearchList } from "@/editor/blocks/search-list";
-import { Check, ChevronDown, CopyPlus, Link2, Loader2, Plus } from "@/ui/icons";
+import { Check, ChevronDown, CopyPlus, Database, Link2, Loader2, Plus } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
@@ -14,24 +14,32 @@ import { LayoutGrid } from "./layout-grid";
 import type { LayoutId } from "./layout-meta";
 import { Divider, PanelHeader, SectionLabel, rowClass } from "./settings-rows";
 import { createDataSource, linkDataSource } from "./source-actions";
+import { SourceThenLayout } from "./source-picker";
 
-type Step = "pick" | "new-source" | "link-source";
+type Step = "pick" | "new-source" | "link-source" | "other-source";
 
 export function AddViewButton({
   store,
   className,
   allowSources,
+  linked,
   onCreateView,
   onCreated,
 }: {
   store: DatabaseStore;
   className: string;
   allowSources: boolean;
+  linked?: boolean;
   onCreateView: (layout: LayoutId, sourceId: string) => Promise<string | null>;
   onCreated: (viewId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("pick");
+  const finish = (viewId: string | null) => {
+    setOpen(false);
+    setStep("pick");
+    if (viewId) onCreated(viewId);
+  };
 
   return (
     <Popover
@@ -48,7 +56,7 @@ export function AddViewButton({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-[380px] p-1.5"
+        className={step === "other-source" ? "w-[380px] p-0" : "w-[380px] p-1.5"}
         onOpenAutoFocus={(e) => {
           if (step === "pick") return;
           e.preventDefault();
@@ -58,13 +66,14 @@ export function AddViewButton({
           <PickLayout
             store={store}
             allowSources={allowSources}
+            linked={linked}
             onCreateView={onCreateView}
-            onDone={(viewId) => {
-              setOpen(false);
-              setStep("pick");
-              if (viewId) onCreated(viewId);
-            }}
+            onDone={finish}
             onStep={setStep}
+          />
+        ) : step === "other-source" ? (
+          <SourceThenLayout
+            onCreate={async (db, layout) => finish(await onCreateView(layout, db.id))}
           />
         ) : step === "new-source" ? (
           <NewSource
@@ -95,12 +104,14 @@ export function AddViewButton({
 function PickLayout({
   store,
   allowSources,
+  linked,
   onCreateView,
   onDone,
   onStep,
 }: {
   store: DatabaseStore;
   allowSources: boolean;
+  linked?: boolean;
   onCreateView: (layout: LayoutId, sourceId: string) => Promise<string | null>;
   onDone: (viewId: string | null) => void;
   onStep: (step: Step) => void;
@@ -158,6 +169,15 @@ function PickLayout({
         </Menu>
       ) : null}
       <LayoutGrid onSelect={create} autoFocus />
+      {linked ? (
+        <>
+          <Divider />
+          <button type="button" className={rowClass} onClick={() => onStep("other-source")}>
+            <Database size={16} className="shrink-0 text-[var(--text-secondary)]" />
+            View of another data source
+          </button>
+        </>
+      ) : null}
       {allowSources ? (
         <>
           <Divider />

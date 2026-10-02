@@ -8,7 +8,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { type DatabaseStore, useDatabaseData } from "../../store";
-import type { DashboardWidget } from "../../types";
+import type { DashboardWidget, RowDTO } from "../../types";
 import { DatabaseContext, type DatabaseContextValue, useDatabase } from "../../ui/context";
 import { RowPeek } from "../../ui/row-peek";
 import { useRowRefs } from "./row-refs";
@@ -129,6 +129,20 @@ export function MiniView({
   const hidden = capped ? Math.max(0, store.total - store.rows.length) : 0;
 
   const { pageRefs, fileRefs, registerPageRefs } = useRowRefs(store.database, store.rows);
+  const rowIndex = useMemo(() => {
+    const index = new Map<string, RowDTO>();
+    for (const row of store.result?.rows ?? []) index.set(row.id, row);
+    for (const group of store.result?.groups ?? [])
+      for (const row of group.rows ?? []) index.set(row.id, row);
+    return index;
+  }, [store.result]);
+  const rowsRef = useRef(rowIndex);
+  rowsRef.current = rowIndex;
+  const rowById = useCallback((id: string) => rowsRef.current.get(id), []);
+  const writeCells = useCallback(
+    (updates: { pageId: string; values: Record<string, unknown> }[]) => actions.writeCells(updates),
+    [actions],
+  );
 
   const openAs = virtualView.options.openAs;
   const openRow = useCallback(
@@ -154,7 +168,10 @@ export function MiniView({
             openRow,
             refresh: () => void live.current.refresh(),
             reloadRows: actions.reloadRows,
+            rowById,
+            writeCells,
             registerPageRefs,
+            ownerPageId: host.ownerPageId,
           }
         : null,
     [
@@ -163,9 +180,12 @@ export function MiniView({
       pageRefs,
       fileRefs,
       host.currentUserId,
+      host.ownerPageId,
       readOnly,
       actions,
       openRow,
+      rowById,
+      writeCells,
       registerPageRefs,
     ],
   );

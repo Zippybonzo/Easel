@@ -2,15 +2,16 @@
 
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
+import { EmptyState } from "@/ui/empty-state";
 import { ErrorBoundary, ErrorNotice } from "@/ui/error-boundary";
-import { AlertTriangle, Loader2, Lock } from "@/ui/icons";
+import { AlertTriangle, Loader2, Lock, Search } from "@/ui/icons";
 import { Skeleton, TableSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type DatabaseStore, useDatabaseData } from "./store";
-import type { ViewDTO } from "./types";
+import type { RowDTO, ViewDTO } from "./types";
 import {
   DatabaseContext,
   type DatabaseContextValue,
@@ -19,6 +20,7 @@ import {
 } from "./ui/context";
 import { DatabaseTitle } from "./ui/database-title";
 import { RowPeek } from "./ui/row-peek";
+import { SearchHighlightStyle, useSearchHighlight } from "./ui/search-highlight";
 import { DatabaseToolbar } from "./ui/toolbar";
 import { TableView } from "./views/table";
 
@@ -108,6 +110,7 @@ export function DatabaseSurface({
   linked,
   chartOnly,
   ownerBlockId,
+  ownerPageId,
   readOnly: forcedReadOnly,
   onViewChange,
 }: {
@@ -117,6 +120,7 @@ export function DatabaseSurface({
   linked?: boolean;
   chartOnly?: boolean;
   ownerBlockId?: string | null;
+  ownerPageId?: string | null;
   readOnly?: boolean;
   onViewChange?: (viewId: string) => void;
 }) {
@@ -136,6 +140,9 @@ export function DatabaseSurface({
   const [fileRefs, setFileRefs] = useState(new Map<string, FileRefLite>());
   const requestedPages = useRef(new Set<string>());
   const requestedFiles = useRef(new Set<string>());
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const searchQuery = (store.localState.search ?? "").trim();
+  useSearchHighlight(contentRef, searchQuery);
 
   const { database, view, loading, error, members, updateValue, refresh } = store;
   const deepLinked = useRef(false);
@@ -144,6 +151,22 @@ export function DatabaseSurface({
   const reload = useRef(store.reloadRows);
   reload.current = store.reloadRows;
   const reloadRows = useCallback(() => reload.current(), []);
+  const rowIndex = useMemo(() => {
+    const index = new Map<string, RowDTO>();
+    for (const row of store.result?.rows ?? []) index.set(row.id, row);
+    for (const group of store.result?.groups ?? [])
+      for (const row of group.rows ?? []) index.set(row.id, row);
+    return index;
+  }, [store.result]);
+  const rowsRef = useRef(rowIndex);
+  rowsRef.current = rowIndex;
+  const rowById = useCallback((id: string) => rowsRef.current.get(id), []);
+  const write = useRef(store.writeCells);
+  write.current = store.writeCells;
+  const writeCells = useCallback(
+    (updates: { pageId: string; values: Record<string, unknown> }[]) => write.current(updates),
+    [],
+  );
 
   useEffect(() => {
     if (view?.id) viewChanged.current?.(view.id);
@@ -268,7 +291,10 @@ export function DatabaseSurface({
             openRow,
             refresh,
             reloadRows,
+            rowById,
+            writeCells,
             registerPageRefs,
+            ownerPageId: linked ? (ownerPageId ?? null) : null,
           }
         : null,
     [
@@ -282,7 +308,11 @@ export function DatabaseSurface({
       openRow,
       refresh,
       reloadRows,
+      rowById,
+      writeCells,
       registerPageRefs,
+      linked,
+      ownerPageId,
     ],
   );
 
@@ -318,6 +348,7 @@ export function DatabaseSurface({
         layout,
         sourceId: sourceId === databaseId ? null : sourceId,
         ownerBlockId: linked ? ownerBlockId : null,
+        ownerPageId: linked && ownerBlockId ? ownerPageId : null,
       });
       await refresh();
       return res.view.id;
@@ -339,12 +370,12 @@ export function DatabaseSurface({
 
   return (
     <DatabaseContext.Provider value={contextValue}>
-      <div className="flex w-full flex-col">
+      <div className="easel-db-surface flex w-full flex-col" data-database-surface="">
         {inline && !chartOnly && view.options.showTitle !== false && store.container ? (
           <DatabaseTitle
-            databaseId={store.container.pageId}
-            title={store.container.title}
-            icon={store.container.icon}
+            databaseId={linked ? database.pageId : store.container.pageId}
+            title={linked ? database.title : store.container.title}
+            icon={linked ? database.icon : store.container.icon}
             linked={linked}
             readOnly={!!forcedReadOnly || store.container.locked}
           />
@@ -354,12 +385,14 @@ export function DatabaseSurface({
             store={store}
             inline={inline}
             linked={linked}
+            ownerPageId={linked ? ownerPageId : null}
             onCreateView={createView}
             onOpenFullPage={() => router.push(`/${databaseId}`)}
           />
         ) : null}
 
-        <div className="relative mt-2 min-h-[80px]">
+        <div ref={contentRef} className="relative mt-2 min-h-[80px]">
+          {searchQuery ? <SearchHighlightStyle /> : null}
           {loading ? (
             <div className="absolute right-2 top-0 z-10">
               <Loader2 size={14} className="animate-spin text-[var(--text-tertiary)]" />
@@ -374,7 +407,28 @@ export function DatabaseSurface({
                 it with you.
               </span>
             </div>
-          ) : store.queryError && !store.result ? null : (
+          ) : store.queryError && !store.result ? null : searchQuery &&
+            store.result &&
+            store.total === 0 &&
+            view.layout !== "form" ? (
+            <div data-search-ignore>
+              <EmptyState
+                compact
+                icon={<Search size={18} />}
+                title={`No results for “${searchQuery}”`}
+                description="Nothing in this view matches. Try another word, or clear the search to see everything."
+                action={
+                  <button
+                    type="button"
+                    onClick={() => store.setLocalState((s) => ({ ...s, search: "" }))}
+                    className="easel-hover rounded-[8px] px-2.5 py-1 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
+                  >
+                    Clear search
+                  </button>
+                }
+              />
+            </div>
+          ) : (
             <ErrorBoundary
               resetKey={`${view.id}:${view.layout}:${view.databaseId}`}
               label="This view"

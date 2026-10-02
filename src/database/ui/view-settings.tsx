@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiPost } from "@/lib/fetcher";
+import { IconPicker } from "@/ui/emoji-picker";
 import { Icon } from "@/ui/icon";
 import {
   ArrowDownUp,
@@ -22,6 +23,7 @@ import {
   Plus,
   Search,
   Settings2,
+  SlidersHorizontal,
   Trash2,
   Unlink,
 } from "@/ui/icons";
@@ -57,6 +59,8 @@ import {
   rowClass,
 } from "./settings-rows";
 import { changeViewSource, removeDataSource, renameDataSource } from "./source-actions";
+import { ViewIcon, viewIconString, viewIconValue } from "./view-icon";
+import { viewUrl } from "./view-menu";
 
 type Panel =
   | "main"
@@ -93,6 +97,8 @@ export function ViewSettingsButton({
   onOpenFilter,
   onOpenSort,
   onSubscribe,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   store: DatabaseStore;
   className: string;
@@ -101,8 +107,15 @@ export function ViewSettingsButton({
   onOpenFilter: () => void;
   onOpenSort: () => void;
   onSubscribe: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const [panel, setPanel] = useState<Panel>("main");
   const handoff = useRef<(() => void) | null>(null);
 
@@ -125,7 +138,7 @@ export function ViewSettingsButton({
     >
       <PopoverTrigger asChild>
         <button type="button" className={className} aria-label="View settings">
-          <MoreHorizontal size={16} />
+          <SlidersHorizontal size={16} />
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -219,7 +232,7 @@ function MainPanel({
   onSubscribe: () => void;
 }) {
   const { database, container, view, updateView, setViewId, refresh, source, sources } = store;
-  const { readOnly } = useDatabase();
+  const { readOnly, ownerPageId } = useDatabase();
   const { toast } = useToast();
   const [name, setName] = useState(view?.name ?? "");
   if (!database || !container || !view) return null;
@@ -243,13 +256,25 @@ function MainPanel({
   return (
     <div className="flex flex-col">
       <div className="flex items-center gap-1.5 px-1.5 pb-1 pt-1.5">
-        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] shadow-[inset_0_0_0_1px_var(--border)]">
-          <Icon
-            name={layoutIcons[view.layout]}
-            size={16}
-            className="text-[var(--text-secondary)]"
-          />
-        </span>
+        <Popover modal={false}>
+          <PopoverTrigger asChild disabled={readOnly}>
+            <button
+              type="button"
+              aria-label="Change view icon"
+              className="easel-hover flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] disabled:pointer-events-none"
+            >
+              <ViewIcon view={view} size={16} />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-auto p-0">
+            <IconPicker
+              value={viewIconValue(view.icon)}
+              allowedTabs={["Icons", "Emoji"]}
+              onChange={(icon) => updateView({ icon: viewIconString(icon) })}
+              onRemove={view.icon ? () => updateView({ icon: null }) : undefined}
+            />
+          </PopoverContent>
+        </Popover>
         <Input
           aria-label="View name"
           value={name}
@@ -341,7 +366,7 @@ function MainPanel({
         label="Copy link to view"
         chevron={false}
         onClick={() => {
-          void navigator.clipboard.writeText(`${location.origin}/${container.pageId}/v/${view.id}`);
+          void navigator.clipboard.writeText(viewUrl(view, container.pageId, ownerPageId));
           toast("Link to view copied");
           onClose();
         }}

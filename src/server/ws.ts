@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import { SESSION_COOKIE } from "./auth/constants";
 import { type SessionUser, readSession, toSessionUser } from "./auth/session";
 import { type EaselEnv, env, runWithEnv } from "./cf";
-import { db, first } from "./db/client";
+import { db } from "./db/client";
+import { workspaceOfPage } from "./db/queries/lookup";
 import { users } from "./db/schema";
 import { pageDocStub, presenceStub } from "./durable-objects/client";
 import { resolvePagePermission } from "./permissions";
@@ -32,18 +33,15 @@ export async function admitPageSocket(
   pageId: string,
 ): Promise<SocketAdmission> {
   if (!user) return REFUSED;
-  const page = await first<{ workspace_id: string | null }>(
-    "SELECT workspace_id FROM pages WHERE id = ?",
-    [pageId],
-  );
-  if (!page?.workspace_id) return REFUSED;
-  if (!(await activeRoleIn(user, page.workspace_id))) return REFUSED;
+  const workspaceId = await workspaceOfPage(pageId);
+  if (!workspaceId) return REFUSED;
+  if (!(await activeRoleIn(user, workspaceId))) return REFUSED;
   const level = await resolvePagePermission(user as SessionUser, pageId);
   if (level === "none") return REFUSED;
   return {
     ok: true,
     level,
-    workspaceId: page.workspace_id,
+    workspaceId,
     readOnly: !atLeast(level, "edit"),
   };
 }

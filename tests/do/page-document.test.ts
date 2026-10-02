@@ -1148,3 +1148,43 @@ describe("PageDocument derived writes", () => {
     expect(indexJobs()).toBe(3);
   }, 20_000);
 });
+
+describe("PageDocument snapshot debounce", () => {
+  beforeAll(prepareSchema);
+
+  type Internals = { dirty: boolean; lastEditAt: number; dirtySince: number };
+  const internals = (pageId: string, fn: (i: Internals, state: DurableObjectState) => unknown) =>
+    runInDurableObject(stubFor(pageId), async (instance: unknown, state: DurableObjectState) =>
+      fn(instance as Internals, state),
+    );
+
+  it("writes to D1 after a pause in edits, but never later than the cap", async () => {
+    const pageId = "page-debounce";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const editor = await openClient(pageId, "edit", { userId: "alice" });
+    appendToGroup(editor.doc, "typed once");
+    expect(await waitFor(async () => !!(await internals(pageId, (i) => i.dirty)))).toBe(true);
+
+    await internals(pageId, (i) => {
+      i.lastEditAt = Date.now();
+    });
+    expect(await runDurableObjectAlarm(stubFor(pageId))).toBe(true);
+    expect((await documentRow(pageId))?.plain_text ?? "").not.toContain("typed once");
+    await internals(pageId, async (i, state) => {
+      expect(i.dirty).toBe(true);
+      expect(await state.storage.getAlarm()).not.toBeNull();
+      i.lastEditAt = Date.now();
+      i.dirtySince = Date.now() - 11_000;
+    });
+    expect(await runDurableObjectAlarm(stubFor(pageId))).toBe(true);
+    expect((await documentRow(pageId))?.plain_text).toContain("typed once");
+
+    await internals(pageId, (i, state) => {
+      expect(i.dirty).toBe(false);
+      const log = state.storage.sql.exec("SELECT COUNT(*) AS n FROM updates").toArray();
+      expect(Number(log[0]!.n)).toBe(0);
+      expect(hasText(storedDoc(state), "typed once")).toBe(true);
+    });
+    editor.close();
+  });
+});

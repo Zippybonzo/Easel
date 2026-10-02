@@ -4,60 +4,58 @@ import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
 import { Chip } from "@/ui/chip";
-import { Icon } from "@/ui/icon";
 import {
   ArrowDownUp,
   ChevronDown,
   Copy,
-  Filter,
+  ListFilter,
   Maximize2,
   Pencil,
   Plus,
-  Search,
   Trash2,
-  X,
 } from "@/ui/icons";
-import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useCallback, useEffect, useState } from "react";
 import { propertyType } from "../properties/registry";
 import { filterOperatorLabels, unaryOperators } from "../properties/registry.types";
-import { hasManySources, sourceById, sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
-import type { ViewDTO } from "../types";
 import { AddViewButton } from "./add-view";
 import { AutomationsButton } from "./automations";
 import { useDatabase } from "./context";
+import { DatabaseSearch } from "./database-search";
 import { FilterEditor } from "./filter-editor";
-import { type LayoutId, layoutIcons } from "./layout-meta";
+import type { LayoutId } from "./layout-meta";
 import { SortEditor } from "./sort-editor";
 import { ViewSettingsButton } from "./view-settings";
+import { ViewTabs } from "./view-tabs";
 
 const toolbarIconClass =
-  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]";
+  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
 
 export function DatabaseToolbar({
   store,
   inline,
   linked,
+  ownerPageId,
   onCreateView,
   onOpenFullPage,
 }: {
   store: DatabaseStore;
   inline?: boolean;
   linked?: boolean;
+  ownerPageId?: string | null;
   onCreateView: (layout: LayoutId, sourceId: string) => Promise<string | null>;
   onOpenFullPage?: () => void;
 }) {
-  const { database, container, view, setViewId, updateView } = store;
+  const { database, view, setViewId } = store;
   const { readOnly } = useDatabase();
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [subscribeOpen, setSubscribeOpen] = useState(false);
+  const [feedViewId, setFeedViewId] = useState<string | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     const open = (e: Event) => {
@@ -71,147 +69,102 @@ export function DatabaseToolbar({
 
   const filterCount = countFilters(view.filter);
   const sortCount = view.sorts.length;
-  const multiSource = hasManySources(container);
+  const compact = !!inline || !!linked;
   const rowTools = view.layout !== "dashboard";
-  const tabTitle = (v: ViewDTO) => {
-    const src = sourceById(container, v.databaseId);
-    return src ? `${v.name} · ${sourceTitle(src)}` : v.name;
-  };
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2 border-b border-[var(--border)]">
-        <div className="easel-scroll easel-touch-scroll flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pb-1">
-          {database.views.map((v) => (
-            <div key={v.id} className="group/tab relative flex shrink-0 items-center">
-              {renaming === v.id ? (
-                <input
-                  autoFocus
-                  data-bare
-                  defaultValue={v.name}
-                  className="h-7 w-24 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[14px] outline-none"
-                  onBlur={(e) => {
-                    setRenaming(null);
-                    if (e.target.value.trim())
-                      updateView({ id: v.id, name: e.target.value.trim() } as any);
-                  }}
-                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                />
-              ) : (
+      <div className={cn("flex items-center gap-3", compact ? "min-h-8" : "min-h-9")}>
+        <ViewTabs
+          store={store}
+          compact={compact}
+          canEdit={!readOnly}
+          ownerPageId={ownerPageId}
+          onEditView={(viewId) => {
+            if (viewId !== view.id) setViewId(viewId);
+            requestAnimationFrame(() => setSettingsOpen(true));
+          }}
+          onManageCalendar={setFeedViewId}
+          addButton={
+            readOnly ? null : (
+              <AddViewButton
+                store={store}
+                className={toolbarIconClass}
+                allowSources={!linked}
+                linked={linked}
+                onCreateView={onCreateView}
+                onCreated={(id) => setViewId(id)}
+              />
+            )
+          }
+        />
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+            <Tooltip label="Filter" disabled={filterOpen}>
+              <PopoverTrigger asChild>
                 <button
                   type="button"
-                  title={multiSource ? tabTitle(v) : undefined}
+                  aria-label="Filter"
                   className={cn(
-                    "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] font-medium",
-                    v.id === view.id
-                      ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
-                      : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
+                    toolbarIconClass,
+                    filterCount &&
+                      "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)]",
+                    !rowTools && "hidden",
                   )}
-                  onClick={() =>
-                    v.id === view.id ? !readOnly && setRenaming(v.id) : setViewId(v.id)
-                  }
                 >
-                  <Icon name={layoutIcons[v.layout]} size={15} />
-                  {v.name}
+                  <ListFilter size={16} />
+                  {filterCount ? <span className="text-[13px]">{filterCount}</span> : null}
                 </button>
-              )}
-            </div>
-          ))}
-          {readOnly ? null : (
-            <AddViewButton
-              store={store}
-              className={toolbarIconClass}
-              allowSources={!linked}
-              onCreateView={onCreateView}
-              onCreated={(id) => setViewId(id)}
-            />
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-0.5 pb-1">
-          <Popover open={filterOpen} onOpenChange={setFilterOpen}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label="Filter"
-                className={cn(
-                  toolbarIconClass,
-                  filterCount && "w-auto gap-1 px-1.5 text-[var(--accent)]",
-                  !rowTools && "hidden",
-                )}
-              >
-                <Filter size={16} />
-                {filterCount ? <span className="text-[13px]">{filterCount}</span> : null}
-              </button>
-            </PopoverTrigger>
+              </PopoverTrigger>
+            </Tooltip>
             <PopoverContent className="w-[420px] p-0">
               <FilterEditor store={store} />
             </PopoverContent>
           </Popover>
 
           <Popover open={sortOpen} onOpenChange={setSortOpen}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label="Sort"
-                className={cn(
-                  toolbarIconClass,
-                  sortCount && "w-auto gap-1 px-1.5 text-[var(--accent)]",
-                  !rowTools && "hidden",
-                )}
-              >
-                <ArrowDownUp size={16} />
-                {sortCount ? <span className="text-[13px]">{sortCount}</span> : null}
-              </button>
-            </PopoverTrigger>
+            <Tooltip label="Sort" disabled={sortOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Sort"
+                  className={cn(
+                    toolbarIconClass,
+                    sortCount &&
+                      "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)]",
+                    !rowTools && "hidden",
+                  )}
+                >
+                  <ArrowDownUp size={16} />
+                  {sortCount ? <span className="text-[13px]">{sortCount}</span> : null}
+                </button>
+              </PopoverTrigger>
+            </Tooltip>
             <PopoverContent className="w-[360px] p-0">
               <SortEditor store={store} />
             </PopoverContent>
           </Popover>
 
-          {readOnly ? null : <AutomationsButton databaseId={database.pageId} />}
-
-          {!rowTools ? null : searchOpen ? (
-            <span className="flex items-center gap-1">
-              <Input
-                autoFocus
-                data-bare
-                placeholder="Search in database…"
-                className="h-7 w-40"
-                onChange={(e) => store.setLocalState((s) => ({ ...s, search: e.target.value }))}
-                onBlur={(e) => !e.target.value && setSearchOpen(false)}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  store.setLocalState((s) => ({ ...s, search: "" }));
-                  setSearchOpen(false);
-                }}
-                aria-label="Close search"
-              >
-                <X size={14} className="text-[var(--text-tertiary)]" />
-              </button>
+          {readOnly ? null : (
+            <span className="contents max-sm:hidden">
+              <AutomationsButton databaseId={database.pageId} />
             </span>
-          ) : (
-            <button
-              type="button"
-              className={toolbarIconClass}
-              onClick={() => setSearchOpen(true)}
-              aria-label="Search"
-            >
-              <Search size={16} />
-            </button>
           )}
 
+          {rowTools ? <DatabaseSearch store={store} iconClass={toolbarIconClass} /> : null}
+
           {inline && onOpenFullPage ? (
-            <button
-              type="button"
-              className={toolbarIconClass}
-              onClick={onOpenFullPage}
-              aria-label="Open as full page"
-            >
-              <Maximize2 size={16} />
-            </button>
+            <Tooltip label="Open as full page">
+              <button
+                type="button"
+                className={toolbarIconClass}
+                onClick={onOpenFullPage}
+                aria-label="Open as full page"
+              >
+                <Maximize2 size={16} />
+              </button>
+            </Tooltip>
           ) : null}
 
           <ViewSettingsButton
@@ -219,17 +172,23 @@ export function DatabaseToolbar({
             className={toolbarIconClass}
             inline={inline}
             linked={linked}
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
             onOpenFilter={() => setFilterOpen(true)}
             onOpenSort={() => setSortOpen(true)}
-            onSubscribe={() => setSubscribeOpen(true)}
+            onSubscribe={() => setFeedViewId(view.id)}
           />
 
           {readOnly || !store.sourceAccessible || !rowTools ? null : <NewRowButton store={store} />}
         </div>
       </div>
 
-      {view.layout === "calendar" ? (
-        <CalendarFeedDialog viewId={view.id} open={subscribeOpen} onOpenChange={setSubscribeOpen} />
+      {feedViewId ? (
+        <CalendarFeedDialog
+          viewId={feedViewId}
+          open
+          onOpenChange={(open) => !open && setFeedViewId(null)}
+        />
       ) : null}
 
       {filterCount ? <FilterChips store={store} /> : null}

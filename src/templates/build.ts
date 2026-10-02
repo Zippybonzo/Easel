@@ -1,6 +1,8 @@
-import { DATABASE_REF_PREFIX, type TemplateBlock } from "./types";
+import { DATABASE_REF_PREFIX, PAGE_REF_PREFIX, type TemplateBlock } from "./types";
 
-type Span = string | { text: string; bold?: boolean; italic?: boolean; code?: boolean };
+type Span =
+  | string
+  | { text: string; bold?: boolean; italic?: boolean; code?: boolean; href?: string };
 type Inline = Span | Span[];
 
 const inline = (input: Inline) => {
@@ -13,9 +15,17 @@ const inline = (input: Inline) => {
       if (part.bold) styles.bold = true;
       if (part.italic) styles.italic = true;
       if (part.code) styles.code = true;
-      return { type: "text", text: part.text, styles };
+      const node = { type: "text", text: part.text, styles };
+      return part.href ? { type: "link", href: part.href, content: [node] } : node;
     });
 };
+
+type BlockColors = { color?: string; background?: string };
+
+const colorProps = ({ color, background }: BlockColors = {}) => ({
+  ...(color ? { textColor: color } : {}),
+  ...(background ? { backgroundColor: background } : {}),
+});
 
 export const p = (text: Inline = "", children?: TemplateBlock[]): TemplateBlock => ({
   type: "paragraph",
@@ -23,9 +33,9 @@ export const p = (text: Inline = "", children?: TemplateBlock[]): TemplateBlock 
   ...(children ? { children } : {}),
 });
 
-export const h = (level: 1 | 2 | 3, text: string): TemplateBlock => ({
+export const h = (level: 1 | 2 | 3, text: Inline, colors?: BlockColors): TemplateBlock => ({
   type: "heading",
-  props: { level },
+  props: { level, ...colorProps(colors) },
   content: inline(text),
 });
 
@@ -57,10 +67,16 @@ export const quote = (text: Inline): TemplateBlock => ({
   content: inline(text),
 });
 
-export const callout = (text: Inline, icon: string, color = "gray"): TemplateBlock => ({
+export const callout = (
+  text: Inline,
+  icon: string,
+  color = "gray",
+  children?: TemplateBlock[],
+): TemplateBlock => ({
   type: "callout",
   props: { icon, color },
   content: inline(text),
+  ...(children ? { children } : {}),
 });
 
 export const divider = (): TemplateBlock => ({ type: "divider" });
@@ -76,7 +92,39 @@ export const columns = (...cols: TemplateBlock[][]): TemplateBlock => ({
   children: cols.map((children) => ({ type: "column", children })),
 });
 
+/** Columns with relative widths, e.g. `weightedColumns([1, 1.5, 1], left, middle, right)`. */
+export const weightedColumns = (widths: number[], ...cols: TemplateBlock[][]): TemplateBlock => ({
+  type: "columnList",
+  children: cols.map((children, i) => ({
+    type: "column",
+    props: { width: widths[i] ?? 1 },
+    children,
+  })),
+});
+
 export const databaseBlock = (key: string, title: string): TemplateBlock => ({
   type: "childDatabase",
   props: { databaseId: `${DATABASE_REF_PREFIX}${key}`, title },
+});
+
+/** A link to one of the template's own sub-pages. */
+export const pageLink = (key: string): TemplateBlock => ({
+  type: "childPage",
+  props: { pageId: `${PAGE_REF_PREFIX}${key}` },
+});
+
+/** A link to one of the template's databases, opened as a full page. */
+export const databaseLink = (key: string): TemplateBlock => ({
+  type: "childPage",
+  props: { pageId: `${DATABASE_REF_PREFIX}${key}` },
+});
+
+export const image = (caption = ""): TemplateBlock => ({
+  type: "image",
+  props: { url: "", caption },
+});
+
+export const embed = (provider = "", height = 420): TemplateBlock => ({
+  type: "embed",
+  props: { url: "", provider, height },
 });
