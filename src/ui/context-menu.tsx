@@ -91,7 +91,7 @@ export function ContextMenuContent({
       <ContextMenuPrimitive.Content
         collisionPadding={12}
         onCloseAutoFocus={onCloseAutoFocus}
-        className={cn(menuContentClass, "min-w-[200px]", className)}
+        className={cn(menuContentClass, "z-[80] min-w-[200px]", className)}
         style={{
           boxShadow: "var(--shadow-popover)",
           maxHeight: "min(70vh, var(--radix-context-menu-content-available-height))",
@@ -295,7 +295,7 @@ export function ContextMenuSubContent({
       <ContextMenuPrimitive.SubContent
         collisionPadding={12}
         sideOffset={4}
-        className={cn(menuContentClass, "min-w-[180px]", className)}
+        className={cn(menuContentClass, "z-[80] min-w-[180px]", className)}
         style={{
           boxShadow: "var(--shadow-popover)",
           maxHeight: "min(70vh, var(--radix-context-menu-content-available-height))",

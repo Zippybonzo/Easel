@@ -222,6 +222,7 @@ function BoardColumn({
     : null;
   const [renaming, setRenaming] = useState(false);
   const renameRequested = useRef(false);
+  const renameInput = useRef<HTMLInputElement>(null);
   const renameCancelled = useRef(false);
   const { toast } = useToast();
   const hideGroup = () =>
@@ -347,6 +348,13 @@ function BoardColumn({
       },
   ];
 
+  const focusRename = (event: Event) => {
+    if (!renameRequested.current) return;
+    renameRequested.current = false;
+    event.preventDefault();
+    requestAnimationFrame(() => renameInput.current?.focus());
+  };
+
   const commitRename = (value: string) => {
     setRenaming(false);
     const name = value.trim();
@@ -382,7 +390,7 @@ function BoardColumn({
           <div className="sticky top-0 z-10 mb-2 flex items-center gap-1.5 bg-[var(--bg-primary)] px-1 py-1">
             {renaming ? (
               <Input
-                autoFocus
+                ref={renameInput}
                 className="h-7 min-w-0 flex-1"
                 defaultValue={column.label}
                 aria-label="Group name"
@@ -434,7 +442,7 @@ function BoardColumn({
                   <MoreHorizontal size={14} />
                 </button>
               </MenuTrigger>
-              <MenuContent>
+              <MenuContent onCloseAutoFocus={focusRename}>
                 <MenuEntries entries={entries} />
               </MenuContent>
             </Menu>
@@ -452,13 +460,7 @@ function BoardColumn({
             ) : null}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent
-          onCloseAutoFocus={(event) => {
-            if (!renameRequested.current) return;
-            renameRequested.current = false;
-            event.preventDefault();
-          }}
-        >
+        <ContextMenuContent onCloseAutoFocus={focusRename}>
           <ContextMenuEntries entries={entries} />
         </ContextMenuContent>
       </ContextMenu>
