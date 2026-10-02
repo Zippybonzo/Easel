@@ -2,86 +2,58 @@
 
 import { cn } from "@/lib/cn";
 import { readStorage, writeStorage } from "@/lib/storage";
-import {
-  type IconNode,
-  Icon as LucideIcon,
-  type LucideIcon as LucideIconComponent,
-  type LucideProps,
-} from "lucide-react";
+import { type IconNode, Icon as LucideIcon, type LucideProps, Square } from "lucide-react";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import {
-  AlignLeft,
-  ArrowUpRight,
-  BadgeCheck,
-  BarChart3,
-  Calendar,
-  ChevronDownCircle,
-  CircleDashed,
-  ClipboardList,
-  Clock,
-  Columns3,
-  Combine,
-  Fingerprint,
-  GanttChart,
-  Hash,
-  History,
-  LayoutGrid,
-  Link,
-  List,
-  Mail,
-  Map as MapIcon,
-  MapPin,
-  MousePointerClick,
-  Newspaper,
-  Paperclip,
-  Phone,
-  Sigma,
-  Square,
-  SquareCheck,
-  Table2,
-  Type,
-  User,
-  UserCog,
-  UserPlus,
-} from "./icons";
+import * as custom from "./icons/custom";
+import { type IconComponent, createIcon as icon } from "./icons/glyph";
+import * as ph from "./icons/phosphor";
 
 export type IconName = string;
 
-const BUNDLED: Record<string, LucideIconComponent> = {
-  AlignLeft,
-  ArrowUpRight,
-  BadgeCheck,
-  BarChart3,
-  Calendar,
-  ChevronDownCircle,
-  CircleDashed,
-  ClipboardList,
-  Clock,
-  Columns3,
-  Combine,
-  Fingerprint,
-  GanttChart,
-  Hash,
-  History,
-  LayoutGrid,
-  Link,
-  List,
-  Mail,
-  Map: MapIcon,
-  MapPin,
-  MousePointerClick,
-  Newspaper,
-  Paperclip,
-  Phone,
-  Sigma,
-  Square,
-  SquareCheck,
-  Table2,
-  Type,
-  User,
-  UserCog,
-  UserPlus,
+/*
+ * Glyphs for the app's own `<Icon name>` uses: view layouts ("view.*") and property types
+ * ("prop.*"), named so they can never collide with an icon someone picked for a page. Any
+ * other name is a stored `{ type: "lucide", name }` choice and loads from Lucide as before.
+ */
+const UI: Record<string, IconComponent> = {
+  "view.table": icon("view.table", ph.Table_fill),
+  "view.board": icon("view.board", ph.Kanban_fill),
+  "view.gallery": icon("view.gallery", ph.SquaresFour_fill),
+  "view.list": icon("view.list", ph.ListBullets_bold, "bold"),
+  "view.calendar": icon("view.calendar", custom.calendar),
+  "view.timeline": icon("view.timeline", custom.timeline),
+  "view.chart": icon("view.chart", ph.ChartBar_fill),
+  "view.map": icon("view.map", ph.MapTrifold_fill),
+  "view.feed": icon("view.feed", ph.Newspaper_fill),
+  "view.form": icon("view.form", ph.ClipboardText_fill),
+  "view.dashboard": icon("view.dashboard", ph.Layout_fill),
+  "prop.title": icon("prop.title", ph.TextAa_bold, "bold"),
+  "prop.text": icon("prop.text", ph.TextAlignLeft_bold, "bold"),
+  "prop.number": icon("prop.number", ph.Hash_bold, "bold"),
+  "prop.select": icon("prop.select", ph.CaretCircleDown_fill),
+  "prop.multi_select": icon("prop.multi_select", ph.ListBullets_bold, "bold"),
+  "prop.status": icon("prop.status", ph.Spinner_bold, "bold"),
+  "prop.date": icon("prop.date", custom.calendar),
+  "prop.person": icon("prop.person", ph.Users_fill),
+  "prop.files": icon("prop.files", ph.Paperclip_bold, "bold"),
+  "prop.checkbox": icon("prop.checkbox", ph.CheckSquare_fill),
+  "prop.url": icon("prop.url", ph.Link_bold, "bold"),
+  "prop.email": icon("prop.email", ph.At_bold, "bold"),
+  "prop.phone": icon("prop.phone", ph.Phone_fill),
+  "prop.formula": icon("prop.formula", ph.Sigma_bold, "bold"),
+  "prop.relation": icon("prop.relation", ph.ArrowUpRight_bold, "bold"),
+  "prop.rollup": icon("prop.rollup", ph.Stack_fill),
+  "prop.created_time": icon("prop.created_time", ph.Clock_fill),
+  "prop.last_edited_time": icon("prop.last_edited_time", ph.ClockCounterClockwise_bold, "bold"),
+  "prop.created_by": icon("prop.created_by", ph.UserCirclePlus_fill),
+  "prop.last_edited_by": icon("prop.last_edited_by", ph.UserCircleGear_fill),
+  "prop.unique_id": icon("prop.unique_id", ph.IdentificationCard_fill),
+  "prop.button": icon("prop.button", ph.CursorClick_fill),
+  "prop.place": icon("prop.place", ph.MapPin_fill),
+  "prop.verification": icon("prop.verification", ph.SealCheck_fill),
 };
+
+export const uiIconNames = Object.keys(UI);
 
 type Registry = {
   imports: Record<string, () => Promise<{ __iconNode: IconNode }>>;
@@ -206,7 +178,7 @@ export function loadIconNames() {
 type IconProps = { name: string; size?: number } & Omit<LucideProps, "size" | "ref">;
 
 export function Icon({ name, size = 16, className, style, ...props }: IconProps) {
-  const Bundled = BUNDLED[name] ?? BUNDLED[canonical(name)];
+  const Bundled = UI[name];
   if (Bundled)
     return <Bundled size={size} className={cn("shrink-0", className)} style={style} {...props} />;
   return <LazyIcon name={name} size={size} className={className} style={style} {...props} />;
