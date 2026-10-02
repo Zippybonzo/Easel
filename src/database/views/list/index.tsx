@@ -224,7 +224,7 @@ function ListRow({
         <button
           type="button"
           onClick={onOpen}
-          className="flex min-w-0 flex-1 items-center gap-2 px-1 py-2 text-left"
+          className="easel-list-row-main flex min-w-0 flex-1 items-center gap-2 px-1 py-2 text-left"
         >
           {icons ? <PageIcon icon={row.icon} size={18} /> : null}
           <span className="min-w-0 flex-1 truncate text-[15px] font-medium">

@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
+import type { PageStyle } from "@/lib/page-style";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
@@ -47,6 +48,7 @@ import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageMenuExtras } from "../wiki/page-menu";
 import { announceNavigation } from "./nav-intent";
+import { PageStyleMenu } from "./page-style-menu";
 import { usePresence, useWorkspace } from "./providers";
 
 const loadShareDialog = () => import("./share-dialog").then((m) => m.ShareDialog);
@@ -89,6 +91,7 @@ export type PageMeta = {
   fullWidth: boolean;
   smallText: boolean;
   font: "default" | "serif" | "mono";
+  style: PageStyle;
   locked: boolean;
   hasCover: boolean;
   lastEditedAt: string | null;
@@ -428,6 +431,9 @@ function TopbarImpl({
                         </button>
                       ))}
                     </div>
+                  ) : null}
+                  {page.canEdit && page.kind === "page" ? (
+                    <PageStyleMenu pageId={page.id} style={page.style} font={page.font} />
                   ) : null}
                   {mobile ? (
                     <>
