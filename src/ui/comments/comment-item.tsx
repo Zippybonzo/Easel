@@ -1,14 +1,25 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import type { MenuInput } from "@/lib/menu-entries";
 import { relativeTime } from "@/lib/time";
 import type { CommentDTO } from "@/server/db/queries/comments";
-import { Link2, MoreHorizontal, Pencil, SmilePlus, Trash2 } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Link2,
+  MoreHorizontal,
+  Pencil,
+  RotateCcw,
+  SmilePlus,
+  Trash2,
+} from "@/ui/icons";
 import { useState } from "react";
 import { Avatar } from "../avatar";
 import { iconButtonClass } from "../button";
 import { IconPicker } from "../emoji-picker";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "../menu";
+import { Menu, MenuContent, MenuTrigger } from "../menu";
+import { EntriesContextMenu, MenuEntries } from "../menu-entries";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Tooltip } from "../tooltip";
 import { Composer, type Member } from "./composer";
@@ -31,6 +42,21 @@ export function CommentBody({ body }: { body: any[] }) {
     </p>
   );
 }
+
+const QUICK_REACTIONS = [
+  { emoji: "👍", label: "Thumbs up" },
+  { emoji: "❤️", label: "Heart" },
+  { emoji: "😄", label: "Smile" },
+  { emoji: "🎉", label: "Celebrate" },
+  { emoji: "👀", label: "Eyes" },
+];
+
+const commentText = (body: any[]) =>
+  body
+    .map((node) =>
+      node?.type === "mention" ? `@${node.props?.label ?? node.props?.id}` : (node?.text ?? ""),
+    )
+    .join("");
 
 export function ReactionPills({
   comment,
@@ -114,6 +140,7 @@ export function CommentRow({
   onEdit,
   onDelete,
   onCopyLink,
+  onToggleResolved,
 }: {
   comment: CommentDTO;
   meId: string;
@@ -125,82 +152,119 @@ export function CommentRow({
   onEdit: (body: any[]) => Promise<void>;
   onDelete: () => void;
   onCopyLink: () => void;
+  /** Only the first comment of a thread resolves or reopens it. */
+  onToggleResolved?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const mine = comment.authorId === meId;
   const name = comment.author?.name ?? "Unknown";
   const canDelete = mine || canModerate;
 
+  const entries: MenuInput[] = [
+    canReact && {
+      type: "sub",
+      label: "Add reaction",
+      icon: <SmilePlus size={15} />,
+      entries: QUICK_REACTIONS.map(
+        ({ emoji, label }): MenuInput => ({
+          type: "check",
+          label,
+          icon: <span className="text-[14px] leading-none">{emoji}</span>,
+          checked: comment.reactions.some((r) => r.emoji === emoji && r.users.includes(meId)),
+          onChange: () => onReact(emoji),
+        }),
+      ),
+    },
+    mine && {
+      type: "item",
+      label: "Edit",
+      icon: <Pencil size={15} />,
+      onSelect: () => setEditing(true),
+    },
+    {
+      type: "item",
+      label: "Copy text",
+      icon: <Copy size={15} />,
+      onSelect: () => void navigator.clipboard.writeText(commentText(comment.body)).catch(() => {}),
+    },
+    { type: "item", label: "Copy link", icon: <Link2 size={15} />, onSelect: onCopyLink },
+    isRoot &&
+      onToggleResolved && {
+        type: "item",
+        label: comment.resolved ? "Reopen thread" : "Resolve thread",
+        icon: comment.resolved ? <RotateCcw size={15} /> : <Check size={15} />,
+        onSelect: onToggleResolved,
+      },
+    canDelete && { type: "separator" },
+    canDelete && {
+      type: "item",
+      label: isRoot ? "Delete thread" : "Delete",
+      icon: <Trash2 size={15} />,
+      danger: true,
+      onSelect: onDelete,
+    },
+  ];
+
   return (
-    <div id={`comment-${comment.id}`} className="group/comment relative flex gap-2 py-1.5">
-      <Avatar name={name} src={comment.author?.avatarUrl} userId={comment.authorId} size={24} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 leading-[24px]">
-          <span className="truncate text-[14px] font-medium">{name}</span>
-          <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-            {relativeTime(comment.createdAt)}
-          </span>
-          {comment.editedAt ? (
-            <Tooltip label={`Edited ${new Date(comment.editedAt).toLocaleString()}`} side="top">
-              <span className="shrink-0 cursor-default text-[12px] text-[var(--text-tertiary)]">
-                (edited)
-              </span>
-            </Tooltip>
+    <EntriesContextMenu entries={entries}>
+      <div id={`comment-${comment.id}`} className="group/comment relative flex gap-2 py-1.5">
+        <Avatar name={name} src={comment.author?.avatarUrl} userId={comment.authorId} size={24} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 leading-[24px]">
+            <span className="truncate text-[14px] font-medium">{name}</span>
+            <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+              {relativeTime(comment.createdAt)}
+            </span>
+            {comment.editedAt ? (
+              <Tooltip label={`Edited ${new Date(comment.editedAt).toLocaleString()}`} side="top">
+                <span className="shrink-0 cursor-default text-[12px] text-[var(--text-tertiary)]">
+                  (edited)
+                </span>
+              </Tooltip>
+            ) : null}
+          </div>
+          {editing ? (
+            <Composer
+              autoFocus
+              members={members}
+              initialBody={comment.body}
+              submitLabel="Save"
+              onCancel={() => setEditing(false)}
+              onSubmit={async (body) => {
+                await onEdit(body);
+                setEditing(false);
+              }}
+            />
+          ) : (
+            <CommentBody body={comment.body} />
+          )}
+          {canReact || comment.reactions.length ? (
+            <ReactionPills comment={comment} meId={meId} onToggle={canReact ? onReact : () => {}} />
           ) : null}
         </div>
-        {editing ? (
-          <Composer
-            autoFocus
-            members={members}
-            initialBody={comment.body}
-            submitLabel="Save"
-            onCancel={() => setEditing(false)}
-            onSubmit={async (body) => {
-              await onEdit(body);
-              setEditing(false);
-            }}
-          />
-        ) : (
-          <CommentBody body={comment.body} />
-        )}
-        {canReact || comment.reactions.length ? (
-          <ReactionPills comment={comment} meId={meId} onToggle={canReact ? onReact : () => {}} />
+        {!editing ? (
+          <div
+            className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[10px] bg-[var(--bg-primary)] p-0.5 opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/comment:opacity-100"
+            style={{ boxShadow: "var(--shadow-popover)" }}
+          >
+            {canReact ? <ReactButton onPick={onReact} /> : null}
+            <Menu>
+              <MenuTrigger asChild>
+                <button
+                  type="button"
+                  className={cn(iconButtonClass, "h-6 w-6")}
+                  aria-label="Comment actions"
+                >
+                  <MoreHorizontal size={14} />
+                </button>
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuEntries entries={entries} />
+              </MenuContent>
+            </Menu>
+          </div>
         ) : null}
       </div>
-      {!editing ? (
-        <div
-          className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[10px] bg-[var(--bg-primary)] p-0.5 opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/comment:opacity-100"
-          style={{ boxShadow: "var(--shadow-popover)" }}
-        >
-          {canReact ? <ReactButton onPick={onReact} /> : null}
-          <Menu>
-            <MenuTrigger asChild>
-              <button
-                type="button"
-                className={cn(iconButtonClass, "h-6 w-6")}
-                aria-label="Comment actions"
-              >
-                <MoreHorizontal size={14} />
-              </button>
-            </MenuTrigger>
-            <MenuContent align="end">
-              {mine ? (
-                <MenuItem icon={<Pencil size={14} />} onSelect={() => setEditing(true)}>
-                  Edit
-                </MenuItem>
-              ) : null}
-              {canDelete ? (
-                <MenuItem icon={<Trash2 size={14} />} destructive onSelect={onDelete}>
-                  {isRoot ? "Delete thread" : "Delete"}
-                </MenuItem>
-              ) : null}
-              <MenuItem icon={<Link2 size={14} />} onSelect={onCopyLink}>
-                Copy link
-              </MenuItem>
-            </MenuContent>
-          </Menu>
-        </div>
-      ) : null}
-    </div>
+    </EntriesContextMenu>
   );
 }

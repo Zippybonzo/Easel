@@ -2,12 +2,14 @@
 
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
 import { pausedNote } from "@/lib/membership-labels";
+import type { MenuInput } from "@/lib/menu-entries";
 import { relativeTime } from "@/lib/time";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
+import { AtSign, Loader2, RefreshCw, RotateCcw, Trash2, UserCog, UserMinus } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
+import { EntriesContextMenu } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
-import { Loader2, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
 import { InviteLinks } from "./invite-links";
@@ -136,6 +138,67 @@ export function MembersSettings({
     }
   };
 
+  const changeMapping = async (mapping: any, workspaceRole: string) => {
+    await apiPut("/api/role-mappings", {
+      discordRoleId: mapping.discordRoleId,
+      workspaceRole,
+    });
+    setRoleMappings((prev: any[]) =>
+      prev.map((x) => (x.discordRoleId === mapping.discordRoleId ? { ...x, workspaceRole } : x)),
+    );
+  };
+
+  const removeMapping = async (mapping: any) => {
+    await apiDelete(`/api/role-mappings?discordRoleId=${mapping.discordRoleId}`);
+    setRoleMappings((prev: any[]) => prev.filter((x) => x.discordRoleId !== mapping.discordRoleId));
+  };
+
+  const setDisabled = (m: Member) =>
+    change(
+      m,
+      { disabled: !m.disabled },
+      m.disabled
+        ? { disabled: false, status: "active", statusReason: null }
+        : { disabled: true, status: "removed", statusReason: "removed_by_admin" },
+    );
+
+  const memberEntries = (m: Member, lockedOwner: boolean, self: boolean): MenuInput[] => [
+    canManage &&
+      !lockedOwner &&
+      !m.disabled && {
+        type: "sub",
+        label: "Change role",
+        icon: <UserCog size={15} />,
+        entries: [
+          {
+            type: "radios",
+            value: m.role,
+            onChange: async (role) => {
+              if (await change(m, { role }, { role, roleSource: "manual" }))
+                toast(`${m.name} is now ${role}`);
+            },
+            options: ALL_ROLES.filter((o) => (o.value === "owner" ? isOwner : true)),
+          },
+        ],
+      },
+    {
+      type: "item",
+      label: "Copy username",
+      icon: <AtSign size={15} />,
+      onSelect: () => void navigator.clipboard.writeText(`@${m.username}`).catch(() => {}),
+    },
+    canManage && !lockedOwner && !self && { type: "separator" },
+    canManage &&
+      !lockedOwner &&
+      !self && {
+        type: "item",
+        label: m.disabled ? "Restore member" : "Remove member",
+        icon: m.disabled ? <RotateCcw size={15} /> : <UserMinus size={15} />,
+        danger: !m.disabled,
+        onSelect: () => void setDisabled(m),
+      },
+  ];
+
   return (
     <div>
       <div className="mb-4 flex items-center gap-2">
@@ -217,76 +280,66 @@ export function MembersSettings({
             const lockedOwner = m.role === "owner" && !isOwner;
             const self = m.id === me.id;
             return (
-              <tr key={m.id} className="border-b border-[var(--border)]">
-                <td className="py-2">
-                  <span className="flex items-center gap-2">
-                    <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={26} />
-                    <span className="min-w-0">
-                      <span
-                        className={`block truncate ${m.disabled ? "line-through opacity-60" : ""}`}
-                      >
-                        {m.name}
-                      </span>
-                      <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
-                        @{m.username}
-                        {canManage && m.roleSource
-                          ? ` · ${SOURCE_LABELS[m.roleSource] ?? m.roleSource}`
-                          : ""}
+              <EntriesContextMenu key={m.id} entries={memberEntries(m, lockedOwner, self)}>
+                <tr className="border-b border-[var(--border)]">
+                  <td className="py-2">
+                    <span className="flex items-center gap-2">
+                      <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={26} />
+                      <span className="min-w-0">
+                        <span
+                          className={`block truncate ${m.disabled ? "line-through opacity-60" : ""}`}
+                        >
+                          {m.name}
+                        </span>
+                        <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                          @{m.username}
+                          {canManage && m.roleSource
+                            ? ` · ${SOURCE_LABELS[m.roleSource] ?? m.roleSource}`
+                            : ""}
+                        </span>
                       </span>
                     </span>
-                  </span>
-                </td>
-                <td className="py-2 text-[12px] text-[var(--text-tertiary)]">
-                  {canManage && filter === "paused"
-                    ? (pausedNote({
-                        status: "active",
-                        membershipStatus: m.status ?? "removed",
-                        membershipReason: m.statusReason ?? null,
-                      }) ?? "Paused")
-                    : m.lastSeenAt
-                      ? relativeTime(m.lastSeenAt)
-                      : "never"}
-                </td>
-                <td className="py-2">
-                  <Select
-                    value={m.role}
-                    disabled={!canManage || lockedOwner || m.disabled}
-                    onValueChange={async (role) => {
-                      if (await change(m, { role }, { role, roleSource: "manual" }))
-                        toast(`${m.name} is now ${role}`);
-                    }}
-                    options={ALL_ROLES.filter((o) => (o.value === "owner" ? isOwner : true))}
-                  />
-                </td>
-                <td className="py-2 text-right">
-                  {canManage && !lockedOwner && !self ? (
-                    <Button
-                      size="iconSm"
-                      variant="subtle"
-                      aria-label={m.disabled ? "Restore member" : "Remove member"}
-                      onClick={() =>
-                        change(
-                          m,
-                          { disabled: !m.disabled },
-                          m.disabled
-                            ? { disabled: false, status: "active", statusReason: null }
-                            : {
-                                disabled: true,
-                                status: "removed",
-                                statusReason: "removed_by_admin",
-                              },
-                        )
-                      }
-                    >
-                      {m.disabled ? (
-                        <RotateCcw size={14} />
-                      ) : (
-                        <Trash2 size={14} className="text-[var(--danger)]" />
-                      )}
-                    </Button>
-                  ) : null}
-                </td>
-              </tr>
+                  </td>
+                  <td className="py-2 text-[12px] text-[var(--text-tertiary)]">
+                    {canManage && filter === "paused"
+                      ? (pausedNote({
+                          status: "active",
+                          membershipStatus: m.status ?? "removed",
+                          membershipReason: m.statusReason ?? null,
+                        }) ?? "Paused")
+                      : m.lastSeenAt
+                        ? relativeTime(m.lastSeenAt)
+                        : "never"}
+                  </td>
+                  <td className="py-2">
+                    <Select
+                      value={m.role}
+                      disabled={!canManage || lockedOwner || m.disabled}
+                      onValueChange={async (role) => {
+                        if (await change(m, { role }, { role, roleSource: "manual" }))
+                          toast(`${m.name} is now ${role}`);
+                      }}
+                      options={ALL_ROLES.filter((o) => (o.value === "owner" ? isOwner : true))}
+                    />
+                  </td>
+                  <td className="py-2 text-right">
+                    {canManage && !lockedOwner && !self ? (
+                      <Button
+                        size="iconSm"
+                        variant="subtle"
+                        aria-label={m.disabled ? "Restore member" : "Remove member"}
+                        onClick={() => void setDisabled(m)}
+                      >
+                        {m.disabled ? (
+                          <RotateCcw size={14} />
+                        ) : (
+                          <Trash2 size={14} className="text-[var(--danger)]" />
+                        )}
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              </EntriesContextMenu>
             );
           })}
         </tbody>
@@ -305,44 +358,53 @@ export function MembersSettings({
             hourly. Owners and people with Manage Server are set from Discord.
           </p>
           {roleMappings.map((mapping: any) => (
-            <div
+            <EntriesContextMenu
               key={mapping.discordRoleId}
-              className="flex items-center gap-2 border-b border-[var(--border)] py-2"
+              entries={[
+                {
+                  type: "sub",
+                  label: "Change role",
+                  icon: <UserCog size={15} />,
+                  entries: [
+                    {
+                      type: "radios",
+                      value: mapping.workspaceRole,
+                      onChange: (workspaceRole) => void changeMapping(mapping, workspaceRole),
+                      options: MAPPING_ROLES,
+                    },
+                  ],
+                },
+                { type: "separator" },
+                {
+                  type: "item",
+                  label: "Remove mapping",
+                  icon: <Trash2 size={15} />,
+                  danger: true,
+                  onSelect: () => void removeMapping(mapping),
+                },
+              ]}
             >
-              <span className="min-w-0 flex-1 truncate text-[14px]">
-                {guildRoles.find((r) => r.id === mapping.discordRoleId)?.name ??
-                  mapping.label ??
-                  mapping.discordRoleId}
-              </span>
-              <Select
-                value={mapping.workspaceRole}
-                onValueChange={async (workspaceRole) => {
-                  await apiPut("/api/role-mappings", {
-                    discordRoleId: mapping.discordRoleId,
-                    workspaceRole,
-                  });
-                  setRoleMappings((prev: any[]) =>
-                    prev.map((x) =>
-                      x.discordRoleId === mapping.discordRoleId ? { ...x, workspaceRole } : x,
-                    ),
-                  );
-                }}
-                options={MAPPING_ROLES}
-              />
-              <Button
-                size="iconSm"
-                variant="subtle"
-                aria-label="Remove mapping"
-                onClick={async () => {
-                  await apiDelete(`/api/role-mappings?discordRoleId=${mapping.discordRoleId}`);
-                  setRoleMappings((prev: any[]) =>
-                    prev.filter((x) => x.discordRoleId !== mapping.discordRoleId),
-                  );
-                }}
-              >
-                <Trash2 size={14} />
-              </Button>
-            </div>
+              <div className="flex items-center gap-2 border-b border-[var(--border)] py-2">
+                <span className="min-w-0 flex-1 truncate text-[14px]">
+                  {guildRoles.find((r) => r.id === mapping.discordRoleId)?.name ??
+                    mapping.label ??
+                    mapping.discordRoleId}
+                </span>
+                <Select
+                  value={mapping.workspaceRole}
+                  onValueChange={(workspaceRole) => void changeMapping(mapping, workspaceRole)}
+                  options={MAPPING_ROLES}
+                />
+                <Button
+                  size="iconSm"
+                  variant="subtle"
+                  aria-label="Remove mapping"
+                  onClick={() => void removeMapping(mapping)}
+                >
+                  <Trash2 size={14} />
+                </Button>
+              </div>
+            </EntriesContextMenu>
           ))}
           {guildRoles.length ? (
             <div className="mt-3 flex items-center gap-2">

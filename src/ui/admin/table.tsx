@@ -1,5 +1,7 @@
 import { cn } from "@/lib/cn";
+import type { MenuInput } from "@/lib/menu-entries";
 import type { ReactNode } from "react";
+import { EntriesContextMenu } from "../menu-entries";
 
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
   return (
@@ -28,16 +30,22 @@ export function Th({ children, className }: { children?: ReactNode; className?: 
   );
 }
 
-export function Tr({ children, className }: { children: ReactNode; className?: string }) {
+export function Tr({
+  children,
+  className,
+  menu,
+}: { children: ReactNode; className?: string; menu?: MenuInput[] }) {
   return (
-    <tr
-      className={cn(
-        "h-8 border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--bg-hover)]",
-        className,
-      )}
-    >
-      {children}
-    </tr>
+    <EntriesContextMenu entries={menu ?? []}>
+      <tr
+        className={cn(
+          "h-8 border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--bg-hover)]",
+          className,
+        )}
+      >
+        {children}
+      </tr>
+    </EntriesContextMenu>
   );
 }
 

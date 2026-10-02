@@ -1,93 +1,313 @@
 "use client";
 
-import { apiPost } from "@/lib/fetcher";
-import { Button } from "@/ui/button";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
-import { useToast } from "@/ui/toast";
-import { Copy, Trash2, X } from "lucide-react";
-import type { DatabaseStore } from "../store";
-import { PropertyCell } from "./cells";
-import { deleteRows, duplicateRows, rowActionMessage } from "./row-operations";
+import { cn } from "@/lib/cn";
+import { Icon } from "@/ui/icon";
+import {
+  CopyPlus,
+  CornerUpRight,
+  ExternalLink,
+  Link2,
+  MoreHorizontal,
+  SquareMousePointer,
+  SquarePen,
+  Trash2,
+  X,
+} from "@/ui/icons";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@/ui/menu";
+import { Tooltip } from "@/ui/tooltip";
+import dynamic from "next/dynamic";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import type { PropertyDTO, RowDTO } from "../types";
+import { BulkPropertyEditor } from "./bulk-editor";
+import { type CellPatch, bulkEditable, quickProperties } from "./bulk-values";
+import { propertyIcons } from "./layout-meta";
+import { useRowActions } from "./use-row-actions";
 
-export function BulkActionBar({
-  store,
-  selected,
-  onClear,
-}: {
-  store: DatabaseStore;
-  selected: string[];
+const MoveToDialog = dynamic(() => import("@/ui/app/move-to").then((m) => m.MoveToDialog), {
+  ssr: false,
+});
+
+const EXIT_MS = 90;
+
+const barButton =
+  "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] data-[open=true]:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]";
+const iconButton = cn(barButton, "w-7 justify-center px-0");
+
+type Editing = { property: PropertyDTO; slot: "quick" | "more" };
+
+type BarProps = {
+  /** The selected rows, in display order. */
+  ids: string[];
+  rowById: (id: string) => RowDTO | undefined;
+  /** The view's shown properties, which get quick buttons. */
+  visible: PropertyDTO[];
+  /** Every property, for "Edit property". */
+  properties: PropertyDTO[];
+  readOnly: boolean;
+  onWrite: (patches: CellPatch[]) => void;
+  /** Rows were deleted or moved out of the database. */
+  onRemoved?: (ids: string[], action: "delete" | "move") => void;
   onClear: () => void;
-}) {
-  const { database, refresh } = store;
-  const { toast } = useToast();
+  onSelectAll?: () => void;
+  className?: string;
+  style?: CSSProperties;
+};
+
+/**
+ * The strip that appears above a database view while rows are selected: the
+ * count, a button per leading property that opens its own editor for all of
+ * them, delete, and everything else under "…". It animates itself out after
+ * the selection empties, so callers can always render it.
+ */
+export function BulkActionBar(props: BarProps) {
+  const open = props.ids.length > 0;
+  const last = useRef(props.ids);
+  if (open) last.current = props.ids;
+  const [mounted, setMounted] = useState(open);
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      return;
+    }
+    const timer = setTimeout(() => setMounted(false), EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [open]);
+  if (!open && !mounted) return null;
+  return <Bar {...props} ids={open ? props.ids : last.current} leaving={!open} />;
+}
+
+function Bar({
+  ids,
+  leaving,
+  rowById,
+  visible,
+  properties,
+  readOnly,
+  onWrite,
+  onRemoved,
+  onClear,
+  onSelectAll,
+  className,
+  style,
+}: BarProps & { leaving: boolean }) {
+  const actions = useRowActions();
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [moving, setMoving] = useState(false);
+  const reopenGuard = useRef<string | null>(null);
+  const keepMenuFocus = useRef(false);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (leaving) return;
+    const tabs = barRef.current
+      ?.closest("[data-database-surface]")
+      ?.querySelector<HTMLElement>("[data-view-tabs]");
+    if (!tabs) return;
+    tabs.dataset.covered = "";
+    return () => {
+      delete tabs.dataset.covered;
+    };
+  }, [leaving]);
+
+  const editable = useMemo(
+    () => (readOnly ? [] : properties.filter(bulkEditable)),
+    [properties, readOnly],
+  );
+  const quick = useMemo(
+    () => (readOnly ? [] : quickProperties(visible.filter(bulkEditable))),
+    [visible, readOnly],
+  );
+
+  useEffect(() => {
+    if (leaving) setEditing(null);
+  }, [leaving]);
+
+  const remove = () =>
+    void actions.remove(ids).then((done) => {
+      if (done) onRemoved?.(ids, "delete");
+    });
+
+  const editor = (slot: Editing["slot"]) =>
+    editing && editing.slot === slot ? (
+      <BulkPropertyEditor
+        key={editing.property.id}
+        property={editing.property}
+        rows={ids.map(rowById).filter((row): row is RowDTO => !!row)}
+        onApply={onWrite}
+        onClose={() => setEditing(null)}
+        className="absolute inset-0"
+      />
+    ) : null;
 
   return (
     <div
-      className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-[8px] bg-[#2f3437] px-3 py-2 text-[13px] text-white/90 easel-fade-up"
-      style={{ boxShadow: "var(--shadow-popover)" }}
+      ref={barRef}
       role="toolbar"
+      aria-label={`${ids.length} selected`}
+      data-no-marquee
+      className={cn(
+        "flex h-8 max-w-full items-center rounded-[8px] bg-[var(--bg-primary)] px-1 text-[14px]",
+        className,
+      )}
+      style={{
+        boxShadow: "var(--shadow-card)",
+        transformOrigin: "left bottom",
+        ["--easel-slide-y" as string]: "4px",
+        animation: leaving
+          ? `easel-pop-out ${EXIT_MS}ms var(--ease-in-out) both`
+          : "easel-pop-in var(--dur-pop-in) var(--ease-out) both",
+        pointerEvents: leaving ? "none" : undefined,
+        ...style,
+      }}
+      onMouseDown={(e) => e.stopPropagation()}
     >
-      <span className="font-medium">{selected.length} selected</span>
-      <Menu>
-        <MenuTrigger asChild>
-          <button type="button" className="rounded-[4px] px-2 py-1 hover:bg-white/10">
-            Edit property
+      <span className="shrink-0 whitespace-nowrap px-1.5 font-medium text-[var(--accent)]">
+        {ids.length} selected
+      </span>
+      {quick.length ? (
+        <>
+          <span className="mx-1 h-4 w-px shrink-0 bg-[var(--border-strong)]" />
+          {/* One line only: buttons that do not fit wrap onto a clipped second line. */}
+          <span className="flex h-7 min-w-0 flex-initial flex-wrap gap-px overflow-hidden">
+            {quick.map((property) => {
+              const active = editing?.slot === "quick" && editing.property.id === property.id;
+              return (
+                <span key={property.id} className="relative flex shrink-0">
+                  <button
+                    type="button"
+                    className={barButton}
+                    data-open={active}
+                    aria-haspopup="dialog"
+                    aria-expanded={active}
+                    onPointerDown={() => {
+                      reopenGuard.current = active ? property.id : null;
+                    }}
+                    onClick={() => {
+                      if (reopenGuard.current === property.id) {
+                        reopenGuard.current = null;
+                        return;
+                      }
+                      setEditing({ property, slot: "quick" });
+                    }}
+                  >
+                    <Icon
+                      name={propertyIcons[property.type] ?? "Square"}
+                      size={16}
+                      className="text-[var(--text-tertiary)]"
+                    />
+                    <span className="max-w-[140px] truncate">{property.name}</span>
+                  </button>
+                  {active ? editor("quick") : null}
+                </span>
+              );
+            })}
+          </span>
+        </>
+      ) : null}
+      {!readOnly ? (
+        <Tooltip label="Delete" side="top">
+          <button
+            type="button"
+            className={cn(iconButton, "ml-px hover:text-[var(--danger)]")}
+            aria-label={`Delete ${ids.length} selected`}
+            onClick={remove}
+          >
+            <Trash2 size={16} />
           </button>
-        </MenuTrigger>
-        <MenuContent>
-          <MenuLabel>Set a property</MenuLabel>
-          {(database?.properties ?? [])
-            .filter((p) => !["title", "formula", "rollup", "unique_id", "button"].includes(p.type))
-            .map((p) => (
-              <MenuItem
-                key={p.id}
-                onSelect={async () => {
-                  const core = (await import("../properties/registry")).propertyType(p.type);
-                  await apiPost(`/api/databases/${database!.pageId}/bulk-update`, {
-                    pageIds: selected,
-                    values: { [p.id]: core.empty() },
-                  });
-                  refresh();
-                  toast(`Cleared ${p.name} on ${selected.length} rows`);
-                }}
-              >
-                Clear {p.name}
+        </Tooltip>
+      ) : null}
+      <span className="relative flex shrink-0">
+        <Menu>
+          <MenuTrigger asChild>
+            <button type="button" className={iconButton} aria-label="More actions">
+              <MoreHorizontal size={16} />
+            </button>
+          </MenuTrigger>
+          <MenuContent
+            align="start"
+            className="w-[240px]"
+            onCloseAutoFocus={(e) => {
+              if (!keepMenuFocus.current) return;
+              keepMenuFocus.current = false;
+              e.preventDefault();
+            }}
+          >
+            {editable.length ? (
+              <MenuSub>
+                <MenuSubTrigger icon={<SquarePen size={15} />}>Edit property</MenuSubTrigger>
+                <MenuSubContent className="w-[220px]">
+                  {editable.map((property) => (
+                    <MenuItem
+                      key={property.id}
+                      icon={<Icon name={propertyIcons[property.type] ?? "Square"} size={15} />}
+                      onSelect={() => {
+                        keepMenuFocus.current = true;
+                        setTimeout(() => setEditing({ property, slot: "more" }), 0);
+                      }}
+                    >
+                      {property.name}
+                    </MenuItem>
+                  ))}
+                </MenuSubContent>
+              </MenuSub>
+            ) : null}
+            {!readOnly ? (
+              <MenuItem icon={<CopyPlus size={15} />} onSelect={() => void actions.duplicate(ids)}>
+                Duplicate
               </MenuItem>
-            ))}
-        </MenuContent>
-      </Menu>
-      <button
-        type="button"
-        className="flex items-center gap-1 rounded-[4px] px-2 py-1 hover:bg-white/10"
-        onClick={async () => {
-          await duplicateRows(database!.pageId, selected);
-          refresh();
-          onClear();
-          toast(rowActionMessage("duplicate", selected.length));
-        }}
-      >
-        <Copy size={13} /> Duplicate
-      </button>
-      <button
-        type="button"
-        className="flex items-center gap-1 rounded-[4px] px-2 py-1 text-[#ff7369] hover:bg-white/10"
-        onClick={async () => {
-          await deleteRows(database!.pageId, selected);
-          refresh();
-          onClear();
-          toast(rowActionMessage("delete", selected.length));
-        }}
-      >
-        <Trash2 size={13} /> Delete
-      </button>
-      <button
-        type="button"
-        className="rounded-[4px] p-1 hover:bg-white/10"
-        onClick={onClear}
-        aria-label="Clear selection"
-      >
-        <X size={14} />
-      </button>
+            ) : null}
+            <MenuItem icon={<Link2 size={15} />} onSelect={() => void actions.copyLinks(ids)}>
+              {ids.length === 1 ? "Copy link" : "Copy links"}
+            </MenuItem>
+            {!readOnly ? (
+              <MenuItem icon={<CornerUpRight size={15} />} onSelect={() => setMoving(true)}>
+                Move to
+              </MenuItem>
+            ) : null}
+            <MenuItem icon={<ExternalLink size={15} />} onSelect={() => actions.openInTabs(ids)}>
+              {ids.length === 1 ? "Open in new tab" : "Open in new tabs"}
+            </MenuItem>
+            <MenuSeparator />
+            {onSelectAll ? (
+              <MenuItem icon={<SquareMousePointer size={15} />} onSelect={onSelectAll}>
+                Select all
+              </MenuItem>
+            ) : null}
+            <MenuItem icon={<X size={15} />} shortcut="Escape" onSelect={onClear}>
+              Clear selection
+            </MenuItem>
+            {!readOnly ? (
+              <>
+                <MenuSeparator />
+                <MenuItem icon={<Trash2 size={15} />} destructive onSelect={remove}>
+                  Delete
+                </MenuItem>
+              </>
+            ) : null}
+          </MenuContent>
+        </Menu>
+        {editor("more")}
+      </span>
+      {moving ? (
+        <MoveToDialog
+          pageIds={ids}
+          open={moving}
+          onOpenChange={setMoving}
+          onMoved={(moved) => {
+            onRemoved?.(moved, "move");
+            void actions.reload();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

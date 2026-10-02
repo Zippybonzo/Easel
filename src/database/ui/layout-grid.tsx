@@ -56,7 +56,7 @@ export function LayoutGrid({
               e.preventDefault();
             }}
             className={cn(
-              "easel-hover flex h-[62px] min-w-0 flex-col items-center justify-center gap-[5px] rounded-[10px] px-1 text-[13px] outline-none",
+              "easel-hover flex h-[62px] min-w-0 flex-col items-center justify-center gap-[5px] rounded-[10px] px-0.5 text-[13px] outline-none",
               "hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-40",
               selected
                 ? "bg-[var(--accent-bg)] text-[var(--accent)] shadow-[inset_0_0_0_1.5px_var(--accent)] hover:bg-[var(--accent-bg)]"

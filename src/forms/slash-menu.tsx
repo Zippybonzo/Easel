@@ -15,7 +15,7 @@ import {
   ListOrdered,
   SplitSquareVertical,
   Type,
-} from "lucide-react";
+} from "@/ui/icons";
 import { newQuestionBlock, prefersLongAnswer } from "./question-block";
 import { ensureOpeningSection, newSectionBlock } from "./section-block";
 

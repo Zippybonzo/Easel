@@ -3,7 +3,7 @@
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import type { CommentDTO } from "@/server/db/queries/comments";
-import { Check, MessageSquare, RotateCcw } from "lucide-react";
+import { Check, MessageSquare, RotateCcw } from "@/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "../app/providers";
 import { Button } from "../button";
@@ -228,7 +228,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
               <div
                 key={root.threadId}
                 id={`thread-${root.threadId}`}
-                className="mx-2 mb-1 rounded-[12px] px-2 py-1.5 transition-colors duration-100 hover:bg-[var(--bg-sidebar)]"
+                className="mx-2 mb-1 rounded-[12px] px-2 py-1.5 transition-colors hover:bg-[var(--bg-sidebar)]"
               >
                 {quote ? (
                   <button
@@ -266,6 +266,18 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
                         : attempt(() => apiDelete(`/api/comments/${c.id}`), "Could not delete")
                     }
                     onCopyLink={() => copyLink(c.id)}
+                    onToggleResolved={
+                      c.id === root.id
+                        ? () =>
+                            attempt(async () => {
+                              await apiPost(`/api/comments/${root.id}/resolve`, {
+                                pageId,
+                                resolved: !root.resolved,
+                              });
+                              toast(root.resolved ? "Thread reopened" : "Thread resolved");
+                            }, "Could not update the thread")
+                        : undefined
+                    }
                   />
                 ))}
                 <div className="mt-1 flex items-start gap-2 pb-1 pl-8">

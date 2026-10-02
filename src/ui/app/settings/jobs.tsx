@@ -3,8 +3,8 @@
 import { apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
+import { RotateCcw } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
-import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 export function JobsSettings({ failures }: { failures: any[] }) {

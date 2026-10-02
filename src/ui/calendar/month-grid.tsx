@@ -99,7 +99,7 @@ export function MonthGrid({
                     <div
                       key={day}
                       className={cn(
-                        "border-b border-r border-[var(--border)] p-1 transition-colors duration-100",
+                        "border-b border-r border-[var(--border)] p-1 transition-colors",
                         day.slice(0, 7) !== month && "bg-[var(--bg-sidebar)]",
                         isToday && "bg-[var(--accent-bg)]",
                       )}

@@ -1,69 +1,98 @@
 "use client";
 
 import { apiPost } from "@/lib/fetcher";
-import type { DefaultReactSuggestionItem } from "@blocknote/react";
 import {
+  Airplay,
+  AppWindow,
   AtSign,
   AudioLines,
+  AudioWaveform,
   BarChart3,
   Bookmark,
   Calendar,
+  CalendarClock,
   CalendarDays,
   CheckSquare,
   ChevronsRight,
   ClipboardList,
+  Clock,
   Code2,
   Codepen,
+  Columns2,
   Columns3,
+  Columns4,
   Database,
   Figma,
+  FileSpreadsheet,
+  FileSymlink,
   FileText,
+  Film,
+  Framer,
   GanttChart,
+  Github,
   Globe,
+  HardDrive,
   Heading1,
   Heading2,
   Heading3,
   Heading4,
   Image,
   Info,
+  Layers,
+  LayoutDashboard,
   LayoutGrid,
   Link2,
   List,
+  ListChecks,
   ListCollapse,
   ListOrdered,
   ListTree,
+  type LucideIcon,
   Map as MapIcon,
   MapPin,
   Minus,
   MousePointerClick,
+  Music,
   Music2,
+  Network,
   Newspaper,
   Paperclip,
+  PenLine,
+  PenTool,
+  Presentation,
   Quote,
+  Radical,
   RefreshCw,
   SeparatorHorizontal,
+  Shapes,
+  Sheet,
   Sigma,
+  Smile,
   SquareKanban,
+  SquareTerminal,
   Table2,
   Twitter,
   Type,
   Video,
+  Workflow,
   Youtube,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+} from "@/ui/icons";
+import type { DefaultReactSuggestionItem } from "@blocknote/react";
 import type { ReactNode } from "react";
 import { markFreshBlock } from "./blocks/editor-context";
 import { EMBED_PROVIDERS, type EmbedProvider } from "./embed-url";
 import { formatLongDate, isoDay } from "./natural-date";
+import { TURN_INTO } from "./turn-into";
 
 export type SlashItem = DefaultReactSuggestionItem & {
+  key: string;
   aliases?: string[];
   group: string;
   subtext?: string;
   badge?: string;
 };
 
-const GROUPS = {
+export const GROUPS = {
   suggested: "Suggested",
   basic: "Basic blocks",
   media: "Media",
@@ -76,24 +105,128 @@ const GROUPS = {
 
 export const slashGroupOrder = Object.values(GROUPS);
 
-const ICON_SIZE = 17;
+const ICON_SIZE = 18;
 const STROKE = 1.6;
 
-function insert(editor: any, block: any) {
+const icon = (Icon: LucideIcon) => <Icon size={ICON_SIZE} strokeWidth={STROKE} />;
+
+const isEmptyParagraph = (block: any) =>
+  block?.type === "paragraph" && Array.isArray(block.content) && block.content.length === 0;
+
+function placeCursorAfter(editor: any, block: any) {
+  const next = editor.getNextBlock?.(block);
+  if (next && isEmptyParagraph(next)) return editor.setTextCursorPosition(next, "start");
+  const [paragraph] = editor.insertBlocks([{ type: "paragraph" }], block, "after");
+  if (paragraph) editor.setTextCursorPosition(paragraph, "start");
+}
+
+export function insertBlock(editor: any, block: any): any {
   const current = editor.getTextCursorPosition().block;
   const empty =
     !current.content || (Array.isArray(current.content) && current.content.length === 0);
-  if (empty) editor.replaceBlocks([current], [block]);
-  else editor.insertBlocks([block], current, "after");
-  const target = editor.getTextCursorPosition().block;
-  editor.setTextCursorPosition(target, "end");
+  const inserted = empty
+    ? editor.replaceBlocks([current], [block]).insertedBlocks?.[0]
+    : editor.insertBlocks([block], current, "after")[0];
+  if (!inserted) return null;
+  const content = editor.schema.blockSchema[inserted.type]?.content;
+  if (inserted.type === "columnList") {
+    const first = inserted.children?.[0]?.children?.[0];
+    if (first) editor.setTextCursorPosition(first, "start");
+  } else if (content === "inline" || content === "table") {
+    editor.setTextCursorPosition(inserted, content === "table" ? "start" : "end");
+  } else if (block.children?.length) {
+    const child = inserted.children?.[0];
+    if (child) editor.setTextCursorPosition(child, "start");
+  } else placeCursorAfter(editor, inserted);
+  return inserted;
 }
 
 function insertFresh(editor: any, block: Record<string, unknown>) {
   const id = crypto.randomUUID();
   markFreshBlock(id);
-  insert(editor, { ...block, id });
+  return insertBlock(editor, { ...block, id });
 }
+
+function insertFile(editor: any, type: string) {
+  const inserted = insertBlock(editor, { type });
+  if (!inserted || !editor.filePanel?.plugins?.[0]) return;
+  editor.transact((tr: any) => tr.setMeta(editor.filePanel.plugins[0], { block: inserted }));
+}
+
+export const columnsBlock = (count: number) => ({
+  type: "columnList",
+  children: Array.from({ length: count }, () => ({
+    type: "column",
+    props: { width: 1 },
+    children: [{ type: "paragraph", content: [] }],
+  })),
+});
+
+const EMBED_ICONS: Record<EmbedProvider, LucideIcon> = {
+  google: HardDrive,
+  googleDocs: FileText,
+  googleSheets: Sheet,
+  googleSlides: Presentation,
+  googleCalendar: CalendarDays,
+  maps: MapPin,
+  twitter: Twitter,
+  gist: Github,
+  figma: Figma,
+  miro: Shapes,
+  loom: Airplay,
+  whimsical: Workflow,
+  framer: Framer,
+  invision: PenTool,
+  abstract: Layers,
+  typeform: ClipboardList,
+  tally: ListChecks,
+  codepen: Codepen,
+  replit: SquareTerminal,
+  spotify: Music2,
+  soundcloud: AudioWaveform,
+  appleMusic: Music,
+  youtube: Youtube,
+  vimeo: Film,
+  excalidraw: PenLine,
+  lucidchart: Network,
+  airtable: FileSpreadsheet,
+  calendly: CalendarClock,
+  widget: Clock,
+};
+
+const EMBED_ORDER: EmbedProvider[] = [
+  "google",
+  "googleDocs",
+  "googleSheets",
+  "googleSlides",
+  "twitter",
+  "gist",
+  "maps",
+  "googleCalendar",
+  "figma",
+  "miro",
+  "whimsical",
+  "excalidraw",
+  "lucidchart",
+  "framer",
+  "invision",
+  "abstract",
+  "loom",
+  "youtube",
+  "vimeo",
+  "typeform",
+  "tally",
+  "calendly",
+  "airtable",
+  "codepen",
+  "replit",
+  "spotify",
+  "soundcloud",
+  "appleMusic",
+  "widget",
+];
+
+const SUGGESTED = ["text", "page", "todo", "heading1", "table-view", "bullet"];
 
 export function buildSlashItems(
   editor: any,
@@ -101,403 +234,420 @@ export function buildSlashItems(
 ): SlashItem[] {
   const items: SlashItem[] = [];
   const add = (
+    key: string,
     title: string,
     group: string,
     subtext: string,
     aliases: string[],
-    icon: ReactNode,
+    itemIcon: ReactNode,
     onItemClick: () => void,
     badge?: string,
   ) =>
     items.push({
+      key,
       title,
       group,
       subtext,
       aliases,
-      icon,
+      icon: itemIcon,
       onItemClick,
       badge,
     } as unknown as SlashItem);
 
+  const createDatabase = async (layout: string, inline: boolean) => {
+    const created = await apiPost<{ databaseId: string; viewId: string }>("/api/databases", {
+      parentType: "page",
+      parentId: context.pageId,
+      title: inline ? "Untitled" : "Untitled database",
+      isInline: inline,
+      layout,
+    });
+    if (inline)
+      insertBlock(editor, {
+        type: layout === "chart" ? "chart" : "childDatabase",
+        props: { databaseId: created.databaseId, viewId: created.viewId },
+      });
+    else {
+      insertBlock(editor, {
+        type: "childPage",
+        props: { pageId: created.databaseId, title: "Untitled database" },
+      });
+      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+    }
+  };
+
   add(
+    "text",
     "Text",
     GROUPS.basic,
     "Just start writing with plain text.",
-    ["p", "paragraph", "plain"],
-    <Type size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "paragraph", content: [] }),
-  );
-  const headingIcons = [Heading1, Heading2, Heading3, Heading4];
-  const headingSizes = ["Big", "Medium", "Small", "Smallest"];
-  for (const level of [1, 2, 3, 4] as const) {
-    const HeadingIcon = headingIcons[level - 1]!;
-    add(
-      `Heading ${level}`,
-      GROUPS.basic,
-      `${headingSizes[level - 1]} section heading.`,
-      [`h${level}`, `heading${level}`, level === 1 ? "title" : "subtitle"],
-      <HeadingIcon size={ICON_SIZE} strokeWidth={STROKE} />,
-      () => insert(editor, { type: "heading", props: { level }, content: [] }),
-      "#".repeat(level),
-    );
-  }
-  add(
-    "Bulleted list",
-    GROUPS.basic,
-    "Create a simple bulleted list.",
-    ["ul", "bullet", "list"],
-    <List size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "bulletListItem", content: [] }),
-    "-",
+    ["p", "paragraph", "plain", "body"],
+    icon(Type),
+    () => insertBlock(editor, { type: "paragraph", content: [] }),
   );
   add(
-    "Numbered list",
-    GROUPS.basic,
-    "Create a list with numbering.",
-    ["ol", "number"],
-    <ListOrdered size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "numberedListItem", content: [] }),
-    "1.",
-  );
-  add(
-    "To-do list",
-    GROUPS.basic,
-    "Track tasks with a checklist.",
-    ["todo", "check", "task"],
-    <CheckSquare size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "checkListItem", content: [] }),
-    "[]",
-  );
-  add(
-    "Toggle list",
-    GROUPS.basic,
-    "Toggles can hide and show content.",
-    ["toggle", "collapse"],
-    <ListCollapse size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "toggleListItem", content: [] }),
-    ">",
-  );
-  add(
-    "Quote",
-    GROUPS.basic,
-    "Capture a quote.",
-    ["blockquote", "citation"],
-    <Quote size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "quote", content: [] }),
-    '"',
-  );
-  add(
-    "Divider",
-    GROUPS.basic,
-    "Visually divide blocks.",
-    ["hr", "line", "separator"],
-    <Minus size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "divider" }),
-    "---",
-  );
-  add(
-    "Callout",
-    GROUPS.basic,
-    "Make writing stand out.",
-    ["info", "note", "warning"],
-    <Info size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "callout", props: { icon: "💡", color: "gray" }, content: [] }),
-  );
-  add(
-    "Code",
-    GROUPS.basic,
-    "Capture a code snippet.",
-    ["snippet", "pre"],
-    <Code2 size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "codeBlock", props: { language: "typescript" }, content: [] }),
-    "```",
-  );
-  add(
-    "Table",
-    GROUPS.basic,
-    "Add a simple table.",
-    ["grid", "spreadsheet"],
-    <Table2 size={ICON_SIZE} strokeWidth={STROKE} />,
-    () =>
-      insert(editor, {
-        type: "table",
-        content: {
-          type: "tableContent",
-          rows: [{ cells: [[], [], []] }, { cells: [[], [], []] }, { cells: [[], [], []] }],
-        },
-      }),
-  );
-  for (const level of [1, 2, 3] as const) {
-    const HeadingIcon = headingIcons[level - 1]!;
-    add(
-      `Toggle heading ${level}`,
-      GROUPS.basic,
-      "A heading that hides its content.",
-      [`toggleh${level}`, `toggle heading ${level}`],
-      <HeadingIcon size={ICON_SIZE} strokeWidth={STROKE} />,
-      () => insert(editor, { type: "heading", props: { level, isToggleable: true }, content: [] }),
-    );
-  }
-  add(
-    "Columns",
-    GROUPS.basic,
-    "Place blocks side by side.",
-    ["column", "split"],
-    <Columns3 size={ICON_SIZE} strokeWidth={STROKE} />,
-    () =>
-      insert(editor, {
-        type: "columnList",
-        children: [
-          { type: "column", children: [{ type: "paragraph", content: [] }] },
-          { type: "column", children: [{ type: "paragraph", content: [] }] },
-        ],
-      }),
-  );
-
-  add(
-    "Image",
-    GROUPS.media,
-    "Upload or embed with a link.",
-    ["picture", "photo", "img"],
-    <Image size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "image" }),
-  );
-  add(
-    "Video",
-    GROUPS.media,
-    "Upload or embed a video.",
-    ["movie", "mp4"],
-    <Video size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "video" }),
-  );
-  add(
-    "Audio",
-    GROUPS.media,
-    "Upload or embed audio.",
-    ["sound", "mp3"],
-    <AudioLines size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "audio" }),
-  );
-  add(
-    "File",
-    GROUPS.media,
-    "Upload a file.",
-    ["attachment", "upload"],
-    <Paperclip size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "file" }),
-  );
-
-  add(
+    "page",
     "Page",
-    GROUPS.database,
-    "Create a sub-page inside this page.",
-    ["subpage", "child"],
-    <FileText size={ICON_SIZE} strokeWidth={STROKE} />,
+    GROUPS.basic,
+    "Embed a sub-page inside this page.",
+    ["subpage", "child", "new page", "document"],
+    icon(FileText),
     async () => {
       const page = await apiPost<{ id: string }>("/api/pages", {
         parentType: "page",
         parentId: context.pageId,
       });
-      insert(editor, { type: "childPage", props: { pageId: page.id, title: "Untitled" } });
+      insertBlock(editor, { type: "childPage", props: { pageId: page.id, title: "Untitled" } });
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
     },
   );
   add(
-    "Link to page",
-    GROUPS.database,
-    "Link to an existing page.",
-    ["mention", "reference"],
-    <Link2 size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "linkToPage", props: { pageId: "" } }),
+    "todo",
+    "To-do list",
+    GROUPS.basic,
+    "Track tasks with a to-do list.",
+    ["todo", "check", "checkbox", "task", "checklist"],
+    icon(CheckSquare),
+    () => insertBlock(editor, { type: "checkListItem", content: [] }),
+    "[]",
+  );
+  const headingIcons = [Heading1, Heading2, Heading3, Heading4];
+  const headingSizes = ["Big", "Medium", "Small", "Smallest"];
+  for (const level of [1, 2, 3, 4] as const)
+    add(
+      `heading${level}`,
+      `Heading ${level}`,
+      GROUPS.basic,
+      `${headingSizes[level - 1]} section heading.`,
+      [`h${level}`, `heading${level}`, "title", "header"],
+      icon(headingIcons[level - 1]!),
+      () => insertBlock(editor, { type: "heading", props: { level }, content: [] }),
+      "#".repeat(level),
+    );
+  add(
+    "table",
+    "Table",
+    GROUPS.basic,
+    "Add a simple table to this page.",
+    ["grid", "simple table", "rows", "cells"],
+    icon(Table2),
+    () =>
+      insertBlock(editor, {
+        type: "table",
+        content: {
+          type: "tableContent",
+          headerRows: 1,
+          rows: [{ cells: ["", "", ""] }, { cells: ["", "", ""] }, { cells: ["", "", ""] }],
+        },
+      }),
   );
   add(
-    "Embed a page",
-    GROUPS.embeds,
-    "Show another page's content here.",
-    ["embed", "inline", "page"],
-    <FileText size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "pageEmbed", props: { pageId: "" } }),
+    "bullet",
+    "Bulleted list",
+    GROUPS.basic,
+    "Create a simple bulleted list.",
+    ["ul", "bullet", "unordered", "list", "-"],
+    icon(List),
+    () => insertBlock(editor, { type: "bulletListItem", content: [] }),
+    "-",
+  );
+  add(
+    "numbered",
+    "Numbered list",
+    GROUPS.basic,
+    "Create a list with numbering.",
+    ["ol", "number", "ordered", "list", "1."],
+    icon(ListOrdered),
+    () => insertBlock(editor, { type: "numberedListItem", content: [] }),
+    "1.",
+  );
+  add(
+    "toggle",
+    "Toggle list",
+    GROUPS.basic,
+    "Toggles can hide and show content inside.",
+    ["toggle", "collapse", "expand", "details", "dropdown"],
+    icon(ListCollapse),
+    () => insertBlock(editor, { type: "toggleListItem", content: [] }),
+    ">",
+  );
+  add(
+    "quote",
+    "Quote",
+    GROUPS.basic,
+    "Capture a quote.",
+    ["blockquote", "citation", "pull quote"],
+    icon(Quote),
+    () => insertBlock(editor, { type: "quote", content: [] }),
+    '"',
+  );
+  add(
+    "divider",
+    "Divider",
+    GROUPS.basic,
+    "Visually divide blocks.",
+    ["hr", "line", "separator", "rule", "horizontal"],
+    icon(Minus),
+    () => insertBlock(editor, { type: "divider" }),
+    "---",
+  );
+  add(
+    "link-to-page",
+    "Link to page",
+    GROUPS.basic,
+    "Link to an existing page.",
+    ["reference", "page link", "link page"],
+    icon(FileSymlink),
+    () => insertBlock(editor, { type: "linkToPage", props: { pageId: "" } }),
+  );
+  add(
+    "callout",
+    "Callout",
+    GROUPS.basic,
+    "Make writing stand out.",
+    ["info", "note", "warning", "tip", "aside", "alert"],
+    icon(Info),
+    () =>
+      insertBlock(editor, { type: "callout", props: { icon: "💡", color: "gray" }, content: [] }),
+  );
+  const headingNames = ["large", "medium", "small", "smallest"];
+  for (const level of [1, 2, 3, 4] as const)
+    add(
+      `toggle-heading${level}`,
+      `Toggle heading ${level}`,
+      GROUPS.basic,
+      `Hide content inside a ${headingNames[level - 1]} heading.`,
+      [`toggleh${level}`, `toggle h${level}`, `toggle heading ${level}`, "collapsible heading"],
+      icon(headingIcons[level - 1]!),
+      () =>
+        insertBlock(editor, {
+          type: "heading",
+          props: { level, isToggleable: true },
+          content: [],
+        }),
+    );
+
+  add(
+    "image",
+    "Image",
+    GROUPS.media,
+    "Upload or embed with a link.",
+    ["picture", "photo", "img", "png", "jpg", "gif"],
+    icon(Image),
+    () => insertFile(editor, "image"),
+  );
+  add(
+    "bookmark",
+    "Web bookmark",
+    GROUPS.media,
+    "Save a link as a visual bookmark.",
+    ["bookmark", "link", "url", "preview", "card"],
+    icon(Bookmark),
+    () => insertFresh(editor, { type: "bookmark", props: { url: "" } }),
+  );
+  add(
+    "video",
+    "Video",
+    GROUPS.media,
+    "Upload a video or embed one with a link.",
+    ["movie", "mp4", "film", "clip"],
+    icon(Video),
+    () => insertFile(editor, "video"),
+  );
+  add(
+    "audio",
+    "Audio",
+    GROUPS.media,
+    "Upload a recording or embed one with a link.",
+    ["sound", "mp3", "music", "podcast", "voice"],
+    icon(AudioLines),
+    () => insertFile(editor, "audio"),
+  );
+  add(
+    "code",
+    "Code",
+    GROUPS.media,
+    "Capture a code snippet or draw a Mermaid diagram.",
+    ["snippet", "pre", "programming", "mermaid", "diagram", "flowchart"],
+    icon(Code2),
+    () => insertBlock(editor, { type: "codeBlock", props: { language: "text" }, content: [] }),
+    "```",
+  );
+  add(
+    "file",
+    "File",
+    GROUPS.media,
+    "Upload or embed with a link.",
+    ["attachment", "upload", "document", "download"],
+    icon(Paperclip),
+    () => insertFile(editor, "file"),
+  );
+  add(
+    "pdf",
+    "PDF",
+    GROUPS.media,
+    "Upload a PDF and read it inline.",
+    ["pdf", "document", "paper", "acrobat"],
+    icon(FileText),
+    () => insertFile(editor, "pdf"),
   );
 
   const layouts = [
-    ["Table", "table", "Add a database table.", Table2],
-    ["Board", "board", "Add a kanban board.", SquareKanban],
-    ["Gallery", "gallery", "Add a gallery of cards.", LayoutGrid],
-    ["List", "list", "Add a compact list.", List],
-    ["Calendar", "calendar", "Add a calendar.", Calendar],
-    ["Timeline", "timeline", "Add a timeline.", GanttChart],
-    ["Map", "map", "Add a map of places.", MapIcon],
-    ["Feed", "feed", "Add a feed of pages.", Newspaper],
+    ["Table view", "table", "Add a table view of a new database.", Table2, ["grid"]],
+    ["Board view", "board", "Add a kanban board of a new database.", SquareKanban, ["kanban"]],
+    ["Gallery view", "gallery", "Add a gallery of cards.", LayoutGrid, ["cards"]],
+    ["List view", "list", "Add a minimal list of pages.", List, ["minimal"]],
+    ["Calendar view", "calendar", "Add a calendar of dated pages.", Calendar, ["dates"]],
+    ["Timeline view", "timeline", "Add a timeline of dated pages.", GanttChart, ["gantt"]],
+    ["Chart view", "chart", "Visualise a database as a chart.", BarChart3, ["graph", "bar"]],
+    ["Map view", "map", "Add a map of places.", MapIcon, ["location", "places"]],
+    ["Feed view", "feed", "Add a feed of pages.", Newspaper, ["posts"]],
+    [
+      "Dashboard view",
+      "dashboard",
+      "Add charts, numbers and views side by side.",
+      LayoutDashboard,
+      ["widgets", "charts", "kpi", "numbers"],
+    ],
   ] as const;
-  for (const [label, layout, subtext, LayoutIcon] of layouts)
+  for (const [label, layout, subtext, LayoutIcon, extra] of layouts)
     add(
-      `${label} view`,
+      `${layout}-view`,
+      label,
       GROUPS.database,
       subtext,
-      [layout, layout === "board" ? "kanban" : layout],
-      <LayoutIcon size={ICON_SIZE} strokeWidth={STROKE} />,
-      async () => {
-        const created = await apiPost<{ databaseId: string; viewId: string }>("/api/databases", {
-          parentType: "page",
-          parentId: context.pageId,
-          title: "Untitled",
-          isInline: true,
-          layout,
-        });
-        insert(editor, {
-          type: "childDatabase",
-          props: { databaseId: created.databaseId, viewId: created.viewId },
-        });
-      },
+      [layout, "database", "view", ...extra],
+      icon(LayoutIcon),
+      () => void createDatabase(layout, true),
     );
   add(
-    "Chart",
+    "database-inline",
+    "Database – Inline",
     GROUPS.database,
-    "Visualise a database.",
-    ["graph", "bar", "line"],
-    <BarChart3 size={ICON_SIZE} strokeWidth={STROKE} />,
-    async () => {
-      const created = await apiPost<{ databaseId: string; viewId: string }>("/api/databases", {
-        parentType: "page",
-        parentId: context.pageId,
-        title: "Untitled",
-        isInline: true,
-        layout: "chart",
-      });
-      insert(editor, {
-        type: "chart",
-        props: { databaseId: created.databaseId, viewId: created.viewId },
-      });
-    },
+    "Add an inline database to this page.",
+    ["database", "db", "inline", "table"],
+    icon(Database),
+    () => void createDatabase("table", true),
   );
   add(
+    "database-page",
+    "Database – Full page",
+    GROUPS.database,
+    "Add a database as a sub-page.",
+    ["database", "db", "full page", "page"],
+    icon(Database),
+    () => void createDatabase("table", false),
+  );
+  add(
+    "linked-view",
     "Linked view of database",
     GROUPS.database,
-    "Show an existing database here.",
-    ["linked"],
-    <Database size={ICON_SIZE} strokeWidth={STROKE} />,
+    "Show a view of an existing database.",
+    ["linked", "database", "view", "data source"],
+    icon(Link2),
     () => insertFresh(editor, { type: "linkedDatabase", props: { databaseId: "", viewId: "" } }),
   );
 
   add(
+    "toc",
     "Table of contents",
     GROUPS.advanced,
-    "Show an outline of this page.",
-    ["toc", "outline"],
-    <ListTree size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "tableOfContents" }),
+    "Show an outline of the content on this page.",
+    ["toc", "outline", "headings", "contents"],
+    icon(ListTree),
+    () => insertBlock(editor, { type: "tableOfContents" }),
   );
   add(
-    "Breadcrumb",
+    "equation",
+    "Block equation",
     GROUPS.advanced,
-    "Show the path to this page.",
-    ["path", "parents"],
-    <ChevronsRight size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "breadcrumb" }),
+    "Display a standalone math equation.",
+    ["math", "latex", "katex", "formula", "tex", "equation"],
+    icon(Sigma),
+    () => insertFresh(editor, { type: "equation", props: { latex: "" } }),
+    "$$",
   );
   add(
-    "Equation",
-    GROUPS.advanced,
-    "Display a mathematical equation.",
-    ["math", "latex", "katex"],
-    <Sigma size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "equation", props: { latex: "" } }),
-  );
-  add(
-    "Synced block",
-    GROUPS.advanced,
-    "Keep content in sync across pages.",
-    ["sync", "mirror"],
-    <RefreshCw size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => {
-      const id = crypto.randomUUID();
-      const childId = crypto.randomUUID();
-      insert(editor, {
-        id,
-        type: "syncedBlock",
-        props: {},
-        children: [{ id: childId, type: "paragraph", content: [] }],
-      });
-      editor.setTextCursorPosition(childId, "start");
-    },
-  );
-  add(
+    "button",
     "Button",
     GROUPS.advanced,
     "Run actions with one click.",
-    ["template", "action"],
-    <MousePointerClick size={ICON_SIZE} strokeWidth={STROKE} />,
+    ["action", "automation", "template", "trigger"],
+    icon(MousePointerClick),
     () => insertFresh(editor, { type: "button", props: { label: "New button", actions: "[]" } }),
   );
   add(
+    "breadcrumb",
+    "Breadcrumb",
+    GROUPS.advanced,
+    "Show where this page sits in the workspace.",
+    ["path", "parents", "navigation", "location"],
+    icon(ChevronsRight),
+    () => insertBlock(editor, { type: "breadcrumb" }),
+  );
+  add(
+    "synced",
+    "Synced block",
+    GROUPS.advanced,
+    "Sync content across multiple pages.",
+    ["sync", "mirror", "transclusion", "reuse"],
+    icon(RefreshCw),
+    () =>
+      insertBlock(editor, {
+        id: crypto.randomUUID(),
+        type: "syncedBlock",
+        props: {},
+        children: [{ id: crypto.randomUUID(), type: "paragraph", content: [] }],
+      }),
+  );
+  const columnIcons = [Columns2, Columns3, Columns4, Columns4];
+  for (const count of [2, 3, 4, 5])
+    add(
+      `columns-${count}`,
+      `${count} columns`,
+      GROUPS.advanced,
+      `Create ${count} columns of blocks side by side.`,
+      ["columns", "column", "layout", "side by side", "split", `${count} col`, `${count}col`],
+      icon(columnIcons[count - 2]!),
+      () => insertBlock(editor, columnsBlock(count)),
+    );
+  add(
+    "page-break",
     "Page break",
     GROUPS.advanced,
     "Start a new page when printing.",
-    ["break", "print"],
-    <SeparatorHorizontal size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "pageBreak" }),
+    ["break", "print", "pagebreak"],
+    icon(SeparatorHorizontal),
+    () => insertBlock(editor, { type: "pageBreak" }),
   );
 
   add(
-    "Bookmark",
-    GROUPS.embeds,
-    "Save a link as a visual card.",
-    ["link", "url", "preview"],
-    <Bookmark size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "bookmark", props: { url: "" } }),
-  );
-  add(
-    "Embed",
-    GROUPS.embeds,
-    "Embed any site that allows it.",
-    ["iframe", "site"],
-    <Globe size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "embed", props: { url: "", provider: "" } }),
-  );
-  const embeds: [EmbedProvider, string, LucideIcon][] = [
-    ["youtube", "video", Youtube],
-    ["vimeo", "video", Video],
-    ["loom", "recording", Video],
-    ["figma", "design", Figma],
-    ["codepen", "code", Codepen],
-    ["maps", "google maps", MapPin],
-    ["spotify", "music", Music2],
-    ["twitter", "tweet x", Twitter],
-  ];
-  for (const [provider, alias, EmbedIcon] of embeds) {
-    const name = EMBED_PROVIDERS[provider].name;
-    add(
-      name,
-      GROUPS.embeds,
-      `Embed a ${name} link.`,
-      [provider, ...alias.split(" ")],
-      <EmbedIcon size={ICON_SIZE} strokeWidth={STROKE} />,
-      () => insert(editor, { type: "embed", props: { url: "", provider } }),
-    );
-  }
-  add(
-    "Form",
-    GROUPS.embeds,
-    "Embed one of your forms.",
-    ["survey", "questionnaire"],
-    <ClipboardList size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => insert(editor, { type: "formEmbed", props: { token: "" } }),
-  );
-
-  add(
+    "mention-person",
     "Mention a person",
     GROUPS.inline,
-    "Mention a teammate.",
-    ["user", "@"],
-    <AtSign size={ICON_SIZE} strokeWidth={STROKE} />,
+    "Ping someone so they get a notification.",
+    ["user", "people", "member", "@", "mention"],
+    icon(AtSign),
     () => editor.openSuggestionMenu("@"),
+    "@",
   );
   add(
-    "Date",
+    "mention-page",
+    "Mention a page",
     GROUPS.inline,
-    "Insert a date or reminder.",
-    ["today", "reminder", "time"],
-    <CalendarDays size={ICON_SIZE} strokeWidth={STROKE} />,
+    "Link to a page inline in your text.",
+    ["page", "link", "reference", "mention", "[["],
+    icon(FileSymlink),
+    () => editor.openSuggestionMenu("[["),
+    "[[",
+  );
+  add(
+    "date",
+    "Date or reminder",
+    GROUPS.inline,
+    "Insert a date, or set a reminder.",
+    ["today", "now", "reminder", "time", "due", "deadline"],
+    icon(CalendarDays),
     () =>
       editor.insertInlineContent([
         {
@@ -516,62 +666,118 @@ export function buildSlashItems(
       ]),
   );
   add(
+    "inline-equation",
     "Inline equation",
     GROUPS.inline,
-    "Insert inline maths.",
-    ["math", "latex"],
-    <Sigma size={ICON_SIZE} strokeWidth={STROKE} />,
+    "Insert mathematical symbols in text.",
+    ["math", "latex", "inline math", "formula", "tex"],
+    icon(Radical),
     () => editor.insertInlineContent([{ type: "inlineEquation", props: { latex: "x^2" } }, " "]),
   );
+  add(
+    "emoji",
+    "Emoji",
+    GROUPS.inline,
+    "Search for an emoji to place in your text.",
+    ["emoji", "emoticon", "smiley", "reaction", ":"],
+    icon(Smile),
+    () => editor.openSuggestionMenu(":", { ignoreQueryLength: true }),
+    ":",
+  );
 
-  const turnInto: [string, string, Record<string, unknown>, LucideIcon][] = [
-    ["Turn into text", "paragraph", {}, Type],
-    ["Turn into heading 1", "heading", { level: 1 }, Heading1],
-    ["Turn into heading 2", "heading", { level: 2 }, Heading2],
-    ["Turn into heading 3", "heading", { level: 3 }, Heading3],
-    ["Turn into heading 4", "heading", { level: 4 }, Heading4],
-    ["Turn into bulleted list", "bulletListItem", {}, List],
-    ["Turn into numbered list", "numberedListItem", {}, ListOrdered],
-    ["Turn into to-do", "checkListItem", {}, CheckSquare],
-    ["Turn into toggle", "toggleListItem", {}, ListCollapse],
-    ["Turn into quote", "quote", {}, Quote],
-    ["Turn into callout", "callout", { icon: "💡", color: "gray" }, Info],
-    ["Turn into code", "codeBlock", {}, Code2],
-  ];
-  for (const [title, type, props, TurnIcon] of turnInto)
+  add(
+    "embed",
+    "Embed",
+    GROUPS.embeds,
+    "Embed any website that allows it.",
+    ["iframe", "website", "site", "url", "link", "widget"],
+    icon(Globe),
+    () => insertFresh(editor, { type: "embed", props: { url: "", provider: "" } }),
+  );
+  for (const provider of EMBED_ORDER) {
+    const spec = EMBED_PROVIDERS[provider];
     add(
-      title,
+      `embed-${provider}`,
+      provider === "twitter" ? "X (Tweet)" : spec.name,
+      GROUPS.embeds,
+      spec.hint,
+      [provider, ...spec.keywords, "embed"],
+      icon(EMBED_ICONS[provider]),
+      () => insertFresh(editor, { type: "embed", props: { url: "", provider } }),
+    );
+  }
+  add(
+    "form",
+    "Form",
+    GROUPS.embeds,
+    "Embed one of your forms.",
+    ["survey", "questionnaire", "responses"],
+    icon(ClipboardList),
+    () => insertBlock(editor, { type: "formEmbed", props: { token: "" } }),
+  );
+  add(
+    "page-embed",
+    "Embed a page",
+    GROUPS.embeds,
+    "Show a preview of another page's content.",
+    ["embed", "page", "preview", "transclude"],
+    icon(AppWindow),
+    () => insertBlock(editor, { type: "pageEmbed", props: { pageId: "" } }),
+  );
+
+  for (const [label, type, props, TurnIcon] of TURN_INTO)
+    add(
+      `turn-${label}`,
+      `Turn into ${label.toLowerCase()}`,
       GROUPS.turnInto,
-      `Convert this block into ${type}.`,
-      [type],
-      <TurnIcon size={ICON_SIZE} strokeWidth={STROKE} />,
+      `Convert this block into ${label.toLowerCase()}.`,
+      ["turn", "convert", type, label.toLowerCase()],
+      icon(TurnIcon),
       () => {
         const current = editor.getTextCursorPosition().block;
         editor.updateBlock(current, { type, props });
       },
     );
 
-  const suggested = ["Text", "Heading 1", "To-do list", "Page", "Table view", "Bulleted list"];
   return [
-    ...items
-      .filter((i) => suggested.includes(i.title))
-      .map((i) => ({ ...i, group: GROUPS.suggested })),
+    ...SUGGESTED.map((key) => items.find((item) => item.key === key))
+      .filter((item): item is SlashItem => !!item)
+      .map((item) => ({ ...item, group: GROUPS.suggested })),
     ...items,
   ];
 }
 
+function score(item: SlashItem, query: string): number {
+  const title = item.title.toLowerCase();
+  if (title === query) return 100;
+  if (title.startsWith(query)) return 80;
+  const aliases = (item.aliases ?? []).map((a) => a.toLowerCase());
+  if (aliases.some((alias) => alias === query)) return 70;
+  if (title.split(/[\s–()-]+/).some((word) => word.startsWith(query))) return 60;
+  if (aliases.some((alias) => alias.startsWith(query))) return 40;
+  if (title.includes(query)) return 30;
+  if (aliases.some((alias) => alias.includes(query))) return 20;
+  return 0;
+}
+
 export function filterSlashItems(items: SlashItem[], query: string): SlashItem[] {
-  if (!query.trim()) return items.filter((i) => i.group !== GROUPS.turnInto);
-  const q = query.toLowerCase();
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    if (item.group === GROUPS.suggested) return false;
-    const key = `${item.group}:${item.title}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return (
-      item.title.toLowerCase().includes(q) ||
-      (item.aliases ?? []).some((a) => a.toLowerCase().includes(q))
-    );
-  });
+  const q = query.trim().toLowerCase();
+  if (!q) return items.filter((item) => item.group !== GROUPS.turnInto);
+  const scored = items
+    .filter((item) => item.group !== GROUPS.suggested)
+    .map((item, index) => ({ item, index, score: score(item, q) }))
+    .filter((entry) => entry.score > 0);
+  const best = new Map<string, number>();
+  for (const entry of scored)
+    best.set(entry.item.group, Math.max(best.get(entry.item.group) ?? 0, entry.score));
+  const order = slashGroupOrder as readonly string[];
+  return scored
+    .sort((a, b) => {
+      if (a.item.group !== b.item.group) {
+        const diff = best.get(b.item.group)! - best.get(a.item.group)!;
+        return diff || order.indexOf(a.item.group) - order.indexOf(b.item.group);
+      }
+      return b.score - a.score || a.index - b.index;
+    })
+    .map((entry) => entry.item);
 }

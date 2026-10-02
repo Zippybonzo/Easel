@@ -3,9 +3,9 @@
 import { cn } from "@/lib/cn";
 import { debounce } from "@/lib/debounce";
 import { apiGet } from "@/lib/fetcher";
+import { Search } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
-import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export type SearchTarget = { id: string; title: string; icon: any; kind: "page" | "database" };

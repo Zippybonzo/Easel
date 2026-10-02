@@ -1,11 +1,11 @@
 "use client";
 
+import { Copy, Lock, Scissors, SquareSlash, Trash2, WifiOff } from "@/ui/icons";
 import { en } from "@blocknote/core/locales";
-import { useCreateBlockNote } from "@blocknote/react";
+import { useBlockNoteEditor, useCreateBlockNote, useSelectedBlocks } from "@blocknote/react";
 import {
   AddCommentButton,
   BasicTextStyleButton,
-  ColorStyleButton,
   CreateLinkButton,
   FileCaptionButton,
   FilePanelController,
@@ -19,7 +19,6 @@ import {
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { Selection } from "@tiptap/pm/state";
-import { Copy, Lock, Scissors, SquareSlash, Trash2, WifiOff } from "lucide-react";
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/shadcn/style.css";
@@ -46,8 +45,10 @@ import { BlockHandleMenu, blockLink } from "./block-menu";
 import { EaselEditorContext } from "./blocks/editor-context";
 import { codeHighlightExtension } from "./code-highlight";
 import { type ConnectionStatus, EaselProvider } from "./collab/provider";
+import { TextColorButton } from "./color-menu";
 import { EaselThreadStore } from "./comments-store";
 import { singlePastedUrl } from "./embed-url";
+import { type EmojiItem, emojiItems } from "./emoji-items";
 import { createFilePanel } from "./file-panel";
 import { createFloatingComposer } from "./floating-composer";
 import { guardDetachedView, liveView } from "./live-view";
@@ -57,8 +58,9 @@ import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
 import { PasteUrlMenu, type PastedUrl } from "./paste-url-menu";
 import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
 import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
-import { type MentionItem, MentionMenu, SlashMenu } from "./suggestion-menu";
+import { EmojiMenu, type MentionItem, MentionMenu, SlashMenu } from "./suggestion-menu";
 import { parseSyncedClipboard } from "./synced";
+import { TEXT_TYPES, TURN_INTO, TURN_INTO_SPECIAL, turnIntoSpecial } from "./turn-into";
 import { TurnIntoButton } from "./turn-into-button";
 
 const NO_URL_MENU_BLOCKS = new Set(["codeBlock", "table"]);
@@ -77,12 +79,37 @@ function pasteSyncedCopy(editor: any, html: string): boolean {
   return true;
 }
 
+function FileOnlyReplaceButton() {
+  const editor = useBlockNoteEditor<any, any, any>();
+  const blocks = useSelectedBlocks(editor);
+  const block = blocks.length === 1 ? (blocks[0] as any) : undefined;
+  const accepts = block
+    ? (editor.schema.blockSpecs as any)[block.type]?.implementation?.meta?.fileBlockAccept
+    : undefined;
+  return accepts ? <FileReplaceButton /> : null;
+}
+
 const dictionary = {
   ...en,
   placeholders: {
     ...en.placeholders,
     default: "Press '/' for commands",
     emptyDocument: "Press '/' for commands",
+  },
+  toggle_blocks: {
+    ...en.toggle_blocks,
+    add_block_button: "Empty toggle. Click or drop blocks inside.",
+  },
+  file_blocks: {
+    ...en.file_blocks,
+    add_button_text: {
+      ...en.file_blocks.add_button_text,
+      image: "Add an image",
+      video: "Embed or upload a video",
+      audio: "Embed or upload audio",
+      file: "Upload or embed a file",
+      pdf: "Upload or embed a PDF",
+    },
   },
 };
 
@@ -173,7 +200,8 @@ function PageEditorSession(props: PageEditorProps) {
     const offSynced = provider.onSynced(() => setSynced(true));
     const offCustom = provider.onCustom((event) => {
       if (event === "comments_changed") window.dispatchEvent(new Event("easel:comments-changed"));
-      if (event === "document_replaced") location.reload();
+      if (event === "document_replaced")
+        window.dispatchEvent(new CustomEvent("easel:document-replaced", { detail: { pageId } }));
     });
     return () => {
       off();
@@ -547,6 +575,13 @@ function CollaborativeEditor({
                       atMenuItems(editor, query, user.id)
                     }
                   />
+                  <SuggestionMenuController<(query: string) => Promise<EmojiItem[]>>
+                    triggerCharacter=":"
+                    minQueryLength={2}
+                    suggestionMenuComponent={EmojiMenu}
+                    onItemClick={(item) => item.onItemClick()}
+                    getItems={async (query): Promise<EmojiItem[]> => emojiItems(editor, query)}
+                  />
                   <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
                     triggerCharacter="[["
                     suggestionMenuComponent={MentionMenu}
@@ -559,7 +594,7 @@ function CollaborativeEditor({
                       <FormattingToolbar>
                         <TurnIntoButton key="turnIntoButton" />
                         <FileCaptionButton key="fileCaptionButton" />
-                        <FileReplaceButton key="fileReplaceButton" />
+                        <FileOnlyReplaceButton key="fileReplaceButton" />
                         <CreateLinkButton key="createLinkButton" />
                         <AddCommentButton key="addCommentButton" />
                         <BasicTextStyleButton basicTextStyle="bold" key="boldStyleButton" />
@@ -570,7 +605,7 @@ function CollaborativeEditor({
                         />
                         <BasicTextStyleButton basicTextStyle="strike" key="strikeStyleButton" />
                         <BasicTextStyleButton basicTextStyle="code" key="codeStyleButton" />
-                        <ColorStyleButton key="colorStyleButton" />
+                        <TextColorButton key="colorStyleButton" />
                       </FormattingToolbar>
                     )}
                   />
@@ -597,33 +632,28 @@ function CollaborativeEditor({
                       Turn into
                     </ContextMenuSubTrigger>
                     <ContextMenuSubContent>
-                      <ContextMenuItem onSelect={() => doTurnInto("paragraph", {})}>
-                        Text
-                      </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => doTurnInto("heading", { level: 1 })}>
-                        Heading 1
-                      </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => doTurnInto("heading", { level: 2 })}>
-                        Heading 2
-                      </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => doTurnInto("heading", { level: 3 })}>
-                        Heading 3
-                      </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => doTurnInto("bulletListItem", {})}>
-                        Bulleted list
-                      </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => doTurnInto("numberedListItem", {})}>
-                        Numbered list
-                      </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => doTurnInto("checkListItem", {})}>
-                        To-do list
-                      </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => doTurnInto("quote", {})}>
-                        Quote
-                      </ContextMenuItem>
-                      <ContextMenuItem onSelect={() => doTurnInto("codeBlock", {})}>
-                        Code
-                      </ContextMenuItem>
+                      {TURN_INTO.map(([label, type, props, TurnIcon]) => (
+                        <ContextMenuItem
+                          key={label}
+                          icon={<TurnIcon size={15} />}
+                          onSelect={() => doTurnInto(type, props)}
+                        >
+                          {label}
+                        </ContextMenuItem>
+                      ))}
+                      {TURN_INTO_SPECIAL.map(([label, kind, TurnIcon]) => (
+                        <ContextMenuItem
+                          key={label}
+                          icon={<TurnIcon size={15} />}
+                          onSelect={() => {
+                            const [first] = getTargetBlocks();
+                            if (first && TEXT_TYPES.has(first.type))
+                              void turnIntoSpecial(editor, first.id, kind, { pageId });
+                          }}
+                        >
+                          {label}
+                        </ContextMenuItem>
+                      ))}
                     </ContextMenuSubContent>
                   </ContextMenuSub>
                   <ContextMenuSeparator />

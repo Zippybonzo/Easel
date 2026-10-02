@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import type { PagePreview } from "@/server/db/queries/preview";
-import { ArrowUpRight, Link2 } from "lucide-react";
+import { ArrowUpRight, Link2 } from "@/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { BlockPreview, isEmptyDocument } from "./block-preview";

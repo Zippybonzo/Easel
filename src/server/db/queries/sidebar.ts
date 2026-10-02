@@ -13,6 +13,7 @@ export type SidebarNode = {
   parentId: string | null;
   parentType: string;
   sortIndex: number;
+  view?: { layout: string; icon: string | null };
 };
 
 export type SidebarTree = {
@@ -42,9 +43,17 @@ const toNode = (r: any): SidebarNode => ({
 
 const RECENT_LIMIT = 5;
 
+const PINNED_VIEWS_SQL = `SELECT v.id, v.name, v.icon, v.layout, v.sort_index FROM views v
+  WHERE (v.container_id = ? OR (v.database_id = ? AND v.container_id IS NULL))
+    AND v.owner_block_id IS NULL AND json_extract(v.options_json, '$.sidebar') = 1
+  ORDER BY v.sort_index`;
+
+const hasPinnedViews = (alias: string) =>
+  `(${alias}.kind = 'database' AND EXISTS (SELECT 1 FROM views v WHERE (v.container_id = ${alias}.id OR (v.database_id = ${alias}.id AND v.container_id IS NULL)) AND v.owner_block_id IS NULL AND json_extract(v.options_json, '$.sidebar') = 1))`;
+
 const TOP_LEVEL_SQL = `
   SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
-    EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.parent_type IN ('page','database') AND c.archived = 0) AS has_children
+    (EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.parent_type IN ('page','database') AND c.archived = 0) OR ${hasPinnedViews("p")}) AS has_children
   FROM pages p
   WHERE p.archived = 0 AND p.parent_type = ? AND p.parent_id IS ?
   ORDER BY p.sort_index`;
@@ -93,14 +102,14 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
     teamspaceTree(),
     all<any>(
       `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
-        EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) AS has_children
+        (EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) OR ${hasPinnedViews("p")}) AS has_children
        FROM pages p WHERE p.workspace_id = ? AND p.archived = 0 AND p.parent_type = 'workspace_private' AND p.created_by = ?
        ORDER BY p.sort_index`,
       [ctx.workspace.id, user.id],
     ).then((rows) => rows.map(toNode)),
     all<any>(
       `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
-        EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) AS has_children
+        (EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) OR ${hasPinnedViews("p")}) AS has_children
        FROM pages p JOIN page_shares s ON s.page_id = p.id
        WHERE p.workspace_id = ? AND p.archived = 0 AND s.subject_type = 'user' AND s.subject_id = ? AND s.inherited = 0
        ORDER BY p.sort_index`,
@@ -122,14 +131,38 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
 }
 
 export async function childNodes(parentId: string): Promise<SidebarNode[]> {
-  const rows = await all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
-      EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) AS has_children
-     FROM pages p WHERE p.parent_id = ? AND p.parent_type IN ('page','database') AND p.archived = 0
-     ORDER BY p.sort_index`,
-    [parentId],
-  );
-  return rows.map(toNode);
+  const [pinned, rows] = await Promise.all([
+    pinnedViewNodes(parentId),
+    all<any>(
+      `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
+        (EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) OR ${hasPinnedViews("p")}) AS has_children
+       FROM pages p WHERE p.parent_id = ? AND p.parent_type IN ('page','database') AND p.archived = 0
+       ORDER BY p.sort_index`,
+      [parentId],
+    ),
+  ]);
+  return [...pinned, ...rows.map(toNode)];
+}
+
+export async function pinnedViewNodes(databaseId: string): Promise<SidebarNode[]> {
+  const rows = await all<{
+    id: string;
+    name: string;
+    icon: string | null;
+    layout: string;
+    sort_index: number;
+  }>(PINNED_VIEWS_SQL, [databaseId, databaseId]);
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.name || "Untitled",
+    icon: null,
+    kind: "database",
+    hasChildren: false,
+    parentId: databaseId,
+    parentType: "view",
+    sortIndex: r.sort_index,
+    view: { layout: r.layout, icon: r.icon },
+  }));
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
+import type { PageStyle } from "@/lib/page-style";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
@@ -22,11 +23,11 @@ import {
   Star,
   Trash2,
   Type,
-} from "lucide-react";
+} from "@/ui/icons";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useEffect, useMemo, useState } from "react";
+import { type ReactElement, memo, useEffect, useMemo, useState } from "react";
 import { AvatarStack } from "../avatar";
 import { Button } from "../button";
 import {
@@ -47,6 +48,8 @@ import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageMenuExtras } from "../wiki/page-menu";
 import { announceNavigation } from "./nav-intent";
+import { LinkContextMenu, PageContextMenu } from "./page-actions";
+import { PageStyleMenu } from "./page-style-menu";
 import { usePresence, useWorkspace } from "./providers";
 
 const loadShareDialog = () => import("./share-dialog").then((m) => m.ShareDialog);
@@ -89,6 +92,7 @@ export type PageMeta = {
   fullWidth: boolean;
   smallText: boolean;
   font: "default" | "serif" | "mono";
+  style: PageStyle;
   locked: boolean;
   hasCover: boolean;
   lastEditedAt: string | null;
@@ -99,8 +103,29 @@ export type PageMeta = {
   openThreads: number;
 };
 
+function CrumbMenu({
+  entry,
+  onRename,
+  children,
+}: {
+  entry: BreadcrumbEntry;
+  onRename?: () => void;
+  children: ReactElement;
+}) {
+  if (entry.href) return <LinkContextMenu href={entry.href}>{children}</LinkContextMenu>;
+  return (
+    <PageContextMenu
+      page={{ id: entry.id, title: entry.title, icon: entry.icon, kind: entry.kind }}
+      linksOnly
+      onRename={onRename}
+    >
+      {children}
+    </PageContextMenu>
+  );
+}
+
 const topbarIconClass =
-  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
+  "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
 
 function TopbarImpl({
   breadcrumbs,
@@ -227,7 +252,7 @@ function TopbarImpl({
           <Tooltip label="Open sidebar" shortcut="mod+\">
             <button
               type="button"
-              className={topbarIconClass}
+              className={cn(topbarIconClass, "easel-fade")}
               onClick={onExpandSidebar}
               aria-label="Open sidebar"
             >
@@ -277,16 +302,28 @@ function TopbarImpl({
                   </MenuContent>
                 </Menu>
               ) : (
-                <Link
-                  href={entry.href ?? `/${entry.id}`}
-                  onNavigate={() => openCrumb(entry)}
-                  className="easel-hover flex min-w-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                <CrumbMenu
+                  entry={entry}
+                  onRename={
+                    entry.id === pageId && page?.canEdit && !page.locked
+                      ? () => window.dispatchEvent(new Event("easel:focus-title"))
+                      : undefined
+                  }
                 >
-                  <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
-                  <span className="max-w-[140px] truncate sm:max-w-[220px]">
-                    {entry.title || "Untitled"}
-                  </span>
-                </Link>
+                  <Link
+                    href={entry.href ?? `/${entry.id}`}
+                    prefetch={false}
+                    onPointerEnter={() => router.prefetch(entry.href ?? `/${entry.id}`)}
+                    onFocus={() => router.prefetch(entry.href ?? `/${entry.id}`)}
+                    onNavigate={() => openCrumb(entry)}
+                    className="easel-hover flex min-w-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                  >
+                    <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
+                    <span className="max-w-[140px] truncate sm:max-w-[220px]">
+                      {entry.title || "Untitled"}
+                    </span>
+                  </Link>
+                </CrumbMenu>
               )}
             </span>
           ))}
@@ -425,6 +462,9 @@ function TopbarImpl({
                         </button>
                       ))}
                     </div>
+                  ) : null}
+                  {page.canEdit && page.kind === "page" ? (
+                    <PageStyleMenu pageId={page.id} style={page.style} font={page.font} />
                   ) : null}
                   {mobile ? (
                     <>

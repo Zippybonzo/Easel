@@ -2,11 +2,11 @@
 
 import { propertyIcons } from "@/database/ui/layout-meta";
 import { Icon } from "@/ui/icon";
+import { Settings2 } from "@/ui/icons";
 import { Input, Select, Switch } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
-import { Settings2 } from "lucide-react";
 import { QuestionInput } from "./inputs";
 import { RULE_OPERATORS, RuleValueInput, operatorNeedsValue } from "./rule-editor";
 import { type FormQuestionRef, useFormSchema } from "./schema-context";

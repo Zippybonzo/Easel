@@ -3,9 +3,10 @@
 import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
+import { Copy, Plus, Trash2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
+import { EntriesContextMenu } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
-import { Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
 
@@ -20,6 +21,11 @@ export function ApiTokens() {
   useEffect(() => {
     load().catch(() => {});
   }, []);
+
+  const revoke = async (token: { id: string }) => {
+    await apiDelete(`/api/tokens/${token.id}`);
+    load();
+  };
 
   return (
     <div>
@@ -65,23 +71,33 @@ export function ApiTokens() {
       ) : null}
 
       {tokens.map((t) => (
-        <div key={t.id} className="flex items-center gap-2 border-b border-[var(--border)] py-2">
-          <span className="min-w-0 flex-1 truncate text-[14px]">{t.name}</span>
-          <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-            {t.last_used_at ? `used ${relativeTime(t.last_used_at)}` : "never used"}
-          </span>
-          <Button
-            size="iconSm"
-            variant="subtle"
-            aria-label="Revoke token"
-            onClick={async () => {
-              await apiDelete(`/api/tokens/${t.id}`);
-              load();
-            }}
-          >
-            <Trash2 size={14} className="text-[var(--danger)]" />
-          </Button>
-        </div>
+        <EntriesContextMenu
+          key={t.id}
+          entries={[
+            {
+              type: "item",
+              label: "Revoke token",
+              icon: <Trash2 size={15} />,
+              danger: true,
+              onSelect: () => void revoke(t),
+            },
+          ]}
+        >
+          <div className="flex items-center gap-2 border-b border-[var(--border)] py-2">
+            <span className="min-w-0 flex-1 truncate text-[14px]">{t.name}</span>
+            <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+              {t.last_used_at ? `used ${relativeTime(t.last_used_at)}` : "never used"}
+            </span>
+            <Button
+              size="iconSm"
+              variant="subtle"
+              aria-label="Revoke token"
+              onClick={() => void revoke(t)}
+            >
+              <Trash2 size={14} className="text-[var(--danger)]" />
+            </Button>
+          </div>
+        </EntriesContextMenu>
       ))}
     </div>
   );

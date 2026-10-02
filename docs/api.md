@@ -34,8 +34,8 @@ GET    /api/teamspaces/:id/discord-roles    PUT    …                      DELE
 POST   /api/pages                           GET/PATCH/DELETE /api/pages/:id
 POST   /api/pages/:id/move  /duplicate  /archive  /restore  /lock  /favorite
 GET    /api/pages/:id/document              PUT    /api/pages/:id/document
-GET    /api/pages/:id/versions              POST   /api/pages/:id/versions
-GET    /api/pages/:id/versions/:vid         POST   /api/pages/:id/versions/:vid/restore
+GET    /api/pages/:id/versions?limit&cursor POST   /api/pages/:id/versions
+GET    /api/pages/:id/versions/:vid|current POST   /api/pages/:id/versions/:vid/restore
 GET    /api/pages/:id/activity  /backlinks  /children  /breadcrumbs
 GET    /api/pages/:id/export?format=markdown|html&zip=1
 GET/POST /api/pages/:id/comments            PATCH/DELETE /api/comments/:id
@@ -67,6 +67,7 @@ GET    /api/files/lookup?ids=               GET    /api/pages/lookup?ids=
 
 GET    /api/search?q=&teamspaceId=&createdBy=&titleOnly=&limit=&offset=
 GET    /api/notifications                   POST   /api/notifications/read
+POST   /api/notifications/unread
 GET/POST /api/notifications/prefs
 GET/POST /api/tokens                        DELETE /api/tokens/:id
 POST   /api/export/workspace.zip            POST/GET /api/import/notion
@@ -121,6 +122,12 @@ into a database, or `{ "parentType", "parentId" }` for a new page) and exactly o
 `linkSourceId` to put a linked view of an existing database on the page. Templates with more
 than one source, such as `crm`, create the extra sources as child databases and wire their
 relations.
+
+With a `templateId`, `features` lists the optional features to turn on (the ids in the
+template's `features`, for example `["priority", "past-due"]` for `tasks`). Leave it out to get
+the template's defaults; an empty list gives only the core properties. A feature brings its
+properties, sample values and any views that need it, and features that depend on another one
+are dropped unless that one is on too.
 
 ## Rate limits
 

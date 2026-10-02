@@ -3,7 +3,7 @@
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { reloadOnceForChunkError } from "@/ui/error-boundary";
-import { TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "@/ui/icons";
 import { useEffect } from "react";
 
 export default function WorkspaceError({

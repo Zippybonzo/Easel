@@ -1,6 +1,6 @@
 import type { AuditRow } from "@/server/admin/audit";
 import { EmptyState } from "@/ui/empty-state";
-import { ScrollText } from "lucide-react";
+import { ScrollText } from "@/ui/icons";
 import Link from "next/link";
 import { When } from "./common";
 import { Table, Td, Th, Tr, linkClass } from "./table";

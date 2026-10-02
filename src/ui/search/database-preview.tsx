@@ -41,7 +41,7 @@ export function PreviewValue({ cell }: { cell: PreviewCell | null | undefined })
   return <span className="block truncate">{cell.text}</span>;
 }
 
-const headerIcon = (type: string) => propertyIcons[type] ?? "AlignLeft";
+const headerIcon = (type: string) => propertyIcons[type] ?? propertyIcons.text!;
 
 export function DatabasePreviewTable({ database }: { database: DatabasePreview }) {
   const { view, columns, rows, total, titleName } = database;
@@ -50,7 +50,11 @@ export function DatabasePreviewTable({ database }: { database: DatabasePreview }
       {view ? (
         <div className="flex items-center border-b border-[var(--border)]">
           <span className="-mb-px flex min-w-0 items-center gap-1.5 border-b-2 border-[var(--text-primary)] pb-1.5 text-[12px] font-medium">
-            <Icon name={layoutIcons[view.layout] ?? "Table2"} size={13} className="shrink-0" />
+            <Icon
+              name={layoutIcons[view.layout] ?? layoutIcons.table}
+              size={13}
+              className="shrink-0"
+            />
             <span className="truncate">{view.name}</span>
           </span>
         </div>
@@ -61,7 +65,7 @@ export function DatabasePreviewTable({ database }: { database: DatabasePreview }
             <tr className="border-b border-[var(--border)] text-[11px] text-[var(--text-tertiary)]">
               <th scope="col" className="h-[28px] min-w-[140px] pr-2 text-left font-normal">
                 <span className="flex min-w-0 items-center gap-1">
-                  <Icon name="Type" size={12} className="shrink-0" />
+                  <Icon name={propertyIcons.title!} size={12} className="shrink-0" />
                   <span className="truncate">{titleName}</span>
                 </span>
               </th>

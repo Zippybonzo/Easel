@@ -2,9 +2,9 @@
 
 import { ApiError, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
+import { ChevronRight } from "@/ui/icons";
 import { Select, Switch } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 

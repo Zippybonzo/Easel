@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "@/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import { iconButtonSmClass } from "./button";
 

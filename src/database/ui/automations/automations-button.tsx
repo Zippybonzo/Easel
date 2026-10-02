@@ -4,10 +4,10 @@ import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
+import { AlertTriangle, Trash2, Zap } from "@/ui/icons";
 import { Switch } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
-import { AlertTriangle, Trash2, Zap } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useDatabase } from "../context";
 import {

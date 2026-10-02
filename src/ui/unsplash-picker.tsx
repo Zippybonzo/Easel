@@ -3,7 +3,7 @@
 import { debounce } from "@/lib/debounce";
 import { ApiError, apiGet, apiPost } from "@/lib/fetcher";
 import type { UnsplashPage, UnsplashPhoto } from "@/server/unsplash";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./button";
 import { EmptyState } from "./empty-state";

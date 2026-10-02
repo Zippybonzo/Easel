@@ -16,6 +16,7 @@ const layout = z.enum([
   "map",
   "feed",
   "form",
+  "dashboard",
 ]);
 
 const body = z.discriminatedUnion("mode", [

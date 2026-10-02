@@ -1,3 +1,4 @@
+import { resolvePageStyle } from "@/lib/page-style";
 import { getAuth } from "@/server/auth/current-user";
 import { first } from "@/server/db/client";
 import {
@@ -70,6 +71,7 @@ export default async function ViewRoute({
           fullWidth: !!page.fullWidth,
           smallText: !!page.smallText,
           font: page.font,
+          style: resolvePageStyle(page.styleJson),
           locked: !!page.locked,
           hasCover: !!page.coverJson,
           lastEditedAt: page.lastEditedAt,
@@ -91,6 +93,7 @@ export default async function ViewRoute({
           fullWidth: !!page.fullWidth,
           smallText: !!page.smallText,
           font: page.font,
+          style: resolvePageStyle(page.styleJson),
           locked: !!page.locked,
           databaseId: null,
           teamspaceId: page.teamspaceId,

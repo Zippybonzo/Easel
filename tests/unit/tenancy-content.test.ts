@@ -99,7 +99,10 @@ const walk = (node: any, visit: (n: any) => void): void => {
 };
 const hrefsOf = (tree: any): string[] => {
   const out: string[] = [];
-  walk(tree, (n) => typeof n?.props?.href === "string" && out.push(n.props.href));
+  walk(tree, (n) => {
+    if (typeof n?.props?.href === "string") out.push(n.props.href);
+    else if (typeof n?.props?.intent?.id === "string") out.push(`/${n.props.intent.id}`);
+  });
   return out;
 };
 const textsOf = (tree: any): string[] => {

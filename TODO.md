@@ -134,9 +134,49 @@ Notion-fidelity pass. `[ ]` open, `[x]` done.
       show it with an arrow linking to the source.
 - [x] Database templates gallery, the "Get started with" bar on empty pages, and the sidebar's
       "+ Database" opening the gallery.
-- [ ] Notion's Dashboard layout (several charts in one view) is not built.
+- [x] Dashboard layout: a view of chart, number and embedded-view widgets in rows of up to
+      four, with drag to rearrange, resizable widths, per-widget source, filter, sort and group,
+      and aggregates computed server-side over the whole filtered set (`/widgets` endpoint).
 - [ ] Row drag-to-reorder in the table view. `movePage` would do it, but it requires "full"
       permission, and reordering rows should only need "edit" — needs a decision before wiring.
+
+## 10. Notion polish, round two
+
+- [x] UI icons are Phosphor glyphs plus a few originals, drawn on the pixel grid at the sizes the
+      UI uses (`src/ui/icons.tsx`, `scripts/build-icons.ts`). Lucide stroke icons scaled to
+      14–16px rendered with half-pixel edges and read as blurry. Page icons people pick stay Lucide.
+- [x] Database templates have optional features and a Customize step with a live preview; 19
+      templates with realistic sample rows, view icons, "me" filters and formulas.
+- [x] Drag a rectangle to select rows (table, board, gallery, list, and inline databases inside
+      a page), shift/cmd selection, and a Notion-style bulk bar over the view tabs.
+- [x] View tabs restyled, view icons, a view menu (Rename, Display as, Edit view, Source, Copy
+      link, Add to sidebar, Duplicate, Delete, Manage in Calendar), database search over option
+      names and people with highlighted matches, and linked views created from a data source picker
+      or a pasted view link.
+- [x] Dashboard layout of chart, number and mini-view widgets.
+- [x] Page history opens past versions in a full-screen viewer with highlighted changes. The
+      old "View" link pointed at `?version=`, which nothing read.
+- [x] Notion's block catalogue: 2–5 columns, PDF, Mermaid, `:` emoji, link previews, generic
+      sandboxed https embeds and 29 named embeds; toggle lists now collapse (BlockNote 0.39 shipped
+      them without a toggle).
+- [x] Page themes and accent/heading/spacing/title options; Notion colour menus for every block;
+      callouts hold nested blocks; Student hub and Team home page templates.
+- [x] Right-click menus across the app, sharing their entries with each "…" menu.
+- [x] Motion pass: menus, dialogs, tooltips, toasts, sidebar collapse and hover peek, tree and
+      toggle expansion, peeks and panels, view switches. Off under reduced motion.
+- [x] Worker resource pass: idle editor tabs no longer wake the page Durable Object, snapshots
+      wait for a pause in typing, a shared isolate cache, fewer duplicate D1 reads, prefetch on
+      intent, no middleware on `/api/*`, KaTeX loaded on demand.
+- [ ] Creating a database from a template takes 4–7s locally: every row and property is its own
+      write. Batch them.
+- [ ] Published pages with inline databases fall back to plain text; public pages have no
+      workspace context for the database view.
+- [ ] Undo after deleting rows uses page restore, which needs "full" permission.
+- [ ] Inbox items can't be archived yet (needs a column and migration).
+- [ ] Template databases show an extra "Table" tab next to their main view.
+- [ ] Version history shows database row properties only as saved data, not in the viewer.
+- [ ] `tests/do/page-document.test.ts` "keeps content that only existed in page_documents"
+      failed once under heavy machine load; it is timing-sensitive with the 2s snapshot debounce.
 
 ## Notes
 

@@ -2,15 +2,16 @@
 
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
+import { EmptyState } from "@/ui/empty-state";
 import { ErrorBoundary, ErrorNotice } from "@/ui/error-boundary";
+import { AlertTriangle, Loader2, Lock, Search } from "@/ui/icons";
 import { Skeleton, TableSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
-import { AlertTriangle, Loader2, Lock } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type DatabaseStore, useDatabaseData } from "./store";
-import type { ViewDTO } from "./types";
+import type { RowDTO, ViewDTO } from "./types";
 import {
   DatabaseContext,
   type DatabaseContextValue,
@@ -19,6 +20,7 @@ import {
 } from "./ui/context";
 import { DatabaseTitle } from "./ui/database-title";
 import { RowPeek } from "./ui/row-peek";
+import { SearchHighlightStyle, useSearchHighlight } from "./ui/search-highlight";
 import { DatabaseToolbar } from "./ui/toolbar";
 import { TableView } from "./views/table";
 
@@ -60,6 +62,10 @@ const FormBuilder = dynamic(() => import("@/forms/builder").then((m) => m.FormBu
   ssr: false,
   loading: viewSkeleton,
 });
+const DashboardView = dynamic(() => import("./views/dashboard").then((m) => m.DashboardView), {
+  ssr: false,
+  loading: viewSkeleton,
+});
 
 function LayoutView({
   view,
@@ -91,6 +97,8 @@ function LayoutView({
       return <FeedView store={store} />;
     case "form":
       return <FormBuilder viewId={view.id} store={store} />;
+    case "dashboard":
+      return <DashboardView store={store} inline={inline} />;
   }
   return null;
 }
@@ -102,6 +110,7 @@ export function DatabaseSurface({
   linked,
   chartOnly,
   ownerBlockId,
+  ownerPageId,
   readOnly: forcedReadOnly,
   onViewChange,
 }: {
@@ -111,6 +120,7 @@ export function DatabaseSurface({
   linked?: boolean;
   chartOnly?: boolean;
   ownerBlockId?: string | null;
+  ownerPageId?: string | null;
   readOnly?: boolean;
   onViewChange?: (viewId: string) => void;
 }) {
@@ -125,11 +135,19 @@ export function DatabaseSurface({
     readOnly: !!forcedReadOnly,
     onError: (message) => toastRef.current(message, { tone: "error" }),
   });
-  const [peek, setPeek] = useState<{ pageId: string; mode: "side" | "center" } | null>(null);
+  const [peek, setPeek] = useState<{
+    pageId: string;
+    mode: "side" | "center";
+    closing?: boolean;
+  } | null>(null);
+  const [settledView, setSettledView] = useState<string | null>(null);
   const [pageRefs, setPageRefs] = useState<Map<string, PageRefLite>>(new Map());
   const [fileRefs, setFileRefs] = useState(new Map<string, FileRefLite>());
   const requestedPages = useRef(new Set<string>());
   const requestedFiles = useRef(new Set<string>());
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const searchQuery = (store.localState.search ?? "").trim();
+  useSearchHighlight(contentRef, searchQuery);
 
   const { database, view, loading, error, members, updateValue, refresh } = store;
   const deepLinked = useRef(false);
@@ -138,9 +156,39 @@ export function DatabaseSurface({
   const reload = useRef(store.reloadRows);
   reload.current = store.reloadRows;
   const reloadRows = useCallback(() => reload.current(), []);
+  const rowIndex = useMemo(() => {
+    const index = new Map<string, RowDTO>();
+    for (const row of store.result?.rows ?? []) index.set(row.id, row);
+    for (const group of store.result?.groups ?? [])
+      for (const row of group.rows ?? []) index.set(row.id, row);
+    return index;
+  }, [store.result]);
+  const rowsRef = useRef(rowIndex);
+  rowsRef.current = rowIndex;
+  const rowById = useCallback((id: string) => rowsRef.current.get(id), []);
+  const write = useRef(store.writeCells);
+  write.current = store.writeCells;
+  const writeCells = useCallback(
+    (updates: { pageId: string; values: Record<string, unknown> }[]) => write.current(updates),
+    [],
+  );
 
   useEffect(() => {
     if (view?.id) viewChanged.current?.(view.id);
+  }, [view?.id]);
+
+  // The timer starts once the closing state has rendered, so a busy frame cannot cut the exit short.
+  const peekClosing = !!peek?.closing;
+  useEffect(() => {
+    if (!peekClosing) return;
+    const timer = setTimeout(() => setPeek((prev) => (prev?.closing ? null : prev)), 100);
+    return () => clearTimeout(timer);
+  }, [peekClosing]);
+
+  // Rows added once a view has settled fade in; the first paint of a view does not.
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledView(view?.id ?? null), 400);
+    return () => clearTimeout(timer);
   }, [view?.id]);
 
   const registerPageRefs = useCallback((ids: string[]) => {
@@ -225,8 +273,9 @@ export function DatabaseSurface({
       .catch(() => {});
   }, [database, view, databaseId]);
 
+  // The peek stays mounted for its exit animation; opening a row meanwhile replaces it.
   const closePeek = useCallback(() => {
-    setPeek(null);
+    setPeek((prev) => (prev ? { ...prev, closing: true } : prev));
     const url = new URL(location.href);
     url.searchParams.delete("p");
     history.replaceState(null, "", url.toString());
@@ -262,7 +311,10 @@ export function DatabaseSurface({
             openRow,
             refresh,
             reloadRows,
+            rowById,
+            writeCells,
             registerPageRefs,
+            ownerPageId: linked ? (ownerPageId ?? null) : null,
           }
         : null,
     [
@@ -276,7 +328,11 @@ export function DatabaseSurface({
       openRow,
       refresh,
       reloadRows,
+      rowById,
+      writeCells,
       registerPageRefs,
+      linked,
+      ownerPageId,
     ],
   );
 
@@ -312,6 +368,7 @@ export function DatabaseSurface({
         layout,
         sourceId: sourceId === databaseId ? null : sourceId,
         ownerBlockId: linked ? ownerBlockId : null,
+        ownerPageId: linked && ownerBlockId ? ownerPageId : null,
       });
       await refresh();
       return res.view.id;
@@ -333,12 +390,12 @@ export function DatabaseSurface({
 
   return (
     <DatabaseContext.Provider value={contextValue}>
-      <div className="flex w-full flex-col">
+      <div className="easel-db-surface flex w-full flex-col" data-database-surface="">
         {inline && !chartOnly && view.options.showTitle !== false && store.container ? (
           <DatabaseTitle
-            databaseId={store.container.pageId}
-            title={store.container.title}
-            icon={store.container.icon}
+            databaseId={linked ? database.pageId : store.container.pageId}
+            title={linked ? database.title : store.container.title}
+            icon={linked ? database.icon : store.container.icon}
             linked={linked}
             readOnly={!!forcedReadOnly || store.container.locked}
           />
@@ -348,12 +405,24 @@ export function DatabaseSurface({
             store={store}
             inline={inline}
             linked={linked}
+            ownerPageId={linked ? ownerPageId : null}
             onCreateView={createView}
             onOpenFullPage={() => router.push(`/${databaseId}`)}
           />
         ) : null}
 
-        <div className="relative mt-2 min-h-[80px]">
+        <div
+          ref={contentRef}
+          key={view.id}
+          data-settled={settledView === view.id}
+          className="easel-view-enter relative mt-2 min-h-[80px] transition-opacity"
+          style={{
+            opacity: loading ? 0.55 : 1,
+            transitionDuration: "var(--dur-fade)",
+            transitionDelay: loading ? "150ms" : "0ms",
+          }}
+        >
+          {searchQuery ? <SearchHighlightStyle /> : null}
           {loading ? (
             <div className="absolute right-2 top-0 z-10">
               <Loader2 size={14} className="animate-spin text-[var(--text-tertiary)]" />
@@ -368,7 +437,28 @@ export function DatabaseSurface({
                 it with you.
               </span>
             </div>
-          ) : store.queryError && !store.result ? null : (
+          ) : store.queryError && !store.result ? null : searchQuery &&
+            store.result &&
+            store.total === 0 &&
+            view.layout !== "form" ? (
+            <div data-search-ignore>
+              <EmptyState
+                compact
+                icon={<Search size={18} />}
+                title={`No results for “${searchQuery}”`}
+                description="Nothing in this view matches. Try another word, or clear the search to see everything."
+                action={
+                  <button
+                    type="button"
+                    onClick={() => store.setLocalState((s) => ({ ...s, search: "" }))}
+                    className="easel-hover rounded-[8px] px-2.5 py-1 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
+                  >
+                    Clear search
+                  </button>
+                }
+              />
+            </div>
+          ) : (
             <ErrorBoundary
               resetKey={`${view.id}:${view.layout}:${view.databaseId}`}
               label="This view"
@@ -390,6 +480,7 @@ export function DatabaseSurface({
           store={store}
           pageId={peek.pageId}
           mode={peek.mode}
+          closing={peek.closing}
           onNavigate={(id) => setPeek((prev) => (prev ? { ...prev, pageId: id } : prev))}
           onClose={closePeek}
           currentUser={{

@@ -1,7 +1,7 @@
 "use client";
 
+import { Plus, X } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
-import { Plus, X } from "lucide-react";
 import { propertyType } from "../../properties/registry";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell } from "../cells";

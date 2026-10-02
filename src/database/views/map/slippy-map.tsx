@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "@/ui/icons";
 import {
   type KeyboardEvent,
   type ReactNode,

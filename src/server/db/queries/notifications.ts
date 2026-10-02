@@ -173,4 +173,17 @@ export async function markRead(userId: string, workspaceId: string, ids?: string
   );
 }
 
+export async function markUnread(
+  userId: string,
+  workspaceId: string,
+  ids: string[],
+): Promise<void> {
+  for (const slice of chunked([...new Set(ids)]))
+    await run(
+      `UPDATE notifications SET read_at = NULL
+       WHERE user_id = ? AND workspace_id = ? AND read_at IS NOT NULL AND id IN (${placeholders(slice)})`,
+      [userId, workspaceId, ...slice],
+    );
+}
+
 export { notifications, desc };

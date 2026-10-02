@@ -7,7 +7,6 @@ import { mod } from "@/lib/keyboard";
 import { workspacePath } from "@/lib/paths";
 import { useIsMobile } from "@/lib/use-media-query";
 import type { SearchHit } from "@/server/search";
-import { Command } from "cmdk";
 import {
   Calendar,
   Clock,
@@ -21,10 +20,12 @@ import {
   Trash2,
   User,
   X,
-} from "lucide-react";
+} from "@/ui/icons";
+import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../avatar";
+import { openContextMenuAt } from "../context-menu";
 import { ErrorNotice } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
 import { PageIcon, type PageIconValue } from "../page-icon";
@@ -33,6 +34,7 @@ import { Highlight, matchParts } from "../search/highlight";
 import { type PreviewCache, PreviewPane, type PreviewSeed } from "../search/preview-pane";
 import { useToast } from "../toast";
 import { type NavIntent, announceNavigation } from "./nav-intent";
+import { PageContextMenu } from "./page-actions";
 import { useTheme, useWorkspace } from "./providers";
 
 type RecentItem = {
@@ -294,9 +296,14 @@ export function QuickFind({
         }}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
+          if (e.defaultPrevented) return;
           if (e.key === "Escape") {
             e.preventDefault();
             onOpenChange(false);
+          }
+          if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+            e.preventDefault();
+            openContextMenuAt(e.currentTarget.querySelector("[cmdk-item][data-selected='true']"));
           }
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && selectedPageId) {
             e.preventDefault();
@@ -460,6 +467,7 @@ export function QuickFind({
                       [],
                     )}
                     query=""
+                    onOpenChange={onOpenChange}
                     onSelect={() =>
                       openPage({
                         id: r.id,
@@ -488,6 +496,7 @@ export function QuickFind({
                     )}
                     query={query}
                     snippet={hit.snippet}
+                    onOpenChange={onOpenChange}
                     onSelect={() =>
                       openPage({
                         id: hit.pageId,
@@ -625,6 +634,7 @@ function ResultRow({
   query,
   snippet,
   onSelect,
+  onOpenChange,
 }: {
   id: string;
   title: string;
@@ -634,6 +644,7 @@ function ResultRow({
   query: string;
   snippet?: string;
   onSelect: () => void;
+  onOpenChange: (open: boolean) => void;
 }) {
   const label = title || "Untitled";
   const titleMatched = useMemo(
@@ -641,34 +652,45 @@ function ResultRow({
     [label, query],
   );
   return (
-    <Command.Item value={`page:${id}`} onSelect={onSelect} className={itemClass}>
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-        <PageIcon icon={icon} size={20} kind={kind} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <Highlight
-            text={label}
-            query={query}
-            className={cn(
-              "min-w-0 max-w-[75%] shrink-0 truncate text-[14px] leading-[20px] text-[var(--text-primary)]",
-              !title && "text-[var(--text-tertiary)]",
-            )}
-          />
-          {crumb ? (
-            <span className="min-w-0 truncate text-[12px] text-[var(--text-tertiary)]">
-              — {crumb}
-            </span>
+    <PageContextMenu
+      page={{ id, title, icon, kind }}
+      linksOnly
+      shortcuts={{ open: "enter", newTab: "mod+enter" }}
+      afterOpen={() => onOpenChange(false)}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        document.querySelector<HTMLInputElement>("[cmdk-input]")?.focus();
+      }}
+    >
+      <Command.Item value={`page:${id}`} onSelect={onSelect} className={itemClass}>
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+          <PageIcon icon={icon} size={20} kind={kind} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <Highlight
+              text={label}
+              query={query}
+              className={cn(
+                "min-w-0 max-w-[75%] shrink-0 truncate text-[14px] leading-[20px] text-[var(--text-primary)]",
+                !title && "text-[var(--text-tertiary)]",
+              )}
+            />
+            {crumb ? (
+              <span className="min-w-0 truncate text-[12px] text-[var(--text-tertiary)]">
+                — {crumb}
+              </span>
+            ) : null}
+          </span>
+          {snippet && !titleMatched ? (
+            <span
+              className="block truncate text-[12px] leading-[16px] text-[var(--text-tertiary)] [&_mark]:bg-transparent [&_mark]:font-medium [&_mark]:text-[var(--text-secondary)]"
+              dangerouslySetInnerHTML={{ __html: snippet }}
+            />
           ) : null}
         </span>
-        {snippet && !titleMatched ? (
-          <span
-            className="block truncate text-[12px] leading-[16px] text-[var(--text-tertiary)] [&_mark]:bg-transparent [&_mark]:font-medium [&_mark]:text-[var(--text-secondary)]"
-            dangerouslySetInnerHTML={{ __html: snippet }}
-          />
-        ) : null}
-      </span>
-    </Command.Item>
+      </Command.Item>
+    </PageContextMenu>
   );
 }
 

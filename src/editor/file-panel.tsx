@@ -2,18 +2,27 @@
 
 import { formatBytes, uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
+import { AlertCircle, Link2, Upload } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import type { FilePanelProps } from "@blocknote/react";
 import { useBlockNoteEditor } from "@blocknote/react";
-import { AlertCircle, Link2, Upload } from "lucide-react";
 import { type FC, useCallback, useRef, useState } from "react";
+import { embedHeight, embedSource, providerOf } from "./embed-url";
 
 const TAB_LABEL: Record<string, string> = {
   image: "image",
   video: "video",
   audio: "audio",
   file: "file",
+  pdf: "PDF",
 };
+
+function asEmbed(blockType: string, url: string) {
+  if (blockType !== "video" && blockType !== "audio") return null;
+  const provider = providerOf(url);
+  if (!provider || !embedSource(url)) return null;
+  return { type: "embed", props: { url, provider, height: embedHeight(url, provider) } };
+}
 
 function acceptFor(editor: any, blockType: string): string {
   const spec = editor.schema.blockSpecs[blockType];
@@ -157,7 +166,9 @@ export function createFilePanel(options: { teamspaceId?: string | null }): FC<Fi
               e.preventDefault();
               const value = url.trim();
               if (!value) return;
-              editor.updateBlock(block, { props: { url: value } });
+              const embed = asEmbed(block.type, value);
+              if (embed) editor.replaceBlocks([block.id], [embed]);
+              else editor.updateBlock(block, { props: { url: value } });
               editor.filePanel?.closeMenu();
             }}
           >

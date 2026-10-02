@@ -1,5 +1,6 @@
 import { createBlockNoteExtension } from "@blocknote/core";
 import { InputRule, inputRules } from "@tiptap/pm/inputrules";
+import { markFreshBlock } from "./blocks/editor-context";
 
 export const SINGLE_TILDE_STRIKE = /(?:^|[\s(])~([^~\s](?:[^~]*[^~\s])?)~$/;
 
@@ -45,6 +46,16 @@ export function markdownShortcutsExtension() {
           if (current.type !== "paragraph") return undefined;
           moveBelow(editor, current.id);
           return { type: "divider", props: {} } as any;
+        },
+      },
+      {
+        find: /^\$\$\s$/,
+        replace: ({ editor }) => {
+          const current = editor.getTextCursorPosition().block;
+          if (current.type !== "paragraph") return undefined;
+          markFreshBlock(current.id);
+          moveBelow(editor, current.id);
+          return { type: "equation", props: { latex: "" } } as any;
         },
       },
     ],

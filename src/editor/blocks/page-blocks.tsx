@@ -3,13 +3,13 @@
 import { debounce } from "@/lib/debounce";
 import { ApiError, apiGet } from "@/lib/fetcher";
 import { announceNavigation } from "@/ui/app/nav-intent";
+import { FileText, Link2, Lock, Search } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { FileText, Link2, Lock, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 

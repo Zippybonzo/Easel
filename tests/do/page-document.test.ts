@@ -13,7 +13,9 @@ const MESSAGE_CUSTOM = 5;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS workspace (id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'active')`,
-  `CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, workspace_id TEXT, last_edited_at TEXT, last_edited_by TEXT, updated_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, workspace_id TEXT, last_edited_at TEXT, last_edited_by TEXT, updated_at TEXT, icon_json TEXT, cover_json TEXT, description TEXT)`,
+  `CREATE TABLE IF NOT EXISTS page_versions (id TEXT PRIMARY KEY, page_id TEXT NOT NULL, snapshot_json TEXT, properties_json TEXT, title TEXT, icon_json TEXT, cover_json TEXT, description TEXT, plain_text TEXT, created_by TEXT, created_at TEXT NOT NULL, reason TEXT NOT NULL DEFAULT 'interval')`,
+  `CREATE TABLE IF NOT EXISTS property_values (page_id TEXT NOT NULL, property_id TEXT NOT NULL, value_json TEXT, PRIMARY KEY (page_id, property_id))`,
   `CREATE TABLE IF NOT EXISTS page_documents (page_id TEXT PRIMARY KEY, snapshot_json TEXT, yjs_state BLOB, plain_text TEXT, snapshot_version TEXT, updated_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS workspace_members (workspace_id TEXT, user_id TEXT, status TEXT, PRIMARY KEY (workspace_id, user_id))`,
   `CREATE TABLE IF NOT EXISTS page_block_index (page_id TEXT, block_id TEXT, block_type TEXT, ref_page_id TEXT, ref_database_id TEXT, ref_view_id TEXT, ref_file_id TEXT, PRIMARY KEY (page_id, block_id))`,
@@ -377,6 +379,45 @@ describe("PageDocument durable object", () => {
       .bind("page-restore")
       .first<{ snapshot_json: string }>();
     expect(row?.snapshot_json).toContain("restored content");
+  });
+
+  it("keeps the previous session's page as a version before saving new edits", async () => {
+    await seedPage("page-session", JSON.stringify(seededBlocks));
+    await env.DB.prepare(
+      "UPDATE pages SET last_edited_by = 'user-earlier', title = 'Before' WHERE id = 'page-session'",
+    ).run();
+    const versions = () =>
+      env.DB.prepare(
+        "SELECT snapshot_json, created_at, created_by, title, reason FROM page_versions WHERE page_id = 'page-session'",
+      ).all<{
+        snapshot_json: string;
+        created_at: string;
+        created_by: string | null;
+        title: string;
+        reason: string;
+      }>();
+
+    const client = await openClient("page-session", "edit");
+    appendToGroup(client.doc, "first edit of the new session");
+    const saved = await waitFor(async () =>
+      ((await documentRow("page-session"))?.plain_text ?? "").includes("first edit"),
+    );
+    expect(saved).toBe(true);
+    const { results } = await versions();
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      created_at: "2026-01-01",
+      created_by: "user-earlier",
+      title: "Before",
+      reason: "interval",
+    });
+    expect(results[0]!.snapshot_json).toContain("Seeded body");
+    expect(results[0]!.snapshot_json).not.toContain("first edit");
+
+    appendToGroup(client.doc, "second edit moments later");
+    await forceSnapshot("page-session");
+    expect((await versions()).results).toHaveLength(1);
+    client.close();
   });
 
   it("indexes inline date reminders on save, keeping sent_at until the time changes", async () => {
@@ -1147,4 +1188,44 @@ describe("PageDocument derived writes", () => {
     expect(after?.updated_at).toBe(before?.updated_at);
     expect(indexJobs()).toBe(3);
   }, 20_000);
+});
+
+describe("PageDocument snapshot debounce", () => {
+  beforeAll(prepareSchema);
+
+  type Internals = { dirty: boolean; lastEditAt: number; dirtySince: number };
+  const internals = (pageId: string, fn: (i: Internals, state: DurableObjectState) => unknown) =>
+    runInDurableObject(stubFor(pageId), async (instance: unknown, state: DurableObjectState) =>
+      fn(instance as Internals, state),
+    );
+
+  it("writes to D1 after a pause in edits, but never later than the cap", async () => {
+    const pageId = "page-debounce";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const editor = await openClient(pageId, "edit", { userId: "alice" });
+    appendToGroup(editor.doc, "typed once");
+    expect(await waitFor(async () => !!(await internals(pageId, (i) => i.dirty)))).toBe(true);
+
+    await internals(pageId, (i) => {
+      i.lastEditAt = Date.now();
+    });
+    expect(await runDurableObjectAlarm(stubFor(pageId))).toBe(true);
+    expect((await documentRow(pageId))?.plain_text ?? "").not.toContain("typed once");
+    await internals(pageId, async (i, state) => {
+      expect(i.dirty).toBe(true);
+      expect(await state.storage.getAlarm()).not.toBeNull();
+      i.lastEditAt = Date.now();
+      i.dirtySince = Date.now() - 11_000;
+    });
+    expect(await runDurableObjectAlarm(stubFor(pageId))).toBe(true);
+    expect((await documentRow(pageId))?.plain_text).toContain("typed once");
+
+    await internals(pageId, (i, state) => {
+      expect(i.dirty).toBe(false);
+      const log = state.storage.sql.exec("SELECT COUNT(*) AS n FROM updates").toArray();
+      expect(Number(log[0]!.n)).toBe(0);
+      expect(hasText(storedDoc(state), "typed once")).toBe(true);
+    });
+    editor.close();
+  });
 });

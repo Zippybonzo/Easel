@@ -2,7 +2,7 @@
 
 import { ApiError, apiPost } from "@/lib/fetcher";
 import { workspacePath } from "@/lib/paths";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/ui/icons";
 import { useState } from "react";
 import { AUTH_SUBMIT_CLASS } from "./fields";
 

@@ -3,12 +3,24 @@
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { useIsMobile } from "@/lib/use-media-query";
-import { Check, Copy, Globe, Link2, Loader2, Search, UserPlus } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Globe,
+  Link2,
+  Loader2,
+  Search,
+  Trash2,
+  UserCog,
+  UserMinus,
+  UserPlus,
+} from "@/ui/icons";
 import { type ReactNode, useEffect, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";
 import { Dialog, DialogBody, DialogContent } from "../dialog";
 import { Input, Select, Switch } from "../inputs";
+import { EntriesContextMenu } from "../menu-entries";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { useToast } from "../toast";
 import { useWorkspace } from "./providers";
@@ -234,33 +246,66 @@ export function ShareDialog({
             {shares
               .filter((s) => s.subjectType !== "everyone" && s.subjectType !== "public")
               .map((s) => (
-                <div
+                <EntriesContextMenu
                   key={`${s.subjectType}:${s.subjectId}`}
-                  className="easel-hover -mx-1 flex items-center gap-2 rounded-[10px] px-1 py-1.5 hover:bg-[var(--bg-hover)]"
+                  entries={[
+                    canShare &&
+                      !s.inherited && {
+                        type: "sub",
+                        label: "Change access",
+                        icon: <UserCog size={15} />,
+                        entries: [
+                          {
+                            type: "radios",
+                            value: s.role,
+                            onChange: (role) =>
+                              void setRole(
+                                { subjectType: s.subjectType, subjectId: s.subjectId },
+                                role,
+                              ),
+                            options: ROLE_OPTIONS.filter((o) => o.value !== "none"),
+                          },
+                        ],
+                      },
+                    canShare &&
+                      !s.inherited && {
+                        type: "item",
+                        label: "Remove access",
+                        icon: <UserMinus size={15} />,
+                        danger: true,
+                        onSelect: () =>
+                          void setRole(
+                            { subjectType: s.subjectType, subjectId: s.subjectId },
+                            "none",
+                          ),
+                      },
+                  ]}
                 >
-                  <Avatar
-                    name={s.name ?? "Unknown"}
-                    src={s.avatarUrl}
-                    userId={s.subjectId}
-                    size={26}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[14px]">{s.name ?? s.subjectId}</div>
-                    {s.inherited ? (
-                      <div className="text-[12px] text-[var(--text-tertiary)]">
-                        Inherited from a parent page
-                      </div>
-                    ) : null}
+                  <div className="easel-hover -mx-1 flex items-center gap-2 rounded-[10px] px-1 py-1.5 hover:bg-[var(--bg-hover)]">
+                    <Avatar
+                      name={s.name ?? "Unknown"}
+                      src={s.avatarUrl}
+                      userId={s.subjectId}
+                      size={26}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[14px]">{s.name ?? s.subjectId}</div>
+                      {s.inherited ? (
+                        <div className="text-[12px] text-[var(--text-tertiary)]">
+                          Inherited from a parent page
+                        </div>
+                      ) : null}
+                    </div>
+                    <Select
+                      value={s.role}
+                      onValueChange={(v) =>
+                        setRole({ subjectType: s.subjectType, subjectId: s.subjectId }, v)
+                      }
+                      options={ROLE_OPTIONS}
+                      disabled={!canShare || s.inherited}
+                    />
                   </div>
-                  <Select
-                    value={s.role}
-                    onValueChange={(v) =>
-                      setRole({ subjectType: s.subjectType, subjectId: s.subjectId }, v)
-                    }
-                    options={ROLE_OPTIONS}
-                    disabled={!canShare || s.inherited}
-                  />
-                </div>
+                </EntriesContextMenu>
               ))}
             {!shares.filter((s) => s.subjectType === "user").length ? (
               <p className="py-2 text-[13px] text-[var(--text-tertiary)]">
@@ -403,6 +448,11 @@ function GuestInvites({ pageId }: { pageId: string }) {
     load();
   }, [pageId]);
 
+  const revokeInvite = async (id: string) => {
+    await apiDelete(`/api/pages/${pageId}/invites/${id}`);
+    setInvites((prev) => prev.filter((x) => x.id !== id));
+  };
+
   const create = async () => {
     setBusy(true);
     setError(null);
@@ -480,27 +530,33 @@ function GuestInvites({ pageId }: { pageId: string }) {
       {invites.length ? (
         <div className="mt-2 flex flex-col">
           {invites.map((i) => (
-            <div key={i.id} className="flex items-center gap-2 py-1.5">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[13px]">
-                  {INVITE_ROLES.find((r) => r.value === i.role)?.label}
-                  {i.targetDiscordId ? ` · for ${i.targetDiscordId}` : ""}
+            <EntriesContextMenu
+              key={i.id}
+              entries={[
+                {
+                  type: "item",
+                  label: "Revoke invite",
+                  icon: <Trash2 size={15} />,
+                  danger: true,
+                  onSelect: () => void revokeInvite(i.id),
+                },
+              ]}
+            >
+              <div className="flex items-center gap-2 py-1.5">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px]">
+                    {INVITE_ROLES.find((r) => r.value === i.role)?.label}
+                    {i.targetDiscordId ? ` · for ${i.targetDiscordId}` : ""}
+                  </div>
+                  <div className="text-[12px] text-[var(--text-tertiary)]">
+                    Used {i.uses} of {i.maxUses} · expires {relativeTime(i.expiresAt)}
+                  </div>
                 </div>
-                <div className="text-[12px] text-[var(--text-tertiary)]">
-                  Used {i.uses} of {i.maxUses} · expires {relativeTime(i.expiresAt)}
-                </div>
+                <Button size="xs" variant="danger" onClick={() => void revokeInvite(i.id)}>
+                  Revoke
+                </Button>
               </div>
-              <Button
-                size="xs"
-                variant="danger"
-                onClick={async () => {
-                  await apiDelete(`/api/pages/${pageId}/invites/${i.id}`);
-                  setInvites((prev) => prev.filter((x) => x.id !== i.id));
-                }}
-              >
-                Revoke
-              </Button>
-            </div>
+            </EntriesContextMenu>
           ))}
         </div>
       ) : null}

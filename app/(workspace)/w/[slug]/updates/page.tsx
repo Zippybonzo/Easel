@@ -3,10 +3,10 @@ import { relativeTime } from "@/lib/time";
 import { workspaceActivity } from "@/server/db/queries/activity";
 import { filterVisiblePageIds, visibleTeamspaceIds } from "@/server/permissions";
 import { requireShellContext } from "@/server/tenancy/shell";
+import { PageLink } from "@/ui/app/page-link";
 import { PageChrome } from "@/ui/app/shell";
 import { Avatar } from "@/ui/avatar";
 import { PageIcon } from "@/ui/page-icon";
-import Link from "next/link";
 
 export const metadata = { title: "All updates" };
 
@@ -67,14 +67,17 @@ export default async function UpdatesPage() {
                 <span className="font-medium">{a.global_name || a.username || "Someone"}</span>{" "}
                 {LABELS[a.kind] ?? a.kind}{" "}
                 {a.page_id ? (
-                  <Link
-                    href={`/${a.page_id}`}
-                    prefetch={false}
+                  <PageLink
+                    intent={{
+                      id: a.page_id,
+                      title: a.page_title ?? "",
+                      icon: a.page_icon ? JSON.parse(a.page_icon) : null,
+                    }}
                     className="inline-flex items-center gap-1 font-medium underline decoration-[var(--text-quaternary)]"
                   >
                     <PageIcon icon={a.page_icon ? JSON.parse(a.page_icon) : null} size={14} />
                     {a.page_title || "Untitled"}
-                  </Link>
+                  </PageLink>
                 ) : null}
               </span>
               <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">

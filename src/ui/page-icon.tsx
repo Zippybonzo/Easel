@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { FileText, Table2 } from "lucide-react";
+import { FileText, Table2 } from "@/ui/icons";
 import { Icon } from "./icon";
 
 export type PageIconValue =

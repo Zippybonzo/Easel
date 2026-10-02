@@ -2,8 +2,8 @@
 
 import { cn } from "@/lib/cn";
 import { useIsMobile } from "@/lib/use-media-query";
+import { X } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
 export const Dialog = DialogPrimitive.Root;

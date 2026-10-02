@@ -5,6 +5,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Chip, Dot } from "@/ui/chip";
 import { ColorGrid } from "@/ui/color-picker";
+import { GripVertical, MoreHorizontal, Plus, Trash2 } from "@/ui/icons";
 import { Input, Select, Switch } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -22,7 +23,6 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { rollupFunctions } from "../properties/rollup";

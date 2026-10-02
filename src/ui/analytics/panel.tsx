@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { ApiError, apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import type { AnalyticsRange, PageAnalytics } from "@/server/analytics";
-import { BarChart3 } from "lucide-react";
+import { BarChart3 } from "@/ui/icons";
 import { useEffect, useState } from "react";
 import { Avatar } from "../avatar";
 import { EmptyState } from "../empty-state";

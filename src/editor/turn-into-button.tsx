@@ -1,7 +1,7 @@
 "use client";
 
+import { ChevronDown, Type } from "@/ui/icons";
 import { useBlockNoteEditor, useComponentsContext, useSelectedBlocks } from "@blocknote/react";
-import { ChevronDown, Type } from "lucide-react";
 import { TEXT_TYPES, TURN_INTO, icon, isTurnIntoActive } from "./block-menu";
 
 // Replaces BlockNote's BlockTypeSelect. Its shadcn Select pins the list's viewport to the

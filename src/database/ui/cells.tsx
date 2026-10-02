@@ -18,11 +18,6 @@ import {
   partsOf,
   useCalendarMonth,
 } from "@/ui/date-picker";
-import { Checkbox, Input, Switch, Select as UiSelect } from "@/ui/inputs";
-import { PageIcon } from "@/ui/page-icon";
-import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { useToast } from "@/ui/toast";
-import { VerificationCell } from "@/ui/wiki/verification-cell";
 import {
   Check,
   ChevronDown,
@@ -33,7 +28,12 @@ import {
   Plus,
   Search,
   X,
-} from "lucide-react";
+} from "@/ui/icons";
+import { Checkbox, Input, Switch, Select as UiSelect } from "@/ui/inputs";
+import { PageIcon } from "@/ui/page-icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
+import { VerificationCell } from "@/ui/wiki/verification-cell";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDateValue } from "../properties/date";
 import { formatNumber } from "../properties/number";

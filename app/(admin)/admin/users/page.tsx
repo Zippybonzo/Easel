@@ -3,8 +3,8 @@ import { searchUsers } from "@/server/admin/users";
 import { Badge, PageHeader, When, userLabel } from "@/ui/admin/common";
 import { Table, Td, Th, Tr, ghostLinkClass, linkClass, outlineLinkClass } from "@/ui/admin/table";
 import { EmptyState } from "@/ui/empty-state";
+import { Users } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
-import { Users } from "lucide-react";
 import Link from "next/link";
 
 export const metadata = { title: "Users" };

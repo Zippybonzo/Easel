@@ -2,7 +2,7 @@
 
 import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "@/ui/icons";
 import { useEffect, useState } from "react";
 
 type AuditEntry = {

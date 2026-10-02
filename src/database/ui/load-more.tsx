@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export function LoadMore({

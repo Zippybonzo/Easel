@@ -2,7 +2,7 @@
 
 import { verificationExpiryOptions } from "@/database/properties/verification";
 import { apiGet, apiPatch, apiPut } from "@/lib/fetcher";
-import { BadgeCheck, BookMarked, LayoutTemplate, Link2, SlidersHorizontal } from "lucide-react";
+import { BadgeCheck, BookMarked, LayoutTemplate, Link2, SlidersHorizontal } from "@/ui/icons";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../app/providers";
 import {

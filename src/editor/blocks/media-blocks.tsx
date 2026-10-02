@@ -1,138 +1,75 @@
 "use client";
 
 import { apiGet } from "@/lib/fetcher";
-import { EMBED_ORIGINS, httpUrl, normaliseEmbedUrl } from "@/lib/urls";
+import { httpUrl } from "@/lib/urls";
 import { Button } from "@/ui/button";
+import { Bookmark as BookmarkIcon, Globe, Loader2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
+import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
-import { ExternalLink, Link2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  EMBED_PROVIDERS,
-  type EmbedProvider,
-  embedSource,
-  matchesProvider,
-  providerOf,
-} from "../embed-url";
+import { clearFreshBlock, isFreshBlock } from "./editor-context";
 
-export const EMBED_ALLOWLIST = EMBED_ORIGINS;
-export { normaliseEmbedUrl };
+export { Embed } from "./embed-block";
 
-function EmbedView({ block, editor }: { block: any; editor: any }) {
+function BookmarkPlaceholder({ block, editor }: { block: any; editor: any }) {
+  const [open, setOpen] = useState(() => editor.isEditable && isFreshBlock(block.id));
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
-  const [failed, setFailed] = useState(false);
-  const provider = block.props.provider as string;
-  const meta = provider ? EMBED_PROVIDERS[provider as EmbedProvider] : undefined;
-
-  if (!block.props.url)
-    return (
-      <form
-        contentEditable={false}
-        className="flex flex-col gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const url = httpUrl(draft.trim());
-          if (!url) return setError("Enter a valid link");
-          if (meta && !matchesProvider(url, provider))
-            return setError(`That doesn't look like a ${meta.name} link`);
-          editor.updateBlock(block, {
-            props: { url, provider: providerOf(url) ?? "" },
-          } as any);
-        }}
-      >
-        <div className="flex items-center gap-2">
-          <Link2 size={16} className="shrink-0 text-[var(--text-tertiary)]" />
+  useEffect(() => () => clearFreshBlock(block.id), [block.id]);
+  if (!editor.isEditable) return <div className="h-1" />;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor asChild>
+        <button
+          type="button"
+          contentEditable={false}
+          className="easel-block-placeholder"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setOpen(true)}
+        >
+          <BookmarkIcon size={18} className="shrink-0" />
+          Add a web bookmark
+        </button>
+      </PopoverAnchor>
+      <PopoverContent className="w-[460px] p-0" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <form
+          className="flex flex-col gap-2 p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const value = draft.trim();
+            const url = httpUrl(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`);
+            if (!url) return setError("Enter a valid link");
+            setOpen(false);
+            editor.updateBlock(block, { props: { url } } as any);
+          }}
+        >
           <Input
-            placeholder={meta ? `Paste a ${meta.name} link…` : "Paste a link to embed…"}
+            autoFocus
+            placeholder="Paste in https://…"
             value={draft}
-            disabled={!editor.isEditable}
             onChange={(e) => {
               setDraft(e.target.value);
               setError("");
             }}
-            className="bg-transparent"
+            onKeyDown={(e) => e.stopPropagation()}
           />
-          <Button size="sm" variant="primary" type="submit" disabled={!editor.isEditable}>
-            Embed link
+          <Button size="sm" variant="primary" type="submit" disabled={!draft.trim()}>
+            Create bookmark
           </Button>
-        </div>
-        {error ? <div className="pl-6 text-[12px] text-[var(--danger)]">{error}</div> : null}
-        {!error && !meta ? (
-          <div className="pl-6 text-[12px] text-[var(--text-tertiary)]">
-            Works with YouTube, Vimeo, Loom, Figma, Google Maps, CodePen and more
+          <div className="text-center text-[12px] text-[var(--text-tertiary)]">
+            {error ? (
+              <span className="text-[var(--danger)]">{error}</span>
+            ) : (
+              "Create a visual bookmark from a link"
+            )}
           </div>
-        ) : null}
-      </form>
-    );
-
-  const src = embedSource(block.props.url);
-  const href = httpUrl(block.props.url);
-
-  return (
-    <figure contentEditable={false} className="relative my-1">
-      {src && !failed ? (
-        <iframe
-          src={src}
-          title={meta?.name ?? "Embed"}
-          height={block.props.height}
-          className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg-hover)]"
-          allow="accelerometer; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-          allowFullScreen
-          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation allow-forms"
-          referrerPolicy="strict-origin-when-cross-origin"
-          loading="lazy"
-          onError={() => setFailed(true)}
-        />
-      ) : href ? (
-        <div className="flex items-center gap-2 rounded-[8px] border border-[var(--border)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
-          <ExternalLink size={15} className="shrink-0" />
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-w-0 flex-1 truncate hover:underline"
-          >
-            {href}
-          </a>
-          {editor.isEditable ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                editor.updateBlock(block, { type: "bookmark", props: { url: href } } as any)
-              }
-            >
-              Create bookmark
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <div className="flex items-center gap-2 rounded-[8px] border border-[var(--border)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
-          <Link2 size={15} />
-          This link cannot be embedded
-        </div>
-      )}
-    </figure>
+        </form>
+      </PopoverContent>
+    </Popover>
   );
 }
-
-export const Embed = createReactBlockSpec(
-  {
-    type: "embed",
-    propSchema: {
-      ...defaultProps,
-      url: { default: "" },
-      height: { default: 420 },
-      provider: { default: "" },
-    },
-    content: "none",
-  },
-  {
-    render: ({ block, editor }) => <EmbedView block={block} editor={editor} />,
-  },
-);
 
 export const Bookmark = createReactBlockSpec(
   {
@@ -149,11 +86,11 @@ export const Bookmark = createReactBlockSpec(
   },
   {
     render: ({ block, editor }) => {
-      const [draft, setDraft] = useState("");
       const [loading, setLoading] = useState(false);
+      const [faviconFailed, setFaviconFailed] = useState(false);
 
       useEffect(() => {
-        if (!block.props.url || block.props.title) return;
+        if (!block.props.url || block.props.title || !editor.isEditable) return;
         setLoading(true);
         apiGet<{ title: string; description: string; imageUrl: string; favicon: string }>(
           `/api/bookmark?url=${encodeURIComponent(block.props.url)}`,
@@ -163,29 +100,7 @@ export const Bookmark = createReactBlockSpec(
           .finally(() => setLoading(false));
       }, [block.props.url, block.props.title]);
 
-      if (!block.props.url)
-        return (
-          <form
-            contentEditable={false}
-            className="flex items-center gap-2 rounded-[4px] bg-[var(--bg-hover)] px-3 py-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const url = httpUrl(draft.trim());
-              if (url) editor.updateBlock(block, { props: { url } } as any);
-            }}
-          >
-            <Link2 size={16} className="text-[var(--text-tertiary)]" />
-            <Input
-              placeholder="Paste a link to bookmark…"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              className="bg-transparent"
-            />
-            <Button size="sm" variant="primary" type="submit">
-              Create bookmark
-            </Button>
-          </form>
-        );
+      if (!block.props.url) return <BookmarkPlaceholder block={block} editor={editor} />;
 
       return (
         <a
@@ -193,32 +108,35 @@ export const Bookmark = createReactBlockSpec(
           href={httpUrl(block.props.url) ?? undefined}
           target="_blank"
           rel="noopener noreferrer"
-          className="my-1 flex overflow-hidden rounded-[4px] border border-[var(--border)] transition-colors hover:bg-[var(--bg-hover)]"
+          className="easel-bookmark"
         >
-          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 p-3">
-            <div className="truncate text-[14px] font-medium">
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-3">
+            <div className="truncate text-[14px] leading-[20px] text-[var(--text-primary)]">
               {loading ? "Loading…" : block.props.title || block.props.url}
             </div>
             {block.props.description ? (
-              <div className="line-clamp-2 text-[12px] text-[var(--text-secondary)]">
+              <div className="line-clamp-2 text-[12px] leading-[16px] text-[var(--text-secondary)]">
                 {block.props.description}
               </div>
             ) : null}
-            <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-tertiary)]">
-              {block.props.favicon ? (
-                <img src={block.props.favicon} alt="" className="h-3.5 w-3.5 rounded-[2px]" />
+            <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[var(--text-primary)]">
+              {block.props.favicon && !faviconFailed ? (
+                <img
+                  src={block.props.favicon}
+                  alt=""
+                  className="h-4 w-4 shrink-0 rounded-[2px]"
+                  onError={() => setFaviconFailed(true)}
+                />
               ) : (
-                <Link2 size={12} />
+                <Globe size={14} className="shrink-0 text-[var(--text-tertiary)]" />
               )}
               <span className="truncate">{block.props.url}</span>
             </div>
           </div>
           {block.props.imageUrl ? (
-            <img
-              src={block.props.imageUrl}
-              alt=""
-              className="hidden h-[110px] w-[180px] shrink-0 object-cover sm:block"
-            />
+            <div className="easel-bookmark-image">
+              <img src={block.props.imageUrl} alt="" />
+            </div>
           ) : null}
           {loading ? (
             <span className="flex w-10 items-center justify-center">

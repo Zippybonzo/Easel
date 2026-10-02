@@ -3,9 +3,10 @@
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
+import { Check, Copy, Link2, Loader2, Trash2 } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
+import { EntriesContextMenu } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
-import { Check, Copy, Link2, Loader2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type JoinLink = {
@@ -122,29 +123,48 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
       ) : links.length ? (
         <ul className="mt-3 flex flex-col">
           {links.map((link) => (
-            <li
+            <EntriesContextMenu
               key={link.id}
-              className="group flex items-center gap-3 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)]"
+              entries={[
+                {
+                  type: "item",
+                  label: "Copy link",
+                  icon: <Copy size={15} />,
+                  onSelect: () => void copy(link),
+                },
+                { type: "separator" },
+                {
+                  type: "item",
+                  label: "Turn off link",
+                  icon: <Trash2 size={15} />,
+                  danger: true,
+                  onSelect: () => void revoke(link),
+                },
+              ]}
             >
-              <Link2 size={16} className="shrink-0 text-[var(--text-tertiary)]" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-mono text-[12px]">{linkUrl(link.path)}</p>
-                <p className="truncate text-[12px] text-[var(--text-tertiary)]">{describe(link)}</p>
-              </div>
-              <Button size="xs" variant="subtle" onClick={() => copy(link)}>
-                {copied === link.id ? <Check size={14} /> : <Copy size={14} />}
-                {copied === link.id ? "Copied" : "Copy"}
-              </Button>
-              <Button
-                size="xs"
-                variant="subtle"
-                aria-label="Turn off link"
-                title="Turn off link"
-                onClick={() => revoke(link)}
-              >
-                <Trash2 size={14} />
-              </Button>
-            </li>
+              <li className="group flex items-center gap-3 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)]">
+                <Link2 size={16} className="shrink-0 text-[var(--text-tertiary)]" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-mono text-[12px]">{linkUrl(link.path)}</p>
+                  <p className="truncate text-[12px] text-[var(--text-tertiary)]">
+                    {describe(link)}
+                  </p>
+                </div>
+                <Button size="xs" variant="subtle" onClick={() => copy(link)}>
+                  {copied === link.id ? <Check size={14} /> : <Copy size={14} />}
+                  {copied === link.id ? "Copied" : "Copy"}
+                </Button>
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  aria-label="Turn off link"
+                  title="Turn off link"
+                  onClick={() => revoke(link)}
+                >
+                  <Trash2 size={14} />
+                </Button>
+              </li>
+            </EntriesContextMenu>
           ))}
         </ul>
       ) : (

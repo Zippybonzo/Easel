@@ -12,6 +12,7 @@ import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { AlignLeft, Copy, Plus, Settings2, SplitSquareVertical } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
@@ -22,7 +23,6 @@ import {
   useCreateBlockNote,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
-import { AlignLeft, Copy, Plus, Settings2, SplitSquareVertical } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { QuestionBlock, newQuestionBlock, prefersLongAnswer } from "./question-block";
 import { FormResponses } from "./responses";

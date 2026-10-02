@@ -2,6 +2,7 @@
 
 import { iconButtonClass } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { SlidersHorizontal } from "@/ui/icons";
 import {
   Menu,
   MenuCheckboxItem,
@@ -17,7 +18,6 @@ import {
   MenuTrigger,
 } from "@/ui/menu";
 import { Tooltip } from "@/ui/tooltip";
-import { SlidersHorizontal } from "lucide-react";
 import type { DatabaseDTO, PropertyDTO, ViewDTO, ViewOptions } from "../../types";
 import { propertyIcons } from "../../ui/layout-meta";
 import { ZOOMS, ZOOM_ORDER, type ZoomKey } from "./zoom";

@@ -4,11 +4,11 @@ import { cn } from "@/lib/cn";
 import { inlineToPlain } from "@/lib/rich-text";
 import { Avatar } from "@/ui/avatar";
 import { Chip } from "@/ui/chip";
+import { GripVertical, Maximize2, Plus } from "@/ui/icons";
 import { Checkbox } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Maximize2, Plus } from "lucide-react";
 import { type CSSProperties, memo, useLayoutEffect, useRef } from "react";
 import { formatDateValue } from "../../properties/date";
 import { formatNumber } from "../../properties/number";
@@ -83,7 +83,6 @@ export const TableRow = memo(function TableRow({
   layout,
   state,
   selected,
-  selecting,
   sortable,
   readOnly,
   handlers,
@@ -93,7 +92,6 @@ export const TableRow = memo(function TableRow({
   layout: ColumnLayout;
   state: RowState;
   selected: boolean;
-  selecting: boolean;
   sortable: boolean;
   readOnly: boolean;
   handlers: GridHandlers;
@@ -149,7 +147,7 @@ export const TableRow = memo(function TableRow({
         }}
         data-row-id={row.id}
         className={cn(
-          "group/row relative flex items-stretch border-b border-[var(--border)] text-[14px]",
+          "group/row easel-row-in easel-row-hover relative flex items-stretch border-b border-[var(--border)] text-[14px]",
           selected
             ? "[--row-tint:var(--accent-bg)]"
             : "[--row-tint:transparent] hover:[--row-tint:var(--sidebar-hover)] data-[state=open]:[--row-tint:var(--sidebar-hover)]",
@@ -197,8 +195,8 @@ export const TableRow = memo(function TableRow({
           ) : null}
           <span
             className={cn(
-              "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/row:opacity-100",
-              selected || selecting ? "opacity-100" : "opacity-0",
+              "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/row:opacity-100 group-data-[selecting]/table:opacity-100",
+              selected ? "opacity-100" : "opacity-0",
             )}
             onClickCapture={(e) => {
               e.preventDefault();

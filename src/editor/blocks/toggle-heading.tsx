@@ -1,8 +1,8 @@
 "use client";
 
+import { ChevronRight } from "@/ui/icons";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
-import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 const SIZES: Record<string, string> = { "1": "30px", "2": "24px", "3": "20px" };

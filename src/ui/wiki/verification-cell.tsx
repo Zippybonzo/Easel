@@ -6,7 +6,7 @@ import {
   verificationStatus,
 } from "@/database/properties/verification";
 import { cn } from "@/lib/cn";
-import { BadgeCheck, ShieldAlert } from "lucide-react";
+import { BadgeCheck, ShieldAlert } from "@/ui/icons";
 import { useState } from "react";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "../popover";
 import { useToast } from "../toast";

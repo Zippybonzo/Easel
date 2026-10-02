@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "../src/ui/tokens.css";
 @import "../src/editor/theme/notion.css";
+@import "../src/editor/theme/page-themes.css";
 @import "../src/ui/print.css";
 
 @source "../node_modules/@blocknote/shadcn/dist/blocknote-shadcn.js";
@@ -36,6 +37,12 @@
   --color-destructive-foreground: #ffffff;
   --color-input: var(--bg-input);
   --color-ring: var(--accent);
+}
+
+/* Tailwind's transition-* utilities default to the same hover timing as .easel-hover. */
+@theme {
+  --default-transition-duration: var(--dur-hover);
+  --default-transition-timing-function: var(--ease-out);
 }
 
 @layer base {
@@ -182,10 +189,19 @@
   background-clip: content-box;
 }
 
+/* ---------------------------------------------------------------- *
+ * Motion
+ *
+ * Fast and quiet: 80-200ms, ease-out in, ease-in out, nothing bounces
+ * and nothing makes input wait. Floating content grows from its trigger
+ * through Radix's transform origin and data-state / data-side.
+ * docs/ui-tokens.md "Motion" lists the rules and durations.
+ * ---------------------------------------------------------------- */
+
 @keyframes easel-pop-in {
   from {
     opacity: 0;
-    transform: scale(0.97) translate(var(--easel-slide-x, 0), var(--easel-slide-y, 0));
+    transform: translate(var(--easel-slide-x, 0), var(--easel-slide-y, 0)) scale(0.96);
   }
   to {
     opacity: 1;
@@ -200,14 +216,36 @@
   }
   to {
     opacity: 0;
-    transform: scale(0.97) translate(var(--easel-slide-x, 0), var(--easel-slide-y, 0));
+    transform: scale(0.98);
+  }
+}
+
+@keyframes easel-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes easel-modal-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.99);
   }
 }
 
 @keyframes easel-fade-up-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(6px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -222,7 +260,7 @@
   }
   to {
     opacity: 0;
-    transform: translateY(6px) scale(0.99);
+    transform: translateY(4px);
   }
 }
 
@@ -288,23 +326,88 @@
   }
 }
 
-@keyframes easel-shimmer {
+@keyframes easel-peek-in {
   from {
-    background-position: -400px 0;
+    transform: translateX(100%);
   }
   to {
-    background-position: 400px 0;
+    transform: none;
+  }
+}
+
+@keyframes easel-peek-out {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes easel-panel-in {
+  from {
+    width: 0;
+  }
+  to {
+    width: var(--panel-width);
+  }
+}
+
+@keyframes easel-panel-out {
+  from {
+    width: var(--panel-width);
+  }
+  to {
+    width: 0;
+  }
+}
+
+@keyframes easel-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
   }
 }
 
 @keyframes easel-toast-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes easel-toast-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+@keyframes easel-toast-slot-in {
+  from {
+    grid-template-rows: 0fr;
+  }
+  to {
+    grid-template-rows: 1fr;
+  }
+}
+
+@keyframes easel-toast-slot-out {
+  from {
+    grid-template-rows: 1fr;
+  }
+  to {
+    grid-template-rows: 0fr;
   }
 }
 
@@ -314,9 +417,45 @@
   }
 }
 
+@keyframes easel-check-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes easel-lift {
+  from {
+    transform: none;
+    box-shadow: var(--shadow-card);
+  }
+  to {
+    transform: rotate(2deg) scale(1.02);
+    box-shadow: var(--shadow-popover);
+  }
+}
+
+@keyframes easel-skeleton-in {
+  to {
+    opacity: 1;
+  }
+}
+
+/* Lets height animate to and from auto (toggle blocks); other browsers just fade. */
+:root {
+  /* biome-ignore lint/correctness/noUnknownProperty: too new for Biome's property list */
+  interpolate-size: allow-keywords;
+}
+
+/* Menus, dropdowns, popovers, selects and context menus. */
 .easel-popper {
   transform-origin: var(--radix-popper-transform-origin, center);
   animation: easel-pop-in var(--dur-pop-in) var(--ease-out) both;
+}
+.easel-popper.easel-suggestion-menu {
+  transform-origin: top left;
 }
 .easel-popper[data-side="top"] {
   --easel-slide-y: 4px;
@@ -331,36 +470,88 @@
   --easel-slide-x: -4px;
 }
 .easel-popper[data-state="closed"] {
-  animation: easel-pop-out var(--dur-pop-out) var(--ease-in-out) both;
+  animation: easel-pop-out var(--dur-pop-out) var(--ease-exit) both;
+  pointer-events: none;
 }
 
+/*
+ * BlockNote's shadcn menus ship tailwindcss-animate classes that Tailwind 4
+ * does not generate, so bridge them onto the same motion as our own menus.
+ */
+[class~="data-[state=open]:animate-in"][data-state="open"] {
+  transform-origin: var(--radix-popper-transform-origin, center);
+  animation: easel-pop-in var(--dur-pop-in) var(--ease-out) both;
+}
+[class~="data-[state=closed]:animate-out"][data-state="closed"] {
+  animation: easel-pop-out var(--dur-pop-out) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+/* BlockNote positions its floating toolbars with a 250ms inline fade. */
+[style*="transition-property: opacity"][style*="transition-duration: 250ms"] {
+  transition-duration: var(--dur-fade) !important;
+}
+
+/* Dialogs: overlay fades, content fades and rises a few pixels. */
 .easel-overlay {
-  animation: easel-fade-in var(--dur-modal) var(--ease-out) both;
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) both;
 }
 .easel-overlay[data-state="closed"] {
-  animation: easel-fade-out var(--dur-pop-out) var(--ease-in-out) both;
+  animation: easel-fade-out var(--dur-modal-out) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .easel-modal {
-  animation: easel-fade-up-in var(--dur-modal) var(--ease-out) both;
+  animation: easel-modal-in var(--dur-modal) var(--ease-out) both;
 }
 .easel-modal[data-state="closed"] {
-  animation: easel-fade-up-out var(--dur-pop-out) var(--ease-in-out) both;
+  animation: easel-modal-out var(--dur-modal-out) var(--ease-exit) both;
+  pointer-events: none;
 }
 
+/*
+ * Tooltips wait for the provider's delay, then fade. Inside the skip-delay
+ * window Radix reports instant-open: no animation, and any tooltip still
+ * closing is removed so neighbouring triggers hand over without a flicker.
+ */
 .easel-tooltip {
   transform-origin: var(--radix-popper-transform-origin, center);
-  animation: easel-fade-in 120ms var(--ease-out) both;
+}
+.easel-tooltip[data-side="top"] {
+  --easel-slide-y: 2px;
+}
+.easel-tooltip[data-side="bottom"] {
+  --easel-slide-y: -2px;
+}
+.easel-tooltip[data-side="left"] {
+  --easel-slide-x: 2px;
+}
+.easel-tooltip[data-side="right"] {
+  --easel-slide-x: -2px;
+}
+.easel-tooltip[data-state="delayed-open"] {
+  animation: easel-pop-in var(--dur-pop-in) var(--ease-out) both;
+}
+.easel-tooltip[data-state="instant-open"] {
+  animation: none;
 }
 .easel-tooltip[data-state="closed"] {
-  animation: easel-fade-out 80ms linear both;
+  animation: easel-fade-out 60ms linear both;
+  pointer-events: none;
+}
+body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="closed"] {
+  display: none;
 }
 
 .easel-fade {
-  animation: easel-fade-in 150ms var(--ease-out);
+  animation: easel-fade-in var(--dur-fade) var(--ease-out);
 }
 .easel-fade-up {
-  animation: easel-fade-up-in 180ms var(--ease-out);
+  animation: easel-fade-up-in var(--dur-fade) var(--ease-out);
+}
+.easel-fade-up[data-state="closed"] {
+  animation: easel-fade-up-out var(--dur-modal-out) var(--ease-exit) both;
+  pointer-events: none;
 }
 .easel-slide-in {
   animation: easel-slide-in var(--dur-panel) var(--ease-out);
@@ -371,22 +562,121 @@
 .easel-inbox[data-state="closed"] {
   animation: easel-inbox-out 120ms var(--ease-in-out) both;
 }
+
+/*
+ * Sidebar: collapsing eases its margin (so the page widens with it) while it
+ * fades; peeking slides the floating sidebar in from the left edge. It is the
+ * one thing allowed to take longer than 200ms.
+ */
+.easel-sidebar-motion {
+  transition-property: margin-left, transform, opacity, visibility, box-shadow, height, margin-top,
+    border-radius;
+  transition-duration: var(--dur-sidebar), var(--dur-sidebar), var(--dur-fade), var(--dur-sidebar),
+    var(--dur-sidebar), var(--dur-sidebar), var(--dur-sidebar), var(--dur-sidebar);
+  transition-timing-function: var(--ease-spatial);
+}
+
+/* Side peek: slides in from the right edge and back out. */
+.easel-peek {
+  animation: easel-peek-in var(--dur-panel) var(--ease-spatial) both;
+}
+.easel-peek[data-state="closed"] {
+  animation: easel-peek-out var(--dur-pop-out) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+/*
+ * Comments / history panel slot. The slot is the thing that resizes, so the
+ * page beside it eases over instead of jumping; the panel inside keeps its
+ * width and is simply revealed.
+ */
+.easel-panel-slot {
+  flex-shrink: 0;
+  overflow: hidden;
+  width: var(--panel-width);
+  animation: easel-panel-in var(--dur-panel) var(--ease-spatial) both;
+}
+.easel-panel-slot[data-state="closed"] {
+  animation: easel-panel-out var(--dur-pop-out) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+/* Toasts rise from the bottom; the slot makes the rest of the stack glide. */
+.easel-toast-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: easel-toast-slot-in var(--dur-toast) var(--ease-out);
+}
+.easel-toast-slot[data-leaving="true"] {
+  grid-template-rows: 0fr;
+  animation: easel-toast-slot-out 160ms var(--ease-exit) both;
+  pointer-events: none;
+}
+.easel-toast-slot > * {
+  min-height: 0;
+}
 .easel-toast {
-  animation: easel-toast-in 200ms var(--ease-out) both;
+  animation: easel-toast-in var(--dur-toast) var(--ease-out) both;
 }
 .easel-toast[data-leaving="true"] {
-  animation: easel-fade-out 140ms var(--ease-in-out) both;
+  animation: easel-toast-out 120ms var(--ease-exit) both;
 }
 
 .easel-spin {
   animation: easel-spin 700ms linear infinite;
 }
 
+/* Skeletons stay invisible for the first 120ms so fast loads never flash one. */
 .easel-skeleton {
-  background: linear-gradient(90deg, var(--bg-hover) 25%, var(--bg-active) 50%, var(--bg-hover) 75%);
-  background-size: 800px 100%;
-  animation: easel-shimmer 1.4s linear infinite;
+  background-color: var(--bg-hover);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--bg-primary) 55%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
   border-radius: var(--radius-sm);
+  opacity: 0;
+  animation: easel-skeleton-in var(--dur-fade) var(--ease-out) 120ms forwards, easel-shimmer 1.8s
+    ease-in-out 120ms infinite;
+}
+
+/* Content that arrives after load fades in instead of popping. */
+.easel-editor {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
+}
+.easel-page-enter {
+  display: contents;
+}
+.easel-page-enter > * {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
+}
+
+.easel-img {
+  opacity: 0;
+  transition: opacity var(--dur-fade) var(--ease-out);
+}
+.easel-img[data-loaded="true"] {
+  opacity: 1;
+}
+
+.easel-cover-bg {
+  background-color: var(--bg-hover);
+  isolation: isolate;
+}
+.easel-cover-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--cover-image, none) center var(--cover-position, 50%) / cover no-repeat;
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+}
+.easel-cover-bg[data-ready="true"]::before {
+  opacity: 1;
 }
 
 .easel-hover {
@@ -394,9 +684,59 @@
     var(--ease-out);
 }
 
+/* Buttons also dip slightly while pressed. */
+.easel-press {
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), opacity var(--dur-hover) var(--ease-out), transform var(--dur-press)
+    var(--ease-out);
+}
+.easel-press:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* Disclosure chevrons turn a quarter; the sidebar tree and sections animate height with collapseClass(). */
+.easel-chevron {
+  transition: transform var(--dur-collapse) var(--ease-out);
+}
+.easel-chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+/* Checkbox fill eases, and the tick is revealed left to right. */
+.easel-checkbox {
+  transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover)
+    var(--ease-out);
+}
+/* Checkbox tick is revealed left to right. */
+.easel-check {
+  animation: easel-check-in 140ms var(--ease-out) both;
+}
+
+/* Rows and cards added after a view has settled fade in. */
+.easel-row-in {
+  animation: easel-fade-in 0s backwards;
+}
+[data-settled="true"] .easel-row-in {
+  animation-duration: var(--dur-fade);
+}
+.easel-row-hover {
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-view-enter {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
+}
+
+/* A board card picked up by the pointer. */
+.easel-lift {
+  transform: rotate(2deg) scale(1.02);
+  box-shadow: var(--shadow-popover);
+  cursor: grabbing;
+  animation: easel-lift 120ms var(--ease-out) both;
+}
+
 .easel-grip {
   opacity: 0;
-  transition: opacity 100ms ease-out;
+  transition: opacity var(--dur-hover) var(--ease-out);
 }
 .group:hover .easel-grip,
 .easel-grip:focus-visible {
@@ -414,20 +754,35 @@
 }
 
 /*
- * Lucide strokes scale with icon size, so the default 2-unit stroke renders at
- * only ~1.2-1.3px on the 14-16px icons used across the UI. Thicken small icons
- * that use the default stroke so they read like Notion's.
+ * UI icons (src/ui/icons) draw their line glyphs at 1px, on whole pixels, which is the crisp
+ * weight on 1x screens. On 2x screens draw them at 1.5px and, for glyphs on the 16px grid,
+ * move them a quarter pixel (4 of the glyph's 256 units) so each stem covers exactly three
+ * device pixels. The move undoes the half-pixel hint a glyph was given for 1x screens rather
+ * than adding to it. Glyphs off the grid say how much outline makes 1.5px in --easel-icon-2x.
  */
-.lucide[stroke-width="2"]:is([width="12"], [width="13"], [width="14"]) {
-  stroke-width: 2.4;
-}
+@media (min-resolution: 1.5dppx) {
+  .easel-icon[data-weight="line"] {
+    stroke: currentColor;
+    stroke-width: var(--easel-icon-2x, 8);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 
-.lucide[stroke-width="2"]:is([width="15"], [width="16"]) {
-  stroke-width: 2.25;
-}
+  .easel-icon[data-snap] > * {
+    transform: translate(4px, 4px);
+  }
 
-.lucide[stroke-width="2"]:is([width="17"], [width="18"]) {
-  stroke-width: 2.1;
+  .easel-icon[data-snap="x"] > * {
+    transform: translate(-4px, 4px);
+  }
+
+  .easel-icon[data-snap="y"] > * {
+    transform: translate(4px, -4px);
+  }
+
+  .easel-icon[data-snap="xy"] > * {
+    transform: translate(-4px, -4px);
+  }
 }
 
 /* ---------------------------------------------------------------- *
@@ -457,8 +812,10 @@
 }
 
 /* Guarantees a comfortable hit area without changing the painted size. */
-.easel-tap-target {
-  position: relative;
+@layer base {
+  .easel-tap-target {
+    position: relative;
+  }
 }
 @media (pointer: coarse) {
   .easel-tap-target::after {
@@ -535,17 +892,19 @@
 }
 
 .easel-sheet {
-  animation: easel-sheet-in var(--dur-modal) var(--ease-out) both;
+  animation: easel-sheet-in var(--dur-panel) var(--ease-spatial) both;
 }
 .easel-sheet[data-state="closed"] {
-  animation: easel-sheet-out var(--dur-pop-out) var(--ease-in-out) both;
+  animation: easel-sheet-out var(--dur-modal-out) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .easel-drawer {
-  animation: easel-drawer-in var(--dur-panel) var(--ease-out) both;
+  animation: easel-drawer-in var(--dur-panel) var(--ease-spatial) both;
 }
 .easel-drawer[data-state="closed"] {
-  animation: easel-drawer-out var(--dur-pop-out) var(--ease-in-out) both;
+  animation: easel-drawer-out var(--dur-modal-out) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 /* Grab handle at the top of a bottom sheet. */
@@ -567,8 +926,11 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

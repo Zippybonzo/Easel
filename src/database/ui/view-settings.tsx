@@ -2,12 +2,8 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiPost } from "@/lib/fetcher";
+import { IconPicker } from "@/ui/emoji-picker";
 import { Icon } from "@/ui/icon";
-import { Input } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
-import { PageIcon } from "@/ui/page-icon";
-import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { useToast } from "@/ui/toast";
 import {
   ArrowDownUp,
   ArrowUpRight,
@@ -27,15 +23,28 @@ import {
   Plus,
   Search,
   Settings2,
+  SlidersHorizontal,
   Trash2,
   Unlink,
-} from "lucide-react";
+} from "@/ui/icons";
+import { Input } from "@/ui/inputs";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import { PageIcon } from "@/ui/page-icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useRef, useState } from "react";
 import { boardGroupableTypes, groupableTypes } from "../groups";
 import { sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
 import type { DataSourceDTO, ViewDTO, ViewOptions } from "../types";
+import {
+  MAX_WIDGETS,
+  compactDashboard,
+  dashboardOf,
+  trustDashboard,
+  widgetCount,
+} from "../views/dashboard/config";
 import { LinkSource, NewSource } from "./add-view";
 import { useDatabase } from "./context";
 import { LayoutGrid } from "./layout-grid";
@@ -50,6 +59,8 @@ import {
   rowClass,
 } from "./settings-rows";
 import { changeViewSource, removeDataSource, renameDataSource } from "./source-actions";
+import { ViewIcon, viewIconString, viewIconValue } from "./view-icon";
+import { viewUrl } from "./view-menu";
 
 type Panel =
   | "main"
@@ -62,7 +73,8 @@ type Panel =
   | "link-source";
 
 const GROUPABLE_LAYOUTS = new Set(["table", "board", "list", "gallery"]);
-const NO_PROPERTIES = new Set(["chart", "form"]);
+const NO_PROPERTIES = new Set(["chart", "form", "dashboard"]);
+const NO_ROW_QUERY = new Set(["form", "dashboard"]);
 const LOAD_LIMITS = [10, 25, 50, 100, 10000];
 
 const openAsChoices: { value: "side" | "center" | "full"; label: string }[] = [
@@ -85,6 +97,8 @@ export function ViewSettingsButton({
   onOpenFilter,
   onOpenSort,
   onSubscribe,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   store: DatabaseStore;
   className: string;
@@ -93,8 +107,15 @@ export function ViewSettingsButton({
   onOpenFilter: () => void;
   onOpenSort: () => void;
   onSubscribe: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const [panel, setPanel] = useState<Panel>("main");
   const handoff = useRef<(() => void) | null>(null);
 
@@ -117,12 +138,12 @@ export function ViewSettingsButton({
     >
       <PopoverTrigger asChild>
         <button type="button" className={className} aria-label="View settings">
-          <MoreHorizontal size={16} />
+          <SlidersHorizontal size={16} />
         </button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-[300px] p-1"
+        className="w-[316px] p-1"
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => {
           const next = handoff.current;
@@ -211,7 +232,7 @@ function MainPanel({
   onSubscribe: () => void;
 }) {
   const { database, container, view, updateView, setViewId, refresh, source, sources } = store;
-  const { readOnly } = useDatabase();
+  const { readOnly, ownerPageId } = useDatabase();
   const { toast } = useToast();
   const [name, setName] = useState(view?.name ?? "");
   if (!database || !container || !view) return null;
@@ -235,13 +256,25 @@ function MainPanel({
   return (
     <div className="flex flex-col">
       <div className="flex items-center gap-1.5 px-1.5 pb-1 pt-1.5">
-        <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] shadow-[inset_0_0_0_1px_var(--border)]">
-          <Icon
-            name={layoutIcons[view.layout]}
-            size={16}
-            className="text-[var(--text-secondary)]"
-          />
-        </span>
+        <Popover modal={false}>
+          <PopoverTrigger asChild disabled={readOnly}>
+            <button
+              type="button"
+              aria-label="Change view icon"
+              className="easel-hover flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] disabled:pointer-events-none"
+            >
+              <ViewIcon view={view} size={16} />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-auto p-0">
+            <IconPicker
+              value={viewIconValue(view.icon)}
+              allowedTabs={["Icons", "Emoji"]}
+              onChange={(icon) => updateView({ icon: viewIconString(icon) })}
+              onRemove={view.icon ? () => updateView({ icon: null }) : undefined}
+            />
+          </PopoverContent>
+        </Popover>
         <Input
           aria-label="View name"
           value={name}
@@ -272,7 +305,7 @@ function MainPanel({
           onClick={() => onPanel("properties")}
         />
       )}
-      {view.layout === "form" ? null : (
+      {NO_ROW_QUERY.has(view.layout) ? null : (
         <>
           <SettingRow
             icon={<Filter size={16} />}
@@ -311,7 +344,7 @@ function MainPanel({
         />
       ) : null}
       <Divider />
-      {!linked || sources.length > 1 ? (
+      {(!linked || sources.length > 1) && view.layout !== "dashboard" ? (
         <SettingRow
           icon={<Database size={16} />}
           label="Data source"
@@ -333,7 +366,7 @@ function MainPanel({
         label="Copy link to view"
         chevron={false}
         onClick={() => {
-          void navigator.clipboard.writeText(`${location.origin}/${container.pageId}/v/${view.id}`);
+          void navigator.clipboard.writeText(viewUrl(view, container.pageId, ownerPageId));
           toast("Link to view copied");
           onClose();
         }}
@@ -642,6 +675,42 @@ function LayoutOptions({
     case "feed":
       rows.push(title, openAs, loadLimit);
       break;
+    case "dashboard": {
+      const dashboard = dashboardOf(options);
+      const count = widgetCount(dashboard);
+      const setDashboard = (next: typeof dashboard) =>
+        set({ dashboard: trustDashboard(compactDashboard(next)) });
+      rows.push(
+        title,
+        <ChoiceRow
+          key="refresh"
+          label="Refresh data"
+          value={dashboard.refresh ?? "open"}
+          options={[
+            { value: "open", label: "When opened" },
+            { value: "minute", label: "Every minute" },
+            { value: "five_minutes", label: "Every 5 minutes" },
+          ]}
+          disabled={readOnly}
+          onChange={(refresh) => setDashboard({ ...dashboard, refresh })}
+        />,
+        <SettingRow key="count" label="Widgets" value={`${count} of ${MAX_WIDGETS}`} />,
+        readOnly || !count ? null : (
+          <SettingRow
+            key="clear"
+            icon={<Trash2 size={16} />}
+            label="Remove all widgets"
+            chevron={false}
+            destructive
+            onClick={() => {
+              if (confirm(`Remove all ${count} widgets from this dashboard?`))
+                setDashboard({ ...dashboard, rows: [] });
+            }}
+          />
+        ),
+      );
+      break;
+    }
     default:
       rows.push(title);
   }

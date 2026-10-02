@@ -2,12 +2,12 @@
 
 import { ApiError, apiGet } from "@/lib/fetcher";
 import { ErrorNotice } from "@/ui/error-boundary";
+import { ArrowUpRight, ChevronDown, Copy, Lock, RefreshCw, Unlink } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
-import { ArrowUpRight, ChevronDown, Copy, Lock, RefreshCw, Unlink } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";

@@ -2,9 +2,9 @@
 
 import { ApiError, apiGet, workspaceHeaders } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
+import { Loader2, Upload } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { Loader2, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name: string }[] }) {
@@ -143,7 +143,7 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-hover)]">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
+              className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200"
               style={{
                 width: `${job.total ? (Number(job.progress) / Number(job.total)) * 100 : 10}%`,
               }}

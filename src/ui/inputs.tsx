@@ -1,12 +1,12 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { Check, ChevronDown } from "@/ui/icons";
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import * as SwitchPrimitive from "@radix-ui/react-switch";
-import { Check, ChevronDown } from "lucide-react";
 import { type ReactNode, forwardRef } from "react";
 
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
@@ -58,12 +58,12 @@ export function Checkbox({
       disabled={disabled}
       onCheckedChange={(v) => onCheckedChange(v === true)}
       className={cn(
-        "easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border-strong)] data-[state=checked]:border-[var(--accent)] data-[state=checked]:bg-[var(--accent)] disabled:opacity-40",
+        "easel-checkbox flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border-strong)] data-[state=checked]:border-[var(--accent)] data-[state=checked]:bg-[var(--accent)] disabled:opacity-40",
         className,
       )}
     >
       <CheckboxPrimitive.Indicator>
-        <Check size={12} strokeWidth={3} className="text-white" />
+        <Check size={12} strokeWidth={3} className="easel-check text-white" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );
@@ -86,7 +86,7 @@ export function Switch({
       checked={checked}
       disabled={disabled}
       onCheckedChange={onCheckedChange}
-      className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors duration-150 data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
+      className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
     >
       <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[1px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=checked]:translate-x-[12px]" />
     </SwitchPrimitive.Root>

@@ -4,10 +4,18 @@ import { cn } from "@/lib/cn";
 import { useWorkspace } from "@/ui/app/providers";
 import { Button, iconButtonClass, iconButtonSmClass } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
+import {
+  CalendarDays,
+  CalendarPlus,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+} from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
+import { EntriesContextMenu } from "@/ui/menu-entries";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import { useDatabase } from "../../ui/context";
@@ -257,84 +265,111 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                         columnIndex >= s.colStart &&
                         columnIndex < s.colStart + s.colSpan,
                     ).length;
+                    const dayLabel = day.toLocaleDateString("en-GB", {
+                      day: "numeric",
+                      month: "short",
+                      timeZone: "UTC",
+                    });
                     return (
-                      <div
+                      <EntriesContextMenu
                         key={key}
-                        className={cn(
-                          "group border-b border-r border-[var(--border)] p-1 last:border-r-0",
-                          weekend && "bg-[color-mix(in_srgb,var(--bg-sidebar)_50%,transparent)]",
-                        )}
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={async (e) => {
-                          e.preventDefault();
-                          const payload = e.dataTransfer.getData("text/easel-row");
-                          if (!payload) return;
-                          const [rowId, grabbed] = payload.split("|");
-                          await moveEvent(rowId!, Number(grabbed), dayNumber(day.toISOString()));
-                        }}
+                        entries={[
+                          !readOnly && {
+                            type: "item",
+                            label: `New page on ${dayLabel}`,
+                            icon: <CalendarPlus size={15} />,
+                            onSelect: () =>
+                              createRow({ [dateProperty.id]: { start: `${key}T00:00:00.000Z` } }),
+                          },
+                          { type: "separator" },
+                          {
+                            type: "item",
+                            label: "Go to today",
+                            icon: <CalendarDays size={15} />,
+                            onSelect: () => setCursor(new Date()),
+                          },
+                        ]}
                       >
-                        <div className="flex items-center justify-between px-1">
-                          {!readOnly ? (
-                            <button
-                              type="button"
-                              className={cn(iconButtonSmClass, "opacity-0 group-hover:opacity-100")}
-                              onClick={() =>
-                                createRow({
-                                  [dateProperty.id]: { start: `${key}T00:00:00.000Z` },
-                                })
-                              }
-                              aria-label="Add on this day"
-                            >
-                              <Plus size={13} />
-                            </button>
-                          ) : null}
-                          <span
-                            className={cn(
-                              "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full text-[13px]",
-                              key === today
-                                ? "bg-[#EB5757] px-1 font-medium text-white"
-                                : inMonth
-                                  ? "text-[var(--text-secondary)]"
-                                  : "text-[var(--text-tertiary)]",
-                            )}
-                          >
-                            {day.getUTCDate()}
-                          </span>
-                        </div>
-                        {hiddenCount > 0 ? (
-                          <Popover
-                            open={overflowDay === key}
-                            onOpenChange={(open) => setOverflowDay(open ? key : null)}
-                          >
-                            <PopoverTrigger asChild>
+                        <div
+                          className={cn(
+                            "group border-b border-r border-[var(--border)] p-1 last:border-r-0",
+                            weekend && "bg-[color-mix(in_srgb,var(--bg-sidebar)_50%,transparent)]",
+                          )}
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={async (e) => {
+                            e.preventDefault();
+                            const payload = e.dataTransfer.getData("text/easel-row");
+                            if (!payload) return;
+                            const [rowId, grabbed] = payload.split("|");
+                            await moveEvent(rowId!, Number(grabbed), dayNumber(day.toISOString()));
+                          }}
+                        >
+                          <div className="flex items-center justify-between px-1">
+                            {!readOnly ? (
                               <button
                                 type="button"
-                                className="easel-hover absolute rounded-[4px] px-1.5 py-0.5 text-left text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-                                style={{
-                                  top: HEADER_HEIGHT + MAX_LANES * LANE_HEIGHT,
-                                  left: `calc(${(columnIndex / columns) * 100}% + 4px)`,
-                                }}
+                                className={cn(
+                                  iconButtonSmClass,
+                                  "opacity-0 group-hover:opacity-100",
+                                )}
+                                onClick={() =>
+                                  createRow({
+                                    [dateProperty.id]: { start: `${key}T00:00:00.000Z` },
+                                  })
+                                }
+                                aria-label="Add on this day"
                               >
-                                +{hiddenCount} more
+                                <Plus size={13} />
                               </button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[240px] p-2">
-                              {dayEvents.map((row) => (
-                                <RowContextMenu key={row.id} rowId={row.id}>
-                                  <button
-                                    type="button"
-                                    onClick={() => openRow(row.id)}
-                                    className="easel-hover flex h-7 w-full items-center gap-1.5 rounded-[4px] px-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
-                                  >
-                                    <PageIcon icon={row.icon} size={14} fallback={false} />
-                                    <span className="truncate">{row.title || "Untitled"}</span>
-                                  </button>
-                                </RowContextMenu>
-                              ))}
-                            </PopoverContent>
-                          </Popover>
-                        ) : null}
-                      </div>
+                            ) : null}
+                            <span
+                              className={cn(
+                                "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full text-[13px]",
+                                key === today
+                                  ? "bg-[#EB5757] px-1 font-medium text-white"
+                                  : inMonth
+                                    ? "text-[var(--text-secondary)]"
+                                    : "text-[var(--text-tertiary)]",
+                              )}
+                            >
+                              {day.getUTCDate()}
+                            </span>
+                          </div>
+                          {hiddenCount > 0 ? (
+                            <Popover
+                              open={overflowDay === key}
+                              onOpenChange={(open) => setOverflowDay(open ? key : null)}
+                            >
+                              <PopoverTrigger asChild>
+                                <button
+                                  type="button"
+                                  className="easel-hover absolute rounded-[4px] px-1.5 py-0.5 text-left text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                                  style={{
+                                    top: HEADER_HEIGHT + MAX_LANES * LANE_HEIGHT,
+                                    left: `calc(${(columnIndex / columns) * 100}% + 4px)`,
+                                  }}
+                                >
+                                  +{hiddenCount} more
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[240px] p-2">
+                                {dayEvents.map((row) => (
+                                  <RowContextMenu key={row.id} rowId={row.id}>
+                                    <button
+                                      type="button"
+                                      onClick={() => openRow(row.id)}
+                                      className="easel-hover flex h-7 w-full items-center gap-1.5 rounded-[4px] px-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                                    >
+                                      <PageIcon icon={row.icon} size={14} fallback={false} />
+                                      <span className="truncate">{row.title || "Untitled"}</span>
+                                    </button>
+                                  </RowContextMenu>
+                                ))}
+                              </PopoverContent>
+                            </Popover>
+                          ) : null}
+                        </div>
+                      </EntriesContextMenu>
                     );
                   })}
                 </div>

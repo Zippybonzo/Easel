@@ -181,7 +181,15 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
     audio: atomBlock({ ...fileProps, showPreview: { type: "boolean", default: true } }),
     bulletListItem: inlineBlock(defaultProps),
     checkListItem: inlineBlock({ ...defaultProps, checked: { type: "boolean", default: false } }),
-    codeBlock: { ...inlineBlock({ language: text("text") }), code: true },
+    codeBlock: {
+      ...inlineBlock({
+        language: text("text"),
+        caption: text(),
+        wrap: { type: "boolean", default: false },
+        view: { type: "string", default: "split", values: ["code", "preview", "split"] },
+      }),
+      code: true,
+    },
     file: atomBlock(fileProps),
     heading: inlineBlock({
       ...defaultProps,
@@ -220,7 +228,10 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
       url: text(),
       height: { type: "number", default: 420 },
       provider: text(),
+      caption: text(),
+      previewWidth: { type: "number" },
     }),
+    pdf: atomBlock({ ...mediaProps, height: { type: "number", default: 640 } }),
     bookmark: atomBlock({
       ...defaultProps,
       url: text(),

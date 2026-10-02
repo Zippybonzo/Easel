@@ -9,7 +9,7 @@ import {
   ScrollText,
   ShieldCheck,
   Users,
-} from "lucide-react";
+} from "@/ui/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
