@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import Link from "next/link";
 import { Tooltip } from "../tooltip";
+import { useIntentPrefetch } from "./page-link";
 
 export function headerButtonClass({
   active,
@@ -52,6 +53,7 @@ export function HeaderButton({
   children: React.ReactNode;
 }) {
   const className = headerButtonClass({ active, size });
+  const prefetch = useIntentPrefetch(href);
   const ariaLabel = badge ? `${label} (${badge} unread)` : label;
   const content = (
     <>
@@ -68,6 +70,8 @@ export function HeaderButton({
       {href ? (
         <Link
           href={href}
+          prefetch={false}
+          {...prefetch}
           className={className}
           aria-label={ariaLabel}
           aria-current={active ? "page" : undefined}

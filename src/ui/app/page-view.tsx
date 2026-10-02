@@ -3,6 +3,12 @@
 import { cn } from "@/lib/cn";
 import { debounce } from "@/lib/debounce";
 import { apiPatch } from "@/lib/fetcher";
+import {
+  PAGE_STYLE_EVENT,
+  type PageStyle,
+  type PageStyleEventDetail,
+  pageStyleAttributes,
+} from "@/lib/page-style";
 import { fileSrc } from "@/lib/upload";
 import { isEmptyDocument } from "@/templates/empty";
 import { requestComment } from "@/ui/comments/compose-request";
@@ -90,6 +96,7 @@ export type PageViewProps = {
     fullWidth: boolean;
     smallText: boolean;
     font: "default" | "serif" | "mono";
+    style: PageStyle;
     locked: boolean;
     databaseId: string | null;
     teamspaceId: string | null;
@@ -273,6 +280,7 @@ export function PageView({
   const [addCoverOpen, setAddCoverOpen] = useState(false);
   const pickerRequested = useRef(false);
   const [draftPosition, setDraftPosition] = useState<number | null>(null);
+  const [style, setStyle] = useState<PageStyle>(page.style);
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const coverRef = useRef<HTMLDivElement | null>(null);
@@ -351,6 +359,17 @@ export function PageView({
     window.addEventListener("easel:focus-title", focusTitle);
     return () => window.removeEventListener("easel:focus-title", focusTitle);
   }, [editable]);
+
+  useEffect(() => setStyle(page.style), [page.id, JSON.stringify(page.style)]);
+
+  useEffect(() => {
+    const onStyle = (e: Event) => {
+      const detail = (e as CustomEvent<PageStyleEventDetail>).detail;
+      if (detail?.pageId === page.id) setStyle(detail.style);
+    };
+    window.addEventListener(PAGE_STYLE_EVENT, onStyle);
+    return () => window.removeEventListener(PAGE_STYLE_EVENT, onStyle);
+  }, [page.id]);
 
   useEffect(() => {
     if (location.hash.startsWith("#comment-")) openPanel("comments");
@@ -473,12 +492,16 @@ export function PageView({
         ? { backgroundImage: `url(${coverImage})` }
         : undefined;
 
+  const titleFont = style.headingFont === "default" ? page.font : style.headingFont;
   const fontFamily =
-    page.font === "serif"
+    titleFont === "serif"
       ? "var(--font-serif)"
-      : page.font === "mono"
+      : titleFont === "mono"
         ? "var(--font-mono)"
-        : undefined;
+        : titleFont === "sans"
+          ? "var(--font-sans)"
+          : undefined;
+  const centered = style.titleAlign === "center";
 
   const columnStyle = pageColumnStyle(page.fullWidth || page.kind === "database");
 
@@ -501,6 +524,7 @@ export function PageView({
     <article
       className={cn("pb-32", cover && "-mt-[var(--topbar-height)]")}
       data-has-cover={!!cover}
+      {...pageStyleAttributes(style)}
     >
       {cover ? (
         <ContextMenu>
@@ -635,7 +659,13 @@ export function PageView({
       ) : null}
 
       <div ref={columnRef} className={cn("group/page", PAGE_COLUMN_CLASS)} style={columnStyle}>
-        <div className={cn("flex flex-col", pageHeaderPadding(!!cover, !!icon))}>
+        <div
+          className={cn(
+            "flex flex-col",
+            centered && "items-center text-center",
+            pageHeaderPadding(!!cover, !!icon),
+          )}
+        >
           {icon ? (
             <div className={cn("relative z-[1] w-fit", cover && "-mt-[42px]")}>
               <Popover open={iconPickerOpen} onOpenChange={setIconPickerOpen}>
@@ -647,6 +677,7 @@ export function PageView({
                         className={cn(
                           "easel-hover rounded-[10px] hover:bg-[var(--bg-hover)]",
                           PAGE_ICON_BOX_CLASS,
+                          centered && "ml-0",
                         )}
                         aria-label="Change page icon"
                       >
@@ -703,7 +734,7 @@ export function PageView({
 
           <div className="mt-2 flex min-h-[28px] items-center gap-1">
             {canEdit ? (
-              <div className="-ml-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/page:opacity-100 [@media(pointer:coarse)]:opacity-100">
+              <div className="-ml-1.5 flex flex-wrap items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/page:opacity-100 [@media(pointer:coarse)]:opacity-100">
                 {!icon ? (
                   <Popover>
                     <PopoverTrigger asChild>
@@ -770,6 +801,7 @@ export function PageView({
             className={cn(
               PAGE_TITLE_CLASS,
               "resize-none overflow-hidden bg-transparent text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]",
+              centered && "text-center",
             )}
             style={{ fontFamily }}
             onChange={(e) => {
@@ -802,7 +834,10 @@ export function PageView({
               readOnly={!canEdit || page.locked}
               placeholder="Add a description"
               rows={1}
-              className="mt-1 w-full resize-none overflow-hidden bg-transparent text-[14px] leading-[20px] text-[var(--text-secondary)] outline-none placeholder:text-[var(--text-quaternary)]"
+              className={cn(
+                "mt-1 w-full resize-none overflow-hidden bg-transparent text-[14px] leading-[20px] text-[var(--text-secondary)] outline-none placeholder:text-[var(--text-quaternary)]",
+                centered && "text-center",
+              )}
               onChange={(e) => {
                 setDescription(e.target.value);
                 saveDescription(e.target.value);

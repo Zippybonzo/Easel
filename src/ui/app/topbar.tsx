@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
+import type { PageStyle } from "@/lib/page-style";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
@@ -48,6 +49,7 @@ import { useLatch } from "../use-latch";
 import { PageMenuExtras } from "../wiki/page-menu";
 import { announceNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu } from "./page-actions";
+import { PageStyleMenu } from "./page-style-menu";
 import { usePresence, useWorkspace } from "./providers";
 
 const loadShareDialog = () => import("./share-dialog").then((m) => m.ShareDialog);
@@ -90,6 +92,7 @@ export type PageMeta = {
   fullWidth: boolean;
   smallText: boolean;
   font: "default" | "serif" | "mono";
+  style: PageStyle;
   locked: boolean;
   hasCover: boolean;
   lastEditedAt: string | null;
@@ -309,6 +312,9 @@ function TopbarImpl({
                 >
                   <Link
                     href={entry.href ?? `/${entry.id}`}
+                    prefetch={false}
+                    onPointerEnter={() => router.prefetch(entry.href ?? `/${entry.id}`)}
+                    onFocus={() => router.prefetch(entry.href ?? `/${entry.id}`)}
                     onNavigate={() => openCrumb(entry)}
                     className="easel-hover flex min-w-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                   >
@@ -456,6 +462,9 @@ function TopbarImpl({
                         </button>
                       ))}
                     </div>
+                  ) : null}
+                  {page.canEdit && page.kind === "page" ? (
+                    <PageStyleMenu pageId={page.id} style={page.style} font={page.font} />
                   ) : null}
                   {mobile ? (
                     <>

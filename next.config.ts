@@ -16,6 +16,20 @@ const nextConfig: NextConfig = {
     return config;
   },
   images: { unoptimized: true },
+  // Applied by the router without running middleware. Only headers no API route sets
+  // differently: routing headers win over a handler's own, and /api/files must keep its
+  // sandbox CSP and stay frameable for PDF and media embeds.
+  async headers() {
+    return [
+      {
+        source: "/api/:path*",
+        headers: [
+          { key: "x-content-type-options", value: "nosniff" },
+          { key: "referrer-policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
+  },
 };
 
 initOpenNextCloudflareForDev(

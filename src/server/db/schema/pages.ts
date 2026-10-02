@@ -1,3 +1,4 @@
+import type { PageStyle } from "@/lib/page-style";
 import { sql } from "drizzle-orm";
 import {
   blob,
@@ -44,6 +45,7 @@ export const pages = sqliteTable(
     fullWidth: bool("full_width").notNull().default(0),
     smallText: bool("small_text").notNull().default(0),
     font: text("font").$type<"default" | "serif" | "mono">().notNull().default("default"),
+    styleJson: json<Partial<PageStyle>>("style_json"),
     locked: bool("locked").notNull().default(0),
     sortIndex: real("sort_index").notNull().default(0),
     createdBy: text("created_by"),

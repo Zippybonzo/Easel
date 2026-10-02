@@ -407,9 +407,15 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   }, [loadSchemaSafely, loadRows]);
 
   const updateView = useCallback(
-    async (patch: Partial<Omit<ViewDTO, "options">> & { options?: ViewOptions }) => {
-      const current = live.current.view;
+    async (
+      patch: Partial<Omit<ViewDTO, "options" | "id">> & { options?: ViewOptions },
+      targetId?: string,
+    ) => {
+      const current = targetId
+        ? live.current.container?.views.find((v) => v.id === targetId)
+        : live.current.view;
       if (!current) return;
+      if (pendingView.current && pendingView.current.viewId !== current.id) void flushViewSave();
       setDatabase((db) =>
         db
           ? {

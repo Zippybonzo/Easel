@@ -21,7 +21,7 @@ import {
 import { Checkbox } from "@/ui/inputs";
 import { MenuSeparator } from "@/ui/menu";
 import { ContextMenuEntries, MenuEntries } from "@/ui/menu-entries";
-import { forwardRef, useRef, useState } from "react";
+import { type ReactNode, forwardRef, useRef, useState } from "react";
 import { aggregationShortLabel } from "../../aggregate";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
@@ -42,8 +42,15 @@ export const TableHeader = forwardRef<
     someSelected: boolean;
     onSelectAll: (on: boolean) => void;
     onWheelX: (dx: number) => void;
+    /** Drawn just above the header row and sticky with it: the bulk actions bar. */
+    bar?: ReactNode;
+    /** Where the header sticks, below any sticky bar of the page around it. */
+    stickyTop?: number;
   }
->(function TableHeader({ store, layout, allSelected, someSelected, onSelectAll, onWheelX }, ref) {
+>(function TableHeader(
+  { store, layout, allSelected, someSelected, onSelectAll, onWheelX, bar, stickyTop = 0 },
+  ref,
+) {
   const { properties, widths, lefts, frozen, win } = layout;
   const column = (i: number) => (
     <ColumnHeader
@@ -68,44 +75,47 @@ export const TableHeader = forwardRef<
     columns.push(<div key="after" className="shrink-0" style={{ width: win.after }} />);
 
   return (
-    <div
-      ref={ref}
-      className="sticky top-0 z-20 overflow-hidden bg-[var(--bg-primary)]"
-      onWheel={(e) => {
-        if (e.deltaX) onWheelX(e.deltaX);
-      }}
-    >
+    <div className="sticky z-20" style={{ top: stickyTop }} data-no-marquee>
+      {bar}
       <div
-        className="flex h-[34px] min-w-max items-stretch border-b border-[var(--border)] text-[14px] text-[var(--text-secondary)] [--row-tint:transparent]"
-        role="row"
+        ref={ref}
+        className="overflow-hidden bg-[var(--bg-primary)]"
+        onWheel={(e) => {
+          if (e.deltaX) onWheelX(e.deltaX);
+        }}
       >
         <div
-          className={cn(gutterClass, "group/all flex items-center justify-end pr-1")}
-          style={gutterStyle}
+          className="flex h-[34px] min-w-max items-stretch border-b border-[var(--border)] text-[14px] text-[var(--text-secondary)] [--row-tint:transparent]"
+          role="row"
         >
-          <span
-            className={cn(
-              "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/all:opacity-100",
-              someSelected ? "opacity-100" : "opacity-0",
-            )}
+          <div
+            className={cn(gutterClass, "group/all flex items-center justify-end pr-1")}
+            style={gutterStyle}
           >
-            <Checkbox checked={allSelected} onCheckedChange={onSelectAll} />
-          </span>
-        </div>
-        {columns}
-        <div
-          className="flex shrink-0 items-center justify-center"
-          style={{ width: ADD_COLUMN_WIDTH }}
-        >
-          <NewPropertyMenu store={store}>
-            <button
-              type="button"
-              className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-              aria-label="Add a property"
+            <span
+              className={cn(
+                "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/all:opacity-100",
+                someSelected ? "opacity-100" : "opacity-0",
+              )}
             >
-              <Plus size={15} />
-            </button>
-          </NewPropertyMenu>
+              <Checkbox checked={allSelected} onCheckedChange={onSelectAll} />
+            </span>
+          </div>
+          {columns}
+          <div
+            className="flex shrink-0 items-center justify-center"
+            style={{ width: ADD_COLUMN_WIDTH }}
+          >
+            <NewPropertyMenu store={store}>
+              <button
+                type="button"
+                className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                aria-label="Add a property"
+              >
+                <Plus size={15} />
+              </button>
+            </NewPropertyMenu>
+          </div>
         </div>
       </div>
     </div>

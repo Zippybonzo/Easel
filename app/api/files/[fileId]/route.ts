@@ -46,7 +46,18 @@ export const GET = route(async (request, { params }) => {
 
   if (inline) {
     const url = await presignGet(key, publicPage ? 86400 : 900);
-    if (url) return new Response(null, { status: 302, headers: { location: url, ...SANDBOX } });
+    // Without a cache lifetime every render of an <img> came back through the Worker for
+    // a fresh signature. The redirect is cached for less than the URL stays valid, and
+    // for no longer than a proxied body would be (below).
+    if (url)
+      return new Response(null, {
+        status: 302,
+        headers: {
+          location: url,
+          "cache-control": publicPage ? "public, max-age=3600" : "private, max-age=300",
+          ...SANDBOX,
+        },
+      });
   }
 
   // Media elements seek with Range requests, and Safari will not play video without them.

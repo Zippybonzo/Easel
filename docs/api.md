@@ -123,6 +123,12 @@ into a database, or `{ "parentType", "parentId" }` for a new page) and exactly o
 than one source, such as `crm`, create the extra sources as child databases and wire their
 relations.
 
+With a `templateId`, `features` lists the optional features to turn on (the ids in the
+template's `features`, for example `["priority", "past-due"]` for `tasks`). Leave it out to get
+the template's defaults; an empty list gives only the core properties. A feature brings its
+properties, sample values and any views that need it, and features that depend on another one
+are dropped unless that one is on too.
+
 ## Rate limits
 
 | Endpoint | Limit |
