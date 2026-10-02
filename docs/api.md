@@ -34,8 +34,8 @@ GET    /api/teamspaces/:id/discord-roles    PUT    …                      DELE
 POST   /api/pages                           GET/PATCH/DELETE /api/pages/:id
 POST   /api/pages/:id/move  /duplicate  /archive  /restore  /lock  /favorite
 GET    /api/pages/:id/document              PUT    /api/pages/:id/document
-GET    /api/pages/:id/versions              POST   /api/pages/:id/versions
-GET    /api/pages/:id/versions/:vid         POST   /api/pages/:id/versions/:vid/restore
+GET    /api/pages/:id/versions?limit&cursor POST   /api/pages/:id/versions
+GET    /api/pages/:id/versions/:vid|current POST   /api/pages/:id/versions/:vid/restore
 GET    /api/pages/:id/activity  /backlinks  /children  /breadcrumbs
 GET    /api/pages/:id/export?format=markdown|html&zip=1
 GET/POST /api/pages/:id/comments            PATCH/DELETE /api/comments/:id

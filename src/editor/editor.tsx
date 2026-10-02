@@ -173,7 +173,8 @@ function PageEditorSession(props: PageEditorProps) {
     const offSynced = provider.onSynced(() => setSynced(true));
     const offCustom = provider.onCustom((event) => {
       if (event === "comments_changed") window.dispatchEvent(new Event("easel:comments-changed"));
-      if (event === "document_replaced") location.reload();
+      if (event === "document_replaced")
+        window.dispatchEvent(new CustomEvent("easel:document-replaced", { detail: { pageId } }));
     });
     return () => {
       off();

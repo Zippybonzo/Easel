@@ -11,6 +11,7 @@ import { X } from "@/ui/icons";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Suspense,
   createContext,
   useCallback,
   useContext,
@@ -21,6 +22,7 @@ import {
 } from "react";
 import { iconButtonClass } from "../button";
 import { ErrorBoundary, ErrorNotice } from "../error-boundary";
+import { HistoryHost } from "../history/history-host";
 import { useToast } from "../toast";
 import { useLatch } from "../use-latch";
 import { useInternalLinkRouting } from "./internal-links";
@@ -416,6 +418,9 @@ export function Shell({
           />
         </ErrorBoundary>
       ) : null}
+      <Suspense fallback={null}>
+        <HistoryHost page={pageMeta} />
+      </Suspense>
     </ShellContext.Provider>
   );
 }
