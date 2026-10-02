@@ -59,8 +59,9 @@ npx wrangler secret put UNSPLASH_ACCESS_KEY     # optional: Unsplash tab in the 
 Without the R2 keys, uploads are proxied through the Worker instead of going straight to R2.
 Everything still works; large files are just slower.
 
-With the keys, browsers upload straight to the bucket, so it needs a CORS rule for your
-origin. Save this as `r2-cors.json` and run `npx wrangler r2 bucket cors set easel-files --file r2-cors.json`:
+With the keys, browsers upload straight to the bucket and the PDF block reads files back
+from it, so it needs a CORS rule for your origin. Save this as `r2-cors.json` and run
+`npx wrangler r2 bucket cors set easel-files --file r2-cors.json`:
 
 ```json
 {
@@ -68,7 +69,7 @@ origin. Save this as `r2-cors.json` and run `npx wrangler r2 bucket cors set eas
     {
       "allowed": {
         "origins": ["https://<your domain>"],
-        "methods": ["PUT"],
+        "methods": ["PUT", "GET"],
         "headers": ["content-type"]
       },
       "maxAgeSeconds": 3600
@@ -77,7 +78,8 @@ origin. Save this as `r2-cors.json` and run `npx wrangler r2 bucket cors set eas
 }
 ```
 
-Without it, each upload falls back to the Worker after the direct attempt is refused.
+Without it, each upload falls back to the Worker after the direct attempt is refused, and PDF
+blocks show an "open in a new tab" link instead of the inline viewer.
 
 ## 5. Migrate and seed production
 
