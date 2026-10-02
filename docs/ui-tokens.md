@@ -18,6 +18,7 @@ stamps `data-theme` before paint so there is no flash.
 | `--border` | `rgba(55,53,47,0.09)` | `rgba(255,255,255,0.094)` |
 | `--accent` | `rgb(35,131,226)` | same |
 | `--selection` | `rgba(35,131,226,0.28)` | `rgba(35,131,226,0.35)` |
+| `--search-highlight` | `rgba(255,196,0,0.42)` | `rgba(255,196,0,0.3)` |
 
 Ten named colours each have a text token (`--color-text-blue`), a block background token
 (`--color-bg-blue`) and a chip token (`--chip-blue`): default, gray, brown, orange, yellow,

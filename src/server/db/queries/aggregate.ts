@@ -44,6 +44,7 @@ export async function aggregateForChart(input: {
     includeAggregations: false,
     userId: input.viewer?.id ?? null,
     viewer: input.viewer,
+    properties: props,
   });
 
   const lookup = await lookupContext(

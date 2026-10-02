@@ -6,10 +6,33 @@ import { IconPicker } from "@/ui/emoji-picker";
 import { Icon } from "@/ui/icon";
 import { Palette } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { defaultProps } from "@blocknote/core";
+import { createBlockNoteExtension, defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 
 const DEFAULT_EMOJI = "💡";
+
+// Enter at the end of a callout's text starts a block inside the callout, as
+// it does in Notion, so a callout can hold headings, lists and links.
+const calloutEnter = createBlockNoteExtension({
+  key: "callout-enter",
+  keyboardShortcuts: {
+    Enter: ({ editor }) => {
+      const view = (editor as any).prosemirrorView;
+      const selection = view?.state.selection;
+      if (!selection?.empty) return false;
+      const block = editor.getTextCursorPosition().block as any;
+      if (block.type !== "callout") return false;
+      const { $from } = selection;
+      if ($from.parentOffset !== $from.parent.content.size) return false;
+      const child = { type: "paragraph" } as any;
+      if (block.children.length) editor.insertBlocks([child], block.children[0], "before");
+      else editor.updateBlock(block, { children: [child] } as any);
+      const first = (editor.getBlock(block.id) as any)?.children?.[0];
+      if (first) editor.setTextCursorPosition(first, "start");
+      return true;
+    },
+  },
+});
 
 export const Callout = createReactBlockSpec(
   {
@@ -37,12 +60,10 @@ export const Callout = createReactBlockSpec(
       // presentations that would pick the colour up too.
       const iconStyle = iconName ? { color: calloutIconVar(iconColor || color) } : undefined;
 
+      // The coloured box is drawn on the surrounding block (see page-themes.css)
+      // so that nested blocks sit inside it.
       return (
-        <div
-          className="easel-callout group"
-          style={{ background: `var(--color-bg-${color})` }}
-          data-color={color}
-        >
+        <div className="easel-callout-body group" data-color={color}>
           <Popover>
             <PopoverTrigger asChild disabled={!editable}>
               <button
@@ -85,8 +106,8 @@ export const Callout = createReactBlockSpec(
                 <button
                   type="button"
                   className="easel-callout-color opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
-                  aria-label="Change background colour"
-                  title="Background colour"
+                  aria-label="Change background color"
+                  title="Background color"
                   contentEditable={false}
                 >
                   <Palette size={14} />
@@ -101,4 +122,5 @@ export const Callout = createReactBlockSpec(
       );
     },
   },
+  [calloutEnter],
 );

@@ -1,0 +1,1027 @@
+/* ================================================================== *
+ * Pages: block colours, callouts with children, columns, page themes.
+ *
+ * Page themes are driven by the data attributes that
+ * src/lib/page-style.ts puts on the page container. They restyle the
+ * blocks on a page and never touch the page background.
+ * The theme menu's preview (.easel-theme-sample) shares these rules.
+ * ================================================================== */
+
+/* ------------------------------------------------------------------ *
+ * Block and inline colours, mapped onto the colour tokens so they
+ * follow light and dark. BlockNote ships light-only hex values.
+ * ------------------------------------------------------------------ */
+
+.easel-editor [data-text-color="gray"],
+.easel-editor [data-style-type="textColor"][data-value="gray"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content[data-text-color="gray"],
+    > .react-renderer > .bn-block-content[data-text-color="gray"]
+  ) {
+  color: var(--color-text-gray);
+}
+.easel-editor [data-text-color="brown"],
+.easel-editor [data-style-type="textColor"][data-value="brown"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content[data-text-color="brown"],
+    > .react-renderer > .bn-block-content[data-text-color="brown"]
+  ) {
+  color: var(--color-text-brown);
+}
+.easel-editor [data-text-color="orange"],
+.easel-editor [data-style-type="textColor"][data-value="orange"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content[data-text-color="orange"],
+    > .react-renderer > .bn-block-content[data-text-color="orange"]
+  ) {
+  color: var(--color-text-orange);
+}
+.easel-editor [data-text-color="yellow"],
+.easel-editor [data-style-type="textColor"][data-value="yellow"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content[data-text-color="yellow"],
+    > .react-renderer > .bn-block-content[data-text-color="yellow"]
+  ) {
+  color: var(--color-text-yellow);
+}
+.easel-editor [data-text-color="green"],
+.easel-editor [data-style-type="textColor"][data-value="green"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content[data-text-color="green"],
+    > .react-renderer > .bn-block-content[data-text-color="green"]
+  ) {
+  color: var(--color-text-green);
+}
+.easel-editor [data-text-color="blue"],
+.easel-editor [data-style-type="textColor"][data-value="blue"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content[data-text-color="blue"],
+    > .react-renderer > .bn-block-content[data-text-color="blue"]
+  ) {
+  color: var(--color-text-blue);
+}
+.easel-editor [data-text-color="purple"],
+.easel-editor [data-style-type="textColor"][data-value="purple"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content[data-text-color="purple"],
+    > .react-renderer > .bn-block-content[data-text-color="purple"]
+  ) {
+  color: var(--color-text-purple);
+}
+.easel-editor [data-text-color="pink"],
+.easel-editor [data-style-type="textColor"][data-value="pink"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content[data-text-color="pink"],
+    > .react-renderer > .bn-block-content[data-text-color="pink"]
+  ) {
+  color: var(--color-text-pink);
+}
+.easel-editor [data-text-color="red"],
+.easel-editor [data-style-type="textColor"][data-value="red"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content[data-text-color="red"],
+    > .react-renderer > .bn-block-content[data-text-color="red"]
+  ) {
+  color: var(--color-text-red);
+}
+
+.easel-editor [data-background-color="gray"],
+.easel-editor [data-style-type="backgroundColor"][data-value="gray"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content:not([data-content-type="heading"])[data-background-color="gray"],
+    > .react-renderer
+      > .bn-block-content:not([data-content-type="callout"])[data-background-color="gray"]
+  ) {
+  background-color: var(--color-bg-gray);
+}
+.easel-editor [data-background-color="brown"],
+.easel-editor [data-style-type="backgroundColor"][data-value="brown"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content:not([data-content-type="heading"])[data-background-color="brown"],
+    > .react-renderer
+      > .bn-block-content:not([data-content-type="callout"])[data-background-color="brown"]
+  ) {
+  background-color: var(--color-bg-brown);
+}
+.easel-editor [data-background-color="orange"],
+.easel-editor [data-style-type="backgroundColor"][data-value="orange"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content:not([data-content-type="heading"])[data-background-color="orange"],
+    > .react-renderer
+      > .bn-block-content:not([data-content-type="callout"])[data-background-color="orange"]
+  ) {
+  background-color: var(--color-bg-orange);
+}
+.easel-editor [data-background-color="yellow"],
+.easel-editor [data-style-type="backgroundColor"][data-value="yellow"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content:not([data-content-type="heading"])[data-background-color="yellow"],
+    > .react-renderer
+      > .bn-block-content:not([data-content-type="callout"])[data-background-color="yellow"]
+  ) {
+  background-color: var(--color-bg-yellow);
+}
+.easel-editor [data-background-color="green"],
+.easel-editor [data-style-type="backgroundColor"][data-value="green"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content:not([data-content-type="heading"])[data-background-color="green"],
+    > .react-renderer
+      > .bn-block-content:not([data-content-type="callout"])[data-background-color="green"]
+  ) {
+  background-color: var(--color-bg-green);
+}
+.easel-editor [data-background-color="blue"],
+.easel-editor [data-style-type="backgroundColor"][data-value="blue"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content:not([data-content-type="heading"])[data-background-color="blue"],
+    > .react-renderer
+      > .bn-block-content:not([data-content-type="callout"])[data-background-color="blue"]
+  ) {
+  background-color: var(--color-bg-blue);
+}
+.easel-editor [data-background-color="purple"],
+.easel-editor [data-style-type="backgroundColor"][data-value="purple"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content:not([data-content-type="heading"])[data-background-color="purple"],
+    > .react-renderer
+      > .bn-block-content:not([data-content-type="callout"])[data-background-color="purple"]
+  ) {
+  background-color: var(--color-bg-purple);
+}
+.easel-editor [data-background-color="pink"],
+.easel-editor [data-style-type="backgroundColor"][data-value="pink"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content:not([data-content-type="heading"])[data-background-color="pink"],
+    > .react-renderer
+      > .bn-block-content:not([data-content-type="callout"])[data-background-color="pink"]
+  ) {
+  background-color: var(--color-bg-pink);
+}
+.easel-editor [data-background-color="red"],
+.easel-editor [data-style-type="backgroundColor"][data-value="red"],
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content:not([data-content-type="heading"])[data-background-color="red"],
+    > .react-renderer
+      > .bn-block-content:not([data-content-type="callout"])[data-background-color="red"]
+  ) {
+  background-color: var(--color-bg-red);
+}
+
+.easel-editor
+  .bn-block:has(> .bn-block-content[data-content-type="heading"][data-background-color]) {
+  background-color: transparent;
+}
+
+/*
+ * A block's colour sits on the whole block so nested blocks share it, and the
+ * content stays clear. Headings draw it on their own line instead, so the gap
+ * above a heading stays outside the bar.
+ */
+.easel-editor .bn-block-content:not([data-content-type="heading"])[data-background-color] {
+  background-color: transparent;
+}
+
+.easel-editor [data-style-type="backgroundColor"] {
+  border-radius: 3px;
+  padding-block: 1px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.easel-editor
+  .bn-block:has(
+    > .bn-block-content:not([data-content-type="heading"])[data-background-color]:not(
+        [data-background-color="default"]
+      ),
+    > .react-renderer
+      > .bn-block-content:not([data-content-type="callout"])[data-background-color]:not(
+        [data-background-color="default"]
+      )
+  ) {
+  border-radius: 4px;
+  padding-inline: 6px;
+  margin-block: 1px;
+}
+
+.easel-editor
+  .bn-block-content[data-content-type="heading"][data-background-color]:not(
+    [data-background-color="default"]
+  ) {
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+
+/* The first block of each column has no leading gap, so columns line up at the top. */
+.easel-editor .bn-block-column > .bn-block-outer:first-child {
+  margin-top: 0;
+}
+.easel-editor .bn-block-column > .bn-block-outer:first-child > .bn-block > .bn-block-content,
+.easel-editor
+  .bn-block-column
+  > .bn-block-outer:first-child
+  > .bn-block
+  > .react-renderer
+  > .bn-block-content {
+  margin-top: 0;
+}
+
+/* ------------------------------------------------------------------ *
+ * Callouts are a box around the callout line and its nested blocks.
+ * ------------------------------------------------------------------ */
+
+:is(
+    .easel-editor .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"]),
+    .easel-editor .bn-block:has(> .bn-block-content[data-content-type="callout"]),
+    .easel-theme-sample .pt-callout
+  ) {
+  --callout-bg: var(--color-bg-gray);
+  --callout-ring: var(--border-strong);
+  background: var(--callout-bg);
+  border-radius: var(--pt-callout-radius, 8px);
+  padding: calc(var(--pt-callout-pad, 16px) - 3px) var(--pt-callout-pad, 16px)
+    calc(var(--pt-callout-pad, 16px) - 3px) calc(var(--pt-callout-pad, 16px) - 4px);
+  margin-block: 4px;
+}
+
+:is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="default"]
+      ),
+    .easel-theme-sample .pt-callout[data-color="default"]
+  ) {
+  --callout-bg: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+:is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="brown"]
+      ),
+    .easel-theme-sample .pt-callout[data-color="brown"]
+  ) {
+  --callout-bg: var(--color-bg-brown);
+  --callout-ring: color-mix(in srgb, var(--color-text-brown) 45%, transparent);
+}
+:is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="orange"]
+      ),
+    .easel-theme-sample .pt-callout[data-color="orange"]
+  ) {
+  --callout-bg: var(--color-bg-orange);
+  --callout-ring: color-mix(in srgb, var(--color-text-orange) 45%, transparent);
+}
+:is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="yellow"]
+      ),
+    .easel-theme-sample .pt-callout[data-color="yellow"]
+  ) {
+  --callout-bg: var(--color-bg-yellow);
+  --callout-ring: color-mix(in srgb, var(--color-text-yellow) 50%, transparent);
+}
+:is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="green"]
+      ),
+    .easel-theme-sample .pt-callout[data-color="green"]
+  ) {
+  --callout-bg: var(--color-bg-green);
+  --callout-ring: color-mix(in srgb, var(--color-text-green) 45%, transparent);
+}
+:is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="blue"]
+      ),
+    .easel-theme-sample .pt-callout[data-color="blue"]
+  ) {
+  --callout-bg: var(--color-bg-blue);
+  --callout-ring: color-mix(in srgb, var(--color-text-blue) 45%, transparent);
+}
+:is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="purple"]
+      ),
+    .easel-theme-sample .pt-callout[data-color="purple"]
+  ) {
+  --callout-bg: var(--color-bg-purple);
+  --callout-ring: color-mix(in srgb, var(--color-text-purple) 45%, transparent);
+}
+:is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="pink"]
+      ),
+    .easel-theme-sample .pt-callout[data-color="pink"]
+  ) {
+  --callout-bg: var(--color-bg-pink);
+  --callout-ring: color-mix(in srgb, var(--color-text-pink) 45%, transparent);
+}
+:is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="red"]
+      ),
+    .easel-theme-sample .pt-callout[data-color="red"]
+  ) {
+  --callout-bg: var(--color-bg-red);
+  --callout-ring: color-mix(in srgb, var(--color-text-red) 45%, transparent);
+}
+
+.easel-editor .easel-callout-body {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.easel-editor .easel-callout-body > .bn-inline-content {
+  padding-top: 1px;
+}
+
+/* Nested blocks line up with the callout text, inside the box. */
+.easel-editor
+  .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"])
+  > .bn-block-group {
+  margin-left: 32px;
+}
+
+.easel-editor
+  .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"])
+  > .bn-block-group
+  > .bn-block-outer:first-child {
+  margin-top: 2px;
+}
+
+.easel-editor
+  .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"])
+  > .bn-block-group
+  [data-content-type="heading"] {
+  margin-top: 10px;
+}
+
+.easel-editor
+  .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"])
+  > .bn-block-group
+  > .bn-block-outer:first-child
+  [data-content-type="heading"] {
+  margin-top: 4px;
+}
+
+/* No indent guide inside a callout: the box already groups its blocks. */
+.easel-editor
+  .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"])
+  > .bn-block-group
+  > .bn-block-outer[data-node-type="blockOuter"]::before {
+  border-left: none;
+}
+
+@media (max-width: 767px) {
+  .easel-editor .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"]) {
+    --pt-callout-pad: 12px;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Columns: even gutters, full-width friendly, stacked on phones.
+ * Resizing itself belongs to the column extension.
+ * ------------------------------------------------------------------ */
+
+.easel-editor .bn-block-column-list {
+  margin-block: 2px;
+}
+
+.easel-editor .bn-block-column {
+  min-width: 0;
+  overflow: visible;
+  padding: 4px calc(var(--pt-column-gap, 46px) / 2);
+}
+
+.easel-editor .bn-block-column:first-child {
+  padding-left: 0;
+}
+
+.easel-editor .bn-block-column:last-child {
+  padding-right: 0;
+}
+
+.easel-editor .bn-block-column :is(.bn-file-block-content-wrapper, .bn-visual-media-wrapper) {
+  max-width: 100%;
+}
+
+.easel-editor .bn-block-column img.bn-visual-media {
+  max-width: 100%;
+  height: auto;
+}
+
+.easel-editor
+  :is(
+    [data-content-type="childDatabase"],
+    [data-content-type="linkedDatabase"],
+    [data-content-type="chart"],
+    [data-content-type="embed"],
+    [data-content-type="divider"]
+  )
+  > * {
+  min-width: 0;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .easel-editor .bn-block-column-list {
+    flex-direction: column;
+  }
+  .easel-editor .bn-block-column {
+    padding-inline: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Databases inside narrow columns or narrow pages.
+ * ------------------------------------------------------------------ */
+
+.easel-db-surface {
+  container: easel-db / inline-size;
+  min-width: 0;
+}
+
+@container easel-db (max-width: 560px) {
+  .easel-db-surface > * {
+    --gallery-card-min: 170px;
+  }
+  .easel-db-surface [aria-label="Automations"],
+  .easel-db-surface [aria-label="Open as full page"] {
+    display: none;
+  }
+  /* List rows put their properties on a second line instead of crushing the title. */
+  .easel-db-surface .easel-list-row-main {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .easel-db-surface .easel-list-row-main > span:last-child {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding-left: 26px;
+  }
+}
+
+@container easel-db (max-width: 400px) {
+  .easel-db-surface [aria-label="Search"] {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Page themes: shared knobs.
+ * ------------------------------------------------------------------ */
+
+[data-page-theme] {
+  --pt-accent: var(--text-primary);
+  --pt-accent-soft: var(--text-quaternary);
+}
+
+[data-page-accent="gray"] {
+  --pt-accent: var(--color-text-gray);
+  --pt-accent-soft: var(--color-text-gray);
+}
+[data-page-accent="brown"] {
+  --pt-accent: var(--color-text-brown);
+  --pt-accent-soft: var(--color-text-brown);
+}
+[data-page-accent="orange"] {
+  --pt-accent: var(--color-text-orange);
+  --pt-accent-soft: var(--color-text-orange);
+}
+[data-page-accent="yellow"] {
+  --pt-accent: var(--color-text-yellow);
+  --pt-accent-soft: var(--color-text-yellow);
+}
+[data-page-accent="green"] {
+  --pt-accent: var(--color-text-green);
+  --pt-accent-soft: var(--color-text-green);
+}
+[data-page-accent="blue"] {
+  --pt-accent: var(--color-text-blue);
+  --pt-accent-soft: var(--color-text-blue);
+}
+[data-page-accent="purple"] {
+  --pt-accent: var(--color-text-purple);
+  --pt-accent-soft: var(--color-text-purple);
+}
+[data-page-accent="pink"] {
+  --pt-accent: var(--color-text-pink);
+  --pt-accent-soft: var(--color-text-pink);
+}
+[data-page-accent="red"] {
+  --pt-accent: var(--color-text-red);
+  --pt-accent-soft: var(--color-text-red);
+}
+
+/* An accent colours list markers, checkboxes, toggles and quote bars in every theme. */
+[data-page-accent]:not([data-page-accent="default"])
+  .easel-editor
+  .bn-block-content:is(
+    [data-content-type="bulletListItem"],
+    [data-content-type="numberedListItem"]
+  )::before,
+[data-page-accent]:not([data-page-accent="default"])
+  :is(.easel-editor .bn-toggle-button, .easel-editor .easel-toggle-chevron, .pt-sample-bullet) {
+  color: var(--pt-accent);
+}
+
+[data-page-accent]:not([data-page-accent="default"])
+  .easel-editor
+  .bn-block-content[data-content-type="checkListItem"]
+  > input[type="checkbox"]:checked {
+  background-color: var(--pt-accent);
+}
+
+[data-page-accent]:not([data-page-accent="default"]) .pt-sample-check {
+  background: var(--pt-accent);
+  border-color: var(--pt-accent);
+}
+
+[data-page-accent]:not([data-page-accent="default"])
+  :is(.easel-editor .bn-block-content[data-content-type="quote"] > blockquote, .pt-sample-quote) {
+  border-left-color: var(--pt-accent);
+}
+
+[data-page-accent]:not([data-page-accent="default"])
+  :is(.easel-editor .bn-editor a, .pt-sample-link) {
+  text-decoration-color: color-mix(in srgb, var(--pt-accent) 55%, transparent);
+}
+
+/* Heading font. */
+[data-heading-font="sans"]
+  :is(
+    .easel-editor [data-content-type="heading"],
+    .easel-editor [data-content-type="toggleHeading"],
+    .pt-sample-h,
+    .pt-sample-title
+  ) {
+  font-family: var(--font-sans);
+}
+[data-heading-font="serif"]
+  :is(
+    .easel-editor [data-content-type="heading"],
+    .easel-editor [data-content-type="toggleHeading"],
+    .pt-sample-h,
+    .pt-sample-title
+  ) {
+  font-family: var(--font-serif);
+}
+[data-heading-font="mono"]
+  :is(
+    .easel-editor [data-content-type="heading"],
+    .easel-editor [data-content-type="toggleHeading"],
+    .pt-sample-h,
+    .pt-sample-title
+  ) {
+  font-family: var(--font-mono);
+  letter-spacing: -0.01em;
+}
+
+/* Block spacing. */
+[data-block-spacing="compact"] {
+  --pt-h1-gap: 20px;
+  --pt-h2-gap: 14px;
+  --pt-h3-gap: 10px;
+  --pt-column-gap: 32px;
+  --pt-callout-pad: 12px;
+}
+[data-block-spacing="comfortable"] {
+  --pt-h1-gap: 40px;
+  --pt-h2-gap: 28px;
+  --pt-h3-gap: 20px;
+  --pt-column-gap: 56px;
+  --pt-callout-pad: 18px;
+}
+
+[data-block-spacing="compact"] .easel-editor .bn-block-content {
+  padding-block: 1px;
+}
+[data-block-spacing="compact"] .easel-editor .bn-block-outer {
+  margin-top: 0;
+}
+[data-block-spacing="comfortable"] .easel-editor .bn-block-content {
+  padding-block: 5px;
+}
+[data-block-spacing="comfortable"] .easel-editor .bn-block-outer {
+  margin-top: 2px;
+}
+
+:is([data-block-spacing="compact"], [data-block-spacing="comfortable"])
+  .easel-editor
+  .bn-block-content[data-content-type="heading"] {
+  margin-top: var(--pt-h1-gap);
+}
+:is([data-block-spacing="compact"], [data-block-spacing="comfortable"])
+  .easel-editor
+  .bn-block-content[data-content-type="heading"][data-level="2"] {
+  margin-top: var(--pt-h2-gap);
+}
+:is([data-block-spacing="compact"], [data-block-spacing="comfortable"])
+  .easel-editor
+  .bn-block-content[data-content-type="heading"]:is([data-level="3"], [data-level="4"]) {
+  margin-top: var(--pt-h3-gap);
+}
+
+/* ------------------------------------------------------------------ *
+ * Theme: Soft. Rounder shapes, filled surfaces, a quiet heading mark.
+ * ------------------------------------------------------------------ */
+
+[data-page-theme="soft"] {
+  --pt-callout-radius: 14px;
+}
+
+[data-page-theme="soft"]
+  :is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="default"]
+      ),
+    .pt-callout[data-color="default"]
+  ) {
+  --callout-bg: var(--bg-secondary);
+  box-shadow: none;
+}
+
+[data-page-theme="soft"]
+  :is(.easel-editor .bn-block-content[data-content-type="quote"] > blockquote, .pt-sample-quote) {
+  border-left: none;
+  background: var(--bg-secondary);
+  box-shadow: inset 3px 0 0 var(--pt-accent-soft);
+  border-radius: 10px;
+  padding: 8px 14px 8px 16px;
+}
+
+[data-page-theme="soft"]
+  :is(
+    .easel-editor .bn-block-content[data-content-type="heading"]:not([data-level]),
+    .easel-editor
+      .bn-block-content[data-content-type="heading"]:is([data-level="1"], [data-level="2"]),
+    .pt-sample-h
+  ) {
+  background-image: linear-gradient(var(--pt-accent-soft), var(--pt-accent-soft));
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: 28px 3px;
+  padding-bottom: 10px;
+}
+
+[data-page-theme="soft"] .easel-editor .bn-block-content[data-content-type="codeBlock"],
+[data-page-theme="soft"] .easel-editor .bn-editor [data-content-type="codeBlock"] {
+  border-radius: 10px;
+}
+
+[data-page-theme="soft"] .easel-editor img.bn-visual-media {
+  border-radius: 10px;
+}
+
+[data-page-theme="soft"]
+  :is(.easel-editor [data-content-type="divider"] hr, .pt-sample-divider hr) {
+  border-top-color: var(--border);
+  border-top-width: 2px;
+  border-radius: 2px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Theme: Outline. Bordered surfaces and crisp rules.
+ * ------------------------------------------------------------------ */
+
+[data-page-theme="outline"] {
+  --pt-callout-radius: 8px;
+}
+
+[data-page-theme="outline"]
+  :is(
+    .easel-editor .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"]),
+    .pt-callout
+  ) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--callout-ring);
+}
+
+[data-page-theme="outline"]
+  :is(.easel-editor .bn-block-content[data-content-type="quote"] > blockquote, .pt-sample-quote) {
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--pt-accent);
+  border-radius: 4px;
+  padding: 7px 14px;
+}
+
+[data-page-theme="outline"]
+  :is(
+    .easel-editor .bn-block-content[data-content-type="heading"]:not([data-level]),
+    .easel-editor
+      .bn-block-content[data-content-type="heading"]:is([data-level="1"], [data-level="2"]),
+    .pt-sample-h
+  ) {
+  border-bottom: 1px solid var(--border-strong);
+  padding-bottom: 6px;
+}
+
+[data-page-theme="outline"]
+  :is(.easel-editor [data-content-type="divider"] hr, .pt-sample-divider hr) {
+  border-top-color: color-mix(in srgb, var(--text-primary) 38%, transparent);
+}
+
+[data-page-theme="outline"] .easel-editor .bn-editor [data-content-type="codeBlock"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+[data-page-theme="outline"] .easel-editor img.bn-visual-media {
+  box-shadow: 0 0 0 1px var(--border-strong);
+  border-radius: 4px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Theme: Accent. Headings and links take the accent colour.
+ * ------------------------------------------------------------------ */
+
+[data-page-theme="accent"]
+  :is(
+    .easel-editor .bn-block-content[data-content-type="heading"],
+    .easel-editor .bn-block-content[data-content-type="toggleHeading"],
+    .pt-sample-h
+  ) {
+  color: var(--pt-accent);
+}
+
+[data-page-theme="accent"] :is(.easel-editor .bn-editor a, .pt-sample-link) {
+  color: var(--pt-accent);
+}
+
+[data-page-theme="accent"]
+  :is(
+    .easel-editor .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"]),
+    .pt-callout
+  ) {
+  box-shadow: inset 3px 0 0 var(--pt-accent);
+}
+
+[data-page-theme="accent"]
+  :is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="default"]
+      ),
+    .pt-callout[data-color="default"]
+  ) {
+  box-shadow: inset 3px 0 0 var(--pt-accent), inset 0 0 0 1px var(--border-strong);
+}
+
+/* ------------------------------------------------------------------ *
+ * Theme: Compact. Smaller headings on top of tight spacing.
+ * ------------------------------------------------------------------ */
+
+[data-page-theme="compact"] .easel-editor [data-content-type="heading"]:not([data-level]),
+[data-page-theme="compact"] .easel-editor [data-content-type="heading"][data-level="1"] {
+  --level: 26px;
+}
+[data-page-theme="compact"] .easel-editor [data-content-type="heading"][data-level="2"] {
+  --level: 21px;
+}
+[data-page-theme="compact"] .easel-editor [data-content-type="heading"][data-level="3"] {
+  --level: 18px;
+}
+[data-page-theme="compact"] {
+  --pt-callout-pad: 12px;
+}
+[data-page-theme="compact"] .pt-sample-h {
+  font-size: 21px;
+}
+
+/* ------------------------------------------------------------------ *
+ * The theme menu: a miniature page and the preset chips.
+ * ------------------------------------------------------------------ */
+
+.easel-theme-sample {
+  position: relative;
+  height: 172px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg-primary);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+.easel-theme-sample[data-font="serif"] {
+  font-family: var(--font-serif);
+}
+.easel-theme-sample[data-font="mono"] {
+  font-family: var(--font-mono);
+}
+
+.easel-theme-sample .pt-sample-page {
+  zoom: 0.5;
+  padding: 28px 36px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.easel-theme-sample[data-block-spacing="compact"] .pt-sample-page > * + * {
+  margin-top: 2px;
+}
+.easel-theme-sample[data-block-spacing="default"] .pt-sample-page > * + * {
+  margin-top: 6px;
+}
+.easel-theme-sample[data-block-spacing="comfortable"] .pt-sample-page > * + * {
+  margin-top: 11px;
+}
+
+.easel-theme-sample .pt-sample-title {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: 8px;
+}
+
+.easel-theme-sample[data-title-align="center"] .pt-sample-title {
+  text-align: center;
+}
+
+.easel-theme-sample .pt-sample-h {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.easel-theme-sample .pt-sample-link {
+  text-decoration: underline;
+  text-decoration-color: var(--text-quaternary);
+  text-underline-offset: 2px;
+}
+
+.easel-theme-sample .pt-sample-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.easel-theme-sample .pt-sample-bullet {
+  display: inline-flex;
+  width: 16px;
+  justify-content: center;
+  color: var(--text-primary);
+}
+
+.easel-theme-sample .pt-sample-bullet::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.easel-theme-sample .pt-sample-check {
+  width: 15px;
+  height: 15px;
+  margin-inline: 1px;
+  border-radius: 3px;
+  border: 1.5px solid var(--accent);
+  background: var(--accent);
+}
+
+.easel-theme-sample .pt-callout {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.easel-theme-sample .pt-sample-quote {
+  border-left: 3px solid var(--text-primary);
+  padding-left: 14px;
+}
+
+.easel-theme-sample .pt-sample-divider hr {
+  border: none;
+  border-top: 1px solid var(--border-strong);
+  margin: 4px 0 0;
+}
+
+.easel-theme-chip {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  width: 30px;
+  height: 26px;
+  padding: 4px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  background: var(--bg-primary);
+}
+
+.easel-theme-chip .pt-chip-line {
+  display: block;
+  height: 3px;
+  width: 14px;
+  border-radius: 2px;
+  background: var(--text-secondary);
+}
+
+.easel-theme-chip .pt-chip-box {
+  display: block;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--color-bg-gray);
+}
+
+.easel-theme-chip[data-page-theme="soft"] .pt-chip-box {
+  border-radius: 4px;
+  background: var(--color-bg-yellow);
+}
+
+.easel-theme-chip[data-page-theme="outline"] .pt-chip-box {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--text-tertiary);
+}
+
+.easel-theme-chip[data-page-theme="accent"] .pt-chip-line {
+  background: var(--pt-accent);
+}
+
+.easel-theme-chip[data-page-theme="accent"][data-page-accent="default"] .pt-chip-line {
+  background: var(--color-text-blue);
+}
+
+.easel-theme-chip[data-page-theme="compact"] {
+  gap: 2px;
+}
+
+.easel-theme-chip[data-page-theme="compact"] .pt-chip-box {
+  height: 5px;
+}
+
+.easel-theme-chip[data-page-theme="compact"] .pt-chip-line {
+  height: 2px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Colour menus (block handle "Color" and the formatting toolbar).
+ * ------------------------------------------------------------------ */
+
+.easel-color-menu {
+  min-width: 220px;
+  max-height: min(70vh, 540px);
+  overflow-y: auto;
+}
+
+.easel-color-menu .easel-color-item {
+  min-height: 28px;
+}
+
+.easel-color-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.easel-text-color-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

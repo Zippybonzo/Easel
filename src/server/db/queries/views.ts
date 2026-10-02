@@ -358,22 +358,31 @@ export async function deleteView(viewId: string, actorId: string): Promise<void>
   });
 }
 
-export async function duplicateView(viewId: string, actorId: string): Promise<ViewDTO> {
+export async function duplicateView(
+  viewId: string,
+  actorId: string,
+  owner?: { ownerBlockId: string; ownerPageId: string },
+): Promise<ViewDTO> {
   const existing = await db().query.views.findFirst({ where: eq(views.id, viewId) });
   if (!existing) throw notFound("View not found");
+  if (owner && !(await inSameWorkspace(owner.ownerPageId, existing.databaseId)))
+    throw notFound("Page not found");
   const id = newId();
   const now = nowIso();
+  const { sidebar: _pinned, ...options } = existing.optionsJson ?? {};
   await db()
     .insert(views)
     .values({
       ...existing,
       id,
-      name: `${existing.name} (copy)`,
+      name: owner ? existing.name : `${existing.name} (copy)`,
       isDefault: 0,
       sortIndex: existing.sortIndex + 1,
+      optionsJson: options,
       createdBy: actorId,
       createdAt: now,
       updatedAt: now,
+      ...(owner ? { ownerBlockId: owner.ownerBlockId, ownerPageId: owner.ownerPageId } : {}),
     });
   const form = await db().query.forms.findFirst({ where: eq(forms.viewId, viewId) });
   if (form)

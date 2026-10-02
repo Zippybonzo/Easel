@@ -5,21 +5,34 @@ import { Textarea } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec, createReactInlineContentSpec } from "@blocknote/react";
-import katex from "katex";
-import "katex/dist/katex.min.css";
 import { useEffect, useState } from "react";
 import { clearFreshBlock, isFreshBlock } from "./editor-context";
 
+// KaTeX and its stylesheet are ~75 KB gzipped; only pages with an equation load them.
+type Render = (latex: string, displayMode: boolean) => string;
+let loaded: Render | null = null;
+let loading: Promise<Render> | null = null;
+function loadKatex(): Promise<Render> {
+  loading ??= import("./katex-render").then((m) => {
+    loaded = m.renderKatexHtml;
+    return loaded;
+  });
+  return loading;
+}
+
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 function renderKatex(latex: string, displayMode: boolean): string {
-  try {
-    return katex.renderToString(latex, { displayMode, throwOnError: false, output: "html" });
-  } catch (e) {
-    const message = String((e as Error).message).replace(
-      /[&<>"']/g,
-      (c) => `&#${c.charCodeAt(0)};`,
-    );
-    return `<span style="color:var(--danger)">${message}</span>`;
-  }
+  if (loaded) return loaded(latex, displayMode);
+  void loadKatex();
+  return `<span style="color:var(--text-tertiary);font-family:var(--font-mono, monospace)">${escapeHtml(latex)}</span>`;
+}
+
+function useKatexReady(): void {
+  const [, setReady] = useState(!!loaded);
+  useEffect(() => {
+    if (!loaded) void loadKatex().then(() => setReady(true));
+  }, []);
 }
 
 export const Equation = createReactBlockSpec(
@@ -30,6 +43,7 @@ export const Equation = createReactBlockSpec(
   },
   {
     render: ({ block, editor }) => {
+      useKatexReady();
       const [draft, setDraft] = useState(block.props.latex);
       const [open, setOpen] = useState(() => editor.isEditable && isFreshBlock(block.id));
       useEffect(() => () => clearFreshBlock(block.id), [block.id]);
@@ -92,6 +106,16 @@ export const Equation = createReactBlockSpec(
   },
 );
 
+function InlineEquationView({ latex }: { latex: string }) {
+  useKatexReady();
+  return (
+    <span
+      className="rounded-[3px] px-1 hover:bg-[var(--bg-hover)]"
+      dangerouslySetInnerHTML={{ __html: renderKatex(latex, false) }}
+    />
+  );
+}
+
 export const InlineEquation = createReactInlineContentSpec(
   {
     type: "inlineEquation",
@@ -99,12 +123,7 @@ export const InlineEquation = createReactInlineContentSpec(
     content: "none",
   },
   {
-    render: ({ inlineContent }) => (
-      <span
-        className="rounded-[3px] px-1 hover:bg-[var(--bg-hover)]"
-        dangerouslySetInnerHTML={{ __html: renderKatex(inlineContent.props.latex, false) }}
-      />
-    ),
+    render: ({ inlineContent }) => <InlineEquationView latex={inlineContent.props.latex} />,
   },
 );
 

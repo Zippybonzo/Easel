@@ -6,7 +6,6 @@ import { useBlockNoteEditor, useCreateBlockNote, useSelectedBlocks } from "@bloc
 import {
   AddCommentButton,
   BasicTextStyleButton,
-  ColorStyleButton,
   CreateLinkButton,
   FileCaptionButton,
   FilePanelController,
@@ -46,6 +45,7 @@ import { BlockHandleMenu, blockLink } from "./block-menu";
 import { EaselEditorContext } from "./blocks/editor-context";
 import { codeHighlightExtension } from "./code-highlight";
 import { type ConnectionStatus, EaselProvider } from "./collab/provider";
+import { TextColorButton } from "./color-menu";
 import { EaselThreadStore } from "./comments-store";
 import { singlePastedUrl } from "./embed-url";
 import { type EmojiItem, emojiItems } from "./emoji-items";
@@ -200,7 +200,8 @@ function PageEditorSession(props: PageEditorProps) {
     const offSynced = provider.onSynced(() => setSynced(true));
     const offCustom = provider.onCustom((event) => {
       if (event === "comments_changed") window.dispatchEvent(new Event("easel:comments-changed"));
-      if (event === "document_replaced") location.reload();
+      if (event === "document_replaced")
+        window.dispatchEvent(new CustomEvent("easel:document-replaced", { detail: { pageId } }));
     });
     return () => {
       off();
@@ -604,7 +605,7 @@ function CollaborativeEditor({
                         />
                         <BasicTextStyleButton basicTextStyle="strike" key="strikeStyleButton" />
                         <BasicTextStyleButton basicTextStyle="code" key="codeStyleButton" />
-                        <ColorStyleButton key="colorStyleButton" />
+                        <TextColorButton key="colorStyleButton" />
                       </FormattingToolbar>
                     )}
                   />

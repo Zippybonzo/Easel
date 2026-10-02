@@ -65,6 +65,8 @@ export type QueryOptions = {
   includeArchived?: boolean;
   pageIds?: string[];
   viewer?: SessionUser | null;
+  /** The database's property map, when the caller has already loaded it. */
+  properties?: Map<string, PropertyDTO>;
 };
 
 type JoinPlan = {
@@ -118,8 +120,66 @@ function buildJoins(props: Map<string, PropertyDTO>, needed: string[]): JoinPlan
 
 const encodeCursor = (offset: number) => btoa(String(offset));
 
+const OPTION_TYPES = ["select", "multi_select", "status"];
+const NAME_TYPES = [...OPTION_TYPES, "person"];
+const sqlList = (types: string[]) => types.map((t) => `'${t}'`).join(",");
+const personName = (alias: string) => `COALESCE(${alias}.global_name, ${alias}.username)`;
+
+/**
+ * Select, status and person values keep a text snapshot of the names they had when written,
+ * which goes stale when an option or person is renamed, so those match on the current names
+ * through `select_options` and `users` instead. Every branch is a primary-key or index lookup
+ * per candidate row, on top of the `database_id` range the query already scans.
+ */
+export function searchClause(
+  search: string | undefined,
+  databaseId: string,
+  props: Map<string, PropertyDTO>,
+): { sql: string; params: unknown[] } | null {
+  const trimmed = search?.trim();
+  if (!trimmed) return null;
+  const term = `%${trimmed.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+  const types = new Set([...props.values()].map((p) => p.type));
+  const has = (list: string[]) => list.some((t) => types.has(t as PropertyDTO["type"]));
+  const parts = ["p.title LIKE ? ESCAPE '\\'"];
+  const params: unknown[] = [term];
+  const namedProps = `SELECT id FROM properties WHERE database_id = ? AND type IN (${sqlList(NAME_TYPES)})`;
+  parts.push(
+    `EXISTS (SELECT 1 FROM property_values sv WHERE sv.page_id = p.id AND sv.value_text LIKE ? ESCAPE '\\'${
+      has(NAME_TYPES) ? ` AND sv.property_id NOT IN (${namedProps})` : ""
+    })`,
+  );
+  params.push(term);
+  if (has(NAME_TYPES)) params.push(databaseId);
+  const items = (alias: string) =>
+    `json_each(CASE WHEN json_valid(${alias}.value_json) THEN ${alias}.value_json END)`;
+  if (has(OPTION_TYPES)) {
+    parts.push(
+      `EXISTS (SELECT 1 FROM property_values ov JOIN ${items("ov")} oj JOIN select_options so ON so.id = oj.value WHERE ov.page_id = p.id AND ov.property_id IN (SELECT id FROM properties WHERE database_id = ? AND type IN (${sqlList(OPTION_TYPES)})) AND so.name LIKE ? ESCAPE '\\')`,
+    );
+    params.push(databaseId, term);
+  }
+  if (types.has("person")) {
+    parts.push(
+      `EXISTS (SELECT 1 FROM property_values uv JOIN ${items("uv")} uj JOIN users u ON u.id = uj.value WHERE uv.page_id = p.id AND uv.property_id IN (SELECT id FROM properties WHERE database_id = ? AND type = 'person') AND ${personName("u")} LIKE ? ESCAPE '\\')`,
+    );
+    params.push(databaseId, term);
+  }
+  for (const [type, column] of [
+    ["created_by", "created_by"],
+    ["last_edited_by", "last_edited_by"],
+  ] as const) {
+    if (!types.has(type)) continue;
+    parts.push(
+      `EXISTS (SELECT 1 FROM users mu WHERE mu.id = p.${column} AND ${personName("mu")} LIKE ? ESCAPE '\\')`,
+    );
+    params.push(term);
+  }
+  return { sql: `(${parts.join(" OR ")})`, params };
+}
+
 export async function queryRows(options: QueryOptions): Promise<QueryResult> {
-  const props = await propertyMap(options.databaseId);
+  const props = options.properties ?? (await propertyMap(options.databaseId));
   const now = new Date();
   const limit = Math.min(options.limit ?? 50, MAX_CANDIDATES);
   const offset = options.cursor ? Number(atob(options.cursor)) || 0 : 0;
@@ -187,12 +247,10 @@ export async function queryRows(options: QueryOptions): Promise<QueryResult> {
     whereParams.push(dateWindow.to, dateWindow.from);
   }
 
-  if (options.search?.trim()) {
-    where.push(
-      "(p.title LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM property_values sv WHERE sv.page_id = p.id AND sv.value_text LIKE ? ESCAPE '\\'))",
-    );
-    const term = `%${options.search.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-    whereParams.push(term, term);
+  const search = searchClause(options.search, options.databaseId, props);
+  if (search) {
+    where.push(search.sql);
+    whereParams.push(...search.params);
   }
 
   const residual = compiled.residual;

@@ -21,6 +21,8 @@ export function middleware(request: NextRequest) {
   return response;
 }
 
+// API responses are JSON, CSV, ICS or file bodies that never load scripts, so a per-request
+// nonce and CSP buy nothing there; their static headers come from next.config.ts.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|logo.svg|api/files).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|logo.svg|robots.txt|api/).*)"],
 };

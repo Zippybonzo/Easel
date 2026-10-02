@@ -1,3 +1,4 @@
+import { resolvePageStyle } from "@/lib/page-style";
 import { getAuth } from "@/server/auth/current-user";
 import { waitUntil } from "@/server/cf";
 import { db } from "@/server/db/client";
@@ -85,6 +86,7 @@ export default async function PageRoute({
           fullWidth: !!page.fullWidth,
           smallText: !!page.smallText,
           font: page.font,
+          style: resolvePageStyle(page.styleJson),
           locked: !!page.locked,
           hasCover: !!page.coverJson,
           lastEditedAt: page.lastEditedAt,
@@ -106,6 +108,7 @@ export default async function PageRoute({
           fullWidth: !!page.fullWidth,
           smallText: !!page.smallText,
           font: page.font,
+          style: resolvePageStyle(page.styleJson),
           locked: !!page.locked,
           databaseId: page.databaseId,
           teamspaceId: page.teamspaceId,
