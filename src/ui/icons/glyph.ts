@@ -70,7 +70,8 @@ function layout(grid: number, size: number, exact: boolean, hint: Glyph["hint"])
   return {
     viewBox: `${origin(nudge[0]!)} ${origin(nudge[1]!)} ${view} ${view}`,
     design,
-    hinted: `${nudge[0] ? "x" : ""}${nudge[1] ? "y" : ""}` || undefined,
+    /** Set when the glyph sits on the pixel grid: which axes its hint moved. */
+    snap: snapped ? `${nudge[0] ? "x" : ""}${nudge[1] ? "y" : ""}` : undefined,
   };
 }
 
@@ -124,17 +125,21 @@ export function createIcon(
   ) {
     const px = Number(size);
     const fixed = Number.isFinite(px) && px > 0;
-    const { viewBox, design, hinted } = fixed
+    const { viewBox, design, snap } = fixed
       ? layout(grid, px, Boolean(glyph.exact), glyph.hint)
-      : { viewBox: `0 0 ${grid} ${grid}`, design: 16, hinted: undefined };
+      : { viewBox: `0 0 ${grid} ${grid}`, design: 16, snap: undefined };
     const scale = Number(strokeWidth) / 2;
     const scaled = glyph.line !== undefined && Number.isFinite(scale) && scale > 0;
+    const tuned = !scaled && glyph.weight;
     let stroke = 0;
     if (glyph.outline) stroke = scaled ? base * scale : base;
     else if (scaled) stroke = Math.max(0, base * scale - base);
-    // Never let a line glyph drop below 1px when it is drawn smaller than its design size.
+    // Line glyphs are 1px (1.5px on 2x screens, see globals.css) whatever their design size.
     else if (glyph.weight === "line") stroke = Math.max(0, grid / design - base);
-    const tuned = !scaled && glyph.weight;
+    const wide = tuned === "line" && snap === undefined;
+    const style = wide
+      ? { "--easel-icon-2x": fmt(Math.max(0, (1.5 * grid) / design - base)), ...rest.style }
+      : rest.style;
     return h(
       "svg",
       {
@@ -154,10 +159,11 @@ export function createIcon(
             }
           : null),
         "data-weight": tuned || undefined,
-        "data-hint": tuned ? hinted : undefined,
+        "data-snap": tuned ? snap : undefined,
         "aria-hidden": isLabelled(rest) ? undefined : true,
         className: className ? `easel-icon ${className}` : "easel-icon",
         ...rest,
+        style,
       },
       body,
       children,

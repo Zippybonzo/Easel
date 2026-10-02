@@ -42,8 +42,9 @@ describe("ui icons", () => {
     expect(frame(256, 16, false, [0.5, 0])).toBe("-8 0 256 256");
     expect(frame(256, 14, false, [0.5, 0.5])).toBe("8 8 224 224");
     expect(frame(256, 24, false, [0.5, 0.5])).toBe(frame(256, 24));
-    expect(render("Plus")).toContain('data-hint="xy"');
-    expect(render("Plus", { size: 24 })).not.toContain("data-hint");
+    expect(render("Plus")).toContain('data-snap="xy"');
+    expect(render("Square")).toContain('data-snap=""');
+    expect(render("Plus", { size: 24 })).not.toContain("data-snap");
   });
 
   it("scales other sizes freely around the centre", () => {
@@ -57,6 +58,11 @@ describe("ui icons", () => {
     expect(plus).toContain('data-weight="line"');
     expect(plus).not.toContain("stroke-width");
     expect(render("Plus", { size: 12 })).toMatch(/stroke-width="3\.\d+"/);
+    expect(plus).not.toContain("--easel-icon-2x");
+    expect(render("Plus", { size: 18 })).toMatch(/--easel-icon-2x:\s*3\.938/);
+    expect(render("Plus", { size: 18, style: { color: "red" } })).toMatch(
+      /style="--easel-icon-2x:[^"]*color:\s*red/,
+    );
     expect(render("Check")).toContain('data-weight="bold"');
     expect(render("Home")).not.toContain("data-weight");
   });

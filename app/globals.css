@@ -415,31 +415,32 @@
 
 /*
  * UI icons (src/ui/icons) draw their line glyphs at 1px, on whole pixels, which is the crisp
- * weight on 1x screens. On 2x screens draw them at 1.5px and move them a quarter pixel (4 of
- * the glyph's 256 units) so each stem covers exactly three device pixels. The move undoes the
- * half-pixel hint a glyph was given for 1x screens rather than adding to it.
+ * weight on 1x screens. On 2x screens draw them at 1.5px and, for glyphs on the 16px grid,
+ * move them a quarter pixel (4 of the glyph's 256 units) so each stem covers exactly three
+ * device pixels. The move undoes the half-pixel hint a glyph was given for 1x screens rather
+ * than adding to it. Glyphs off the grid say how much outline makes 1.5px in --easel-icon-2x.
  */
 @media (min-resolution: 1.5dppx) {
   .easel-icon[data-weight="line"] {
     stroke: currentColor;
-    stroke-width: 8;
+    stroke-width: var(--easel-icon-2x, 8);
     stroke-linecap: round;
     stroke-linejoin: round;
   }
 
-  .easel-icon[data-weight] > * {
+  .easel-icon[data-snap] > * {
     transform: translate(4px, 4px);
   }
 
-  .easel-icon[data-weight][data-hint="x"] > * {
+  .easel-icon[data-snap="x"] > * {
     transform: translate(-4px, 4px);
   }
 
-  .easel-icon[data-weight][data-hint="y"] > * {
+  .easel-icon[data-snap="y"] > * {
     transform: translate(4px, -4px);
   }
 
-  .easel-icon[data-weight][data-hint="xy"] > * {
+  .easel-icon[data-snap="xy"] > * {
     transform: translate(-4px, -4px);
   }
 }
