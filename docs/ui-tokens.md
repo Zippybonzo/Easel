@@ -57,13 +57,15 @@ shadows.
 ## Motion
 
 Easel moves the way Notion does: quickly, quietly, and never in the way of input. Reveals are
-80-200ms, entrances ease out, exits ease in and are faster than the entrance, nothing bounces
+80-200ms, entrances ease out, exits are faster than the entrance and start leaving at once (no
+slow-start curve, so closing never feels laggy), nothing bounces
 or overshoots, and no animation ever delays a click or a keystroke (exiting layers drop
 `pointer-events`). The only transition longer than 200ms is the sidebar collapsing. Every rule
 lives in `app/globals.css` ("Motion") and is driven by Radix `data-state` / `data-side`
 attributes, with no animation library.
 
-Tokens (`src/ui/tokens.css`): `--ease-out` (entrances, `cubic-bezier(.16,1,.3,1)`), `--ease-in`
+Tokens (`src/ui/tokens.css`): `--ease-out` (fades, pops, collapses; `cubic-bezier(.2,0,0,1)`),
+`--ease-spatial` (sidebar, peeks, panels, sheets; `cubic-bezier(.32,.72,0,1)`), `--ease-exit`
 (exits), `--dur-hover` 90ms, `--dur-press` 70ms, `--dur-pop-in` 110ms, `--dur-pop-out` 80ms,
 `--dur-modal` 160ms, `--dur-modal-out` 100ms, `--dur-fade` 150ms, `--dur-collapse` 180ms,
 `--dur-toast` 200ms, `--dur-panel` 200ms, `--dur-sidebar` 240ms. Tailwind's own `transition-*`
