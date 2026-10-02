@@ -286,7 +286,8 @@ function ChartBody({
   const xProperty = database.properties.find((p) => p.id === chart.xAxis.propertyId);
   const query = xProperty ? widgetQuery(widget) : null;
   const entry = useWidgetData(api.container.pageId, query, active);
-  const measureLabel = aggregationLabels[chart.yAxis.aggregation ?? "count_all"];
+  const aggregation = chart.yAxis.aggregation ?? "count_all";
+  const measureLabel = aggregation === "count_all" ? "Count" : aggregationLabels[aggregation];
 
   if (!xProperty)
     return (
@@ -415,6 +416,7 @@ function ViewBody({ widget, active }: { widget: DashboardWidget; active: boolean
         readOnly={api.readOnly}
         onChange={(update) => api.updateWidget(widget.id, update)}
         onMutate={api.touch}
+        onExpand={() => api.expand(widget.id)}
       />
     </div>
   );

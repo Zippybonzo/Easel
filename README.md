@@ -20,7 +20,7 @@ runs it on every push and pull request.
   blocks, buttons, columns, table of contents, breadcrumbs, and inline page/person/date
   mentions.
 - **Databases** — 23 property types including formula, relation (one- and two-way), rollup and
-  unique ID; table, board, gallery, list, calendar, timeline, chart, map, feed and form layouts;
+  unique ID; table, board, gallery, list, calendar, timeline, chart, dashboard, map, feed and form layouts;
   filters up to three levels deep, multi-sorts, grouping and sub-grouping, and per-column
   calculations computed over the whole filtered set rather than the loaded page.
 - **Data sources** — a database can hold several data sources, each with its own properties

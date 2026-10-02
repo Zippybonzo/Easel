@@ -45,6 +45,7 @@ export function MiniView({
   expanded,
   onChange,
   onMutate,
+  onExpand,
 }: {
   widget: DashboardWidget;
   parent: DatabaseStore;
@@ -52,6 +53,7 @@ export function MiniView({
   expanded?: boolean;
   onChange: (update: (widget: DashboardWidget) => DashboardWidget) => void;
   onMutate: (sourceId: string) => void;
+  onExpand?: () => void;
 }) {
   const container = parent.container!;
   const host = useDatabase();
@@ -107,7 +109,24 @@ export function MiniView({
     }),
     [touch],
   );
-  const wrapped: DatabaseStore = { ...store, ...actions };
+  // A widget shows the first rows only; the rest are one click away in the full view,
+  // so the views' load-on-scroll is switched off here.
+  const capped = !expanded && store.view?.layout !== "calendar";
+  const cappedGroups = useMemo(
+    () => store.groups?.map((g) => ({ ...g, nextCursor: null })) ?? null,
+    [store.groups],
+  );
+  const wrapped: DatabaseStore = capped
+    ? {
+        ...store,
+        ...actions,
+        groups: cappedGroups,
+        hasMore: false,
+        loadMore: async () => true,
+        loadMoreGroup: async () => true,
+      }
+    : { ...store, ...actions };
+  const hidden = capped ? Math.max(0, store.total - store.rows.length) : 0;
 
   const { pageRefs, fileRefs, registerPageRefs } = useRowRefs(store.database, store.rows);
 
@@ -182,6 +201,15 @@ export function MiniView({
       ) : (
         <CalendarView store={wrapped} />
       )}
+      {hidden && onExpand ? (
+        <button
+          type="button"
+          onClick={onExpand}
+          className="easel-hover mt-1 flex h-7 items-center rounded-[8px] px-2 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+        >
+          {hidden.toLocaleString("en-GB")} more {hidden === 1 ? "row" : "rows"} · Open as full view
+        </button>
+      ) : null}
       {peek ? (
         <RowPeek
           store={wrapped}

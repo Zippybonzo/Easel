@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { apiPatch, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Dialog, DialogContent } from "@/ui/dialog";
-import { LayoutDashboard, Plus } from "@/ui/icons";
+import { LayoutDashboard, Plus, X } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useToast } from "@/ui/toast";
 import {
@@ -256,11 +256,14 @@ export function DashboardView({ store }: { store: DatabaseStore; inline?: boolea
 
   return (
     <DashboardContext.Provider value={api}>
-      {config.rows.length ? (
-        <DashboardGrid setDraft={setDraft} commit={commit} />
-      ) : (
-        <DashboardEmpty onStart={(next) => commit(next)} sourceId={defaultSourceId} />
-      )}
+      {/* Inline database blocks shrink to their content; a dashboard should fill the line. */}
+      <div className="w-screen max-w-full">
+        {config.rows.length ? (
+          <DashboardGrid setDraft={setDraft} commit={commit} />
+        ) : (
+          <DashboardEmpty onStart={(next) => commit(next)} sourceId={defaultSourceId} />
+        )}
+      </div>
       {expanded ? (
         <ExpandedWidget
           widgetId={expanded}
@@ -703,8 +706,8 @@ function DashboardEmpty({
     );
 
   return (
-    <div className="@container">
-      <div className="flex flex-col items-center rounded-[14px] border border-dashed border-[var(--border-strong)] px-5 py-10 text-center @min-[560px]:px-8">
+    <div className="w-full">
+      <div className="flex flex-col items-center rounded-[14px] border border-dashed border-[var(--border-strong)] px-5 py-10 text-center sm:px-8">
         <span className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
           <LayoutDashboard size={21} />
         </span>
@@ -716,7 +719,7 @@ function DashboardEmpty({
           side. Start from a suggestion, or add your own widgets.
         </p>
         {suggestions.length ? (
-          <div className="mt-5 grid w-full max-w-[680px] grid-cols-1 gap-2 text-left @min-[460px]:grid-cols-2 @min-[680px]:grid-cols-3">
+          <div className="mt-5 grid w-full max-w-[680px] grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2 text-left">
             {suggestions.map((s) => (
               <button
                 key={s.key}
@@ -807,8 +810,13 @@ function ExpandedWidget({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent maxWidth={1180} fullScreenOnMobile className="flex h-[85vh] flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] py-3 pl-5 pr-14">
+      <DialogContent
+        maxWidth={1180}
+        fullScreenOnMobile
+        hideClose
+        className="flex h-[85vh] flex-col"
+      >
+        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] py-2.5 pl-5 pr-3">
           <span className="text-[var(--text-secondary)]">
             {presetMeta[presetOf(widget)].icon(16)}
           </span>
@@ -835,6 +843,15 @@ function ExpandedWidget({
               Save as a view
             </Button>
           )}
+          <DialogPrimitive.Close
+            aria-label="Close"
+            className={cn(
+              "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
+              api.readOnly && "ml-auto",
+            )}
+          >
+            <X size={16} />
+          </DialogPrimitive.Close>
         </div>
         <div className="easel-scroll min-h-0 flex-1 overflow-auto px-5 py-4">
           <MiniView
