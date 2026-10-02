@@ -174,7 +174,7 @@ function ListRow({
         ref={setNodeRef}
         style={{ transform: CSS.Transform.toString(transform), transition }}
         className={cn(
-          "easel-hover group flex w-full items-center gap-1 rounded-[4px] border-b border-[var(--border)] pr-2 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
+          "easel-hover easel-row-in group flex w-full items-center gap-1 rounded-[4px] border-b border-[var(--border)] pr-2 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
           isDragging && "opacity-40",
         )}
       >

@@ -345,7 +345,7 @@ export function FormRuntime({
         <div className="sticky top-0 z-10 -mx-1 flex items-center gap-3 bg-[var(--bg-primary)] px-1 py-2">
           <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-active)]">
             <span
-              className="block h-full rounded-full bg-[var(--accent)] transition-[width] duration-300 ease-out"
+              className="block h-full rounded-full bg-[var(--accent)] transition-[width] duration-200 ease-out"
               style={{ width: `${(answered / visibleQuestions.length) * 100}%` }}
             />
           </span>

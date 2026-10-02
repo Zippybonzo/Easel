@@ -58,12 +58,12 @@ export function Checkbox({
       disabled={disabled}
       onCheckedChange={(v) => onCheckedChange(v === true)}
       className={cn(
-        "easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border-strong)] data-[state=checked]:border-[var(--accent)] data-[state=checked]:bg-[var(--accent)] disabled:opacity-40",
+        "easel-checkbox flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border-strong)] data-[state=checked]:border-[var(--accent)] data-[state=checked]:bg-[var(--accent)] disabled:opacity-40",
         className,
       )}
     >
       <CheckboxPrimitive.Indicator>
-        <Check size={12} strokeWidth={3} className="text-white" />
+        <Check size={12} strokeWidth={3} className="easel-check text-white" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

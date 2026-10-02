@@ -100,7 +100,7 @@ export type PageMeta = {
 };
 
 const topbarIconClass =
-  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
+  "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
 
 function TopbarImpl({
   breadcrumbs,
@@ -227,7 +227,7 @@ function TopbarImpl({
           <Tooltip label="Open sidebar" shortcut="mod+\">
             <button
               type="button"
-              className={topbarIconClass}
+              className={cn(topbarIconClass, "easel-fade")}
               onClick={onExpandSidebar}
               aria-label="Open sidebar"
             >

@@ -30,6 +30,7 @@ export function RowPeek({
   store,
   pageId,
   mode,
+  closing = false,
   onClose,
   onNavigate,
   currentUser,
@@ -37,6 +38,8 @@ export function RowPeek({
   store: DatabaseStore;
   pageId: string;
   mode: "side" | "center";
+  /** The parent keeps the peek mounted briefly so its exit animation can play. */
+  closing?: boolean;
   onClose: () => void;
   onNavigate: (pageId: string) => void;
   currentUser: { id: string; name: string; color: string; avatarUrl: string | null };
@@ -229,7 +232,7 @@ export function RowPeek({
   // the screen. `fullScreenOnMobile` keeps the editor at a usable height.
   if (mode === "center" || isMobile)
     return (
-      <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <Dialog open={!closing} onOpenChange={(open) => !open && onClose()}>
         <DialogContent
           maxWidth={960}
           className={isMobile ? undefined : "h-[85vh]"}
@@ -244,7 +247,8 @@ export function RowPeek({
   return (
     <aside
       ref={asideRef}
-      className="easel-slide-in fixed right-0 top-0 z-40 h-dvh w-[min(720px,50vw)] border-l border-[var(--border)] bg-[var(--bg-primary)]"
+      data-state={closing ? "closed" : "open"}
+      className="easel-peek fixed right-0 top-0 z-40 h-dvh w-[min(720px,50vw)] border-l border-[var(--border)] bg-[var(--bg-primary)]"
       style={{ boxShadow: "var(--shadow-popover)" }}
     >
       {body}

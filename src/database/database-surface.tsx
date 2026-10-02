@@ -125,7 +125,13 @@ export function DatabaseSurface({
     readOnly: !!forcedReadOnly,
     onError: (message) => toastRef.current(message, { tone: "error" }),
   });
-  const [peek, setPeek] = useState<{ pageId: string; mode: "side" | "center" } | null>(null);
+  const [peek, setPeek] = useState<{
+    pageId: string;
+    mode: "side" | "center";
+    closing?: boolean;
+  } | null>(null);
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [settledView, setSettledView] = useState<string | null>(null);
   const [pageRefs, setPageRefs] = useState<Map<string, PageRefLite>>(new Map());
   const [fileRefs, setFileRefs] = useState(new Map<string, FileRefLite>());
   const requestedPages = useRef(new Set<string>());
@@ -141,6 +147,12 @@ export function DatabaseSurface({
 
   useEffect(() => {
     if (view?.id) viewChanged.current?.(view.id);
+  }, [view?.id]);
+
+  // Rows added once a view has settled fade in; the first paint of a view does not.
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledView(view?.id ?? null), 400);
+    return () => clearTimeout(timer);
   }, [view?.id]);
 
   const registerPageRefs = useCallback((ids: string[]) => {
@@ -225,8 +237,11 @@ export function DatabaseSurface({
       .catch(() => {});
   }, [database, view, databaseId]);
 
+  // The peek stays mounted for its exit animation; opening a row meanwhile replaces it.
   const closePeek = useCallback(() => {
-    setPeek(null);
+    setPeek((prev) => (prev ? { ...prev, closing: true } : prev));
+    if (peekTimer.current) clearTimeout(peekTimer.current);
+    peekTimer.current = setTimeout(() => setPeek((prev) => (prev?.closing ? null : prev)), 100);
     const url = new URL(location.href);
     url.searchParams.delete("p");
     history.replaceState(null, "", url.toString());
@@ -353,7 +368,16 @@ export function DatabaseSurface({
           />
         ) : null}
 
-        <div className="relative mt-2 min-h-[80px]">
+        <div
+          key={view.id}
+          data-settled={settledView === view.id}
+          className="easel-view-enter relative mt-2 min-h-[80px] transition-opacity"
+          style={{
+            opacity: loading ? 0.55 : 1,
+            transitionDuration: "var(--dur-fade)",
+            transitionDelay: loading ? "150ms" : "0ms",
+          }}
+        >
           {loading ? (
             <div className="absolute right-2 top-0 z-10">
               <Loader2 size={14} className="animate-spin text-[var(--text-tertiary)]" />
@@ -390,6 +414,7 @@ export function DatabaseSurface({
           store={store}
           pageId={peek.pageId}
           mode={peek.mode}
+          closing={peek.closing}
           onNavigate={(id) => setPeek((prev) => (prev ? { ...prev, pageId: id } : prev))}
           onClose={closePeek}
           currentUser={{

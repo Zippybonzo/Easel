@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { debounce } from "@/lib/debounce";
 import { apiPatch } from "@/lib/fetcher";
+import { useImageReady } from "@/lib/motion";
 import { fileSrc } from "@/lib/upload";
 import { isEmptyDocument } from "@/templates/empty";
 import { requestComment } from "@/ui/comments/compose-request";
@@ -436,7 +437,7 @@ export function PageView({
     const move = (ev: PointerEvent) => {
       const delta = ((ev.clientY - startY) / travel) * 100;
       latest = Math.min(100, Math.max(0, startPosition - delta));
-      element.style.backgroundPosition = `center ${latest}%`;
+      element.style.setProperty("--cover-position", `${latest}%`);
     };
     const up = () => {
       element.removeEventListener("pointermove", move);
@@ -451,12 +452,15 @@ export function PageView({
 
   const credit = cover?.type === "external" ? cover.credit : undefined;
 
-  const coverStyle =
-    cover?.type === "gradient"
+  const coverReady = useImageReady(coverImage);
+  const coverStyle = {
+    ...(cover?.type === "gradient"
       ? { background: gradientCss(cover.id) }
       : coverImage
-        ? { backgroundImage: `url(${coverImage})` }
-        : undefined;
+        ? { "--cover-image": `url(${coverImage})` }
+        : {}),
+    "--cover-position": `${position}%`,
+  } as unknown as React.CSSProperties;
 
   const fontFamily =
     page.font === "serif"
@@ -481,15 +485,15 @@ export function PageView({
         <div
           ref={coverRef}
           onPointerDown={startReposition}
+          data-ready={coverReady}
           className={cn(
-            "group relative w-full bg-cover",
+            "easel-cover-bg group relative w-full",
             repositioning ? "cursor-grab touch-none active:cursor-grabbing" : null,
           )}
           style={{
             ...coverStyle,
             height: "var(--cover-height)",
             paddingTop: "var(--topbar-height)",
-            backgroundPosition: `center ${position}%`,
           }}
         >
           {repositioning ? (

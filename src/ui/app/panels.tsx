@@ -42,11 +42,14 @@ export function RightPanel({
   kind,
   pageId,
   onClose,
+  closing = false,
   mobile = false,
 }: {
   kind: PanelKind;
   pageId: string;
   onClose: () => void;
+  /** Plays the exit animation while the shell keeps the panel mounted. */
+  closing?: boolean;
   /** Phone layout: cover the page instead of sitting beside it. */
   mobile?: boolean;
 }) {
@@ -60,21 +63,24 @@ export function RightPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [mobile, onClose]);
 
+  const state = closing ? "closed" : "open";
+
   return (
     <aside
       className={cn(
         "flex flex-col bg-[var(--bg-primary)]",
         mobile
           ? "easel-drawer fixed inset-0 z-50"
-          : "easel-slide-in h-full w-[var(--panel-width)] shrink-0 border-l border-[var(--border)]",
+          : "easel-panel-slot h-full border-l border-[var(--border)]",
       )}
+      data-state={state}
       style={
         mobile ? { paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" } : undefined
       }
       aria-label={kind}
       {...(mobile ? { role: "dialog", "aria-modal": true } : {})}
     >
-      <div className="flex h-[var(--topbar-height)] shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
+      <div className="flex h-[var(--topbar-height)] shrink-0 items-center justify-between border-b border-[var(--border)] px-4 md:w-[calc(var(--panel-width)-1px)]">
         <h2 className="text-[14px] font-semibold">{PANEL_TITLES[kind]}</h2>
         <button
           type="button"
@@ -85,7 +91,7 @@ export function RightPanel({
           <X size={16} />
         </button>
       </div>
-      <div className="easel-touch-scroll flex-1 overflow-y-auto easel-scroll">
+      <div className="easel-touch-scroll flex-1 overflow-y-auto easel-scroll md:w-[calc(var(--panel-width)-1px)]">
         <ErrorBoundary
           label={PANEL_TITLES[kind]}
           resetKey={`${kind}:${pageId}`}

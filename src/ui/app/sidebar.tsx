@@ -258,8 +258,9 @@ function bumpRecent(tree: SidebarTree, id: string): SidebarTree {
 const collapseClass = (open: boolean, animate: boolean) =>
   cn(
     "grid",
-    animate && "transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
-    open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+    animate &&
+      "transition-[grid-template-rows] duration-(--dur-collapse) ease-(--ease-out) [&>*]:transition-opacity [&>*]:duration-(--dur-fade)",
+    open ? "grid-rows-[1fr] [&>*]:opacity-100" : "grid-rows-[0fr] [&>*]:opacity-0",
   );
 
 function patchList(list: SidebarNode[], id: string, patch: MetaPatch) {
@@ -382,6 +383,8 @@ export const Sidebar = memo(function Sidebar({
   const pathname = usePathname();
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [peeking, setPeeking] = useState(false);
+  const [resizing, setResizing] = useState(false);
+  const [animate, setAnimate] = useState(false);
   const [data, setData] = useState(tree);
   const [inboxOpen, setInboxOpen] = useState(false);
   const asideRef = useRef<HTMLElement | null>(null);
@@ -428,12 +431,18 @@ export const Sidebar = memo(function Sidebar({
     [data.favorites],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const stored = Number(readStorage(WIDTH_KEY));
     if (stored >= MIN_WIDTH && stored <= MAX_WIDTH) {
       setWidth(stored);
       widthRef.current = stored;
     }
+  }, []);
+
+  // Collapse and peek only animate once the stored state has painted.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => setAnimate(true)));
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   useEffect(() => publishWidth(width), [width]);
@@ -474,6 +483,7 @@ export const Sidebar = memo(function Sidebar({
     handle.setPointerCapture(e.pointerId);
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
+    setResizing(true);
 
     const move = (ev: PointerEvent) => {
       handle.setAttribute("aria-valuenow", String(paintWidth(ev.clientX)));
@@ -484,6 +494,7 @@ export const Sidebar = memo(function Sidebar({
       handle.removeEventListener("pointercancel", up);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
+      setResizing(false);
       commitWidth(widthRef.current);
     };
     handle.addEventListener("pointermove", move);
@@ -582,7 +593,12 @@ export const Sidebar = memo(function Sidebar({
     <SidebarDndProvider onMoved={refresh}>
       <ActivePathContext.Provider value={pathStore}>
         {collapsed && !mobile ? (
-          <div className="fixed left-0 top-0 z-30 h-full w-3" onMouseEnter={openPeek} aria-hidden />
+          <div
+            className="fixed left-0 top-0 z-30 h-full w-3"
+            onMouseEnter={openPeek}
+            onMouseLeave={closePeek}
+            aria-hidden
+          />
         ) : null}
         <aside
           ref={asideRef}
@@ -590,9 +606,9 @@ export const Sidebar = memo(function Sidebar({
           onMouseLeave={collapsed && !mobile ? closePeek : undefined}
           className={cn(
             "relative z-30 flex h-full shrink-0 flex-col bg-[var(--bg-sidebar)] text-[14px]",
-            "transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
-            !mobile && collapsed && "fixed left-0 top-0 rounded-r-[12px]",
-            !mobile && collapsed && !peeking && "-translate-x-full opacity-0",
+            mobile &&
+              "transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
+            !mobile && animate && !resizing && "easel-sidebar-motion",
             mobile && "easel-touch-scroll fixed inset-y-0 left-0 z-50",
             mobile && !mobileOpen && "-translate-x-full",
           )}
@@ -609,9 +625,16 @@ export const Sidebar = memo(function Sidebar({
                 }
               : {
                   width,
+                  // Collapsed, the sidebar leaves the layout (negative margin) and floats back
+                  // over the page when peeking.
+                  marginLeft: collapsed ? "calc(var(--sidebar-width) * -1)" : 0,
+                  transform: collapsed && peeking ? "translateX(calc(100% + 8px))" : undefined,
+                  opacity: collapsed && !peeking ? 0 : 1,
+                  visibility: collapsed && !peeking ? "hidden" : "visible",
                   boxShadow: collapsed && peeking ? "var(--shadow-popover)" : undefined,
                   height: collapsed ? "calc(100% - 16px)" : "100%",
                   marginTop: collapsed ? 8 : 0,
+                  borderRadius: collapsed ? 12 : 0,
                 }
           }
           aria-hidden={!visible}
@@ -1141,7 +1164,9 @@ const TeamspaceRow = memo(function TeamspaceRow({
               {ts.icon ? <TeamspaceIconDisplay icon={ts.icon} size={16} /> : <Grid3X3 size={15} />}
             </span>
             <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex">
-              {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              <span className="easel-chevron flex" data-open={open}>
+                  <ChevronRight size={13} />
+                </span>
             </span>
           </span>
           <span className="ml-0.5 truncate text-[14px] font-medium text-[var(--sidebar-text)]">
@@ -1530,7 +1555,9 @@ const TreeItem = memo(function TreeItem({
                         {pageIcon}
                       </span>
                       <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex">
-                        {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                        <span className="easel-chevron flex" data-open={open}>
+                  <ChevronRight size={13} />
+                </span>
                       </span>
                     </>
                   ) : (

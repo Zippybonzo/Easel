@@ -149,7 +149,7 @@ export const TableRow = memo(function TableRow({
         }}
         data-row-id={row.id}
         className={cn(
-          "group/row relative flex items-stretch border-b border-[var(--border)] text-[14px]",
+          "group/row easel-row-in easel-row-hover relative flex items-stretch border-b border-[var(--border)] text-[14px]",
           selected
             ? "[--row-tint:var(--accent-bg)]"
             : "[--row-tint:transparent] hover:[--row-tint:var(--sidebar-hover)] data-[state=open]:[--row-tint:var(--sidebar-hover)]",

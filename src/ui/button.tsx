@@ -6,18 +6,22 @@ import { type VariantProps, cva } from "class-variance-authority";
 import { forwardRef } from "react";
 
 const button = cva(
-  "easel-hover inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium disabled:opacity-40 disabled:pointer-events-none select-none",
+  "easel-hover easel-press inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium disabled:opacity-40 disabled:pointer-events-none select-none",
   {
     variants: {
       variant: {
-        default: "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
-        primary: "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]",
-        softPrimary: "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[rgba(35,131,226,0.18)]",
-        dangerFill: "bg-[var(--danger)] text-white hover:opacity-85",
+        default:
+          "text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+        primary:
+          "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] active:brightness-95",
+        softPrimary:
+          "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[rgba(35,131,226,0.18)] active:brightness-95",
+        dangerFill: "bg-[var(--danger)] text-white hover:opacity-85 active:opacity-70",
         outline:
-          "border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
-        subtle: "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
-        danger: "text-[var(--danger)] hover:bg-[var(--bg-hover)]",
+          "border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+        subtle:
+          "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+        danger: "text-[var(--danger)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
         ghost: "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
       },
       size: {
@@ -54,7 +58,7 @@ Button.displayName = "Button";
 export { button as buttonVariants };
 
 export const iconButtonClass =
-  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40";
+  "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40";
 
 export const iconButtonSmClass =
-  "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]";
+  "easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]";

@@ -3,7 +3,9 @@
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
+import { dragDropAnimation } from "@/lib/motion";
 import { iconButtonSmClass } from "@/ui/button";
+import { FadeImage } from "@/ui/fade-image";
 import { Chip } from "@/ui/chip";
 import { ChevronRight, MoreHorizontal, Plus } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
@@ -169,7 +171,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
           />
         ) : null}
       </div>
-      <DragOverlay>
+      <DragOverlay dropAnimation={dragDropAnimation()}>
         {dragging ? <Card row={dragging} cardProps={cardProps} look={cardLook} dragging /> : null}
       </DragOverlay>
     </DndContext>
@@ -522,7 +524,7 @@ function SortableCard({
     <RowContextMenu rowId={row.id}>
       <div
         ref={setNodeRef}
-        className="rounded-[8px] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+        className="easel-row-in rounded-[8px] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
         style={{
           transform: CSS.Transform.toString(transform),
           transition,
@@ -559,16 +561,14 @@ const Card = memo(function Card({
   return (
     <div
       className={cn(
-        "cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow duration-150",
-        dragging
-          ? "rotate-2 shadow-[var(--shadow-popover)]"
-          : "hover:shadow-[var(--shadow-card-hover)]",
+        "cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow",
+        dragging ? "easel-lift" : "hover:shadow-[var(--shadow-card-hover)]",
       )}
       style={{ boxShadow: dragging ? undefined : "var(--shadow-card)" }}
       onClick={() => openRow(row.id)}
     >
       {coverFileId ? (
-        <img
+        <FadeImage
           src={fileSrc(coverFileId, "medium")}
           alt=""
           className={cn("w-full object-cover", fitImage ? "object-contain" : "")}

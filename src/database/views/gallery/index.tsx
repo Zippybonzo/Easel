@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { fileSrc } from "@/lib/upload";
 import { Chip } from "@/ui/chip";
 import { EmptyState } from "@/ui/empty-state";
+import { FadeImage } from "@/ui/fade-image";
 import { LayoutGrid, Plus } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useMemo } from "react";
@@ -51,12 +52,12 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
               <button
                 type="button"
                 onClick={() => openRow(row.id)}
-                className="overflow-hidden rounded-[10px] bg-[var(--bg-primary)] text-left transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+                className="easel-row-in overflow-hidden rounded-[10px] bg-[var(--bg-primary)] text-left transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
                 style={{ boxShadow: "var(--shadow-card)" }}
               >
                 {preview !== "none" ? (
                   fileId ? (
-                    <img
+                    <FadeImage
                       src={fileSrc(fileId, "medium")}
                       alt=""
                       className={cn(
