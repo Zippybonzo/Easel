@@ -10,7 +10,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type DatabaseStore, useDatabaseData } from "./store";
-import type { ViewDTO } from "./types";
+import type { RowDTO, ViewDTO } from "./types";
 import {
   DatabaseContext,
   type DatabaseContextValue,
@@ -138,6 +138,22 @@ export function DatabaseSurface({
   const reload = useRef(store.reloadRows);
   reload.current = store.reloadRows;
   const reloadRows = useCallback(() => reload.current(), []);
+  const rowIndex = useMemo(() => {
+    const index = new Map<string, RowDTO>();
+    for (const row of store.result?.rows ?? []) index.set(row.id, row);
+    for (const group of store.result?.groups ?? [])
+      for (const row of group.rows ?? []) index.set(row.id, row);
+    return index;
+  }, [store.result]);
+  const rowsRef = useRef(rowIndex);
+  rowsRef.current = rowIndex;
+  const rowById = useCallback((id: string) => rowsRef.current.get(id), []);
+  const write = useRef(store.writeCells);
+  write.current = store.writeCells;
+  const writeCells = useCallback(
+    (updates: { pageId: string; values: Record<string, unknown> }[]) => write.current(updates),
+    [],
+  );
 
   useEffect(() => {
     if (view?.id) viewChanged.current?.(view.id);
@@ -262,6 +278,8 @@ export function DatabaseSurface({
             openRow,
             refresh,
             reloadRows,
+            rowById,
+            writeCells,
             registerPageRefs,
           }
         : null,
@@ -276,6 +294,8 @@ export function DatabaseSurface({
       openRow,
       refresh,
       reloadRows,
+      rowById,
+      writeCells,
       registerPageRefs,
     ],
   );
@@ -333,7 +353,7 @@ export function DatabaseSurface({
 
   return (
     <DatabaseContext.Provider value={contextValue}>
-      <div className="flex w-full flex-col">
+      <div className="flex w-full flex-col" data-database-surface="">
         {inline && !chartOnly && view.options.showTitle !== false && store.container ? (
           <DatabaseTitle
             databaseId={store.container.pageId}

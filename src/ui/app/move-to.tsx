@@ -15,13 +15,20 @@ type Target =
 
 export function MoveToDialog({
   pageId,
+  pageIds,
   open,
   onOpenChange,
+  onMoved,
 }: {
-  pageId: string;
+  pageId?: string;
+  /** Move several pages at once, such as the rows selected in a database. */
+  pageIds?: string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onMoved?: (ids: string[]) => void;
 }) {
+  const ids = useMemo(() => pageIds ?? (pageId ? [pageId] : []), [pageIds, pageId]);
+  const key = ids.join(",");
   const [query, setQuery] = useState("");
   const [teamspaces, setTeamspaces] = useState<Target[]>([]);
   const [hits, setHits] = useState<Target[]>([]);
@@ -63,7 +70,7 @@ export function MoveToDialog({
         .then((r) =>
           setHits(
             r.hits
-              .filter((h) => h.pageId !== pageId)
+              .filter((h) => !ids.includes(h.pageId))
               .map((h) => ({
                 kind: "page" as const,
                 id: h.pageId,
@@ -76,7 +83,7 @@ export function MoveToDialog({
         .catch(() => setHits([]));
     }, 120);
     return () => clearTimeout(timer);
-  }, [query, pageId]);
+  }, [query, key]);
 
   const options = useMemo<Target[]>(() => {
     if (query.trim()) return hits;
@@ -86,22 +93,32 @@ export function MoveToDialog({
   const move = async (target: Target) => {
     if (busy) return;
     setBusy(true);
+    const moved: string[] = [];
     try {
-      await apiPost(`/api/pages/${pageId}/move`, {
-        parentType:
-          target.kind === "private"
-            ? "workspace_private"
-            : target.kind === "teamspace"
-              ? "teamspace"
-              : "page",
-        parentId: target.id,
-      });
+      for (const id of ids) {
+        await apiPost(`/api/pages/${id}/move`, {
+          parentType:
+            target.kind === "private"
+              ? "workspace_private"
+              : target.kind === "teamspace"
+                ? "teamspace"
+                : "page",
+          parentId: target.id,
+        });
+        moved.push(id);
+      }
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
-      toast(`Moved to ${target.title}`);
+      toast(
+        ids.length > 1
+          ? `Moved ${ids.length} pages to ${target.title}`
+          : `Moved to ${target.title}`,
+      );
       onOpenChange(false);
     } catch (error) {
+      if (moved.length) window.dispatchEvent(new Event("easel:sidebar-refresh"));
       toast(error instanceof Error && error.message ? error.message : "Couldn't move the page");
     } finally {
+      if (moved.length) onMoved?.(moved);
       setBusy(false);
     }
   };
@@ -140,7 +157,7 @@ export function MoveToDialog({
                 void move(options[active]!);
               }
             }}
-            placeholder="Move page to…"
+            placeholder={ids.length > 1 ? `Move ${ids.length} pages to…` : "Move page to…"}
             aria-label="Move page to"
             className="w-full bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
           />

@@ -19,6 +19,10 @@ export type DatabaseContextValue = {
   refresh: () => void;
   /** Re-runs the view's query without the loading state, for after rows were added or removed. */
   reloadRows: () => Promise<void>;
+  /** A row the current view has loaded. Stable, so reading it does not re-render anything. */
+  rowById: (id: string) => RowDTO | undefined;
+  /** Writes many cells at once, optimistically. */
+  writeCells: (updates: { pageId: string; values: Record<string, unknown> }[]) => Promise<unknown>;
   registerPageRefs: (ids: string[]) => void;
 };
 

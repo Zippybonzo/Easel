@@ -18,13 +18,15 @@ import {
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useMemo } from "react";
+import { type MouseEvent, useMemo, useRef } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell, hasCardValue } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
+import type { RowAction } from "../../ui/row-operations";
+import { useViewSelection } from "../../ui/use-view-selection";
 
 export function ListView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, createRow } = store;
@@ -37,6 +39,19 @@ export function ListView({ store }: { store: DatabaseStore }) {
     const ids = view.visibleProperties ?? [];
     return database.properties.filter((p) => ids.includes(p.id) && p.type !== "title");
   }, [database, view]);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const order = useMemo(
+    () => (groups ? groups.flatMap((g) => (g.rows ?? []).map((r) => r.id)) : rows.map((r) => r.id)),
+    [rows, groups],
+  );
+  const empty = !rows.length && !groups && readOnly;
+  const selection = useViewSelection({
+    store,
+    rootRef,
+    order,
+    visible: sideProps,
+    ready: !empty,
+  });
 
   if (!database || !view) return null;
 
@@ -83,15 +98,19 @@ export function ListView({ store }: { store: DatabaseStore }) {
           sideProps={sideProps}
           sortable={sortable}
           icons={view?.options.pageIcons !== false}
-          onOpen={() => openRow(row.id)}
+          selected={selection.selected.has(row.id)}
+          onOpen={(e) => {
+            if (!selection.pick(e, row.id)) openRow(row.id);
+          }}
+          getSelection={selection.getSelection}
+          onRowsChanged={selection.onRowsChanged}
           onChange={(propertyId, value) => updateValue(row.id, propertyId, value)}
         />
       ))}
     </SortableContext>
   );
 
-  if (!rows.length && !groups && readOnly)
-    return <EmptyState compact icon={<List size={18} />} title="No items yet" />;
+  if (empty) return <EmptyState compact icon={<List size={18} />} title="No items yet" />;
 
   return (
     <DndContext
@@ -100,7 +119,8 @@ export function ListView({ store }: { store: DatabaseStore }) {
       modifiers={[restrictToVerticalAxis]}
       onDragEnd={onDragEnd}
     >
-      <div className="flex flex-col">
+      <div ref={rootRef} className="relative flex flex-col outline-none" {...selection.rootProps}>
+        {selection.bar}
         {groups
           ? groups.map((group) => (
               <div key={group.key} className="mb-4">
@@ -153,14 +173,20 @@ function ListRow({
   sideProps,
   sortable,
   icons,
+  selected,
   onOpen,
+  getSelection,
+  onRowsChanged,
   onChange,
 }: {
   row: RowDTO;
   sideProps: PropertyDTO[];
   sortable: boolean;
   icons: boolean;
-  onOpen: () => void;
+  selected: boolean;
+  onOpen: (e: MouseEvent) => void;
+  getSelection: () => string[];
+  onRowsChanged: (ids: string[], action: RowAction) => void;
   onChange: (propertyId: string, value: unknown) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -169,12 +195,16 @@ function ListRow({
   });
 
   return (
-    <RowContextMenu rowId={row.id}>
+    <RowContextMenu rowId={row.id} getSelection={getSelection} onChanged={onRowsChanged}>
       <div
         ref={setNodeRef}
+        data-marquee-id={row.id}
         style={{ transform: CSS.Transform.toString(transform), transition }}
         className={cn(
-          "easel-hover group flex w-full items-center gap-1 rounded-[4px] border-b border-[var(--border)] pr-2 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
+          "easel-hover group flex w-full items-center gap-1 rounded-[4px] border-b border-[var(--border)] pr-2",
+          selected
+            ? "bg-[var(--accent-bg)]"
+            : "hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
           isDragging && "opacity-40",
         )}
       >
