@@ -1,6 +1,6 @@
 "use client";
 
-import { Link2 } from "lucide-react";
+import { Link2 } from "@/ui/icons";
 import Link from "next/link";
 import { PageIcon } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";

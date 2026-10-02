@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp } from "@/ui/icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../avatar";
 import {

@@ -3,7 +3,7 @@
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { useIsMobile } from "@/lib/use-media-query";
-import { Check, Copy, Globe, Link2, Loader2, Search, UserPlus } from "lucide-react";
+import { Check, Copy, Globe, Link2, Loader2, Search, UserPlus } from "@/ui/icons";
 import { type ReactNode, useEffect, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";

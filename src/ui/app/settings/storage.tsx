@@ -4,8 +4,8 @@ import { apiDelete } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { formatBytes } from "@/lib/upload";
 import { Button } from "@/ui/button";
+import { Trash2 } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
-import { Trash2 } from "lucide-react";
 import { useState } from "react";
 
 export function StorageSettings({ stats }: { stats: any }) {

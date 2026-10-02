@@ -3,8 +3,8 @@ import { listAdminWorkspaces } from "@/server/admin/workspaces";
 import { Badge, PageHeader, When, formatBytes, formatNumber } from "@/ui/admin/common";
 import { Table, Td, Th, Tr, ghostLinkClass, linkClass, outlineLinkClass } from "@/ui/admin/table";
 import { EmptyState } from "@/ui/empty-state";
+import { Building2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
-import { Building2 } from "lucide-react";
 import Link from "next/link";
 
 export const metadata = { title: "Workspaces" };

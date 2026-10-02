@@ -1,7 +1,7 @@
 "use client";
 
 import { notionColors } from "@/lib/colors";
-import { Check } from "lucide-react";
+import { Check } from "@/ui/icons";
 import { MenuItem, MenuLabel, MenuSeparator } from "./menu";
 
 const labels: Record<string, string> = {

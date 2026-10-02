@@ -3,9 +3,9 @@
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
 import { ErrorBoundary, ErrorNotice } from "@/ui/error-boundary";
+import { AlertTriangle, Loader2, Lock } from "@/ui/icons";
 import { Skeleton, TableSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
-import { AlertTriangle, Loader2, Lock } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

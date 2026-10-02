@@ -2,7 +2,7 @@
 
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
-import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus } from "@/ui/icons";
 import { useState } from "react";
 import type { DatabaseStore } from "../store";
 import type { RowDTO } from "../types";

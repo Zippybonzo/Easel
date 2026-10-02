@@ -4,15 +4,6 @@ import { inlineToPlain } from "@/lib/rich-text";
 import { useShell } from "@/ui/app/shell";
 import { requestComment } from "@/ui/comments/compose-request";
 import {
-  BlockColorsItem,
-  DragHandleMenu,
-  type DragHandleMenuProps,
-  TableColumnHeaderItem,
-  TableRowHeaderItem,
-  useBlockNoteEditor,
-  useComponentsContext,
-} from "@blocknote/react";
-import {
   CheckSquare,
   Code2,
   Copy,
@@ -34,7 +25,16 @@ import {
   Repeat2,
   Trash2,
   Type,
-} from "lucide-react";
+} from "@/ui/icons";
+import {
+  BlockColorsItem,
+  DragHandleMenu,
+  type DragHandleMenuProps,
+  TableColumnHeaderItem,
+  TableRowHeaderItem,
+  useBlockNoteEditor,
+  useComponentsContext,
+} from "@blocknote/react";
 import type { ReactNode } from "react";
 import { useEaselEditorContext } from "./blocks/editor-context";
 

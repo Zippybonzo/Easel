@@ -7,7 +7,7 @@ import {
   countUnread,
   filterInbox,
 } from "@/lib/inbox";
-import { Check, CheckCheck, ChevronsLeft, ListFilter } from "lucide-react";
+import { Check, CheckCheck, ChevronsLeft, ListFilter } from "@/ui/icons";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorBoundary } from "../error-boundary";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../menu";

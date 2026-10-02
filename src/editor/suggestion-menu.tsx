@@ -2,9 +2,9 @@
 
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/ui/avatar";
+import { AlarmClock, CalendarDays, Plus } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import type { SuggestionMenuProps } from "@blocknote/react";
-import { AlarmClock, CalendarDays, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { SlashItem } from "./slash-menu";
 

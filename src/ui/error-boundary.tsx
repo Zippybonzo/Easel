@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "@/ui/icons";
 import { Component, type ReactNode } from "react";
 
 export function isChunkLoadError(error: unknown): boolean {

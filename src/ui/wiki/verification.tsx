@@ -6,7 +6,7 @@ import {
 } from "@/database/properties/verification";
 import { cn } from "@/lib/cn";
 import { apiDelete, apiPost } from "@/lib/fetcher";
-import { BadgeCheck, ShieldAlert } from "lucide-react";
+import { BadgeCheck, ShieldAlert } from "@/ui/icons";
 import { useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";

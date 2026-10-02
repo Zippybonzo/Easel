@@ -1,7 +1,6 @@
 "use client";
 
 import { apiPost } from "@/lib/fetcher";
-import type { DefaultReactSuggestionItem } from "@blocknote/react";
 import {
   AtSign,
   AudioLines,
@@ -49,8 +48,9 @@ import {
   Type,
   Video,
   Youtube,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+} from "@/ui/icons";
+import type { LucideIcon } from "@/ui/icons";
+import type { DefaultReactSuggestionItem } from "@blocknote/react";
 import type { ReactNode } from "react";
 import { markFreshBlock } from "./blocks/editor-context";
 import { EMBED_PROVIDERS, type EmbedProvider } from "./embed-url";

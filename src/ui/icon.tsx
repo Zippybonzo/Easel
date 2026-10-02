@@ -3,6 +3,13 @@
 import { cn } from "@/lib/cn";
 import { readStorage, writeStorage } from "@/lib/storage";
 import {
+  type IconNode,
+  Icon as LucideIcon,
+  type LucideIcon as LucideIconComponent,
+  type LucideProps,
+} from "lucide-react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
+import {
   AlignLeft,
   ArrowUpRight,
   BadgeCheck,
@@ -18,13 +25,9 @@ import {
   GanttChart,
   Hash,
   History,
-  type IconNode,
   LayoutGrid,
   Link,
   List,
-  Icon as LucideIcon,
-  type LucideIcon as LucideIconComponent,
-  type LucideProps,
   Mail,
   Map as MapIcon,
   MapPin,
@@ -40,8 +43,7 @@ import {
   User,
   UserCog,
   UserPlus,
-} from "lucide-react";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+} from "./icons";
 
 export type IconName = string;
 

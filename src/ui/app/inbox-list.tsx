@@ -11,7 +11,7 @@ import {
 } from "@/lib/inbox";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
-import { Inbox } from "lucide-react";
+import { Inbox } from "@/ui/icons";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { Avatar } from "../avatar";

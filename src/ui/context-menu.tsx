@@ -1,8 +1,8 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { ChevronRight } from "@/ui/icons";
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { menuContentClass, menuItemClass } from "./menu";
 

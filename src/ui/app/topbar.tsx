@@ -22,7 +22,7 @@ import {
   Star,
   Trash2,
   Type,
-} from "lucide-react";
+} from "@/ui/icons";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

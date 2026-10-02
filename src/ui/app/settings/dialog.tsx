@@ -3,7 +3,6 @@
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import { useIsMobile } from "@/lib/use-media-query";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
   Bell,
   ChevronLeft,
@@ -18,7 +17,8 @@ import {
   UserPlus,
   Users,
   X,
-} from "lucide-react";
+} from "@/ui/icons";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBoundary } from "../../error-boundary";
 import { useWorkspace } from "../providers";

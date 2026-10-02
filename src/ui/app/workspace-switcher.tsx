@@ -4,7 +4,7 @@ import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { type SwitcherWorkspace, pausedNote, roleLabel } from "@/lib/membership-labels";
 import { workspacePath } from "@/lib/paths";
-import { Check, ChevronDown, LogOut, Plus, Settings } from "lucide-react";
+import { Check, ChevronDown, LogOut, Plus, Settings } from "@/ui/icons";
 import { useState } from "react";
 import { Avatar } from "../avatar";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../menu";

@@ -2,7 +2,7 @@
 
 import { notionColors } from "@/lib/colors";
 import { uploadFile } from "@/lib/upload";
-import { ArrowLeft, Loader2, Search, Shuffle, Upload, X } from "lucide-react";
+import { ArrowLeft, Loader2, Search, Shuffle, Upload, X } from "@/ui/icons";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { Icon, loadIconNames } from "./icon";

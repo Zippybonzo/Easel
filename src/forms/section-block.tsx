@@ -1,11 +1,11 @@
 "use client";
 
 import { Button } from "@/ui/button";
+import { CornerDownRight, Plus, Settings2, SplitSquareVertical, Trash2 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
-import { CornerDownRight, Plus, Settings2, SplitSquareVertical, Trash2 } from "lucide-react";
 import {
   RULE_OPERATORS,
   RuleValueInput,

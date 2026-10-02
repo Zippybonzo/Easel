@@ -5,6 +5,7 @@ import { apiPost } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
 import { iconButtonSmClass } from "@/ui/button";
 import { Chip } from "@/ui/chip";
+import { ChevronRight, MoreHorizontal, Plus } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import {
   Menu,
@@ -31,7 +32,6 @@ import {
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronRight, MoreHorizontal, Plus } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import { aggregationShortLabel, formatAggregation } from "../../aggregate";
 import { COLUMN_PREFIX, droppedBelow } from "../../board-move";

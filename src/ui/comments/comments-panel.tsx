@@ -3,7 +3,7 @@
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import type { CommentDTO } from "@/server/db/queries/comments";
-import { Check, MessageSquare, RotateCcw } from "lucide-react";
+import { Check, MessageSquare, RotateCcw } from "@/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "../app/providers";
 import { Button } from "../button";

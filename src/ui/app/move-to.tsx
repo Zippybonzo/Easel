@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
-import { Lock, Search } from "lucide-react";
+import { Lock, Search } from "@/ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent } from "../dialog";
 import { PageIcon } from "../page-icon";

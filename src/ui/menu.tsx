@@ -2,8 +2,8 @@
 
 import { cn } from "@/lib/cn";
 import { formatCombo } from "@/lib/keyboard";
+import { Check, ChevronRight } from "@/ui/icons";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
 export const Menu = DropdownMenu.Root;

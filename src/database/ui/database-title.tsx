@@ -2,8 +2,8 @@
 
 import { debounce } from "@/lib/debounce";
 import { apiPatch } from "@/lib/fetcher";
+import { ArrowUpRight } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
-import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 

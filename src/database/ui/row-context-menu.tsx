@@ -11,8 +11,8 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/ui/context-menu";
+import { Copy, ExternalLink, Link2, Maximize2, PanelRight, Trash2 } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
-import { Copy, ExternalLink, Link2, Maximize2, PanelRight, Trash2 } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { copyText } from "../views/table/dom";
 import { useDatabase } from "./context";

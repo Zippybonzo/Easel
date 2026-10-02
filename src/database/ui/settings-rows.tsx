@@ -1,9 +1,9 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from "@/ui/icons";
 import { Switch } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 export const rowClass =

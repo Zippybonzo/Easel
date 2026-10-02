@@ -3,10 +3,10 @@
 import { apiGet } from "@/lib/fetcher";
 import { EMBED_ORIGINS, httpUrl, normaliseEmbedUrl } from "@/lib/urls";
 import { Button } from "@/ui/button";
+import { ExternalLink, Link2, Loader2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
-import { ExternalLink, Link2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   EMBED_PROVIDERS,

@@ -7,7 +7,6 @@ import { mod } from "@/lib/keyboard";
 import { workspacePath } from "@/lib/paths";
 import { useIsMobile } from "@/lib/use-media-query";
 import type { SearchHit } from "@/server/search";
-import { Command } from "cmdk";
 import {
   Calendar,
   Clock,
@@ -21,7 +20,8 @@ import {
   Trash2,
   User,
   X,
-} from "lucide-react";
+} from "@/ui/icons";
+import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../avatar";

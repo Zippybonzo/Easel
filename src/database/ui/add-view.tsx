@@ -1,12 +1,12 @@
 "use client";
 
 import { SearchList } from "@/editor/blocks/search-list";
+import { Check, ChevronDown, CopyPlus, Link2, Loader2, Plus } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
-import { Check, ChevronDown, CopyPlus, Link2, Loader2, Plus } from "lucide-react";
 import { useState } from "react";
 import { sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";

@@ -1,9 +1,9 @@
 "use client";
 
 import { Icon } from "@/ui/icon";
+import { ChevronRight, Copy, MoreHorizontal, SquareMousePointer, Trash2, X } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
-import { ChevronRight, Copy, MoreHorizontal, SquareMousePointer, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { propertyType } from "../../properties/registry";
 import type { PropertyDTO, RowDTO } from "../../types";

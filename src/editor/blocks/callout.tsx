@@ -4,10 +4,10 @@ import { calloutIconVar, notionColors } from "@/lib/colors";
 import { ColorGrid } from "@/ui/color-picker";
 import { IconPicker } from "@/ui/emoji-picker";
 import { Icon } from "@/ui/icon";
+import { Palette } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
-import { Palette } from "lucide-react";
 
 const DEFAULT_EMOJI = "💡";
 

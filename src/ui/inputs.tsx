@@ -1,12 +1,12 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { Check, ChevronDown } from "@/ui/icons";
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import * as SwitchPrimitive from "@radix-ui/react-switch";
-import { Check, ChevronDown } from "lucide-react";
 import { type ReactNode, forwardRef } from "react";
 
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(

@@ -2,9 +2,9 @@
 
 import { apiPost } from "@/lib/fetcher";
 import { EmptyState } from "@/ui/empty-state";
+import { BarChart3, Loader2, Settings2 } from "@/ui/icons";
 import { Select, Switch } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { BarChart3, Loader2, Settings2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   Bar,

@@ -10,8 +10,8 @@ import {
   type DatabaseLayout,
   type DatabaseTemplate,
 } from "@/templates/databases";
+import { ArrowUpRight, ChevronDown, Loader2, Lock, Search, Table2, Users, X } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ArrowUpRight, ChevronDown, Loader2, Lock, Search, Table2, Users, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../app/providers";

@@ -3,11 +3,6 @@
 import { cn } from "@/lib/cn";
 import { apiDelete, apiPost } from "@/lib/fetcher";
 import { Icon } from "@/ui/icon";
-import { Input } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
-import { PageIcon } from "@/ui/page-icon";
-import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { useToast } from "@/ui/toast";
 import {
   ArrowDownUp,
   ArrowUpRight,
@@ -29,7 +24,12 @@ import {
   Settings2,
   Trash2,
   Unlink,
-} from "lucide-react";
+} from "@/ui/icons";
+import { Input } from "@/ui/inputs";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import { PageIcon } from "@/ui/page-icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useRef, useState } from "react";
 import { boardGroupableTypes, groupableTypes } from "../groups";

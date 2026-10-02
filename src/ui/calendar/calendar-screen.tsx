@@ -3,10 +3,10 @@
 import { ApiError, apiGet, apiPatch } from "@/lib/fetcher";
 import { Button, iconButtonClass } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
+import { CalendarDays, ChevronLeft, ChevronRight, ListChecks } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
-import { CalendarDays, ChevronLeft, ChevronRight, ListChecks } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "../app/providers";

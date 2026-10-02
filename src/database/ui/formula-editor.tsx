@@ -10,11 +10,11 @@ import {
 } from "@/server/formulas";
 import { propTypeMap, toFormulaValue } from "@/server/formulas/bridge";
 import { Button } from "@/ui/button";
+import { AlertCircle, Check } from "@/ui/icons";
 import { type CompletionContext, autocompletion, closeBrackets } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView, placeholder as cmPlaceholder, keymap } from "@codemirror/view";
-import { AlertCircle, Check } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../store";
 import type { PropertyDTO } from "../types";

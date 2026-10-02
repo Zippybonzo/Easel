@@ -2,6 +2,7 @@
 
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
 import { Icon } from "@/ui/icon";
+import { ArrowLeftRight, Copy, EyeOff, Pencil, Trash2, Wand2 } from "@/ui/icons";
 import { Input, Select, Switch } from "@/ui/inputs";
 import {
   Menu,
@@ -15,7 +16,6 @@ import {
   MenuTrigger,
 } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
-import { ArrowLeftRight, Copy, EyeOff, Pencil, Trash2, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { convertibleTypes, isDestructive } from "../convert";
 import { propertyRegistry } from "../properties/registry";

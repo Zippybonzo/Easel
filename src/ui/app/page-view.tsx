@@ -6,7 +6,7 @@ import { apiPatch } from "@/lib/fetcher";
 import { fileSrc } from "@/lib/upload";
 import { isEmptyDocument } from "@/templates/empty";
 import { requestComment } from "@/ui/comments/compose-request";
-import { ImagePlus, Info, Lock, MessageSquarePlus, Smile } from "lucide-react";
+import { ImagePlus, Info, Lock, MessageSquarePlus, Smile } from "@/ui/icons";
 import dynamic from "next/dynamic";
 import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../button";

@@ -7,18 +7,11 @@ import { useWorkspace } from "@/ui/app/providers";
 import { iconButtonClass } from "@/ui/button";
 import { Calendar, useCalendarMonth } from "@/ui/date-picker";
 import { EmptyState } from "@/ui/empty-state";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, GanttChart, Plus } from "@/ui/icons";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
-import {
-  CalendarDays,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  GanttChart,
-  Plus,
-} from "lucide-react";
 import {
   memo,
   useCallback,

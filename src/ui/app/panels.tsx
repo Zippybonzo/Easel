@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
 import { relativeTime } from "@/lib/time";
-import { Check, Clock, Loader2, MessageSquare, RotateCcw, X } from "lucide-react";
+import { Check, Clock, Loader2, MessageSquare, RotateCcw, X } from "@/ui/icons";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { Avatar } from "../avatar";

@@ -3,9 +3,9 @@
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
+import { Check, Copy, Link2, Loader2, Trash2 } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { Check, Copy, Link2, Loader2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type JoinLink = {

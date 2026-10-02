@@ -4,7 +4,7 @@ import { debounce } from "@/lib/debounce";
 import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import type { SearchHit } from "@/server/search";
-import { Loader2, Search } from "lucide-react";
+import { Loader2, Search } from "@/ui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

@@ -15,7 +15,7 @@ import {
   Loader2,
   MoreHorizontal,
   Table2,
-} from "lucide-react";
+} from "@/ui/icons";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
 import { useToast } from "../toast";

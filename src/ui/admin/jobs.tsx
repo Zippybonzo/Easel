@@ -3,7 +3,7 @@
 import { api } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "@/ui/icons";
 import Link from "next/link";
 import { When } from "./common";
 import { useAdminAction } from "./confirm";

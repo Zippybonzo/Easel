@@ -4,8 +4,8 @@ import type { PropertyDTO } from "@/database/types";
 import { inlineToPlain, plainToInline } from "@/lib/rich-text";
 import { uploadFile } from "@/lib/upload";
 import { Chip } from "@/ui/chip";
+import { Loader2, Paperclip, X } from "@/ui/icons";
 import { Checkbox, Input, RadioGroup, Select, Slider, Switch, Textarea } from "@/ui/inputs";
-import { Loader2, Paperclip, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 function dateInputValue(iso: string, withTime: boolean): string {

@@ -1,7 +1,7 @@
 "use client";
 
 import { apiPost } from "@/lib/fetcher";
-import { BookMarked } from "lucide-react";
+import { BookMarked } from "@/ui/icons";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "../button";

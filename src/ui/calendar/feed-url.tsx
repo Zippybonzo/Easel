@@ -1,9 +1,9 @@
 "use client";
 
 import { Button } from "@/ui/button";
+import { Copy } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { Copy } from "lucide-react";
 
 export const webcalUrl = (url: string) => url.replace(/^https?:\/\//, "webcal://");
 export const googleUrl = (url: string) =>

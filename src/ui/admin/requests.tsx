@@ -3,8 +3,8 @@
 import { api } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
+import { Inbox } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
-import { Inbox } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge, When } from "./common";

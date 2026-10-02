@@ -4,10 +4,10 @@ import type { PropertyDTO } from "@/database/types";
 import { Button } from "@/ui/button";
 import { IconPicker } from "@/ui/emoji-picker";
 import { GRADIENTS } from "@/ui/gradients";
+import { ImagePlus, SmilePlus } from "@/ui/icons";
 import { Input, Select, Switch, Textarea } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { ImagePlus, SmilePlus } from "lucide-react";
 import { useState } from "react";
 import { isHttpsUrl } from "./sections";
 

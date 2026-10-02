@@ -4,8 +4,8 @@ import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
+import { Download, Loader2 } from "@/ui/icons";
 import { Skeleton } from "@/ui/skeleton";
-import { Download, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type Summary = {

@@ -2,9 +2,9 @@
 
 import { cn } from "@/lib/cn";
 import { EmptyState } from "@/ui/empty-state";
+import { ChevronDown, Loader2, MapPin, MapPinOff, Maximize, X } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
-import { ChevronDown, Loader2, MapPin, MapPinOff, Maximize, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";

@@ -2,8 +2,8 @@
 
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
+import { Plus, Trash2 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
-import { Plus, Trash2 } from "lucide-react";
 import { propertyType } from "../properties/registry";
 import {
   type FilterOperator,

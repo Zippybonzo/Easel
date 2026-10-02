@@ -2,11 +2,11 @@
 
 import { MENTION_KINDS } from "@/lib/block-schema";
 import { Calendar, useCalendarMonth } from "@/ui/date-picker";
+import { AlarmClock, Globe } from "@/ui/icons";
 import { Switch } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { createReactInlineContentSpec } from "@blocknote/react";
-import { AlarmClock, Globe } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {

@@ -3,13 +3,6 @@
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { Button, iconButtonSmClass } from "@/ui/button";
-import { Input, Select, Switch, Textarea } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
-import { PageIcon } from "@/ui/page-icon";
-import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
-import { useToast } from "@/ui/toast";
-import { defaultProps } from "@blocknote/core";
-import { createReactBlockSpec } from "@blocknote/react";
 import {
   Database,
   ExternalLink,
@@ -21,7 +14,14 @@ import {
   Settings2,
   TextCursorInput,
   X,
-} from "lucide-react";
+} from "@/ui/icons";
+import { Input, Select, Switch, Textarea } from "@/ui/inputs";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
+import { PageIcon } from "@/ui/page-icon";
+import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
+import { defaultProps } from "@blocknote/core";
+import { createReactBlockSpec } from "@blocknote/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {

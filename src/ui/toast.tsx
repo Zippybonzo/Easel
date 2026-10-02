@@ -1,7 +1,7 @@
 "use client";
 
 import { newId } from "@/lib/ids";
-import { CheckCircle2, TriangleAlert, X } from "lucide-react";
+import { CheckCircle2, TriangleAlert, X } from "@/ui/icons";
 import {
   createContext,
   useCallback,

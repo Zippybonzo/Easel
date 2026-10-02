@@ -3,15 +3,6 @@
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import { Icon } from "@/ui/icon";
-import { Checkbox } from "@/ui/inputs";
-import {
-  MenuCheckboxItem,
-  MenuItem,
-  MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-} from "@/ui/menu";
 import {
   ArrowDown,
   ArrowLeftToLine,
@@ -23,7 +14,16 @@ import {
   PinOff,
   Plus,
   WrapText,
-} from "lucide-react";
+} from "@/ui/icons";
+import { Checkbox } from "@/ui/inputs";
+import {
+  MenuCheckboxItem,
+  MenuItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+} from "@/ui/menu";
 import { forwardRef, useState } from "react";
 import { aggregationShortLabel } from "../../aggregate";
 import { propertyType } from "../../properties/registry";

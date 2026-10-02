@@ -5,7 +5,7 @@ import type { PropertyDTO } from "@/database/types";
 import { apiPost } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
 import { Button } from "@/ui/button";
-import { ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2 } from "@/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import { QuestionInput } from "./inputs";
 import { applyOverride } from "./overrides";

@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { type NotionColor, chipVar, notionColors } from "@/lib/colors";
-import { X } from "lucide-react";
+import { X } from "@/ui/icons";
 import type { ReactNode } from "react";
 
 const statusDotVar = (color: string) => {

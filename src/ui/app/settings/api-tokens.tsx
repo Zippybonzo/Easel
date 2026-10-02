@@ -3,9 +3,9 @@
 import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
+import { Copy, Plus, Trash2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
 

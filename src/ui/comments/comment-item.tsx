@@ -3,7 +3,7 @@
 import { cn } from "@/lib/cn";
 import { relativeTime } from "@/lib/time";
 import type { CommentDTO } from "@/server/db/queries/comments";
-import { Link2, MoreHorizontal, Pencil, SmilePlus, Trash2 } from "lucide-react";
+import { Link2, MoreHorizontal, Pencil, SmilePlus, Trash2 } from "@/ui/icons";
 import { useState } from "react";
 import { Avatar } from "../avatar";
 import { iconButtonClass } from "../button";

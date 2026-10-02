@@ -30,7 +30,7 @@ import {
   StarOff,
   Trash2,
   X,
-} from "lucide-react";
+} from "@/ui/icons";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";

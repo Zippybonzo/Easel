@@ -6,8 +6,8 @@ import { requireShellContext } from "@/server/tenancy/shell";
 import { PageLink } from "@/ui/app/page-link";
 import { PageChrome } from "@/ui/app/shell";
 import { gradientCss } from "@/ui/gradients";
+import { CalendarDays, Clock, Star } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
-import { CalendarDays, Clock, Star } from "lucide-react";
 import type { ReactNode } from "react";
 import { HomeGreeting } from "./home-greeting";
 

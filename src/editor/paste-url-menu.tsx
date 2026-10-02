@@ -2,8 +2,8 @@
 
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
+import { AtSign, Bookmark, Link2, PanelTop } from "@/ui/icons";
 import { TextSelection } from "@tiptap/pm/state";
-import { AtSign, Bookmark, Link2, PanelTop } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { embedSource, internalPageId, linkLabel, providerOf } from "./embed-url";

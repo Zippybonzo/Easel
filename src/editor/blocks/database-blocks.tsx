@@ -1,12 +1,12 @@
 "use client";
 
 import { apiGet, apiPost } from "@/lib/fetcher";
+import { Database, Loader2 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
-import { Database, Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { clearFreshBlock, isFreshBlock } from "./editor-context";

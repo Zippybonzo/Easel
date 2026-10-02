@@ -5,10 +5,6 @@ import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
 import { Chip } from "@/ui/chip";
 import { Icon } from "@/ui/icon";
-import { Input } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { useToast } from "@/ui/toast";
 import {
   ArrowDownUp,
   ChevronDown,
@@ -20,7 +16,11 @@ import {
   Search,
   Trash2,
   X,
-} from "lucide-react";
+} from "@/ui/icons";
+import { Input } from "@/ui/inputs";
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
 import { useCallback, useEffect, useState } from "react";
 import { propertyType } from "../properties/registry";
 import { filterOperatorLabels, unaryOperators } from "../properties/registry.types";

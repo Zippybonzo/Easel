@@ -9,7 +9,7 @@ import {
   TEMPLATE_CATEGORIES,
   previewBlocks,
 } from "@/templates";
-import { Building2, FileText } from "lucide-react";
+import { Building2, FileText } from "@/ui/icons";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";

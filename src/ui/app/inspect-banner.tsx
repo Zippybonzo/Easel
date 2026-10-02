@@ -2,7 +2,7 @@
 
 import { apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
-import { Eye } from "lucide-react";
+import { Eye } from "@/ui/icons";
 import { useEffect, useState } from "react";
 
 export const INSPECT_BANNER_HEIGHT = 32;

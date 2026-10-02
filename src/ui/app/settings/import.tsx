@@ -2,9 +2,9 @@
 
 import { ApiError, apiGet, workspaceHeaders } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
+import { Loader2, Upload } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { Loader2, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name: string }[] }) {

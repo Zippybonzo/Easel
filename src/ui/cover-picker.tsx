@@ -1,7 +1,7 @@
 "use client";
 
 import { uploadFile } from "@/lib/upload";
-import { Loader2, Upload } from "lucide-react";
+import { Loader2, Upload } from "@/ui/icons";
 import { useState } from "react";
 import { Button } from "./button";
 import { type CoverValue, GRADIENTS } from "./gradients";

@@ -7,7 +7,7 @@ import { isSettingsPath, settingsTabFromPath, workspacePath } from "@/lib/paths"
 import { readStorage, writeStorage } from "@/lib/storage";
 import { useIsMobile } from "@/lib/use-media-query";
 import type { SidebarTree } from "@/server/db/queries/sidebar";
-import { X } from "lucide-react";
+import { X } from "@/ui/icons";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import {

@@ -1,5 +1,6 @@
 "use client";
 
+import { Copy, Lock, Scissors, SquareSlash, Trash2, WifiOff } from "@/ui/icons";
 import { en } from "@blocknote/core/locales";
 import { useCreateBlockNote } from "@blocknote/react";
 import {
@@ -19,7 +20,6 @@ import {
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { Selection } from "@tiptap/pm/state";
-import { Copy, Lock, Scissors, SquareSlash, Trash2, WifiOff } from "lucide-react";
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/shadcn/style.css";

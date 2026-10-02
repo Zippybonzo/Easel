@@ -9,10 +9,10 @@ import {
   teamspaceIconToValue,
   teamspaceValueToString,
 } from "@/ui/emoji-picker";
+import { Grid3X3, Plus, Trash2 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
-import { Grid3X3, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 export function TeamspaceSettings({

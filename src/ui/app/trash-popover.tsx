@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
-import { Trash2 } from "lucide-react";
+import { Trash2 } from "@/ui/icons";
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";

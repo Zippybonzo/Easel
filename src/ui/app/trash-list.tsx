@@ -2,7 +2,7 @@
 
 import { apiDelete, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
-import { RotateCcw, Search, Trash2 } from "lucide-react";
+import { RotateCcw, Search, Trash2 } from "@/ui/icons";
 import { useState } from "react";
 import { Button } from "../button";
 import { EmptyState } from "../empty-state";

@@ -2,9 +2,9 @@
 
 import { apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
+import { Copy, Trash2, X } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
-import { Copy, Trash2, X } from "lucide-react";
 import type { DatabaseStore } from "../store";
 import { PropertyCell } from "./cells";
 import { deleteRows, duplicateRows, rowActionMessage } from "./row-operations";

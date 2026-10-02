@@ -2,10 +2,10 @@
 
 import { formatBytes, uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
+import { AlertCircle, Link2, Upload } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import type { FilePanelProps } from "@blocknote/react";
 import { useBlockNoteEditor } from "@blocknote/react";
-import { AlertCircle, Link2, Upload } from "lucide-react";
 import { type FC, useCallback, useRef, useState } from "react";
 
 const TAB_LABEL: Record<string, string> = {

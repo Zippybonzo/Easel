@@ -13,7 +13,7 @@ import {
   Paperclip,
   PlayCircle,
   Table2,
-} from "lucide-react";
+} from "@/ui/icons";
 import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "../icon";
 

@@ -1,9 +1,9 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { Check } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
-import { Check } from "lucide-react";
 import { useState } from "react";
 import { MAX_SELECTED_SOURCES, colorFor } from "./model";
 
