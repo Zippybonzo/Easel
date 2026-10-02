@@ -9,14 +9,19 @@ const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 let pdfjsModule: Promise<any> | null = null;
 
+// pdfjs-dist is a server external, so its worker file cannot be referenced as a URL asset
+// (the server compile rejects it). Loading the worker module directly runs pdf.js in its
+// main-thread mode, which pdf.js picks up from globalThis.pdfjsWorker. NEXT_RUNTIME is
+// set at compile time on the server, which lets webpack drop this branch there.
 function loadPdfjs(): Promise<any> {
-  pdfjsModule ??= import("pdfjs-dist").then((pdfjs) => {
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-      "pdfjs-dist/build/pdf.worker.min.mjs",
-      import.meta.url,
-    ).toString();
-    return pdfjs;
-  });
+  pdfjsModule ??= process.env.NEXT_RUNTIME
+    ? Promise.reject(new Error("pdf.js only runs in the browser"))
+    : Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs")]).then(
+        ([pdfjs, worker]) => {
+          (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
+          return pdfjs;
+        },
+      );
   return pdfjsModule;
 }
 

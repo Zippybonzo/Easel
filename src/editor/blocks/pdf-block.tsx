@@ -8,7 +8,6 @@ import dynamic from "next/dynamic";
 
 export { clampPdfHeight } from "./pdf-size";
 
-// pdf.js is a server external, so its worker URL can only be resolved in a client-only chunk.
 const PdfViewer = dynamic(() => import("./pdf-viewer").then((m) => m.PdfViewer), {
   ssr: false,
   loading: () => <Skeleton className="h-[240px] w-full" />,
