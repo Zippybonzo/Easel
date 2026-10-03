@@ -45,7 +45,7 @@ import { BlockHandleMenu, blockLink } from "./block-menu";
 import { EaselEditorContext } from "./blocks/editor-context";
 import { codeHighlightExtension } from "./code-highlight";
 import { type ConnectionStatus, EaselProvider } from "./collab/provider";
-import { TextColorButton } from "./color-menu";
+import { BlockColorContextItem, TextColorButton } from "./color-menu";
 import { EaselThreadStore } from "./comments-store";
 import { singlePastedUrl } from "./embed-url";
 import { type EmojiItem, emojiItems } from "./emoji-items";
@@ -362,6 +362,10 @@ function CollaborativeEditor({
     };
   }, [editor, threadStore]);
 
+  // The block under the pointer when the right-click menu opened; menu actions act on it
+  // rather than on wherever the caret happens to be.
+  const contextBlockId = useRef<string | null>(null);
+
   const onCommentClick = useRef<(e: React.MouseEvent) => void>(() => {});
   onCommentClick.current = (e: React.MouseEvent) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -418,9 +422,11 @@ function CollaborativeEditor({
 
   const getTargetBlocks = (): any[] => {
     const marquee = marqueeBlocks(editor);
-    if (marquee.length) return marquee;
     const sel = editor.getSelection() as any;
-    if (sel?.blocks?.length) return sel.blocks;
+    const picked: any[] = marquee.length ? marquee : (sel?.blocks ?? []);
+    const clicked = contextBlockId.current ? editor.getBlock(contextBlockId.current) : undefined;
+    if (clicked) return picked.some((b: any) => b.id === clicked.id) ? picked : [clicked];
+    if (picked.length) return picked;
     const cursor = editor.getTextCursorPosition() as any;
     if (cursor?.block) return [cursor.block];
     return [];
@@ -535,8 +541,20 @@ function CollaborativeEditor({
             </div>
           ) : null}
 
-          <ContextMenu>
-            <ContextMenuTrigger asChild>
+          <ContextMenu
+            onOpenChange={(open) => {
+              if (!open) contextBlockId.current = null;
+            }}
+          >
+            <ContextMenuTrigger
+              asChild
+              onContextMenuCapture={(e) => {
+                const target = e.target as Element | null;
+                contextBlockId.current =
+                  target?.closest?.('[data-node-type="blockContainer"]')?.getAttribute("data-id") ??
+                  null;
+              }}
+            >
               <div>
                 <BlockNoteView
                   editor={editor}
@@ -656,6 +674,7 @@ function CollaborativeEditor({
                       ))}
                     </ContextMenuSubContent>
                   </ContextMenuSub>
+                  <BlockColorContextItem editor={editor} getTargets={getTargetBlocks} />
                   <ContextMenuSeparator />
                   <ContextMenuItem
                     icon={<Trash2 size={15} />}

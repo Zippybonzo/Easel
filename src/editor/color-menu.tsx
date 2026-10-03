@@ -1,7 +1,15 @@
 "use client";
 
 import { type NotionColor, notionColors } from "@/lib/colors";
-import { Check } from "@/ui/icons";
+import {
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+} from "@/ui/context-menu";
+import { Check, Palette } from "@/ui/icons";
 import {
   type DragHandleMenuProps,
   useBlockNoteEditor,
@@ -162,6 +170,53 @@ export function BlockColorMenuItem(props: DragHandleMenuProps & { icon?: ReactNo
         />
       </Components.Generic.Menu.Dropdown>
     </Components.Generic.Menu.Root>
+  );
+}
+
+/** The "Color" submenu of the block right-click menu; renders nothing for blocks that can't be coloured. */
+export function BlockColorContextItem({
+  editor,
+  getTargets,
+}: { editor: any; getTargets: () => any[] }) {
+  const [lastUsed] = useState(readLastUsed);
+  const [blocks] = useState(() => getTargets().filter((b) => COLORABLE.has(b.type)));
+  if (!blocks.length) return null;
+
+  const first = blocks[0];
+  const current = { text: blockColor(first, "text"), background: blockColor(first, "background") };
+  const row = (choice: ColorChoice, key: string, showCheck: boolean) => (
+    <ContextMenuItem
+      key={key}
+      icon={<ColorSwatch {...choice} size={16} />}
+      onSelect={() => applyBlockColor(editor, blocks, choice)}
+    >
+      <span className="flex items-center">
+        <span className="flex-1 truncate">{colorLabel(choice)}</span>
+        {showCheck && current[choice.kind] === choice.color ? (
+          <Check size={14} className="ml-2 shrink-0 text-[var(--text-secondary)]" />
+        ) : null}
+      </span>
+    </ContextMenuItem>
+  );
+
+  return (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger icon={<Palette size={15} />}>Color</ContextMenuSubTrigger>
+      <ContextMenuSubContent className="min-w-[220px]">
+        {lastUsed.length ? (
+          <>
+            <ContextMenuLabel>Last used</ContextMenuLabel>
+            {lastUsed.map((c) => row(c, `last-${c.kind}-${c.color}`, false))}
+            <ContextMenuSeparator />
+          </>
+        ) : null}
+        <ContextMenuLabel>Text color</ContextMenuLabel>
+        {notionColors.map((color) => row({ kind: "text", color }, `text-${color}`, true))}
+        <ContextMenuSeparator />
+        <ContextMenuLabel>Background color</ContextMenuLabel>
+        {notionColors.map((color) => row({ kind: "background", color }, `bg-${color}`, true))}
+      </ContextMenuSubContent>
+    </ContextMenuSub>
   );
 }
 
