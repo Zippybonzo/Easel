@@ -1,6 +1,7 @@
 import { EMBED_SANDBOX, embedSource, providerName, providerOf } from "@/editor/embed-url";
 import { mentionHref, mentionText } from "@/lib/block-schema";
 import { inlineToPlain, mergeRuns, textStyles } from "@/lib/rich-text";
+import { sceneToSvg } from "@/lib/whiteboard/render";
 import type { Block } from "./markdown";
 
 const esc = (s: string) =>
@@ -177,6 +178,16 @@ export function blocksToHtml(blocks: Block[]): string {
             : "",
         );
         break;
+      case "whiteboard": {
+        const shapes = (block as { whiteboard?: Parameters<typeof sceneToSvg>[0] }).whiteboard;
+        const svg = shapes?.length ? sceneToSvg(shapes, { title: "Whiteboard" }) : "";
+        out.push(
+          svg
+            ? `<figure class="whiteboard">${svg}</figure>`
+            : '<p class="whiteboard">Whiteboard</p>',
+        );
+        break;
+      }
       case "equation":
         out.push(`<div class="equation">${esc(String(block.props?.latex ?? ""))}</div>`);
         break;

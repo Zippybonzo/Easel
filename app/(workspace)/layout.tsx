@@ -8,9 +8,10 @@ import { Shell } from "@/ui/app/shell";
 import { redirect } from "next/navigation";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  const auth = await getAuth();
+  // The workspace lookup resolves its own session (shared per request), so start it beside the
+  // auth check; the path-to-workspace read inside it no longer waits for the session first.
+  const [auth, ctx] = await Promise.all([getAuth(), resolveShellWorkspace()]);
   if (!auth) redirect("/login");
-  const ctx = await resolveShellWorkspace(auth);
   if (!ctx) redirect("/welcome");
 
   const [tree, unread] = await Promise.all([

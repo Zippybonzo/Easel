@@ -13,6 +13,7 @@ import { rowsToCsv } from "./csv";
 import { blocksToHtml, esc, pageToHtml } from "./html";
 import { type Block, pageToMarkdown } from "./markdown";
 import { resolveSyncedCopies } from "./synced";
+import { withWhiteboards } from "./whiteboards";
 import { ZipWriter } from "./zip";
 
 export async function exportPageMarkdown(
@@ -27,7 +28,7 @@ export async function exportPageMarkdown(
     ? await pagePropertyText(pageId, page.databaseId, viewer)
     : [];
   const blocks = await resolveSyncedCopies(
-    (doc?.snapshotJson ?? []) as Block[],
+    await withWhiteboards(pageId, (doc?.snapshotJson ?? []) as Block[]),
     viewer,
     page?.workspaceId ?? null,
   );
@@ -46,7 +47,7 @@ export async function exportPageHtml(
     where: eq(pageDocuments.pageId, pageId),
   });
   const blocks = await resolveSyncedCopies(
-    (doc?.snapshotJson ?? []) as Block[],
+    await withWhiteboards(pageId, (doc?.snapshotJson ?? []) as Block[]),
     viewer,
     page?.workspaceId ?? null,
   );
@@ -244,4 +245,5 @@ export * from "./html";
 export * from "./csv";
 export * from "./zip";
 export * from "./synced";
+export * from "./whiteboards";
 export { blocksToHtml };

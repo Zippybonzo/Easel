@@ -24,8 +24,8 @@ reports AMOLED as `theme: "dark"` (what BlockNote needs) and the exact choice as
 | Token | Light | Dark |
 |---|---|---|
 | `--text-primary` | `rgb(55,53,47)` | `rgba(255,255,255,0.81)` |
-| `--text-secondary` | `rgba(55,53,47,0.65)` | `rgba(255,255,255,0.443)` |
-| `--text-tertiary` | `rgba(55,53,47,0.45)` | `rgba(255,255,255,0.282)` |
+| `--text-secondary` | `rgba(55,53,47,0.7)` | `rgba(255,255,255,0.5)` |
+| `--text-tertiary` | `rgba(55,53,47,0.5)` | `rgba(255,255,255,0.36)` |
 | `--bg-primary` | `#ffffff` | `#191919` (AMOLED `#000000`) |
 | `--bg-sidebar` | `#f7f7f5` | `#202020` (AMOLED `#0a0a0a`) |
 | `--bg-hover` | `rgba(55,53,47,0.08)` | `rgba(255,255,255,0.055)` |
@@ -62,10 +62,10 @@ and `+` sit at `left: -44px` and fade in over 100ms.
 
 ## Radius and shadow
 
-`--radius-sm: 6px`, `--radius-md: 8px`, `--radius-lg: 12px`. Buttons, inputs and menu rows are
-6px, popovers, menus and the editor's floating toolbars are 10px, dialogs are 14px, and chips
+`--radius-sm: 8px`, `--radius-md: 10px`, `--radius-lg: 14px`. Buttons, inputs and menu rows are
+8px, popovers, menus and the editor's floating toolbars are 12px, dialogs are 14px, and chips
 and checkboxes stay at 3-4px. Nested radii shrink with the padding between them, so a menu
-with 4px padding has 10px corners around 6px rows.
+with 4px padding has 12px corners around 8px rows.
 `--shadow-popover` is a soft three-layer shadow (hairline ring, tight contact shadow, wide
 diffuse shadow); `--shadow-card` and `--shadow-card-hover` are the board and gallery card
 shadows.
@@ -125,5 +125,12 @@ the bottom of that file.
 
 ## Accessibility
 
-Focus rings are 2px accent with a 2px offset. Tables use `role="grid"`, the sidebar uses
-`role="tree"`, toasts are in a live region. Text tokens meet 4.5:1 in both themes.
+Focus rings are 2px accent with a 1-2px offset. Tables use `role="grid"`, the sidebar uses
+`role="tree"`, toasts are in a live region. `--text-primary` and `--text-secondary` meet 4.5:1 on
+every surface in all three themes (including AMOLED `#000`). `--text-tertiary` is about 3:1 and is
+for placeholders, hints and inactive icons only; never put information a user must read in it.
+`--text-quaternary` is decorative (dividers, empty placeholders).
+
+`<Button loading>` shows a spinner, sets `aria-busy` and blocks clicks; use it for any button that
+awaits a request. Tooltips and toasts are always dark (`--bg-tooltip`) in every theme, so their
+white text and tints are deliberate rather than themed.

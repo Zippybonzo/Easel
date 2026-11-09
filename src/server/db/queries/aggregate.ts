@@ -80,7 +80,9 @@ export async function aggregateForChart(input: {
       const byCategory = buckets.get(x.key) ?? new Map();
       for (const g of gKeys) {
         seriesLabels.set(g.key, { label: g.label || "Empty", color: g.color });
-        byCategory.set(g.key, [...(byCategory.get(g.key) ?? []), row]);
+        const bucket = byCategory.get(g.key);
+        if (bucket) bucket.push(row);
+        else byCategory.set(g.key, [row]);
       }
       buckets.set(x.key, byCategory);
     }

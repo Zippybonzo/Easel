@@ -58,7 +58,7 @@ export function PreviewOutline({
               aria-label="Open the page from the top instead"
               onMouseDown={(e) => e.preventDefault()}
               onClick={onClear}
-              className="easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-[rgba(35,131,226,0.2)]"
+              className="easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-[var(--accent-bg)]"
             >
               <X size={9} />
             </button>

@@ -1,3 +1,4 @@
+import type { ChartOptions } from "@/database/types";
 import { notFound } from "@/lib/errors";
 import { zFilterGroup } from "@/lib/zod";
 import { json, parseBody, route } from "@/server/api/handler";
@@ -13,13 +14,21 @@ export const POST = route(async (request, { params }) => {
   if (level === "none") throw notFound();
   const body = await parseBody(
     request,
-    z.object({ filter: zFilterGroup.nullable().optional(), options: z.any() }),
+    z.object({
+      filter: zFilterGroup.nullable().optional(),
+      options: z
+        .object({
+          chartType: z.string(),
+          xAxis: z.object({ propertyId: z.string() }).passthrough(),
+        })
+        .passthrough(),
+    }),
   );
   return json(
     await aggregateForChart({
       databaseId,
       filter: body.filter ?? null,
-      options: body.options,
+      options: body.options as unknown as ChartOptions,
       viewer: auth?.user ?? null,
     }),
   );

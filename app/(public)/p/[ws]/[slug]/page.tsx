@@ -1,3 +1,4 @@
+import { coverImageUrl } from "@/lib/cover-url";
 import { pageStyleAttributes, resolvePageStyle } from "@/lib/page-style";
 import { fileSrc } from "@/lib/upload";
 import { db } from "@/server/db/client";
@@ -10,6 +11,7 @@ import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { preload } from "react-dom";
 
 export async function generateMetadata({
   params,
@@ -44,6 +46,8 @@ export default async function PublishedPage({
   ]);
 
   const cover = page.coverJson as any;
+  const coverUrl = coverImageUrl(cover);
+  if (coverUrl) preload(coverUrl, { as: "image", fetchPriority: "high" });
   const style = resolvePageStyle(page.styleJson);
   const titleFont = style.headingFont === "default" ? page.font : style.headingFont;
   const centered = style.titleAlign === "center";

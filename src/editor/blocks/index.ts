@@ -16,3 +16,4 @@ export { Mention } from "./mention";
 export { SyncedBlock } from "./synced-block";
 export { ActionButton } from "./button-block";
 export { ChildDatabase, LinkedDatabase, ChartBlock, FormEmbed } from "./database-blocks";
+export { Whiteboard } from "./whiteboard-block";

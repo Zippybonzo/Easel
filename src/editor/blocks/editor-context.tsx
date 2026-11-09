@@ -1,11 +1,16 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { Awareness } from "y-protocols/awareness";
+import type { Doc } from "yjs";
 
 export type EaselEditorContextValue = {
   pageId: string | null;
   teamspaceId: string | null;
   userId: string | null;
+  /** The page's shared Y.Doc, for blocks that keep state beside the document (whiteboards). */
+  doc?: Doc | null;
+  awareness?: Awareness | null;
 };
 
 export const EaselEditorContext = createContext<EaselEditorContextValue>({

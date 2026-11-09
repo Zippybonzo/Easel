@@ -32,6 +32,9 @@ export function PendingPage({ pending }: { pending: NavIntent | null }) {
 
   return (
     <article className="pb-32" aria-busy="true">
+      <span className="sr-only" role="status">
+        Loading page
+      </span>
       <div className={PAGE_COLUMN_CLASS} style={pageColumnStyle(kind === "database")}>
         <div className={cn("flex flex-col", pageHeaderPadding(false, !!icon))}>
           {icon ? (

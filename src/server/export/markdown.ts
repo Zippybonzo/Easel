@@ -79,6 +79,17 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
         if (url) out.push(`[${block.props?.caption || (name === "Embed" ? url : name)}](${url})`);
         break;
       }
+      case "whiteboard": {
+        const shapes = ((block as { whiteboard?: { type: string; text: string }[] }).whiteboard ??
+          []) as { type: string; text: string }[];
+        const notes = shapes
+          .filter(
+            (shape) => (shape.type === "text" || shape.type === "sticky") && shape.text.trim(),
+          )
+          .map((shape) => `> ${shape.text.trim().replace(/\n/g, "\n> ")}`);
+        out.push(["*Whiteboard*", ...notes].join("\n\n"));
+        break;
+      }
       case "equation":
         out.push(`$$\n${block.props?.latex ?? ""}\n$$`);
         break;

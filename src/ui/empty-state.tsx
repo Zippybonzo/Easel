@@ -29,9 +29,13 @@ export function EmptyState({
           {icon}
         </span>
       ) : null}
-      <div className="text-[14px] font-medium text-[var(--text-secondary)]">{title}</div>
+      <div className="text-[14px] font-medium text-[var(--text-secondary)] [text-wrap:balance]">
+        {title}
+      </div>
       {description ? (
-        <div className="max-w-[320px] text-[13px] text-[var(--text-tertiary)]">{description}</div>
+        <div className="max-w-[320px] text-[13px] text-[var(--text-tertiary)] [text-wrap:pretty]">
+          {description}
+        </div>
       ) : null}
       {action ? <div className="mt-1">{action}</div> : null}
     </div>

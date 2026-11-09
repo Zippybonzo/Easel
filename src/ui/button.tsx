@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { Loader2 } from "@/ui/icons";
 import { Slot } from "@radix-ui/react-slot";
 import { type VariantProps, cva } from "class-variance-authority";
 import { forwardRef } from "react";
@@ -38,18 +39,34 @@ const button = cva(
 );
 
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
-  VariantProps<typeof button> & { asChild?: boolean };
+  VariantProps<typeof button> & {
+    asChild?: boolean;
+    /** Shows a spinner before the label and blocks clicks while work is in flight. */
+    loading?: boolean;
+  };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild, type, ...props }, ref) => {
+  ({ className, variant, size, asChild, type, loading, disabled, children, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
+    const busy = !!loading && !asChild;
     return (
       <Comp
         ref={ref}
         type={asChild ? undefined : (type ?? "button")}
-        className={cn(button({ variant, size }), className)}
+        className={cn(button({ variant, size }), busy && "disabled:opacity-70", className)}
+        disabled={disabled || busy}
+        aria-busy={busy || undefined}
         {...props}
-      />
+      >
+        {asChild ? (
+          children
+        ) : (
+          <>
+            {busy ? <Loader2 size={14} className="easel-spin shrink-0" aria-hidden /> : null}
+            {children}
+          </>
+        )}
+      </Comp>
     );
   },
 );
@@ -61,4 +78,4 @@ export const iconButtonClass =
   "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40";
 
 export const iconButtonSmClass =
-  "easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]";
+  "easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40";

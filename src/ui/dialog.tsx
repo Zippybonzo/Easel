@@ -73,7 +73,9 @@ export function DialogHeader({
 }: { title: ReactNode; description?: ReactNode }) {
   return (
     <div className="border-b border-[var(--border)] px-4 py-4 pr-12 sm:px-5">
-      <DialogPrimitive.Title className="text-[16px] font-semibold">{title}</DialogPrimitive.Title>
+      <DialogPrimitive.Title className="text-[16px] font-semibold [text-wrap:balance]">
+        {title}
+      </DialogPrimitive.Title>
       {description ? (
         <DialogPrimitive.Description className="mt-1 text-[13px] text-[var(--text-secondary)]">
           {description}
@@ -87,7 +89,7 @@ export function DialogBody({ children, className }: { children: ReactNode; class
   return (
     <div
       className={cn(
-        "easel-touch-scroll max-h-[70dvh] overflow-y-auto easel-scroll px-4 py-4 sm:max-h-[65vh] sm:px-5",
+        "easel-touch-scroll max-h-[min(70dvh,calc(92dvh-9rem))] overflow-y-auto easel-scroll px-4 py-4 sm:max-h-[min(65vh,calc(85vh-9rem))] sm:px-5",
         className,
       )}
     >

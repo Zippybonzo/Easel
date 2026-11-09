@@ -3,6 +3,7 @@ import { newId } from "@/lib/ids";
 import type { PageStyle } from "@/lib/page-style";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
+import { whiteboardBlockIds } from "@/lib/whiteboard/model";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { cache } from "react";
 import { recordPageView } from "../../analytics";
@@ -488,6 +489,15 @@ async function copyPage(
   const doc = await db().query.pageDocuments.findFirst({
     where: eq(pageDocuments.pageId, pageId),
   });
+  // Whiteboard drawings live in the Yjs state, not the snapshot: carry just those over so
+  // the copy's document still seeds from the snapshot.
+  const boardIds = whiteboardBlockIds(doc?.snapshotJson);
+  const boards = boardIds.size
+    ? (await import("@/lib/whiteboard/ydoc")).boardsOnlyState(
+        doc?.yjsState as Uint8Array | ArrayBuffer | null,
+        boardIds,
+      )
+    : null;
 
   await db().batch([
     db()
@@ -516,6 +526,7 @@ async function copyPage(
       .values({
         pageId: newPageId,
         snapshotJson: doc?.snapshotJson ?? [],
+        ...(boards ? { yjsState: boards.slice().buffer } : {}),
         plainText: doc?.plainText ?? "",
         snapshotVersion: "0",
         updatedAt: now,

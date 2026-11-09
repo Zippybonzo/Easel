@@ -64,6 +64,7 @@
     color: var(--text-primary);
     background: var(--bg-primary);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     overscroll-behavior: none;
     /* Grey flash on tap is distracting; we render our own active states. */
@@ -88,6 +89,11 @@
     background: var(--selection);
   }
 
+  /* Native checkboxes, radios, range and progress follow the theme's accent. */
+  html {
+    accent-color: var(--accent);
+  }
+
   a {
     color: inherit;
     text-decoration: none;
@@ -100,6 +106,11 @@
     border: none;
     cursor: pointer;
     padding: 0;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: default;
   }
 
   input,
@@ -956,6 +967,30 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 .easel-skeleton-frame {
   opacity: 0;
   animation: easel-skeleton-in var(--dur-fade) var(--ease-out) var(--skeleton-delay, 120ms) forwards;
+}
+
+/* Route-change progress bar (src/ui/app/nav-progress.tsx): crawls while loading, completes, fades. */
+.easel-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 90;
+  height: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-ring);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+}
+.easel-progress[data-state="loading"] {
+  transform: scaleX(0.82);
+  opacity: 1;
+  transition: transform 9s cubic-bezier(0.08, 0.75, 0.2, 1), opacity 100ms linear;
+}
+.easel-progress[data-state="done"] {
+  transform: scaleX(1);
+  opacity: 0;
+  transition: transform 140ms var(--ease-out), opacity 260ms var(--ease-out) 140ms;
 }
 
 .easel-reveal {

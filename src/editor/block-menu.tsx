@@ -67,6 +67,7 @@ const BLOCK_LABELS: Record<string, string> = {
   linkedDatabase: "Linked database",
   chart: "Chart",
   formEmbed: "Form",
+  whiteboard: "Whiteboard",
   pageBreak: "Page break",
 };
 

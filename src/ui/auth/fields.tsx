@@ -4,7 +4,7 @@ export const AUTH_INPUT_CLASS =
   "h-9 rounded-[8px] bg-[var(--bg-input)] px-2.5 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none focus:shadow-[var(--shadow-focus)]";
 
 export const AUTH_SUBMIT_CLASS =
-  "mt-1 h-10 rounded-[8px] bg-[var(--accent)] text-[14px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)]";
+  "mt-1 h-10 rounded-[8px] bg-[var(--accent)] text-[14px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)] active:brightness-95 disabled:pointer-events-none disabled:opacity-60";
 
 export function AuthField({ label, children }: { label: string; children: ReactNode }) {
   return (

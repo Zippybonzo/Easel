@@ -64,7 +64,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div
-        className="pointer-events-none fixed bottom-4 left-4 z-[100] flex flex-col"
+        className="pointer-events-none fixed left-4 z-[100] flex max-w-[calc(100vw-32px)] flex-col"
+        style={{ bottom: "calc(16px + var(--safe-bottom))" }}
         role="status"
         aria-live="polite"
       >
@@ -107,13 +108,13 @@ function ToastItem({
   return (
     <div
       data-leaving={leaving}
-      className="easel-toast pointer-events-auto flex max-w-[380px] items-center gap-2.5 rounded-[10px] bg-[var(--bg-tooltip)] py-2.5 pl-3 pr-2 text-[14px] text-white/90"
+      className="easel-toast pointer-events-auto flex max-w-[min(380px,calc(100vw-32px))] items-center gap-2.5 rounded-[10px] bg-[var(--bg-tooltip)] py-2.5 pl-3 pr-2 text-[14px] text-white/90"
       style={{ boxShadow: "var(--shadow-popover)" }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
       {icon}
-      <span className="min-w-0 flex-1">{toast.message}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{toast.message}</span>
       {toast.action ? (
         <button
           type="button"
@@ -129,7 +130,7 @@ function ToastItem({
       <button
         type="button"
         aria-label="Dismiss"
-        className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[8px] text-white/40 hover:bg-white/10 hover:text-white/80"
+        className="easel-hover easel-tap-target flex h-5 w-5 shrink-0 items-center justify-center rounded-[8px] text-white/50 hover:bg-white/10 hover:text-white/80"
         onClick={onDismiss}
       >
         <X size={13} />

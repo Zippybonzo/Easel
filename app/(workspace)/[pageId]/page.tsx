@@ -1,3 +1,4 @@
+import { coverImageUrl } from "@/lib/cover-url";
 import { resolvePageStyle } from "@/lib/page-style";
 import { getAuth } from "@/server/auth/current-user";
 import { waitUntil } from "@/server/cf";
@@ -20,6 +21,7 @@ import { WorkspaceGuard } from "@/ui/app/workspace-guard";
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { preload } from "react-dom";
 
 export async function generateMetadata({
   params,
@@ -38,21 +40,34 @@ export default async function PageRoute({
   params: Promise<{ pageId: string }>;
 }) {
   const { pageId } = await params;
-  const auth = await getAuth();
-  const user = auth?.user ?? null;
-  const [level, page] = await Promise.all([resolvePagePermission(user, pageId), getPage(pageId)]);
-  if (level === "none") notFound();
-  if (!page) notFound();
-
-  const [doc, ancestors, links, chrome] = await Promise.all([
+  // Everything that does not depend on who is asking starts now, alongside the session
+  // lookup, instead of after it and after the permission check: the rows are only used once
+  // the level below says the viewer may see them, so a denied request merely wastes a few
+  // indexed reads. This takes one to two sequential D1 round trips off every page load.
+  const pageRow = getPage(pageId);
+  // Drizzle queries run on every `.then`, so settle this one into a real promise first.
+  const docRow = Promise.resolve(
     db().query.pageDocuments.findFirst({
       columns: { snapshotJson: true },
       where: eq(pageDocuments.pageId, pageId),
     }),
-    pageAncestors(pageId).then((rows) => onlyVisible(user, rows)),
-    user ? backlinks(pageId).then((rows) => onlyVisible(user, rows)) : [],
+  );
+  const ancestorRows = pageAncestors(pageId);
+  const backlinkRows = backlinks(pageId);
+  for (const pending of [pageRow, docRow, ancestorRows, backlinkRows]) pending.catch(() => {});
+
+  const auth = await getAuth();
+  const user = auth?.user ?? null;
+  const [level, page, doc, ancestors, links, chrome] = await Promise.all([
+    resolvePagePermission(user, pageId),
+    pageRow,
+    docRow,
+    ancestorRows.then((rows) => onlyVisible(user, rows)),
+    user ? backlinkRows.then((rows) => onlyVisible(user, rows)) : [],
     pageChromeState(user?.id ?? null, pageId),
   ]);
+  if (level === "none") notFound();
+  if (!page) notFound();
 
   waitUntil(
     syncPageFileRefs(pageId, {
@@ -64,6 +79,11 @@ export default async function PageRoute({
   if (user) waitUntil(recordVisit(user.id, pageId));
 
   const canEdit = atLeast(level, "edit");
+
+  // The cover is a CSS background, which the browser would only discover after hydration.
+  // Preloading starts the download with the HTML instead.
+  const coverUrl = coverImageUrl(page.coverJson);
+  if (coverUrl) preload(coverUrl, { as: "image", fetchPriority: "high" });
 
   return (
     <>

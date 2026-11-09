@@ -3,7 +3,8 @@
 import { apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
-import { RotateCcw } from "@/ui/icons";
+import { EmptyState } from "@/ui/empty-state";
+import { CheckCircle2, RotateCcw } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
 
@@ -44,7 +45,12 @@ export function JobsSettings({ failures }: { failures: any[] }) {
           </div>
         ))
       ) : (
-        <p className="py-12 text-center text-[14px] text-[var(--text-tertiary)]">No failed jobs</p>
+        <EmptyState
+          compact
+          icon={<CheckCircle2 size={18} />}
+          title="No failed jobs"
+          description="Everything in the queue has run. Failures will show up here."
+        />
       )}
     </div>
   );

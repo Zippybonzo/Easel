@@ -663,6 +663,12 @@ export class PageDocument extends DurableObject<EaselEnv> {
       if (this.hadEditors) {
         this.hadEditors = false;
         await this.writeSnapshot(false);
+        // The snapshot alarm armed by the last edits now has nothing to do; left in place
+        // it would wake the object again just to find it clean.
+        if (!this.dirty && this.alarmAt) {
+          this.alarmAt = 0;
+          await this.ctx.storage.deleteAlarm();
+        }
       }
       this.releaseDoc();
     }
