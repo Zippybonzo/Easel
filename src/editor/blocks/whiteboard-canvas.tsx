@@ -262,9 +262,17 @@ function useElementSize(ref: React.RefObject<HTMLElement | null>) {
       );
     };
     measure();
+    // The first measure can land before the page has finished laying out (the page reveal and
+    // the lazy chunk both shuffle sizes), so measure again once the frame has settled.
+    const frame = requestAnimationFrame(measure);
     const observer = new ResizeObserver(measure);
     observer.observe(node);
-    return () => observer.disconnect();
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, [ref]);
   return size;
 }
@@ -1036,12 +1044,6 @@ export function WhiteboardCanvas({
       ? "grab"
       : CURSORS[tool];
   const pad = 4 / view.zoom;
-  const visible = {
-    x: view.x,
-    y: view.y,
-    w: size.width / view.zoom,
-    h: size.height / view.zoom,
-  };
   const showGrid = view.zoom >= 0.35;
   const empty = !shapes.length && !preview.draft && !editing;
 
@@ -1085,7 +1087,13 @@ export function WhiteboardCanvas({
         aria-hidden
       >
         <defs>
-          <pattern id={`${uid}-grid`} width={24} height={24} patternUnits="userSpaceOnUse">
+          <pattern
+            id={`${uid}-grid`}
+            width={24}
+            height={24}
+            patternUnits="userSpaceOnUse"
+            patternTransform={`translate(${-view.x * view.zoom} ${-view.y * view.zoom}) scale(${view.zoom})`}
+          >
             <circle
               cx={12}
               cy={12}
@@ -1094,16 +1102,8 @@ export function WhiteboardCanvas({
             />
           </pattern>
         </defs>
+        {showGrid ? <rect width="100%" height="100%" fill={`url(#${uid}-grid)`} /> : null}
         <g transform={`scale(${view.zoom}) translate(${-view.x} ${-view.y})`}>
-          {showGrid ? (
-            <rect
-              x={visible.x}
-              y={visible.y}
-              width={visible.w}
-              height={visible.h}
-              fill={`url(#${uid}-grid)`}
-            />
-          ) : null}
           <ShapesLayer
             shapes={shapes}
             offset={preview.offset}
