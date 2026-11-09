@@ -287,8 +287,14 @@ function CollaborativeEditor({
   const [pastedUrl, setPastedUrl] = useState<PastedUrl | null>(null);
   const closePasteMenu = useCallback(() => setPastedUrl(null), []);
   const editorContext = useMemo(
-    () => ({ pageId, teamspaceId, userId: user.id }),
-    [pageId, teamspaceId, user.id],
+    () => ({
+      pageId,
+      teamspaceId,
+      userId: user.id,
+      doc: provider.doc,
+      awareness: provider.awareness,
+    }),
+    [pageId, teamspaceId, user.id, provider],
   );
   const fragment = useMemo(() => provider.doc.getXmlFragment("document"), [provider]);
 
@@ -456,12 +462,15 @@ function CollaborativeEditor({
     if (readOnly) return;
     const blocks = getTargetBlocks();
     if (!blocks.length) return;
-    for (const b of blocks) {
+    // Copies go after the last selected block, in order: A B C becomes A B C A' B' C'.
+    const copies = blocks.map((b: any) => {
       const copy = JSON.parse(JSON.stringify(b)) as Record<string, unknown>;
       const { id: _droppedId, ...rest } = copy;
       void _droppedId;
-      editor.insertBlocks([rest], b.id ?? b, "after");
-    }
+      return rest;
+    });
+    const last = blocks[blocks.length - 1];
+    editor.insertBlocks(copies, last.id ?? last, "after");
   };
   const doDeleteBlocks = () => {
     if (readOnly) return;
@@ -501,9 +510,11 @@ function CollaborativeEditor({
     } else if (mod && !e.shiftKey && !e.altKey && (e.key === "]" || e.key === "[")) {
       // Notion's indent / outdent. Works from anywhere, including table cells, where Tab and
       // Shift+Tab walk between cells instead of nesting the table.
-      e.preventDefault();
-      e.stopPropagation();
-      if (!readOnly) indentSelection(editor, e.key === "]" ? "in" : "out");
+      // Only consumed when it did something, so Cmd+[ still goes Back in a read-only page.
+      if (!readOnly && indentSelection(editor, e.key === "]" ? "in" : "out")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     } else if (e.key === "Tab" && e.shiftKey && !mod && !e.altKey && !readOnly) {
       // Shift+Tab in a table's first cell has nowhere to go; lift the whole table instead.
       const view = liveView(editor);

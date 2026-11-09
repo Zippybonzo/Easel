@@ -1,10 +1,18 @@
+import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
 
-const { EaselProvider, reconnectDelay } = await import("@/editor/collab/provider");
+const {
+  AWARENESS_PEER_TIMEOUT_MS,
+  AWARENESS_RENEW_MS,
+  EaselProvider,
+  HIDDEN_PARK_MS,
+  IDLE_PARK_MS,
+  reconnectDelay,
+} = await import("@/editor/collab/provider");
 
 class FakeSocket {
   static CONNECTING = 0;
@@ -51,8 +59,10 @@ function sync(socket: FakeSocket) {
   socket.onmessage?.({ data: encoding.toUint8Array(encoder).buffer });
 }
 
-function peerJoins(socket: FakeSocket): awarenessProtocol.Awareness {
-  const peer = new awarenessProtocol.Awareness(new Y.Doc());
+function peerJoins(
+  socket: FakeSocket,
+  peer = new awarenessProtocol.Awareness(new Y.Doc()),
+): awarenessProtocol.Awareness {
   clearInterval(peer._checkInterval);
   peer.setLocalStateField("user", { name: "Peer" });
   const encoder = encoding.createEncoder();
@@ -63,6 +73,21 @@ function peerJoins(socket: FakeSocket): awarenessProtocol.Awareness {
   );
   socket.onmessage?.({ data: encoding.toUint8Array(encoder).buffer });
   return peer;
+}
+
+/** The local client's state in the last awareness message the socket sent. */
+function lastSentState(socket: FakeSocket, clientId: number): unknown {
+  const message = socket.sent.filter((m) => m[0] === 1).at(-1)!;
+  const receiver = new awarenessProtocol.Awareness(new Y.Doc());
+  clearInterval(receiver._checkInterval);
+  receiver.setLocalState(null);
+  const decoder = decoding.createDecoder(message);
+  decoding.readVarUint(decoder);
+  const update = decoding.readVarUint8Array(decoder);
+  const length = decoding.readVarUint(decoding.createDecoder(update));
+  expect(length).toBeGreaterThan(0);
+  awarenessProtocol.applyAwarenessUpdate(receiver, update, "test");
+  return receiver.getStates().get(clientId) ?? null;
 }
 
 describe("collab provider", () => {
@@ -97,6 +122,8 @@ describe("collab provider", () => {
     const provider = new EaselProvider("page");
     const socket = latest();
     socket.open();
+    peerJoins(socket);
+    vi.advanceTimersByTime(100);
     const before = awarenessMessages(socket);
     provider.awareness.setLocalStateField("cursor", 1);
     provider.awareness.setLocalStateField("cursor", 2);
@@ -177,7 +204,7 @@ describe("collab provider", () => {
   const renew = (awareness: awarenessProtocol.Awareness) =>
     awareness.setLocalState(awareness.getLocalState());
 
-  it("does not renew its awareness while nobody else is on the page", () => {
+  it("sends no awareness at all while nobody else is on the page", () => {
     const provider = new EaselProvider("page");
     const socket = latest();
     socket.open();
@@ -191,7 +218,11 @@ describe("collab provider", () => {
     }
     expect(awarenessMessages(socket)).toBe(before);
     expect(socket.pings).toBe(4);
+    // Cursor moves have nobody to reach either; whoever joins gets the current state.
     provider.awareness.setLocalStateField("cursor", 1);
+    vi.advanceTimersByTime(100);
+    expect(awarenessMessages(socket)).toBe(before);
+    peerJoins(socket);
     vi.advanceTimersByTime(100);
     expect(awarenessMessages(socket)).toBe(before + 1);
     provider.destroy();
@@ -225,6 +256,130 @@ describe("collab provider", () => {
     socket.close(1006);
     vi.advanceTimersByTime(90_000);
     expect(socket.pings).toBe(1);
+    provider.destroy();
+  });
+  function connected() {
+    const provider = new EaselProvider("page");
+    const socket = latest();
+    socket.open();
+    sync(socket);
+    provider.setUser({ id: "u1", name: "Me", color: "#000" });
+    return { provider, socket };
+  }
+
+  it("renews an unchanged state once a minute while a peer is present", () => {
+    const { provider, socket } = connected();
+    const peer = peerJoins(socket);
+    vi.advanceTimersByTime(100);
+    const before = awarenessMessages(socket);
+    vi.advanceTimersByTime(AWARENESS_RENEW_MS - 1000);
+    expect(awarenessMessages(socket)).toBe(before);
+    // Keep the peer alive the way it would renew itself.
+    peerJoins(socket, peer);
+    vi.advanceTimersByTime(10_000);
+    expect(awarenessMessages(socket)).toBe(before + 1);
+    provider.destroy();
+  });
+
+  it("drops a silent peer locally without telling the Durable Object", () => {
+    const { provider, socket } = connected();
+    const peer = peerJoins(socket);
+    vi.advanceTimersByTime(100);
+    const before = awarenessMessages(socket);
+    vi.advanceTimersByTime(AWARENESS_PEER_TIMEOUT_MS - 10_000);
+    expect(provider.awareness.getStates().has(peer.clientID)).toBe(true);
+    vi.advanceTimersByTime(15_000);
+    expect(provider.awareness.getStates().has(peer.clientID)).toBe(false);
+    // Two renewals went out while the peer was there; nothing for the timeout itself.
+    expect(awarenessMessages(socket)).toBe(before + 2);
+    vi.advanceTimersByTime(AWARENESS_RENEW_MS * 3);
+    expect(awarenessMessages(socket)).toBe(before + 2);
+    provider.destroy();
+  });
+
+  it("withdraws its cursor while hidden and restores it when shown", () => {
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", page);
+    const { provider, socket } = connected();
+    const peer = peerJoins(socket);
+    vi.advanceTimersByTime(100);
+    const before = awarenessMessages(socket);
+    page.visibilityState = "hidden";
+    page.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(HIDDEN_PARK_MS - 5000);
+    expect(provider.awareness.getLocalState()).not.toBeNull();
+    // The check runs every 5s, so parking lands within one tick of the threshold.
+    vi.advanceTimersByTime(10_000);
+    expect(provider.awareness.getLocalState()).toBeNull();
+    expect(awarenessMessages(socket)).toBe(before + 1);
+    expect(lastSentState(socket, provider.doc.clientID)).toBeNull();
+    // Hidden for a long time: the peer keeps renewing, we send nothing more.
+    for (let i = 0; i < 10; i++) {
+      peerJoins(socket, peer);
+      vi.advanceTimersByTime(AWARENESS_RENEW_MS);
+    }
+    expect(awarenessMessages(socket)).toBe(before + 1);
+    page.visibilityState = "visible";
+    page.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(100);
+    expect(awarenessMessages(socket)).toBe(before + 2);
+    expect(lastSentState(socket, provider.doc.clientID)).toMatchObject({ user: { name: "Me" } });
+    provider.destroy();
+  });
+
+  it("withdraws its cursor after five idle minutes and restores it on input", () => {
+    const { provider, socket } = connected();
+    const peer = peerJoins(socket);
+    vi.advanceTimersByTime(100);
+    for (let elapsed = 0; elapsed < IDLE_PARK_MS; elapsed += AWARENESS_RENEW_MS) {
+      peerJoins(socket, peer);
+      vi.advanceTimersByTime(AWARENESS_RENEW_MS);
+    }
+    expect(provider.awareness.getLocalState()).toBeNull();
+    const before = awarenessMessages(socket);
+    window.dispatchEvent(new Event("pointermove"));
+    expect(provider.awareness.getLocalState()).toMatchObject({ user: { name: "Me" } });
+    vi.advanceTimersByTime(100);
+    expect(awarenessMessages(socket)).toBe(before + 1);
+    provider.destroy();
+  });
+
+  it("answers a peer that comes back after withdrawing", () => {
+    const { provider, socket } = connected();
+    const peer = peerJoins(socket);
+    vi.advanceTimersByTime(100);
+    const remove = (state: Record<string, unknown> | null) => {
+      peer.setLocalState(state);
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 1);
+      encoding.writeVarUint8Array(
+        encoder,
+        awarenessProtocol.encodeAwarenessUpdate(peer, [peer.clientID]),
+      );
+      socket.onmessage?.({ data: encoding.toUint8Array(encoder).buffer });
+    };
+    remove(null);
+    expect(provider.awareness.getStates().has(peer.clientID)).toBe(false);
+    const before = awarenessMessages(socket);
+    remove({ user: { name: "Peer" } });
+    vi.advanceTimersByTime(100);
+    expect(awarenessMessages(socket)).toBe(before + 1);
+    provider.destroy();
+  });
+
+  it("tells a newcomer it has no cursor when it parked while alone", () => {
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", page);
+    const { provider, socket } = connected();
+    page.visibilityState = "hidden";
+    page.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(HIDDEN_PARK_MS + 5000);
+    const before = awarenessMessages(socket);
+    expect(provider.awareness.getLocalState()).toBeNull();
+    peerJoins(socket);
+    vi.advanceTimersByTime(100);
+    expect(awarenessMessages(socket)).toBe(before + 1);
+    expect(lastSentState(socket, provider.doc.clientID)).toBeNull();
     provider.destroy();
   });
 });

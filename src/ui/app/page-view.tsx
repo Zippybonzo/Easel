@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { coverImageUrl } from "@/lib/cover-url";
 import { debounce } from "@/lib/debounce";
 import { apiPatch } from "@/lib/fetcher";
 import { useImageReady } from "@/lib/motion";
@@ -10,7 +11,6 @@ import {
   type PageStyleEventDetail,
   pageStyleAttributes,
 } from "@/lib/page-style";
-import { fileSrc } from "@/lib/upload";
 import { isEmptyDocument } from "@/templates/empty";
 import { requestComment } from "@/ui/comments/compose-request";
 import {
@@ -120,7 +120,7 @@ const PageAction = forwardRef<
     ref={ref}
     type="button"
     {...props}
-    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] max-sm:w-[30px] max-sm:justify-center max-sm:px-0"
+    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] max-sm:w-[30px] max-sm:justify-center max-sm:px-0"
   >
     <span className="flex h-[15px] w-[15px] items-center justify-center">{icon}</span>
     <span className="max-sm:sr-only">{children}</span>
@@ -435,12 +435,7 @@ export function PageView({
   };
 
   const position = draftPosition ?? cover?.position ?? 50;
-  const coverImage =
-    cover?.type === "file"
-      ? fileSrc(cover.fileId, "large")
-      : cover?.type === "external"
-        ? cover.url
-        : null;
+  const coverImage = coverImageUrl(cover);
 
   useEffect(() => {
     coverSize.current = null;

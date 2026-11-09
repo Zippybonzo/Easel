@@ -29,11 +29,13 @@ import { useToast } from "../toast";
 import { useLatch } from "../use-latch";
 import { useInternalLinkRouting } from "./internal-links";
 import { clearNavigation, peekNavigation, useNavIntent } from "./nav-intent";
+import { NavProgress } from "./nav-progress";
 import type { PanelKind } from "./panels";
 import { PendingPage } from "./pending-page";
-import { useTheme, useWorkspace } from "./providers";
+import { resolveTheme, useTheme, useWorkspace } from "./providers";
 import { Sidebar } from "./sidebar";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
+import { warmEditor } from "./warm";
 
 const RightPanel = dynamic(() => import("./panels").then((m) => m.RightPanel), {
   ssr: false,
@@ -131,7 +133,7 @@ export function Shell({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { theme, setTheme } = useTheme();
+  const { preference, setTheme } = useTheme();
   const { workspace } = useWorkspace();
   const { toast } = useToast();
   const navRef = useRef<{
@@ -163,6 +165,7 @@ export function Shell({
 
   useEffect(() => {
     const warm = () => {
+      warmEditor();
       void import("./quick-find");
       void import("./panels");
     };
@@ -277,7 +280,7 @@ export function Shell({
       }
       if (matches(e, "mod+shift+l")) {
         e.preventDefault();
-        setTheme(theme === "dark" ? "light" : "dark");
+        setTheme(resolveTheme(preference) !== "light" ? "light" : "dark");
         return;
       }
       if (matches(e, "mod+,") && !typing) {
@@ -314,7 +317,7 @@ export function Shell({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [collapsed, isMobile, onCollapsedChange, router, setTheme, theme, toast]);
+  }, [collapsed, isMobile, onCollapsedChange, router, setTheme, preference, toast]);
 
   const value = useMemo(
     () => ({
@@ -431,6 +434,7 @@ export function Shell({
       <Suspense fallback={null}>
         <HistoryHost page={pageMeta} />
       </Suspense>
+      <NavProgress />
     </ShellContext.Provider>
   );
 }

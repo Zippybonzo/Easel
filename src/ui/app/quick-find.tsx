@@ -36,7 +36,7 @@ import { type PreviewCache, PreviewPane, type PreviewSeed } from "../search/prev
 import { useToast } from "../toast";
 import { type NavIntent, announceNavigation } from "./nav-intent";
 import { PageContextMenu } from "./page-actions";
-import { useTheme, useWorkspace } from "./providers";
+import { resolveTheme, useTheme, useWorkspace } from "./providers";
 
 type RecentItem = {
   id: string;
@@ -107,7 +107,8 @@ export function QuickFind({
   onOpenChange: (v: boolean) => void;
 }) {
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
+  const { preference, setTheme } = useTheme();
+  const isDarkNow = resolveTheme(preference) !== "light";
   const { workspace } = useWorkspace();
   const { toast } = useToast();
   const [query, setQuery] = useState("");
@@ -291,6 +292,8 @@ export function QuickFind({
     >
       <Command
         label="Quick find"
+        role="dialog"
+        aria-modal="true"
         shouldFilter={false}
         value={value}
         onValueChange={setValue}
@@ -324,9 +327,13 @@ export function QuickFind({
             e.target.selectionEnd === e.target.value.length
           ) {
             // Move into the preview: its outline first, otherwise its first toggle or heading.
-            const into = e.currentTarget.querySelector<HTMLElement>(
-              "[data-preview-outline] [tabindex='0'], aside[aria-label='Preview'] [data-preview-target], aside[aria-label='Preview'] [aria-expanded]",
-            );
+            const root = e.currentTarget;
+            const into =
+              root.querySelector<HTMLElement>("[data-preview-outline] [tabindex='0']") ??
+              root.querySelector<HTMLElement>(
+                "aside[aria-label='Preview'] [data-preview-target]",
+              ) ??
+              root.querySelector<HTMLElement>("aside[aria-label='Preview'] [aria-expanded]");
             if (into) {
               e.preventDefault();
               into.focus();
@@ -470,13 +477,19 @@ export function QuickFind({
 
         <div className="flex min-h-0 flex-1">
           <Command.List className="easel-scroll min-w-0 flex-1 overflow-y-auto p-1.5">
-            <Command.Empty className="px-3 py-10 text-center text-[13px] text-[var(--text-tertiary)]">
+            <Command.Empty className="flex flex-col items-center gap-2 px-3 py-10 text-center text-[13px] text-[var(--text-tertiary)]">
               {searchFailed ? (
                 <ErrorNotice compact title="Search failed" onRetry={retrySearch} />
-              ) : searching ? (
-                "No results found"
               ) : (
-                "Start typing to search"
+                <>
+                  <span
+                    className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--bg-hover)]"
+                    aria-hidden
+                  >
+                    <Search size={16} />
+                  </span>
+                  {searching ? "No results found" : "Start typing to search"}
+                </>
               )}
             </Command.Empty>
 
@@ -589,10 +602,10 @@ export function QuickFind({
                 />
                 <ActionItem
                   id="theme"
-                  icon={theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
-                  title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                  icon={isDarkNow ? <Sun size={14} /> : <Moon size={14} />}
+                  title={isDarkNow ? "Switch to light mode" : "Switch to dark mode"}
                   onSelect={() => {
-                    setTheme(theme === "dark" ? "light" : "dark");
+                    setTheme(isDarkNow ? "light" : "dark");
                     onOpenChange(false);
                   }}
                 />

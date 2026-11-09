@@ -255,6 +255,7 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
       token: text(),
       height: { type: "number", default: 620 },
     }),
+    whiteboard: atomBlock({ ...defaultProps, height: { type: "number", default: 480 } }),
     column: { content: "none", group: "bnBlock", props: { width: { type: "number", default: 1 } } },
     columnList: { content: "none", group: "bnBlock", props: {} },
   },

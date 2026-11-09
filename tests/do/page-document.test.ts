@@ -1228,4 +1228,27 @@ describe("PageDocument snapshot debounce", () => {
     });
     editor.close();
   });
+
+  it("drops the pending snapshot alarm once the last editor leaves and the snapshot is written", async () => {
+    const pageId = "page-close-alarm";
+    await seedPage(pageId, JSON.stringify(seededBlocks));
+    const editor = await openClient(pageId, "edit", { userId: "alice" });
+    appendToGroup(editor.doc, "typed then left");
+    expect(await waitFor(async () => !!(await internals(pageId, (i) => i.dirty)))).toBe(true);
+    expect(
+      await internals(pageId, async (_i, state) => (await state.storage.getAlarm()) !== null),
+    ).toBe(true);
+    editor.close();
+    expect(
+      await waitFor(async () =>
+        ((await documentRow(pageId))?.plain_text ?? "").includes("typed then left"),
+      ),
+    ).toBe(true);
+    expect(
+      await waitFor(
+        async () =>
+          (await internals(pageId, async (_i, state) => await state.storage.getAlarm())) === null,
+      ),
+    ).toBe(true);
+  });
 });

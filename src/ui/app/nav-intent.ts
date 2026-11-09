@@ -38,6 +38,8 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+export { subscribe as subscribeNavigation };
+
 export function useNavIntent(): NavIntent | null {
   return useSyncExternalStore(
     subscribe,

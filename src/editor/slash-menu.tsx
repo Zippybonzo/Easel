@@ -568,6 +568,15 @@ export function buildSlashItems(
     "$$",
   );
   add(
+    "whiteboard",
+    "Whiteboard",
+    GROUPS.advanced,
+    "Sketch and diagram together on a shared canvas.",
+    ["whiteboard", "draw", "drawing", "sketch", "canvas", "excalidraw", "freehand"],
+    icon(PenTool),
+    () => insertBlock(editor, { type: "whiteboard" }),
+  );
+  add(
     "button",
     "Button",
     GROUPS.advanced,

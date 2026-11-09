@@ -382,7 +382,7 @@ function TopbarImpl({
                 >
                   <MessageSquare size={17} />
                   {page.openThreads ? (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--accent)] px-0.5 text-[9px] font-semibold text-white">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--accent)] px-0.5 text-[9px] font-semibold tabular-nums text-white">
                       {page.openThreads}
                     </span>
                   ) : null}

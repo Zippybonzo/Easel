@@ -19,3 +19,4 @@ wrangler.json
 wrangler.toml
 .DS_Store
 .claude/worktrees/
+.idea/

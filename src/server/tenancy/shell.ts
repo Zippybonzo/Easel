@@ -25,7 +25,7 @@ const shellWorkspace = cache(async (): Promise<WorkspaceContext | null> => {
   return requireWorkspaceContext().catch(() => null);
 });
 
-export async function resolveShellWorkspace(_auth: AuthContext): Promise<WorkspaceContext | null> {
+export async function resolveShellWorkspace(_auth?: AuthContext): Promise<WorkspaceContext | null> {
   return shellWorkspace();
 }
 

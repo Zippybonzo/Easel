@@ -18,6 +18,20 @@ const CLOSE_SYNC_TIMEOUT = 4000;
 const CLOSE_ACCESS_ENDED = 4403;
 
 const AWARENESS_DELAY_MS = 100;
+/**
+ * Every awareness message wakes the page's Durable Object, which then stays billed for
+ * ~10s. y-protocols re-sends an unchanged state every 15s and drops silent peers after
+ * 30s, which with two tabs open keeps the object resident around the clock. We run our
+ * own, slower clock instead (all clients run this code, so they agree on it).
+ */
+export const AWARENESS_RENEW_MS = 60_000;
+export const AWARENESS_PEER_TIMEOUT_MS = 150_000;
+const AWARENESS_CHECK_MS = 5_000;
+/** A tab hidden this long withdraws its cursor, so it stops renewing it. */
+export const HIDDEN_PARK_MS = 15_000;
+/** A visible tab with no pointer or key input for this long does the same. */
+export const IDLE_PARK_MS = 5 * 60_000;
+const ACTIVITY_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"];
 const PING_INTERVAL_MS = 30_000;
 const SYNC_TIMEOUT_MS = 15_000;
 const HEALTHY_AFTER_MS = 10_000;
@@ -48,8 +62,17 @@ export class EaselProvider {
   private healthyTimer: ReturnType<typeof setTimeout> | null = null;
   private awarenessTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
-  private localChanged = false;
   private pendingAwareness = new Set<number>();
+  private checkTimer: ReturnType<typeof setInterval> | null = null;
+  /** Local awareness state set aside while the tab is hidden or idle. */
+  private parked: Record<string, unknown> | null = null;
+  private hiddenSince: number | null = null;
+  private lastActivity = Date.now();
+  /** Remote clients we currently hold a state for, to spot one (re)appearing. */
+  private present = new Set<number>();
+  /** When each remote state was last heard from, and when ours last changed or renewed. */
+  private seenAt = new Map<number, number>();
+  private localUpdatedAt = 0;
   private statusListeners = new Set<(status: ConnectionStatus, reason?: string) => void>();
   private customListeners = new Set<CustomEventHandler>();
   private syncedListeners = new Set<() => void>();
@@ -66,6 +89,7 @@ export class EaselProvider {
     this.pageId = pageId;
     this.doc = doc ?? new Y.Doc();
     this.awareness = new awarenessProtocol.Awareness(this.doc);
+    clearInterval(this.awareness._checkInterval);
     const protocol =
       typeof location !== "undefined" && location.protocol === "https:" ? "wss:" : "ws:";
     const host = typeof location !== "undefined" ? location.host : "";
@@ -77,6 +101,13 @@ export class EaselProvider {
     if (typeof window !== "undefined") {
       window.addEventListener("beforeunload", this.onUnload);
       window.addEventListener("online", this.onOnline);
+      for (const type of ACTIVITY_EVENTS)
+        window.addEventListener(type, this.onActivity, { passive: true });
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", this.onVisibility);
+        if (this.isHidden()) this.hiddenSince = Date.now();
+      }
+      this.checkTimer = setInterval(() => this.checkAwareness(), AWARENESS_CHECK_MS);
       if (userId) {
         this.offline = new OfflineDoc(pageId, this.doc, userId);
         void this.offline.ready.then(() => this.connect());
@@ -147,30 +178,51 @@ export class EaselProvider {
     this.send(encoding.toUint8Array(encoder));
   };
 
-  private onAwarenessChange = ({ added }: { added: number[] }, origin: unknown) => {
-    if (origin !== "remote") {
-      this.localChanged = true;
-      return;
+  private onAwarenessChange = (
+    { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
+    origin: unknown,
+  ) => {
+    for (const id of removed) this.present.delete(id);
+    if (origin !== "remote") return;
+    // Someone joined or came back (a peer returning from hidden/idle shows up as
+    // "updated", not "added"). The Durable Object forgets awareness when it hibernates and
+    // we send nothing while alone (see below), so they may not have our state: tell them,
+    // even when it is null, so a stale copy held by the object is cleared.
+    let arrived = false;
+    for (const id of [...added, ...updated]) {
+      if (id === this.doc.clientID || this.present.has(id)) continue;
+      this.present.add(id);
+      arrived = true;
     }
-    // Someone joined. The Durable Object forgets awareness when it hibernates, so they
-    // may not have our state yet; we no longer renew it while alone (see below).
-    if (added.some((id) => id !== this.doc.clientID) && this.awareness.getLocalState()) {
+    if (arrived) {
       this.pendingAwareness.add(this.doc.clientID);
       this.awarenessTimer ??= setTimeout(() => this.flushAwareness(), AWARENESS_DELAY_MS);
     }
   };
 
+  private hasPeers(): boolean {
+    for (const id of this.awareness.getStates().keys()) if (id !== this.doc.clientID) return true;
+    return false;
+  }
+
   private onAwarenessUpdate = (
     { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
     origin: unknown,
   ) => {
-    if (origin === "remote") return;
-    const renewal = !this.localChanged && !added.length && !removed.length;
-    this.localChanged = false;
-    // y-protocols re-sends an unchanged state every 15s so peers do not time it out.
-    // With nobody else here that message only wakes the page's Durable Object from
-    // hibernation, so an idle tab would keep the object resident indefinitely.
-    if (renewal && this.awareness.getStates().size <= 1) return;
+    const now = Date.now();
+    for (const id of removed) this.seenAt.delete(id);
+    if (origin === "remote") {
+      for (const id of [...added, ...updated]) this.seenAt.set(id, now);
+      return;
+    }
+    // Timeouts are a local judgement; the Durable Object drops a peer's state itself
+    // when its socket closes, so there is nothing to tell anyone.
+    if (origin === "timeout") return;
+    this.localUpdatedAt = now;
+    // With nobody else here any awareness message only wakes the page's Durable Object
+    // from hibernation. Cursor moves, renewals and removals are all skipped; whoever
+    // arrives next gets our current state from onAwarenessChange.
+    if (!this.hasPeers()) return;
     for (const id of [...added, ...updated, ...removed]) this.pendingAwareness.add(id);
     if (removed.length) {
       this.flushAwareness();
@@ -192,6 +244,65 @@ export class EaselProvider {
       awarenessProtocol.encodeAwarenessUpdate(this.awareness, changed),
     );
     this.send(encoding.toUint8Array(encoder));
+  }
+
+  private isHidden(): boolean {
+    return typeof document !== "undefined" && document.visibilityState === "hidden";
+  }
+
+  private onActivity = () => {
+    this.lastActivity = Date.now();
+    if (this.parked && !this.isHidden()) this.unpark();
+  };
+
+  private onVisibility = () => {
+    if (this.isHidden()) {
+      this.hiddenSince ??= Date.now();
+      return;
+    }
+    this.hiddenSince = null;
+    this.onActivity();
+  };
+
+  /**
+   * Withdraw the cursor while the tab is hidden or idle. A withdrawn state is never
+   * renewed, so a background tab sends nothing but auto-answered pings and the page's
+   * Durable Object can hibernate even with several tabs open. The state comes back
+   * unchanged on the next input or when the tab is shown again.
+   */
+  private park() {
+    const state = this.awareness.getLocalState();
+    if (this.parked || !state) return;
+    this.parked = state;
+    this.awareness.setLocalState(null);
+  }
+
+  private unpark() {
+    const state = this.parked;
+    if (!state) return;
+    this.parked = null;
+    this.awareness.setLocalState(state);
+  }
+
+  /** Replaces y-protocols' 3s check: slower renewal, longer peer timeout, idle parking. */
+  private checkAwareness() {
+    const now = Date.now();
+    const hiddenFor = this.hiddenSince === null ? 0 : now - this.hiddenSince;
+    if (hiddenFor >= HIDDEN_PARK_MS || now - this.lastActivity >= IDLE_PARK_MS) this.park();
+    const local = this.awareness.getLocalState();
+    if (local && now - this.localUpdatedAt >= AWARENESS_RENEW_MS && this.hasPeers())
+      this.awareness.setLocalState(local);
+    // Our own clock rather than y-protocols' meta.lastUpdated, so a renewal and a timeout
+    // are measured the same way on every client.
+    const stale: number[] = [];
+    for (const [id, at] of this.seenAt)
+      if (
+        id !== this.doc.clientID &&
+        this.awareness.states.has(id) &&
+        now - at >= AWARENESS_PEER_TIMEOUT_MS
+      )
+        stale.push(id);
+    if (stale.length) awarenessProtocol.removeAwarenessStates(this.awareness, stale, "timeout");
   }
 
   private onUnload = () => {
@@ -348,7 +459,8 @@ export class EaselProvider {
   }
 
   setUser(user: { name: string; color: string; avatarUrl?: string | null; id: string }) {
-    this.awareness.setLocalStateField("user", user);
+    if (this.parked) this.parked = { ...this.parked, user };
+    else this.awareness.setLocalStateField("user", user);
   }
 
   destroy() {
@@ -356,12 +468,17 @@ export class EaselProvider {
     this.clearTimers();
     if (this.awarenessTimer) clearTimeout(this.awarenessTimer);
     this.awarenessTimer = null;
+    if (this.checkTimer) clearInterval(this.checkTimer);
+    this.checkTimer = null;
     this.doc.off("update", this.onDocUpdate);
     this.awareness.off("change", this.onAwarenessChange);
     this.awareness.off("update", this.onAwarenessUpdate);
     if (typeof window !== "undefined") {
       window.removeEventListener("beforeunload", this.onUnload);
       window.removeEventListener("online", this.onOnline);
+      for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, this.onActivity);
+      if (typeof document !== "undefined")
+        document.removeEventListener("visibilitychange", this.onVisibility);
     }
     awarenessProtocol.removeAwarenessStates(this.awareness, [this.doc.clientID], "destroy");
     this.socket?.close();

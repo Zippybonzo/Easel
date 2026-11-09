@@ -32,28 +32,29 @@ export default async function ViewRoute({
   params: Promise<{ pageId: string; viewId: string }>;
 }) {
   const { pageId, viewId } = await params;
+  const ancestorRows = pageAncestors(pageId);
+  ancestorRows.catch(() => {});
   const auth = await getAuth();
-  const [level, page, view] = await Promise.all([
-    resolvePagePermission(auth?.user ?? null, pageId),
+  const user = auth?.user ?? null;
+  const [level, page, view, ancestors, chrome] = await Promise.all([
+    resolvePagePermission(user, pageId),
     getPage(pageId),
     first(
       "SELECT 1 AS ok FROM views WHERE id = ? AND (container_id = ? OR (database_id = ? AND container_id IS NULL))",
       [viewId, pageId, pageId],
     ),
+    ancestorRows.then((rows) => onlyVisible(user, rows)),
+    pageChromeState(user?.id ?? null, pageId),
   ]);
   if (level === "none") notFound();
   if (!page || page.kind !== "database" || !view) notFound();
   const wiki = !!(page.pageSettingsJson as { wiki?: boolean } | null)?.wiki;
-  const [ancestors, chrome, doc] = await Promise.all([
-    pageAncestors(pageId).then((rows) => onlyVisible(auth?.user ?? null, rows)),
-    pageChromeState(auth?.user.id ?? null, pageId),
-    wiki
-      ? first<{ snapshot_json: string | null }>(
-          "SELECT snapshot_json FROM page_documents WHERE page_id = ?",
-          [pageId],
-        )
-      : null,
-  ]);
+  const doc = wiki
+    ? await first<{ snapshot_json: string | null }>(
+        "SELECT snapshot_json FROM page_documents WHERE page_id = ?",
+        [pageId],
+      )
+    : null;
 
   return (
     <>

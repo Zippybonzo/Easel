@@ -77,6 +77,7 @@ import {
   zoneFromEvent,
 } from "./sidebar-dnd";
 import { TrashPopover } from "./trash-popover";
+import { warmPageBody } from "./warm";
 import { WorkspaceContextMenu, WorkspaceSwitcher } from "./workspace-switcher";
 
 const MIN_WIDTH = 180;
@@ -183,7 +184,7 @@ function useIsActive(id: string) {
 const isPlainClick = (e: React.MouseEvent) =>
   e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
-function usePrefetchOnIntent(href: string) {
+function usePrefetchOnIntent(href: string, kind?: SidebarNode["kind"]) {
   const router = useRouter();
   return useMemo(() => {
     let done = false;
@@ -191,9 +192,11 @@ function usePrefetchOnIntent(href: string) {
       if (done) return;
       done = true;
       router.prefetch(href);
+      warmPageBody(kind);
     };
-    return { onPointerEnter: prefetch, onFocus: prefetch };
-  }, [router, href]);
+    // Touch has no hover: the finger-down moment is the earliest sign of a tap.
+    return { onPointerEnter: prefetch, onFocus: prefetch, onTouchStart: prefetch };
+  }, [router, href, kind]);
 }
 
 function useNavigateTo() {
@@ -1115,7 +1118,7 @@ function NavTab({
 const RecentRow = memo(function RecentRow({ node }: { node: SidebarNode }) {
   const active = useIsActive(node.id);
   const navigate = useNavigateTo();
-  const prefetch = usePrefetchOnIntent(`/${node.id}`);
+  const prefetch = usePrefetchOnIntent(`/${node.id}`, node.kind);
   return (
     <PageContextMenu
       page={{
@@ -1289,7 +1292,7 @@ function Section({
                   size={12}
                   aria-hidden
                   className={cn(
-                    "shrink-0 text-[var(--text-tertiary)] opacity-0 transition-[transform,opacity] duration-150 group-hover:opacity-100",
+                    "shrink-0 text-[var(--text-tertiary)] opacity-0 transition-[transform,opacity] duration-150 group-focus-within:opacity-100 group-hover:opacity-100",
                     !open && "-rotate-90",
                   )}
                 />
@@ -1661,7 +1664,7 @@ const TreeItem = memo(function TreeItem({
   const active = useIsActive(node.id);
   const section = useContext(SectionContext);
   const navigate = useNavigateTo();
-  const prefetch = usePrefetchOnIntent(`/${node.id}`);
+  const prefetch = usePrefetchOnIntent(`/${node.id}`, node.kind);
   const setOpen = (next: boolean | ((prev: boolean) => boolean)) => {
     setAnimate(true);
     setOpenState((prev) => {

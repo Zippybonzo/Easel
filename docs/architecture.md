@@ -48,10 +48,9 @@ behave.
 
 Durable Objects are billed by memory held over wall-clock time, so both classes are built to
 stop holding anything. Keepalive pings are answered by `setWebSocketAutoResponse`, which never
-wakes the object. Editor clients skip y-protocols' 15-second awareness renewal while nobody
-else is on the page (it exists so peers do not time the state out) and re-announce their state
-when a peer appears, so an idle tab sends only those pings and the page's object stays
-hibernated instead of waking four times a minute. `PageDocument` releases its `Y.Doc` once the
+wakes the object. Editor clients send no awareness at all while nobody else is on the page and
+re-announce their state when a peer appears (see "Durable Object cost" below for the rest of
+the client-side rules). `PageDocument` releases its `Y.Doc` once the
 last socket closes and the snapshot is durable, keeps one pending snapshot alarm rather than
 re-arming per keystroke (the alarm pushes itself back while typing continues), and
 holds `locked` in memory instead of reading storage per message. Cursor and selection
@@ -112,6 +111,39 @@ Rate limits are counters, not caches. Authenticated guards (`search`, `presign`,
 `places`) use an isolate-local fixed window: exact per isolate, approximate globally, free.
 The unauthenticated form endpoint uses the shared `RateLimiter` Durable Object, which keeps
 counters in memory only and lets itself be evicted between bursts.
+
+## Durable Object cost
+
+The bill is dominated by Durable Object duration: 128 MB × wall-clock seconds for every moment
+an object is in memory and not hibernated. Every inbound WebSocket message (other than the
+auto-answered `"ping"`), alarm and `fetch` wakes an object and restarts a ~10s grace window
+before it can hibernate again, so the lever is how often idle-but-open tabs send anything.
+
+| Source | Rule | Where |
+|---|---|---|
+| Keepalive | `"ping"` every 30s, answered by `setWebSocketAutoResponse` without waking the object. Kept while hidden: it is free, and an idle connection dropped by the edge would cost a reconnect. | `provider.ts`, `providers.tsx` |
+| Awareness while alone | Nothing is sent (cursor moves, renewals, removals). When a peer appears — `added`, or a known peer coming back as `updated` — the client re-announces its current state, null included, so a stale copy held by the object is cleared. | `EaselProvider.onAwarenessUpdate` / `onAwarenessChange` |
+| Awareness renewal | y-protocols' 3s check (15s renewal, 30s peer timeout) is replaced: unchanged state renews every `AWARENESS_RENEW_MS` = 60s, only while a peer is present; silent peers are dropped locally after `AWARENESS_PEER_TIMEOUT_MS` = 150s, and that timeout is not broadcast. | `EaselProvider.checkAwareness` |
+| Hidden tab | After `HIDDEN_PARK_MS` = 15s hidden the local state is withdrawn (one removal message, only if a peer is present) and restored on `visibilitychange`. The socket stays open: a hibernated socket costs nothing, while closing and reopening would cost two wakes and a document load. | `EaselProvider.park` / `unpark` |
+| Idle tab | After `IDLE_PARK_MS` = 5 min without pointer, key, wheel, touch or focus input, the same withdrawal; any input restores it. | same |
+| Cursor bursts | Coalesced to one message per 100ms. This affects request count, not duration — the object is resident anyway while someone is moving. | `AWARENESS_DELAY_MS` |
+| Presence navigation | Announced 1.5s after navigation settles (`PRESENCE_NAVIGATE_DEBOUNCE_MS`) and only when the page id changes, so view switches and quick hops cost nothing. | `providers.tsx` |
+| Snapshot alarm | 2s after the last edit, at most 10s while edits continue; a session that ends while the alarm is pending writes its snapshot on close and deletes the alarm instead of being woken again. | `PageDocument.webSocketClose` / `alarm` |
+| Rate limiter | Memory-only, pruned lazily on the request path; no prune alarm (it used to wake each limiter shard every minute while any bucket lived). | `rate-limiter.ts` |
+
+Rough effect for one page open in two idle visible tabs: before, each tab renewed every 15s,
+so the page's object was woken every ~7.5s and never hibernated (~100% resident). Now each tab
+renews every 60s (~30% resident with the 10s grace) for at most five idle minutes, then nothing;
+hidden tabs go quiet after 15s. A single tab, or tabs of a user alone on a page, send nothing.
+
+Behaviour that follows from this: a collaborator's cursor disappears when their tab has been
+hidden for 15s or idle for five minutes and returns on their next input; a peer whose tab dies
+without closing its socket cleanly lingers for up to 150s (clean closes and navigation remove it
+at once). Clients from before this change still renew every 15s and drop silent peers after
+30s, so during a rollout an old client may hide a new client's idle cursor early.
+
+Server-side, comment and bookmark broadcasts call `/broadcast` on the page object; they follow a
+user action on a page whose object is usually already resident, so they are left as is.
 
 ## Measuring
 

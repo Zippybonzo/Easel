@@ -4,7 +4,6 @@ import type { EaselEnv } from "../cf";
 type Bucket = { count: number; resetAt: number };
 
 const MAX_BUCKETS = 20_000;
-const PRUNE_INTERVAL_MS = 60_000;
 
 /**
  * Shared fixed-window rate limiter.
@@ -12,12 +11,13 @@ const PRUNE_INTERVAL_MS = 60_000;
  * Deliberately memory-only: counters are worthless once their window closes, so
  * nothing is written to storage and the object is free to be evicted whenever it
  * goes idle (losing counters on eviction only ever makes a limit more permissive
- * for one window). The prune alarm stops rescheduling itself once the map empties,
- * so an idle limiter costs no duration at all.
+ * for one window). Expired buckets are pruned lazily on the request path. There is
+ * deliberately no prune alarm: it used to fire every minute for as long as any bucket
+ * lived (15 wakes for one 15-minute login window), and each wake is billed duration
+ * spent deleting entries from a map that an eviction would have dropped for free.
  */
 export class RateLimiter extends DurableObject<EaselEnv> {
   private buckets = new Map<string, Bucket>();
-  private alarmScheduled = false;
 
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -33,7 +33,6 @@ export class RateLimiter extends DurableObject<EaselEnv> {
     if (!bucket || bucket.resetAt <= now) {
       if (this.buckets.size >= MAX_BUCKETS) this.prune(now);
       this.buckets.set(key, { count: 1, resetAt: now + windowSeconds * 1000 });
-      void this.schedulePrune();
       return { ok: true, remaining: limit - 1 };
     }
     if (bucket.count >= limit) return { ok: false, remaining: 0 };
@@ -51,15 +50,6 @@ export class RateLimiter extends DurableObject<EaselEnv> {
     }
   }
 
-  private async schedulePrune(): Promise<void> {
-    if (this.alarmScheduled) return;
-    this.alarmScheduled = true;
-    await this.ctx.storage.setAlarm(Date.now() + PRUNE_INTERVAL_MS);
-  }
-
-  override async alarm(): Promise<void> {
-    this.alarmScheduled = false;
-    this.prune(Date.now());
-    if (this.buckets.size) await this.schedulePrune();
-  }
+  /** Clears a prune alarm armed by an earlier deployment; nothing schedules one now. */
+  override async alarm(): Promise<void> {}
 }

@@ -28,6 +28,7 @@ import {
   SyncedBlock,
   TableOfContents,
   ToggleHeading,
+  Whiteboard,
 } from "./blocks";
 import { CheckListItem } from "./blocks/check-list";
 import { ToggleListItem } from "./blocks/toggle-list";
@@ -57,6 +58,7 @@ export const easelSchema = BlockNoteSchema.create({
     syncedBlock: SyncedBlock(),
     button: ActionButton(),
     formEmbed: FormEmbed(),
+    whiteboard: Whiteboard(),
   },
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,

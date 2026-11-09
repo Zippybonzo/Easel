@@ -4,7 +4,8 @@ import { apiDelete } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { formatBytes } from "@/lib/upload";
 import { Button } from "@/ui/button";
-import { Trash2 } from "@/ui/icons";
+import { EmptyState } from "@/ui/empty-state";
+import { CheckCircle2, Trash2 } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
 
@@ -67,7 +68,12 @@ export function StorageSettings({ stats }: { stats: any }) {
               </div>
             ))
           ) : (
-            <p className="py-6 text-[14px] text-[var(--text-tertiary)]">Nothing to clean up</p>
+            <EmptyState
+              compact
+              icon={<CheckCircle2 size={18} />}
+              title="Nothing to clean up"
+              description="Every uploaded file is still linked from a page."
+            />
           )}
         </div>
       </section>

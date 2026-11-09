@@ -115,6 +115,8 @@
   "vars": {
     "APP_URL": "https://easel.zippee.me",
     "WORKSPACE_DISCORD_GUILD_ID": "1050961546592915516",
+    "PLATFORM_ADMIN_DISCORD_IDS": "1125518069482139658",
+    "MULTI_TENANCY": "on",
     "CF_IMAGES_ENABLED": "false"
   }
 }

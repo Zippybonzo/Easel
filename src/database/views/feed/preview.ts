@@ -9,7 +9,7 @@ type BlockNode = {
   children?: unknown;
 };
 
-const SKIPPED = new Set(["image", "video", "audio", "file", "divider", "pageBreak"]);
+const SKIPPED = new Set(["image", "video", "audio", "file", "divider", "pageBreak", "whiteboard"]);
 
 function inlineText(content: unknown): string {
   if (typeof content === "string") return content;

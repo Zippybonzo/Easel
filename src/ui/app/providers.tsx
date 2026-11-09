@@ -87,8 +87,6 @@ export type Theme = "light" | "dark" | "amoled" | "system";
 /** The theme actually on screen. */
 export type ResolvedTheme = "light" | "dark" | "amoled";
 
-export const THEMES: readonly Theme[] = ["system", "light", "dark", "amoled"];
-
 /** Browser chrome colour (`<meta name="theme-color">`) for each resolved theme. */
 export const THEME_COLORS: Record<ResolvedTheme, string> = {
   light: "#ffffff",
@@ -189,6 +187,7 @@ export function WorkspaceProvider({
   const [unreadCount, setUnreadCount] = useState(initialUnread);
   const [workspaceState, setWorkspace] = useState<WorkspaceInfo>(workspace);
   const socketRef = useRef<WebSocket | null>(null);
+  const announcedRef = useRef<string | null>(null);
   if (typeof window !== "undefined") setApiWorkspace(workspace.id);
 
   useLayoutEffect(() => {
@@ -215,7 +214,8 @@ export function WorkspaceProvider({
       socketRef.current = socket;
       socket.onopen = () => {
         retry = 0;
-        socket.send(JSON.stringify({ type: "navigate", pageId: currentPageId() }));
+        announcedRef.current = currentPageId();
+        socket.send(JSON.stringify({ type: "navigate", pageId: announcedRef.current }));
       };
       socket.onmessage = (event) => {
         try {
@@ -248,12 +248,26 @@ export function WorkspaceProvider({
     };
   }, [workspace.id, user.role]);
 
+  // Each announcement wakes the workspace's presence Durable Object (and fans out to
+  // every socket), so skip ones that do not change the page (switching a database's
+  // view, /:pageId/v/:viewId) and only announce where a burst of navigation settles.
   useEffect(() => {
-    const send = () =>
-      socketRef.current?.readyState === WebSocket.OPEN &&
-      socketRef.current.send(JSON.stringify({ type: "navigate", pageId: currentPageId() }));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const send = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const socket = socketRef.current;
+        const pageId = currentPageId();
+        if (socket?.readyState !== WebSocket.OPEN || pageId === announcedRef.current) return;
+        announcedRef.current = pageId;
+        socket.send(JSON.stringify({ type: "navigate", pageId }));
+      }, PRESENCE_NAVIGATE_DEBOUNCE_MS);
+    };
     window.addEventListener("easel:navigate", send);
-    return () => window.removeEventListener("easel:navigate", send);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("easel:navigate", send);
+    };
   }, []);
 
   const value = useMemo(
@@ -273,6 +287,8 @@ export function WorkspaceProvider({
     </WorkspaceContext.Provider>
   );
 }
+
+const PRESENCE_NAVIGATE_DEBOUNCE_MS = 1500;
 
 function currentPageId(): string | null {
   const match = /^\/([0-9A-HJKMNP-TV-Z]{26})/.exec(location.pathname);

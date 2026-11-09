@@ -208,7 +208,7 @@ export function SettingsDialog({
             "z-50 flex overflow-hidden bg-[var(--bg-primary)]",
             isMobile
               ? "easel-drawer fixed inset-0"
-              : "easel-modal fixed left-1/2 top-1/2 h-[82vh] w-[calc(100vw-48px)] max-w-[1000px] rounded-[12px]",
+              : "easel-modal fixed left-1/2 top-1/2 h-[82vh] w-[calc(100vw-48px)] max-w-[1000px] rounded-[14px]",
           )}
           style={
             isMobile
@@ -234,6 +234,7 @@ export function SettingsDialog({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search settings"
+                  aria-label="Search settings"
                   className="w-full bg-transparent text-[13px] outline-none placeholder:text-[var(--text-tertiary)]"
                 />
               </div>
@@ -254,6 +255,7 @@ export function SettingsDialog({
                     <button
                       key={t.id}
                       type="button"
+                      aria-current={tab === t.id ? "page" : undefined}
                       onClick={() => {
                         setTab(t.id);
                         setShowNav(false);

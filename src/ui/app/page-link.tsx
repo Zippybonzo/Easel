@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type CSSProperties, type ReactNode, useMemo } from "react";
 import { type NavIntent, announceNavigation } from "./nav-intent";
 import { PageContextMenu } from "./page-actions";
+import { warmPageBody } from "./warm";
 
 /**
  * Prefetch a route when the pointer or focus reaches its link, not when the link scrolls
@@ -12,7 +13,10 @@ import { PageContextMenu } from "./page-actions";
  * page load, which for lists (inbox, search, breadcrumbs, sidebar) adds up quickly.
  * Spread the result onto a `<Link prefetch={false}>`.
  */
-export function useIntentPrefetch(href: string | null | undefined) {
+export function useIntentPrefetch(
+  href: string | null | undefined,
+  kind?: "page" | "database" | null,
+) {
   const router = useRouter();
   return useMemo(() => {
     let done = false;
@@ -20,9 +24,11 @@ export function useIntentPrefetch(href: string | null | undefined) {
       if (done || !href) return;
       done = true;
       router.prefetch(href);
+      warmPageBody(kind);
     };
-    return { onPointerEnter: prefetch, onFocus: prefetch };
-  }, [router, href]);
+    // Touch has no hover: the finger-down moment is the earliest sign of a tap.
+    return { onPointerEnter: prefetch, onFocus: prefetch, onTouchStart: prefetch };
+  }, [router, href, kind]);
 }
 
 export function PageLink({
@@ -37,7 +43,7 @@ export function PageLink({
   children: ReactNode;
 }) {
   const href = `/${intent.id}`;
-  const prefetch = useIntentPrefetch(href);
+  const prefetch = useIntentPrefetch(href, intent.kind);
   return (
     <PageContextMenu
       page={{ id: intent.id, title: intent.title, icon: intent.icon, kind: intent.kind }}
