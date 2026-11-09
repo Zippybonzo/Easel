@@ -350,6 +350,7 @@ const glyph = (children: ReactNode) => (
   <svg
     width={16}
     height={16}
+    style={{ width: 16, height: 16 }}
     viewBox="0 0 16 16"
     fill="none"
     stroke="currentColor"
@@ -1072,8 +1073,17 @@ export function WhiteboardCanvas({
     >
       <svg
         ref={svgRef}
-        className="absolute inset-0 block h-full w-full"
-        style={{ touchAction: "none", cursor, fontFamily: "var(--font-sans)" }}
+        // BlockNote's `.bn-shadcn svg:not([class*=size-])` rule reverts width and height, which
+        // beats `h-full w-full` and shrinks the surface to the 300x150 default; `size-full`
+        // opts out of it and the inline size backs it up.
+        className="absolute inset-0 block size-full"
+        style={{
+          width: "100%",
+          height: "100%",
+          touchAction: "none",
+          cursor,
+          fontFamily: "var(--font-sans)",
+        }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => endGesture(event, false)}
@@ -1152,7 +1162,13 @@ export function WhiteboardCanvas({
             className="pointer-events-none absolute left-0 top-0 z-[2] flex items-start motion-safe:transition-transform motion-safe:duration-75"
             style={{ transform: `translate(${s.x}px, ${s.y}px)` }}
           >
-            <svg width={14} height={18} viewBox="0 0 14 18" aria-hidden>
+            <svg
+              width={14}
+              height={18}
+              viewBox="0 0 14 18"
+              style={{ width: 14, height: 18 }}
+              aria-hidden
+            >
               <path
                 d="M1 1v13.5l3.6-3.4 2.5 5.4 2.2-1-2.5-5.3H12z"
                 style={{ fill: peer.color, stroke: "var(--bg-primary)", strokeWidth: 1.2 }}
