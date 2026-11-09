@@ -28,10 +28,15 @@ export const viewport: Viewport = {
 const themeScript = `
 (function(){
   try {
-    var stored = localStorage.getItem('easel-theme') || 'system';
-    var dark = stored === 'dark' || (stored === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    var stored = localStorage.getItem('easel-theme');
+    var theme = stored === 'light' || stored === 'dark' || stored === 'amoled' ? stored
+      : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    var root = document.documentElement;
+    root.dataset.theme = theme;
+    root.style.colorScheme = theme === 'light' ? 'light' : 'dark';
+    var color = theme === 'amoled' ? '#000000' : theme === 'dark' ? '#191919' : '#ffffff';
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', color);
   } catch (e) {}
 })();
 `;

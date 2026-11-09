@@ -1,0 +1,106 @@
+"use client";
+
+import { cn } from "@/lib/cn";
+import type { PreviewHeading } from "@/server/db/queries/preview";
+import { ChevronRight, X } from "@/ui/icons";
+import { useState } from "react";
+
+/** The headings of the previewed page. Arrow keys move through it, Enter opens the page there. */
+export function PreviewOutline({
+  items,
+  selectedId,
+  selectedLabel,
+  onSelect,
+  onClear,
+}: {
+  items: PreviewHeading[];
+  selectedId: string | null;
+  /** Shown while a block that is not a heading is the jump target. */
+  selectedLabel: string | null;
+  onSelect: (id: string) => void;
+  onClear: () => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const showList = items.length >= 2;
+  if (!showList && !selectedId) return null;
+  const minLevel = Math.min(...items.map((h) => h.level));
+  const tabbable = items.some((h) => h.id === selectedId) ? selectedId : items[0]?.id;
+  const label =
+    (selectedId ? items.find((h) => h.id === selectedId)?.text : null) ??
+    selectedLabel ??
+    "selected block";
+
+  return (
+    <div className="shrink-0 border-b border-[var(--border)] px-2 py-1.5">
+      <div className="flex min-h-[22px] items-center gap-1 px-1">
+        {showList ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls="quick-find-outline"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setOpen((v) => !v)}
+            className="easel-hover -ml-1 flex items-center gap-0.5 rounded-[4px] px-1 py-0.5 text-[11px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          >
+            <ChevronRight
+              size={10}
+              strokeWidth={2.5}
+              className={cn("transition-transform duration-150", open && "rotate-90")}
+            />
+            Outline
+          </button>
+        ) : null}
+        {selectedId ? (
+          <span className="ml-auto flex min-w-0 items-center gap-1 rounded-full bg-[var(--accent-bg)] py-0.5 pl-2 pr-0.5 text-[11px] text-[var(--accent)]">
+            <span className="min-w-0 truncate">Opens at “{label}”</span>
+            <button
+              type="button"
+              aria-label="Open the page from the top instead"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onClear}
+              className="easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-[rgba(35,131,226,0.2)]"
+            >
+              <X size={9} />
+            </button>
+          </span>
+        ) : null}
+      </div>
+      {showList && open ? (
+        <nav aria-label="Page outline" data-preview-outline>
+          <ul
+            id="quick-find-outline"
+            className="easel-scroll mt-0.5 flex max-h-[96px] flex-col overflow-y-auto"
+          >
+            {items.map((h) => {
+              const selected = h.id === selectedId;
+              return (
+                <li key={h.id}>
+                  <button
+                    type="button"
+                    data-outline-id={h.id}
+                    tabIndex={h.id === tabbable ? 0 : -1}
+                    aria-current={selected ? "location" : undefined}
+                    title={h.text}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => onSelect(h.id)}
+                    style={{ paddingLeft: 8 + (h.level - minLevel) * 12 }}
+                    className={cn(
+                      "easel-hover block w-full truncate rounded-[4px] py-[3px] pr-2 text-left text-[12px] leading-[16px] hover:bg-[var(--bg-hover)]",
+                      h.level === minLevel
+                        ? "font-medium text-[var(--text-primary)]"
+                        : "text-[var(--text-secondary)]",
+                      selected &&
+                        "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[var(--accent-bg)]",
+                    )}
+                  >
+                    {h.text}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      ) : null}
+    </div>
+  );
+}

@@ -7,6 +7,7 @@ import { fileSrc } from "@/lib/upload";
 import {
   ArrowUpRight,
   Check,
+  ChevronRight,
   FileText,
   Globe,
   Music,
@@ -14,7 +15,7 @@ import {
   PlayCircle,
   Table2,
 } from "@/ui/icons";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } from "react";
 import { Icon } from "../icon";
 
 export const PREVIEW_BLOCK_LIMIT = 40;
@@ -27,7 +28,57 @@ type Block = {
   children?: Block[];
 };
 
-type Budget = { left: number };
+type Budget = {
+  left: number;
+  /** Blocks whose expanded state is flipped away from their default. */
+  flipped: ReadonlySet<string>;
+  /** The block chosen as the jump target. */
+  selected: string | null;
+  flip: (id: string) => void;
+  select?: (id: string) => void;
+};
+
+const isOpen = (ctx: Budget, id: string | undefined, defaultOpen: boolean) =>
+  id ? defaultOpen !== ctx.flipped.has(id) : defaultOpen;
+
+const isToggle = (block: Block) =>
+  block.type === "toggleListItem" ||
+  block.type === "toggleHeading" ||
+  (block.type === "heading" && block.props?.isToggleable === true);
+
+/**
+ * Ids of the collapsed-by-default toggles that contain `id`, outermost first, or null when the
+ * block is not in the tree. Opening these reveals the block.
+ */
+export function toggleAncestors(blocks: unknown[], id: string): string[] | null {
+  const walk = (list: Block[], trail: string[]): string[] | null => {
+    for (const block of list) {
+      if (!block) continue;
+      if (block.id === id) return trail;
+      if (block.children?.length) {
+        const next = block.id && isToggle(block) ? [...trail, block.id] : trail;
+        const found = walk(block.children, next);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  return walk(blocks as Block[], []);
+}
+
+/** The text of the block with this id, for labelling it outside the preview. */
+export function blockText(blocks: unknown[], id: string): string | null {
+  const walk = (list: Block[]): string | null => {
+    for (const block of list) {
+      if (!block) continue;
+      if (block.id === id) return plainText(block.content).trim() || null;
+      const found = block.children?.length ? walk(block.children) : null;
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(blocks as Block[]);
+}
 
 const SKIPPED = new Set(["tableOfContents", "breadcrumb", "pageBreak", "formEmbed"]);
 const BULLETS = ["•", "◦", "▪"];
@@ -189,6 +240,74 @@ function nested(block: Block, budget: Budget, depth: number): ReactNode {
   return <div className="pl-[18px]">{renderBlocks(block.children, budget, depth + 1)}</div>;
 }
 
+function Disclosure({
+  open,
+  onClick,
+  className,
+  children,
+}: {
+  open: boolean;
+  onClick: () => void;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-label={open ? "Collapse" : "Expand"}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={cn(
+        "easel-hover flex h-[1.55em] min-w-[16px] shrink-0 items-center justify-center rounded-[4px] pr-1 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+        className,
+      )}
+    >
+      {children ?? (
+        <ChevronRight
+          size={11}
+          strokeWidth={2.5}
+          className={cn("transition-transform duration-150", open && "rotate-90")}
+        />
+      )}
+    </button>
+  );
+}
+
+/** The text of a block that can be picked as the jump target. */
+function Target({
+  id,
+  ctx,
+  children,
+  className,
+}: {
+  id: string | undefined;
+  ctx: Budget;
+  children: ReactNode;
+  className?: string;
+}) {
+  if (!id || !ctx.select)
+    return <span className={cn("min-w-0 flex-1 break-words", className)}>{children}</span>;
+  const selected = ctx.selected === id;
+  return (
+    <button
+      type="button"
+      data-preview-target={id}
+      aria-pressed={selected}
+      title="Jump to this block when opening"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => ctx.select?.(id)}
+      className={cn(
+        "easel-hover min-w-0 flex-1 cursor-pointer rounded-[4px] px-1 py-[1px] text-left break-words hover:bg-[var(--bg-hover)]",
+        selected && "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[var(--accent-bg)]",
+        className,
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 function heading(block: Block, budget: Budget, depth: number, key: string, toggle: boolean) {
   const level = Math.min(6, Math.max(1, Number(block.props?.level) || 1));
   const size =
@@ -199,19 +318,31 @@ function heading(block: Block, budget: Budget, depth: number, key: string, toggl
         : level === 3
           ? "mt-2 text-[13.5px] leading-[1.35]"
           : "mt-1.5 text-[12.5px] leading-[1.4]";
+  const open = toggle && isOpen(budget, block.id, false);
   return (
-    <div key={key} className={cn("mb-0.5 font-semibold", size)} style={blockStyle(block.props)}>
+    <div
+      key={key}
+      data-preview-id={block.id}
+      className={cn("mb-0.5 font-semibold", size)}
+      style={blockStyle(block.props)}
+    >
       <div className="flex">
-        {toggle ? (
+        {toggle && block.id ? (
+          <Disclosure
+            open={open}
+            onClick={() => budget.flip(block.id as string)}
+            className="h-[1.3em]"
+          />
+        ) : toggle ? (
           <Marker className="h-[1.3em] text-[var(--text-tertiary)]">
             <span className="text-[0.6em]">▸</span>
           </Marker>
         ) : null}
-        <span className="min-w-0 break-words">
+        <Target id={block.id} ctx={budget}>
           <Inline content={block.content} />
-        </span>
+        </Target>
       </div>
-      {toggle ? null : nested(block, budget, depth)}
+      {toggle && !open ? null : nested(block, budget, depth)}
     </div>
   );
 }
@@ -234,6 +365,12 @@ function renderBlock(
     case "toggleListItem":
     case "checkListItem": {
       const checked = block.type === "checkListItem" && props.checked === true;
+      const toggleItem = block.type === "toggleListItem";
+      const hasChildren = !!block.children?.length;
+      const toggleOpen = toggleItem && isOpen(budget, block.id, false);
+      // Plain list items with children start expanded but can be folded away.
+      const foldable = !toggleItem && hasChildren && !!block.id;
+      const folded = foldable && !isOpen(budget, block.id, true);
       const marker =
         block.type === "bulletListItem" ? (
           <Marker>
@@ -258,20 +395,49 @@ function renderBlock(
           </Marker>
         );
       return (
-        <div key={key} className="py-[1px]" style={blockStyle(props)}>
+        <div
+          key={key}
+          data-preview-id={block.id}
+          className="group/item relative py-[1px]"
+          style={blockStyle(props)}
+        >
+          {foldable ? (
+            <button
+              type="button"
+              aria-expanded={!folded}
+              aria-label={folded ? "Expand list item" : "Collapse list item"}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => budget.flip(block.id as string)}
+              className="easel-hover absolute -left-[15px] top-[3px] flex h-[1.3em] w-[14px] items-center justify-center rounded-[4px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/item:opacity-100"
+            >
+              <ChevronRight
+                size={10}
+                strokeWidth={2.5}
+                className={cn("transition-transform duration-150", !folded && "rotate-90")}
+              />
+            </button>
+          ) : null}
           <div className="flex">
             {marker}
-            <span
+            <Target
+              id={toggleItem ? block.id : undefined}
+              ctx={budget}
               className={cn(
-                "min-w-0 flex-1 whitespace-pre-wrap break-words",
+                "whitespace-pre-wrap",
                 checked &&
                   "text-[var(--text-tertiary)] line-through decoration-[var(--text-quaternary)]",
               )}
             >
               <Inline content={block.content} />
-            </span>
+            </Target>
           </div>
-          {block.type === "toggleListItem" ? null : nested(block, budget, depth)}
+          {toggleItem
+            ? toggleOpen
+              ? nested(block, budget, depth)
+              : null
+            : folded
+              ? null
+              : nested(block, budget, depth)}
         </div>
       );
     }
@@ -500,12 +666,46 @@ export function BlockPreview({
   blocks,
   limit = PREVIEW_BLOCK_LIMIT,
   className,
+  selectedId = null,
+  onSelect,
+  expandedIds,
 }: {
   blocks: unknown[];
   limit?: number;
   className?: string;
+  /** The block picked as the jump target; marked in the preview. */
+  selectedId?: string | null;
+  /** Makes headings and toggles clickable. Omit for a plain read-only preview. */
+  onSelect?: (id: string) => void;
+  /** Toggles to force open, e.g. the ancestors of a block revealed from the outline. */
+  expandedIds?: readonly string[];
 }) {
-  const content = renderBlocks(blocks as Block[], { left: limit }, 0);
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
+  const flip = useCallback((id: string) => {
+    setFlipped((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
+  // Forced-open toggles are expressed as flips, so only flip the ones still closed.
+  const [seenExpanded, setSeenExpanded] = useState<readonly string[] | undefined>(undefined);
+  if (expandedIds !== seenExpanded) {
+    setSeenExpanded(expandedIds);
+    if (expandedIds?.length) {
+      const closed = expandedIds.filter((id) => !flipped.has(id));
+      if (closed.length) setFlipped(new Set([...flipped, ...closed]));
+    }
+  }
+  const content = useMemo(
+    () =>
+      renderBlocks(
+        blocks as Block[],
+        { left: limit, flipped, selected: selectedId, flip, select: onSelect },
+        0,
+      ),
+    [blocks, limit, flipped, selectedId, flip, onSelect],
+  );
   return (
     <div
       className={cn(

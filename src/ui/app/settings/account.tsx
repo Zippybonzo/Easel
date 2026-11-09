@@ -8,9 +8,30 @@ import { Field, Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
 import { CalendarFeedsList } from "../../calendar/feeds-list";
-import { useTheme, useWorkspace } from "../providers";
+import { type Theme, useTheme, useWorkspace } from "../providers";
 import { ApiTokens } from "./api-tokens";
 import { PasswordSettings } from "./password";
+
+const SWATCHES: Record<Theme, string> = {
+  light: "#ffffff",
+  dark: "#191919",
+  amoled: "#000000",
+  system: "linear-gradient(135deg, #ffffff 50%, #191919 50%)",
+};
+
+/** A fixed-colour chip, so each option previews its own theme whichever one is active. */
+function ThemeOption({ theme, children }: { theme: Theme; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span
+        aria-hidden
+        className="h-3.5 w-3.5 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(128,128,128,0.5)]"
+        style={{ background: SWATCHES[theme] }}
+      />
+      {children}
+    </span>
+  );
+}
 
 export function AccountSettings({
   user,
@@ -24,7 +45,7 @@ export function AccountSettings({
     role: string;
   };
 }) {
-  const { theme, setTheme } = useTheme();
+  const { preference, setTheme } = useTheme();
   const { workspace } = useWorkspace();
   const { toast } = useToast();
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -54,12 +75,16 @@ export function AccountSettings({
         <Field label="Theme" description="Match your system, or pick one.">
           <Select
             className="border border-[var(--border-strong)]"
-            value={theme}
-            onValueChange={(v) => setTheme(v as any)}
+            value={preference}
+            onValueChange={(v) => setTheme(v as Theme)}
             options={[
-              { value: "system", label: "Use system setting" },
-              { value: "light", label: "Light" },
-              { value: "dark", label: "Dark" },
+              {
+                value: "system",
+                label: <ThemeOption theme="system">Use system setting</ThemeOption>,
+              },
+              { value: "light", label: <ThemeOption theme="light">Light</ThemeOption> },
+              { value: "dark", label: <ThemeOption theme="dark">Dark</ThemeOption> },
+              { value: "amoled", label: <ThemeOption theme="amoled">AMOLED</ThemeOption> },
             ]}
           />
         </Field>

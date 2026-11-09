@@ -31,6 +31,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { crumbFor } from "../search/crumbs";
 import { Highlight, matchParts } from "../search/highlight";
+import { blockHash, flashBlock } from "../search/jump";
 import { type PreviewCache, PreviewPane, type PreviewSeed } from "../search/preview-pane";
 import { useToast } from "../toast";
 import { type NavIntent, announceNavigation } from "./nav-intent";
@@ -121,6 +122,7 @@ export function QuickFind({
   const [teamspaces, setTeamspaces] = useState<Teamspace[]>([]);
   const [present, setPresent] = useState(open);
   const previewCache = useRef<PreviewCache>(new Map());
+  const [target, setTarget] = useState<{ pageId: string; blockId: string } | null>(null);
   const isMobile = useIsMobile();
 
   if (open && !present) setPresent(true);
@@ -138,6 +140,7 @@ export function QuickFind({
     setValue("");
     setSearchFailed(false);
     setFilters(emptyFilters);
+    setTarget(null);
     previewCache.current = new Map();
     apiGet<RecentItem[]>("/api/pages/recent")
       .then((r: any) =>
@@ -209,16 +212,21 @@ export function QuickFind({
     [onOpenChange, router],
   );
 
-  const openPage = useCallback(
-    (intent: NavIntent) => {
-      announceNavigation(intent);
-      go(`/${intent.id}`);
-    },
-    [go],
-  );
-
   const searching = !!query.trim();
   const selectedPageId = value.startsWith("page:") ? value.slice(5) : null;
+  // The heading or toggle picked in the preview belongs to the highlighted page only.
+  const blockId = target && target.pageId === selectedPageId ? target.blockId : null;
+
+  const openPage = useCallback(
+    (intent: NavIntent, block: string | null = blockId) => {
+      const jumpTo = block && intent.id === selectedPageId ? block : null;
+      announceNavigation(intent);
+      go(`/${intent.id}${blockHash(jumpTo)}`);
+      // The editor only reads the hash when it mounts, so a page that is already open needs a nudge.
+      if (jumpTo && location.pathname === `/${intent.id}`) flashBlock(jumpTo);
+    },
+    [go, blockId, selectedPageId],
+  );
 
   const teamspaceNames = useMemo(
     () => new Map(teamspaces.map((t) => [t.id, t.name])),
@@ -305,9 +313,28 @@ export function QuickFind({
             e.preventDefault();
             openContextMenuAt(e.currentTarget.querySelector("[cmdk-item][data-selected='true']"));
           }
+          if (
+            e.key === "ArrowRight" &&
+            !e.shiftKey &&
+            !e.altKey &&
+            !e.metaKey &&
+            !e.ctrlKey &&
+            e.target instanceof HTMLInputElement &&
+            e.target.selectionStart === e.target.value.length &&
+            e.target.selectionEnd === e.target.value.length
+          ) {
+            // Move into the preview: its outline first, otherwise its first toggle or heading.
+            const into = e.currentTarget.querySelector<HTMLElement>(
+              "[data-preview-outline] [tabindex='0'], aside[aria-label='Preview'] [data-preview-target], aside[aria-label='Preview'] [aria-expanded]",
+            );
+            if (into) {
+              e.preventDefault();
+              into.focus();
+            }
+          }
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && selectedPageId) {
             e.preventDefault();
-            window.open(`/${selectedPageId}`, "_blank", "noopener");
+            window.open(`/${selectedPageId}${blockHash(blockId)}`, "_blank", "noopener");
             onOpenChange(false);
           }
         }}
@@ -597,9 +624,13 @@ export function QuickFind({
               seed={seed}
               cache={previewCache.current}
               teamspaces={teamspaceNames}
-              onOpen={(page) => openPage(page)}
-              onCopyLink={(id) => {
-                navigator.clipboard.writeText(`${location.origin}/${id}`);
+              blockId={blockId}
+              onBlockChange={(pageId, block) =>
+                setTarget(block ? { pageId, blockId: block } : null)
+              }
+              onOpen={(page, block) => openPage(page, block)}
+              onCopyLink={(id, block) => {
+                navigator.clipboard.writeText(`${location.origin}/${id}${blockHash(block)}`);
                 toast("Link copied");
               }}
             />
@@ -611,6 +642,11 @@ export function QuickFind({
             <Hint keys={["↵"]}>Open</Hint>
             <Hint keys={[mod(), "↵"]}>Open in new tab</Hint>
             <Hint keys={["↑", "↓"]}>Navigate</Hint>
+            {isMobile ? null : (
+              <span className="hidden md:flex">
+                <Hint keys={["→"]}>Preview outline</Hint>
+              </span>
+            )}
           </span>
           <Hint keys={["esc"]}>Close</Hint>
         </div>

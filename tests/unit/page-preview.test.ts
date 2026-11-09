@@ -14,7 +14,7 @@ vi.mock("next/headers", () => import("./support/next-headers"));
 
 const { createDatabase, createProperty } = await import("@/server/db/queries/properties");
 const { createRow } = await import("@/server/db/queries/row-writes");
-const { pruneBlocks } = await import("@/server/db/queries/preview");
+const { pageOutline, pruneBlocks } = await import("@/server/db/queries/preview");
 const { GET: preview } = await import("@app/api/pages/[pageId]/preview/route");
 
 let env: TestEnv;
@@ -175,7 +175,7 @@ describe("page preview route", () => {
 });
 
 describe("pruneBlocks", () => {
-  it("counts nested blocks, drops collapsed toggle children and clips long text", () => {
+  it("counts nested blocks, keeps collapsed toggle children and clips long text", () => {
     const long = "x".repeat(5000);
     const { blocks, truncated } = pruneBlocks(
       [
@@ -194,9 +194,32 @@ describe("pruneBlocks", () => {
     );
     expect(truncated).toBe(true);
     expect(blocks).toHaveLength(3);
-    expect((blocks[0] as { children: unknown[] }).children).toEqual([]);
+    expect((blocks[0] as { children: unknown[] }).children).toHaveLength(1);
     expect((blocks[1] as { children: unknown[] }).children).toHaveLength(1);
     const clipped = (blocks[2] as { content: { text: string }[] }).content[0]!.text;
     expect(clipped.length).toBeLessThan(long.length);
+  });
+});
+
+describe("pageOutline", () => {
+  it("lists headings at any depth, including toggle headings, with their level", () => {
+    const heading = (id: string, level: number, text: string, type = "heading") => ({
+      id,
+      type,
+      props: { level },
+      content: [{ type: "text", text, styles: {} }],
+      children: [],
+    });
+    const outline = pageOutline([
+      heading("h1", 1, "Intro"),
+      { ...heading("t", 2, "Toggle", "toggleHeading"), children: [heading("h3", 3, "Nested")] },
+      heading("empty", 2, "  "),
+      paragraph("body"),
+    ]);
+    expect(outline).toEqual([
+      { id: "h1", level: 1, text: "Intro" },
+      { id: "t", level: 2, text: "Toggle" },
+      { id: "h3", level: 3, text: "Nested" },
+    ]);
   });
 });

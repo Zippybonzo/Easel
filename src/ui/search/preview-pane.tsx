@@ -5,10 +5,11 @@ import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import type { PagePreview } from "@/server/db/queries/preview";
 import { ArrowUpRight, Link2 } from "@/ui/icons";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PageIcon, type PageIconValue } from "../page-icon";
-import { BlockPreview, isEmptyDocument } from "./block-preview";
+import { BlockPreview, blockText, isEmptyDocument, toggleAncestors } from "./block-preview";
 import { DatabasePreviewTable, RowProperties } from "./database-preview";
+import { PreviewOutline } from "./outline";
 
 export type PreviewSeed = {
   id: string;
@@ -68,14 +69,31 @@ function BodySkeleton() {
   );
 }
 
-function PreviewBody({ data }: { data: PagePreview }) {
+function PreviewBody({
+  data,
+  blockId,
+  reveal,
+  onSelect,
+}: {
+  data: PagePreview;
+  blockId: string | null;
+  reveal: string[];
+  onSelect: (id: string) => void;
+}) {
   if (data.database) return <DatabasePreviewTable database={data.database} />;
   const empty = isEmptyDocument(data.blocks);
   return (
     <>
       <RowProperties properties={data.properties} />
       {!empty ? (
-        <BlockPreview blocks={data.blocks} className="mt-4" />
+        <BlockPreview
+          key={data.id}
+          blocks={data.blocks}
+          className="mt-4"
+          selectedId={blockId}
+          onSelect={onSelect}
+          expandedIds={reveal}
+        />
       ) : data.properties.length ? null : (
         <p className="mt-4 text-[12px] text-[var(--text-tertiary)]">This page is empty</p>
       )}
@@ -83,10 +101,15 @@ function PreviewBody({ data }: { data: PagePreview }) {
   );
 }
 
+const reducedMotion = () =>
+  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export function PreviewPane({
   seed,
   cache,
   teamspaces,
+  blockId,
+  onBlockChange,
   onOpen,
   onCopyLink,
   className,
@@ -94,19 +117,28 @@ export function PreviewPane({
   seed: PreviewSeed | null;
   cache: PreviewCache;
   teamspaces: Map<string, string>;
-  onOpen: (page: {
-    id: string;
-    title: string;
-    icon: PageIconValue;
-    kind: "page" | "database";
-  }) => void;
-  onCopyLink: (id: string) => void;
+  /** The heading or toggle picked in the preview; opening the page jumps straight to it. */
+  blockId: string | null;
+  onBlockChange: (pageId: string, blockId: string | null) => void;
+  onOpen: (
+    page: {
+      id: string;
+      title: string;
+      icon: PageIconValue;
+      kind: "page" | "database";
+    },
+    blockId: string | null,
+  ) => void;
+  onCopyLink: (id: string, blockId: string | null) => void;
   className?: string;
 }) {
   const pageId = seed?.id ?? null;
   const [result, setResult] = useState<{ id: string; failed: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const requestRef = useRef(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState<{ id: string; n: number } | null>(null);
+  const [reveal, setReveal] = useState<string[]>([]);
 
   useEffect(() => {
     const token = ++requestRef.current;
@@ -127,6 +159,100 @@ export function PreviewPane({
   const data = pageId ? cache.get(pageId) : undefined;
   const failed = !data && !!pageId && result?.id === pageId && result.failed;
   const teamspace = data?.teamspaceId ? teamspaces.get(data.teamspaceId) : undefined;
+  const outline = data?.outline ?? [];
+
+  const pick = useCallback(
+    (id: string) => {
+      if (pageId) onBlockChange(pageId, blockId === id ? null : id);
+    },
+    [pageId, blockId, onBlockChange],
+  );
+
+  const jumpTo = useCallback(
+    (id: string) => {
+      if (!pageId) return;
+      onBlockChange(pageId, id);
+      setReveal(data ? (toggleAncestors(data.blocks, id) ?? []) : []);
+      setJump((prev) => ({ id, n: (prev?.n ?? 0) + 1 }));
+    },
+    [pageId, data, onBlockChange],
+  );
+
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!jump || !box) return;
+    const el = box.querySelector<HTMLElement>(`[data-preview-id="${CSS.escape(jump.id)}"]`);
+    if (!el) return;
+    const top =
+      el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 12;
+    box.scrollTo({ top: Math.max(0, top), behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [jump]);
+
+  // A different page starts from its top, with nothing forced open.
+  useEffect(() => {
+    setJump(null);
+    setReveal([]);
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [pageId]);
+
+  const openAt = (id: string | null) => {
+    if (!seed) return;
+    onOpen(
+      {
+        id: seed.id,
+        title: data?.title ?? seed.title,
+        icon: data ? (data.icon as PageIconValue) : seed.icon,
+        kind: data?.kind ?? seed.kind,
+      },
+      id,
+    );
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement;
+    const stop = () => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    if (e.key === "ArrowLeft" && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      // Back to the search box.
+      stop();
+      document.querySelector<HTMLInputElement>("[cmdk-input]")?.focus();
+      return;
+    }
+    const jumpable = target.closest<HTMLElement>("[data-outline-id], [data-preview-target]");
+    const id = jumpable?.dataset.outlineId ?? jumpable?.dataset.previewTarget ?? null;
+    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
+      // cmdk would otherwise open the highlighted result.
+      e.stopPropagation();
+      if (id) {
+        e.preventDefault();
+        openAt(id);
+      }
+      return;
+    }
+    if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "Home" || e.key === "End") {
+      const list = target.closest("[data-preview-outline]");
+      if (!list) {
+        e.stopPropagation();
+        return;
+      }
+      stop();
+      const buttons = [...list.querySelectorAll<HTMLButtonElement>("[data-outline-id]")];
+      const at = buttons.indexOf(target as HTMLButtonElement);
+      const next =
+        e.key === "Home"
+          ? 0
+          : e.key === "End"
+            ? buttons.length - 1
+            : Math.min(buttons.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)));
+      const button = buttons[next];
+      if (!button) return;
+      button.focus();
+      if (button.dataset.outlineId) jumpTo(button.dataset.outlineId);
+    }
+  };
+
   const crumbs = [
     ...(teamspace ? [teamspace] : []),
     ...(data?.path ?? []).map((p) => p.title || "Untitled"),
@@ -135,6 +261,7 @@ export function PreviewPane({
   return (
     <aside
       aria-label="Preview"
+      onKeyDown={onKeyDown}
       className={cn(
         "w-[320px] shrink-0 flex-col border-l border-[var(--border)] lg:w-[420px]",
         className,
@@ -150,26 +277,32 @@ export function PreviewPane({
             <span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--text-tertiary)]">
               {data ? crumbs.join(" / ") : seed.crumb}
             </span>
-            <IconButton label="Copy link" onClick={() => onCopyLink(seed.id)}>
+            <IconButton label="Copy link" onClick={() => onCopyLink(seed.id, blockId)}>
               <Link2 size={13} />
             </IconButton>
             <IconButton
               label={seed.kind === "database" ? "Open database" : "Open page"}
-              onClick={() =>
-                onOpen({
-                  id: seed.id,
-                  title: data?.title ?? seed.title,
-                  icon: data ? (data.icon as PageIconValue) : seed.icon,
-                  kind: data?.kind ?? seed.kind,
-                })
-              }
+              onClick={() => openAt(blockId)}
             >
               <ArrowUpRight size={13} />
             </IconButton>
           </div>
 
-          <div className="relative min-h-0 flex-1 overflow-hidden">
-            <div className="px-5 pb-10 pt-5">
+          {data ? (
+            <PreviewOutline
+              items={outline}
+              selectedId={blockId}
+              selectedLabel={blockId && data ? blockText(data.blocks, blockId) : null}
+              onSelect={jumpTo}
+              onClear={() => pageId && onBlockChange(pageId, null)}
+            />
+          ) : null}
+
+          <div className="relative min-h-0 flex-1">
+            <div
+              ref={scrollRef}
+              className="easel-scroll absolute inset-0 overflow-y-auto px-5 pb-10 pt-5"
+            >
               <PageIcon
                 icon={data ? (data.icon as PageIconValue) : seed.icon}
                 size={32}
@@ -182,7 +315,7 @@ export function PreviewPane({
                 {data?.lastEditedAt ? `Edited ${relativeTime(data.lastEditedAt)}` : null}
               </p>
               {data ? (
-                <PreviewBody data={data} />
+                <PreviewBody data={data} blockId={blockId} reveal={reveal} onSelect={pick} />
               ) : failed ? (
                 <p className="mt-5 text-[12px] text-[var(--text-tertiary)]">
                   Couldn’t load preview ·{" "}

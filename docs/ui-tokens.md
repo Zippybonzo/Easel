@@ -4,6 +4,21 @@ All tokens live in `src/ui/tokens.css` and are the only place colour, spacing or
 are defined. Dark values are set on `:root[data-theme="dark"]`; a script in the root layout
 stamps `data-theme` before paint so there is no flash.
 
+## Themes
+
+`data-theme` is `light`, `dark` or `amoled`. The user's choice (`light`, `dark`, `amoled` or
+`system`) lives in `localStorage` under `easel-theme`; `system` resolves to light or dark from the
+OS. The root layout script and `applyTheme()` in `src/ui/app/providers.tsx` set `data-theme`,
+`color-scheme` (light, or dark for dark and AMOLED) and every `<meta name="theme-color">`
+(`#ffffff`, `#191919`, `#000000`).
+
+AMOLED shares the dark block (`:root[data-theme="dark"], :root[data-theme="amoled"]`) and then
+overrides only surfaces: `#000` page, `#0a0a0a` sidebar, `#121212` secondary, stronger hover,
+border and popover-ring values, and darker block backgrounds for the ten named colours. A new dark
+token is added once, in the shared block. CSS that targets dark mode outside `tokens.css` must
+match both: `:is(:root[data-theme="dark"], :root[data-theme="amoled"])`. In TypeScript, `useTheme()`
+reports AMOLED as `theme: "dark"` (what BlockNote needs) and the exact choice as `preference`.
+
 ## Colour
 
 | Token | Light | Dark |
@@ -11,8 +26,8 @@ stamps `data-theme` before paint so there is no flash.
 | `--text-primary` | `rgb(55,53,47)` | `rgba(255,255,255,0.81)` |
 | `--text-secondary` | `rgba(55,53,47,0.65)` | `rgba(255,255,255,0.443)` |
 | `--text-tertiary` | `rgba(55,53,47,0.45)` | `rgba(255,255,255,0.282)` |
-| `--bg-primary` | `#ffffff` | `#191919` |
-| `--bg-sidebar` | `#f7f7f5` | `#202020` |
+| `--bg-primary` | `#ffffff` | `#191919` (AMOLED `#000000`) |
+| `--bg-sidebar` | `#f7f7f5` | `#202020` (AMOLED `#0a0a0a`) |
 | `--bg-hover` | `rgba(55,53,47,0.08)` | `rgba(255,255,255,0.055)` |
 | `--bg-active` | `rgba(55,53,47,0.12)` | `rgba(255,255,255,0.103)` |
 | `--border` | `rgba(55,53,47,0.09)` | `rgba(255,255,255,0.094)` |
