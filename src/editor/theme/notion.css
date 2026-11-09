@@ -1021,12 +1021,14 @@ button.easel-code-lang:hover,
   color: var(--danger);
 }
 
-:root[data-theme="dark"]
+:is(:root[data-theme="dark"], :root[data-theme="amoled"])
   .easel-editor
   [data-content-type="codeBlock"]
   pre
   span[style*="--shiki-dark"],
-:root[data-theme="dark"] .easel-gist-code span[style*="--shiki-dark"] {
+:is(:root[data-theme="dark"], :root[data-theme="amoled"])
+  .easel-gist-code
+  span[style*="--shiki-dark"] {
   color: var(--shiki-dark) !important;
 }
 
@@ -1562,7 +1564,7 @@ html[data-easel-resizing] * {
   pointer-events: none;
 }
 
-:root[data-theme="dark"] .easel-marquee-box {
+:is(:root[data-theme="dark"], :root[data-theme="amoled"]) .easel-marquee-box {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 

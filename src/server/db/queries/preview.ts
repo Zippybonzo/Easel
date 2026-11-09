@@ -16,6 +16,9 @@ export const PREVIEW_COLUMNS = 3;
 export const PREVIEW_ROW_PROPERTIES = 5;
 
 const BLOCK_CHARS = 600;
+const COLLAPSED_BUDGET = 24;
+const OUTLINE_LIMIT = 80;
+const OUTLINE_CHARS = 90;
 const TABLE_ROWS = 6;
 const TABLE_COLUMNS = 5;
 
@@ -50,6 +53,8 @@ export type DatabasePreview = {
   total: number;
 };
 
+export type PreviewHeading = { id: string; level: number; text: string };
+
 export type PagePreview = {
   id: string;
   kind: "page" | "database";
@@ -60,6 +65,7 @@ export type PagePreview = {
   path: { id: string; title: string }[];
   blocks: unknown[];
   truncated: boolean;
+  outline: PreviewHeading[];
   properties: PreviewProperty[];
   database: DatabasePreview | null;
 };
@@ -181,27 +187,34 @@ function clipContent(content: unknown): unknown {
   return content;
 }
 
+const isToggleBlock = (block: Record<string, any>) =>
+  COLLAPSED_BLOCKS.has(block.type) ||
+  (block.type === "heading" && block.props?.isToggleable === true);
+
 export function pruneBlocks(
   input: unknown,
   limit = PREVIEW_BLOCKS,
 ): { blocks: unknown[]; truncated: boolean } {
   let budget = limit;
+  let hiddenBudget = COLLAPSED_BUDGET;
   let truncated = false;
-  const visit = (list: unknown): unknown[] => {
+  const visit = (list: unknown, hidden: boolean): unknown[] => {
     const out: unknown[] = [];
     if (!Array.isArray(list)) return out;
     for (const block of list) {
       if (!isRecord(block) || typeof block.type !== "string") continue;
       const container = CONTAINER_BLOCKS.has(block.type);
-      if (!container && budget <= 0) {
-        truncated = true;
-        break;
+      if (!container) {
+        // Children of collapsed toggles are sent so the preview can expand them, but they draw on
+        // a separate, smaller budget so they never crowd out the visible part of the page.
+        if ((hidden ? hiddenBudget : budget) <= 0) {
+          if (!hidden) truncated = true;
+          break;
+        }
+        if (hidden) hiddenBudget--;
+        else budget--;
       }
-      if (!container) budget--;
-      const collapsed =
-        COLLAPSED_BLOCKS.has(block.type) ||
-        (block.type === "heading" && block.props?.isToggleable === true);
-      const children = collapsed ? [] : visit(block.children);
+      const children = visit(block.children, hidden || isToggleBlock(block));
       if (container && !children.length) continue;
       out.push({
         id: block.id,
@@ -213,7 +226,49 @@ export function pruneBlocks(
     }
     return out;
   };
-  return { blocks: visit(input), truncated };
+  return { blocks: visit(input, false), truncated };
+}
+
+const inlineText = (content: unknown): string => {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((node) =>
+      typeof node === "string"
+        ? node
+        : isRecord(node) && typeof node.text === "string"
+          ? node.text
+          : isRecord(node)
+            ? inlineText(node.content)
+            : "",
+    )
+    .join("");
+};
+
+export function pageOutline(input: unknown): PreviewHeading[] {
+  const out: PreviewHeading[] = [];
+  const visit = (list: unknown) => {
+    if (!Array.isArray(list)) return;
+    for (const block of list) {
+      if (out.length >= OUTLINE_LIMIT) return;
+      if (!isRecord(block)) continue;
+      if (
+        (block.type === "heading" || block.type === "toggleHeading") &&
+        typeof block.id === "string"
+      ) {
+        const text = inlineText(block.content).replace(/\s+/g, " ").trim().slice(0, OUTLINE_CHARS);
+        if (text)
+          out.push({
+            id: block.id,
+            level: Math.min(6, Math.max(1, Number(block.props?.level) || 1)),
+            text,
+          });
+      }
+      visit(block.children);
+    }
+  };
+  visit(input);
+  return out;
 }
 
 function previewCell(
@@ -356,12 +411,15 @@ async function rowProperties(
   return out;
 }
 
-async function documentBlocks(pageId: string): Promise<{ blocks: unknown[]; truncated: boolean }> {
+async function documentBlocks(
+  pageId: string,
+): Promise<{ blocks: unknown[]; truncated: boolean; outline: PreviewHeading[] }> {
   const doc = await first<{ snapshot_json: string | null }>(
     "SELECT snapshot_json FROM page_documents WHERE page_id = ?",
     [pageId],
   );
-  return pruneBlocks(parseJson(doc?.snapshot_json));
+  const snapshot = parseJson(doc?.snapshot_json);
+  return { ...pruneBlocks(snapshot), outline: pageOutline(snapshot) };
 }
 
 export async function pagePreview(
@@ -385,7 +443,7 @@ export async function pagePreview(
     page.workspace_id
       ? breadcrumbPaths(viewer, page.workspace_id, [page.id])
       : new Map<string, { id: string; title: string }[]>(),
-    isDatabase ? { blocks: [], truncated: false } : documentBlocks(page.id),
+    isDatabase ? { blocks: [], truncated: false, outline: [] } : documentBlocks(page.id),
     rowOf ? rowProperties(viewer, page, rowOf, timezone) : [],
     isDatabase ? databasePreview(viewer, page, timezone) : null,
   ]);
@@ -400,6 +458,7 @@ export async function pagePreview(
     path: paths.get(page.id) ?? [],
     blocks: document.blocks,
     truncated: document.truncated,
+    outline: document.outline,
     properties,
     database,
   };

@@ -82,29 +82,55 @@ export const useWorkspace = () => {
   return value;
 };
 
-export type Theme = "light" | "dark" | "system";
+/** What the user picked. "amoled" is the dark theme with true-black surfaces. */
+export type Theme = "light" | "dark" | "amoled" | "system";
+/** The theme actually on screen. */
+export type ResolvedTheme = "light" | "dark" | "amoled";
 
-const ThemeContext = createContext<{ theme: Theme; setTheme: (t: Theme) => void }>({
+export const THEMES: readonly Theme[] = ["system", "light", "dark", "amoled"];
+
+/** Browser chrome colour (`<meta name="theme-color">`) for each resolved theme. */
+export const THEME_COLORS: Record<ResolvedTheme, string> = {
+  light: "#ffffff",
+  dark: "#191919",
+  amoled: "#000000",
+};
+
+/**
+ * `theme` is the light/dark family the rest of the UI branches on, so AMOLED reports as "dark"
+ * (BlockNote, the version viewer and the dark-mode toggles all want exactly that). `preference`
+ * is the exact choice, for the picker.
+ */
+const ThemeContext = createContext<{
+  theme: "light" | "dark" | "system";
+  preference: Theme;
+  setTheme: (t: Theme) => void;
+}>({
   theme: "system",
+  preference: "system",
   setTheme: () => {},
 });
 
 export const useTheme = () => useContext(ThemeContext);
 
+export function resolveTheme(theme: Theme): ResolvedTheme {
+  if (theme !== "system") return theme;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
 export function applyTheme(theme: Theme): void {
-  const resolved =
-    theme === "system"
-      ? window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light"
-      : theme;
-  document.documentElement.dataset.theme = resolved;
-  document.documentElement.style.colorScheme = resolved;
+  const resolved = resolveTheme(theme);
+  const root = document.documentElement;
+  root.dataset.theme = resolved;
+  root.style.colorScheme = resolved === "light" ? "light" : "dark";
+  // The static viewport tags follow the OS; an explicit choice has to win over them.
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
+    meta.content = THEME_COLORS[resolved];
 }
 
 const readTheme = (): Theme => {
   const stored = readStorage("easel-theme");
-  return stored === "light" || stored === "dark" ? stored : "system";
+  return stored === "light" || stored === "dark" || stored === "amoled" ? stored : "system";
 };
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -128,7 +154,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     applyTheme(next);
   }, []);
 
-  const value = useMemo(() => ({ theme, setTheme }), [theme, setTheme]);
+  const value = useMemo(
+    () => ({ theme: theme === "amoled" ? ("dark" as const) : theme, preference: theme, setTheme }),
+    [theme, setTheme],
+  );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

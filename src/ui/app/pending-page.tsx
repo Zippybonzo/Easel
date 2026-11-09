@@ -3,7 +3,8 @@
 import { cn } from "@/lib/cn";
 import { useEffect } from "react";
 import { PageIcon, type PageIconValue } from "../page-icon";
-import { Skeleton } from "../skeleton";
+import { SkeletonChain } from "../reveal";
+import { DatabaseSkeleton, PageBodySkeleton, Skeleton } from "../skeleton";
 import type { NavIntent } from "./nav-intent";
 import {
   PAGE_COLUMN_CLASS,
@@ -14,8 +15,6 @@ import {
   pageHeaderPadding,
 } from "./page-layout";
 import { useShell } from "./shell";
-
-const reveal = { animation: "easel-fade-in 150ms var(--ease-out) 150ms both" };
 
 export function PendingPage({ pending }: { pending: NavIntent | null }) {
   const { setBreadcrumbs } = useShell();
@@ -52,23 +51,15 @@ export function PendingPage({ pending }: { pending: NavIntent | null }) {
               {pending.title || "Untitled"}
             </div>
           ) : (
-            <div className={cn(PAGE_TITLE_CLASS, "flex h-[1.2em] items-center")} style={reveal}>
+            <SkeletonChain className={cn(PAGE_TITLE_CLASS, "flex h-[1.2em] items-center")}>
               <Skeleton className="h-[0.8em] w-2/3" />
-            </div>
+            </SkeletonChain>
           )}
           <div className="mb-2" />
         </div>
-        <div style={reveal}>
-          {kind === "database" ? (
-            <Skeleton className="h-64 w-full" />
-          ) : (
-            <div className="flex flex-col gap-3 pt-2">
-              <Skeleton className="h-[20px] w-full" />
-              <Skeleton className="h-[20px] w-[92%]" />
-              <Skeleton className="h-[20px] w-[70%]" />
-            </div>
-          )}
-        </div>
+        <SkeletonChain>
+          {kind === "database" ? <DatabaseSkeleton /> : <PageBodySkeleton />}
+        </SkeletonChain>
       </div>
     </article>
   );

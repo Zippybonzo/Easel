@@ -34,13 +34,15 @@ export function Favicon({ url, size = 16 }: { url: string; size?: number }) {
   );
 }
 
+const isDarkTheme = (theme: string | undefined) => theme === "dark" || theme === "amoled";
+
 export function useIsDark(): boolean {
   const [dark, setDark] = useState(
-    () => typeof document !== "undefined" && document.documentElement.dataset.theme === "dark",
+    () => typeof document !== "undefined" && isDarkTheme(document.documentElement.dataset.theme),
   );
   useEffect(() => {
     const root = document.documentElement;
-    const sync = () => setDark(root.dataset.theme === "dark");
+    const sync = () => setDark(isDarkTheme(root.dataset.theme));
     sync();
     const observer = new MutationObserver(sync);
     observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });

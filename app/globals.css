@@ -939,3 +939,93 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   border-radius: 8px;
   transition: background 600ms var(--ease-out);
 }
+
+/* ==== Loading reveal ==== */
+/*
+ * RevealOnReady (src/ui/reveal.tsx) stacks a wireframe over content that is still loading, in
+ * the same grid cell so both share one size. When the content is ready the wireframe is wiped
+ * off top to bottom through a soft-edged mask while the content rises into place beneath it.
+ * SkeletonChain / useSkeletonChain set --skeleton-delay so a wireframe that replaces another
+ * continues its fade-in and shimmer instead of restarting them.
+ */
+.easel-skeleton-chain .easel-skeleton {
+  animation-delay: var(--skeleton-delay, 120ms), var(--skeleton-delay, 120ms);
+}
+
+/* Outlines of a wireframe (table rules, card frames) fade in with its bars. */
+.easel-skeleton-frame {
+  opacity: 0;
+  animation: easel-skeleton-in var(--dur-fade) var(--ease-out) var(--skeleton-delay, 120ms) forwards;
+}
+
+.easel-reveal {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.easel-reveal > .easel-reveal-content,
+.easel-reveal > .easel-reveal-cover {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+/* Until revealed, the content's own z-indexes (sticky headers etc.) stay under the cover. */
+.easel-reveal:not([data-reveal="done"]) > .easel-reveal-content {
+  position: relative;
+  z-index: 0;
+}
+/* Fills the cell, so content taller than the wireframe stays hidden too. */
+.easel-reveal-cover {
+  position: relative;
+  z-index: 1;
+  background: var(--bg-primary);
+}
+/*
+ * Once revealing, the cover leaves the flow so the cell takes the content's own height, but
+ * keeps at least that height itself so it still hides everything until the wipe passes.
+ */
+.easel-reveal[data-reveal="revealing"] > .easel-reveal-cover {
+  position: absolute;
+  inset: 0 0 auto;
+  min-height: 100%;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 33.333%, #000 66.667%);
+  mask-image: linear-gradient(to bottom, transparent 33.333%, #000 66.667%);
+  -webkit-mask-size: 100% 300%;
+  mask-size: 100% 300%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: easel-reveal-wipe 520ms var(--ease-out) both;
+}
+.easel-reveal[data-reveal="revealing"] .easel-reveal-skeleton {
+  animation: easel-reveal-lift 520ms var(--ease-out) both;
+}
+.easel-reveal[data-reveal="revealing"] > .easel-reveal-content {
+  animation: easel-reveal-rise 520ms var(--ease-out) backwards;
+}
+
+@keyframes easel-reveal-wipe {
+  from {
+    -webkit-mask-position: 0 100%;
+    mask-position: 0 100%;
+  }
+  to {
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+  }
+}
+@keyframes easel-reveal-lift {
+  to {
+    translate: 0 -6px;
+  }
+}
+@keyframes easel-reveal-rise {
+  from {
+    opacity: 0.4;
+    translate: 0 8px;
+  }
+}
+
+/* Content streamed in after the route's entrance fade (app/(workspace)/template.tsx) appears in place. */
+.easel-page-enter[data-entered="true"] > * {
+  animation: none;
+}

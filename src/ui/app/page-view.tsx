@@ -35,7 +35,8 @@ import type { CoverCredit } from "../gradients";
 import { ContextMenuEntries } from "../menu-entries";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
-import { Skeleton } from "../skeleton";
+import { RevealOnReady, SkeletonChain } from "../reveal";
+import { DatabaseSkeleton, PageBodySkeleton, Skeleton } from "../skeleton";
 import { EmptyPageStarter } from "../templates/empty-starter";
 import { useEmptyDocument } from "../templates/use-empty-document";
 import { useToast } from "../toast";
@@ -56,13 +57,8 @@ import { useShell } from "./shell";
 const PageEditor = memo(
   dynamic(() => import("@/editor/editor").then((m) => m.PageEditor), {
     ssr: false,
-    loading: () => (
-      <div className="flex flex-col gap-3 pt-2">
-        <Skeleton className="h-[20px] w-full" />
-        <Skeleton className="h-[20px] w-[92%]" />
-        <Skeleton className="h-[20px] w-[70%]" />
-      </div>
-    ),
+    // Sits under PageBody's RevealOnReady wireframe; only seen if that gives up waiting.
+    loading: () => <PageBodySkeleton />,
   }),
 );
 
@@ -76,7 +72,11 @@ const ReadOnlyEditor = memo(
 const DatabaseSurface = memo(
   dynamic(() => import("@/database/database-surface").then((m) => m.DatabaseSurface), {
     ssr: false,
-    loading: () => <Skeleton className="h-64 w-full" />,
+    loading: () => (
+      <SkeletonChain>
+        <DatabaseSkeleton />
+      </SkeletonChain>
+    ),
   }),
 );
 
@@ -197,6 +197,10 @@ const PageBody = memo(function PageBody({
   editorRef,
 }: PageBodyProps) {
   const { user } = useWorkspace();
+  // The editor mounts behind a page-shaped wireframe, which wipes away once it has content.
+  const [readyPage, setReadyPage] = useState<string | null>(null);
+  const pageId = page.id;
+  const onEditorReady = useCallback(() => setReadyPage(pageId), [pageId]);
   const editorUser = useMemo(
     () => ({ id: user.id, name: user.name, color: user.color, avatarUrl: user.avatarUrl }),
     [user.id, user.name, user.color, user.avatarUrl],
@@ -225,16 +229,24 @@ const PageBody = memo(function PageBody({
       {page.kind !== "database" || page.wiki ? (
         canEdit && !page.locked ? (
           <div ref={editorRef}>
-            <PageEditor
+            <RevealOnReady
               key={page.id}
-              pageId={page.id}
-              user={editorUser}
-              initialContent={initialDocument}
-              editable
-              font={page.font}
-              smallText={page.smallText}
-              teamspaceId={page.teamspaceId}
-            />
+              ready={readyPage === page.id}
+              skeleton={<PageBodySkeleton />}
+              maxCoverMs={6000}
+            >
+              <PageEditor
+                key={page.id}
+                pageId={page.id}
+                user={editorUser}
+                initialContent={initialDocument}
+                editable
+                font={page.font}
+                smallText={page.smallText}
+                teamspaceId={page.teamspaceId}
+                onReady={onEditorReady}
+              />
+            </RevealOnReady>
           </div>
         ) : (
           <ReadOnlyEditor

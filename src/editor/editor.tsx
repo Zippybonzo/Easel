@@ -1,6 +1,15 @@
 "use client";
 
-import { Copy, Lock, Scissors, SquareSlash, Trash2, WifiOff } from "@/ui/icons";
+import {
+  ArrowLeftToLine,
+  ArrowRightToLine,
+  Copy,
+  Lock,
+  Scissors,
+  SquareSlash,
+  Trash2,
+  WifiOff,
+} from "@/ui/icons";
 import { en } from "@blocknote/core/locales";
 import { useBlockNoteEditor, useCreateBlockNote, useSelectedBlocks } from "@blocknote/react";
 import {
@@ -54,6 +63,7 @@ import { createFloatingComposer } from "./floating-composer";
 import { guardDetachedView, liveView } from "./live-view";
 import { markdownShortcutsExtension } from "./markdown-shortcuts";
 import { atMenuItems, pageLinkItems } from "./mention-items";
+import { canIndentBlock, inFirstTableCell, indentBlocks, indentSelection } from "./nesting";
 import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
 import { PasteUrlMenu, type PastedUrl } from "./paste-url-menu";
 import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
@@ -488,6 +498,20 @@ function CollaborativeEditor({
       e.preventDefault();
       e.stopPropagation();
       window.dispatchEvent(new CustomEvent("easel:focus-title"));
+    } else if (mod && !e.shiftKey && !e.altKey && (e.key === "]" || e.key === "[")) {
+      // Notion's indent / outdent. Works from anywhere, including table cells, where Tab and
+      // Shift+Tab walk between cells instead of nesting the table.
+      e.preventDefault();
+      e.stopPropagation();
+      if (!readOnly) indentSelection(editor, e.key === "]" ? "in" : "out");
+    } else if (e.key === "Tab" && e.shiftKey && !mod && !e.altKey && !readOnly) {
+      // Shift+Tab in a table's first cell has nowhere to go; lift the whole table instead.
+      const view = liveView(editor);
+      if (view && inFirstTableCell(view)) {
+        e.preventDefault();
+        e.stopPropagation();
+        indentSelection(editor, "out");
+      }
     } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
       e.preventDefault();
       doDuplicateBlocks();
@@ -674,6 +698,26 @@ function CollaborativeEditor({
                       ))}
                     </ContextMenuSubContent>
                   </ContextMenuSub>
+                  {(["in", "out"] as const).map((direction) => {
+                    const ids = getTargetBlocks().map((b: any) => b.id);
+                    if (!ids.length || !canIndentBlock(editor, ids[0], direction)) return null;
+                    return (
+                      <ContextMenuItem
+                        key={direction}
+                        icon={
+                          direction === "in" ? (
+                            <ArrowRightToLine size={15} />
+                          ) : (
+                            <ArrowLeftToLine size={15} />
+                          )
+                        }
+                        shortcut={direction === "in" ? "Mod+]" : "Mod+["}
+                        onSelect={() => indentBlocks(editor, ids, direction)}
+                      >
+                        {direction === "in" ? "Indent" : "Outdent"}
+                      </ContextMenuItem>
+                    );
+                  })}
                   <BlockColorContextItem editor={editor} getTargets={getTargetBlocks} />
                   <ContextMenuSeparator />
                   <ContextMenuItem

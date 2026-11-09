@@ -14,7 +14,7 @@ const TOKENS = `
   --inspect-border: #e8cf85;
   --inspect-hover: rgba(91, 63, 0, 0.12);
 }
-:root[data-theme="dark"] .easel-inspect-banner {
+:is(:root[data-theme="dark"], :root[data-theme="amoled"]) .easel-inspect-banner {
   --inspect-bg: #4a3a12;
   --inspect-text: #f6e2a6;
   --inspect-border: #6b5520;

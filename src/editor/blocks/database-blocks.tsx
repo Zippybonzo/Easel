@@ -5,7 +5,8 @@ import { type PickedDatabase, SourceThenLayout } from "@/database/ui/source-pick
 import { apiGet } from "@/lib/fetcher";
 import { Database, Loader2 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { Skeleton } from "@/ui/skeleton";
+import { SkeletonChain } from "@/ui/reveal";
+import { DatabaseSkeleton, Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
@@ -16,7 +17,14 @@ import { createLinkedView } from "./linked-view";
 
 const DatabaseSurface = dynamic(
   () => import("@/database/database-surface").then((m) => m.DatabaseSurface),
-  { ssr: false, loading: () => <Skeleton className="h-48 w-full" /> },
+  {
+    ssr: false,
+    loading: () => (
+      <SkeletonChain>
+        <DatabaseSkeleton rows={4} />
+      </SkeletonChain>
+    ),
+  },
 );
 
 const props = {
@@ -119,7 +127,12 @@ function LinkedDatabaseView({ block, editor }: { block: any; editor: any }) {
     };
   }, [databaseId, block.id]);
 
-  if (owner === undefined) return <Skeleton className="h-48 w-full" />;
+  if (owner === undefined)
+    return (
+      <SkeletonChain>
+        <DatabaseSkeleton rows={4} />
+      </SkeletonChain>
+    );
   return (
     <DatabaseSurface
       key={`${databaseId}:${owner ?? "source"}`}

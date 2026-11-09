@@ -12,8 +12,8 @@ const setPrinting = (next: boolean) => {
   const root = document.documentElement;
   if (next) {
     root.dataset.printing = "true";
-    if (root.dataset.theme === "dark") {
-      restoreTheme = "dark";
+    if (root.dataset.theme === "dark" || root.dataset.theme === "amoled") {
+      restoreTheme = root.dataset.theme;
       root.dataset.theme = "light";
     }
   } else {

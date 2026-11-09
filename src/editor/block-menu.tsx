@@ -4,6 +4,8 @@ import { inlineToPlain } from "@/lib/rich-text";
 import { useShell } from "@/ui/app/shell";
 import { requestComment } from "@/ui/comments/compose-request";
 import {
+  ArrowLeftToLine,
+  ArrowRightToLine,
   Copy,
   Database,
   Link2,
@@ -25,6 +27,8 @@ import {
 import type { ReactNode } from "react";
 import { useEaselEditorContext } from "./blocks/editor-context";
 import { BlockColorMenuItem } from "./color-menu";
+import { HandleSubItem, HandleSubMenu } from "./handle-submenu";
+import { canIndentBlock, indentBlock } from "./nesting";
 import {
   TEXT_TYPES,
   TURN_INTO,
@@ -111,38 +115,27 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
             "Block")}
       </Components.Generic.Menu.Label>
       {canTurnInto ? (
-        <Components.Generic.Menu.Root position="right" sub>
-          <Components.Generic.Menu.Trigger sub>
-            <Components.Generic.Menu.Item className="bn-menu-item" subTrigger icon={icon(Repeat2)}>
-              Turn into
-            </Components.Generic.Menu.Item>
-          </Components.Generic.Menu.Trigger>
-          <Components.Generic.Menu.Dropdown sub className="bn-menu-dropdown easel-turn-into">
-            {TURN_INTO.map(([label, type, p, Icon]) => (
-              <Components.Generic.Menu.Item
-                key={label}
-                className="bn-menu-item"
-                icon={icon(Icon)}
-                checked={isTurnIntoActive(block, type, p) ? true : undefined}
-                onClick={() => editor.updateBlock(block.id, { type, props: p } as any)}
-              >
-                {label}
-              </Components.Generic.Menu.Item>
-            ))}
-            {TURN_INTO_SPECIAL.filter(([, kind]) => kind !== "synced").map(
-              ([label, kind, Icon]) => (
-                <Components.Generic.Menu.Item
-                  key={label}
-                  className="bn-menu-item"
-                  icon={icon(Icon)}
-                  onClick={() => void turnIntoSpecial(editor, block.id, kind, { pageId })}
-                >
-                  {label}
-                </Components.Generic.Menu.Item>
-              ),
-            )}
-          </Components.Generic.Menu.Dropdown>
-        </Components.Generic.Menu.Root>
+        <HandleSubMenu label="Turn into" icon={icon(Repeat2)} className="easel-turn-into">
+          {TURN_INTO.map(([label, type, p, Icon]) => (
+            <HandleSubItem
+              key={label}
+              icon={icon(Icon)}
+              checked={isTurnIntoActive(block, type, p)}
+              onSelect={() => editor.updateBlock(block.id, { type, props: p } as any)}
+            >
+              {label}
+            </HandleSubItem>
+          ))}
+          {TURN_INTO_SPECIAL.filter(([, kind]) => kind !== "synced").map(([label, kind, Icon]) => (
+            <HandleSubItem
+              key={label}
+              icon={icon(Icon)}
+              onSelect={() => void turnIntoSpecial(editor, block.id, kind, { pageId })}
+            >
+              {label}
+            </HandleSubItem>
+          ))}
+        </HandleSubMenu>
       ) : null}
       <BlockColorMenuItem {...props} icon={icon(Palette)} />
       <TableRowHeaderItem {...(props as any)}>Header row</TableRowHeaderItem>
@@ -160,6 +153,26 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
         Duplicate
         <Shortcut>{mod}D</Shortcut>
       </Components.Generic.Menu.Item>
+      {editor.isEditable && canIndentBlock(editor, block.id, "in") ? (
+        <Components.Generic.Menu.Item
+          className="bn-menu-item"
+          icon={icon(ArrowRightToLine)}
+          onClick={() => indentBlock(editor, block.id, "in")}
+        >
+          Indent
+          <Shortcut>{mod}]</Shortcut>
+        </Components.Generic.Menu.Item>
+      ) : null}
+      {editor.isEditable && canIndentBlock(editor, block.id, "out") ? (
+        <Components.Generic.Menu.Item
+          className="bn-menu-item"
+          icon={icon(ArrowLeftToLine)}
+          onClick={() => indentBlock(editor, block.id, "out")}
+        >
+          Outdent
+          <Shortcut>{mod}[</Shortcut>
+        </Components.Generic.Menu.Item>
+      ) : null}
       {canTurnInto && block.type !== "syncedBlock" ? (
         <Components.Generic.Menu.Item
           className="bn-menu-item"

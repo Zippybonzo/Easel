@@ -18,6 +18,7 @@ import {
   useSelectedBlocks,
 } from "@blocknote/react";
 import { type ReactNode, useState } from "react";
+import { HandleSubItem, HandleSubLabel, HandleSubMenu, HandleSubSeparator } from "./handle-submenu";
 import { type ColorChoice, type ColorKind, readLastUsed, rememberColor } from "./last-colors";
 
 const NAMES: Record<NotionColor, string> = {
@@ -94,47 +95,36 @@ function applyBlockColor(editor: any, blocks: any[], choice: ColorChoice) {
 }
 
 function ColorRows({
-  Components,
   current,
   onPick,
 }: {
-  Components: any;
   current: { text: NotionColor; background: NotionColor };
   onPick: (choice: ColorChoice) => void;
 }) {
   const [lastUsed] = useState(readLastUsed);
   const row = (choice: ColorChoice, key: string): ReactNode => (
-    <Components.Generic.Menu.Item
+    <HandleSubItem
       key={key}
-      className="bn-menu-item easel-color-item"
-      icon={<ColorSwatch {...choice} />}
-      onClick={() => onPick(choice)}
+      icon={<ColorSwatch {...choice} size={16} />}
+      checked={current[choice.kind] === choice.color && key.startsWith("all")}
+      onSelect={() => onPick(choice)}
     >
-      <span className="flex-1">{colorLabel(choice)}</span>
-      {current[choice.kind] === choice.color && key.startsWith("all") ? (
-        <Check size={14} className="ml-auto shrink-0 text-[var(--text-secondary)]" />
-      ) : null}
-    </Components.Generic.Menu.Item>
+      {colorLabel(choice)}
+    </HandleSubItem>
   );
   return (
     <>
       {lastUsed.length ? (
         <>
-          <Components.Generic.Menu.Label className="bn-menu-label">
-            Last used
-          </Components.Generic.Menu.Label>
+          <HandleSubLabel>Last used</HandleSubLabel>
           {lastUsed.map((choice) => row(choice, `last-${choice.kind}-${choice.color}`))}
-          <Components.Generic.Menu.Divider className="bn-menu-divider" />
+          <HandleSubSeparator />
         </>
       ) : null}
-      <Components.Generic.Menu.Label className="bn-menu-label">
-        Text color
-      </Components.Generic.Menu.Label>
+      <HandleSubLabel>Text color</HandleSubLabel>
       {notionColors.map((color) => row({ kind: "text", color }, `all-text-${color}`))}
-      <Components.Generic.Menu.Divider className="bn-menu-divider" />
-      <Components.Generic.Menu.Label className="bn-menu-label">
-        Background color
-      </Components.Generic.Menu.Label>
+      <HandleSubSeparator />
+      <HandleSubLabel>Background color</HandleSubLabel>
       {notionColors.map((color) => row({ kind: "background", color }, `all-bg-${color}`))}
     </>
   );
@@ -142,7 +132,6 @@ function ColorRows({
 
 /** The "Color" item of the block handle menu. */
 export function BlockColorMenuItem(props: DragHandleMenuProps & { icon?: ReactNode }) {
-  const Components = useComponentsContext()!;
   const editor = useBlockNoteEditor<any, any, any>();
   const block = props.block as any;
   if (!COLORABLE.has(block.type)) return null;
@@ -153,23 +142,12 @@ export function BlockColorMenuItem(props: DragHandleMenuProps & { icon?: ReactNo
   };
 
   return (
-    <Components.Generic.Menu.Root position="right" sub>
-      <Components.Generic.Menu.Trigger sub>
-        <Components.Generic.Menu.Item className="bn-menu-item" subTrigger icon={props.icon}>
-          Color
-        </Components.Generic.Menu.Item>
-      </Components.Generic.Menu.Trigger>
-      <Components.Generic.Menu.Dropdown
-        sub
-        className="bn-menu-dropdown bn-color-picker-dropdown easel-color-menu"
-      >
-        <ColorRows
-          Components={Components}
-          current={{ text: blockColor(block, "text"), background: blockColor(block, "background") }}
-          onPick={(choice) => applyBlockColor(editor, targets(), choice)}
-        />
-      </Components.Generic.Menu.Dropdown>
-    </Components.Generic.Menu.Root>
+    <HandleSubMenu label="Color" icon={props.icon} className="min-w-[220px] easel-color-menu">
+      <ColorRows
+        current={{ text: blockColor(block, "text"), background: blockColor(block, "background") }}
+        onPick={(choice) => applyBlockColor(editor, targets(), choice)}
+      />
+    </HandleSubMenu>
   );
 }
 
@@ -269,7 +247,7 @@ export function TextColorButton() {
         />
       </Components.Generic.Menu.Trigger>
       <Components.Generic.Menu.Dropdown className="bn-menu-dropdown bn-color-picker-dropdown easel-color-menu">
-        <ColorRows Components={Components} current={current} onPick={pick} />
+        <ColorRows current={current} onPick={pick} />
       </Components.Generic.Menu.Dropdown>
     </Components.Generic.Menu.Root>
   );
