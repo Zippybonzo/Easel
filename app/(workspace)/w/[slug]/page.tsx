@@ -1,13 +1,21 @@
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import { fileSrc } from "@/lib/upload";
-import { favoritePages, onlyVisible, recentPages, upcomingPages } from "@/server/db/queries/pages";
+import { unreadCount } from "@/server/db/queries/notifications";
+import {
+  favoritePages,
+  onlyVisible,
+  recentPages,
+  teammateEdits,
+  upcomingPages,
+} from "@/server/db/queries/pages";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { PageLink } from "@/ui/app/page-link";
 import { PageChrome } from "@/ui/app/shell";
 import { gradientCss } from "@/ui/gradients";
-import { CalendarDays, Clock, Star } from "@/ui/icons";
+import { CalendarDays, Clock, Inbox, LayoutTemplate, Pencil, Search, Star } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { HomeGreeting } from "./home-greeting";
 
@@ -52,7 +60,7 @@ function SectionTitle({ icon, children }: { icon: ReactNode; children: ReactNode
 
 export default async function HomePage() {
   const auth = await requireShellContext();
-  const [recent, favorites, upcoming] = await Promise.all([
+  const [recent, favorites, upcoming, edits, unread] = await Promise.all([
     recentPages(auth.user.id, 12, auth.workspace.id).then((rows) => onlyVisible(auth.user, rows)),
     favoritePages(auth.user.id, auth.workspace.id).then((rows) => onlyVisible(auth.user, rows)),
     upcomingPages(
@@ -62,7 +70,27 @@ export default async function HomePage() {
       8,
       auth.workspace.id,
     ),
+    teammateEdits(auth.user.id, auth.workspace.id, 24).then((rows) =>
+      onlyVisible(auth.user, rows).then((visible) => visible.slice(0, 6)),
+    ),
+    unreadCount(auth.user.id, auth.workspace.id),
   ]);
+  const slug = auth.workspace.slug;
+  const shortcuts = [
+    { label: "Search", href: workspacePath(slug, "search"), icon: <Search size={16} /> },
+    {
+      label: "Inbox",
+      href: workspacePath(slug, "inbox"),
+      icon: <Inbox size={16} />,
+      badge: unread,
+    },
+    { label: "Calendar", href: workspacePath(slug, "calendar"), icon: <CalendarDays size={16} /> },
+    {
+      label: "Templates",
+      href: workspacePath(slug, "templates"),
+      icon: <LayoutTemplate size={16} />,
+    },
+  ];
 
   return (
     <>
@@ -72,6 +100,25 @@ export default async function HomePage() {
       />
       <div className="mx-auto w-full max-w-[900px] px-6 py-12 sm:px-12 sm:py-16">
         <HomeGreeting name={auth.user.globalName || auth.user.username} />
+
+        <nav aria-label="Shortcuts" className="mb-10 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {shortcuts.map((item) => (
+            <Link
+              key={item.label}
+              href={item.href}
+              className="easel-hover flex h-10 items-center gap-2 rounded-[12px] bg-[var(--bg-primary)] px-3 text-[14px] hover:bg-[var(--bg-hover)]"
+              style={{ boxShadow: "var(--shadow-card)" }}
+            >
+              <span className="text-[var(--text-tertiary)]">{item.icon}</span>
+              <span className="flex-1 truncate">{item.label}</span>
+              {item.badge ? (
+                <span className="rounded-full bg-[var(--accent)] px-1.5 text-[11px] font-medium leading-[18px] text-white">
+                  {item.badge > 99 ? "99+" : item.badge}
+                </span>
+              ) : null}
+            </Link>
+          ))}
+        </nav>
 
         <section className="mb-10">
           <SectionTitle icon={<Clock size={13} />}>Recently visited</SectionTitle>
@@ -149,6 +196,37 @@ export default async function HomePage() {
                   </PageLink>
                 );
               })}
+            </div>
+          </section>
+        ) : null}
+
+        {edits.length ? (
+          <section className="mb-10">
+            <SectionTitle icon={<Pencil size={13} />}>Edited by teammates</SectionTitle>
+            <div
+              className="flex flex-col rounded-[16px] bg-[var(--bg-primary)] p-2"
+              style={{ boxShadow: "var(--shadow-card)" }}
+            >
+              {edits.map((page: any) => (
+                <PageLink
+                  key={page.id}
+                  intent={{
+                    id: page.id,
+                    title: page.title ?? "",
+                    icon: parse(page.icon_json),
+                    kind: page.kind,
+                  }}
+                  className="easel-hover flex items-center gap-3 rounded-[10px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+                >
+                  <PageIcon icon={parse(page.icon_json)} size={16} kind={page.kind} />
+                  <span className="min-w-0 flex-1 truncate text-[14px]">
+                    {page.title || "Untitled"}
+                  </span>
+                  <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                    {page.editor_name} · {relativeTime(page.last_edited_at)}
+                  </span>
+                </PageLink>
+              ))}
             </div>
           </section>
         ) : null}

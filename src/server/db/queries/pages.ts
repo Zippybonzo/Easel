@@ -812,6 +812,19 @@ export async function recentPages(userId: string, limit: number, workspaceId: st
   );
 }
 
+/** Pages other people edited most recently, newest first, with the editor's display name. */
+export async function teammateEdits(userId: string, workspaceId: string, limit: number) {
+  return all<any>(
+    `SELECT p.id, p.title, p.icon_json, p.kind, p.last_edited_at,
+            COALESCE(u.global_name, u.username) AS editor_name
+     FROM pages p JOIN users u ON u.id = p.last_edited_by
+     WHERE p.workspace_id = ? AND p.archived = 0 AND p.last_edited_by != ?
+       AND p.last_edited_at IS NOT NULL
+     ORDER BY p.last_edited_at DESC LIMIT ?`,
+    [workspaceId, userId, limit],
+  );
+}
+
 export async function toggleFavorite(userId: string, pageId: string): Promise<boolean> {
   const existing = await db().query.pageFavorites.findFirst({
     where: and(eq(pageFavorites.userId, userId), eq(pageFavorites.pageId, pageId)),
