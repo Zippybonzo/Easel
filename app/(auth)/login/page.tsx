@@ -3,11 +3,13 @@ import { safeRedirect } from "@/server/auth/sign-in";
 import { defaultWorkspace } from "@/server/tenancy/workspaces";
 import {
   AUTH_INPUT_CLASS,
-  AUTH_SUBMIT_CLASS,
+  AuthDivider,
   AuthField,
-  DiscordButton,
+  AuthNotice,
   WorkspaceBadge,
 } from "@/ui/auth/fields";
+import { AuthForm, AuthSubmit, DiscordButton, PasswordInput } from "@/ui/auth/form";
+import { AuthHeading, AuthShell } from "@/ui/auth/shell";
 import { redirect } from "next/navigation";
 
 const ERRORS: Record<string, { title: string; message: string }> = {
@@ -48,88 +50,104 @@ const ERRORS: Record<string, { title: string; message: string }> = {
   },
 };
 
+export const metadata = { title: "Sign in" };
+
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; redirect?: string; method?: string }>;
+  searchParams: Promise<{ error?: string; redirect?: string; method?: string; login?: string }>;
 }) {
-  const { error, redirect: redirectTo, method } = await searchParams;
+  const { error, redirect: redirectTo, method, login } = await searchParams;
   const auth = await getAuth();
   if (auth) redirect(safeRedirect(redirectTo));
   const defaultWs = await defaultWorkspace();
   const workspace = { name: defaultWs?.name ?? "Easel" };
   const problem = error ? ERRORS[error] : null;
   const inviteUrl = defaultWs?.settingsJson?.discordInviteUrl;
+  const viaPassword = method === "password";
+
+  // The notice sits directly above whichever sign-in method produced it.
+  const notice = problem ? (
+    <AuthNotice title={problem.title} message={problem.message}>
+      {error === "guild" && inviteUrl ? (
+        <a
+          href={inviteUrl}
+          className="mt-2 inline-block text-[13px] font-medium text-[var(--accent)]"
+        >
+          Open the Discord invite →
+        </a>
+      ) : null}
+    </AuthNotice>
+  ) : null;
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-6">
-      <div className="w-full max-w-[360px]">
-        <WorkspaceBadge name={workspace.name} />
+    <AuthShell>
+      <WorkspaceBadge name={workspace.name} />
+      <AuthHeading title="Welcome back." subtitle={`Sign in to ${workspace.name}`} />
 
-        <h1 className="mb-2 text-[28px] font-bold leading-tight">Sign in to your workspace</h1>
-        <p className="mb-6 text-[15px] text-[var(--text-secondary)]">
-          Continue with Discord, or use the username and password you set up.
-        </p>
+      {viaPassword ? null : notice}
+      <DiscordButton
+        href={`/auth/discord${redirectTo ? `?redirect=${encodeURIComponent(redirectTo)}` : ""}`}
+      />
 
-        {problem ? (
-          <div className="mb-5 rounded-[8px] border border-[var(--border)] bg-[var(--color-bg-red)] p-3">
-            <p className="text-[14px] font-medium">{problem.title}</p>
-            <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{problem.message}</p>
-            {error === "guild" && inviteUrl ? (
-              <a
-                href={inviteUrl}
-                className="mt-2 inline-block text-[13px] font-medium text-[var(--accent)]"
-              >
-                Open the Discord invite →
-              </a>
-            ) : null}
-          </div>
-        ) : null}
+      <AuthDivider />
 
-        <DiscordButton
-          href={`/auth/discord${redirectTo ? `?redirect=${encodeURIComponent(redirectTo)}` : ""}`}
-        />
+      {viaPassword ? notice : null}
+      <AuthForm method="post" action="/auth/password" className="flex flex-col gap-3">
+        <input type="hidden" name="redirect" value={redirectTo ?? "/"} />
+        <AuthField label="Username">
+          <input
+            name="login"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            required
+            maxLength={32}
+            defaultValue={login ?? ""}
+            autoFocus={viaPassword && !login}
+            className={AUTH_INPUT_CLASS}
+          />
+        </AuthField>
+        <AuthField label="Password">
+          <PasswordInput
+            name="password"
+            autoComplete="current-password"
+            required
+            maxLength={256}
+            autoFocus={viaPassword && Boolean(login)}
+          />
+        </AuthField>
+        <AuthSubmit pendingLabel="Signing in…">Sign in with password</AuthSubmit>
+      </AuthForm>
 
-        <details className="group mt-4" open={method === "password"}>
-          <summary className="cursor-pointer list-none text-center text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden">
-            Sign in with a username and password
-          </summary>
-          <form method="post" action="/auth/password" className="mt-4 flex flex-col gap-2.5">
-            <input type="hidden" name="redirect" value={redirectTo ?? "/"} />
-            <AuthField label="Username">
-              <input
-                name="login"
-                autoComplete="username"
-                required
-                maxLength={32}
-                className={AUTH_INPUT_CLASS}
-              />
-            </AuthField>
-            <AuthField label="Password">
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                maxLength={256}
-                className={AUTH_INPUT_CLASS}
-              />
-            </AuthField>
-            <button type="submit" className={AUTH_SUBMIT_CLASS}>
-              Sign in
-            </button>
-            <p className="text-[12px] text-[var(--text-tertiary)]">
-              Got an invite link? Open it to create an account. Discord users can add a password in
-              Settings → My account.
-            </p>
-          </form>
-        </details>
+      <details className="mt-5 text-[13px] text-[var(--text-secondary)]">
+        <summary className="cursor-pointer select-none hover:text-[var(--text-primary)]">
+          Trouble signing in?
+        </summary>
+        <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-4">
+          <li>
+            <strong className="font-medium text-[var(--text-primary)]">New here?</strong> Open the
+            invite link you were sent to create your account.
+          </li>
+          <li>
+            <strong className="font-medium text-[var(--text-primary)]">
+              Forgot your password?
+            </strong>{" "}
+            Sign in with Discord and set a new one in Settings → My account, or ask a workspace
+            admin to reset it.
+          </li>
+          <li>
+            <strong className="font-medium text-[var(--text-primary)]">Use Discord?</strong> You
+            need to be in the workspace's Discord server with a role that grants access.
+          </li>
+        </ul>
+      </details>
 
-        <p className="mt-6 text-[12px] text-[var(--text-tertiary)]">
-          By signing in you agree to the workspace rules. When you use Discord, Easel stores your
-          Discord username, avatar and roles so that access can be kept in sync.
-        </p>
-      </div>
-    </main>
+      <p className="mt-6 border-t border-[var(--border)] pt-4 text-[12px] text-[var(--text-tertiary)]">
+        By signing in you agree to the workspace rules. When you use Discord, Easel stores your
+        Discord username, avatar and roles so that access can be kept in sync.
+      </p>
+    </AuthShell>
   );
 }

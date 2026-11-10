@@ -4,13 +4,14 @@ import { type JoinLinkFailure, findJoinTarget } from "@/server/tenancy/join-link
 import { getMembership } from "@/server/tenancy/workspaces";
 import {
   AUTH_INPUT_CLASS,
-  AUTH_SUBMIT_CLASS,
+  AuthDivider,
   AuthField,
   AuthNotice,
-  DiscordButton,
   WorkspaceBadge,
 } from "@/ui/auth/fields";
+import { AuthForm, AuthSubmit, DiscordButton, PasswordInput } from "@/ui/auth/form";
 import { JoinButton } from "@/ui/auth/join-button";
+import { AuthHeading, AuthShell } from "@/ui/auth/shell";
 import { SwitchAccount } from "@/ui/onboarding/switch-account";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -80,18 +81,16 @@ export default async function JoinPage({
   if (!found.ok) {
     const problem = LINK_PROBLEMS[found.reason];
     return (
-      <main className="flex min-h-screen items-center justify-center px-6">
-        <div className="w-full max-w-[380px]">
-          <h1 className="text-[24px] font-bold leading-tight">{problem.title}</h1>
-          <p className="mt-2 text-[15px] text-[var(--text-secondary)]">{problem.message}</p>
-          <Link
-            href="/login"
-            className="mt-6 inline-block text-[14px] font-medium text-[var(--accent)]"
-          >
-            Go to sign in
-          </Link>
-        </div>
-      </main>
+      <AuthShell>
+        <h1 className="text-balance text-[26px] font-bold leading-[1.2]">{problem.title}</h1>
+        <p className="mt-2 text-[15px] text-[var(--text-secondary)]">{problem.message}</p>
+        <Link
+          href="/login"
+          className="mt-6 inline-block text-[14px] font-medium text-[var(--accent)]"
+        >
+          Go to sign in
+        </Link>
+      </AuthShell>
     );
   }
 
@@ -104,97 +103,80 @@ export default async function JoinPage({
     if (membership?.status === "active" && membership.role !== "guest")
       redirect(workspacePath(workspace.slug));
     return (
-      <main className="flex min-h-screen items-center justify-center px-6">
-        <div className="w-full max-w-[360px]">
-          <WorkspaceBadge name={workspace.name} />
-          <h1 className="mb-2 text-[28px] font-bold leading-tight">Join {workspace.name}</h1>
-          <p className="mb-6 text-[15px] text-[var(--text-secondary)]">
-            You have been invited to join this workspace as a member.
-          </p>
-          <JoinButton token={token} workspaceName={workspace.name} />
-          <div className="mt-5 flex items-center gap-1.5 text-[13px] text-[var(--text-tertiary)]">
-            Signed in as {auth.user.globalName || auth.user.username} ·
-            <SwitchAccount redirectTo={here} />
-          </div>
+      <AuthShell>
+        <WorkspaceBadge name={workspace.name} />
+        <AuthHeading title="You're invited." subtitle={`Join ${workspace.name} as a member`} />
+        <JoinButton token={token} workspaceName={workspace.name} />
+        <div className="mt-5 flex items-center gap-1.5 text-[13px] text-[var(--text-tertiary)]">
+          Signed in as {auth.user.globalName || auth.user.username} ·
+          <SwitchAccount redirectTo={here} />
         </div>
-      </main>
+      </AuthShell>
     );
   }
 
   const problem = error ? SIGN_UP_PROBLEMS[error] : null;
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-6 py-12">
-      <div className="w-full max-w-[360px]">
-        <WorkspaceBadge name={workspace.name} />
-        <h1 className="mb-2 text-[28px] font-bold leading-tight">Join {workspace.name}</h1>
-        <p className="mb-6 text-[15px] text-[var(--text-secondary)]">
-          You have been invited to this workspace. Continue with Discord, or create an account with
-          a username and password.
-        </p>
+    <AuthShell>
+      <WorkspaceBadge name={workspace.name} />
+      <AuthHeading title="You're invited." subtitle={`Join ${workspace.name}`} />
 
-        {problem ? <AuthNotice title={problem.title} message={problem.message} /> : null}
+      {problem ? <AuthNotice title={problem.title} message={problem.message} /> : null}
 
-        <DiscordButton href={`/auth/discord?redirect=${encodeURIComponent(here)}`} />
+      <DiscordButton href={`/auth/discord?redirect=${encodeURIComponent(here)}`} />
 
-        <div className="my-5 flex items-center gap-3 text-[12px] text-[var(--text-tertiary)]">
-          <span className="h-px flex-1 bg-[var(--border)]" />
-          or
-          <span className="h-px flex-1 bg-[var(--border)]" />
-        </div>
+      <AuthDivider />
 
-        <form id="signup" method="post" action="/auth/join" className="flex flex-col gap-2.5">
-          <input type="hidden" name="token" value={token} />
-          <AuthField label="Name">
-            <input
-              name="name"
-              autoComplete="name"
-              required
-              maxLength={64}
-              defaultValue={name ?? ""}
-              className={AUTH_INPUT_CLASS}
-            />
-          </AuthField>
-          <AuthField label="Username">
-            <input
-              name="login"
-              autoComplete="username"
-              required
-              minLength={3}
-              maxLength={32}
-              pattern="[A-Za-z0-9._-]{3,32}"
-              title="3–32 characters: letters, numbers, dots, dashes and underscores"
-              defaultValue={login ?? ""}
-              className={AUTH_INPUT_CLASS}
-            />
-          </AuthField>
-          <AuthField label="Password">
-            <input
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={12}
-              maxLength={256}
-              className={AUTH_INPUT_CLASS}
-            />
-          </AuthField>
-          <p className="text-[12px] text-[var(--text-tertiary)]">At least 12 characters.</p>
-          <button type="submit" className={AUTH_SUBMIT_CLASS}>
-            Create account and join
-          </button>
-        </form>
+      <AuthForm id="signup" method="post" action="/auth/join" className="flex flex-col gap-3">
+        <input type="hidden" name="token" value={token} />
+        <AuthField label="Name">
+          <input
+            name="name"
+            autoComplete="name"
+            required
+            maxLength={64}
+            defaultValue={name ?? ""}
+            className={AUTH_INPUT_CLASS}
+          />
+        </AuthField>
+        <AuthField label="Username">
+          <input
+            name="login"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            required
+            minLength={3}
+            maxLength={32}
+            pattern="[A-Za-z0-9._-]{3,32}"
+            title="3–32 characters: letters, numbers, dots, dashes and underscores"
+            defaultValue={login ?? ""}
+            className={AUTH_INPUT_CLASS}
+          />
+        </AuthField>
+        <AuthField label="Password" hint="At least 12 characters.">
+          <PasswordInput
+            name="password"
+            autoComplete="new-password"
+            required
+            minLength={12}
+            maxLength={256}
+          />
+        </AuthField>
+        <AuthSubmit pendingLabel="Creating account…">Create account and join</AuthSubmit>
+      </AuthForm>
 
-        <p className="mt-5 text-[13px] text-[var(--text-secondary)]">
-          Already have an account?{" "}
-          <Link
-            href={`/login?method=password&redirect=${encodeURIComponent(here)}`}
-            className="font-medium text-[var(--accent)]"
-          >
-            Sign in
-          </Link>
-        </p>
-      </div>
-    </main>
+      <p className="mt-5 text-[13px] text-[var(--text-secondary)]">
+        Already have an account?{" "}
+        <Link
+          href={`/login?method=password&redirect=${encodeURIComponent(here)}`}
+          className="font-medium text-[var(--accent)]"
+        >
+          Sign in
+        </Link>
+      </p>
+    </AuthShell>
   );
 }

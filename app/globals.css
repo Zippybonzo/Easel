@@ -1064,3 +1064,17 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 .easel-page-enter[data-entered="true"] > * {
   animation: none;
 }
+
+/* Sign-in illustration: the loose pieces drift a few pixels. */
+@keyframes auth-float {
+  from {
+    translate: 0 -3px;
+  }
+  to {
+    translate: 0 4px;
+  }
+}
+
+.auth-float {
+  animation: auth-float 6s var(--ease-in-out) infinite alternate;
+}
