@@ -1,0 +1,145 @@
+"use client";
+
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import type { CommentDTO } from "@/server/db/queries/comments";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useWorkspace } from "../app/providers";
+import { Avatar } from "../avatar";
+import { useToast } from "../toast";
+import { CommentRow } from "./comment-item";
+import { Composer, type Member } from "./composer";
+import { groupThreads } from "./draft";
+
+/**
+ * Comments on the page as a whole (not on a block), shown inline as part of a database row's
+ * layout. Resolved threads and block comments stay in the comments panel.
+ */
+export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?: boolean }) {
+  const { user } = useWorkspace();
+  const { toast } = useToast();
+  const [comments, setComments] = useState<CommentDTO[] | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+  const moderator = user.role === "owner" || user.role === "admin";
+
+  const load = useCallback(
+    () =>
+      apiGet<{ comments: CommentDTO[] }>(`/api/pages/${pageId}/comments`)
+        .then((r) => setComments(r.comments))
+        .catch(() => setComments((prev) => prev ?? [])),
+    [pageId],
+  );
+
+  useEffect(() => {
+    void load();
+    const handler = () => void load();
+    window.addEventListener("easel:comments-changed", handler);
+    return () => window.removeEventListener("easel:comments-changed", handler);
+  }, [load]);
+
+  useEffect(() => {
+    apiGet<{ users: Member[] }>("/api/members")
+      .then((r) => setMembers(r.users))
+      .catch(() => {});
+  }, []);
+
+  const threads = useMemo(
+    () =>
+      groupThreads(comments ?? []).filter((t) => {
+        const root = t[0]!;
+        return !root.blockId && !root.resolved;
+      }),
+    [comments],
+  );
+
+  const attempt = async (fn: () => Promise<unknown>, failure: string) => {
+    try {
+      await fn();
+    } catch (error) {
+      toast(error instanceof Error && error.message ? error.message : failure, { tone: "error" });
+    }
+    await load();
+    window.dispatchEvent(new Event("easel:comments-changed"));
+  };
+  const post = (body: any[], threadId?: string) =>
+    apiPost(`/api/pages/${pageId}/comments`, { body, ...(threadId ? { threadId } : {}) });
+
+  return (
+    <section aria-label="Comments" className="mt-2">
+      <h3 className="mb-2 px-1.5 text-[14px] font-semibold text-[var(--text-secondary)]">
+        Comments
+      </h3>
+      {threads.map((thread) => {
+        const root = thread[0]!;
+        return (
+          <div key={root.threadId} className="mb-2 rounded-[10px] px-1 py-1">
+            {thread.map((c) => (
+              <CommentRow
+                key={c.id}
+                comment={c}
+                meId={user.id}
+                canModerate={moderator}
+                canReact={!readOnly}
+                members={members}
+                isRoot={c.id === root.id}
+                onReact={(emoji) =>
+                  attempt(
+                    () => apiPost(`/api/comments/${c.id}/reactions`, { emoji }),
+                    "Could not react",
+                  )
+                }
+                onEdit={(body) =>
+                  attempt(() => apiPatch(`/api/comments/${c.id}`, { body }), "Could not save")
+                }
+                onDelete={() =>
+                  attempt(() => apiDelete(`/api/comments/${c.id}`), "Could not delete")
+                }
+                onCopyLink={async () => {
+                  try {
+                    await navigator.clipboard.writeText(
+                      `${location.href.split("#")[0]}#comment-${c.id}`,
+                    );
+                    toast("Link copied");
+                  } catch {
+                    toast("Could not copy the link");
+                  }
+                }}
+                onToggleResolved={
+                  c.id === root.id
+                    ? () =>
+                        attempt(
+                          () =>
+                            apiPost(`/api/comments/${root.id}/resolve`, {
+                              pageId,
+                              resolved: true,
+                            }),
+                          "Could not resolve",
+                        )
+                    : undefined
+                }
+              />
+            ))}
+            {readOnly ? null : (
+              <div className="mt-1 pl-8">
+                <Composer
+                  members={members}
+                  placeholder="Reply…"
+                  onSubmit={(body) => attempt(() => post(body, root.threadId), "Could not reply")}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {readOnly ? null : (
+        <div className="flex items-start gap-2 border-b border-[var(--border)] px-1.5 pb-3">
+          <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={24} />
+          <Composer
+            className="flex-1"
+            members={members}
+            onSubmit={(body) => attempt(() => post(body), "Could not add the comment")}
+          />
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,4 +1,4 @@
-import { MAX_LAYOUT_SECTIONS } from "@/database/row-layout";
+import { MAX_LAYOUT_SECTIONS, type StoredRowLayout } from "@/database/row-layout";
 import { badRequest } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
@@ -23,12 +23,14 @@ const layoutSchema = z.object({
           title: z.string().max(80).optional(),
           propertyIds: z.array(id).max(200),
         }),
-        z.object({ id, type: z.literal("content") }),
+        z.object({ id: z.literal("content"), type: z.literal("content") }),
+        z.object({ id: z.literal("discussion"), type: z.literal("discussion") }),
       ]),
     )
     .max(MAX_LAYOUT_SECTIONS),
   panel: z.array(id).max(200),
-  options: z.object({ propertyIcons: z.boolean() }),
+  structure: z.enum(["simple", "tabbed"]).default("simple"),
+  options: z.object({ propertyIcons: z.boolean(), fullWidth: z.boolean().default(false) }),
   knownIds: z.array(id).max(500).optional(),
 });
 
@@ -62,7 +64,7 @@ export const PATCH = route(async (request, { params }) => {
           section.propertyIds = section.propertyIds.filter((p) => known.has(p));
       layout.panel = layout.panel.filter((p) => known.has(p));
     }
-    settings.rowLayout = body.rowLayout;
+    settings.rowLayout = body.rowLayout as StoredRowLayout | null;
   }
 
   await db()

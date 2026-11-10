@@ -24,16 +24,22 @@ describe("row layout", () => {
           { id: "g", type: "properties", propertyIds: ["a", "gone", "a"] },
           { id: "x", type: "content" },
           { id: "y", type: "content" },
+          { id: "discussion", type: "discussion" },
+          { id: "discussion", type: "discussion" },
         ],
+        structure: "tabbed",
         panel: ["a", "b"],
         options: { propertyIcons: false },
-      },
+      } as never,
       props,
     );
     expect(layout.sections).toEqual([
       { id: "g", type: "properties", title: undefined, propertyIds: ["a"] },
       { id: "content", type: "content" },
+      { id: "discussion", type: "discussion" },
     ]);
+    expect(layout.structure).toBe("tabbed");
+    expect(layout.options.fullWidth).toBe(false);
     expect(layout.panel).toEqual(["b"]);
     expect(layout.options.propertyIcons).toBe(false);
   });
@@ -45,8 +51,9 @@ describe("row layout", () => {
           { id: "g", type: "properties", propertyIds: ["a"] },
           { id: "content", type: "content" },
         ],
+        structure: "simple",
         panel: [],
-        options: { propertyIcons: true },
+        options: { propertyIcons: true, fullWidth: false },
       },
       props,
     );
@@ -62,4 +69,20 @@ describe("row layout", () => {
       defaultRowLayout(props),
     );
   });
+});
+
+import { singularLabel } from "@/ui/app/shortcuts";
+
+describe("singularLabel", () => {
+  it.each([
+    ["Tasks", "task"],
+    ["Todo List", "todo list"],
+    ["Bug Trackers", "bug tracker"],
+    ["Stories", "story"],
+    ["Boxes", "box"],
+    ["People", "person"],
+    ["Status", "status"],
+    ["CRM Contacts", "CRM contact"],
+    ["", "page"],
+  ])("%s → %s", (input, expected) => expect(singularLabel(input)).toBe(expected));
 });

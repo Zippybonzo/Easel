@@ -2,6 +2,7 @@
 
 import { apiGet, apiPatch } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
+import { PageDiscussion } from "@/ui/comments/page-discussion";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,10 +21,11 @@ import { RowLayoutView } from "./row-layout-view";
 const LOADING_LAYOUT = {
   sections: [
     { id: "loading", type: "properties" as const, propertyIds: ["__loading"] },
-    { id: "content", type: "content" as const },
+    { id: "content" as const, type: "content" as const },
   ],
+  structure: "simple" as const,
   panel: [],
-  options: { propertyIcons: true },
+  options: { propertyIcons: true, fullWidth: false },
 };
 
 const noRow = () => undefined;
@@ -138,6 +140,15 @@ export function RowProperties({
     [store.database],
   );
 
+  const wide = layout.options.fullWidth;
+  const hosted = !!children;
+  useEffect(() => {
+    if (!hosted) return;
+    window.dispatchEvent(
+      new CustomEvent("easel:row-layout", { detail: { pageId, fullWidth: wide } }),
+    );
+  }, [hosted, pageId, wide]);
+
   if (!children) {
     if (!contextValue || !row) return <Skeleton className="h-24 w-full" />;
     return (
@@ -152,6 +163,7 @@ export function RowProperties({
       <RowLayoutView
         layout={layout}
         content={children}
+        discussion={<PageDiscussion pageId={pageId} readOnly={readOnly} />}
         group={(ids, section) =>
           !contextValue || !row ? (
             <Skeleton className="h-24 w-full" />

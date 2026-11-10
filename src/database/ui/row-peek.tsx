@@ -5,6 +5,7 @@ import { apiGet, apiPatch } from "@/lib/fetcher";
 import { plainToInline } from "@/lib/rich-text";
 import { useIsMobile } from "@/lib/use-media-query";
 import { Button } from "@/ui/button";
+import { PageDiscussion } from "@/ui/comments/page-discussion";
 import { Dialog, DialogContent } from "@/ui/dialog";
 import { ChevronDown, ChevronUp, LayoutTemplate, Maximize2, X } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
@@ -236,6 +237,7 @@ export function RowPeek({
         </div>
         <RowLayoutView
           layout={layout}
+          discussion={<PageDiscussion pageId={pageId} readOnly={!canEdit} />}
           group={(ids, section) => {
             const strip = (r: RowDTO) => (
               <PropertiesStrip
@@ -272,7 +274,7 @@ export function RowPeek({
   );
 
   const layoutDialog = layoutOpen ? (
-    <RowLayoutDialog store={store} onClose={() => setLayoutOpen(false)} />
+    <RowLayoutDialog store={store} previewRowId={pageId} onClose={() => setLayoutOpen(false)} />
   ) : null;
 
   // On a phone there is no room beside the rows, so both peek modes take over

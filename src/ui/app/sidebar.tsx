@@ -81,7 +81,13 @@ import { MoveToHost } from "./move-to-host";
 import { announceNavigation, peekNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu, PageMenuBody, useLinkActions } from "./page-actions";
 import { useWorkspace } from "./providers";
-import { type Shortcut, removeShortcut, useShortcuts } from "./shortcuts";
+import { type Shortcut, removeShortcut, singularLabel, useShortcuts } from "./shortcuts";
+
+// Shortcuts saved before labels were made singular still read "New Tasks"; tidy them on display.
+const shortcutLabel = (s: Shortcut) =>
+  s.templateId === null && s.label.startsWith("New ")
+    ? `New ${singularLabel(s.label.slice(4))}`
+    : s.label;
 import {
   DropIndicator,
   type MoveTarget,
@@ -1423,7 +1429,7 @@ function ShortcutRow({
         <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
           <Plus size={15} />
         </span>
-        <span className="truncate text-[14px]">{shortcut.label}</span>
+        <span className="truncate text-[14px]">{shortcutLabel(shortcut)}</span>
       </button>
       <button
         type="button"

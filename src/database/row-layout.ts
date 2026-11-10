@@ -4,14 +4,26 @@
  */
 export type RowLayoutSection =
   | { id: string; type: "properties"; title?: string; propertyIds: string[] }
-  | { id: string; type: "content" };
+  | { id: "content"; type: "content" }
+  | { id: "discussion"; type: "discussion" };
+
+export type RowLayoutStructure = "simple" | "tabbed";
 
 export type RowLayout = {
+  /** "tabbed" shows each section as a tab under the title instead of stacking them. */
+  structure: RowLayoutStructure;
   sections: RowLayoutSection[];
   /** Properties shown in the right-hand panel, in order. */
   panel: string[];
-  options: { propertyIcons: boolean };
+  options: { propertyIcons: boolean; fullWidth: boolean };
 };
+
+export const sectionLabel = (section: RowLayoutSection, groupIndex = 0): string =>
+  section.type === "content"
+    ? "Content"
+    : section.type === "discussion"
+      ? "Comments"
+      : section.title || (groupIndex ? `Property group ${groupIndex + 1}` : "Properties");
 
 type PropertyLike = { id: string; type: string; hiddenByDefault?: boolean };
 
@@ -29,8 +41,9 @@ export function defaultRowLayout(properties: PropertyLike[]): RowLayout {
       },
       { id: "content", type: "content" },
     ],
+    structure: "simple",
     panel: [],
-    options: { propertyIcons: true },
+    options: { propertyIcons: true, fullWidth: false },
   };
 }
 
@@ -55,11 +68,16 @@ export function normalizeRowLayout(
 
   const sections: RowLayoutSection[] = [];
   let hasContent = false;
+  let hasDiscussion = false;
   for (const section of stored.sections.slice(0, MAX_LAYOUT_SECTIONS)) {
     if (section?.type === "content") {
       if (hasContent) continue;
       hasContent = true;
       sections.push({ id: "content", type: "content" });
+    } else if (section?.type === "discussion") {
+      if (hasDiscussion) continue;
+      hasDiscussion = true;
+      sections.push({ id: "discussion", type: "discussion" });
     } else if (section?.type === "properties") {
       sections.push({
         id: String(section.id || `group-${sections.length}`),
@@ -86,7 +104,15 @@ export function normalizeRowLayout(
         propertyIds: added.map((p) => p.id),
       });
   }
-  return { sections, panel, options: { propertyIcons: stored.options?.propertyIcons !== false } };
+  return {
+    structure: stored.structure === "tabbed" ? "tabbed" : "simple",
+    sections,
+    panel,
+    options: {
+      propertyIcons: stored.options?.propertyIcons !== false,
+      fullWidth: stored.options?.fullWidth === true,
+    },
+  };
 }
 
 // A property the author deliberately hid is simply absent from the stored layout, so only

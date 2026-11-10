@@ -404,6 +404,17 @@ export function PageView({
   const [smallText, setSmallText] = useState(page.smallText);
   const [layoutOpen, setLayoutOpen] = useState(false);
   const articleRef = useRef<HTMLElement | null>(null);
+  // A database's row layout can make all of its pages full width.
+  const [layoutWide, setLayoutWide] = useState<string | null>(null);
+  useEffect(() => {
+    const onLayout = (e: Event) => {
+      const { pageId, fullWidth } = (e as CustomEvent<{ pageId: string; fullWidth: boolean }>)
+        .detail;
+      if (pageId === page.id) setLayoutWide(fullWidth ? pageId : null);
+    };
+    window.addEventListener("easel:row-layout", onLayout);
+    return () => window.removeEventListener("easel:row-layout", onLayout);
+  }, [page.id]);
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const coverRef = useRef<HTMLDivElement | null>(null);
@@ -1003,7 +1014,7 @@ export function PageView({
         kind={page.kind}
         hasCover={showCover}
         hasIcon={!!icon}
-        fullWidth={fullWidth}
+        fullWidth={fullWidth || layoutWide === page.id}
         cover={coverElement}
         icon={iconElement}
         actions={actions}

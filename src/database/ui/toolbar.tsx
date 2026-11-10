@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { apiPatch } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
-import { addShortcut, removeShortcut, useShortcuts } from "@/ui/app/shortcuts";
+import { addShortcut, removeShortcut, singularLabel, useShortcuts } from "@/ui/app/shortcuts";
 import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
 import { Chip } from "@/ui/chip";
 import {
@@ -383,11 +383,13 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
           </MenuItem>
           <MenuItem
             icon={<Pin size={15} />}
-            onSelect={() => toggleShortcut(null, `New ${store.database?.title || "page"}`)}
+            onSelect={() =>
+              toggleShortcut(null, `New ${singularLabel(store.database?.title ?? "")}`)
+            }
           >
             {shortcuts.some((s) => s.databaseId === databaseId && s.templateId === null)
-              ? "Remove “New page” from sidebar"
-              : "Add “New page” to sidebar"}
+              ? `Remove “New ${singularLabel(store.database?.title ?? "")}” from sidebar`
+              : `Add “New ${singularLabel(store.database?.title ?? "")}” to sidebar`}
           </MenuItem>
         </MenuContent>
       </Menu>

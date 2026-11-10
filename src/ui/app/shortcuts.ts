@@ -89,3 +89,39 @@ export function removeShortcut(workspaceId: string, id: string) {
     read(workspaceId).filter((s) => s.id !== id),
   );
 }
+
+const IRREGULAR: Record<string, string> = {
+  people: "person",
+  children: "child",
+  men: "man",
+  women: "woman",
+  mice: "mouse",
+  geese: "goose",
+  teeth: "tooth",
+  feet: "foot",
+  data: "data",
+  news: "news",
+  series: "series",
+  species: "species",
+};
+
+function singularWord(word: string): string {
+  const lower = word.toLowerCase();
+  if (IRREGULAR[lower]) return IRREGULAR[lower];
+  if (lower.length <= 3 || /(ss|us|is)$/.test(lower)) return lower;
+  if (/ies$/.test(lower)) return `${lower.slice(0, -3)}y`;
+  if (/(ches|shes|xes|zes|sses)$/.test(lower)) return lower.slice(0, -2);
+  if (/s$/.test(lower)) return lower.slice(0, -1);
+  return lower;
+}
+
+/**
+ * "Tasks" → "task", "Reading List" → "reading list", "Bug Trackers" → "bug tracker": the label a
+ * "New …" shortcut uses for one row of a database. Only the last word is made singular.
+ */
+export function singularLabel(title: string): string {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "page";
+  const last = singularWord(words.pop()!);
+  return [...words.map((w) => (/^[A-Z0-9]{2,}$/.test(w) ? w : w.toLowerCase())), last].join(" ");
+}
