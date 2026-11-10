@@ -319,6 +319,10 @@ function ListElement({ el, state }: { el: InterfaceElement; state: PageState }) 
   );
 }
 
+const KanbanColumns = ({ children }: { children: React.ReactNode }) => (
+  <div className="easel-scroll flex min-h-0 flex-1 gap-2 overflow-x-auto p-2">{children}</div>
+);
+
 function KanbanElement({ el, state }: { el: InterfaceElement; state: PageState }) {
   const { fieldsOf, table } = useBase();
   const { records } = useRecords(el, state, 200);
@@ -332,41 +336,46 @@ function KanbanElement({ el, state }: { el: InterfaceElement; state: PageState }
     { key: null, o: undefined },
   ];
   return (
-    <div className="easel-scroll flex h-full gap-2 overflow-x-auto p-2">
-      {columns.map(({ key, o }) => {
-        const list = (records ?? []).filter((r) => (r.cells[stack.id] ?? null) === key);
-        if (!o && !list.length) return null;
-        return (
-          <div
-            key={key ?? "none"}
-            className="flex w-[220px] shrink-0 flex-col rounded-[10px] bg-[var(--bg-sidebar)] p-1.5"
-          >
-            <div className="mb-1 flex items-center gap-2 px-1 text-[12px]">
-              {o ? (
-                <Chip color={o.color}>{o.name}</Chip>
-              ) : (
-                <span className="text-[var(--text-tertiary)]">Empty</span>
-              )}
-              <span className="tabular-nums text-[var(--text-tertiary)]">{list.length}</span>
+    <div className="flex h-full flex-col">
+      {el.config.title ? (
+        <div className="truncate px-3 pt-3 text-[13px] font-medium">{el.config.title}</div>
+      ) : null}
+      <KanbanColumns>
+        {columns.map(({ key, o }) => {
+          const list = (records ?? []).filter((r) => (r.cells[stack.id] ?? null) === key);
+          if (!o && !list.length) return null;
+          return (
+            <div
+              key={key ?? "none"}
+              className="flex w-[220px] shrink-0 flex-col rounded-[10px] bg-[var(--bg-sidebar)] p-1.5"
+            >
+              <div className="mb-1 flex items-center gap-2 px-1 text-[12px]">
+                {o ? (
+                  <Chip color={o.color}>{o.name}</Chip>
+                ) : (
+                  <span className="text-[var(--text-tertiary)]">Empty</span>
+                )}
+                <span className="tabular-nums text-[var(--text-tertiary)]">{list.length}</span>
+              </div>
+              <div className="easel-scroll flex min-h-0 flex-col gap-1.5 overflow-y-auto">
+                {records === null ? <Skeleton className="h-[48px] w-full" radius={8} /> : null}
+                {list.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => state.select(el.id, r.id)}
+                    className="easel-hover rounded-[8px] bg-[var(--bg-primary)] px-2 py-1.5 text-left text-[13px] shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]"
+                  >
+                    {primary
+                      ? valueToText(primary, r.cells[primary.id]) || "Unnamed record"
+                      : `#${r.id}`}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="easel-scroll flex min-h-0 flex-col gap-1.5 overflow-y-auto">
-              {records === null ? <Skeleton className="h-[48px] w-full" radius={8} /> : null}
-              {list.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => state.select(el.id, r.id)}
-                  className="easel-hover rounded-[8px] bg-[var(--bg-primary)] px-2 py-1.5 text-left text-[13px] shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]"
-                >
-                  {primary
-                    ? valueToText(primary, r.cells[primary.id]) || "Unnamed record"
-                    : `#${r.id}`}
-                </button>
-              ))}
-            </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </KanbanColumns>
     </div>
   );
 }
@@ -408,6 +417,11 @@ function DetailElement({
     : all.filter((f) => f.id !== primary?.id);
   return (
     <div className="easel-scroll easel-fade-up h-full overflow-y-auto p-4">
+      {el.config.title ? (
+        <div className="mb-1 truncate text-[13px] font-medium text-[var(--text-secondary)]">
+          {el.config.title}
+        </div>
+      ) : null}
       <h3 className="mb-3 text-[20px] font-semibold">
         {primary
           ? valueToText(primary, record.cells[primary.id]) || "Unnamed record"

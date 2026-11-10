@@ -23,6 +23,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Type,
   X,
 } from "@/ui/icons";
 import { Checkbox, Input, Select, Textarea } from "@/ui/inputs";
@@ -261,8 +262,15 @@ export function InterfacesTab({
               ))}
         </div>
       </nav>
-      <div className="min-w-0 flex-1">
-        <RevealOnReady ready={pages !== null} className="h-full" skeleton={<CanvasSkeleton />}>
+      <div className="min-h-0 min-w-0 flex-1">
+        {/* The reveal wrapper is a grid whose row grows with its content. Left like that the
+            page was as tall as its panels and its own scroller never had anything to scroll;
+            the row is pinned to the space available instead. */}
+        <RevealOnReady
+          ready={pages !== null}
+          className="h-full min-h-0 grid-rows-[minmax(0,1fr)] [&>.easel-reveal-content]:h-full [&>.easel-reveal-content]:min-h-0"
+          skeleton={<CanvasSkeleton />}
+        >
           {current ? (
             <InterfacePage
               key={current.id}
@@ -345,6 +353,7 @@ function InterfacePage({
   const [name, setName] = useState(page.name);
   const [editing, setEditing] = useState(false);
   const [active, setActive] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(0);
   const [filters, setFilters] = useState<FilterState>({});
   const [selectedRecords, setSelectedRecords] = useState<Record<string, number | null>>({});
   const canvas = useRef<HTMLDivElement>(null);
@@ -498,8 +507,14 @@ function InterfacePage({
   // The same actions from a panel's hamburger menu and from right-clicking it, in either mode.
   const panelActions = (el: InterfaceElement) => ({
     edit: () => {
+      setRenaming(0);
       setEditing(true);
       setActive(el.id);
+    },
+    rename: () => {
+      setEditing(true);
+      setActive(el.id);
+      setRenaming((n) => n + 1);
     },
     duplicate: () => {
       const copy: InterfaceElement = {
@@ -685,6 +700,11 @@ function InterfacePage({
                         <MenuItem icon={<Pencil size={15} />} onSelect={actions.edit}>
                           Edit panel
                         </MenuItem>
+                        {TITLED.has(el.type) ? (
+                          <MenuItem icon={<Type size={15} />} onSelect={actions.rename}>
+                            Rename
+                          </MenuItem>
+                        ) : null}
                         <MenuItem icon={<Copy size={15} />} onSelect={actions.duplicate}>
                           Duplicate
                         </MenuItem>
@@ -713,6 +733,11 @@ function InterfacePage({
                     <ContextMenuItem icon={<Pencil size={15} />} onSelect={actions.edit}>
                       Edit panel
                     </ContextMenuItem>
+                    {TITLED.has(el.type) ? (
+                      <ContextMenuItem icon={<Type size={15} />} onSelect={actions.rename}>
+                        Rename
+                      </ContextMenuItem>
+                    ) : null}
                     <ContextMenuItem icon={<Copy size={15} />} onSelect={actions.duplicate}>
                       Duplicate
                     </ContextMenuItem>
@@ -749,6 +774,7 @@ function InterfacePage({
       </div>
       {editing && activeEl ? (
         <ElementSettings
+          focusTitle={renaming}
           el={activeEl}
           page={layout.elements}
           automations={automations}
@@ -767,6 +793,9 @@ function InterfacePage({
   );
 }
 
+/** Panels that carry a title of their own (headings and text are their own title). */
+const TITLED = new Set<ElementType>(["number", "chart", "list", "kanban", "detail", "filter"]);
+
 function ElementSettings({
   el,
   page,
@@ -775,6 +804,7 @@ function ElementSettings({
   onChange,
   onRemove,
   onClose,
+  focusTitle,
 }: {
   el: InterfaceElement;
   page: InterfaceElement[];
@@ -783,6 +813,8 @@ function ElementSettings({
   onChange: (e: InterfaceElement) => void;
   onRemove: () => void;
   onClose: () => void;
+  /** Bumped each time "Rename" is chosen; 0 means the title box should not grab focus. */
+  focusTitle: number;
 }) {
   const { bundle, fieldsOf, viewsOf } = useBase();
   const c = el.config;
@@ -808,6 +840,21 @@ function ElementSettings({
           <X size={14} />
         </Button>
       </div>
+      {TITLED.has(el.type) ? (
+        <label>
+          <span className={label}>Title</span>
+          <Input
+            // Remounted when "Rename" is chosen, so the box takes focus with its text selected.
+            key={focusTitle}
+            autoFocus={focusTitle > 0}
+            onFocus={(e) => focusTitle > 0 && e.currentTarget.select()}
+            value={c.title ?? ""}
+            placeholder="Automatic"
+            onChange={(e) => set({ title: e.target.value })}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+        </label>
+      ) : null}
       {el.type === "heading" || el.type === "text" ? (
         <label>
           <span className={label}>Text</span>
@@ -858,14 +905,6 @@ function ElementSettings({
               />
             </label>
           ) : null}
-          <label>
-            <span className={label}>Title</span>
-            <Input
-              value={c.title ?? ""}
-              placeholder="Automatic"
-              onChange={(e) => set({ title: e.target.value })}
-            />
-          </label>
         </>
       ) : null}
       {(el.type === "number" || el.type === "chart") && c.tableId ? (
