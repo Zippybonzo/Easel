@@ -117,6 +117,9 @@
     "WORKSPACE_DISCORD_GUILD_ID": "1050961546592915516",
     "PLATFORM_ADMIN_DISCORD_IDS": "1125518069482139658",
     "MULTI_TENANCY": "on",
-    "CF_IMAGES_ENABLED": "false"
+    "CF_IMAGES_ENABLED": "false",
+    // Not a secret. The account that per-base D1 databases are created in (Bases); the
+    // CLOUDFLARE_D1_API_TOKEN secret is the token for it.
+    "CLOUDFLARE_ACCOUNT_ID": "51d3ae219c9459d088f1237570793ea0"
   }
 }

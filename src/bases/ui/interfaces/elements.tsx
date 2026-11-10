@@ -14,6 +14,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { AutomationDTO } from "../../automations";
 import type { FormDTO } from "../../forms";
 import { type FilterState, type InterfaceElement, filterFromControls } from "../../interfaces";
+import { operatorKind } from "../../operators";
+import { DATE_BUCKETS, bucketLabel } from "../../time-series";
 import type { BaseField, FilterGroup, QueryResult, RecordDTO } from "../../types";
 import { formatDateValue, formatNumberValue, valueToText } from "../../values";
 import { basePost } from "../api";
@@ -89,6 +91,8 @@ function useChartData(el: InterfaceElement, state: PageState, grouped: boolean) 
         fn: c.fn ?? "count",
         valueFieldId: c.valueFieldId ?? null,
         limit: 30,
+        bucket: grouped ? (c.bucket ?? null) : null,
+        cumulative: grouped ? !!c.cumulative : false,
       },
     )
       .then((r) => {
@@ -107,6 +111,8 @@ function useChartData(el: InterfaceElement, state: PageState, grouped: boolean) 
     c.groupFieldId,
     c.fn,
     c.valueFieldId,
+    c.bucket,
+    c.cumulative,
     grouped,
     JSON.stringify(extra),
     state.version,
@@ -180,18 +186,30 @@ function ChartElement({ el, state }: { el: InterfaceElement; state: PageState })
     : undefined;
   if (!group) return <Unbound text="Pick a field to group by" />;
   const series = el.config.chart === "line" || el.config.chart === "area";
+  // Grouped by period: the server sends one point per day, week, month… in order.
+  const bucket = operatorKind(group) === "date" ? (el.config.bucket ?? null) : null;
+  const additive = !el.config.fn || el.config.fn === "count" || el.config.fn === "sum";
+  const cumulative = !!bucket && additive && !!el.config.cumulative;
   // A trend line has no place for records without a value; bars and slices keep them.
   const data = (points ?? [])
     .filter((p) => !series || (p.key !== null && p.key !== ""))
     .map((p) => {
+      if (bucket) return { label: bucketLabel(String(p.key), bucket), value: p.value };
       const l = labelFor(group, p.key, memberById);
       return { label: l.label, value: p.value, color: l.color };
     });
+  const measure =
+    el.config.fn === "count" || !el.config.fn
+      ? "Records"
+      : `${{ sum: "Total", avg: "Average", min: "Lowest", max: "Highest" }[el.config.fn]} ${fieldsOf(el.config.tableId).find((f) => f.id === el.config.valueFieldId)?.name ?? ""}`;
+  const per = DATE_BUCKETS.find((b) => b.value === bucket)?.per;
   return (
     <div className="flex h-full flex-col px-3 pb-2 pt-3">
       <div className="mb-2 truncate text-[13px] font-medium">
         {el.config.title ||
-          `${el.config.fn === "count" || !el.config.fn ? "Records" : `${{ sum: "Total", avg: "Average", min: "Lowest", max: "Highest" }[el.config.fn]} ${fieldsOf(el.config.tableId).find((f) => f.id === el.config.valueFieldId)?.name ?? ""}`} by ${group.name}`}
+          (bucket
+            ? `${cumulative ? "Cumulative " : ""}${cumulative ? measure.toLowerCase() : measure} ${cumulative ? `by ${bucket}` : per} · ${group.name}`
+            : `${measure} by ${group.name}`)}
       </div>
       <div className="min-h-0 flex-1">
         {error ? (

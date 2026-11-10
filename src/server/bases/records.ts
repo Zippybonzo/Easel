@@ -1,3 +1,5 @@
+import { operatorKind } from "@/bases/operators";
+import { type DateBucket, completeSeries } from "@/bases/time-series";
 import type {
   AggregateFn,
   BaseField,
@@ -313,6 +315,9 @@ export async function aggregateRecords(
 
 export type ChartPoint = { key: unknown; value: number; count: number };
 
+/** Periods a time series returns at most: 20 years of weeks. */
+const MAX_SERIES_POINTS = 1040;
+
 /** Group-by aggregation for charts and KPIs in interfaces. */
 export async function groupAggregate(
   open: OpenBase,
@@ -324,6 +329,10 @@ export async function groupAggregate(
     fn: "count" | "sum" | "avg" | "min" | "max";
     valueFieldId?: string | null;
     limit?: number;
+    /** Group a date field by period instead of by exact date: a time series. */
+    bucket?: DateBucket | null;
+    /** With `bucket`: each point is the running total up to that period. */
+    cumulative?: boolean;
   },
 ): Promise<ChartPoint[]> {
   const ctx = compileContext(open);
@@ -356,6 +365,35 @@ export async function groupAggregate(
     );
     const rows = await open.store.all<{ k: unknown; v: number; n: number }>(sql.text, sql.params);
     return rows.map((r) => ({ key: r.k, value: Number(r.v ?? 0), count: Number(r.n) }));
+  }
+  if (input.bucket && operatorKind(groupField) === "date") {
+    const d = valueExpr(ctx, groupField);
+    const period = {
+      day: "substr(%s, 1, 10)",
+      // A week is named by its Monday: forward to Sunday, then back six days.
+      week: "date(substr(%s, 1, 10), 'weekday 0', '-6 days')",
+      month: "substr(%s, 1, 7)",
+      quarter: "substr(%s, 1, 4) || '-Q' || ((CAST(substr(%s, 6, 2) AS INTEGER) + 2) / 3)",
+      year: "substr(%s, 1, 4)",
+    }[input.bucket];
+    const key = compose(period, ...Array.from({ length: period.split("%s").length - 1 }, () => d));
+    const dated = compose("%s IS NOT NULL AND %s <> ''", d, d);
+    const scoped = where.text ? compose("%s AND %s", where, dated) : compose("WHERE %s", dated);
+    // The newest periods are the ones kept when there are more than fit.
+    const sql = compose(
+      `SELECT %s AS k, %s AS v, COUNT(*) AS n FROM ${t} r %s GROUP BY 1 HAVING k IS NOT NULL ORDER BY 1 DESC LIMIT ${MAX_SERIES_POINTS}`,
+      key,
+      value,
+      scoped,
+    );
+    const rows = await open.store.all<{ k: string; v: number; n: number }>(sql.text, sql.params);
+    const additive = input.fn === "count" || input.fn === "sum";
+    return completeSeries(
+      rows.map((r) => ({ key: String(r.k), value: Number(r.v ?? 0), count: Number(r.n) })),
+      input.bucket,
+      // Only counts and sums have a meaningful zero for an empty period, or a running total.
+      { fill: additive, cumulative: additive && !!input.cumulative, max: MAX_SERIES_POINTS },
+    );
   }
   const key = groupKeyExpr(ctx, groupField);
   const sql = compose(

@@ -89,6 +89,9 @@ export function valueExpr(ctx: CompileContext, field: BaseField, depth = 0): Fra
   const a = alias(depth);
   if (STORED_TYPES.has(field.type)) return frag(col(a, columnName(field.id)));
   switch (field.type) {
+    case "formula":
+      // The formula's last stored result (see formula-store.ts); display computes it afresh.
+      return field.config.expression ? frag(col(a, columnName(field.id))) : frag("NULL");
     case "autonumber":
       return frag(`${a}."id"`);
     case "created_time":
@@ -207,7 +210,10 @@ export function textExpr(ctx: CompileContext, field: BaseField, depth = 0): Frag
       const v = valueExpr(ctx, field, depth);
       return { text: `CAST(${v.text} AS TEXT)`, params: v.params };
     }
-    case "formula":
+    case "formula": {
+      const v = valueExpr(ctx, field, depth);
+      return { text: `CAST(${v.text} AS TEXT)`, params: v.params };
+    }
     case "button":
       return frag("NULL");
     default:
@@ -436,7 +442,7 @@ export function orderSql(
   if (groupFirst) parts.push(groupFirst);
   for (const s of sorts.slice(0, 10)) {
     const field = ctx.fields.get(s.fieldId);
-    if (!field || field.type === "formula" || field.type === "button") continue;
+    if (!field || field.type === "button") continue;
     const e = sortExpr(ctx, field);
     const dir = s.dir === "desc" ? "DESC" : "ASC";
     // Empty values sort last in both directions.

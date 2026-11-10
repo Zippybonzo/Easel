@@ -19,17 +19,52 @@ type Envelope<T> = {
 
 export class D1HttpError extends Error {}
 
-export function d1HttpConfig(): { accountId: string; token: string } | null {
+type D1Config = { accountId: string; token: string };
+
+const ACCOUNT_ID = /^[0-9a-f]{32}$/i;
+
+/** Whether an API token is set at all: the switch that turns dedicated databases on. */
+export const d1TokenConfigured = (): boolean => !!env().CLOUDFLARE_D1_API_TOKEN;
+
+let discovered: { token: string; accountId: string } | null = null;
+
+/**
+ * The account and token for the D1 API, or null when no token is set. The account comes from
+ * `CLOUDFLARE_ACCOUNT_ID` (or `R2_ACCOUNT_ID`); when neither is set it is asked of the API,
+ * which works when the token can see exactly one account. A token with no account to go with
+ * it is an error, not a reason to quietly store bases somewhere else.
+ */
+export async function d1HttpConfig(): Promise<D1Config | null> {
   const e = env();
-  const accountId = e.CLOUDFLARE_ACCOUNT_ID || e.R2_ACCOUNT_ID;
   const token = e.CLOUDFLARE_D1_API_TOKEN;
-  if (!accountId || !token) return null;
-  if (!/^[0-9a-f]{32}$/i.test(accountId)) return null;
-  return { accountId, token };
+  if (!token) return null;
+  const configured = e.CLOUDFLARE_ACCOUNT_ID || e.R2_ACCOUNT_ID;
+  if (configured) {
+    if (!ACCOUNT_ID.test(configured))
+      throw new D1HttpError("CLOUDFLARE_ACCOUNT_ID is not a Cloudflare account id");
+    return { accountId: configured, token };
+  }
+  if (discovered?.token === token) return { accountId: discovered.accountId, token };
+  let accounts: { id: string }[] = [];
+  try {
+    const res = await fetch(`${API}/accounts?per_page=5`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const data = (await res.json().catch(() => null)) as Envelope<{ id: string }[]> | null;
+    if (res.ok && data?.success) accounts = data.result ?? [];
+  } catch {}
+  const only = accounts.length === 1 ? accounts[0]!.id : null;
+  if (!only || !ACCOUNT_ID.test(only))
+    throw new D1HttpError(
+      "Dedicated base storage has an API token but no account: set CLOUDFLARE_ACCOUNT_ID to your Cloudflare account id",
+    );
+  discovered = { token, accountId: only };
+  return { accountId: only, token };
 }
 
 async function call<T>(path: string, init: { method: string; body?: unknown }): Promise<T> {
-  const config = d1HttpConfig();
+  const config = await d1HttpConfig();
   if (!config) throw new D1HttpError("Dedicated base storage is not configured");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);

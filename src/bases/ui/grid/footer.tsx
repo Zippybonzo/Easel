@@ -28,11 +28,11 @@ export const AGGREGATE_LABELS: Record<AggregateFn, string> = {
 
 export function aggregatesFor(field: BaseField): AggregateFn[] {
   const kind = operatorKind(field);
-  if (field.type === "checkbox") return ["none", "checked", "unchecked", "percent_filled"];
+  if (kind === "checkbox") return ["none", "checked", "unchecked", "percent_filled"];
   if (kind === "number")
     return ["none", "sum", "avg", "min", "max", "empty", "filled", "unique", "percent_empty"];
   if (kind === "date") return ["none", "min", "max", "empty", "filled", "percent_empty"];
-  if (field.type === "formula" || field.type === "button") return ["none"];
+  if (field.type === "button" || !kind) return ["none"];
   return ["none", "empty", "filled", "unique", "percent_empty", "percent_filled"];
 }
 
@@ -115,12 +115,12 @@ export function GridFooter(props: {
         className="group/foot absolute top-0 flex h-full items-center justify-end border-r border-t border-[var(--border)] bg-[var(--bg-primary)] px-2 text-[12px]"
         style={
           sticky
-            ? { position: "sticky", left: GUTTER, width: props.widths[i] }
+            ? { position: "sticky", left: GUTTER, width: props.widths[i], flexShrink: 0, zIndex: 1 }
             : { left: props.lefts[i], width: props.widths[i] }
         }
       >
         {sticky ? (
-          <span className="mr-auto text-[var(--text-secondary)] tabular-nums">
+          <span className="mr-auto shrink-0 whitespace-nowrap text-[var(--text-secondary)] tabular-nums">
             {props.total === null
               ? ""
               : `${total.toLocaleString()} record${total === 1 ? "" : "s"}`}
@@ -167,14 +167,17 @@ export function GridFooter(props: {
   const cells = [cell(0)];
   for (let i = Math.max(1, props.colStart); i < props.colEnd; i++) cells.push(cell(i));
   return (
-    <div className="sticky bottom-0 z-[8]" style={{ height: FOOTER_H, width: props.totalWidth }}>
+    <div
+      className="sticky bottom-0 z-[8] flex"
+      style={{ height: FOOTER_H, width: props.totalWidth }}
+    >
       <div
         className="absolute left-0 top-0 h-full border-t border-[var(--border)] bg-[var(--bg-primary)]"
         style={{ width: props.totalWidth }}
       />
       <div
-        className="sticky left-0 top-0 z-[2] h-full border-r border-t border-[var(--border)] bg-[var(--bg-primary)]"
-        style={{ width: GUTTER, position: "absolute" }}
+        className="sticky left-0 z-[2] h-full shrink-0 border-r border-t border-[var(--border)] bg-[var(--bg-primary)]"
+        style={{ width: GUTTER }}
       />
       {cells}
     </div>

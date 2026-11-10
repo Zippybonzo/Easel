@@ -31,6 +31,10 @@ export async function needsBefore(open: OpenBase, tableId: string): Promise<bool
 
 export async function emitWrite(open: OpenBase, event: WriteEvent): Promise<void> {
   if (!event.ids.length) return;
+  // Stored formula results are brought up to date before anyone is told about the write, so
+  // a filter or sort that reads them sees this change.
+  const { refreshFormulasAfterWrite } = await import("./formula-store");
+  await refreshFormulasAfterWrite(open, event.tableId, event.ids);
   await publishWrite(open, event);
   if (event.quiet) return;
   if (!listener) await import("./automations/trigger");

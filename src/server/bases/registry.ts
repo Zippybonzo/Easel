@@ -1,5 +1,5 @@
 import type { BaseAccess, BaseSummary, MemberAccess, StorageDriver } from "@/bases/types";
-import { forbidden, notFound, unauthorized } from "@/lib/errors";
+import { badRequest, forbidden, notFound, unauthorized } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
 import { getAuth } from "@/server/auth/current-user";
 import type { SessionUser } from "@/server/auth/session";
@@ -10,6 +10,7 @@ import type { PermissionLevel } from "@/server/permissions/types";
 import { isUlid } from "./ident";
 import { SCHEMA_VERSION, type Schema, invalidateSchema, loadSchema, metaDdl } from "./schema";
 import { type BaseStore, driverFor, openStore, preferredStorage } from "./store";
+import { D1HttpError } from "./store/d1-http";
 
 /**
  * A base is a page (`pages.kind = 'base'`) plus this registry row, keyed by the same id. The
@@ -161,7 +162,7 @@ export async function openBase(
   userId: string | null,
 ): Promise<OpenBase> {
   const store = openStore(base);
-  const schema = await loadSchema(base.id, store);
+  const schema = await loadSchema(base.id, store, base.updatedAt);
   const open: OpenBase = { base, store, schema, access, userId };
   // Bases made before a storage change are brought up to date the first time they are opened.
   if (schema.version < Number(SCHEMA_VERSION))
@@ -215,9 +216,10 @@ export async function createBaseRecord(input: {
     workspaceId: input.workspaceId,
   });
   const id = page.id;
-  const storage = preferredStorage();
+  let storage: Awaited<ReturnType<typeof preferredStorage>> = "shared";
   let databaseId: string | null = null;
   try {
+    storage = await preferredStorage();
     databaseId = await driverFor(storage).provision(id);
     const store = openStore({ id, storage, databaseId });
     await store.batch(metaDdl(store));
@@ -226,6 +228,10 @@ export async function createBaseRecord(input: {
       .destroy(id, databaseId)
       .catch(() => {});
     await deletePagePermanently(id).catch(() => {});
+    // Say why, rather than "Something went wrong": the person creating a base is the one
+    // who can fix a missing account id or a token without D1 permission.
+    if (error instanceof D1HttpError)
+      throw badRequest(`Could not create this base's database. ${error.message}`);
     throw error;
   }
   const now = nowIso();
@@ -245,6 +251,20 @@ export async function createBaseRecord(input: {
   );
   invalidateSchema(id);
   return (await getBaseById(id))!;
+}
+
+/** Marks the base's structure as changed and returns the new revision. */
+export async function bumpBaseRevision(base: BaseRecord): Promise<string> {
+  const at = nowIso();
+  // Two changes in one millisecond must still produce different revisions.
+  const revision =
+    at > base.updatedAt ? at : new Date(Date.parse(base.updatedAt) + 1).toISOString();
+  await run("UPDATE bases SET updated_at = ? WHERE id = ? AND workspace_id = ?", [
+    revision,
+    base.id,
+    base.workspaceId,
+  ]);
+  return revision;
 }
 
 export async function touchBase(base: BaseRecord): Promise<void> {

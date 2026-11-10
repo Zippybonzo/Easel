@@ -127,9 +127,22 @@ export function evaluateFilter(
   return filter.op === "or" ? results.some(Boolean) : results.every(Boolean);
 }
 
+/** Conditions that actually filter: one still waiting for its value is not counted. */
 export function countConditions(filter: FilterGroup | null | undefined): number {
   if (!filter) return 0;
   let n = 0;
-  for (const c of filter.conditions) n += isGroup(c) ? countConditions(c) : 1;
+  for (const c of filter.conditions) {
+    if (isGroup(c)) n += countConditions(c);
+    else if (
+      NO_VALUE_OPERATORS.has(c.operator) ||
+      !(
+        c.value === undefined ||
+        c.value === null ||
+        c.value === "" ||
+        (Array.isArray(c.value) && !c.value.length)
+      )
+    )
+      n++;
+  }
   return n;
 }

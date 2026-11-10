@@ -186,8 +186,11 @@ refetch the window only when a change could move a record in the view.
 
 | Variable | Purpose |
 |---|---|
-| `CLOUDFLARE_ACCOUNT_ID` | Account for per-base D1 databases (defaults to `R2_ACCOUNT_ID`) |
+| `CLOUDFLARE_ACCOUNT_ID` | Account for per-base D1 databases. Defaults to `R2_ACCOUNT_ID`; with neither set it is looked up from the token, which works only when the token can see exactly one account. Not a secret, so in production it can be a plain var. |
 | `CLOUDFLARE_D1_API_TOKEN` | API token with **D1 Edit**; without it new bases use shared storage |
+
+With a token set, a base is never quietly put in shared storage: if the account cannot be
+worked out, or the token lacks D1 permission, creating a base fails and says why.
 
 No new bindings. Before production: create an API token scoped to the account with
 `Account › D1 › Edit`, set it with `npx wrangler secret put CLOUDFLARE_D1_API_TOKEN`, and apply
@@ -244,10 +247,29 @@ POST       /bf/:token/submit                             (public)
   value is fourteen such digits, and converted in SQL when a number or text field is changed to
   a date. Times are taken as UTC, like every other date typed without a zone.
 
+## Formula results in SQL
+
+A formula is evaluated when a record is read, so what is shown is always current. For SQL to
+filter, sort, group and total by it, each formula field also has a column (`c_<fieldId>`)
+holding its last result as a scalar: a number, 0/1, an ISO date, or text (lists joined with
+", "; errors and empties store nothing). `config.resultKind`, set when the expression compiles,
+says which operators apply. `src/server/bases/formula-store.ts` keeps the column current:
+
+- after every write, for the records it touched, before the write is announced (`emitWrite`);
+- for records in other tables linked to them, whose lookups and rollups may feed a formula;
+- for the whole table when any of its fields changes: the first 2,000 records before the
+  request returns, the rest by `base_formulas` queue jobs of 10,000 records each.
+
+Only changed results are written. Storage version 3 added these columns; a base at an earlier
+version gets them, and a backfill, the first time it is opened.
+
 ## Not done yet
 
 - Duplicating a base.
-- Formula fields cannot be filtered, sorted or grouped on (they are computed on read).
+- A formula that reads the clock (`now()`, `today()`) filters and sorts by its value as of the
+  record's last change (the value shown is always current); nothing refreshes it on a timer.
+- A formula reading another table through two or more links is refreshed one hop at a time, so
+  its stored result can lag a change two tables away until the record itself next changes.
 - Grouping is one level.
 - Kanban, gallery and calendar are not virtualised (kanban loads 50 cards per column at a time).
 - Record comments; field-level permissions; a public read-only share of a base or view.

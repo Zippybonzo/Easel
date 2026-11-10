@@ -104,6 +104,9 @@ export function operatorKind(field: BaseField): OperatorKind | null {
     case "created_by":
     case "modified_by":
       return "user1";
+    case "formula":
+      // A formula filters like whatever its expression produces.
+      return field.config.expression ? (field.config.resultKind ?? "text") : null;
     default:
       return null;
   }

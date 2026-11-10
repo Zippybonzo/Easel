@@ -77,7 +77,8 @@ export type Job =
     }
   | { type: "data_operation"; runId: string; databaseId: string }
   | import("../bases/automations/dispatch").BaseAutomationJob
-  | import("../bases/automations/dispatch").BaseSyncJob;
+  | import("../bases/automations/dispatch").BaseSyncJob
+  | import("../bases/formula-store").BaseFormulasJob;
 
 export type JobType = Job["type"];
 

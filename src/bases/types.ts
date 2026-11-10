@@ -122,6 +122,8 @@ export type FieldConfig = {
   fn?: RollupFn;
   /** formula */
   expression?: string;
+  /** How the formula's result filters and sorts; set by the server when it compiles. */
+  resultKind?: "number" | "text" | "checkbox" | "date";
   /** button */
   label?: string;
   automationId?: string | null;

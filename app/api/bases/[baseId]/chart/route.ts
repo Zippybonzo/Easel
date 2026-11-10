@@ -20,6 +20,8 @@ export const POST = route(async (request, { params }) => {
       fn: z.enum(["count", "sum", "avg", "min", "max"]).default("count"),
       valueFieldId: zUlid.nullable().optional(),
       limit: z.number().int().min(1).max(200).default(50),
+      bucket: z.enum(["day", "week", "month", "quarter", "year"]).nullable().optional(),
+      cumulative: z.boolean().optional(),
     }),
   );
   requireTable(open, input.tableId);
@@ -32,6 +34,8 @@ export const POST = route(async (request, { params }) => {
     fn: input.fn,
     valueFieldId: input.valueFieldId ?? null,
     limit: input.limit,
+    bucket: input.bucket ?? null,
+    cumulative: input.cumulative,
   });
   return json({ points });
 });

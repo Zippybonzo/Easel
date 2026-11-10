@@ -5,10 +5,27 @@ import { notionColors } from "@/lib/colors";
 import { apiGet } from "@/lib/fetcher";
 import { newId } from "@/lib/ids";
 import { Button } from "@/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/ui/context-menu";
 import { EmptyState } from "@/ui/empty-state";
 import { Icon } from "@/ui/icon";
-import { Copy, LayoutDashboard, Pencil, Plus, Trash2, X } from "@/ui/icons";
-import { Input, Select, Textarea } from "@/ui/inputs";
+import {
+  ArrowLeftRight,
+  ArrowUp,
+  Copy,
+  LayoutDashboard,
+  Menu as MenuIcon,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "@/ui/icons";
+import { Checkbox, Input, Select, Textarea } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { RevealOnReady } from "@/ui/reveal";
 import { Skeleton } from "@/ui/skeleton";
@@ -26,6 +43,8 @@ import {
   type InterfaceLayout,
   compact,
 } from "../../interfaces";
+import { operatorKind } from "../../operators";
+import { DATE_BUCKETS, type DateBucket } from "../../time-series";
 import type { BaseTable } from "../../types";
 import { baseDelete, basePatch, basePost } from "../api";
 import { useBase } from "../context";
@@ -320,7 +339,7 @@ function InterfacePage({
   onDeleted: () => void;
   onDuplicate: () => Promise<void>;
 }) {
-  const { baseId, canManage } = useBase();
+  const { baseId, canManage, bundle, fieldsOf } = useBase();
   const { toast } = useToast();
   const [layout, setLayout] = useState<InterfaceLayout>(page.layout);
   const [name, setName] = useState(page.name);
@@ -381,7 +400,8 @@ function InterfacePage({
   const height = Math.max(...layout.elements.map((e) => e.y + e.h), 6) * (ROW + GAP) + 80;
 
   const drag = (e: React.PointerEvent, el: InterfaceElement, mode: "move" | "resize") => {
-    if (!editing) return;
+    // Only the main button drags; a right-click belongs to the panel's context menu.
+    if (!editing || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     setActive(el.id);
@@ -436,7 +456,81 @@ function InterfacePage({
     update({ elements: [...layout.elements, el] });
     setActive(el.id);
   };
+  /**
+   * A chart already set up as a trend: records per week over the first date in the first
+   * table that has one (its created time if it has no date field), ready to switch to
+   * months or a running total in the settings.
+   */
+  const addTimeSeries = () => {
+    const meta = ELEMENT_META.chart;
+    const y = Math.max(0, ...layout.elements.map((e) => e.y + e.h));
+    let tableId: string | null = null;
+    let dateId: string | null = null;
+    for (const table of bundle.tables) {
+      const dates = fieldsOf(table.id).filter((f) => operatorKind(f) === "date");
+      const pick = dates.find((f) => f.type === "date") ?? dates[0];
+      if (pick) {
+        tableId = table.id;
+        dateId = pick.id;
+        break;
+      }
+    }
+    const el: InterfaceElement = {
+      id: newId(),
+      type: "chart",
+      x: 0,
+      y,
+      w: Math.max(meta.w, 8),
+      h: meta.h,
+      config: {
+        tableId: tableId ?? bundle.tables[0]?.id ?? null,
+        groupFieldId: dateId,
+        chart: "line",
+        fn: "count",
+        bucket: "week",
+      },
+    };
+    update({ elements: [...layout.elements, el] });
+    setActive(el.id);
+  };
   const activeEl = layout.elements.find((e) => e.id === active) ?? null;
+
+  // The same actions from a panel's hamburger menu and from right-clicking it, in either mode.
+  const panelActions = (el: InterfaceElement) => ({
+    edit: () => {
+      setEditing(true);
+      setActive(el.id);
+    },
+    duplicate: () => {
+      const copy: InterfaceElement = {
+        ...el,
+        id: newId(),
+        y: el.y + el.h,
+        config: JSON.parse(JSON.stringify(el.config)) as InterfaceElement["config"],
+      };
+      // Everything at or below the copy's slot moves down to make room for it.
+      const shifted = layout.elements.map((x) => (x.y >= copy.y ? { ...x, y: x.y + el.h } : x));
+      update({ elements: compact([...shifted, copy]) });
+      setActive(copy.id);
+    },
+    fullWidth: () =>
+      update({
+        elements: compact(
+          layout.elements.map((x) => (x.id === el.id ? { ...x, x: 0, w: GRID_COLUMNS } : x)),
+        ),
+      }),
+    toTop: () =>
+      update({
+        elements: compact([
+          { ...el, y: 0 },
+          ...layout.elements.filter((x) => x.id !== el.id).map((x) => ({ ...x, y: x.y + el.h })),
+        ]),
+      }),
+    remove: () => {
+      update({ elements: compact(layout.elements.filter((x) => x.id !== el.id)) });
+      if (active === el.id) setActive(null);
+    },
+  });
 
   return (
     <div className="flex h-full min-h-0">
@@ -474,6 +568,10 @@ function InterfacePage({
                         {ELEMENT_META[t].label}
                       </MenuItem>
                     ))}
+                    <MenuSeparator />
+                    <MenuItem icon={<Icon name="LineChart" size={15} />} onSelect={addTimeSeries}>
+                      Time series
+                    </MenuItem>
                   </MenuContent>
                 </Menu>
               ) : null}
@@ -538,38 +636,107 @@ function InterfacePage({
                   />
                 ))
               : null}
-            {layout.elements.map((el) => (
-              <div
-                key={el.id}
-                className={cn(
-                  "absolute overflow-hidden rounded-[12px] bg-[var(--bg-primary)] transition-[left,top,width,height] duration-100",
-                  !["heading", "divider", "text"].includes(el.type) &&
-                    "shadow-[0_0_0_1px_var(--border)]",
-                  editing && "cursor-grab shadow-[0_0_0_1px_var(--border-strong)]",
-                  editing && active === el.id && "shadow-[0_0_0_2px_var(--accent)]",
-                )}
-                style={{
-                  left: el.x * (colW + GAP),
-                  top: el.y * (ROW + GAP),
-                  width: el.w * colW + (el.w - 1) * GAP,
-                  height: el.h * ROW + (el.h - 1) * GAP,
-                }}
-                onPointerDown={(e) => drag(e, el, "move")}
-              >
-                <div className={cn("h-full", editing && "pointer-events-none")}>
-                  <ElementView el={el} state={state} page={layout.elements} />
-                </div>
-                {editing ? (
-                  <div
-                    onPointerDown={(e) => drag(e, el, "resize")}
-                    className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize"
-                    aria-label="Resize"
-                  >
-                    <div className="absolute bottom-1 right-1 h-2 w-2 border-b-2 border-r-2 border-[var(--text-tertiary)]" />
+            {layout.elements.map((el) => {
+              const actions = panelActions(el);
+              const panel = (
+                <div
+                  key={el.id}
+                  data-interface-panel={el.id}
+                  className={cn(
+                    "group/panel absolute overflow-hidden rounded-[12px] bg-[var(--bg-primary)] transition-[left,top,width,height] duration-100",
+                    !["heading", "divider", "text"].includes(el.type) &&
+                      "shadow-[0_0_0_1px_var(--border)]",
+                    editing && "cursor-grab shadow-[0_0_0_1px_var(--border-strong)]",
+                    editing && active === el.id && "shadow-[0_0_0_2px_var(--accent)]",
+                  )}
+                  style={{
+                    left: el.x * (colW + GAP),
+                    top: el.y * (ROW + GAP),
+                    width: el.w * colW + (el.w - 1) * GAP,
+                    height: el.h * ROW + (el.h - 1) * GAP,
+                  }}
+                  onPointerDown={(e) => drag(e, el, "move")}
+                >
+                  <div className={cn("h-full", editing && "pointer-events-none")}>
+                    <ElementView el={el} state={state} page={layout.elements} />
                   </div>
-                ) : null}
-              </div>
-            ))}
+                  {editing ? (
+                    <div
+                      onPointerDown={(e) => drag(e, el, "resize")}
+                      className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize"
+                      aria-label="Resize"
+                    >
+                      <div className="absolute bottom-1 right-1 h-2 w-2 border-b-2 border-r-2 border-[var(--text-tertiary)]" />
+                    </div>
+                  ) : null}
+                  {canManage ? (
+                    <Menu modal={false}>
+                      <MenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Panel options"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          className="easel-hover absolute right-1.5 top-1.5 z-[2] flex h-6 w-6 items-center justify-center rounded-[6px] bg-[var(--bg-primary)] text-[var(--text-tertiary)] opacity-0 shadow-[0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/panel:opacity-100 data-[state=open]:opacity-100"
+                        >
+                          <MenuIcon size={14} />
+                        </button>
+                      </MenuTrigger>
+                      <MenuContent align="end" className="w-[190px]">
+                        <MenuItem icon={<Pencil size={15} />} onSelect={actions.edit}>
+                          Edit panel
+                        </MenuItem>
+                        <MenuItem icon={<Copy size={15} />} onSelect={actions.duplicate}>
+                          Duplicate
+                        </MenuItem>
+                        <MenuItem icon={<ArrowLeftRight size={15} />} onSelect={actions.fullWidth}>
+                          Make full width
+                        </MenuItem>
+                        <MenuItem icon={<ArrowUp size={15} />} onSelect={actions.toTop}>
+                          Move to top
+                        </MenuItem>
+                        <MenuSeparator />
+                        <MenuItem destructive icon={<Trash2 size={15} />} onSelect={actions.remove}>
+                          Delete
+                        </MenuItem>
+                      </MenuContent>
+                    </Menu>
+                  ) : null}
+                </div>
+              );
+              if (!canManage) return panel;
+              return (
+                <ContextMenu key={el.id}>
+                  <ContextMenuTrigger asChild native={false}>
+                    {panel}
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem icon={<Pencil size={15} />} onSelect={actions.edit}>
+                      Edit panel
+                    </ContextMenuItem>
+                    <ContextMenuItem icon={<Copy size={15} />} onSelect={actions.duplicate}>
+                      Duplicate
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      icon={<ArrowLeftRight size={15} />}
+                      onSelect={actions.fullWidth}
+                    >
+                      Make full width
+                    </ContextMenuItem>
+                    <ContextMenuItem icon={<ArrowUp size={15} />} onSelect={actions.toTop}>
+                      Move to top
+                    </ContextMenuItem>
+                    <ContextMenuSeparator />
+                    <ContextMenuItem
+                      destructive
+                      icon={<Trash2 size={15} />}
+                      onSelect={actions.remove}
+                    >
+                      Delete
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
+              );
+            })}
             {!layout.elements.length ? (
               <div className="absolute inset-0 flex items-center justify-center text-[14px] text-[var(--text-tertiary)]">
                 {canManage
@@ -625,6 +792,8 @@ function ElementSettings({
   const box = "h-8 w-full shadow-[inset_0_0_0_1px_var(--border)]";
   const label = "mb-1 block text-[12px] font-medium text-[var(--text-secondary)]";
   const needsTable = ["number", "chart", "list", "kanban", "filter"].includes(el.type);
+  const groupField = fields.find((f) => f.id === c.groupFieldId);
+  const groupIsDate = !!groupField && operatorKind(groupField) === "date";
   return (
     <aside className="easel-peek easel-scroll flex w-[300px] shrink-0 flex-col gap-3 overflow-y-auto border-l border-[var(--border)] p-4">
       <div className="flex items-center">
@@ -764,13 +933,53 @@ function ElementSettings({
             <Select
               value={c.groupFieldId ?? ""}
               placeholder="Pick a field"
-              onValueChange={(v) => set({ groupFieldId: v })}
+              onValueChange={(v) => {
+                const picked = fields.find((f) => f.id === v);
+                // A date reads best as a trend: by month, as a line, unless already chosen.
+                const dated = !!picked && operatorKind(picked) === "date";
+                set({
+                  groupFieldId: v,
+                  bucket: dated ? (c.bucket ?? "month") : null,
+                  cumulative: dated ? c.cumulative : false,
+                  chart: dated && (!c.chart || c.chart === "bar") && !c.bucket ? "line" : c.chart,
+                });
+              }}
               options={fields
-                .filter((f) => !["formula", "button", "long_text", "attachment"].includes(f.type))
+                .filter((f) => !["button", "long_text", "attachment"].includes(f.type))
                 .map((f) => ({ value: f.id, label: f.name }))}
               className={box}
             />
           </label>
+          {groupIsDate ? (
+            <>
+              <label>
+                <span className={label}>One point per</span>
+                <Select
+                  value={c.bucket ?? "date"}
+                  onValueChange={(v) =>
+                    set({
+                      bucket: v === "date" ? null : (v as DateBucket),
+                      cumulative: v === "date" ? false : c.cumulative,
+                    })
+                  }
+                  options={[
+                    { value: "date", label: "Each date" },
+                    ...DATE_BUCKETS.map((b) => ({ value: b.value, label: b.label })),
+                  ]}
+                  className={box}
+                />
+              </label>
+              {c.bucket && (!c.fn || c.fn === "count" || c.fn === "sum") ? (
+                <label className="flex items-center gap-2 text-[13px]">
+                  <Checkbox
+                    checked={!!c.cumulative}
+                    onCheckedChange={(v) => set({ cumulative: !!v })}
+                  />
+                  Cumulative (running total over time)
+                </label>
+              ) : null}
+            </>
+          ) : null}
           <label>
             <span className={label}>Chart</span>
             <Select

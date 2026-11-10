@@ -523,6 +523,7 @@ const INDEXED_BLOCKS = new Set([
   "linkedDatabase",
   "chart",
   "syncedBlock",
+  "linkedBase",
 ]);
 
 const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
@@ -560,11 +561,17 @@ export function extractBlockIndex(
   const walk = (list: BlockJson[]) => {
     for (const block of list ?? []) {
       const entry: BlockIndexEntry = { blockId: block.id, blockType: block.type };
-      const pageId = text(block.props?.sourcePageId) ?? text(block.props?.pageId);
+      // A base is a page, so a linked base view refers to it like a page embed does. Its
+      // `viewId` is a view inside the base, not a database view, and is not indexed as one.
+      const linkedBase = block.type === "linkedBase";
+      const pageId =
+        text(block.props?.sourcePageId) ??
+        text(block.props?.pageId) ??
+        (linkedBase ? text(block.props?.baseId) : undefined);
       const fileId = text(block.props?.url) ? FILE_URL.exec(block.props.url)?.[1] : undefined;
       if (pageId) entry.refPageId = pageId;
       if (text(block.props?.databaseId)) entry.refDatabaseId = block.props.databaseId;
-      if (text(block.props?.viewId)) entry.refViewId = block.props.viewId;
+      if (!linkedBase && text(block.props?.viewId)) entry.refViewId = block.props.viewId;
       if (fileId) entry.refFileId = fileId;
       if (
         pageId ||

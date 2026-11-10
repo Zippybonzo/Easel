@@ -575,3 +575,92 @@ describe("digit-run timestamps", () => {
     expect(inferType(["20241103110933", "99999999999999"]).type).toBe("number");
   });
 });
+
+describe("dedicated storage configuration", () => {
+  const withEnv = async (vars: Record<string, string | undefined>, fn: () => Promise<void>) => {
+    const { installTestEnv } = await import("./support/harness");
+    const env = installTestEnv() as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(vars)) env[k] = v;
+    const realFetch = globalThis.fetch;
+    try {
+      await fn();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  };
+
+  it("uses shared storage only when no token is set", async () => {
+    await withEnv({ CLOUDFLARE_D1_API_TOKEN: undefined }, async () => {
+      const { preferredStorage } = await import("@/server/bases/store");
+      expect(await preferredStorage()).toBe("shared");
+    });
+  });
+
+  it("finds the account from the token when none is configured", async () => {
+    await withEnv(
+      {
+        CLOUDFLARE_D1_API_TOKEN: "tok-a",
+        CLOUDFLARE_ACCOUNT_ID: undefined,
+        R2_ACCOUNT_ID: undefined,
+      },
+      async () => {
+        globalThis.fetch = (async () =>
+          Response.json({ success: true, result: [{ id: "a".repeat(32) }] })) as typeof fetch;
+        const { preferredStorage } = await import("@/server/bases/store");
+        const { d1HttpConfig } = await import("@/server/bases/store/d1-http");
+        expect(await preferredStorage()).toBe("d1");
+        expect((await d1HttpConfig())?.accountId).toBe("a".repeat(32));
+      },
+    );
+  });
+
+  it("refuses, rather than falling back, when a token has no account to go with it", async () => {
+    await withEnv(
+      {
+        CLOUDFLARE_D1_API_TOKEN: "tok-b",
+        CLOUDFLARE_ACCOUNT_ID: undefined,
+        R2_ACCOUNT_ID: undefined,
+      },
+      async () => {
+        globalThis.fetch = (async () =>
+          Response.json({ success: true, result: [] })) as typeof fetch;
+        const { preferredStorage } = await import("@/server/bases/store");
+        await expect(preferredStorage()).rejects.toThrow(/CLOUDFLARE_ACCOUNT_ID/);
+      },
+    );
+  });
+});
+
+describe("time series buckets", () => {
+  it("steps through days, weeks, months, quarters and years", async () => {
+    const { nextBucket } = await import("@/bases/time-series");
+    expect(nextBucket("2024-12-31", "day")).toBe("2025-01-01");
+    expect(nextBucket("2024-12-30", "week")).toBe("2025-01-06");
+    expect(nextBucket("2024-12", "month")).toBe("2025-01");
+    expect(nextBucket("2024-Q4", "quarter")).toBe("2025-Q1");
+    expect(nextBucket("2024", "year")).toBe("2025");
+    expect(nextBucket("nonsense", "month")).toBeNull();
+  });
+
+  it("fills empty periods with zero and accumulates a running total", async () => {
+    const { completeSeries, bucketLabel } = await import("@/bases/time-series");
+    const sparse = [
+      { key: "2024-11", value: 3, count: 3 },
+      { key: "2025-02", value: 2, count: 2 },
+    ];
+    const filled = completeSeries(sparse, "month", { fill: true, cumulative: false });
+    expect(filled.map((p) => [p.key, p.value])).toEqual([
+      ["2024-11", 3],
+      ["2024-12", 0],
+      ["2025-01", 0],
+      ["2025-02", 2],
+    ]);
+    const running = completeSeries(sparse, "month", { fill: true, cumulative: true });
+    expect(running.map((p) => p.value)).toEqual([3, 3, 3, 5]);
+    // Averages have no zero to fill with: only the periods that have records are kept.
+    expect(completeSeries(sparse, "month", { fill: false, cumulative: false })).toHaveLength(2);
+    expect(bucketLabel("2024-11", "month")).toBe("Nov 2024");
+    expect(bucketLabel("2024-Q4", "quarter")).toBe("Q4 2024");
+    expect(bucketLabel("2024-11-04", "week")).toBe("4 Nov 2024");
+  });
+});

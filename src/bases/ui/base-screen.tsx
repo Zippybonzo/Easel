@@ -270,7 +270,7 @@ function BaseHeader({
           description={
             bundle.base.storage === "d1"
               ? "This base has its own D1 database."
-              : "This base's tables live in the workspace database."
+              : "This base's tables live in the workspace database. Bases created while the server has a Cloudflare D1 API token get a database of their own; this one was created without it."
           }
         >
           <span className="hidden items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[12px] text-[var(--text-tertiary)] sm:flex">

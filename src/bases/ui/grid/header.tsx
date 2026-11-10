@@ -112,7 +112,7 @@ export function GridHeader(props: HeaderProps) {
         role="columnheader"
         className={cn(
           "group/head absolute top-0 flex h-full items-center border-b border-r border-[var(--border)] bg-[var(--bg-primary)]",
-          sticky && "z-[3]",
+          sticky && "z-[3] shrink-0",
           drag?.from === i && "opacity-40",
         )}
         style={sticky ? { left: GUTTER, width, position: "sticky" } : { left: lefts[i], width }}
@@ -145,13 +145,16 @@ export function GridHeader(props: HeaderProps) {
   return (
     <div
       ref={headerRef}
-      className="sticky top-0 z-[8]"
+      // A flex row, like the record rows: the gutter and the first column are in-flow and
+      // sticky, so they stay put (and stay opaque) when the grid scrolls sideways. As an
+      // absolutely positioned box the gutter scrolled away and let the columns show through.
+      className="sticky top-0 z-[8] flex"
       style={{ height: HEADER_H, width: totalWidth }}
       role="row"
     >
       <div
-        className="sticky left-0 z-[4] flex h-full items-center gap-2 border-b border-r border-[var(--border)] bg-[var(--bg-primary)] pl-3"
-        style={{ width: GUTTER, position: "absolute" }}
+        className="sticky left-0 z-[4] flex h-full shrink-0 items-center gap-2 border-b border-r border-[var(--border)] bg-[var(--bg-primary)] pl-3"
+        style={{ width: GUTTER }}
       >
         <Checkbox
           checked={props.allSelected}
@@ -220,7 +223,7 @@ function HeaderMenu({
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const sortable = field.type !== "formula" && field.type !== "button";
+  const sortable = field.type !== "button";
   const meta = FIELD_META[field.type];
   const remove = async () => {
     try {

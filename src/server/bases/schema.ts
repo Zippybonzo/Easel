@@ -13,8 +13,9 @@ import type { BaseStore, Statement } from "./store";
 /**
  * 2 added `_pos` to every record table: a record's place in the table's own order, which a
  * person can change by dragging rows. NULL means "where its id puts it".
+ * 3 gave every formula field a column holding its last results, for SQL to filter and sort by.
  */
-export const SCHEMA_VERSION = "2";
+export const SCHEMA_VERSION = "3";
 
 export type Schema = {
   /** The storage layout this base's database is at; older bases are upgraded when opened. */
@@ -58,8 +59,19 @@ export function invalidateSchema(baseId: string): void {
   localDeletePrefix(cacheKey(baseId));
 }
 
-export async function loadSchema(baseId: string, store: BaseStore): Promise<Schema> {
-  return localCached(cacheKey(baseId), 5000, async () => {
+/**
+ * `revision` is the base's `updated_at`, which every structure change bumps and every request
+ * reads with the base's registry row. Keying the cache on it means an isolate that did not
+ * make a change still sees it on its next request, instead of serving a schema up to five
+ * seconds old (which made an import fail when the fields it had just created were unknown to
+ * the isolate handling the rows).
+ */
+export async function loadSchema(
+  baseId: string,
+  store: BaseStore,
+  revision: string,
+): Promise<Schema> {
+  return localCached(`${cacheKey(baseId)}:${revision}`, 5000, async () => {
     const [tables, fields, views, meta] = await store.batch([
       { sql: `SELECT * FROM ${store.table("_tables")} ORDER BY position, created_at` },
       { sql: `SELECT * FROM ${store.table("_fields")} ORDER BY position, created_at` },

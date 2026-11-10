@@ -1,6 +1,8 @@
 import { evaluateFilter } from "@/bases/filter-eval";
 import type { FilterGroup } from "@/bases/types";
 import type { SessionUser } from "@/server/auth/session";
+import { ingestRows } from "@/server/bases/connectors/ingest";
+import { createAndEmit, updateAndEmit } from "@/server/bases/mutations";
 import {
   aggregateRecords,
   createRecords,
@@ -15,6 +17,7 @@ import {
 import {
   type OpenBase,
   baseAccessFor,
+  bumpBaseRevision,
   createBaseRecord,
   getBaseById,
   openBase,
@@ -323,6 +326,196 @@ describe("bases storage (shared driver)", () => {
     const [id] = await createRecords(open, tableId, [{ [nameId]: "x", [price.id]: 21 }], write);
     const [r] = await getRecords(open, tableId, [id!]);
     expect(r!.cells[f.id]).toBe(42);
+  });
+
+  it("filters, sorts, groups and totals by formula results, and keeps them current", async () => {
+    const price = await createField(open, tableId, { name: "Price", type: "number" });
+    const made = await createAndEmit(open, tableId, [
+      { [nameId]: "a", [price.id]: 10 },
+      { [nameId]: "b", [price.id]: 30 },
+      { [nameId]: "c", [price.id]: 20 },
+    ]);
+    // Added after the records exist: creating the field backfills its stored results.
+    const double = await createField(open, tableId, {
+      name: "Double",
+      type: "formula",
+      config: { expression: 'prop("Price") * 2' },
+    });
+    const big = await createField(open, tableId, {
+      name: "Big",
+      type: "formula",
+      config: { expression: 'prop("Price") > 15' },
+    });
+    const label = await createField(open, tableId, {
+      name: "Label",
+      type: "formula",
+      config: { expression: 'prop("Name") + "!"' },
+    });
+    expect(double.config.resultKind).toBe("number");
+    expect(big.config.resultKind).toBe("checkbox");
+    expect(label.config.resultKind).toBe("text");
+
+    const names = async (input: Partial<Parameters<typeof queryRecords>[1]>) =>
+      (await queryRecords(open, { tableId, ...input })).records.map((r) => r.cells[nameId]);
+    expect(await names({ sorts: [{ fieldId: double.id, dir: "desc" }] })).toEqual(["b", "c", "a"]);
+    const over = (value: number): FilterGroup => ({
+      op: "and",
+      conditions: [{ fieldId: double.id, operator: "gt", value }],
+    });
+    expect(await names({ filter: over(30) })).toEqual(["b", "c"]);
+    expect(
+      await names({
+        filter: { op: "and", conditions: [{ fieldId: big.id, operator: "checked" }] },
+      }),
+    ).toEqual(["b", "c"]);
+    expect(
+      await names({
+        filter: {
+          op: "and",
+          conditions: [{ fieldId: label.id, operator: "contains", value: "A!" }],
+        },
+      }),
+    ).toEqual(["a"]);
+    const grouped = await queryRecords(open, {
+      tableId,
+      groupBy: { fieldId: big.id, dir: "asc" },
+      groupAggregates: { [double.id]: "sum" },
+    });
+    expect(grouped.groups?.map((g) => [g.count, g.values?.[double.id]])).toEqual([
+      [1, 20],
+      [2, 100],
+    ]);
+    const totals = await aggregateRecords(open, { tableId, aggregates: { [double.id]: "sum" } });
+    expect(totals.values[double.id]).toBe(120);
+
+    // An edit moves the record through the filter and the sort.
+    await updateAndEmit(open, tableId, [{ id: made[0]!.id, cells: { [price.id]: 100 } }]);
+    expect(await names({ filter: over(30) })).toEqual(["a", "b", "c"]);
+    expect(await names({ sorts: [{ fieldId: double.id, dir: "desc" }] })).toEqual(["a", "b", "c"]);
+    // Changing the expression recomputes every record.
+    await updateField(open, double.id, { config: { expression: 'prop("Price") * -1' } });
+    expect(await names({ sorts: [{ fieldId: double.id, dir: "desc" }] })).toEqual(["c", "b", "a"]);
+    // Turning the formula into a plain field leaves it empty rather than full of old results.
+    await updateField(open, double.id, { type: "number" });
+    expect((await queryRecords(open, { tableId })).records.map((r) => r.cells[double.id])).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("refreshes formulas that read another table through a link when that table changes", async () => {
+    const projects = await createTable(open, { name: "Projects" });
+    const budget = await createField(open, projects.tableId, { name: "Budget", type: "number" });
+    const link = await createField(open, tableId, {
+      name: "Project",
+      type: "link",
+      config: { tableId: projects.tableId },
+    });
+    const lookup = await createField(open, tableId, {
+      name: "Budget",
+      type: "rollup",
+      config: { linkFieldId: link.id, fieldId: budget.id, fn: "sum" },
+    });
+    const rich = await createField(open, tableId, {
+      name: "Rich",
+      type: "formula",
+      config: { expression: 'prop("Budget") > 50' },
+    });
+    const [project] = await createAndEmit(open, projects.tableId, [{ [budget.id]: 10 }]);
+    await createAndEmit(open, tableId, [{ [nameId]: "task", [link.id]: [project!.id] }]);
+    const richOnes = async () =>
+      (
+        await queryRecords(open, {
+          tableId,
+          filter: { op: "and", conditions: [{ fieldId: rich.id, operator: "checked" }] },
+        })
+      ).total;
+    expect(await richOnes()).toBe(0);
+    await updateAndEmit(open, projects.tableId, [{ id: project!.id, cells: { [budget.id]: 99 } }]);
+    expect(await richOnes()).toBe(1);
+    void lookup;
+  });
+
+  it("sees a structure change made by another isolate on the very next request", async () => {
+    // What a second isolate does: it changes the base's own database and bumps the revision,
+    // but cannot reach into this isolate's schema cache.
+    const other = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    await open.store.batch([
+      {
+        sql: `ALTER TABLE ${open.store.table(`t_${tableId.toLowerCase()}`)} ADD COLUMN "c_${other.toLowerCase()}"`,
+      },
+      {
+        sql: `INSERT INTO ${open.store.table("_fields")} (id, table_id, name, type, config, position, created_at) VALUES (?, ?, 'Imported', 'text', '{}', 99, ?)`,
+        params: [other, tableId, new Date().toISOString()],
+      },
+    ]);
+    const stale = await openBase((await getBaseById(open.base.id))!, "manage", "u1");
+    expect(stale.schema.fields.some((f) => f.id === other)).toBe(false);
+    await bumpBaseRevision(open.base);
+    const fresh = await openBase((await getBaseById(open.base.id))!, "manage", "u1");
+    expect(fresh.schema.fields.some((f) => f.id === other)).toBe(true);
+    // An import mapped to the new field is accepted, which is what used to fail.
+    const result = await ingestRows(fresh, tableId, [nameId, other], [["a", "b"]]);
+    expect(result.created).toBe(1);
+  });
+
+  it("names the field when an import is mapped to one it cannot fill", async () => {
+    const f = await createField(open, tableId, {
+      name: "Sum",
+      type: "formula",
+      config: { expression: "1 + 1" },
+    });
+    await expect(ingestRows(open, tableId, [nameId, f.id], [["a", "2"]])).rejects.toThrow(
+      /"Sum" is a computed field/,
+    );
+  });
+
+  it("charts a date field per week and per month, and as a running total", async () => {
+    const when = await createField(open, tableId, { name: "When", type: "date" });
+    const amount = await createField(open, tableId, { name: "Amount", type: "number" });
+    await createRecords(
+      open,
+      tableId,
+      [
+        { [when.id]: "2024-11-04", [amount.id]: 10 }, // a Monday
+        { [when.id]: "2024-11-10", [amount.id]: 5 }, // the Sunday of the same week
+        { [when.id]: "2024-11-11", [amount.id]: 1 }, // the next Monday
+        { [when.id]: "2025-01-15", [amount.id]: 4 },
+        { [nameId]: "undated" },
+      ],
+      write,
+    );
+    const series = (input: Partial<Parameters<typeof groupAggregate>[1]>) =>
+      groupAggregate(open, { tableId, groupFieldId: when.id, fn: "count", ...input }).then((p) =>
+        p.map((x) => [x.key, x.value]),
+      );
+    expect((await series({ bucket: "week" })).slice(0, 3)).toEqual([
+      ["2024-11-04", 2],
+      ["2024-11-11", 1],
+      ["2024-11-18", 0],
+    ]);
+    expect(await series({ bucket: "month" })).toEqual([
+      ["2024-11", 3],
+      ["2024-12", 0],
+      ["2025-01", 1],
+    ]);
+    expect(await series({ bucket: "month", cumulative: true })).toEqual([
+      ["2024-11", 3],
+      ["2024-12", 3],
+      ["2025-01", 4],
+    ]);
+    expect(
+      await series({ bucket: "month", cumulative: true, fn: "sum", valueFieldId: amount.id }),
+    ).toEqual([
+      ["2024-11", 16],
+      ["2024-12", 16],
+      ["2025-01", 20],
+    ]);
+    expect(await series({ bucket: "quarter" })).toEqual([
+      ["2024-Q4", 3],
+      ["2025-Q1", 1],
+    ]);
   });
 
   it("rejects values that do not fit the field", async () => {

@@ -100,6 +100,10 @@ export async function handleJob(job: Job): Promise<void> {
       const { handleBaseAutomationJob } = await import("../bases/automations/run");
       return handleBaseAutomationJob(job);
     }
+    case "base_formulas": {
+      const { handleBaseFormulasJob } = await import("../bases/formula-store");
+      return handleBaseFormulasJob(job);
+    }
     case "base_sync": {
       const { handleBaseSyncJob } = await import("../bases/connectors/sync");
       return handleBaseSyncJob(job);

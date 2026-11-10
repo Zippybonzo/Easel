@@ -1,3 +1,4 @@
+import type { DateBucket } from "./time-series";
 import type { FilterGroup } from "./types";
 
 export const GRID_COLUMNS = 12;
@@ -24,6 +25,9 @@ export type ElementConfig = {
   valueFieldId?: string | null;
   groupFieldId?: string | null;
   chart?: "bar" | "line" | "area" | "pie" | "donut";
+  /** chart over a date field: one point per period, optionally as a running total */
+  bucket?: DateBucket | null;
+  cumulative?: boolean;
   format?: "plain" | "currency" | "percent";
   /** list / kanban / detail */
   fieldIds?: string[];

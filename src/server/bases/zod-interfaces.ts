@@ -34,6 +34,8 @@ export const zLayout: z.ZodType<InterfaceLayout> = z.object({
             valueFieldId: zNullableId,
             groupFieldId: zNullableId,
             chart: z.enum(["bar", "line", "area", "pie", "donut"]).optional(),
+            bucket: z.enum(["day", "week", "month", "quarter", "year"]).nullable().optional(),
+            cumulative: z.boolean().optional(),
             format: z.enum(["plain", "currency", "percent"]).optional(),
             fieldIds: z.array(z.string().max(40)).max(30).optional(),
             stackFieldId: zNullableId,

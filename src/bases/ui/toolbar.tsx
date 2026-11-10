@@ -60,7 +60,7 @@ export function Toolbar({
   const hidden = new Set(config.hidden ?? []);
   const filters = countConditions(config.filter);
   const sorts = config.sorts ?? [];
-  const sortable = fields.filter((f) => f.type !== "formula" && f.type !== "button");
+  const sortable = fields.filter((f) => f.type !== "button");
   const colorOn = !!config.colorBySelect || !!config.colorRules?.length;
   const [searchOpen, setSearchOpen] = useState(!!search);
   const [draft, setDraft] = useState(search);

@@ -7,7 +7,7 @@ import { workspaceMembers } from "../automations/people";
 import { columnName, quoteColumn, tableName } from "../ident";
 import { publishBaseDelta } from "../publish";
 import { createRecords, updateRecords } from "../records";
-import type { OpenBase } from "../registry";
+import { type OpenBase, bumpBaseRevision } from "../registry";
 import { invalidateSchema, loadSchema } from "../schema";
 import { nextOptionColor } from "../structure";
 
@@ -42,9 +42,12 @@ export async function ingestRows(
   const fields = columns.map((id) =>
     id ? (open.schema.fields.find((f) => f.id === id && f.tableId === tableId) ?? null) : null,
   );
-  for (const [i, f] of fields.entries())
-    if (columns[i] && (!f || !STORED_TYPES.has(f.type)))
-      throw badRequest("Imports can only fill stored fields");
+  for (const [i, f] of fields.entries()) {
+    if (!columns[i]) continue;
+    if (!f) throw badRequest("A column is mapped to a field this table no longer has");
+    if (!STORED_TYPES.has(f.type))
+      throw badRequest(`"${f.name}" is a computed field and cannot be imported into`);
+  }
 
   const optionsAdded = new Map<string, SelectOption[]>();
   const working = new Map<string, BaseField>();
@@ -109,7 +112,9 @@ export async function ingestRows(
     });
     await open.store.batch(statements);
     invalidateSchema(open.base.id);
-    open.schema = await loadSchema(open.base.id, open.store);
+    // New select options are a structure change other isolates must see too.
+    open.base.updatedAt = await bumpBaseRevision(open.base);
+    open.schema = await loadSchema(open.base.id, open.store, open.base.updatedAt);
   }
 
   let updated = 0;

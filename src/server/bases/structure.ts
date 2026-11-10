@@ -22,6 +22,7 @@ import { nowIso } from "@/lib/time";
 import { compileFormula } from "@/server/formulas";
 import { convertStatements } from "./convert";
 import { formulaTypes } from "./formula";
+import { formulaKind, refreshTableSoon, scheduleTableRecompute } from "./formula-store";
 import {
   assertId,
   columnName,
@@ -32,7 +33,7 @@ import {
   tableName,
 } from "./ident";
 import { publishBaseDelta } from "./publish";
-import type { OpenBase } from "./registry";
+import { type OpenBase, bumpBaseRevision } from "./registry";
 import { fieldsOf, invalidateSchema, loadSchema } from "./schema";
 import type { Statement } from "./store";
 
@@ -44,7 +45,9 @@ async function refresh(
   scope = "*",
 ): Promise<void> {
   invalidateSchema(open.base.id);
-  open.schema = await loadSchema(open.base.id, open.store);
+  // Bumping the base's revision is what tells other isolates their cached schema is stale.
+  open.base.updatedAt = await bumpBaseRevision(open.base);
+  open.schema = await loadSchema(open.base.id, open.store, open.base.updatedAt);
   publishBaseDelta(open.base.id, open.userId, { scope, kind });
 }
 
@@ -71,7 +74,11 @@ function recordTableDdl(open: OpenBase, tableId: string): Statement[] {
 
 /** Brings a base created before `_pos` existed up to the current layout. Safe to repeat. */
 export async function upgradeStorage(open: OpenBase): Promise<void> {
-  if (open.schema.version >= 2) return;
+  if (open.schema.version < 2) await upgradeRowOrder(open);
+  if (open.schema.version < 3) await upgradeFormulaColumns(open);
+}
+
+async function upgradeRowOrder(open: OpenBase): Promise<void> {
   for (const table of open.schema.tables) {
     const t = T(open, tableName(table.id));
     // No "ADD COLUMN IF NOT EXISTS" in SQLite: an earlier, interrupted upgrade may have got
@@ -85,6 +92,35 @@ export async function upgradeStorage(open: OpenBase): Promise<void> {
   open.schema.version = 2;
   invalidateSchema(open.base.id);
 }
+
+/** Version 3 gave formula fields a column for their last results (see formula-store.ts). */
+async function upgradeFormulaColumns(open: OpenBase): Promise<void> {
+  const formulas = open.schema.fields.filter((f) => f.type === "formula");
+  for (const field of formulas) {
+    await open.store
+      .run(
+        `ALTER TABLE ${T(open, tableName(field.tableId))} ADD COLUMN ${quoteColumn(columnName(field.id))}`,
+      )
+      .catch(() => {});
+    const others = fieldsOf(open.schema, field.tableId).filter((f) => f.id !== field.id);
+    const compiled = compileFormula(field.config.expression ?? "", formulaTypes(others));
+    field.config.resultKind = compiled.ok ? formulaKind(compiled.compiled.resultType) : "text";
+    await open.store.run(`UPDATE ${T(open, "_fields")} SET config = ? WHERE id = ?`, [
+      JSON.stringify(field.config),
+      field.id,
+    ]);
+  }
+  await open.store.run(
+    `INSERT OR REPLACE INTO ${T(open, "_meta")} (key, value) VALUES ('schema_version', '3')`,
+  );
+  open.schema.version = 3;
+  invalidateSchema(open.base.id);
+  for (const tableId of new Set(formulas.map((f) => f.tableId)))
+    await scheduleTableRecompute(open, tableId);
+}
+
+/** Field types with a physical column: stored values, and a formula's last results. */
+const ownsColumn = (type: FieldType) => STORED_TYPES.has(type) || type === "formula";
 
 export function requireTable(open: OpenBase, tableId: string) {
   const table = open.schema.tables.find((t) => t.id === tableId);
@@ -311,7 +347,7 @@ export function normaliseConfig(
       const fields = fieldsOf(open.schema, tableId).filter((f) => f.id !== fieldId);
       const compiled = compileFormula(expression, formulaTypes(fields));
       if (!compiled.ok) throw badRequest(`Formula error: ${compiled.error.message}`);
-      return { expression };
+      return { expression, resultKind: formulaKind(compiled.compiled.resultType) };
     }
     case "button":
       return {
@@ -346,7 +382,7 @@ export async function createField(
   );
   const position = Math.max(0, ...siblings.map((f) => f.position)) + 1;
   const statements: Statement[] = [];
-  if (STORED_TYPES.has(input.type))
+  if (ownsColumn(input.type))
     statements.push({
       sql: `ALTER TABLE ${T(open, tableName(tableId))} ADD COLUMN ${quoteColumn(columnName(id))}`,
     });
@@ -389,6 +425,7 @@ export async function createField(
   });
   await open.store.batch(statements);
   await refresh(open);
+  if (input.type === "formula") await refreshTableSoon(open, tableId);
   return requireField(open, id);
 }
 
@@ -448,14 +485,22 @@ export async function updateField(
 
   const statements: Statement[] = [];
   if (nextType !== field.type) {
-    const wasStored = STORED_TYPES.has(field.type);
-    const isStoredNow = STORED_TYPES.has(nextType);
+    const wasStored = ownsColumn(field.type);
+    const isStoredNow = ownsColumn(nextType);
     if (!wasStored && isStoredNow) {
       if (storedCount(open, field.tableId) >= MAX_FIELDS_PER_TABLE)
         throw badRequest(`A table can have at most ${MAX_FIELDS_PER_TABLE} stored fields`);
       statements.push({
         sql: `ALTER TABLE ${T(open, tableName(field.tableId))} ADD COLUMN ${quoteColumn(columnName(field.id))}`,
       });
+    } else if (wasStored && isStoredNow && (field.type === "formula" || nextType === "formula")) {
+      // A formula's column holds computed results, not values to convert: start it empty.
+      statements.push(
+        { sql: `DROP INDEX IF EXISTS ${T(open, indexName(field.tableId, field.id))}` },
+        {
+          sql: `UPDATE ${T(open, tableName(field.tableId))} SET ${quoteColumn(columnName(field.id))} = NULL`,
+        },
+      );
     } else if (wasStored && isStoredNow) {
       const next: BaseField = { ...field, type: nextType, config };
       const converted = await convertStatements(open, field, next);
@@ -476,6 +521,8 @@ export async function updateField(
   });
   await open.store.batch(statements);
   await refresh(open);
+  // Formulas read fields by name and type, so any change to one can change their results.
+  await refreshTableSoon(open, field.tableId);
   return requireField(open, fieldId);
 }
 
@@ -484,7 +531,7 @@ export async function deleteField(open: OpenBase, fieldId: string): Promise<void
   const table = requireTable(open, field.tableId);
   if (table.primaryFieldId === fieldId) throw badRequest("The primary field cannot be deleted");
   const statements: Statement[] = [];
-  if (STORED_TYPES.has(field.type))
+  if (ownsColumn(field.type))
     statements.push(
       { sql: `DROP INDEX IF EXISTS ${T(open, indexName(field.tableId, field.id))}` },
       {
@@ -501,6 +548,7 @@ export async function deleteField(open: OpenBase, fieldId: string): Promise<void
   statements.push({ sql: `DELETE FROM ${T(open, "_fields")} WHERE id = ?`, params: [fieldId] });
   await open.store.batch(statements);
   await refresh(open);
+  await refreshTableSoon(open, field.tableId);
 }
 
 /** Creates an index on a field's column so sorts and filters on it stay fast at scale. */
