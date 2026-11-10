@@ -6,17 +6,20 @@ import { plainToInline } from "@/lib/rich-text";
 import { useIsMobile } from "@/lib/use-media-query";
 import { Button } from "@/ui/button";
 import { Dialog, DialogContent } from "@/ui/dialog";
-import { ChevronDown, ChevronUp, Maximize2, X } from "@/ui/icons";
+import { ChevronDown, ChevronUp, LayoutTemplate, Maximize2, X } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { normalizeRowLayout } from "../row-layout";
 import type { DatabaseStore } from "../store";
 import type { RowDTO } from "../types";
 import { DatabaseContext, type DatabaseContextValue, useDatabase } from "./context";
 import { PropertiesStrip } from "./properties-strip";
+import { RowLayoutDialog } from "./row-layout-dialog";
+import { RowLayoutView } from "./row-layout-view";
 
 const ReadOnlyEditor = dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
   ssr: false,
@@ -123,6 +126,12 @@ export function RowPeek({
     [databaseContext],
   );
 
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  const layout = useMemo(
+    () => normalizeRowLayout(store.database?.rowLayout, store.database?.properties ?? []),
+    [store.database?.rowLayout, store.database?.properties],
+  );
+
   const loadedRow = rows[index];
   const row = loadedRow ?? fetched ?? undefined;
   const title = row?.title ?? detached?.title ?? "";
@@ -191,6 +200,13 @@ export function RowPeek({
             Template
           </span>
         ) : null}
+        {isTemplate && canEdit ? (
+          <Button size="sm" variant="subtle" onClick={() => setLayoutOpen(true)}>
+            <LayoutTemplate size={14} />
+            <span className="hidden sm:inline">Customize layout</span>
+            <span className="sr-only sm:hidden">Customize layout</span>
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant="subtle"
@@ -218,24 +234,46 @@ export function RowPeek({
             }}
           />
         </div>
-        {loadedRow ? <PropertiesStrip store={store} row={loadedRow} /> : null}
-        {!loadedRow && fetched ? (
-          <DatabaseContext.Provider value={fetchedContext}>
-            <PropertiesStrip store={store} row={fetched} />
-          </DatabaseContext.Provider>
-        ) : null}
-        <div className="mt-6 border-t border-[var(--border)] pt-4">
-          {document === null ? (
-            <Skeleton className="h-32 w-full" />
-          ) : canEdit ? (
-            <PageEditor pageId={pageId} user={currentUser} initialContent={document} editable />
-          ) : (
-            <ReadOnlyEditor content={document} />
-          )}
-        </div>
+        <RowLayoutView
+          layout={layout}
+          group={(ids, section) => {
+            const strip = (r: RowDTO) => (
+              <PropertiesStrip
+                store={store}
+                row={r}
+                propertyIds={ids}
+                showIcons={layout.options.propertyIcons}
+                controls={section?.id === layout.sections.find((x) => x.type === "properties")?.id}
+              />
+            );
+            if (loadedRow) return strip(loadedRow);
+            if (fetched)
+              return (
+                <DatabaseContext.Provider value={fetchedContext}>
+                  {strip(fetched)}
+                </DatabaseContext.Provider>
+              );
+            return null;
+          }}
+          content={
+            <div className="mt-6 border-t border-[var(--border)] pt-4">
+              {document === null ? (
+                <Skeleton className="h-32 w-full" />
+              ) : canEdit ? (
+                <PageEditor pageId={pageId} user={currentUser} initialContent={document} editable />
+              ) : (
+                <ReadOnlyEditor content={document} />
+              )}
+            </div>
+          }
+        />
       </div>
     </div>
   );
+
+  const layoutDialog = layoutOpen ? (
+    <RowLayoutDialog store={store} onClose={() => setLayoutOpen(false)} />
+  ) : null;
 
   // On a phone there is no room beside the rows, so both peek modes take over
   // the screen. `fullScreenOnMobile` keeps the editor at a usable height.
@@ -249,6 +287,7 @@ export function RowPeek({
           hideClose
         >
           {body}
+          {layoutDialog}
         </DialogContent>
       </Dialog>
     );
@@ -261,6 +300,7 @@ export function RowPeek({
       style={{ boxShadow: "var(--shadow-popover)" }}
     >
       {body}
+      {layoutDialog}
     </aside>
   );
 }

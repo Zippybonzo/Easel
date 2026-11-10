@@ -212,6 +212,8 @@ export async function loadDatabase(
     views: viewList,
     sources,
     containerId: databaseId,
+    defaultTemplateId: pageRow.pageSettingsJson?.defaultTemplateId ?? null,
+    rowLayout: pageRow.pageSettingsJson?.rowLayout ?? null,
   };
 }
 

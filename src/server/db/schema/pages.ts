@@ -27,7 +27,14 @@ export type PageCover =
   | { type: "external"; url: string; position?: number; credit?: CoverCredit };
 
 export type BacklinksMode = "expanded" | "popover" | "off";
-export type PageSettings = { backlinks?: BacklinksMode; wiki?: boolean };
+export type PageSettings = {
+  backlinks?: BacklinksMode;
+  wiki?: boolean;
+  /** Databases only: the template "New" starts from. */
+  defaultTemplateId?: string | null;
+  /** Databases only: layout shared by every row page. */
+  rowLayout?: import("@/database/row-layout").StoredRowLayout | null;
+};
 
 export const pages = sqliteTable(
   "pages",

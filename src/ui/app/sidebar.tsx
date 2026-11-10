@@ -51,6 +51,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Fragment,
   createContext,
   memo,
   useCallback,
@@ -80,6 +81,7 @@ import { MoveToHost } from "./move-to-host";
 import { announceNavigation, peekNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu, PageMenuBody, useLinkActions } from "./page-actions";
 import { useWorkspace } from "./providers";
+import { type Shortcut, removeShortcut, useShortcuts } from "./shortcuts";
 import {
   DropIndicator,
   type MoveTarget,
@@ -486,6 +488,7 @@ export const Sidebar = memo(function Sidebar({
   const preset = activePreset(prefs);
   const items = useMemo(() => visibleItems(prefs), [prefs]);
   const [inboxOpen, setInboxOpen] = useState(false);
+  const shortcuts = useShortcuts(workspace.id);
   const asideRef = useRef<HTMLElement | null>(null);
   const widthRef = useRef(DEFAULT_WIDTH);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -891,17 +894,33 @@ export const Sidebar = memo(function Sidebar({
           </Section>
         ) : null;
       case "favorites":
-        return data.favorites.length ? (
-          <Section
-            key={id}
-            id="favorites"
-            title="Favorites"
-            count={prefs.showCounts ? data.favorites.length : undefined}
-            defaultOpen={!startsCollapsed("favorites")}
-          >
-            <TreeList nodes={data.favorites} depth={0} onRefresh={refresh} toast={toast} />
-          </Section>
-        ) : null;
+        return (
+          <Fragment key={id}>
+            {data.favorites.length ? (
+              <Section
+                id="favorites"
+                title="Favorites"
+                count={prefs.showCounts ? data.favorites.length : undefined}
+                defaultOpen={!startsCollapsed("favorites")}
+              >
+                <TreeList nodes={data.favorites} depth={0} onRefresh={refresh} toast={toast} />
+              </Section>
+            ) : null}
+            {shortcuts.length && !guest ? (
+              <Section id="shortcuts" title="Shortcuts">
+                {shortcuts.map((shortcut) => (
+                  <ShortcutRow
+                    key={shortcut.id}
+                    shortcut={shortcut}
+                    workspaceId={workspace.id}
+                    onOpen={(rowId) => router.push(`/${rowId}`)}
+                    toast={toast}
+                  />
+                ))}
+              </Section>
+            ) : null}
+          </Fragment>
+        );
       case "teamspaces":
         return guest ? null : (
           <TeamspacesSection
@@ -1366,6 +1385,58 @@ function PresetTabs({
   );
 }
 
+function ShortcutRow({
+  shortcut,
+  workspaceId,
+  onOpen,
+  toast,
+}: {
+  shortcut: Shortcut;
+  workspaceId: string;
+  onOpen: (rowId: string) => void;
+  toast: ReturnType<typeof useToast>["toast"];
+}) {
+  const [busy, setBusy] = useState(false);
+  const create = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await apiPost<{ row: { id: string } }>(
+        `/api/databases/${shortcut.databaseId}/rows`,
+        { values: {}, templateId: shortcut.templateId ?? undefined },
+      );
+      onOpen(res.row.id);
+    } catch (e) {
+      toast((e as Error).message || "Could not create the page", { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="group/shortcut flex h-[30px] min-w-0 items-center rounded-[8px] pr-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]">
+      <button
+        type="button"
+        onClick={() => void create()}
+        disabled={busy}
+        className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-1 text-left disabled:opacity-60"
+      >
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
+          <Plus size={15} />
+        </span>
+        <span className="truncate text-[14px]">{shortcut.label}</span>
+      </button>
+      <button
+        type="button"
+        aria-label={`Remove ${shortcut.label} from sidebar`}
+        onClick={() => removeShortcut(workspaceId, shortcut.id)}
+        className="easel-hover hidden h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-quaternary)] hover:bg-[var(--sidebar-active)] hover:text-[var(--text-secondary)] group-hover/shortcut:flex"
+      >
+        <X size={12} />
+      </button>
+    </div>
+  );
+}
+
 const RecentRow = memo(function RecentRow({ node }: { node: SidebarNode }) {
   const active = useIsActive(node.id);
   const navigate = useNavigateTo();
@@ -1460,7 +1531,7 @@ function Section({
   onAdd,
   addLabel,
 }: {
-  id: SidebarSectionId;
+  id: SidebarSectionId | "shortcuts";
   title: string;
   children: React.ReactNode;
   container?: Container;
@@ -1528,7 +1599,7 @@ function Section({
       onSelect: () => toggleAll(id, false),
     },
     { type: "separator" },
-    {
+    id !== "shortcuts" && {
       type: "item",
       label: "Hide section",
       icon: <EyeOff size={15} />,

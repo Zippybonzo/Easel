@@ -368,4 +368,6 @@ export type DatabaseDTO = {
   views: ViewDTO[];
   sources?: DataSourceDTO[];
   containerId?: string;
+  defaultTemplateId?: string | null;
+  rowLayout?: import("./row-layout").StoredRowLayout | null;
 };

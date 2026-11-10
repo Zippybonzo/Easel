@@ -4,7 +4,8 @@ import { apiGet, apiPatch } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { normalizeRowLayout } from "../row-layout";
 import { useDatabaseData } from "../store";
 import type { RowDTO } from "../types";
 import {
@@ -14,6 +15,16 @@ import {
   type PageRefLite,
 } from "./context";
 import { PropertiesStrip } from "./properties-strip";
+import { RowLayoutView } from "./row-layout-view";
+
+const LOADING_LAYOUT = {
+  sections: [
+    { id: "loading", type: "properties" as const, propertyIds: ["__loading"] },
+    { id: "content", type: "content" as const },
+  ],
+  panel: [],
+  options: { propertyIcons: true },
+};
 
 const noRow = () => undefined;
 const noWrites = async () => {};
@@ -24,10 +35,13 @@ export function RowProperties({
   pageId,
   databaseId,
   readOnly,
+  children,
 }: {
   pageId: string;
   databaseId: string;
   readOnly?: boolean;
+  /** The page body. Rendered from the database's row layout, in its own place. */
+  children?: ReactNode;
 }) {
   const { user } = useWorkspace();
   const { toast } = useToast();
@@ -116,11 +130,42 @@ export function RowProperties({
     [store.database, store.members, user.id, readOnly, updateValue, store.refresh, reloadRows],
   );
 
-  if (!contextValue || !row) return <Skeleton className="h-24 w-full" />;
+  const layout = useMemo(
+    () =>
+      store.database
+        ? normalizeRowLayout(store.database.rowLayout, store.database.properties)
+        : LOADING_LAYOUT,
+    [store.database],
+  );
+
+  if (!children) {
+    if (!contextValue || !row) return <Skeleton className="h-24 w-full" />;
+    return (
+      <DatabaseContext.Provider value={contextValue}>
+        <PropertiesStrip store={store} row={row} />
+      </DatabaseContext.Provider>
+    );
+  }
 
   return (
     <DatabaseContext.Provider value={contextValue}>
-      <PropertiesStrip store={store} row={row} />
+      <RowLayoutView
+        layout={layout}
+        content={children}
+        group={(ids, section) =>
+          !contextValue || !row ? (
+            <Skeleton className="h-24 w-full" />
+          ) : (
+            <PropertiesStrip
+              store={store}
+              row={row}
+              propertyIds={ids}
+              showIcons={layout.options.propertyIcons}
+              controls={section?.id === layout.sections.find((s) => s.type === "properties")?.id}
+            />
+          )
+        }
+      />
     </DatabaseContext.Provider>
   );
 }

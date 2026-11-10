@@ -99,6 +99,7 @@ const DatabaseSurface = memo(
 const PropertiesStripStandalone = memo(
   dynamic(() => import("@/database/ui/row-properties").then((m) => m.RowProperties), {
     ssr: false,
+    loading: () => <PageBodySkeleton />,
   }),
 );
 
@@ -235,6 +236,7 @@ const PageBody = memo(function PageBody({
   });
   const propertiesInPanel = !!page.databaseId && style.propertiesPlacement === "panel";
   const showProperties = !!page.databaseId && (!isPage || moduleOn(style, "properties"));
+  const rowLayoutInline = showProperties && !propertiesInPanel;
 
   const properties = page.databaseId ? (
     <ErrorBoundary label="Properties" resetKey={page.id}>
@@ -249,37 +251,54 @@ const PageBody = memo(function PageBody({
   const content = (
     <>
       {showStarter ? <EmptyPageStarter pageId={page.id} /> : null}
-      {page.kind !== "database" || page.wiki ? (
-        canEdit && !page.locked ? (
-          <div ref={editorRef}>
-            <RevealOnReady
-              key={page.id}
-              ready={readyPage === page.id}
-              skeleton={<PageBodySkeleton />}
-              maxCoverMs={6000}
-            >
-              <PageEditor
+      {(() => {
+        const body =
+          page.kind !== "database" || page.wiki ? (
+            canEdit && !page.locked ? (
+              <div ref={editorRef}>
+                <RevealOnReady
+                  key={page.id}
+                  ready={readyPage === page.id}
+                  skeleton={<PageBodySkeleton />}
+                  maxCoverMs={6000}
+                >
+                  <PageEditor
+                    key={page.id}
+                    pageId={page.id}
+                    user={editorUser}
+                    initialContent={initialDocument}
+                    editable
+                    font={page.font}
+                    smallText={page.smallText}
+                    teamspaceId={page.teamspaceId}
+                    onReady={onEditorReady}
+                  />
+                </RevealOnReady>
+              </div>
+            ) : (
+              <ReadOnlyEditor
                 key={page.id}
-                pageId={page.id}
-                user={editorUser}
-                initialContent={initialDocument}
-                editable
+                content={initialDocument}
                 font={page.font}
                 smallText={page.smallText}
-                teamspaceId={page.teamspaceId}
-                onReady={onEditorReady}
               />
-            </RevealOnReady>
-          </div>
+            )
+          ) : null;
+        // Inline, the database's row layout arranges the properties around the page body.
+        return rowLayoutInline && page.databaseId ? (
+          <ErrorBoundary label="Properties" resetKey={page.id}>
+            <PropertiesStripStandalone
+              pageId={page.id}
+              databaseId={page.databaseId}
+              readOnly={!canEdit}
+            >
+              {body}
+            </PropertiesStripStandalone>
+          </ErrorBoundary>
         ) : (
-          <ReadOnlyEditor
-            key={page.id}
-            content={initialDocument}
-            font={page.font}
-            smallText={page.smallText}
-          />
-        )
-      ) : null}
+          body
+        );
+      })()}
       {page.kind === "database" ? (
         <div className={page.wiki ? "mt-6" : undefined}>
           <ErrorBoundary label="Database" resetKey={`${page.id}:${viewId ?? ""}`}>
@@ -309,11 +328,8 @@ const PageBody = memo(function PageBody({
       case "backlinks":
         return <PageBacklinks key={id} links={backlinks} mode={extras.backlinksMode} />;
       case "properties":
-        return showProperties && !propertiesInPanel ? (
-          <div key={id} className="mb-6">
-            {properties}
-          </div>
-        ) : null;
+        // Inline properties are placed by the row layout inside the content module.
+        return null;
       case "discussion":
         return on("discussion") ? (
           <ErrorBoundary key={id} label="Comments" compact resetKey={page.id}>

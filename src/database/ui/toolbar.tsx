@@ -2,15 +2,21 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
+import { apiPatch } from "@/lib/fetcher";
+import { useWorkspace } from "@/ui/app/providers";
+import { addShortcut, removeShortcut, useShortcuts } from "@/ui/app/shortcuts";
 import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
 import { Chip } from "@/ui/chip";
 import {
   ArrowDownUp,
+  Bookmark,
   ChevronDown,
   Copy,
+  LayoutTemplate,
   ListFilter,
   Maximize2,
   Pencil,
+  Pin,
   Plus,
   Trash2,
 } from "@/ui/icons";
@@ -31,6 +37,7 @@ import { DataOpsHost } from "./data-ops/host";
 import { DatabaseSearch } from "./database-search";
 import { FilterEditor } from "./filter-editor";
 import type { LayoutId } from "./layout-meta";
+import { RowLayoutDialog } from "./row-layout-dialog";
 import { SortEditor } from "./sort-editor";
 import { ViewSettingsButton } from "./view-settings";
 import { ViewTabs } from "./view-tabs";
@@ -218,8 +225,37 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   const { toast } = useToast();
   const [templates, setTemplates] = useState<{ id: string; title: string }[] | null>(null);
   const databaseId = store.database?.pageId;
+  const defaultTemplateId = store.database?.defaultTemplateId ?? null;
+  const { workspace } = useWorkspace();
+  const shortcuts = useShortcuts(workspace.id);
+  const [layoutOpen, setLayoutOpen] = useState(false);
 
   useEffect(() => setTemplates(null), [databaseId]);
+
+  const setDefault = async (templateId: string | null) => {
+    if (!databaseId) return;
+    try {
+      await apiPatch(`/api/databases/${databaseId}/settings`, { defaultTemplateId: templateId });
+      store.refresh();
+      toast(templateId ? "Default template set" : "Default template removed");
+    } catch (e) {
+      toast((e as Error).message || "Could not change the default template", { tone: "error" });
+    }
+  };
+
+  const toggleShortcut = (templateId: string | null, label: string) => {
+    if (!databaseId) return;
+    const existing = shortcuts.find(
+      (s) => s.databaseId === databaseId && s.templateId === templateId,
+    );
+    if (existing) {
+      removeShortcut(workspace.id, existing.id);
+      toast("Removed from sidebar");
+    } else {
+      addShortcut(workspace.id, { label, databaseId, templateId });
+      toast("Added to sidebar");
+    }
+  };
 
   const loadTemplates = useCallback(async () => {
     if (!databaseId) return;
@@ -275,7 +311,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
       <button
         type="button"
         className="easel-hover px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-hover)]"
-        onClick={() => store.createRow()}
+        onClick={() => store.createRow({}, undefined, defaultTemplateId ?? undefined)}
       >
         New
       </button>
@@ -294,7 +330,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
             <ChevronDown size={14} />
           </button>
         </MenuTrigger>
-        <MenuContent align="end" className="w-[260px]">
+        <MenuContent align="end" className="w-[300px]">
           {templates?.length ? <MenuLabel>Templates</MenuLabel> : null}
           {templates === null ? (
             <div className="flex flex-col gap-2 px-2 py-2" aria-hidden>
@@ -310,8 +346,19 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
               >
                 <span className="flex min-w-0 flex-1 items-center gap-2">
                   <span className="truncate">{t.title || "Untitled template"}</span>
+                  {t.id === defaultTemplateId ? (
+                    <span className="shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1 text-[11px] text-[var(--text-secondary)]">
+                      Default
+                    </span>
+                  ) : null}
                 </span>
                 <TemplateActions
+                  isDefault={t.id === defaultTemplateId}
+                  onToggleDefault={() => void setDefault(t.id === defaultTemplateId ? null : t.id)}
+                  inSidebar={shortcuts.some(
+                    (s) => s.databaseId === databaseId && s.templateId === t.id,
+                  )}
+                  onToggleSidebar={() => toggleShortcut(t.id, t.title || "Untitled template")}
                   onEdit={() => openRow(t.id, "center")}
                   onDuplicate={() => void duplicateTemplate(t.id)}
                   onDelete={() => void deleteTemplate(t.id, t.title)}
@@ -327,17 +374,51 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
           >
             New template
           </MenuItem>
+          <MenuItem
+            icon={<LayoutTemplate size={15} />}
+            description="Change the structure of every page"
+            onSelect={() => setLayoutOpen(true)}
+          >
+            Customize layout
+          </MenuItem>
+          <MenuItem
+            icon={<Pin size={15} />}
+            onSelect={() => toggleShortcut(null, `New ${store.database?.title || "page"}`)}
+          >
+            {shortcuts.some((s) => s.databaseId === databaseId && s.templateId === null)
+              ? "Remove “New page” from sidebar"
+              : "Add “New page” to sidebar"}
+          </MenuItem>
         </MenuContent>
       </Menu>
+      {layoutOpen ? (
+        <RowLayoutDialog
+          store={store}
+          templates={templates ?? []}
+          onClose={() => setLayoutOpen(false)}
+        />
+      ) : null}
     </span>
   );
 }
 
 function TemplateActions({
+  isDefault,
+  onToggleDefault,
+  inSidebar,
+  onToggleSidebar,
   onEdit,
   onDuplicate,
   onDelete,
-}: { onEdit: () => void; onDuplicate: () => void; onDelete: () => void }) {
+}: {
+  isDefault: boolean;
+  onToggleDefault: () => void;
+  inSidebar: boolean;
+  onToggleSidebar: () => void;
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}) {
   const stop = (e: React.MouseEvent, run: () => void) => {
     e.preventDefault();
     e.stopPropagation();
@@ -345,6 +426,32 @@ function TemplateActions({
   };
   return (
     <span className="ml-auto flex shrink-0 items-center gap-0.5">
+      <button
+        type="button"
+        aria-label={isDefault ? "Remove as default template" : "Set as default template"}
+        aria-pressed={isDefault}
+        title={isDefault ? "Remove as default" : "Set as default"}
+        className={cn(
+          "easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]",
+          isDefault ? "text-[var(--accent)]" : "text-[var(--text-quaternary)]",
+        )}
+        onClick={(e) => stop(e, onToggleDefault)}
+      >
+        <Bookmark size={12} />
+      </button>
+      <button
+        type="button"
+        aria-label={inSidebar ? "Remove from sidebar" : "Add to sidebar"}
+        aria-pressed={inSidebar}
+        title={inSidebar ? "Remove from sidebar" : "Add to sidebar"}
+        className={cn(
+          "easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]",
+          inSidebar ? "text-[var(--accent)]" : "text-[var(--text-quaternary)]",
+        )}
+        onClick={(e) => stop(e, onToggleSidebar)}
+      >
+        <Pin size={12} />
+      </button>
       <button
         type="button"
         aria-label="Edit template"
