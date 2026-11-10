@@ -1,15 +1,10 @@
 import { getAuth } from "@/server/auth/current-user";
 import { safeRedirect } from "@/server/auth/sign-in";
 import { defaultWorkspace } from "@/server/tenancy/workspaces";
-import {
-  AUTH_INPUT_CLASS,
-  AuthDivider,
-  AuthField,
-  AuthNotice,
-  WorkspaceBadge,
-} from "@/ui/auth/fields";
+import { AUTH_INPUT_CLASS, AuthDivider, AuthField, AuthNotice } from "@/ui/auth/fields";
 import { AuthForm, AuthSubmit, DiscordButton, PasswordInput } from "@/ui/auth/form";
-import { AuthHeading, AuthShell } from "@/ui/auth/shell";
+import { LoginIdentity } from "@/ui/auth/last-workspace";
+import { AuthShell } from "@/ui/auth/shell";
 import { redirect } from "next/navigation";
 
 const ERRORS: Record<string, { title: string; message: string }> = {
@@ -61,7 +56,6 @@ export default async function LoginPage({
   const auth = await getAuth();
   if (auth) redirect(safeRedirect(redirectTo));
   const defaultWs = await defaultWorkspace();
-  const workspace = { name: defaultWs?.name ?? "Easel" };
   const problem = error ? ERRORS[error] : null;
   const inviteUrl = defaultWs?.settingsJson?.discordInviteUrl;
   const viaPassword = method === "password";
@@ -82,8 +76,7 @@ export default async function LoginPage({
 
   return (
     <AuthShell>
-      <WorkspaceBadge name={workspace.name} />
-      <AuthHeading title="Welcome back." subtitle={`Sign in to ${workspace.name}`} />
+      <LoginIdentity />
 
       {viaPassword ? null : notice}
       <DiscordButton

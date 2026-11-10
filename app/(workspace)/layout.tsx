@@ -5,6 +5,7 @@ import { resolveShellWorkspace } from "@/server/tenancy/shell";
 import { INSPECT_BANNER_HEIGHT, InspectBanner } from "@/ui/app/inspect-banner";
 import { WorkspaceProvider } from "@/ui/app/providers";
 import { Shell } from "@/ui/app/shell";
+import { RememberWorkspace } from "@/ui/auth/last-workspace";
 import { redirect } from "next/navigation";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
@@ -42,6 +43,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       }}
       initialUnread={unread}
     >
+      <RememberWorkspace name={ctx.workspace.name} />
       <Shell tree={tree}>{children}</Shell>
     </WorkspaceProvider>
   );
