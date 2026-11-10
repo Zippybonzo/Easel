@@ -1,5 +1,7 @@
 "use client";
 
+import { announceDrag } from "@/collab/peer-drags";
+
 import { cn } from "@/lib/cn";
 import { notionColors } from "@/lib/colors";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
@@ -168,16 +170,34 @@ export function BoardView({ store }: { store: DatabaseStore }) {
     <DndContext
       sensors={sensors}
       collisionDetection={closestCorners}
-      onDragStart={(e: DragStartEvent) =>
-        setDragging(rows.find((r) => r.id === String(e.active.id)) ?? null)
-      }
-      onDragEnd={onDragEnd}
-      onDragCancel={() => setDragging(null)}
+      onDragStart={(e: DragStartEvent) => {
+        const row = rows.find((r) => r.id === String(e.active.id)) ?? null;
+        setDragging(row);
+        const rect = e.active.rect.current.initial;
+        if (row && rect)
+          announceDrag(scrollerRef.current, { rowId: row.id, title: row.title, rect });
+      }}
+      onDragMove={(e) => {
+        // Collaborators watch the card travel; the room coalesces these to ten a second.
+        const rect = e.active.rect.current.translated;
+        const row = rect ? rows.find((r) => r.id === String(e.active.id)) : null;
+        if (row && rect)
+          announceDrag(scrollerRef.current, { rowId: row.id, title: row.title, rect });
+      }}
+      onDragEnd={(e) => {
+        announceDrag(scrollerRef.current, null);
+        onDragEnd(e);
+      }}
+      onDragCancel={() => {
+        announceDrag(scrollerRef.current, null);
+        setDragging(null);
+      }}
     >
       <div className="relative">
         {selection.bar}
         <div
           ref={scrollerRef}
+          data-collab-scroller=""
           className="easel-snap-x easel-touch-scroll easel-edge-fade flex gap-4 overflow-x-auto easel-scroll pb-4 outline-none"
           {...selection.rootProps}
         >

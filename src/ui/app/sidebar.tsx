@@ -135,6 +135,14 @@ type Container = {
   parentId: string | null;
 };
 
+/**
+ * "New base" is offered from every create menu in the tree, several components deep. They ask
+ * for one with this event and the sidebar root, which owns the tree data, creates it.
+ */
+const CREATE_BASE_EVENT = "easel:create-base";
+const requestBase = (container: Container) =>
+  window.dispatchEvent(new CustomEvent<Container>(CREATE_BASE_EVENT, { detail: container }));
+
 type Notify = ReturnType<typeof useToast>["toast"];
 type Teamspace = SidebarTeamspace;
 type MetaPatch = { title?: string; icon?: unknown };
@@ -639,7 +647,12 @@ export const Sidebar = memo(function Sidebar({
           };
         return prev;
       });
-      announceNavigation({ id, title: kind === "database" ? "Untitled" : "", icon: null, kind });
+      announceNavigation({
+        id,
+        title: kind === "base" ? "Untitled base" : kind === "database" ? "Untitled" : "",
+        icon: null,
+        kind,
+      });
       pathStore.path = `/${id}`;
       pathStore.notify();
       router.push(`/${id}`);
@@ -659,6 +672,31 @@ export const Sidebar = memo(function Sidebar({
     },
     [showCreated, toast],
   );
+
+  const createBase = useCallback(
+    async (container: Container) => {
+      try {
+        const created = await apiPost<{ base: { id: string } }>("/api/bases", {
+          name: "Untitled base",
+          parentType: container.parentType,
+          parentId: container.parentId,
+        });
+        showCreated(created.base.id, "base", container);
+        if (container.parentType === "page")
+          window.dispatchEvent(
+            new CustomEvent("easel:sidebar-refresh", { detail: { parentId: container.parentId } }),
+          );
+      } catch (e) {
+        toast((e as Error).message || "Could not create the base", { tone: "error" });
+      }
+    },
+    [showCreated, toast],
+  );
+  useEffect(() => {
+    const onRequest = (event: Event) => void createBase((event as CustomEvent<Container>).detail);
+    window.addEventListener(CREATE_BASE_EVENT, onRequest);
+    return () => window.removeEventListener(CREATE_BASE_EVENT, onRequest);
+  }, [createBase]);
 
   const createDatabase = useCallback(
     async (container: Container) => {
@@ -749,6 +787,12 @@ export const Sidebar = memo(function Sidebar({
       label: "New database",
       icon: <Database size={15} />,
       onSelect: () => createDatabase(privateHome),
+    },
+    {
+      type: "item",
+      label: "New base",
+      icon: <Grid3X3 size={15} />,
+      onSelect: () => createBase(privateHome),
     },
     {
       type: "item",
@@ -1198,6 +1242,7 @@ function InboxCrash({ onClose }: { onClose: () => void }) {
 function AddMenu({
   onCreatePage,
   onCreateDatabase,
+  onCreateBase,
   onCreateFromTemplate,
   label,
   className,
@@ -1205,6 +1250,7 @@ function AddMenu({
 }: {
   onCreatePage: () => void;
   onCreateDatabase: () => void;
+  onCreateBase?: () => void;
   onCreateFromTemplate?: () => void;
   label: string;
   className?: string;
@@ -1234,6 +1280,15 @@ function AddMenu({
         >
           Database
         </MenuItem>
+        {onCreateBase ? (
+          <MenuItem
+            icon={<Grid3X3 size={15} />}
+            description="Tables for data at scale"
+            onSelect={onCreateBase}
+          >
+            Base
+          </MenuItem>
+        ) : null}
         {onCreateFromTemplate ? (
           <MenuItem
             icon={<LayoutTemplate size={15} />}
@@ -1591,6 +1646,14 @@ function Section({
       icon: <Database size={15} />,
       onSelect: onCreateDatabase,
     },
+    onCreateDatabase &&
+      container &&
+      container.parentType !== "database" && {
+        type: "item",
+        label: "New base",
+        icon: <Grid3X3 size={15} />,
+        onSelect: () => requestBase(container),
+      },
     fromTemplate && {
       type: "item",
       label: "New from template",
@@ -1713,6 +1776,11 @@ function Section({
                   label={`Add to ${title}`}
                   onCreatePage={onCreatePage}
                   onCreateDatabase={onCreateDatabase}
+                  onCreateBase={
+                    container && container.parentType !== "database"
+                      ? () => requestBase(container)
+                      : undefined
+                  }
                   onCreateFromTemplate={fromTemplate}
                   className={addButtonClass}
                 >
@@ -2042,6 +2110,7 @@ function TeamspaceRow({
                 label={`Add to ${ts.name}`}
                 onCreatePage={() => onCreatePage(container)}
                 onCreateDatabase={() => onCreateDatabase(container)}
+                onCreateBase={() => requestBase(container)}
                 onCreateFromTemplate={() =>
                   openTemplates({ parentType: "teamspace", parentId: ts.id })
                 }
@@ -2144,6 +2213,12 @@ function TeamspaceMenuBody({
       label: "New database",
       icon: <Database size={15} />,
       onSelect: onCreateDatabase,
+    },
+    {
+      type: "item",
+      label: "New base",
+      icon: <Grid3X3 size={15} />,
+      onSelect: () => requestBase({ parentType: "teamspace", parentId: ts.id }),
     },
     {
       type: "item",
@@ -2495,7 +2570,14 @@ const TreeItem = memo(function TreeItem({
       onRename={startRename}
       inside={
         variant === "context"
-          ? { page: () => void addChild("page"), database: () => void addChild("database") }
+          ? {
+              page: () => void addChild("page"),
+              database: () => void addChild("database"),
+              base:
+                node.kind === "database"
+                  ? undefined
+                  : () => requestBase({ parentType: "page", parentId: node.id }),
+            }
           : undefined
       }
     />
@@ -2611,6 +2693,11 @@ const TreeItem = memo(function TreeItem({
                     node.kind === "database"
                       ? void addChild("database")
                       : openDatabaseTemplates({ parentType: "page", parentId: node.id })
+                  }
+                  onCreateBase={
+                    node.kind === "database"
+                      ? undefined
+                      : () => requestBase({ parentType: "page", parentId: node.id })
                   }
                   onCreateFromTemplate={
                     node.kind === "database"

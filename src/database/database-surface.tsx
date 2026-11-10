@@ -1,6 +1,7 @@
 "use client";
 
 import type { GridCursor } from "@/collab/cursor";
+import { PeerDrags } from "@/collab/peer-drags";
 import { type Flash, PeerSelections, useLocalSelection } from "@/collab/peer-selections";
 import { PointerCursors } from "@/collab/pointer-cursors";
 import { PresenceAvatars } from "@/collab/presence-avatars";
@@ -583,6 +584,7 @@ export function DatabaseSurface({
           {searchQuery ? <SearchHighlightStyle /> : null}
           <PeerSelections room={room} containerRef={contentRef} flashes={flashes} />
           <PointerCursors room={room} containerRef={contentRef} viewId={view.id} />
+          <PeerDrags room={room} containerRef={contentRef} viewId={view.id} />
           {loading && !awaitingRows ? (
             <div className="easel-db-busy absolute right-2 top-0 z-10">
               <Loader2 size={14} className="animate-spin text-[var(--text-tertiary)]" />

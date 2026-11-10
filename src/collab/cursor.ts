@@ -18,7 +18,25 @@ export type GridCursor = {
   rows?: string[];
   /** The cell or card is being edited rather than just selected. */
   editing?: boolean;
+  /** A block of cells selected together: every cell of these rows in these fields. */
+  range?: { rows: string[]; fields: string[] };
+  /**
+   * A card being dragged. `x`/`y` are its top-left corner in the same content coordinates as
+   * the pointer, sent while the drag is in flight so others see the card move, not just land.
+   */
+  drag?: { rowId: string; title: string; x: number; y: number; w: number; h: number };
 };
+
+/**
+ * A view may scroll sideways inside the surface (a wide table, a board's columns). It marks
+ * that element `data-collab-scroller`, and positions are shared in its content coordinates:
+ * the sender adds its own scroll offset and each receiver takes theirs away, so a pointer
+ * stays on the same card or column however differently two people have scrolled.
+ */
+export function innerScroll(container: HTMLElement): { x: number; y: number } {
+  const scroller = container.querySelector<HTMLElement>("[data-collab-scroller]");
+  return scroller ? { x: scroller.scrollLeft, y: scroller.scrollTop } : { x: 0, y: 0 };
+}
 
 /**
  * `room.setCursor` replaces the whole cursor, but the pointer and the selection are produced

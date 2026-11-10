@@ -9,6 +9,7 @@ import {
   CornerUpRight,
   Database,
   ExternalLink,
+  Grid3X3,
   Link2,
   Pencil,
   Plus,
@@ -155,7 +156,7 @@ export type PageMenuOptions = {
   /** Runs after Open or Open in new tab, for surfaces that close themselves once you leave. */
   afterOpen?: () => void;
   onRename?: () => void;
-  inside?: { page: () => void; database: () => void };
+  inside?: { page: () => void; database: () => void; base?: () => void };
 };
 
 export function pageMenuEntries(
@@ -182,6 +183,16 @@ export function pageMenuEntries(
             icon: <Database size={15} />,
             onSelect: inside.database,
           },
+          ...(inside.base
+            ? [
+                {
+                  type: "item" as const,
+                  label: "New base inside",
+                  icon: <Grid3X3 size={15} />,
+                  onSelect: inside.base,
+                },
+              ]
+            : []),
         ]
       : [];
   return [

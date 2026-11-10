@@ -1,7 +1,7 @@
 "use client";
 
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
-import { type GridCursor, patchCursor } from "./cursor";
+import { type GridCursor, innerScroll, patchCursor } from "./cursor";
 import type { Room, RoomPeer } from "./room";
 import { createSmoother } from "./smoothing";
 
@@ -115,6 +115,7 @@ export function PointerCursors({
   const pointers = useMemo(() => here.map(pointerOf).filter((p): p is PointerPeer => !!p), [here]);
   const roomRef = useRef(room);
   roomRef.current = room;
+  const layerRef = useRef<HTMLDivElement | null>(null);
 
   // A passive effect: the container's ref is attached after its children's layout effects.
   useEffect(() => {
@@ -123,16 +124,32 @@ export function PointerCursors({
     const onMove = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
       const rect = container.getBoundingClientRect();
+      const inner = innerScroll(container);
       patchCursor(roomRef.current, {
         viewId: viewId ?? undefined,
-        x: Math.round(event.clientX - rect.left - container.clientLeft + container.scrollLeft),
-        y: Math.round(event.clientY - rect.top - container.clientTop + container.scrollTop),
+        x: Math.round(
+          event.clientX - rect.left - container.clientLeft + container.scrollLeft + inner.x,
+        ),
+        y: Math.round(
+          event.clientY - rect.top - container.clientTop + container.scrollTop + inner.y,
+        ),
       });
     };
+    // Remote positions are in the inner scroller's content coordinates; shifting the whole
+    // layer by the local scroll offset keeps them on the content as it scrolls.
+    const follow = () => {
+      const layer = layerRef.current;
+      if (!layer) return;
+      const inner = innerScroll(container);
+      layer.style.transform = `translate3d(${-inner.x}px, ${-inner.y}px, 0)`;
+    };
+    follow();
+    container.addEventListener("scroll", follow, { passive: true, capture: true });
     const onLeave = () => patchCursor(roomRef.current, { x: undefined, y: undefined });
     container.addEventListener("pointermove", onMove, { passive: true });
     container.addEventListener("pointerleave", onLeave, { passive: true });
     return () => {
+      container.removeEventListener("scroll", follow, { capture: true } as EventListenerOptions);
       container.removeEventListener("pointermove", onMove);
       container.removeEventListener("pointerleave", onLeave);
       patchCursor(roomRef.current, { x: undefined, y: undefined });
@@ -141,6 +158,7 @@ export function PointerCursors({
 
   return (
     <div
+      ref={layerRef}
       aria-hidden
       data-collab-pointers=""
       style={{

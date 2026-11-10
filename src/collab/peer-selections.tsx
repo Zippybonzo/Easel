@@ -24,6 +24,9 @@ export function findCard(container: HTMLElement, rowId: string): HTMLElement | n
   );
 }
 
+/** Awareness is one small message; a selection of thousands of rows is shared as its first few hundred. */
+const MAX_SHARED_ROWS = 300;
+
 export type Flash = { id: string; rowId: string; fieldId?: string; color: string };
 
 type Box = {
@@ -106,7 +109,48 @@ export function PeerSelections({
       if (!r.width && !r.height) return;
       next.push({ ...box, x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height });
     };
-    for (const t of targetsOf(latest.current.peers))
+    // One name tag per person: on a bulk selection it sits on the first row or on the block.
+    const named = new Set<number>();
+    for (const peer of latest.current.peers) {
+      const range = peer.cursor?.range;
+      if (!range?.rows.length || !range.fields.length) continue;
+      // The block's corners may be scrolled out of a virtualised table, so its box is the
+      // union of whichever of its cells are on screen.
+      let x0 = Number.POSITIVE_INFINITY;
+      let y0 = Number.POSITIVE_INFINITY;
+      let x1 = Number.NEGATIVE_INFINITY;
+      let y1 = Number.NEGATIVE_INFINITY;
+      const edges = [range.fields[0]!, range.fields[range.fields.length - 1]!];
+      for (const rowId of range.rows)
+        for (const fieldId of edges) {
+          const el = findCell(container, rowId, fieldId);
+          if (!el) continue;
+          const r = el.getBoundingClientRect();
+          x0 = Math.min(x0, r.left);
+          y0 = Math.min(y0, r.top);
+          x1 = Math.max(x1, r.right);
+          y1 = Math.max(y1, r.bottom);
+        }
+      if (x1 <= x0 || y1 <= y0) continue;
+      named.add(peer.clientId);
+      next.push({
+        key: `${peer.clientId}:range`,
+        x: x0 - base.left,
+        y: y0 - base.top,
+        w: x1 - x0,
+        h: y1 - y0,
+        color: peer.user.color,
+        label: `${peer.user.name} · ${range.rows.length * range.fields.length} cells`,
+        flash: false,
+        editing: false,
+      });
+    }
+    for (const t of targetsOf(latest.current.peers)) {
+      // The active cell of a block is already inside the block's box.
+      if (t.fieldId && t.peer.cursor?.range) continue;
+      const rows = t.peer.cursor?.rows?.length ?? 0;
+      const first = !named.has(t.peer.clientId);
+      const before = next.length;
       place(
         t.fieldId
           ? (findCell(container, t.rowId, t.fieldId) ?? findCard(container, t.rowId))
@@ -114,11 +158,17 @@ export function PeerSelections({
         {
           key: t.key,
           color: t.peer.user.color,
-          label: t.peer.user.name,
+          label: first
+            ? !t.fieldId && rows > 1
+              ? `${t.peer.user.name} · ${rows}${rows >= MAX_SHARED_ROWS ? "+" : ""} selected`
+              : t.peer.user.name
+            : null,
           flash: false,
           editing: !!t.peer.cursor?.editing,
         },
       );
+      if (next.length > before) named.add(t.peer.clientId);
+    }
     for (const f of latest.current.flashes)
       place(
         f.fieldId
@@ -204,7 +254,8 @@ export function PeerSelections({
               style={{
                 position: "absolute",
                 left: -1,
-                top: -17,
+                // On the first row a tag above the box would cover the column header.
+                top: box.y < 18 ? 1 : -17,
                 background: box.color,
                 color: "#fff",
                 fontSize: 10.5,
@@ -269,7 +320,29 @@ export function useLocalSelection(
         ),
       ]
         .map((el) => el.dataset.marqueeId!)
-        .concat(extra.current);
+        // Whole table rows ticked or swept with the marquee.
+        .concat(
+          [...container.querySelectorAll<HTMLElement>('[data-row-id][aria-selected="true"]')].map(
+            (el) => el.dataset.rowId!,
+          ),
+        )
+        .concat(extra.current)
+        .slice(0, MAX_SHARED_ROWS);
+      // A block of cells: the table marks every cell in the range selected.
+      const cells = container.querySelectorAll<HTMLElement>('[data-cell][aria-selected="true"]');
+      let range: GridCursor["range"];
+      if (cells.length > 1) {
+        const rangeRows = new Set<string>();
+        const rangeFields = new Set<string>();
+        for (const el of cells) {
+          if (el.dataset.row) rangeRows.add(el.dataset.row);
+          if (el.dataset.col) rangeFields.add(el.dataset.col);
+        }
+        range = {
+          rows: [...rangeRows].slice(0, MAX_SHARED_ROWS),
+          fields: [...rangeFields].slice(0, 100),
+        };
+      }
       patchCursor(roomRef.current, {
         viewId: resetKey ?? undefined,
         cell:
@@ -278,6 +351,7 @@ export function useLocalSelection(
             : undefined,
         editing: editing || undefined,
         rows: rows.length ? [...new Set(rows)] : undefined,
+        range,
       });
     };
     const schedule = () => {
@@ -296,7 +370,12 @@ export function useLocalSelection(
       for (const type of events) container.removeEventListener(type, schedule, true);
       observer.disconnect();
       cancelAnimationFrame(frame);
-      patchCursor(roomRef.current, { cell: undefined, editing: undefined, rows: undefined });
+      patchCursor(roomRef.current, {
+        cell: undefined,
+        editing: undefined,
+        rows: undefined,
+        range: undefined,
+      });
     };
   }, [containerRef, extraKey, resetKey]);
 }

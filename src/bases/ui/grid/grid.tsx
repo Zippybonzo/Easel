@@ -209,8 +209,13 @@ export function Grid(props: GridProps) {
           : undefined,
       editing: editing ? true : undefined,
     });
-  }, [activeRecord?.id, activeField?.id, editing, selection, props.room, tableId, place]);
-  useEffect(() => () => clearCursor(props.room), [props.room]);
+    // `props.room` is a new object whenever anyone's presence changes, our own pointer
+    // included. Keyed on that, the cleanup below would clear the cursor on every move and
+    // take the pointer position with it; `setCursor` is the room's stable identity.
+  }, [activeRecord?.id, activeField?.id, editing, selection, props.room.setCursor, tableId, place]);
+  const roomRef = useRef(props.room);
+  roomRef.current = props.room;
+  useEffect(() => () => clearCursor(roomRef.current), [props.room.setCursor]);
 
   const scrollToCell = useCallback(
     (cell: Cell) => {
@@ -413,8 +418,19 @@ export function Grid(props: GridProps) {
     [active, canEdit, range, fields, canManage, baseId, setSchema, win, total, members, actions],
   );
 
+  // Keys typed between clicking "New record" and the record existing belong to the new
+  // record, not to whichever cell was active before; they are held and replayed into it.
+  const pendingAdd = useRef<{ typed: string; commit?: boolean } | null>(null);
   const addRow = useCallback(async () => {
-    const created = await actions.create([{}]);
+    if (pendingAdd.current) return;
+    const pending: { typed: string; commit?: boolean } = { typed: "" };
+    pendingAdd.current = pending;
+    setEditing(null);
+    setActive(null);
+    scrollRef.current?.focus({ preventScroll: true });
+    const created = await actions.create([{}]).finally(() => {
+      pendingAdd.current = null;
+    });
     if (!created[0]) return;
     if (props.config.groupBy || props.config.sorts?.length) await win.reload();
     else win.append(created[0]);
@@ -423,13 +439,27 @@ export function Grid(props: GridProps) {
       setActive({ row: index, col: 0 });
       setAnchor(null);
       requestAnimationFrame(() => scrollToCell({ row: index, col: 0 }));
+      const first = fields[0];
+      if (pending.typed && first && (INLINE_TYPES.has(first.type) || first.type === "long_text")) {
+        // Enter already pressed: the whole value was typed before the record existed.
+        if (pending.commit) commit(created[0], first, pending.typed);
+        else setEditing({ initial: pending.typed });
+      }
     }
-  }, [actions, win, props.config.groupBy, props.config.sorts, scrollToCell]);
+  }, [actions, win, props.config.groupBy, props.config.sorts, scrollToCell, fields, commit]);
 
   // ---- keyboard
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (editing) return;
     const mod = e.metaKey || e.ctrlKey;
+    if (pendingAdd.current) {
+      if (e.key.length === 1 && !mod && !e.altKey) pendingAdd.current.typed += e.key;
+      else if (e.key === "Enter" || e.key === "Tab") pendingAdd.current.commit = true;
+      else if (e.key === "Backspace")
+        pendingAdd.current.typed = pendingAdd.current.typed.slice(0, -1);
+      e.preventDefault();
+      return;
+    }
     if (mod && e.key.toLowerCase() === "z") {
       e.preventDefault();
       void (e.shiftKey ? actions.redoLast() : actions.undoLast());

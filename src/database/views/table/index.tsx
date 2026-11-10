@@ -1207,7 +1207,11 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             />
           }
         />
-        <div ref={scrollerRef} className="easel-scroll w-full overflow-x-auto overflow-y-hidden">
+        <div
+          ref={scrollerRef}
+          data-collab-scroller=""
+          className="easel-scroll w-full overflow-x-auto overflow-y-hidden"
+        >
           <div className="min-w-max">
             <div ref={bodyRef} className="relative">
               <SortableContext
