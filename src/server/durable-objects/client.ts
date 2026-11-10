@@ -71,3 +71,20 @@ export async function presenceState(
   );
   return res.json();
 }
+
+/** Shared rooms reuse PageDocument as a relay; the id can never collide with a page id. */
+export function roomStub(roomId: string): DurableObjectStub {
+  return pageDocStub(`room:${roomId}`);
+}
+
+/** Tells every socket of a workspace that these pages changed. Content-free by design. */
+export async function notifyWorkspacePages(
+  workspaceId: string,
+  change: { ids: string[]; parents: string[]; all?: boolean },
+): Promise<void> {
+  await presenceStub(workspaceId).fetch("https://do/changed", {
+    method: "POST",
+    body: JSON.stringify(change),
+    headers: { "content-type": "application/json" },
+  });
+}

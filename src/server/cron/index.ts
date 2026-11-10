@@ -99,6 +99,10 @@ export async function runDailyCron(): Promise<Record<string, number>> {
   await enqueue({ type: "gc_files" });
   await enqueue({ type: "usage_rollup", day: usageDayFor(new Date()) });
   await run("DELETE FROM jobs_dedup WHERE expires_at < ?", [nowIso()]);
+  const basesPurged = await (await import("../bases/registry")).purgeDeletedBases().catch((e) => {
+    console.error("base purge", e);
+    return 0;
+  });
 
   return {
     pagesPurged: toPurge.length,
@@ -107,6 +111,7 @@ export async function runDailyCron(): Promise<Record<string, number>> {
     analyticsRemoved,
     sessionsRemoved,
     workspacesPurging: purgeable.length,
+    basesPurged,
   };
 }
 
@@ -123,6 +128,12 @@ export async function runHourlyCron(): Promise<Record<string, number>> {
   const reminders = await sendDueReminders();
   const verificationsExpired = await notifyExpiredVerifications();
   const digests = await runDigests();
+  const baseSchedules = await (await import("../bases/schedules"))
+    .runDueBaseSchedules()
+    .catch((e) => {
+      console.error("base schedules", e);
+      return 0;
+    });
   return {
     workspacesQueued: syncable.length,
     recomputed,
@@ -130,6 +141,7 @@ export async function runHourlyCron(): Promise<Record<string, number>> {
     reminders,
     verificationsExpired,
     digests,
+    baseSchedules,
   };
 }
 

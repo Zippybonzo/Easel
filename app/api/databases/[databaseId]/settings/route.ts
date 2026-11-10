@@ -2,6 +2,7 @@ import { MAX_LAYOUT_SECTIONS, type StoredRowLayout } from "@/database/row-layout
 import { badRequest } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { publishSchemaChanged } from "@/server/collab/database";
 import { db } from "@/server/db/client";
 import { loadProperties } from "@/server/db/queries/database";
 import { requirePage } from "@/server/db/queries/pages";
@@ -71,6 +72,7 @@ export const PATCH = route(async (request, { params }) => {
     .update(pages)
     .set({ pageSettingsJson: settings, updatedAt: nowIso() })
     .where(eq(pages.id, databaseId));
+  publishSchemaChanged(user.id, databaseId);
   return json({
     defaultTemplateId: settings.defaultTemplateId ?? null,
     rowLayout: settings.rowLayout ?? null,

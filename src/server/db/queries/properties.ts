@@ -6,6 +6,7 @@ import { badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { publishSchemaChanged } from "../../collab/database";
 import { renamePropReference } from "../../formulas/rename";
 import { enqueue } from "../../queue/producer";
 import { all, db, first, run } from "../client";
@@ -253,6 +254,7 @@ export async function createProperty(input: {
     payload: { property: id, action: "created", type: input.type },
   });
   const map = await propertyMap(input.databaseId);
+  publishSchemaChanged(input.actorId, input.databaseId);
   return map.get(id)!;
 }
 
@@ -541,6 +543,7 @@ export async function updateProperty(
     kind: "database.schema_changed",
     payload: { property: propertyId, action: "updated" },
   });
+  publishSchemaChanged(actorId, existing.databaseId);
   return (await propertyMap(existing.databaseId)).get(propertyId)!;
 }
 
@@ -649,6 +652,7 @@ export async function duplicateProperty(
       await db().batch(stmts.slice(i, i + 50) as [any, ...any[]]);
   }
 
+  publishSchemaChanged(actorId, existing.databaseId);
   return (await propertyMap(existing.databaseId)).get(created.id)!;
 }
 
@@ -760,6 +764,7 @@ export async function convertProperty(
     kind: "database.schema_changed",
     payload: { property: propertyId, action: "converted", from: existing.type, to: targetType },
   });
+  publishSchemaChanged(actorId, existing.databaseId);
   return { property: (await propertyMap(existing.databaseId)).get(propertyId)!, destructive };
 }
 
@@ -783,6 +788,7 @@ export async function deleteProperty(propertyId: string, actorId: string): Promi
     kind: "database.schema_changed",
     payload: { property: propertyId, action: "deleted" },
   });
+  publishSchemaChanged(actorId, existing.databaseId);
 }
 
 export async function restoreProperty(propertyId: string, actorId: string): Promise<void> {
@@ -800,6 +806,7 @@ export async function restoreProperty(propertyId: string, actorId: string): Prom
     kind: "database.schema_changed",
     payload: { property: propertyId, action: "restored" },
   });
+  publishSchemaChanged(actorId, existing.databaseId);
 }
 
 export async function deletedProperties(databaseId: string) {
@@ -822,6 +829,12 @@ export async function reorderProperties(databaseId: string, orderedIds: string[]
         .where(and(eq(properties.id, id), eq(properties.databaseId, databaseId))),
     ) as [any, ...any[]],
   );
+  publishSchemaChanged(null, databaseId);
+}
+
+async function publishOptionsChanged(propertyId: string): Promise<void> {
+  const owner = await db().query.properties.findFirst({ where: eq(properties.id, propertyId) });
+  if (owner) publishSchemaChanged(null, owner.databaseId);
 }
 
 export async function upsertSelectOption(input: {
@@ -843,6 +856,7 @@ export async function upsertSelectOption(input: {
       .update(selectOptions)
       .set(set)
       .where(and(eq(selectOptions.id, input.id), eq(selectOptions.propertyId, input.propertyId)));
+    await publishOptionsChanged(input.propertyId);
     return input.id;
   }
   const id = newId();
@@ -862,6 +876,7 @@ export async function upsertSelectOption(input: {
       createdAt: now,
       updatedAt: now,
     });
+  await publishOptionsChanged(input.propertyId);
   return id;
 }
 
@@ -869,6 +884,7 @@ export async function deleteSelectOption(optionId: string, propertyId: string): 
   await db()
     .delete(selectOptions)
     .where(and(eq(selectOptions.id, optionId), eq(selectOptions.propertyId, propertyId)));
+  await publishOptionsChanged(propertyId);
 }
 
 export async function optionUsageCount(propertyId: string, optionId: string): Promise<number> {

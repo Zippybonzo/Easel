@@ -2,10 +2,11 @@ import { eq } from "drizzle-orm";
 import { SESSION_COOKIE } from "./auth/constants";
 import { type SessionUser, readSession, toSessionUser } from "./auth/session";
 import { type EaselEnv, env, runWithEnv } from "./cf";
+import { admitRoom } from "./collab/rooms";
 import { db } from "./db/client";
 import { workspaceOfPage } from "./db/queries/lookup";
 import { users } from "./db/schema";
-import { pageDocStub, presenceStub } from "./durable-objects/client";
+import { pageDocStub, presenceStub, roomStub } from "./durable-objects/client";
 import { resolvePagePermission } from "./permissions";
 import { activeRoleIn } from "./permissions/targets";
 import { type PermissionLevel, atLeast } from "./permissions/types";
@@ -80,6 +81,20 @@ async function upgrade(request: Request): Promise<Response> {
     headers.set("x-easel-color", user.color);
     if (user.avatarUrl) headers.set("x-easel-avatar", user.avatarUrl);
     return presenceStub(workspaceId).fetch("https://do/ws", { headers });
+  }
+
+  if (url.pathname.startsWith("/ws/room/")) {
+    const roomId = decodeURIComponent(url.pathname.slice("/ws/room/".length));
+    const admission = await admitRoom(user, roomId);
+    if (!admission.ok || !user) return new Response("Not found", { status: 404 });
+    headers.set("x-easel-user", user.id);
+    headers.set("x-easel-role", admission.readOnly ? "view" : "edit");
+    headers.set("x-easel-name", encodeURIComponent(user.globalName || user.username));
+    headers.set("x-easel-color", user.color);
+    return roomStub(roomId).fetch(
+      `https://do/room?kind=${admission.room.kind}&id=${admission.room.id}`,
+      { headers },
+    );
   }
 
   const pageId = url.pathname.slice("/ws/".length);

@@ -6,6 +6,14 @@ import { inlineToPlain } from "@/lib/rich-text";
 import { between } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { eq, sql } from "drizzle-orm";
+import {
+  changedRecord,
+  fullRecord,
+  publishResync,
+  publishRowsLazily,
+  publishSchemaChanged,
+} from "../../collab/database";
+import { MAX_DELTA_ROWS } from "../../collab/publish";
 import { enqueue, enqueueMany } from "../../queue/producer";
 import { all, db, first } from "../client";
 import { chunked, placeholders } from "../in-list";
@@ -20,6 +28,7 @@ import {
 import { propertyMap } from "./database";
 import { lookupContext } from "./lookup";
 import { assertPageCapacity } from "./pages";
+import { loadRowsWithProps } from "./rows";
 import { setPropertyValues } from "./values";
 
 export const BULK_CELL_LIMIT = 500;
@@ -348,6 +357,19 @@ export async function bulkWriteRows(input: {
     });
   await enqueueMany(allIds.map((pageId) => ({ type: "index_page" as const, pageId })));
   if (created.length) await enqueue({ type: "materialise_shares", pageId: databaseId });
+
+  if (createdOptions.size) publishSchemaChanged(actorId, databaseId);
+  const touchedRows = [...patches.keys()];
+  if (touchedRows.length > MAX_DELTA_ROWS) publishResync(actorId, databaseId);
+  else if (touchedRows.length)
+    publishRowsLazily(actorId, databaseId, async () => {
+      const fresh = await loadRowsWithProps(touchedRows, databaseId, props);
+      return fresh.map((row) =>
+        createdSet.has(row.id)
+          ? fullRecord(row)
+          : changedRecord(row, Object.keys(patches.get(row.id) ?? {})),
+      );
+    });
 
   return { updated, created };
 }

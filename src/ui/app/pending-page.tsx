@@ -1,5 +1,6 @@
 "use client";
 
+import { BasePendingSkeleton } from "@/bases/ui/skeletons";
 import { cn } from "@/lib/cn";
 import { coverImageUrl } from "@/lib/cover-url";
 import { useImageReady } from "@/lib/motion";
@@ -40,6 +41,7 @@ export function PendingPage({ pending }: { pending: NavIntent | null }) {
   );
   const style = known?.style ?? DEFAULT_PAGE_STYLE;
   const hasCover = !!known?.hasCover && !style.coverHidden;
+  if (kind === "base") return <BasePendingSkeleton title={pending?.title ?? null} />;
 
   return (
     <PageFrame

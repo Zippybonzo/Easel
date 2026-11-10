@@ -12,6 +12,8 @@ const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
 const MESSAGE_AUTH = 2;
 const MESSAGE_CUSTOM = 5;
+/** Room data delta: `{ e: epoch, s: seq, d: delta }`, stamped here, authored by the server. */
+const MESSAGE_ROOM_DATA = 6;
 
 /**
  * Compaction bounds. Replaying the update log is the whole cost of waking from
@@ -56,9 +58,19 @@ type Attachment = {
   /** Awareness client ids owned by this socket, kept here so they survive hibernation. */
   clients?: number[];
   memberCheckedAt?: number;
+  /** Set on sockets of a shared room (`db:<id>` / `base:<id>`), which never load a document. */
+  room?: { kind: "db" | "base"; id: string };
+  /** Room sockets: last awareness clock per client id, so a close can be announced after hibernation. */
+  clocks?: Record<number, number>;
 };
 
+/** Awareness and room events are tiny; anything bigger is not from our client. */
+const ROOM_MAX_AWARENESS_BYTES = 16 * 1024;
+const ROOM_MAX_EVENT_BYTES = 12 * 1024;
+
 const MEMBERSHIP_RECHECK_MS = 5 * 60_000;
+/** A room's occupancy row is re-asserted at most this often, to heal a lost row. */
+const OCCUPANCY_REASSERT_MS = 10 * 60_000;
 
 type DocumentRow = { yjs_state: ArrayBuffer | null; snapshot_json: string | null };
 
@@ -100,6 +112,11 @@ export class PageDocument extends DurableObject<EaselEnv> {
   private alarmAt = 0;
   /** In memory only: after an eviction both read 0, which makes a pending alarm write at once. */
   private lastEditAt = 0;
+  /** Room deltas: a fresh epoch per wake, because the counter restarts after hibernation. */
+  private readonly roomEpoch = Math.random().toString(36).slice(2, 10);
+  private roomSeq = 0;
+  /** When this room's occupancy row was last asserted (0 = not occupied). Mirrors storage. */
+  private occupiedAt = 0;
   private dirtySince = 0;
   private workspaceCheckedAt = 0;
   private refusedUntil = 0;
@@ -137,7 +154,9 @@ export class PageDocument extends DurableObject<EaselEnv> {
         "dirty",
         "locked",
         "seeded",
+        "occupiedAt",
       ]);
+      this.occupiedAt = (meta.get("occupiedAt") as number | undefined) ?? 0;
       this.pageId = (meta.get("pageId") as string | undefined) ?? null;
       this.lastVersionAt = (meta.get("lastVersionAt") as number | undefined) ?? 0;
       this.dirty = (meta.get("dirty") as boolean | undefined) ?? false;
@@ -464,6 +483,28 @@ export class PageDocument extends DurableObject<EaselEnv> {
       this.broadcastCustom(body.event, body.payload);
       return Response.json({ ok: true });
     }
+    if (url.pathname.endsWith("/room-publish")) {
+      // Server-authored only: the Worker calls this after a write has committed. With
+      // nobody connected there is nothing to deliver and nothing to remember.
+      const body = (await request.json()) as { deltas: Record<string, unknown>[] };
+      const roomId = new URL(request.url).searchParams.get("room");
+      if (!this.ctx.getWebSockets().length) {
+        // The row said occupied but nobody is here (a crash or eviction skipped the leave).
+        if (roomId) await this.setOccupied(roomId, false);
+        return Response.json({ ok: true, delivered: 0 });
+      }
+      for (const delta of body.deltas ?? []) {
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, MESSAGE_ROOM_DATA);
+        encoding.writeVarString(
+          encoder,
+          JSON.stringify({ e: this.roomEpoch, s: ++this.roomSeq, d: delta }),
+        );
+        this.broadcastRaw(encoding.toUint8Array(encoder));
+      }
+      return Response.json({ ok: true, delivered: this.ctx.getWebSockets().length });
+    }
+    if (url.pathname.endsWith("/room")) return await this.acceptRoomSocket(request, url);
     if (url.pathname.endsWith("/snapshot")) {
       const pageId = url.searchParams.get("pageId") ?? this.pageId;
       try {
@@ -544,6 +585,11 @@ export class PageDocument extends DurableObject<EaselEnv> {
     const messageType = decoding.readVarUint(decoder);
     this.trace("message", { type: messageType, bytes: message.byteLength });
 
+    if (attachment?.room) {
+      await this.roomMessage(ws, attachment, attachment.room, messageType, decoder, message);
+      return;
+    }
+
     if (messageType === MESSAGE_AWARENESS) {
       if (!this.pageId) return;
       if (attachment && !(await this.membershipStillActive(ws, attachment))) {
@@ -606,6 +652,126 @@ export class PageDocument extends DurableObject<EaselEnv> {
     }
   }
 
+  /**
+   * A shared room (`db:<id>`, `base:<id>`) is this same object class used as a pure relay:
+   * Yjs awareness (who is here, where their pointer and selection are) and small ephemeral
+   * events are passed between sockets. No document is loaded or stored, there is no timer
+   * or alarm, and the object hibernates between messages. The Worker has already checked
+   * the caller's access to the room before forwarding the upgrade.
+   */
+  private async acceptRoomSocket(request: Request, url: URL): Promise<Response> {
+    if (request.headers.get("upgrade") !== "websocket")
+      return new Response("Expected WebSocket", { status: 426 });
+    const kind = url.searchParams.get("kind");
+    const id = url.searchParams.get("id") ?? "";
+    if ((kind !== "db" && kind !== "base") || !id) return new Response("Bad room", { status: 400 });
+    // Occupancy is recorded before the socket is handed back, so a writer that checks it
+    // after the client has connected always sees the room as occupied.
+    const roomId = `${kind}:${id}`;
+    if (!this.ctx.getWebSockets().length) await this.setOccupied(roomId, true);
+    else if (Date.now() - this.occupiedAt > OCCUPANCY_REASSERT_MS)
+      await this.setOccupied(roomId, true);
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({
+      userId: request.headers.get("x-easel-user") ?? "anonymous",
+      role: request.headers.get("x-easel-role") ?? "view",
+      name: decodeURIComponent(request.headers.get("x-easel-name") ?? "Anonymous"),
+      color: request.headers.get("x-easel-color") ?? "#2383e2",
+      clients: [],
+      memberCheckedAt: Date.now(),
+      room: { kind, id },
+    } satisfies Attachment);
+    const states = this.awareness?.getStates();
+    if (states?.size) {
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, MESSAGE_AWARENESS);
+      encoding.writeVarUint8Array(
+        encoder,
+        awarenessProtocol.encodeAwarenessUpdate(this.awareness!, [...states.keys()]),
+      );
+      server.send(encoding.toUint8Array(encoder));
+    }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /**
+   * Occupancy lives in D1 so a writer can learn whether anyone is in a room without waking
+   * this object. Written on the first join and the last leave, and re-asserted at most every
+   * OCCUPANCY_REASSERT_MS while sockets are present (which heals a lost row).
+   */
+  private async setOccupied(roomId: string, occupied: boolean): Promise<void> {
+    try {
+      if (occupied) {
+        await this.env.DB.prepare(
+          "INSERT OR REPLACE INTO room_occupancy (room_id, since) VALUES (?, ?)",
+        )
+          .bind(roomId, new Date().toISOString())
+          .run();
+        this.occupiedAt = Date.now();
+      } else {
+        await this.env.DB.prepare("DELETE FROM room_occupancy WHERE room_id = ?")
+          .bind(roomId)
+          .run();
+        this.occupiedAt = 0;
+      }
+      await this.ctx.storage.put("occupiedAt", this.occupiedAt);
+    } catch (e) {
+      console.error("room occupancy could not be recorded", e);
+    }
+  }
+
+  private async roomMembershipActive(
+    ws: WebSocket,
+    attachment: Attachment,
+    room: NonNullable<Attachment["room"]>,
+  ): Promise<boolean> {
+    if (Date.now() - (attachment.memberCheckedAt ?? 0) < MEMBERSHIP_RECHECK_MS) return true;
+    // Both room kinds are pages (a base's id is its page id).
+    const sql =
+      "SELECT m.status AS status FROM pages p JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = ? WHERE p.id = ?";
+    const row = await this.env.DB.prepare(sql)
+      .bind(attachment.userId, room.id)
+      .first<{ status: string }>();
+    if (row?.status !== "active") return false;
+    ws.serializeAttachment({ ...attachment, memberCheckedAt: Date.now() } satisfies Attachment);
+    return true;
+  }
+
+  private async roomMessage(
+    ws: WebSocket,
+    attachment: Attachment,
+    room: NonNullable<Attachment["room"]>,
+    messageType: number,
+    decoder: decoding.Decoder,
+    raw: ArrayBuffer,
+  ): Promise<void> {
+    if (messageType !== MESSAGE_AWARENESS && messageType !== MESSAGE_CUSTOM) return;
+    if (raw.byteLength > ROOM_MAX_AWARENESS_BYTES) return;
+    if (!(await this.roomMembershipActive(ws, attachment, room))) {
+      ws.close(4403, "Your access to this room has ended");
+      return;
+    }
+    if (Date.now() - this.occupiedAt > OCCUPANCY_REASSERT_MS)
+      await this.setOccupied(`${room.kind}:${room.id}`, true);
+    if (messageType === MESSAGE_AWARENESS) {
+      const awareness = this.ensureAwareness();
+      awarenessProtocol.applyAwarenessUpdate(awareness, decoding.readVarUint8Array(decoder), ws);
+      // onAwarenessUpdate has just recorded which client ids this socket owns; remember their
+      // clocks too, because after hibernation the removal has to outrank the last state.
+      const owned = (ws.deserializeAttachment() as Attachment | null) ?? attachment;
+      const clocks: Record<number, number> = {};
+      for (const id of owned.clients ?? []) clocks[id] = awareness.meta.get(id)?.clock ?? 0;
+      ws.serializeAttachment({ ...owned, clocks } satisfies Attachment);
+      return;
+    }
+    // Events are relayed byte for byte to everyone else. Viewing is enough to send one:
+    // they only ask peers to reload what they may already read.
+    if (raw.byteLength > ROOM_MAX_EVENT_BYTES) return;
+    this.broadcastRaw(new Uint8Array(raw), ws);
+  }
+
   private sendDenied(ws: WebSocket, reason: string): void {
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_AUTH);
@@ -648,7 +814,32 @@ export class PageDocument extends DurableObject<EaselEnv> {
     this.broadcastRaw(encoding.toUint8Array(encoder), exclude);
   }
 
+  /**
+   * After hibernation the object has forgotten who was in the room, but the closing socket's
+   * attachment still names its client ids and clocks: tell the others they are gone.
+   */
+  private announceRoomLeave(ws: WebSocket): void {
+    const attachment = ws.deserializeAttachment() as Attachment | null;
+    const ids = attachment?.clients ?? [];
+    if (!attachment?.room || !ids.length) return;
+    const inner = encoding.createEncoder();
+    encoding.writeVarUint(inner, ids.length);
+    for (const id of ids) {
+      encoding.writeVarUint(inner, id);
+      encoding.writeVarUint(inner, (attachment.clocks?.[id] ?? 0) + 1);
+      encoding.writeVarString(inner, "null");
+    }
+    const outer = encoding.createEncoder();
+    encoding.writeVarUint(outer, MESSAGE_AWARENESS);
+    encoding.writeVarUint8Array(outer, encoding.toUint8Array(inner));
+    this.broadcastRaw(encoding.toUint8Array(outer), ws);
+  }
+
   override async webSocketClose(ws: WebSocket): Promise<void> {
+    if (!this.awareness) this.announceRoomLeave(ws);
+    const leaving = (ws.deserializeAttachment() as Attachment | null)?.room;
+    if (leaving && !this.ctx.getWebSockets().some((socket) => socket !== ws))
+      await this.setOccupied(`${leaving.kind}:${leaving.id}`, false);
     if (this.awareness) {
       const live = new Set<number>();
       for (const socket of this.ctx.getWebSockets()) {

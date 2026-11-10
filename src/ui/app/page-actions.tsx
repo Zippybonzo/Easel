@@ -35,7 +35,7 @@ export type PageRef = {
   id: string;
   title?: string;
   icon?: unknown;
-  kind?: "page" | "database";
+  kind?: "page" | "database" | "base";
   /** Where a plain click goes, when that is not `/<id>`. */
   href?: string;
   parentId?: string | null;
@@ -80,7 +80,8 @@ export function usePageActions() {
   pathRef.current = pathname;
 
   return useMemo(() => {
-    const noun = (page: PageRef) => (page.kind === "database" ? "Database" : "Page");
+    const noun = (page: PageRef) =>
+      page.kind === "database" ? "Database" : page.kind === "base" ? "Base" : "Page";
 
     const restore = async (page: PageRef) => {
       try {
@@ -217,12 +218,13 @@ export function pageMenuEntries(
       icon: <Link2 size={15} />,
       onSelect: () => void actions.copyLink(href),
     },
-    member && {
-      type: "item",
-      label: "Duplicate",
-      icon: <Copy size={15} />,
-      onSelect: () => void actions.duplicate(page),
-    },
+    member &&
+      page.kind !== "base" && {
+        type: "item",
+        label: "Duplicate",
+        icon: <Copy size={15} />,
+        onSelect: () => void actions.duplicate(page),
+      },
     (member || linksOnly) &&
       onRename && {
         type: "item",

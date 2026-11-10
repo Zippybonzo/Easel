@@ -13,8 +13,8 @@ Browser ──HTTP──▶ Worker (Next.js app + REST API)
    │                 ├─ Cache API external-fetch caches (OpenGraph, geocoding), ISR reads
    │                 ├─ Queues    indexing, recompute, file processing, notifications
    │                 └─ Cron      trash purge, version compaction, role resync
-   └──WebSocket──▶ PageDocument Durable Object (one per page, Yjs)
-                 ▶ WorkspacePresence Durable Object (one, who is online)
+   └──WebSocket──▶ PageDocument Durable Object (one per page, Yjs; also one per shared room)
+                 ▶ WorkspacePresence Durable Object (one, who is online, "pages changed" signals)
                  ▶ RateLimiter Durable Object (shared counters, unauthenticated routes)
 ```
 
@@ -59,6 +59,58 @@ awareness timer, so an open tab doesn't keep the object awake; clients coalesce 
 awareness updates to one per 100ms and time out silent peers themselves. `WorkspacePresence`
 derives its whole state from socket attachments, so it carries no per-user memory and survives
 eviction intact. Tight compaction is what makes waking cheap: a rehydrate replays one blob.
+
+### Shared rooms and live data
+
+A database (`db:<databaseId>`) or base (`base:<baseId>`) is a *room*: everyone looking at it
+sees who else is there, where their pointer and selection are, and changes landing as they are
+committed. Rooms reuse `PageDocument` in a relay-only mode (`/ws/room/<roomId>` → the object
+named `room:<roomId>` → `/room`), so there is no new Durable Object class. A room object loads
+no document, runs no timer or alarm, and hibernates between messages. The Worker checks access
+before forwarding the upgrade (`src/server/collab/rooms.ts`): both kinds are pages, so both need
+view permission on that page id (`admitPageSocket`); the object re-checks workspace membership
+every five minutes.
+Read-only viewers may join and show a cursor, since presence is not a write.
+
+Three kinds of traffic cross a room socket:
+
+* **Awareness** (cursors, selections, who is here): the same Yjs awareness protocol and client
+  rules as page cursors, written once in `src/collab/room-client.ts`. The client API is
+  `useRoom(roomId)` in `src/collab/room.ts`.
+* **Ephemeral events** (`room.broadcast`): relayed byte for byte to the other sockets. Only for
+  things that do not matter if missed.
+* **Data deltas** (`room.onData`): *server-authored*. After a write commits, the code that wrote
+  it calls `publishRoomDelta` (`src/server/collab/publish.ts`); the object stamps a per-room
+  `seq` plus an `epoch` (fresh each wake, because the counter restarts after hibernation) and
+  relays it. Clients never accept data from another client: a forged data message is ignored.
+  Peers apply a delta in place (the database store re-uses its own filter and sort code to place
+  a new row), drop the echo of their own write (the writer's client id travels in the
+  `x-easel-room` request header), never overwrite a cell the local user is changing, and fall
+  back to one quiet refetch only on a `resync` delta, a `seq` gap inside one epoch, a reconnect,
+  or a change they cannot place with certainty (a grouped view, a search, aggregations).
+  Mass writes (imports, more than 200 rows) publish a single `resync`. Computed values arrive
+  as later upserts from the recompute job.
+
+*Occupancy* keeps publishing free when nobody is there. A room object writes
+`room_occupancy(room_id, since)` to D1 when its first socket joins and deletes the row when its
+last socket leaves, and re-asserts it at most every ten minutes while sockets exist (which
+heals a lost row). `publishRoomDelta` reads that row through a 30s ("occupied") / 3s ("empty")
+isolate cache and returns without touching the object when the room is empty, so a write with
+nobody listening costs at most one cached D1 read. If a publish ever reaches an object with no
+sockets, the object deletes the stale row. A client that joins an empty room refetches once
+(only if it loaded before its socket connected), so the empty-room window loses nothing.
+
+### Live sidebar
+
+Page mutations (`createPage`, `updatePage` title and icon, `movePage`, `reorderPages`,
+`archivePage`, `deletePagePermanently`, duplicates) call `notifyPagesChanged`, which coalesces
+over 250ms in the isolate and posts one content-free `{ids, parents}` message to
+`WorkspacePresence`. The object fans it out to its sockets and keeps nothing. Each client folds
+bursts (300ms trailing debounce, 1.5s ceiling, nothing while the tab is hidden) and refetches
+through the normal permission-checked endpoints (`/api/sidebar`, `/children`, the open page's
+summary and breadcrumbs), so a private page's title never reaches someone who cannot read it;
+only its id does. Rows inside a database do not signal. Guests have no workspace socket and do
+not get the live sidebar.
 
 The worker entry (`worker/index.ts`) handles socket upgrades, queue batches and cron outside
 Next.js. Each runs inside `runWithEnv` (`src/server/cf.ts`), an `AsyncLocalStorage` scope that
@@ -129,6 +181,11 @@ before it can hibernate again, so the lever is how often idle-but-open tabs send
 | Cursor bursts | Coalesced to one message per 100ms. This affects request count, not duration — the object is resident anyway while someone is moving. | `AWARENESS_DELAY_MS` |
 | Presence navigation | Announced 1.5s after navigation settles (`PRESENCE_NAVIGATE_DEBOUNCE_MS`) and only when the page id changes, so view switches and quick hops cost nothing. | `providers.tsx` |
 | Snapshot alarm | 2s after the last edit, at most 10s while edits continue; a session that ends while the alarm is pending writes its snapshot on close and deletes the alarm instead of being woken again. | `PageDocument.webSocketClose` / `alarm` |
+| Room socket (cursors, selection) | Awareness follows the page rules above: nothing while alone, one message per 100ms, 60s renewal with a peer present, parked after 15s hidden / 5 min idle, slow peer timeout. One message on connect even alone (it is how the first peer sees you). Pointer movement is the same cursor, so ten moves a second is ten messages at most while a peer is present and none while alone. | `RoomClient` |
+| Room occupancy | Two D1 writes per room session (first join, last leave) from the object, plus at most one re-assert per ten minutes while sockets exist. Writers read it through a 30s/3s isolate cache. | `PageDocument.setOccupied`, `publish.ts` |
+| Data delta publish | Costs a Durable Object `fetch` only while the room is occupied, when the object is resident anyway. An unoccupied room costs no wake. The writer's own tab does not receive its echo. | `publishRoomDelta` |
+| Room ping | Same auto-answered `"ping"` every 30s. | `RoomClient` |
+| Pages-changed signal | One `WorkspacePresence` wake per coalesced burst of page mutations (250ms window), sent to every workspace socket. No state kept. | `notifyPagesChanged` |
 | Rate limiter | Memory-only, pruned lazily on the request path; no prune alarm (it used to wake each limiter shard every minute while any bucket lived). | `rate-limiter.ts` |
 
 Rough effect for one page open in two idle visible tabs: before, each tab renewed every 15s,

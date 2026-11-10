@@ -3,6 +3,7 @@ import { resolvePageStyle } from "@/lib/page-style";
 import { getAuth } from "@/server/auth/current-user";
 import { waitUntil } from "@/server/cf";
 import { db } from "@/server/db/client";
+import { loadDatabase } from "@/server/db/queries/database";
 import {
   backlinks,
   getPage,
@@ -15,6 +16,8 @@ import {
 import { pageDocuments } from "@/server/db/schema";
 import { syncPageFileRefs } from "@/server/files";
 import { atLeast, resolvePagePermission } from "@/server/permissions";
+import { resolveShellWorkspace } from "@/server/tenancy/shell";
+import { pageExtrasOf } from "@/server/wiki/verification";
 import { PageView } from "@/ui/app/page-view";
 import { PageChrome } from "@/ui/app/shell";
 import { WorkspaceGuard } from "@/ui/app/workspace-guard";
@@ -58,13 +61,27 @@ export default async function PageRoute({
 
   const auth = await getAuth();
   const user = auth?.user ?? null;
-  const [level, page, doc, ancestors, links, chrome] = await Promise.all([
-    resolvePagePermission(user, pageId),
+  const levelPromise = resolvePagePermission(user, pageId);
+  // A database's schema is what its client store would fetch first; render it here instead,
+  // beside the permission check (whose result it only waits on to fill in `canEdit`).
+  const databaseDto = pageRow.then((row) =>
+    row?.kind === "database"
+      ? loadDatabase(pageId, null, { viewer: user, level: levelPromise }).catch(() => null)
+      : null,
+  );
+  databaseDto.catch(() => {});
+  // Shared with the layout on a full load; a soft navigation reads it from the isolate caches.
+  const rolePromise = resolveShellWorkspace().then((ctx) => ctx?.role ?? null);
+  rolePromise.catch(() => {});
+  const [level, page, doc, ancestors, links, chrome, database, role] = await Promise.all([
+    levelPromise,
     pageRow,
     docRow,
     ancestorRows.then((rows) => onlyVisible(user, rows)),
     user ? backlinkRows.then((rows) => onlyVisible(user, rows)) : [],
     pageChromeState(user?.id ?? null, pageId),
+    databaseDto,
+    rolePromise,
   ]);
   if (level === "none") notFound();
   if (!page) notFound();
@@ -77,8 +94,13 @@ export default async function PageRoute({
     }).catch(() => {}),
   );
   if (user) waitUntil(recordVisit(user.id, pageId));
+  if (page.kind === "base") {
+    const { BasePageRoute } = await import("@/bases/ui/base-page-route");
+    return <BasePageRoute page={page} level={level} ancestors={ancestors} chrome={chrome} />;
+  }
 
   const canEdit = atLeast(level, "edit");
+  const extras = await pageExtrasOf(page, level, role);
 
   // The cover is a CSS background, which the browser would only discover after hydration.
   // Preloading starts the download with the HTML instead.
@@ -137,6 +159,8 @@ export default async function PageRoute({
         document={(doc?.snapshotJson ?? []) as any[]}
         canEdit={canEdit}
         backlinks={links}
+        database={database}
+        extras={extras}
       />
     </>
   );

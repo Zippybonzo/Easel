@@ -14,6 +14,7 @@ import { useToast } from "@/ui/toast";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { normalizeRowLayout } from "../row-layout";
 import type { DatabaseStore } from "../store";
 import type { RowDTO } from "../types";
@@ -294,16 +295,29 @@ export function RowPeek({
       </Dialog>
     );
 
-  return (
+  // Portalled to the body. A linked view lives inside a block of the host page's editor, and a
+  // peek left in that DOM subtree would nest this row's editor inside the host's: the host's
+  // ProseMirror view then sees the inner editor's events, selection and mutations as its own.
+  return createPortal(
     <aside
       ref={asideRef}
       data-state={closing ? "closed" : "open"}
       className="easel-peek fixed right-0 top-0 z-40 h-dvh w-[min(720px,50vw)] border-l border-[var(--border)] bg-[var(--bg-primary)]"
       style={{ boxShadow: "var(--shadow-popover)" }}
+      // React events still bubble along the component tree into the host editor's handlers.
+      onKeyDown={(e) => e.stopPropagation()}
+      onKeyUp={(e) => e.stopPropagation()}
+      onPaste={(e) => e.stopPropagation()}
+      onCopy={(e) => e.stopPropagation()}
+      onCut={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
     >
       {body}
       {layoutDialog}
-    </aside>
+    </aside>,
+    window.document.body,
   );
 }
 

@@ -15,7 +15,7 @@ import { warmPageBody } from "./warm";
  */
 export function useIntentPrefetch(
   href: string | null | undefined,
-  kind?: "page" | "database" | null,
+  kind?: "page" | "database" | "base" | null,
 ) {
   const router = useRouter();
   return useMemo(() => {

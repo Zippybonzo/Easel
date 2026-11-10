@@ -9,6 +9,13 @@ import { cache } from "react";
 import { recordPageView } from "../../analytics";
 import type { SessionUser } from "../../auth/session";
 import { localGet, localSet } from "../../cache/local";
+import {
+  changedRecord,
+  publishResync,
+  publishRowsDeleted,
+  publishRowsLazily,
+} from "../../collab/database";
+import { notifyPagesChanged } from "../../collab/pages-changed";
 import { copyPageFileRefs } from "../../files";
 import { descendantPageIds } from "../../permissions/materialise";
 import { filterVisiblePageIds, resolvePagePermission } from "../../permissions/resolve";
@@ -45,7 +52,7 @@ export type PageRow = typeof pages.$inferSelect;
 export type CreatePageInput = {
   parentType: "teamspace" | "page" | "database" | "workspace_private";
   parentId: string | null;
-  kind?: "page" | "database";
+  kind?: "page" | "database" | "base";
   title?: string;
   icon?: any;
   cover?: any;
@@ -197,6 +204,7 @@ export async function createPage(input: CreatePageInput): Promise<PageRow> {
   });
   await enqueue({ type: "materialise_shares", pageId: input.parentId ?? id });
   await enqueue({ type: "index_page", pageId: id });
+  if (input.parentType !== "database") notifyPagesChanged(workspaceId, [id], [input.parentId]);
   return (await getPage(id))!;
 }
 
@@ -268,6 +276,19 @@ export async function updatePage(
   }
 
   await enqueue({ type: "index_page", pageId });
+  if (page.databaseId && (patch.title !== undefined || patch.icon !== undefined)) {
+    const rowDatabaseId = page.databaseId;
+    publishRowsLazily(actorId, rowDatabaseId, async () => {
+      const { loadRow } = await import("./rows");
+      const row = await loadRow(pageId, rowDatabaseId);
+      const owner = await db().query.databases.findFirst({
+        where: eq(databases.pageId, rowDatabaseId),
+      });
+      return row ? [changedRecord(row, owner ? [owner.titlePropertyId] : [])] : [];
+    });
+  }
+  if (!page.databaseId && (patch.title !== undefined || patch.icon !== undefined))
+    notifyPagesChanged(page.workspaceId, [pageId], [page.parentId]);
   return (await getPage(pageId))!;
 }
 
@@ -324,6 +345,8 @@ export async function movePage(
     payload: { from: { parentType: page.parentType, parentId: page.parentId }, to: target },
   });
   await enqueue({ type: "materialise_shares", pageId });
+  if (target.parentType !== "database" || page.parentType !== "database")
+    notifyPagesChanged(workspaceId, [pageId], [page.parentId, target.parentId]);
   return (await getPage(pageId))!;
 }
 
@@ -351,13 +374,18 @@ export async function reorderPages(
         ),
     ) as [any, ...any[]],
   );
+  if (parentType !== "database") notifyPagesChanged(workspaceId, orderedIds, [parentId]);
 }
 
-export async function archivePage(pageId: string, actorId: string, archived = true): Promise<void> {
-  if (!archived) {
-    const target = await getPage(pageId);
-    if (target?.workspaceId && target.archived) await assertPageCapacity(target.workspaceId);
-  }
+export async function archivePage(
+  pageId: string,
+  actorId: string,
+  archived = true,
+  options: { quiet?: boolean } = {},
+): Promise<void> {
+  const target = await getPage(pageId);
+  if (!archived && target?.workspaceId && target.archived)
+    await assertPageCapacity(target.workspaceId);
   const now = nowIso();
   await db()
     .update(pages)
@@ -376,6 +404,12 @@ export async function archivePage(pageId: string, actorId: string, archived = tr
   });
   await enqueue({ type: "archive_subtree", pageId, archived, actorId });
   await enqueue({ type: "index_page", pageId });
+  if (target && target.parentType !== "database")
+    notifyPagesChanged(target.workspaceId, [pageId], [target.parentId]);
+  else if (target?.parentId && !options.quiet) {
+    if (archived) publishRowsDeleted(actorId, target.parentId, [pageId]);
+    else publishResync(actorId, target.parentId);
+  }
 }
 
 export async function archiveSubtree(
@@ -401,6 +435,7 @@ export async function archiveSubtree(
 }
 
 export async function deletePagePermanently(pageId: string): Promise<void> {
+  const doomed = await getPage(pageId);
   const ids = [pageId, ...(await descendantPageIds(pageId, 20000))];
   for (const slice of chunked(ids)) {
     await db().batch([
@@ -423,6 +458,8 @@ export async function deletePagePermanently(pageId: string): Promise<void> {
       db().delete(views).where(inArray(views.containerId, slice)),
     ] as [any, ...any[]]);
   }
+  if (doomed && doomed.parentType !== "database")
+    notifyPagesChanged(doomed.workspaceId, [pageId], [doomed.parentId]);
 }
 
 export async function duplicatePage(
@@ -601,6 +638,7 @@ async function copyPage(
     payload: { duplicatedFrom: pageId },
   });
   await enqueue({ type: "index_page", pageId: newPageId });
+  if (parentType !== "database") notifyPagesChanged(workspaceId, [newPageId], [parentId]);
   return (await getPage(newPageId))!;
 }
 

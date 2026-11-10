@@ -168,33 +168,6 @@ export const LinkedDatabase = createReactBlockSpec(
   },
 );
 
-export const ChartBlock = createReactBlockSpec(
-  { type: "chart", propSchema: props, content: "none" },
-  {
-    render: ({ block, editor }) =>
-      block.props.databaseId ? (
-        <div contentEditable={false} className="my-2">
-          <DatabaseSurface
-            databaseId={block.props.databaseId}
-            initialViewId={block.props.viewId || undefined}
-            inline
-            linked
-            chartOnly
-            ownerBlockId={block.id}
-            readOnly={!editor.isEditable}
-          />
-        </div>
-      ) : (
-        <div
-          contentEditable={false}
-          className="rounded-[4px] bg-[var(--bg-hover)] px-3 py-4 text-[14px] text-[var(--text-tertiary)]"
-        >
-          Choose a source database for this chart
-        </div>
-      ),
-  },
-);
-
 export const FormEmbed = createReactBlockSpec(
   {
     type: "formEmbed",

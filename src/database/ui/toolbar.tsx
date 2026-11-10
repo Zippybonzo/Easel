@@ -52,6 +52,7 @@ export function DatabaseToolbar({
   ownerPageId,
   onCreateView,
   onOpenFullPage,
+  presence,
 }: {
   store: DatabaseStore;
   inline?: boolean;
@@ -59,6 +60,8 @@ export function DatabaseToolbar({
   ownerPageId?: string | null;
   onCreateView: (layout: LayoutId, sourceId: string) => Promise<string | null>;
   onOpenFullPage?: () => void;
+  /** Who else is looking at this database (collaboration avatars). */
+  presence?: React.ReactNode;
 }) {
   const { database, view, setViewId } = store;
   const { readOnly } = useDatabase();
@@ -109,6 +112,7 @@ export function DatabaseToolbar({
           }
         />
 
+        {presence ? <div className="flex shrink-0 items-center pr-1">{presence}</div> : null}
         <div className="flex shrink-0 items-center gap-0.5">
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <Tooltip label="Filter" disabled={filterOpen}>

@@ -6,7 +6,7 @@ export type NavIntent = {
   id: string;
   title: string;
   icon: unknown;
-  kind?: "page" | "database";
+  kind?: "page" | "database" | "base";
 };
 
 let current: NavIntent | null = null;

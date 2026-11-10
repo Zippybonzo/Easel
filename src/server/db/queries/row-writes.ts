@@ -7,6 +7,14 @@ import { nowIso } from "@/lib/time";
 import { and, eq, inArray } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
 import { emitAutomationEvent } from "../../automations/emit";
+import {
+  changedRecord,
+  fullRecord,
+  publishResync,
+  publishRowsDeleted,
+  publishRowsUpserted,
+} from "../../collab/database";
+import { publishDatabaseDelta } from "../../collab/publish";
 import { fileAccess, filesById } from "../../files";
 import { filterVisiblePageIds, requirePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
@@ -48,8 +56,12 @@ export async function createRow(input: {
   title?: string;
   automationDepth?: number;
   skipAutomations?: boolean;
+  /** Bulk callers (imports) publish one resync themselves. */
+  skipPublish?: boolean;
 }): Promise<RowDTO> {
   const row = await insertRow(input);
+  if (!input.isTemplate && !input.skipPublish && row)
+    publishRowsUpserted(input.actorId, input.databaseId, [fullRecord(row)]);
   if (!input.isTemplate && !input.skipAutomations && row)
     await emitAutomationEvent({
       databaseId: input.databaseId,
@@ -117,7 +129,12 @@ export async function updateRowValues(
   pageId: string,
   values: Record<string, unknown>,
   actorId: string,
-  loaded: { page?: typeof pages.$inferSelect | null; props?: Map<string, PropertyDTO> } = {},
+  loaded: {
+    page?: typeof pages.$inferSelect | null;
+    props?: Map<string, PropertyDTO>;
+    /** Bulk callers publish once themselves. */
+    quiet?: boolean;
+  } = {},
 ): Promise<RowDTO | null> {
   const page =
     loaded.page !== undefined
@@ -130,7 +147,10 @@ export async function updateRowValues(
     previousCache: page.propertiesCacheJson ?? null,
   });
   await enqueue({ type: "index_page", pageId });
-  return (await loadRowsWithProps([pageId], page.databaseId, props))[0] ?? null;
+  const row = (await loadRowsWithProps([pageId], page.databaseId, props))[0] ?? null;
+  if (row && !loaded.quiet && !page.propertiesCacheJson?.__is_template)
+    publishRowsUpserted(actorId, page.databaseId, [changedRecord(row, Object.keys(values))]);
+  return row;
 }
 
 export async function bulkUpdateRows(
@@ -139,10 +159,23 @@ export async function bulkUpdateRows(
   actorId: string,
 ): Promise<number> {
   let n = 0;
+  const changed: ReturnType<typeof changedRecord>[] = [];
+  let databaseId: string | null = null;
   for (const pageId of pageIds) {
-    const updated = await updateRowValues(pageId, values, actorId);
-    if (updated) n++;
+    const updated = await updateRowValues(pageId, values, actorId, { quiet: true });
+    if (updated) {
+      n++;
+      changed.push(changedRecord(updated, Object.keys(values)));
+      databaseId ??=
+        (
+          await first<{ database_id: string | null }>(
+            "SELECT database_id FROM pages WHERE id = ?",
+            [pageId],
+          )
+        )?.database_id ?? null;
+    }
   }
+  if (databaseId) publishRowsUpserted(actorId, databaseId, changed);
   return n;
 }
 
@@ -165,6 +198,7 @@ export async function reorderRows(input: {
     ? (rows.find((r) => r.id === input.beforeId)?.sort_index ?? null)
     : null;
   let sortIndex = between(prev, next);
+  let renumbered = false;
   if (prev !== null && next !== null && Math.abs(next - prev) < 1e-6) {
     const numbered = renumber(rows.map((r) => r.id));
     await db().batch(
@@ -183,16 +217,29 @@ export async function reorderRows(input: {
       ? (after.find((r) => r.id === input.beforeId)?.sort_index ?? null)
       : null;
     sortIndex = between(p, n);
+    renumbered = true;
   }
   await db()
     .update(pages)
     .set({ sortIndex, updatedAt: nowIso() })
     .where(and(eq(pages.id, input.pageId), eq(pages.databaseId, input.databaseId)));
+  if (renumbered) publishResync(null, input.databaseId);
+  else
+    publishDatabaseDelta(null, input.databaseId, {
+      kind: "reorder",
+      records: [{ id: input.pageId, sortIndex }],
+    });
   return sortIndex;
 }
 
 export async function deleteRows(pageIds: string[], actorId: string): Promise<void> {
-  for (const id of pageIds) await archivePage(id, actorId, true);
+  for (const id of pageIds) await archivePage(id, actorId, true, { quiet: true });
+  const owner = pageIds.length
+    ? await first<{ database_id: string | null }>("SELECT database_id FROM pages WHERE id = ?", [
+        pageIds[0],
+      ])
+    : null;
+  if (owner?.database_id) publishRowsDeleted(actorId, owner.database_id, pageIds);
 }
 
 export async function duplicateRows(
@@ -210,6 +257,7 @@ export async function duplicateRows(
     const row = await loadRow(copy.id, databaseId);
     if (row) out.push(row);
   }
+  publishRowsUpserted(actorId, databaseId, out.map(fullRecord));
   return out;
 }
 

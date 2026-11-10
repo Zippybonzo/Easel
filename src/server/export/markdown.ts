@@ -100,6 +100,9 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
       case "pageEmbed":
         out.push(`- [[${block.props?.title ?? block.props?.pageId ?? "Page"}]]`);
         break;
+      case "linkedBase":
+        out.push(block.props?.baseId ? `[Base view](/${block.props.baseId})` : "");
+        break;
       case "childDatabase":
       case "linkedDatabase":
       case "chart":

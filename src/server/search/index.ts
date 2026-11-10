@@ -11,7 +11,7 @@ export type SearchHit = {
   icon: any;
   snippet: string;
   teamspaceId: string | null;
-  kind: "page" | "database";
+  kind: "page" | "database" | "base";
   path: { id: string; title: string }[];
   lastEditedAt: string | null;
   createdBy: string | null;
@@ -166,7 +166,7 @@ type SearchRow = {
   page_id: string;
   title: string;
   icon_json: string | null;
-  kind: "page" | "database";
+  kind: "page" | "database" | "base";
   teamspace_id: string | null;
   last_edited_at: string | null;
   created_by: string | null;

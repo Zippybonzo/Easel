@@ -17,3 +17,5 @@ export * from "./reminders";
 export * from "./credentials";
 export * from "./integrations";
 export * from "./data-ops";
+export * from "./bases";
+export * from "./rooms";

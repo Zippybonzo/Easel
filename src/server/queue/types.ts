@@ -75,7 +75,9 @@ export type Job =
       occurredAt: string;
       data: Record<string, unknown>;
     }
-  | { type: "data_operation"; runId: string; databaseId: string };
+  | { type: "data_operation"; runId: string; databaseId: string }
+  | import("../bases/automations/dispatch").BaseAutomationJob
+  | import("../bases/automations/dispatch").BaseSyncJob;
 
 export type JobType = Job["type"];
 

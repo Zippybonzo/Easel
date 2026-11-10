@@ -28,6 +28,10 @@ export type EaselEnv = {
   TURNSTILE_SECRET_KEY?: string;
   UNSPLASH_ACCESS_KEY?: string;
   E2E_TEST_MODE?: string;
+  /** Account for per-base D1 databases; falls back to R2_ACCOUNT_ID. */
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  /** API token with D1 Edit; without it bases use shared storage in DB. */
+  CLOUDFLARE_D1_API_TOKEN?: string;
   /** "1" logs per-request D1/KV/DO counts; see src/server/perf-log.ts. */
   EASEL_PERF_LOG?: string;
 };

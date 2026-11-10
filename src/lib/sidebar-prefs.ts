@@ -3,6 +3,7 @@ export const SIDEBAR_ITEMS = {
   home: { label: "Home", kind: "nav" },
   inbox: { label: "Inbox", kind: "nav" },
   calendar: { label: "Calendar", kind: "nav" },
+  bases: { label: "Bases", kind: "nav" },
   updates: { label: "Updates", kind: "nav" },
   recents: { label: "Recents", kind: "section" },
   favorites: { label: "Favorites", kind: "section" },

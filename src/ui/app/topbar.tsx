@@ -97,7 +97,7 @@ export type BreadcrumbEntry = {
   id: string;
   title: string;
   icon?: any;
-  kind?: "page" | "database";
+  kind?: "page" | "database" | "base";
   href?: string;
 };
 

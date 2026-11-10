@@ -760,6 +760,7 @@ const Card = memo(function Card({
 
   return (
     <div
+      data-peer-row={row.id}
       className={cn(
         "cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow",
         dragging ? "easel-lift" : "hover:shadow-[var(--shadow-card-hover)]",

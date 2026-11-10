@@ -12,7 +12,7 @@ export type SidebarNode = {
   id: string;
   title: string;
   icon: any;
-  kind: "page" | "database";
+  kind: "page" | "database" | "base";
   hasChildren: boolean;
   parentId: string | null;
   parentType: string;

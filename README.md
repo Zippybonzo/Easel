@@ -31,6 +31,11 @@ runs it on every push and pull request.
 - **Data sources** — a database can hold several data sources, each with its own properties
   and pages, and each view picks the source it shows. Add a new one from "Add a new view", or
   link an existing database so a CRM can hold Companies, Contacts and Deals side by side.
+- **Bases** — a tier above databases for data at scale: a base is a page whose tables live in
+  their own D1 database (or prefixed tables in the main one), with real typed columns, linked
+  records with lookups and rollups, a virtualised grid that pages from the server, kanban,
+  gallery and calendar views, CSV/Excel/Google Sheets/URL imports with scheduled syncs,
+  automations with run history, interface pages and public forms. See [docs/bases.md](docs/bases.md).
 - **Templates** — 19 ready-made databases (tasks, projects, CRM, content calendar, hiring,
   classes and assignments, budgets and more) with a Customize step that switches optional
   features on and off against a live preview, plus page templates such as a Student hub and a
@@ -189,6 +194,7 @@ opens the page.
 - [docs/permissions.md](docs/permissions.md) — the full permission matrix
 - [docs/tenancy.md](docs/tenancy.md) — workspaces, roles from Discord, quotas, rollout
 - [docs/formulas.md](docs/formulas.md) — the formula language reference
+- [docs/bases.md](docs/bases.md) — Bases: storage, limits, automations, interfaces and forms
 - [docs/api.md](docs/api.md) — REST API, with OpenAPI generated from the same zod schemas
 - [docs/ui-tokens.md](docs/ui-tokens.md) — design tokens and the rules they encode
 

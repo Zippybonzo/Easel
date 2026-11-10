@@ -30,6 +30,7 @@ import {
   ExternalLink,
   EyeOff,
   FileText,
+  Grid3X3,
   Home,
   Inbox,
   LayoutGrid,
@@ -563,7 +564,12 @@ export const Sidebar = memo(function Sidebar({
   useEffect(() => {
     const handler = () => void refresh();
     window.addEventListener("easel:sidebar-refresh", handler);
-    return () => window.removeEventListener("easel:sidebar-refresh", handler);
+    // A collaborator changed pages (see src/collab/pages-signal.ts): look again.
+    window.addEventListener("easel:sidebar-remote", handler);
+    return () => {
+      window.removeEventListener("easel:sidebar-refresh", handler);
+      window.removeEventListener("easel:sidebar-remote", handler);
+    };
   }, [refresh]);
 
   useEffect(() => onPageMeta((id, patch) => setData((prev) => patchTree(prev, id, patch))), []);
@@ -848,6 +854,16 @@ export const Sidebar = memo(function Sidebar({
             label="Calendar"
             href={screenPath("calendar")}
             active={isWorkspaceScreen(pathname, workspace.slug, "calendar")}
+          />
+        );
+      case "bases":
+        return (
+          <NavLink
+            key={id}
+            icon={<Grid3X3 size={16} />}
+            label="Bases"
+            href={workspacePath(workspace.slug, "bases")}
+            active={pathname.startsWith(workspacePath(workspace.slug, "bases"))}
           />
         );
       case "updates":
@@ -2387,9 +2403,18 @@ const TreeItem = memo(function TreeItem({
           prev?.some((n) => n.id === id) ? prev.filter((n) => n.id !== id) : prev,
         );
     };
+    const onRemote = (event: Event) => {
+      const batch = (event as CustomEvent<{ parents?: string[]; all?: boolean } | null>).detail;
+      if (!childrenLoaded || !(batch?.all || batch?.parents?.includes(node.id))) return;
+      apiGet<SidebarNode[]>(`/api/pages/${node.id}/children?tree=1`)
+        .then(setChildren)
+        .catch(() => {});
+    };
     window.addEventListener("easel:sidebar-refresh", onRefreshEvent);
+    window.addEventListener("easel:sidebar-remote", onRemote);
     window.addEventListener("easel:page-trashed", onTrashed);
     return () => {
+      window.removeEventListener("easel:sidebar-remote", onRemote);
       window.removeEventListener("easel:sidebar-refresh", onRefreshEvent);
       window.removeEventListener("easel:page-trashed", onTrashed);
     };

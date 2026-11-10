@@ -53,6 +53,25 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
       });
     }
 
+    if (url.pathname.endsWith("/changed")) {
+      // Content-free: ids only. Each client refetches through the permission-checked API,
+      // so nobody learns a title or a parent they could not already read. Nothing is kept.
+      const body = (await request.json()) as { ids?: string[]; parents?: string[]; all?: boolean };
+      const payload = JSON.stringify({
+        type: "pages",
+        ids: (body.ids ?? []).slice(0, 200),
+        parents: (body.parents ?? []).slice(0, 200),
+        all: !!body.all,
+      });
+      const sockets = this.ctx.getWebSockets();
+      for (const socket of sockets) {
+        try {
+          socket.send(payload);
+        } catch {}
+      }
+      return Response.json({ ok: true, delivered: sockets.length });
+    }
+
     if (request.headers.get("upgrade") !== "websocket")
       return new Response("Expected WebSocket", { status: 426 });
 

@@ -5,6 +5,7 @@ import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
 import { toSessionUser } from "../auth/session";
 import { env } from "../cf";
+import { publishResync } from "../collab/database";
 import { all, db, run } from "../db/client";
 import { loadProperties } from "../db/queries/database";
 import { createPage } from "../db/queries/pages";
@@ -375,8 +376,10 @@ export async function importCsv(
       actorId: userId,
       title: row[0] ?? "",
       skipAutomations: true,
+      skipPublish: true,
     });
   }
+  publishResync(userId, databaseId);
 
   await run("UPDATE pages SET title = ? WHERE id = ?", [cleanName(title), databaseId]);
   return body.length;

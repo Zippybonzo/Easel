@@ -43,7 +43,7 @@ type RecentItem = {
   id: string;
   title: string;
   icon_json: string | null;
-  kind?: "page" | "database";
+  kind?: "page" | "database" | "base";
   teamspace_id?: string | null;
 };
 type Member = { id: string; name: string; avatarUrl: string | null };
@@ -53,7 +53,7 @@ type Filters = {
   titleOnly: boolean;
   createdBy: Member | null;
   teamspace: Teamspace | null;
-  kind: "page" | "database" | null;
+  kind: "page" | "database" | "base" | null;
   after: { label: string; value: string } | null;
 };
 
@@ -709,7 +709,7 @@ function ResultRow({
   id: string;
   title: string;
   icon: PageIconValue;
-  kind: "page" | "database";
+  kind: "page" | "database" | "base";
   crumb: string;
   query: string;
   snippet?: string;

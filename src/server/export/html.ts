@@ -169,6 +169,13 @@ export function blocksToHtml(blocks: Block[]): string {
       case "syncedBlock":
         out.push(`<div class="synced-block">${children}</div>`);
         break;
+      case "linkedBase":
+        out.push(
+          block.props?.baseId
+            ? `<p class="database"><a href="/${esc(String(block.props.baseId))}">Base view</a></p>`
+            : "",
+        );
+        break;
       case "childDatabase":
       case "linkedDatabase":
       case "chart":

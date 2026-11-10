@@ -1,5 +1,6 @@
 "use client";
 
+import { createPagesSignalHandler } from "@/collab/pages-signal";
 import { setApiWorkspace } from "@/lib/fetcher";
 import { readStorage, writeStorage } from "@/lib/storage";
 import {
@@ -204,6 +205,8 @@ export function WorkspaceProvider({
     let closed = false;
     let retry = 0;
     let timer: ReturnType<typeof setTimeout>;
+    const pagesSignal = createPagesSignalHandler();
+    let hasConnected = false;
 
     const connect = () => {
       if (closed) return;
@@ -214,6 +217,9 @@ export function WorkspaceProvider({
       socketRef.current = socket;
       socket.onopen = () => {
         retry = 0;
+        // Anything that changed while the socket was down is only caught by looking again.
+        if (hasConnected) pagesSignal.handle({ type: "pages", all: true });
+        hasConnected = true;
         announcedRef.current = currentPageId();
         socket.send(JSON.stringify({ type: "navigate", pageId: announcedRef.current }));
       };
@@ -223,7 +229,7 @@ export function WorkspaceProvider({
           if (data.type === "presence") {
             const next: PresenceUser[] = Array.isArray(data.users) ? data.users : NO_PRESENCE;
             setPresence((prev) => (samePresence(prev, next) ? prev : next));
-          }
+          } else if (data.type === "pages") pagesSignal.handle(data);
         } catch {}
       };
       socket.onclose = () => {
@@ -244,6 +250,7 @@ export function WorkspaceProvider({
       closed = true;
       clearTimeout(timer);
       clearInterval(heartbeat);
+      pagesSignal.dispose();
       socketRef.current?.close();
     };
   }, [workspace.id, user.role]);

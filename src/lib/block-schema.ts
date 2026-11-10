@@ -223,6 +223,13 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
     childDatabase: atomBlock(databaseProps),
     linkedDatabase: atomBlock(databaseProps),
     chart: atomBlock(databaseProps),
+    linkedBase: atomBlock({
+      ...defaultProps,
+      baseId: text(),
+      tableId: text(),
+      viewId: text(),
+      config: text(),
+    }),
     embed: atomBlock({
       ...defaultProps,
       url: text(),

@@ -11,7 +11,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { bool, json, timestamps } from "./_shared";
 
-export const pageKinds = ["page", "database"] as const;
+export const pageKinds = ["page", "database", "base"] as const;
 export type PageKind = (typeof pageKinds)[number];
 export const parentTypes = ["teamspace", "page", "database", "workspace_private"] as const;
 export type ParentType = (typeof parentTypes)[number];

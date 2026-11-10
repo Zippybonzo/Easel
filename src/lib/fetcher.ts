@@ -16,6 +16,13 @@ export const setApiWorkspace = (id: string | null) => {
   currentWorkspaceId = id;
 };
 
+let roomHints: (() => string) | null = null;
+
+/** Set by the shared-room client; see `x-easel-room` in docs/architecture.md. */
+export const setRoomWriteHints = (fn: (() => string) | null) => {
+  roomHints = fn;
+};
+
 export const workspaceHeaders = (): Record<string, string> =>
   currentWorkspaceId ? { "x-easel-workspace": currentWorkspaceId } : {};
 
@@ -28,6 +35,7 @@ export async function api<T = any>(
     ...rest,
     headers: {
       ...workspaceHeaders(),
+      ...(roomHints && (rest.method ?? "GET") !== "GET" ? { "x-easel-room": roomHints() } : {}),
       ...(json !== undefined ? { "content-type": "application/json" } : {}),
       ...(rest.headers ?? {}),
     },

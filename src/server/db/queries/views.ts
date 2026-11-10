@@ -5,6 +5,7 @@ import { badRequest, notFound } from "@/lib/errors";
 import { newId, shortToken } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, asc, eq } from "drizzle-orm";
+import { publishViewsChanged } from "../../collab/database";
 import { all, db } from "../client";
 import type { ViewLayout } from "../schema";
 import { forms, views } from "../schema";
@@ -117,6 +118,16 @@ export function initialViewConfig(
   };
 }
 
+/** Peers of both the host page and the source database reload their view list. */
+function publishViewRow(
+  actorId: string | null,
+  row: { databaseId: string; containerId?: string | null; [k: string]: any },
+): void {
+  const host = viewHostOf(row as any);
+  publishViewsChanged(actorId, host);
+  if (row.databaseId !== host) publishViewsChanged(actorId, row.databaseId);
+}
+
 export async function createView(input: {
   databaseId: string;
   containerId?: string | null;
@@ -198,6 +209,7 @@ export async function createView(input: {
     payload: { viewId: id, layout: input.layout },
   });
   const row = await db().query.views.findFirst({ where: eq(views.id, id) });
+  if (row) publishViewRow(input.actorId, row);
   return toViewDTO(row!);
 }
 
@@ -259,6 +271,7 @@ export async function updateView(
     payload: { viewId, keys: Object.keys(patch) },
   });
   const row = await db().query.views.findFirst({ where: eq(views.id, viewId) });
+  if (row) publishViewRow(actorId, row);
   return toViewDTO(row!);
 }
 
@@ -333,6 +346,7 @@ export async function retargetView(
     payload: { viewId, keys: ["source"] },
   });
   const row = await db().query.views.findFirst({ where: eq(views.id, viewId) });
+  if (row) publishViewRow(actorId, row);
   return toViewDTO(row!);
 }
 
@@ -361,6 +375,7 @@ export async function deleteView(viewId: string, actorId: string): Promise<void>
     kind: "view.deleted",
     payload: { viewId },
   });
+  publishViewRow(actorId, existing);
 }
 
 export async function duplicateView(
@@ -401,6 +416,7 @@ export async function duplicateView(
         updatedAt: now,
       });
   const row = await db().query.views.findFirst({ where: eq(views.id, id) });
+  if (row) publishViewRow(actorId, row);
   return toViewDTO(row!);
 }
 
@@ -414,6 +430,7 @@ export async function reorderViews(databaseId: string, orderedIds: string[]): Pr
         .where(and(eq(views.id, id), hostedBy(databaseId))),
     ) as [any, ...any[]],
   );
+  publishViewsChanged(null, databaseId);
 }
 
 export { views, all, hostedBy, viewHostOf };

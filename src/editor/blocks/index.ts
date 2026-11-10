@@ -15,5 +15,7 @@ export { Equation, InlineEquation, renderKatex, Divider } from "./misc-blocks";
 export { Mention } from "./mention";
 export { SyncedBlock } from "./synced-block";
 export { ActionButton } from "./button-block";
-export { ChildDatabase, LinkedDatabase, ChartBlock, FormEmbed } from "./database-blocks";
+export { ChildDatabase, LinkedDatabase, FormEmbed } from "./database-blocks";
+export { ChartBlock } from "./chart-block";
+export { LinkedBase } from "./base-block";
 export { Whiteboard } from "./whiteboard-block";

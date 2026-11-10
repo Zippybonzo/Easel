@@ -170,7 +170,9 @@ async function loadSources(
 export async function loadDatabase(
   databaseId: string,
   ownerBlockId?: string | null,
-  access?: { viewer: SessionUser | null; level: PermissionLevel },
+  // The level may still be resolving: the page route starts this beside the permission check
+  // and only uses the result once that has allowed the viewer.
+  access?: { viewer: SessionUser | null; level: PermissionLevel | Promise<PermissionLevel> },
 ): Promise<DatabaseDTO> {
   const [dbRow, pageRow] = await Promise.all([
     db().query.databases.findFirst({ where: eq(databases.pageId, databaseId) }),
@@ -181,6 +183,7 @@ export async function loadDatabase(
     loadProperties(databaseId),
     loadViews(databaseId, ownerBlockId),
   ]);
+  const level = access ? await access.level : null;
   const sources = await loadSources(
     databaseId,
     {
@@ -189,7 +192,7 @@ export async function loadDatabase(
       icon: pageRow.iconJson,
       origin: "self",
       accessible: true,
-      canEdit: access ? atLeast(access.level, "edit") : true,
+      canEdit: level ? atLeast(level, "edit") : true,
       titlePropertyId: dbRow.titlePropertyId,
       locked: !!pageRow.locked,
       properties: props,

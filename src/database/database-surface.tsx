@@ -1,5 +1,10 @@
 "use client";
 
+import type { GridCursor } from "@/collab/cursor";
+import { type Flash, PeerSelections, useLocalSelection } from "@/collab/peer-selections";
+import { PointerCursors } from "@/collab/pointer-cursors";
+import { PresenceAvatars } from "@/collab/presence-avatars";
+import { useRoom } from "@/collab/room";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
@@ -24,12 +29,18 @@ import { RowPeek } from "./ui/row-peek";
 import { SearchHighlightStyle, useSearchHighlight } from "./ui/search-highlight";
 import { DatabaseToolbar } from "./ui/toolbar";
 import { urlWithView, viewIdFromLocation } from "./view-url";
+import type { ChartEmbed } from "./views/chart";
 import { TableView } from "./views/table";
 
 /** Mirrors the table view's row heights so its wireframe lines up with the rows it covers. */
 const TABLE_ROW_HEIGHTS = { small: 33, medium: 44, large: 60 } as const;
 
-type LayoutProps = { view: ViewDTO; store: DatabaseStore; inline?: boolean };
+type LayoutProps = {
+  view: ViewDTO;
+  store: DatabaseStore;
+  inline?: boolean;
+  chartEmbed?: ChartEmbed;
+};
 type LayoutComponent = (props: LayoutProps) => React.ReactNode;
 
 /*
@@ -55,7 +66,9 @@ const layoutLoaders: Record<string, () => Promise<LayoutComponent>> = {
       <m.TimelineView store={store} />
     )),
   chart: () =>
-    import("./views/chart").then((m) => ({ store }: LayoutProps) => <m.ChartView store={store} />),
+    import("./views/chart").then((m) => ({ store, chartEmbed }: LayoutProps) => (
+      <m.ChartView store={store} embed={chartEmbed} />
+    )),
   map: () =>
     import("./views/map").then((m) => ({ store }: LayoutProps) => <m.MapView store={store} />),
   feed: () =>
@@ -96,13 +109,13 @@ function loadLayout(layout: string): Promise<void> {
 
 const layoutReady = (layout: string) => loadedLayouts.has(layout) || !layoutLoaders[layout];
 
-function LayoutView({ view, store, inline }: LayoutProps) {
+function LayoutView({ view, store, inline, chartEmbed }: LayoutProps) {
   const Layout = loadedLayouts.get(view.layout);
   if (!Layout)
     return layoutLoaders[view.layout] ? (
       <DatabaseViewSkeleton layout={view.layout} rows={4} />
     ) : null;
-  return <Layout view={view} store={store} inline={inline} />;
+  return <Layout view={view} store={store} inline={inline} chartEmbed={chartEmbed} />;
 }
 
 export function DatabaseSurface({
@@ -111,6 +124,7 @@ export function DatabaseSurface({
   inline,
   linked,
   chartOnly,
+  chartEmbed,
   ownerBlockId,
   ownerPageId,
   readOnly: forcedReadOnly,
@@ -121,6 +135,8 @@ export function DatabaseSurface({
   inline?: boolean;
   linked?: boolean;
   chartOnly?: boolean;
+  /** With `chartOnly`: the title and controls of a chart embedded in a page. */
+  chartEmbed?: ChartEmbed;
   ownerBlockId?: string | null;
   ownerPageId?: string | null;
   readOnly?: boolean;
@@ -135,11 +151,35 @@ export function DatabaseSurface({
   // databases leave the host page's URL alone.
   const syncUrl = !inline && !linked && !chartOnly && !ownerBlockId;
   const [urlViewId] = useState(() => (syncUrl ? viewIdFromLocation() : null));
+  // Everyone looking at this database shares a room: avatars, pointers, selections and the
+  // changes the server publishes after each write (applied in place by the store).
+  const room = useRoom<GridCursor>(chartOnly ? null : `db:${databaseId}`);
+  const [flashes, setFlashes] = useState<Flash[]>([]);
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  const flashSeq = useRef(0);
   const store = useDatabaseData(databaseId, {
     ownerBlockId,
     initialViewId: urlViewId ?? initialViewId,
     readOnly: !!forcedReadOnly,
     onError: (message) => toastRef.current(message, { tone: "error" }),
+    room,
+    onLiveChange: (changes, actor) => {
+      const color =
+        roomRef.current.peers.find(
+          (p) => p.user.id === actor?.userId || p.clientId === actor?.clientId,
+        )?.user.color ?? "var(--accent)";
+      const made: Flash[] = changes.flatMap((change) =>
+        (change.fieldIds.length ? change.fieldIds : [undefined]).map((fieldId) => ({
+          id: String(++flashSeq.current),
+          rowId: change.rowId,
+          fieldId: fieldId?.startsWith("@") ? undefined : fieldId,
+          color,
+        })),
+      );
+      setFlashes((prev) => [...prev.slice(-60), ...made]);
+      setTimeout(() => setFlashes((prev) => prev.filter((f) => !made.includes(f))), 1500);
+    },
   });
   const [peek, setPeek] = useState<{
     pageId: string;
@@ -152,6 +192,7 @@ export function DatabaseSurface({
   const requestedPages = useRef(new Set<string>());
   const requestedFiles = useRef(new Set<string>());
   const contentRef = useRef<HTMLDivElement | null>(null);
+  useLocalSelection(room, contentRef, peek?.pageId ? [peek.pageId] : [], store.view?.id);
   const searchQuery = (store.localState.search ?? "").trim();
   useSearchHighlight(contentRef, searchQuery);
 
@@ -494,7 +535,12 @@ export function DatabaseSurface({
     </div>
   ) : (
     <ErrorBoundary resetKey={`${view.id}:${view.layout}:${view.databaseId}`} label="This view">
-      <LayoutView view={view} store={store} inline={inline} />
+      <LayoutView
+        view={view}
+        store={store}
+        inline={inline}
+        chartEmbed={chartOnly ? chartEmbed : undefined}
+      />
     </ErrorBoundary>
   );
 
@@ -518,6 +564,14 @@ export function DatabaseSurface({
             ownerPageId={linked ? ownerPageId : null}
             onCreateView={createView}
             onOpenFullPage={() => router.push(`/${databaseId}`)}
+            presence={
+              <PresenceAvatars
+                room={room}
+                places={store.container?.views ?? database.views}
+                currentPlace={view.id}
+                onGoTo={store.setViewId}
+              />
+            }
           />
         ) : null}
 
@@ -527,6 +581,8 @@ export function DatabaseSurface({
           className="easel-db-stack relative mt-2 min-h-[80px]"
         >
           {searchQuery ? <SearchHighlightStyle /> : null}
+          <PeerSelections room={room} containerRef={contentRef} flashes={flashes} />
+          <PointerCursors room={room} containerRef={contentRef} viewId={view.id} />
           {loading && !awaitingRows ? (
             <div className="easel-db-busy absolute right-2 top-0 z-10">
               <Loader2 size={14} className="animate-spin text-[var(--text-tertiary)]" />

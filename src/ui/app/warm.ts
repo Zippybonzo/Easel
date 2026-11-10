@@ -20,7 +20,7 @@ export function warmDatabase(): void {
   });
 }
 
-export function warmPageBody(kind?: "page" | "database" | null): void {
+export function warmPageBody(kind?: "page" | "database" | "base" | null): void {
   if (kind === "database") warmDatabase();
   else if (kind === "page") warmEditor();
 }

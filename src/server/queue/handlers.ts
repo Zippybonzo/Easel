@@ -96,6 +96,14 @@ export async function handleJob(job: Job): Promise<void> {
       const { handleDataOperationJob } = await import("../data-ops/execute");
       return handleDataOperationJob(job);
     }
+    case "base_automation": {
+      const { handleBaseAutomationJob } = await import("../bases/automations/run");
+      return handleBaseAutomationJob(job);
+    }
+    case "base_sync": {
+      const { handleBaseSyncJob } = await import("../bases/connectors/sync");
+      return handleBaseSyncJob(job);
+    }
     default:
       return;
   }

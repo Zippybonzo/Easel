@@ -1,4 +1,5 @@
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
+import { publishSchemaChanged } from "@/server/collab/database";
 import { addNewSource, linkSource, reorderSources } from "@/server/db/queries/data-sources";
 import { loadDatabase } from "@/server/db/queries/database";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
@@ -49,6 +50,7 @@ export const POST = route(async (request, { params }) => {
       layout: input.layout,
       actorId: user.id,
     });
+    publishSchemaChanged(user.id, databaseId);
     return json(added, { status: 201 });
   }
   const added = await addNewSource({
@@ -58,6 +60,7 @@ export const POST = route(async (request, { params }) => {
     actorId: user.id,
   });
   await invalidateSidebar();
+  publishSchemaChanged(user.id, databaseId);
   return json(added, { status: 201 });
 });
 
@@ -67,5 +70,6 @@ export const PATCH = route(async (request, { params }) => {
   await requirePermission(user, databaseId, "edit");
   const input = await parseBody(request, z.object({ order: z.array(z.string()).max(100) }));
   await reorderSources(databaseId, input.order);
+  publishSchemaChanged(user.id, databaseId);
   return json({ ok: true });
 });

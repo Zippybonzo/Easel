@@ -1,5 +1,7 @@
 "use client";
 
+import { seedDatabase } from "@/database/seed";
+import type { DatabaseDTO } from "@/database/types";
 import { cn } from "@/lib/cn";
 import { coverImageUrl } from "@/lib/cover-url";
 import { debounce } from "@/lib/debounce";
@@ -49,7 +51,7 @@ import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { PageBacklinks } from "../wiki/page-backlinks";
 import { PageExtras } from "../wiki/page-extras";
-import { usePageExtras } from "../wiki/use-page-extras";
+import { type PageExtras as PageExtrasValue, usePageExtras } from "../wiki/use-page-extras";
 import { clearNavigation } from "./nav-intent";
 import {
   PAGE_ACTIONS_CLASS,
@@ -124,6 +126,10 @@ export type PageViewProps = {
   canEdit: boolean;
   backlinks: { id: string; title: string; icon_json: string | null }[];
   viewId?: string;
+  /** The database's schema, rendered on the server so the client need not fetch it first. */
+  database?: DatabaseDTO | null;
+  /** Verification, wiki and backlinks settings, rendered on the server (see `pageExtrasOf`). */
+  extras?: PageExtrasValue | null;
 };
 
 const PageAction = forwardRef<
@@ -200,6 +206,7 @@ type PageBodyProps = {
   canEdit: boolean;
   backlinks: PageViewProps["backlinks"];
   viewId?: string;
+  extras?: PageExtrasValue | null;
   showStarter: boolean;
   editorRef: React.RefObject<HTMLDivElement | null>;
   style: PageStyle;
@@ -212,6 +219,7 @@ const PageBody = memo(function PageBody({
   canEdit,
   backlinks,
   viewId,
+  extras: extrasSeed,
   showStarter,
   editorRef,
   style,
@@ -228,7 +236,10 @@ const PageBody = memo(function PageBody({
   );
   const isPage = page.kind === "page";
   const on = (id: PageModule) => isPage && moduleOn(style, id);
-  const { extras } = usePageExtras(page.id);
+  const { extras } = usePageExtras(
+    page.id,
+    extrasSeed ? { pageId: page.id, extras: extrasSeed } : undefined,
+  );
   const tocOn = on("toc");
   const moduleData = usePageModuleData(page.id, {
     byline: on("byline"),
@@ -322,7 +333,7 @@ const PageBody = memo(function PageBody({
       case "verification":
         return badgesOn ? (
           <ErrorBoundary key={id} label="Page details" compact resetKey={page.id}>
-            <PageExtras pageId={page.id} backlinks={[]} />
+            <PageExtras pageId={page.id} backlinks={[]} seed={extrasSeed} />
           </ErrorBoundary>
         ) : null;
       case "backlinks":
@@ -363,7 +374,7 @@ const PageBody = memo(function PageBody({
     <>
       {badgesOn ? null : (
         <ErrorBoundary label="Page details" compact resetKey={page.id}>
-          <PageExtras pageId={page.id} backlinks={[]} badges={false} />
+          <PageExtras pageId={page.id} backlinks={[]} badges={false} seed={extrasSeed} />
         </ErrorBoundary>
       )}
       {modules.map((m) => render(m.id))}
@@ -385,7 +396,11 @@ export function PageView({
   canEdit,
   backlinks,
   viewId,
+  database,
+  extras,
 }: PageViewProps) {
+  // Before the database surface (a lazy chunk) can mount, and idempotent per payload.
+  if (database) seedDatabase(database);
   const { toast } = useToast();
   const { openPanel } = useShell();
   const [title, setTitle] = useState(page.title);
@@ -473,7 +488,9 @@ export function PageView({
     const onMeta = (event: Event) => {
       if (ownMetaEvents.has(event)) return;
       const detail = (event as CustomEvent<{ id?: unknown; title?: unknown } | null>).detail;
-      if (!detail || detail.id !== page.id || typeof detail.title !== "string") return;
+      if (!detail || detail.id !== page.id) return;
+      if ("icon" in detail) setIcon((detail as { icon: PageIconValue }).icon ?? null);
+      if (typeof detail.title !== "string") return;
       if (document.activeElement === titleRef.current) return;
       setTitle(detail.title);
       showTitle(detail.title);
@@ -1032,6 +1049,7 @@ export function PageView({
         <PageBody
           page={livePage}
           document={initialDocument}
+          extras={extras}
           canEdit={canEdit}
           backlinks={backlinks}
           viewId={viewId}

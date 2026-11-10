@@ -1,0 +1,231 @@
+"use client";
+
+import { cn } from "@/lib/cn";
+import { Avatar } from "@/ui/avatar";
+import { Chip } from "@/ui/chip";
+import { Check, FileText, Star } from "@/ui/icons";
+import type { Attachment, BaseField, LinkRef } from "../types";
+import { formatDateValue, formatNumberValue, valueToText } from "../values";
+import { useBase } from "./context";
+
+export const fileUrl = (baseId: string, id: string, variant?: string) =>
+  `/api/bases/${baseId}/files/${id}${variant ? `?v=${variant}` : ""}`;
+
+const isImage = (mime: string) => /^image\/(png|jpe?g|gif|webp|avif|svg\+xml)$/.test(mime);
+
+export function Stars({
+  value,
+  max,
+  onChange,
+  size = 13,
+}: { value: number; max: number; onChange?: (n: number) => void; size?: number }) {
+  return (
+    <span className="inline-flex items-center gap-0.5">
+      {Array.from({ length: max }, (_, i) => (
+        <button
+          key={i}
+          type="button"
+          tabIndex={-1}
+          disabled={!onChange}
+          aria-label={`${i + 1} of ${max}`}
+          onMouseDown={(e) => onChange && e.stopPropagation()}
+          onClick={(e) => {
+            if (!onChange) return;
+            e.stopPropagation();
+            onChange(value === i + 1 ? 0 : i + 1);
+          }}
+          className={cn(
+            "leading-none disabled:cursor-default",
+            i < value ? "text-[var(--color-text-yellow)]" : "text-[var(--text-quaternary)]",
+          )}
+        >
+          <Star size={size} className={i < value ? "fill-current" : undefined} />
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** The read-only rendering of a value, used by grid cells, cards and the record panel. */
+export function CellView({
+  field,
+  value,
+  wrap = false,
+  onRate,
+}: {
+  field: BaseField;
+  value: unknown;
+  wrap?: boolean;
+  onRate?: (n: number) => void;
+}) {
+  const { baseId, memberById } = useBase();
+  const lineClass = wrap ? "whitespace-pre-wrap break-words" : "truncate";
+  if (value === null || value === undefined || (Array.isArray(value) && !value.length)) {
+    if (field.type === "rating")
+      return <Stars value={0} max={field.config.max ?? 5} onChange={onRate} />;
+    return null;
+  }
+  switch (field.type) {
+    case "checkbox":
+      return value ? (
+        <span className="flex h-4 w-4 items-center justify-center rounded-[3px] bg-[var(--accent)] text-white">
+          <Check size={12} strokeWidth={3} />
+        </span>
+      ) : (
+        <span className="block h-4 w-4 rounded-[3px] border border-[var(--border-strong)]" />
+      );
+    case "number":
+    case "currency":
+    case "percent":
+    case "autonumber":
+    case "count":
+      return (
+        <span className={cn("block text-right tabular-nums", lineClass)}>
+          {formatNumberValue(field, value as number)}
+        </span>
+      );
+    case "rating":
+      return <Stars value={Number(value)} max={field.config.max ?? 5} onChange={onRate} />;
+    case "rollup":
+      return (
+        <span
+          className={cn("block tabular-nums", typeof value === "number" && "text-right", lineClass)}
+        >
+          {typeof value === "number"
+            ? formatNumberValue({ ...field, type: "number" }, value)
+            : String(value)}
+        </span>
+      );
+    case "single_select": {
+      const option = field.config.options?.find((o) => o.id === value);
+      return option ? <Chip color={option.color}>{option.name}</Chip> : null;
+    }
+    case "multi_select":
+      return (
+        <span className={cn("flex gap-1", wrap ? "flex-wrap" : "overflow-hidden")}>
+          {(value as string[]).map((id) => {
+            const option = field.config.options?.find((o) => o.id === id);
+            return option ? (
+              <Chip key={id} color={option.color} className="shrink-0">
+                {option.name}
+              </Chip>
+            ) : null;
+          })}
+        </span>
+      );
+    case "date":
+    case "created_time":
+    case "modified_time":
+      return (
+        <span className={cn("tabular-nums", lineClass)}>
+          {formatDateValue(field, String(value))}
+        </span>
+      );
+    case "url":
+      return (
+        <a
+          href={String(value)}
+          target="_blank"
+          rel="noreferrer noopener"
+          onClick={(e) => e.stopPropagation()}
+          className={cn(
+            "text-[var(--text-primary)] underline decoration-[var(--border-strong)] underline-offset-2 hover:decoration-current",
+            lineClass,
+          )}
+        >
+          {String(value).replace(/^https?:\/\//, "")}
+        </a>
+      );
+    case "email":
+      return (
+        <a
+          href={`mailto:${String(value)}`}
+          onClick={(e) => e.stopPropagation()}
+          className={cn(
+            "underline decoration-[var(--border-strong)] underline-offset-2",
+            lineClass,
+          )}
+        >
+          {String(value)}
+        </a>
+      );
+    case "user":
+    case "created_by":
+    case "modified_by": {
+      const ids = Array.isArray(value) ? (value as string[]) : [String(value)];
+      return (
+        <span className={cn("flex items-center gap-1.5", wrap ? "flex-wrap" : "overflow-hidden")}>
+          {ids.map((id) => {
+            const m = memberById.get(id);
+            return (
+              <span key={id} className="inline-flex shrink-0 items-center gap-1">
+                <Avatar name={m?.name ?? "?"} src={m?.avatarUrl} userId={id} size={18} />
+                <span className="truncate">{m?.name ?? "Unknown"}</span>
+              </span>
+            );
+          })}
+        </span>
+      );
+    }
+    case "attachment":
+      return (
+        <span className={cn("flex items-center gap-1", wrap ? "flex-wrap" : "overflow-hidden")}>
+          {(value as Attachment[]).map((a) =>
+            isImage(a.mime) ? (
+              <img
+                key={a.id}
+                src={fileUrl(baseId, a.id, "thumb")}
+                alt={a.name}
+                className="h-[22px] w-[22px] shrink-0 rounded-[4px] object-cover shadow-[0_0_0_1px_var(--border)]"
+              />
+            ) : (
+              <span
+                key={a.id}
+                className="inline-flex h-[22px] max-w-[140px] shrink-0 items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[12px]"
+              >
+                <FileText size={12} className="shrink-0 text-[var(--text-tertiary)]" />
+                <span className="truncate">{a.name}</span>
+              </span>
+            ),
+          )}
+        </span>
+      );
+    case "link":
+      return (
+        <span className={cn("flex gap-1", wrap ? "flex-wrap" : "overflow-hidden")}>
+          {(value as LinkRef[]).map((l) => (
+            <span
+              key={l.id}
+              className="inline-flex h-[20px] max-w-[200px] shrink-0 items-center rounded-[4px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent)]"
+            >
+              <span className="truncate">{l.label || `Record ${l.id}`}</span>
+            </span>
+          ))}
+        </span>
+      );
+    case "lookup":
+      return (
+        <span className={cn("block", lineClass)}>
+          {(value as unknown[]).map((v) => (v === true ? "✓" : String(v))).join(", ")}
+        </span>
+      );
+    case "formula": {
+      if (value && typeof value === "object" && "error" in (value as object))
+        return <span className="text-[12px] text-[var(--danger)]">#ERROR</span>;
+      if (typeof value === "number")
+        return (
+          <span className="block text-right tabular-nums">
+            {formatNumberValue({ ...field, type: "number" }, value)}
+          </span>
+        );
+      if (typeof value === "boolean") return <span>{value ? "true" : "false"}</span>;
+      return (
+        <span className={cn("block", lineClass)}>
+          {Array.isArray(value) ? value.join(", ") : String(value)}
+        </span>
+      );
+    }
+    default:
+      return <span className={cn("block", lineClass)}>{valueToText(field, value)}</span>;
+  }
+}

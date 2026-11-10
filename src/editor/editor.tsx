@@ -75,6 +75,14 @@ import { TurnIntoButton } from "./turn-into-button";
 
 const NO_URL_MENU_BLOCKS = new Set(["codeBlock", "table"]);
 
+/**
+ * React events bubble along the component tree, not the DOM, so this editor's handlers also
+ * hear events from anything a block portals elsewhere: a row peek or dialog opened from a
+ * linked database, which holds an editor of its own. Those are not this editor's to handle.
+ */
+const inOwnDom = (e: React.SyntheticEvent) =>
+  e.target instanceof Node && (e.currentTarget as Element).contains(e.target);
+
 function pasteSyncedCopy(editor: any, html: string): boolean {
   const ref = parseSyncedClipboard(html);
   if (!ref) return false;
@@ -385,6 +393,7 @@ function CollaborativeEditor({
   const onCommentClick = useRef<(e: React.MouseEvent) => void>(() => {});
   onCommentClick.current = (e: React.MouseEvent) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (!inOwnDom(e)) return;
     const mark = (e.target as Element | null)?.closest?.("[data-bn-thread-id]");
     if (!mark || mark.getAttribute("data-orphan") === "true") return;
     const threadId = mark.getAttribute("data-bn-thread-id");
@@ -500,6 +509,7 @@ function CollaborativeEditor({
   };
 
   const onShortcut = (e: React.KeyboardEvent) => {
+    if (!inOwnDom(e)) return;
     if ((e.target as Element).closest?.("[data-inline-composer]")) return;
     const mod = e.metaKey || e.ctrlKey;
     if (e.key === "ArrowUp" && !mod && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {

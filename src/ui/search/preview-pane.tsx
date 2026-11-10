@@ -15,7 +15,7 @@ export type PreviewSeed = {
   id: string;
   title: string;
   icon: PageIconValue;
-  kind: "page" | "database";
+  kind: "page" | "database" | "base";
   crumb?: string;
 };
 
@@ -125,7 +125,7 @@ export function PreviewPane({
       id: string;
       title: string;
       icon: PageIconValue;
-      kind: "page" | "database";
+      kind: "page" | "database" | "base";
     },
     blockId: string | null,
   ) => void;

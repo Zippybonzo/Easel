@@ -31,6 +31,7 @@ import {
   GanttChart,
   Github,
   Globe,
+  Grid3X3,
   HardDrive,
   Heading1,
   Heading2,
@@ -501,7 +502,7 @@ export function buildSlashItems(
     ["List view", "list", "Add a minimal list of pages.", List, ["minimal"]],
     ["Calendar view", "calendar", "Add a calendar of dated pages.", Calendar, ["dates"]],
     ["Timeline view", "timeline", "Add a timeline of dated pages.", GanttChart, ["gantt"]],
-    ["Chart view", "chart", "Visualise a database as a chart.", BarChart3, ["graph", "bar"]],
+    ["Chart view", "chart", "Start a new database as a chart.", BarChart3, ["graph", "bar"]],
     ["Map view", "map", "Add a map of places.", MapIcon, ["location", "places"]],
     ["Feed view", "feed", "Add a feed of pages.", Newspaper, ["posts"]],
     [
@@ -548,6 +549,44 @@ export function buildSlashItems(
     ["linked", "database", "view", "data source"],
     icon(Link2),
     () => insertFresh(editor, { type: "linkedDatabase", props: { databaseId: "", viewId: "" } }),
+  );
+
+  add(
+    "base",
+    "Base",
+    GROUPS.database,
+    "Add a base as a sub-page: linked tables, automations, interfaces and forms.",
+    ["base", "airtable", "spreadsheet", "relational", "tables", "full page"],
+    icon(Grid3X3),
+    async () => {
+      const { base } = await apiPost<{ base: { id: string; name: string } }>("/api/bases", {
+        parentType: "page",
+        parentId: context.pageId,
+        name: "Untitled base",
+      });
+      insertBlock(editor, { type: "childPage", props: { pageId: base.id, title: base.name } });
+      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+    },
+  );
+  add(
+    "linked-base",
+    "Linked base view",
+    GROUPS.database,
+    "Show a grid from a base on this page.",
+    ["base", "linked", "embed", "grid", "view"],
+    icon(Grid3X3),
+    () =>
+      insertFresh(editor, { type: "linkedBase", props: { baseId: "", tableId: "", viewId: "" } }),
+  );
+
+  add(
+    "chart",
+    "Chart",
+    GROUPS.database,
+    "Chart the data in an existing database.",
+    ["chart", "graph", "bar", "line", "donut", "pie", "number", "kpi", "metric", "visualise"],
+    icon(BarChart3),
+    () => insertFresh(editor, { type: "chart", props: { databaseId: "", viewId: "" } }),
   );
 
   add(

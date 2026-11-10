@@ -5,6 +5,7 @@ import { nowIso } from "@/lib/time";
 import { workspaceWebhookUrl } from "../auth/discord";
 import type { SessionUser } from "../auth/session";
 import { env } from "../cf";
+import { changedRecord, publishRowsLazily } from "../collab/database";
 import { runForRows } from "../data-ops/execute";
 import { getOperation, specOfRecord } from "../data-ops/store";
 import { all, run } from "../db/client";
@@ -285,6 +286,10 @@ async function setProperties(
       automationDepth: context.depth,
     });
     await enqueue({ type: "index_page", pageId: row.id });
+    publishRowsLazily(context.creator.id, context.databaseId, async () => {
+      const fresh = await loadRow(row.id, context.databaseId);
+      return fresh ? [changedRecord(fresh, Object.keys(patch))] : [];
+    });
   }
 }
 

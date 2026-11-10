@@ -1,3 +1,4 @@
+import { badRequest } from "@/lib/errors";
 import { json, requireAuthContext, route } from "@/server/api/handler";
 import { duplicatePage, requirePage } from "@/server/db/queries/pages";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
@@ -9,6 +10,7 @@ export const POST = route(async (_request, { params }) => {
   const { user } = await requireAuthContext();
   await requirePermission(user, pageId, "view");
   const source = await requirePage(pageId);
+  if (source.kind === "base") throw badRequest("Bases cannot be duplicated yet");
   await requireParentPermission(
     user,
     source.parentType,

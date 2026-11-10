@@ -10,6 +10,7 @@ import { useToast } from "../toast";
 import { type BacklinkItem, PageBacklinks } from "./page-backlinks";
 import {
   PAGE_EXTRAS_REFRESH,
+  type PageExtras as PageExtrasValue,
   VERIFY_CUSTOM_DATE,
   WIKI_CONFIRM,
   usePageExtras,
@@ -20,14 +21,16 @@ export function PageExtras({
   pageId,
   backlinks,
   badges = true,
+  seed,
 }: {
   pageId: string;
   backlinks: BacklinkItem[];
   badges?: boolean;
+  seed?: PageExtrasValue | null;
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const { extras } = usePageExtras(pageId);
+  const { extras } = usePageExtras(pageId, seed ? { pageId, extras: seed } : undefined);
   const [customOpen, setCustomOpen] = useState(false);
   const [wikiOpen, setWikiOpen] = useState(false);
   const [converting, setConverting] = useState(false);

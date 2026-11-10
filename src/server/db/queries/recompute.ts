@@ -4,6 +4,7 @@ import type { SerialisedValue } from "@/database/properties/registry.types";
 import type { AggregationId, PropertyDTO, RowDTO } from "@/database/types";
 import { nowIso } from "@/lib/time";
 import { eq, inArray } from "drizzle-orm";
+import { changedRecord, publishRowsLazily } from "../../collab/database";
 import { type CompiledFormula, type FValue, compileFormula, runFormula } from "../../formulas";
 import { formulaTypeFor, propTypeMap, toFormulaValue } from "../../formulas/bridge";
 import { enqueueMany } from "../../queue/producer";
@@ -136,6 +137,7 @@ export async function recomputeRows(
 
   const rollups = rollupContext();
   const stmts: any[] = [];
+  const changed = new Map<string, Set<string>>();
   const updatedAt = nowIso();
   let computed = 0;
 
@@ -166,6 +168,7 @@ export async function recomputeRows(
       computed++;
       const s = core.serialise(result as any, prop.config, lookup);
       if (unchanged(stored.get(`${row.id}:${prop.id}`), s)) continue;
+      (changed.get(row.id) ?? changed.set(row.id, new Set()).get(row.id)!).add(prop.id);
       stmts.push(
         db()
           .insert(propertyValues)
@@ -196,6 +199,13 @@ export async function recomputeRows(
 
   for (let i = 0; i < stmts.length; i += 50)
     await db().batch(stmts.slice(i, i + 50) as [any, ...any[]]);
+
+  // Computed values arrive after the write that caused them; peers get them as later upserts.
+  if (changed.size)
+    publishRowsLazily(null, databaseId, async () => {
+      const fresh = await loadRowsWithProps([...changed.keys()], databaseId, propMap);
+      return fresh.map((row) => changedRecord(row, [...(changed.get(row.id) ?? [])]));
+    });
 
   return computed;
 }

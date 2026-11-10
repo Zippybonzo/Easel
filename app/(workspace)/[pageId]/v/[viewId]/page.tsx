@@ -1,6 +1,7 @@
 import { resolvePageStyle } from "@/lib/page-style";
 import { getAuth } from "@/server/auth/current-user";
 import { first } from "@/server/db/client";
+import { loadDatabase } from "@/server/db/queries/database";
 import {
   getPage,
   onlyVisible,
@@ -9,6 +10,8 @@ import {
   visiblePageTitle,
 } from "@/server/db/queries/pages";
 import { atLeast, resolvePagePermission } from "@/server/permissions";
+import { resolveShellWorkspace } from "@/server/tenancy/shell";
+import { pageExtrasOf } from "@/server/wiki/verification";
 import { PageView } from "@/ui/app/page-view";
 import { PageChrome } from "@/ui/app/shell";
 import { WorkspaceGuard } from "@/ui/app/workspace-guard";
@@ -36,8 +39,15 @@ export default async function ViewRoute({
   ancestorRows.catch(() => {});
   const auth = await getAuth();
   const user = auth?.user ?? null;
-  const [level, page, view, ancestors, chrome] = await Promise.all([
-    resolvePagePermission(user, pageId),
+  const levelPromise = resolvePagePermission(user, pageId);
+  // Same seed as the page route: the store would otherwise fetch the schema before any rows.
+  const database = loadDatabase(pageId, null, { viewer: user, level: levelPromise }).catch(
+    () => null,
+  );
+  const rolePromise = resolveShellWorkspace().then((ctx) => ctx?.role ?? null);
+  rolePromise.catch(() => {});
+  const [level, page, view, ancestors, chrome, schema, role] = await Promise.all([
+    levelPromise,
     getPage(pageId),
     first(
       "SELECT 1 AS ok FROM views WHERE id = ? AND (container_id = ? OR (database_id = ? AND container_id IS NULL))",
@@ -45,6 +55,8 @@ export default async function ViewRoute({
     ),
     ancestorRows.then((rows) => onlyVisible(user, rows)),
     pageChromeState(user?.id ?? null, pageId),
+    database,
+    rolePromise,
   ]);
   if (level === "none") notFound();
   if (!page || page.kind !== "database" || !view) notFound();
@@ -104,6 +116,8 @@ export default async function ViewRoute({
         canEdit={atLeast(level, "edit")}
         backlinks={[]}
         viewId={viewId}
+        database={schema}
+        extras={await pageExtrasOf(page, level, role)}
       />
     </>
   );

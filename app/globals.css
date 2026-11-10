@@ -1193,3 +1193,22 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 .auth-float {
   animation: auth-float 6s var(--ease-in-out) infinite alternate;
 }
+
+/* A cell or card another collaborator just changed: a short tint in their colour. */
+.easel-collab-flash {
+  opacity: 0;
+  animation: easel-collab-flash 1.4s ease-out;
+}
+@keyframes easel-collab-flash {
+  0% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .easel-collab-flash {
+    animation-duration: 0.01s;
+  }
+}

@@ -1,12 +1,16 @@
 "use client";
 
+import type { Room, RoomDelta } from "@/collab/room";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type BoardMove, type CardDrop, applyBoardMove, planBoardMove, undoOf } from "./board-move";
 import { activeFilter } from "./filters";
+import { type LiveChange, applyDelta, createCoalescer } from "./live-delta";
+import { peekDatabaseSeed, spendDatabaseSeed } from "./seed";
 import { sortRows } from "./sorts";
 import { sourceById, sourceDatabase, sourcesOf } from "./sources";
 import type {
+  AggregationId,
   DatabaseDTO,
   DateWindow,
   FilterGroup,
@@ -51,6 +55,10 @@ export type DatabaseDataOptions = {
   queryRows?: boolean;
   onError?: (message: string) => void;
   virtual?: VirtualView;
+  /** The database's shared room: committed changes from collaborators arrive through it. */
+  room?: Room<any>;
+  /** Called after a collaborator's change was applied, with the cells it touched. */
+  onLiveChange?: (changes: LiveChange[], actor: RoomDelta["actor"]) => void;
 };
 
 const UNQUERIED_LAYOUTS = new Set(["dashboard"]);
@@ -207,9 +215,13 @@ export const markReload = (log: MoveLog): ReloadMark => ({ busy: log.active > 0,
 export const reloadIsStale = (log: MoveLog, mark: ReloadMark): boolean =>
   mark.busy || log.active > 0 || log.seq !== mark.seq;
 
-function initialState(databaseId: string, options: DatabaseDataOptions) {
+function initialState(
+  databaseId: string,
+  options: DatabaseDataOptions,
+  seed: DatabaseDTO | null = null,
+) {
   const schemaKey = `${databaseId}:${options.ownerBlockId ?? ""}`;
-  const container = options.virtual?.container ?? schemaCache.get(schemaKey) ?? null;
+  const container = options.virtual?.container ?? schemaCache.get(schemaKey) ?? seed ?? null;
   const known = (id: string | undefined) => !!id && !!container?.views.some((v) => v.id === id);
   const viewId = known(options.initialViewId)
     ? options.initialViewId
@@ -230,7 +242,14 @@ function initialState(databaseId: string, options: DatabaseDataOptions) {
 
 export function useDatabaseData(databaseId: string, options: DatabaseDataOptions = {}) {
   const virtual = options.virtual;
-  const [initial] = useState(() => initialState(databaseId, options));
+  // A server-rendered schema for this page, if any: starting from it lets the first rows
+  // request go out with the first render instead of after a schema fetch.
+  const [seed] = useState(() =>
+    virtual || options.ownerBlockId ? null : peekDatabaseSeed(databaseId),
+  );
+  const [initial] = useState(() => initialState(databaseId, options, seed));
+  // Only a seed that actually became the schema stands in for the first schema fetch.
+  const seededFor = useRef(seed && initial.container === seed ? seed.pageId : undefined);
   const [container, setDatabase] = useState<DatabaseDTO | null>(initial.container);
   const [viewId, setViewIdState] = useState<string | undefined>(initial.viewId);
   const [result, setResult] = useState<QueryResult | null>(initial.result);
@@ -288,6 +307,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     queryRows: options.queryRows !== false,
     onError: options.onError,
     virtual,
+    onLiveChange: options.onLiveChange,
   });
   live.current = {
     container,
@@ -300,6 +320,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     queryRows: options.queryRows !== false,
     onError: options.onError,
     virtual,
+    onLiveChange: options.onLiveChange,
   };
 
   useEffect(() => {
@@ -456,7 +477,11 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
 
   useEffect(() => {
     if (live.current.virtual) return;
-    void loadSchemaSafely();
+    if (seed) spendDatabaseSeed(seed);
+    if (!seed || seededFor.current !== databaseId) {
+      seededFor.current = undefined;
+      void loadSchemaSafely();
+    }
     apiGet<{ users: Member[] }>("/api/members")
       .then((r) => setMembers(r.users))
       .catch(() => {});
@@ -657,6 +682,70 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     }, QUIET_RELOAD_MS);
   }, [loadRows]);
   reloadSoon.current = scheduleQuietReload;
+
+  // Committed changes from collaborators. The server publishes them after they are written,
+  // so they are applied here in place; only what cannot be placed with certainty (schema, a
+  // grouped view, a search, a mass change) falls back to one coalesced quiet reload.
+  const liveSync = useRef<ReturnType<typeof createCoalescer> | null>(null);
+  liveSync.current ??= createCoalescer(() => {
+    void loadSchema()
+      .catch(() => null)
+      .then(() => {
+        const current = live.current.view;
+        const latest = resultRef.current;
+        if (!current) return;
+        const loaded = latest?.groups
+          ? Math.max(0, ...latest.groups.map((g) => g.rows?.length ?? 0))
+          : (latest?.rows.length ?? 0);
+        const base = live.current.localState.limit ?? current.options.loadLimit ?? 50;
+        return loadRows(current, { limit: Math.min(10000, Math.max(base, loaded)) }, "quiet");
+      });
+  }, 250);
+
+  const onRoomData = options.room?.onData;
+  useEffect(() => {
+    if (!onRoomData || live.current.virtual) return;
+    return onRoomData((delta) => {
+      const { view: current, database: source, localState } = live.current;
+      const structural =
+        delta.kind === "schema" || delta.kind === "views" || delta.kind === "resync";
+      const latest = resultRef.current;
+      if (structural || !current || !source || !latest || current.databaseId !== delta.scope) {
+        if (structural) liveSync.current?.request();
+        return;
+      }
+      if (moves.current.active > 0) {
+        scheduleQuietReload();
+        return;
+      }
+      const aggregations = current.options.aggregations;
+      const outcome = applyDelta(latest, delta, {
+        properties: new Map(source.properties.map((p) => [p.id, p])),
+        filter: localState.filter ?? current.filter ?? null,
+        sorts: localState.sorts ?? current.sorts,
+        groupPropertyId: (localState.groupBy ?? current.group)?.propertyId ?? null,
+        search: localState.search ?? "",
+        protectedCells: new Set(edits.current.last.keys()),
+        aggregates: (aggregations as Record<string, AggregationId> | undefined) ?? null,
+        userId: null,
+      });
+      if (outcome.result !== latest) {
+        resultRef.current = outcome.result;
+        setResult(outcome.result);
+      }
+      if (outcome.changes.length) live.current.onLiveChange?.(outcome.changes, delta.actor);
+      if (outcome.reload) scheduleQuietReload();
+    });
+  }, [onRoomData, scheduleQuietReload, loadSchema, loadRows]);
+
+  // A client that joins an empty room loaded before its socket was registered: look once more.
+  const joined = useRef(false);
+  const roomConnected = !!options.room?.connected;
+  useEffect(() => {
+    if (!roomConnected || joined.current) return;
+    joined.current = true;
+    if (resultRef.current && options.room && options.room.peers.length === 0) scheduleQuietReload();
+  }, [roomConnected]);
 
   const rollback = useCallback((edit: Edit) => {
     const restore = rollbackOf(edits.current, edit);

@@ -1,0 +1,233 @@
+# Bases
+
+A base is a set of linked tables built for volume: real typed columns, server-side paging,
+filters and aggregates in SQL, imports in chunks, and automations, interface pages and forms
+built in. It sits a tier above standard databases, which keep one `property_values` row per
+cell and are tuned for documents first.
+
+## A base is a page
+
+A base is a `pages` row with `kind = 'base'` plus a `bases` registry row with the same id. The
+page gives it everything pages have: the `/<pageId>` URL, a place in the sidebar tree (Private,
+a teamspace, or under another page), drag-and-drop moves, favourites, recents, breadcrumbs,
+title and icon, sharing, trash and restore. `/w/<slug>/bases` lists every base you can open.
+
+Access is the page permission, mapped onto what a base allows:
+
+| Page permission | Base access |
+|---|---|
+| none | cannot open it |
+| view, comment | read records, views, automations, interfaces, forms |
+| edit | create, edit and delete records; create and change views; press buttons |
+| full | change structure (tables, fields), automations, forms, interfaces, sharing |
+
+Trashing the page closes the base (its API answers 404) and pauses its schedules; restoring it
+brings everything back. When the daily cron purges the page from the trash, `purgeDeletedBases`
+destroys the base's storage and registry rows. Bases cannot be duplicated yet; Duplicate is
+hidden for them and the API refuses it.
+
+## Storage
+
+Each base's tables, fields, views, records, link tables, automations, run log, interface pages,
+forms and connector settings live in the base's own database, behind a small driver
+(`src/server/bases/store`):
+
+- **Dedicated database (`d1`)** — used when `CLOUDFLARE_D1_API_TOKEN` and an account id
+  (`CLOUDFLARE_ACCOUNT_ID`, falling back to `R2_ACCOUNT_ID`) are set. Creating a base creates a
+  D1 database named `easel-base-<id>` over Cloudflare's REST API; queries go to
+  `POST /accounts/:account/d1/database/:uuid/query` (`{ sql, params }`, or `{ batch: [...] }` for
+  atomic batches). The registry stores the database uuid.
+- **Shared storage (`shared`)** — the fallback for local development and unconfigured installs:
+  the same schema inside the main `DB` binding, every table name prefixed with `bx_<baseid>_`.
+  Nothing is second-class about it; it is what the test suite and `next dev` run on.
+
+The base header shows which one a base uses. A base created as shared stays shared.
+
+Only what must be found without opening a base stays in the main database (`drizzle/0016_bases.sql`):
+
+| Table | Holds |
+|---|---|
+| `bases` | id (= page id), workspace, storage driver, D1 database id, creator, timestamps |
+| `base_tokens` | public form tokens and incoming-webhook tokens → base and target |
+| `base_schedules` | next run time of scheduled automations and connector syncs |
+
+### Real columns
+
+A table is a physical table `t_<tableId>` with `id INTEGER PRIMARY KEY AUTOINCREMENT`, created
+and modified time and author, and one column `c_<fieldId>` per stored field. Every identifier is
+built in `src/server/bases/ident.ts` from server-generated ULIDs checked against a strict regex;
+names people type are only ever data, and every value is a bound parameter. Columns are declared
+without a type so a field can change type with one `UPDATE`.
+
+Filters (nested and/or groups), multi-sorts, grouping, search and summary aggregates compile to
+SQL (`src/server/bases/sql.ts`). The same semantics run in memory in `src/bases/filter-eval.ts`
+for colour rules, automation transitions and form conditions, and a test checks both agree.
+Lists and select options are bound as one JSON parameter and read with `json_each`, so a filter
+never approaches D1's 100-parameter limit.
+
+Links are a junction table `l_<fieldId>(a, b)` with an index on `(b, a)`, shared by the field and
+its inverse in the other table. Lookups, rollups and counts are correlated subqueries over the
+junction, so they filter and sort in SQL too. Formulas run in the existing formula engine
+(`src/server/formulas`) when records are read; they cannot be filtered or sorted on.
+
+Indexes: sorting or grouping a view by a field creates an index on its column.
+
+### Limits
+
+| Limit | Value | Why |
+|---|---|---|
+| Stored fields per table | 90 | D1 allows 100 columns; 5 are system columns |
+| Tables per base | 50 | |
+| Bound parameters per statement | 100 | D1; inserts are sized to it (rows per INSERT = ⌊100 / (columns + 4)⌋) |
+| Statement size | 100 KB | D1 |
+| Rows per page request | 500 (grid pages 100) | |
+| Import chunk | 2,000 rows, 4 MB per request | the browser parses files and uploads in chunks |
+| URL / Google Sheets source | 8 MB | |
+| Scheduled sync | 20,000 rows per run | |
+| Records per bulk write | unbounded (one `UPDATE … WHERE id IN (SELECT …)`) | |
+| Select options | 500 | |
+| Database size | 10 GB per base on `d1`; the main database's limit on `shared` | D1 |
+
+## Field types
+
+Single line text, long text, number (precision, thousands separator), currency (symbol,
+precision), percent, checkbox, single select and multiple select (coloured options), date and
+date-time, email, URL, phone, rating (3–10), person (one or several workspace members),
+attachment (uploads through the existing file pipeline, served by
+`/api/bases/:id/files/:fileId` to anyone who can read the base, only for files the base
+references), autonumber, created time, last modified time, created by, last modified by, link
+to another record (both ways), lookup, rollup (sum, average, min, max, count, count values,
+count unique, join), count, formula, and button (runs an automation for that record).
+
+Changing a field's type converts values in place: numbers, dates and checkboxes are parsed from
+text, and text becomes select options by distinct value.
+
+## Imports and connectors
+
+CSV and TSV, Excel `.xlsx` (one sheet, or every sheet as its own table), pasted cells, a Google
+Sheet by link, a CSV or JSON URL, and any Easel database (through its CSV export). Files are
+parsed in the browser (`src/bases/csv.ts`, `src/bases/xlsx.ts` — a zip reader on the platform's
+`DecompressionStream`, no dependency), field types are inferred from samples
+(`src/bases/infer.ts`), and the mapping is shown before anything is written. Rows go up 2,000
+at a time; unknown select options are created on the way.
+
+Google Sheets links are rebuilt from the sheet and tab id into the fixed export URL on
+`docs.google.com`. URL sources go through `fetchPublic` (`src/server/bases/net.ts`): public
+http(s) hosts only, every redirect re-checked, timeouts and size caps. A remote import can be kept
+in sync — every 1 to 168 hours, upserting by a chosen key field — and synced on demand.
+
+Export: `GET /api/bases/:id/tables/:tableId/export.csv?viewId=` streams the whole table as the view
+shows it.
+
+## Automations
+
+Triggers: record created, record updated (optionally only when chosen fields change), record
+matches conditions, record enters a view (both fire on the transition into matching), form
+submitted, schedule (every N hours, daily, weekly, or cron), incoming webhook, and button pressed.
+
+Actions: create record, update record(s), delete record(s), find records, Discord message,
+Easel notification, HTTP request, if / otherwise if / otherwise, repeat for each, wait, and set
+variables (formula expressions over `{{tokens}}`). Templates use `{{trigger.record.Field}}`,
+`{{steps.<id>.…}}`, `{{vars.name}}`, `{{item}}` inside a repeat; the editor has a token picker.
+
+- **Test run** runs the automation for real against a chosen record (or the newest) and shows
+  each step's input and output.
+- **Run history** keeps the last 200 runs per automation with status, duration and the step log.
+- **Retries**: network failures and 5xx/429 answers retry from the failed step after 30s, 60s and
+  120s. Five failed runs in a row turn the automation off and notify its creator.
+- **Loop guard**: writes made by automations carry a depth; nothing fires past depth 3.
+- **Rate cap**: 500 runs per automation per hour.
+- Schedules are checked by the hourly cron, so a run starts within the hour it is due.
+- Runs go through the `JOBS` queue (`base_automation`, `base_sync` jobs). Under `next dev`,
+  which has no queue consumer, they run in the background of the request instead, and waits
+  become timers capped at two minutes.
+
+Incoming webhooks: `POST /api/bases/hooks/<token>` with up to 64 KB of JSON; rate limited per
+token and per address. The URL is shown in the trigger; `PATCH …/automations/:id` with
+`{ "regenerateWebhook": true }` issues a new token.
+
+## Interfaces
+
+Pages of elements on a 12-column grid: heading, text, divider, number, chart (bar, line, area,
+pie, donut; recharts loaded on demand), record list, kanban, record detail (follows a list's
+selection), filter control (applies to every element on the page showing the same table) and
+button (runs a scheduled or webhook automation, or opens a form). Edit mode drags, resizes and
+configures elements; starter layouts: dashboard, record review, list and detail. Numbers and
+charts are aggregated in SQL (`POST /api/bases/:id/chart`).
+
+## Forms
+
+Each form writes to one table: pick and order questions, labels, help text, required, show-if
+conditions on earlier answers, cover colour, title and description, thank-you message, optional
+redirect, prefill from `?prefill_<Question>=`, and members-only. The public page is
+`/bf/<token>`; submissions go to `POST /bf/<token>/submit`, which is rate limited (10 a minute per
+address, 30 for signed-in people), checks Turnstile when configured and a honeypot, validates
+every answer by field type on the server, creates the record and fires "form submitted".
+
+## Pages and editor
+
+- The `/base` slash item creates a base as a sub-page and inserts a link to it.
+- The "Linked base view" block embeds a grid view of a base table in a page, with filters,
+  sorts and hidden fields of its own; records open in a panel portalled to the body.
+- Links, `@` mentions and page embeds work because a base is a page.
+
+## Realtime
+
+The base screen joins the shared room `base:<baseId>` (`src/collab`). People see who is here and
+where (per table and view), live pointers in grid content coordinates, the cell each person has
+selected or is editing, and rows they selected. Every write path publishes deltas after it
+commits (`src/server/bases/publish.ts`, batched per request): `upsert` with the record's values
+for up to 200 records, `delete`, `resync` for larger writes and import chunks (throttled to one
+every 5 seconds plus one at the end), and `schema` / `views` for structure. Clients patch loaded
+records in place, never over a cell being edited, flash changed cells in the editor's colour, and
+refetch the window only when a change could move a record in the view.
+
+## Environment
+
+| Variable | Purpose |
+|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | Account for per-base D1 databases (defaults to `R2_ACCOUNT_ID`) |
+| `CLOUDFLARE_D1_API_TOKEN` | API token with **D1 Edit**; without it new bases use shared storage |
+
+No new bindings. Before production: create an API token scoped to the account with
+`Account › D1 › Edit`, set it with `npx wrangler secret put CLOUDFLARE_D1_API_TOKEN`, and apply
+migration `0016_bases`. Bases created before the token is set stay on shared storage.
+
+## API
+
+```
+GET/POST   /api/bases                                    list, create (page placement + starter)
+GET        /api/bases/:id                                schema bundle
+POST       /api/bases/:id/tables                         PATCH/DELETE /api/bases/:id/tables/:tableId
+POST       /api/bases/:id/tables/:tableId/fields         PATCH/DELETE /api/bases/:id/fields/:fieldId
+POST       /api/bases/:id/tables/:tableId/views          PATCH/DELETE /api/bases/:id/views/:viewId
+POST       /api/bases/:id/tables/:tableId/query          filter tree, sorts, group, search, offset/limit or keyset
+POST       /api/bases/:id/tables/:tableId/aggregate      summary row
+POST/PATCH /api/bases/:id/tables/:tableId/records        create / update up to 500
+POST       /api/bases/:id/tables/:tableId/records/bulk   update or delete by ids or "all matching, except"
+POST       /api/bases/:id/tables/:tableId/records/restore
+GET/DELETE /api/bases/:id/tables/:tableId/records/:recordId
+POST       /api/bases/:id/tables/:tableId/records/:recordId/button/:fieldId
+POST       /api/bases/:id/tables/:tableId/import         one chunk of rows
+GET        /api/bases/:id/tables/:tableId/export.csv
+POST       /api/bases/:id/chart                          grouped aggregates
+POST       /api/bases/:id/fetch-source                   Google Sheet / CSV / JSON URL for the import preview
+GET/POST   /api/bases/:id/syncs                          POST/PATCH/DELETE /api/bases/:id/syncs/:syncId
+GET/POST   /api/bases/:id/automations                    GET/PATCH/DELETE …/:automationId, POST …/test, …/run, GET …/runs
+GET/POST   /api/bases/:id/interfaces                     GET/PATCH/DELETE …/:interfaceId
+GET/POST   /api/bases/:id/forms                          GET/PATCH/DELETE …/:formId
+GET        /api/bases/:id/files/:fileId
+POST       /api/bases/hooks/:token                       (public)
+POST       /bf/:token/submit                             (public)
+```
+
+## Not done yet
+
+- Duplicating a base; manual row ordering (records follow sorts, or creation order).
+- Formula fields cannot be filtered, sorted or grouped on (they are computed on read).
+- Grouping is one level; group headers have counts but no per-group summaries.
+- Kanban, gallery and calendar are not virtualised (kanban loads 50 cards per column at a time).
+- Locked and personal views; record comments; field-level permissions; a public read-only share
+  of a base or view.
+- Scheduled automations and syncs run at most hourly (the existing hourly cron).
+- A base moving between `shared` and `d1` storage.

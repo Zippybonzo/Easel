@@ -71,6 +71,45 @@ export async function readPageWikiState(
   };
 }
 
+/**
+ * What `GET /api/pages/:id/verification` returns, built from a page row the route already
+ * has, so the page can render with it instead of fetching it after hydration.
+ */
+export async function pageExtrasOf(
+  page: {
+    workspaceId: string | null;
+    verifiedBy: string | null;
+    verifiedAt: string | null;
+    verificationExpiresAt: string | null;
+    pageSettingsJson: { wiki?: boolean; backlinks?: unknown } | null;
+  },
+  level: PermissionLevel,
+  role: WorkspaceRole | null,
+): Promise<{
+  verification: VerificationDTO | null;
+  wiki: boolean;
+  backlinksMode: BacklinksMode;
+  canVerify: boolean;
+}> {
+  const settings = page.pageSettingsJson;
+  return {
+    verification: page.workspaceId
+      ? await verificationOf(
+          {
+            verified_by: page.verifiedBy,
+            verified_at: page.verifiedAt,
+            verification_expires_at: page.verificationExpiresAt,
+          },
+          page.workspaceId,
+          new Date(),
+        )
+      : null,
+    wiki: settings?.wiki === true,
+    backlinksMode: parseBacklinksMode(settings?.backlinks),
+    canVerify: !!role && canVerify(level, role),
+  };
+}
+
 async function verificationOf(
   row: VerificationRow | null,
   workspaceId: string,

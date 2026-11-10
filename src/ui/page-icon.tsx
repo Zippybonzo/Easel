@@ -20,13 +20,13 @@ export function PageIcon({
 }: {
   icon: PageIconValue;
   size?: number;
-  kind?: "page" | "database";
+  kind?: "page" | "database" | "base";
   className?: string;
   fallback?: boolean;
 }) {
   if (!icon) {
     if (!fallback) return null;
-    const Fallback = kind === "database" ? Table2 : FileText;
+    const Fallback = kind === "database" || kind === "base" ? Table2 : FileText;
     return (
       <Fallback size={size} className={cn("shrink-0 text-[var(--text-tertiary)]", className)} />
     );
