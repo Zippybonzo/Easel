@@ -4,7 +4,17 @@ import { cn } from "@/lib/cn";
 import { apiPatch, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
-import { ChevronDown, MoreHorizontal, PanelLeft, Pencil, Plus, Trash2, Upload } from "@/ui/icons";
+import {
+  ChevronDown,
+  Lock,
+  MoreHorizontal,
+  PanelLeft,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+  User,
+} from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { RevealOnReady } from "@/ui/reveal";
@@ -276,6 +286,14 @@ function ViewSidebar({
               setSchema(res.schema);
               onSelect(res.view.id);
             }}
+            onPatchConfig={async (patch) => {
+              try {
+                await basePatch(`/api/bases/${baseId}/views/${v.id}`, { config: patch });
+                await refresh();
+              } catch (e) {
+                toast((e as Error).message, { tone: "error" });
+              }
+            }}
             onSelect={() => onSelect(v.id)}
           />
         ))}
@@ -313,6 +331,7 @@ function ViewRow(props: {
   onRenameDone: () => Promise<void>;
   onDelete: () => Promise<void>;
   onDuplicate: () => Promise<void>;
+  onPatchConfig: (patch: Partial<ViewConfig>) => void;
   onSelect: () => void;
 }) {
   const { view } = props;
@@ -346,6 +365,12 @@ function ViewRow(props: {
           className="shrink-0 text-[var(--text-secondary)]"
         />
         <span className="truncate">{view.name}</span>
+        {view.config.locked ? (
+          <Lock size={12} className="shrink-0 text-[var(--text-tertiary)]" aria-label="Locked" />
+        ) : null}
+        {view.config.personalFor ? (
+          <User size={12} className="shrink-0 text-[var(--text-tertiary)]" aria-label="Personal" />
+        ) : null}
       </button>
       {props.canEdit ? (
         <Menu modal={false}>
@@ -363,6 +388,20 @@ function ViewRow(props: {
               Rename view
             </MenuItem>
             <MenuItem onSelect={() => void props.onDuplicate()}>Duplicate view</MenuItem>
+            <MenuItem
+              icon={<Lock size={15} />}
+              onSelect={() => props.onPatchConfig({ locked: !view.config.locked })}
+            >
+              {view.config.locked ? "Unlock view" : "Lock view"}
+            </MenuItem>
+            <MenuItem
+              icon={<User size={15} />}
+              onSelect={() =>
+                props.onPatchConfig({ personalFor: view.config.personalFor ? null : "me" })
+              }
+            >
+              {view.config.personalFor ? "Make collaborative" : "Make personal"}
+            </MenuItem>
             {props.canDelete ? (
               <>
                 <MenuSeparator />
@@ -471,6 +510,10 @@ export function DataTab({
   const onConfig = useCallback(
     (patch: Partial<ViewConfig>) => {
       if (!view) return;
+      if (view.config.locked && patch.locked !== false) {
+        toast("This view is locked. Unlock it from the view's menu to change it.");
+        return;
+      }
       patchView({ ...view, config: { ...view.config, ...patch } });
       if (!canEdit) return;
       pending.current = { ...pending.current, ...patch };

@@ -32,6 +32,7 @@ import {
   toPublicForm,
   validateAnswers,
 } from "../../forms";
+import type { BaseField } from "../../types";
 import { baseDelete, basePatch, basePost } from "../api";
 import { useBase } from "../context";
 import { FilterEditor } from "../filter-editor";
@@ -371,6 +372,12 @@ function FormBuilder({
                   onChange={(e) => setQ(i, { help: e.target.value })}
                   className="mt-1.5 h-7 text-[13px]"
                 />
+                <DefaultValueInput
+                  field={field}
+                  value={q.defaultValue}
+                  disabled={!canManage}
+                  onChange={(defaultValue) => setQ(i, { defaultValue })}
+                />
                 <div className="mt-1.5 flex items-center gap-3 text-[13px]">
                   <label className="flex items-center gap-1.5">
                     <Checkbox
@@ -510,4 +517,89 @@ function FormBuilder({
       </div>
     </div>
   );
+}
+
+const TEXT_DEFAULTS = new Set(["text", "long_text", "email", "url", "phone"]);
+const NUMBER_DEFAULTS = new Set(["number", "currency", "percent", "rating"]);
+
+/**
+ * The answer a question starts with. Offered for the types whose value is one plain thing to
+ * type or pick; a prefill link still wins over it.
+ */
+function DefaultValueInput({
+  field,
+  value,
+  disabled,
+  onChange,
+}: {
+  field: BaseField;
+  value: unknown;
+  disabled: boolean;
+  onChange: (value: unknown) => void;
+}) {
+  const className = "mt-1.5 h-7 text-[13px]";
+  if (TEXT_DEFAULTS.has(field.type))
+    return (
+      <Input
+        value={typeof value === "string" ? value : ""}
+        placeholder="Default answer (optional)"
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value || null)}
+        className={className}
+      />
+    );
+  if (NUMBER_DEFAULTS.has(field.type))
+    return (
+      <Input
+        type="number"
+        value={typeof value === "number" ? String(value) : ""}
+        placeholder="Default answer (optional)"
+        disabled={disabled}
+        onChange={(e) => {
+          const n = e.target.value === "" ? null : Number(e.target.value);
+          onChange(n !== null && Number.isFinite(n) ? n : null);
+        }}
+        className={className}
+      />
+    );
+  if (field.type === "date")
+    return (
+      <Input
+        type="date"
+        aria-label="Default answer"
+        value={typeof value === "string" ? value.slice(0, 10) : ""}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value || null)}
+        className={className}
+      />
+    );
+  if (field.type === "single_select")
+    return (
+      <select
+        aria-label="Default answer"
+        value={typeof value === "string" ? value : ""}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value || null)}
+        className="mt-1.5 h-7 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[13px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:shadow-[var(--shadow-focus)]"
+      >
+        <option value="">No default answer</option>
+        {(field.config.options ?? []).map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name}
+          </option>
+        ))}
+      </select>
+    );
+  if (field.type === "checkbox")
+    return (
+      <label className="mt-1.5 flex items-center gap-1.5 text-[13px]">
+        <Checkbox
+          checked={value === true}
+          disabled={disabled}
+          onCheckedChange={(v) => onChange(v ? true : null)}
+        />{" "}
+        Ticked by default
+      </label>
+    );
+  return null;
 }

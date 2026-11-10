@@ -44,6 +44,7 @@ import {
   GitBranch,
   History,
   Plus,
+  RefreshCw,
   Repeat2,
   Trash2,
   Workflow,
@@ -1018,10 +1019,12 @@ function TriggerEditor({
   onChange,
   forms,
   webhookUrl,
+  onRegenerateWebhook,
 }: {
   trigger: Trigger;
   onChange: (t: Trigger) => void;
   forms: FormDTO[];
+  onRegenerateWebhook?: () => void;
   webhookUrl: string | null;
 }) {
   const { bundle, fieldsOf, viewsOf } = useBase();
@@ -1282,6 +1285,17 @@ function TriggerEditor({
               >
                 <Copy size={14} />
               </Button>
+              {onRegenerateWebhook ? (
+                <Button
+                  size="iconSm"
+                  variant="subtle"
+                  aria-label="Regenerate webhook URL"
+                  title="Regenerate: the current URL stops working"
+                  onClick={onRegenerateWebhook}
+                >
+                  <RefreshCw size={14} />
+                </Button>
+              ) : null}
             </div>
           ) : (
             <p className="text-[13px] text-[var(--text-secondary)]">
@@ -1618,6 +1632,13 @@ function AutomationEditor({
               : null
           }
           onChange={(trigger) => setDraft({ ...draft, trigger })}
+          onRegenerateWebhook={async () => {
+            // Anything still posting to the old URL starts failing, so this is never silent.
+            if (!window.confirm("Regenerate this webhook URL? The current URL will stop working."))
+              return;
+            if (await save({ regenerateWebhook: true } as Partial<AutomationInput>))
+              toast("New webhook URL generated");
+          }}
         />
         <StepList
           steps={draft.steps}

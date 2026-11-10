@@ -22,7 +22,15 @@ import { nowIso } from "@/lib/time";
 import { compileFormula } from "@/server/formulas";
 import { convertStatements } from "./convert";
 import { formulaTypes } from "./formula";
-import { assertId, columnName, indexName, junctionName, quoteColumn, tableName } from "./ident";
+import {
+  assertId,
+  columnName,
+  indexName,
+  junctionName,
+  orderIndexName,
+  quoteColumn,
+  tableName,
+} from "./ident";
 import { publishBaseDelta } from "./publish";
 import type { OpenBase } from "./registry";
 import { fieldsOf, invalidateSchema, loadSchema } from "./schema";
@@ -42,13 +50,40 @@ async function refresh(
 
 const T = (open: OpenBase, logical: string) => open.store.table(logical);
 
+/**
+ * A table's own row order is `coalesce(_pos, id)`: records sit in creation order until someone
+ * drags one, and only moved records carry a `_pos`. The expression index keeps that order as
+ * cheap to page through as the primary key.
+ */
+export const rowOrderIndexDdl = (open: OpenBase, tableId: string): Statement => ({
+  sql: `CREATE INDEX IF NOT EXISTS ${T(open, orderIndexName(tableId))} ON ${T(open, tableName(tableId))} (coalesce("_pos", "id"), "id")`,
+});
+
 function recordTableDdl(open: OpenBase, tableId: string): Statement[] {
   const t = T(open, tableName(tableId));
   return [
     {
-      sql: `CREATE TABLE IF NOT EXISTS ${t} ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "_created_at" TEXT NOT NULL, "_updated_at" TEXT NOT NULL, "_created_by" TEXT, "_updated_by" TEXT)`,
+      sql: `CREATE TABLE IF NOT EXISTS ${t} ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "_created_at" TEXT NOT NULL, "_updated_at" TEXT NOT NULL, "_created_by" TEXT, "_updated_by" TEXT, "_pos" REAL)`,
     },
+    rowOrderIndexDdl(open, tableId),
   ];
+}
+
+/** Brings a base created before `_pos` existed up to the current layout. Safe to repeat. */
+export async function upgradeStorage(open: OpenBase): Promise<void> {
+  if (open.schema.version >= 2) return;
+  for (const table of open.schema.tables) {
+    const t = T(open, tableName(table.id));
+    // No "ADD COLUMN IF NOT EXISTS" in SQLite: an earlier, interrupted upgrade may have got
+    // this far already, and a duplicate-column error then means there is nothing to do.
+    await open.store.run(`ALTER TABLE ${t} ADD COLUMN "_pos" REAL`).catch(() => {});
+    await open.store.batch([rowOrderIndexDdl(open, table.id)]);
+  }
+  await open.store.run(
+    `INSERT OR REPLACE INTO ${T(open, "_meta")} (key, value) VALUES ('schema_version', '2')`,
+  );
+  open.schema.version = 2;
+  invalidateSchema(open.base.id);
 }
 
 export function requireTable(open: OpenBase, tableId: string) {

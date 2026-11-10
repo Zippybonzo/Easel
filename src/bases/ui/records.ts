@@ -30,6 +30,9 @@ export type QuerySpec = {
 export class RecordWindow {
   total: number | null = null;
   groups: GroupInfo[] | null = null;
+  /** The view's column summaries, asked for per group too. Set by the grid; not part of the
+   * query's identity, so changing a summary refetches the groups without dropping the rows. */
+  groupAggregates: Record<string, string> | undefined;
   error: string | null = null;
   private pages = new Map<number, RecordDTO[]>();
   private inflight = new Map<number, Promise<void>>();
@@ -70,12 +73,16 @@ export class RecordWindow {
         offset: page * PAGE_SIZE,
         limit: PAGE_SIZE,
         withTotal: this.total === null || page === 0,
-        withGroups: !!this.spec.groupBy && (this.groups === null || page === 0),
+        withGroups: !!this.spec.groupBy && (this.groups === null || page === 0 || this.groupsStale),
+        groupAggregates: this.spec.groupBy ? this.groupAggregates : undefined,
       },
     );
     if (generation !== this.generation) return;
     if (res.total >= 0) this.total = res.total;
-    if (res.groups) this.groups = res.groups;
+    if (res.groups) {
+      this.groups = res.groups;
+      this.groupsStale = false;
+    }
     this.pages.set(page, res.records);
     for (const r of res.records) this.byId.set(r.id, r);
     this.error = null;
@@ -178,6 +185,9 @@ export class RecordWindow {
   private refetchTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Re-runs the current window query once, coalescing bursts of remote changes. */
+  /** Group headers are out of date (a summary changed); the next fetch brings them again. */
+  groupsStale = false;
+
   scheduleRefetch() {
     if (this.refetchTimer) return;
     this.refetchTimer = setTimeout(() => {

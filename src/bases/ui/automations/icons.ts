@@ -5,6 +5,7 @@ export {
   Copy,
   History,
   Plus,
+  RefreshCw,
   Repeat2,
   Trash2,
   Workflow,

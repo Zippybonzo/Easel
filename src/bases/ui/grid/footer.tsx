@@ -10,7 +10,7 @@ import { useBase } from "../context";
 import type { QuerySpec } from "../records";
 import { FOOTER_H, GUTTER } from "./layout";
 
-const LABELS: Record<AggregateFn, string> = {
+export const AGGREGATE_LABELS: Record<AggregateFn, string> = {
   none: "None",
   count: "Count",
   empty: "Empty",
@@ -36,7 +36,7 @@ export function aggregatesFor(field: BaseField): AggregateFn[] {
   return ["none", "empty", "filled", "unique", "percent_empty", "percent_filled"];
 }
 
-function formatAggregate(
+export function formatAggregate(
   field: BaseField,
   fn: AggregateFn,
   value: number | string | null,
@@ -137,7 +137,7 @@ export function GridFooter(props: {
                   <span className="text-[var(--text-tertiary)]">Summarise</span>
                 ) : (
                   <>
-                    <span className="text-[var(--text-tertiary)]">{LABELS[fn]}</span>
+                    <span className="text-[var(--text-tertiary)]">{AGGREGATE_LABELS[fn]}</span>
                     <span className="font-medium tabular-nums text-[var(--text-primary)]">
                       {formatAggregate(field, fn, values[field.id] ?? null, total)}
                     </span>
@@ -151,7 +151,7 @@ export function GridFooter(props: {
                   key={o}
                   onSelect={() => props.onConfig({ aggregates: { ...aggregates, [field.id]: o } })}
                 >
-                  {LABELS[o]}
+                  {AGGREGATE_LABELS[o]}
                 </MenuItem>
               ))}
             </MenuContent>

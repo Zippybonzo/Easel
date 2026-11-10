@@ -1,6 +1,7 @@
+import { conflict } from "@/lib/errors";
 import { json, route } from "@/server/api/handler";
 import { requireBase } from "@/server/bases/registry";
-import { deleteView, updateView } from "@/server/bases/structure";
+import { deleteView, requireView, updateView } from "@/server/bases/structure";
 import { readBody } from "@/server/bases/zod";
 import { zViewConfig } from "@/server/bases/zod";
 import { z } from "zod";
@@ -16,6 +17,18 @@ export const PATCH = route(async (request, { params }) => {
       position: z.number().finite().optional(),
     }),
   );
+  const current = requireView(open, viewId);
+  // A locked view only accepts the change that unlocks it (renaming it is not a layout change).
+  if (current.config.locked && input.config && input.config.locked !== false)
+    throw conflict("This view is locked. Unlock it to change it.");
+  // A view can only be made personal to the person asking.
+  if (input.config?.personalFor) {
+    const shared = open.schema.views.filter(
+      (v) => v.tableId === current.tableId && !v.config.personalFor && v.id !== viewId,
+    );
+    if (!shared.length) throw conflict("A table needs at least one view everyone can see.");
+    input.config.personalFor = open.userId;
+  }
   const view = await updateView(open, viewId, input as never);
   return json({ view });
 });

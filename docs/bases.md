@@ -221,13 +221,36 @@ POST       /api/bases/hooks/:token                       (public)
 POST       /bf/:token/submit                             (public)
 ```
 
+## Row order, views and dates
+
+- **Row order.** Each record table has a `_pos REAL` column and an expression index on
+  `(coalesce(_pos, id), id)`. A table's own order is `coalesce(_pos, id)`: records sit in
+  creation order until someone drags one, and only moved records carry a `_pos` (the midpoint
+  of its new neighbours; when a gap runs out of midpoints the table is renumbered once). An
+  unsorted view shows that order, sorted views use it to break ties, and exports that page by
+  "id greater than" keep ordering by id. Rows can be dragged only where the order shown is the
+  table's own: no sort, grouping or search. `POST …/records/reorder` takes `{ ids, beforeId }`.
+- **Storage version.** `_meta.schema_version` is 2. A base created at version 1 is upgraded the
+  first time it is opened (`upgradeStorage`: add `_pos`, create the index); the upgrade is safe
+  to repeat.
+- **Group summaries.** A grouped query also returns the view's column summaries per group, so
+  group headers show them under their columns.
+- **Locked views** (`config.locked`) refuse every layout change, on the server too, until
+  unlocked from the view's menu. **Personal views** (`config.personalFor`) are listed only for
+  their owner; a table always keeps at least one view everyone can see. Personal views are
+  hidden in the client: their configuration is still present in the schema other editors load.
+- **Digit-run timestamps.** `20241103110933` (also `YYYYMMDDHHMM` and `YYYYMMDD`) is read as a
+  date: typed or pasted into a date field, inferred as a date-time column on import when every
+  value is fourteen such digits, and converted in SQL when a number or text field is changed to
+  a date. Times are taken as UTC, like every other date typed without a zone.
+
 ## Not done yet
 
-- Duplicating a base; manual row ordering (records follow sorts, or creation order).
+- Duplicating a base.
 - Formula fields cannot be filtered, sorted or grouped on (they are computed on read).
-- Grouping is one level; group headers have counts but no per-group summaries.
+- Grouping is one level.
 - Kanban, gallery and calendar are not virtualised (kanban loads 50 cards per column at a time).
-- Locked and personal views; record comments; field-level permissions; a public read-only share
-  of a base or view.
+- Record comments; field-level permissions; a public read-only share of a base or view.
 - Scheduled automations and syncs run at most hourly (the existing hourly cron).
 - A base moving between `shared` and `d1` storage.
+- The `d1-http` driver has not been run against a real Cloudflare account.

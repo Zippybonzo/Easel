@@ -61,6 +61,24 @@ export function parseNumberText(text: string, percent = false): number | null {
   return negative ? -n : n;
 }
 
+/**
+ * Timestamps written as one run of digits, the way logs and exports often carry them:
+ * `20241103110933` is 3 November 2024 at 11:09:33. Accepts YYYYMMDDHHMMSS, YYYYMMDDHHMM and
+ * YYYYMMDD (a trailing `.0` from a numeric column is ignored) and returns an ISO date-time,
+ * or null when the digits do not spell a real date and time.
+ */
+export function compactTimestamp(input: string): string | null {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:(\d{2})(\d{2})(\d{2})?)?(?:\.0+)?$/.exec(input.trim());
+  if (!m) return null;
+  const [y, mo, d, h, mi, sec] = m.slice(1).map((part) => (part === undefined ? 0 : Number(part)));
+  if (y! < 1900 || y! > 2200 || mo! < 1 || mo! > 12 || d! < 1 || h! > 23 || mi! > 59 || sec! > 59)
+    return null;
+  const date = new Date(Date.UTC(y!, mo! - 1, d!, h!, mi!, sec!));
+  // Date.UTC rolls 31 February into March; a rolled date was not a real one.
+  if (date.getUTCMonth() !== mo! - 1 || date.getUTCDate() !== d!) return null;
+  return date.toISOString();
+}
+
 export function normaliseDate(input: string, includeTime: boolean): string | null {
   const s = input.trim();
   if (!s) return null;
@@ -95,6 +113,8 @@ export function normaliseDate(input: string, includeTime: boolean): string | nul
     const ss = String(Number(dmy[6] ?? 0)).padStart(2, "0");
     return new Date(`${date}T${hh}:${mm}:${ss}.000Z`).toISOString();
   }
+  const compact = compactTimestamp(s);
+  if (compact) return includeTime ? compact : compact.slice(0, 10);
   if (/^\d+(\.\d+)?$/.test(s)) {
     // Spreadsheet serial dates (days since 1899-12-30).
     const serial = Number(s);

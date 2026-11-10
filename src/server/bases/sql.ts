@@ -419,7 +419,19 @@ export function searchSql(ctx: CompileContext, fields: BaseField[], query: strin
   return compose("instr(lower(%s), lower(%s)) > 0", haystack, p(q.slice(0, 200)));
 }
 
-export function orderSql(ctx: CompileContext, sorts: SortSpec[], groupFirst?: Frag | null): Frag {
+/** A record's place in its table's own order: where it was dragged to, else its id. */
+export const ROW_ORDER = `coalesce(${alias(0)}."_pos", ${alias(0)}."id")`;
+
+/**
+ * `tail` breaks ties and orders an unsorted view: the table's own row order, or plain ids for
+ * callers that page by "id greater than" (exports), where the two must agree.
+ */
+export function orderSql(
+  ctx: CompileContext,
+  sorts: SortSpec[],
+  groupFirst?: Frag | null,
+  tail: "rows" | "id" = "rows",
+): Frag {
   const parts: Frag[] = [];
   if (groupFirst) parts.push(groupFirst);
   for (const s of sorts.slice(0, 10)) {
@@ -430,6 +442,7 @@ export function orderSql(ctx: CompileContext, sorts: SortSpec[], groupFirst?: Fr
     // Empty values sort last in both directions.
     parts.push(compose(`(%s IS NULL) ASC, %s ${dir}`, e, e));
   }
+  if (tail === "rows") parts.push(frag(`${ROW_ORDER} ASC`));
   parts.push(frag(`${alias(0)}."id" ASC`));
   return join(parts, ", ");
 }

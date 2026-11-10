@@ -10,9 +10,15 @@ import type {
 import { localCached, localDeletePrefix } from "@/server/cache/local";
 import type { BaseStore, Statement } from "./store";
 
-export const SCHEMA_VERSION = "1";
+/**
+ * 2 added `_pos` to every record table: a record's place in the table's own order, which a
+ * person can change by dragging rows. NULL means "where its id puts it".
+ */
+export const SCHEMA_VERSION = "2";
 
 export type Schema = {
+  /** The storage layout this base's database is at; older bases are upgraded when opened. */
+  version: number;
   tables: BaseTable[];
   fields: BaseField[];
   views: BaseView[];
@@ -54,12 +60,14 @@ export function invalidateSchema(baseId: string): void {
 
 export async function loadSchema(baseId: string, store: BaseStore): Promise<Schema> {
   return localCached(cacheKey(baseId), 5000, async () => {
-    const [tables, fields, views] = await store.batch([
+    const [tables, fields, views, meta] = await store.batch([
       { sql: `SELECT * FROM ${store.table("_tables")} ORDER BY position, created_at` },
       { sql: `SELECT * FROM ${store.table("_fields")} ORDER BY position, created_at` },
       { sql: `SELECT * FROM ${store.table("_views")} ORDER BY position` },
+      { sql: `SELECT value FROM ${store.table("_meta")} WHERE key = 'schema_version'` },
     ]);
     return {
+      version: Number((meta?.[0] as { value?: string } | undefined)?.value ?? 1) || 1,
       tables: (tables ?? []).map((r: any) => ({
         id: r.id,
         name: r.name,

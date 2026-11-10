@@ -8,7 +8,7 @@ import { createPage, deletePagePermanently } from "@/server/db/queries/pages";
 import { filterVisiblePageIds, resolvePagePermission } from "@/server/permissions";
 import type { PermissionLevel } from "@/server/permissions/types";
 import { isUlid } from "./ident";
-import { type Schema, invalidateSchema, loadSchema, metaDdl } from "./schema";
+import { SCHEMA_VERSION, type Schema, invalidateSchema, loadSchema, metaDdl } from "./schema";
 import { type BaseStore, driverFor, openStore, preferredStorage } from "./store";
 
 /**
@@ -162,7 +162,11 @@ export async function openBase(
 ): Promise<OpenBase> {
   const store = openStore(base);
   const schema = await loadSchema(base.id, store);
-  return { base, store, schema, access, userId };
+  const open: OpenBase = { base, store, schema, access, userId };
+  // Bases made before a storage change are brought up to date the first time they are opened.
+  if (schema.version < Number(SCHEMA_VERSION))
+    await (await import("./structure")).upgradeStorage(open);
+  return open;
 }
 
 export async function baseAccessFor(

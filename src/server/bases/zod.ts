@@ -49,6 +49,8 @@ export const zViewConfig = z
     colorBySelect: zUlid.nullable().optional(),
     aggregates: z.record(z.string().max(20)).optional(),
     frozen: z.number().int().min(0).max(5).optional(),
+    locked: z.boolean().optional(),
+    personalFor: z.string().max(40).nullable().optional(),
     stackFieldId: zUlid.nullable().optional(),
     dateFieldId: zUlid.nullable().optional(),
     coverFieldId: zUlid.nullable().optional(),

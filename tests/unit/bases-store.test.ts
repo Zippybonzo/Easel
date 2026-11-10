@@ -8,6 +8,7 @@ import {
   getRecords,
   groupAggregate,
   queryRecords,
+  reorderRecords,
   updateRecords,
   updateWhere,
 } from "@/server/bases/records";
@@ -251,6 +252,65 @@ describe("bases storage (shared driver)", () => {
     await updateField(open, n.id, { type: "number" });
     const [again] = await getRecords(open, tableId, [first!.id]);
     expect(again!.cells[n.id]).toBe(1234.5);
+  });
+
+  it("converts digit-run timestamps to dates in SQL, from numbers and from text", async () => {
+    const stamp = await createField(open, tableId, { name: "Stamp", type: "number" });
+    const text = await createField(open, tableId, { name: "Stamp text", type: "text" });
+    await createRecords(
+      open,
+      tableId,
+      [
+        { [nameId]: "a", [stamp.id]: 20241103110933, [text.id]: "20241103110933" },
+        { [nameId]: "b", [stamp.id]: 20240231000000, [text.id]: "3 Nov 2024" },
+        { [nameId]: "c", [stamp.id]: 20250101, [text.id]: "not a date" },
+      ],
+      write,
+    );
+    await updateField(open, stamp.id, { type: "date", config: { includeTime: true } });
+    await updateField(open, text.id, { type: "date", config: { includeTime: true } });
+    const { records } = await queryRecords(open, { tableId });
+    expect(records.map((r) => r.cells[stamp.id])).toEqual([
+      "2024-11-03T11:09:33.000Z",
+      null, // 31 February is not a date
+      "2025-01-01T00:00:00.000Z",
+    ]);
+    expect(records.map((r) => r.cells[text.id])).toEqual([
+      "2024-11-03T11:09:33.000Z",
+      "2024-11-03T00:00:00.000Z",
+      null,
+    ]);
+  });
+
+  it("keeps a table's own row order: dragged records move, the rest stay put", async () => {
+    const made = await createRecords(
+      open,
+      tableId,
+      ["a", "b", "c", "d", "e"].map((n) => ({ [nameId]: n })),
+      write,
+    );
+    const [a, b, c, d, e] = made as [number, number, number, number, number];
+    const names = async () =>
+      (await queryRecords(open, { tableId })).records.map((r) => r.cells[nameId]);
+    expect(await names()).toEqual(["a", "b", "c", "d", "e"]);
+    await reorderRecords(open, tableId, [d, e], b);
+    expect(await names()).toEqual(["a", "d", "e", "b", "c"]);
+    await reorderRecords(open, tableId, [a], null);
+    expect(await names()).toEqual(["d", "e", "b", "c", "a"]);
+    // Many moves into one gap exhaust the midpoints; the table renumbers and carries on.
+    for (let i = 0; i < 70; i++) await reorderRecords(open, tableId, [i % 2 ? c : a], b);
+    const order = await names();
+    expect(order.slice(0, 2)).toEqual(["d", "e"]);
+    expect(order[4]).toBe("b");
+    expect(new Set(order).size).toBe(5);
+    // A new record still lands at the end, and paging by id ignores the dragged order.
+    await createRecords(open, tableId, [{ [nameId]: "f" }], write);
+    expect((await names()).at(-1)).toBe("f");
+    const byId = await queryRecords(open, { tableId, after: 0 });
+    expect(byId.records.map((r) => r.id)).toEqual(
+      [...byId.records.map((r) => r.id)].sort((x, y) => x - y),
+    );
+    void c;
   });
 
   it("computes formulas from other fields", async () => {

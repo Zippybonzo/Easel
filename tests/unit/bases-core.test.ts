@@ -219,7 +219,11 @@ describe("sql compiler", () => {
       { fieldId: id(2), dir: "desc" },
       { fieldId: "nope", dir: "asc" },
     ]);
-    expect(order.text).toMatch(/IS NULL\) ASC, .* DESC, r\."id" ASC$/);
+    // Ties fall back to the table's own row order (a dragged position, else the id).
+    expect(order.text).toMatch(
+      /IS NULL\) ASC, .* DESC, coalesce\(r\."_pos", r\."id"\) ASC, r\."id" ASC$/,
+    );
+    expect(orderSql(ctx, [], null, "id").text).toBe('r."id" ASC');
   });
   it("compiles aggregates per field kind", () => {
     expect(aggregateSql(ctx, byId.get(id(2))!, "sum")!.text).toMatch(/^TOTAL\(/);

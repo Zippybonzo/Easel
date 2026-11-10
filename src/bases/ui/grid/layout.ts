@@ -52,7 +52,15 @@ export function visibleFields(
 
 export type Item =
   | { kind: "row"; index: number }
-  | { kind: "group"; group: number; key: unknown; count: number; start: number; collapsed: boolean }
+  | {
+      kind: "group";
+      group: number;
+      key: unknown;
+      count: number;
+      values?: GroupInfo["values"];
+      start: number;
+      collapsed: boolean;
+    }
   | { kind: "add" };
 
 /** Rows interleaved with group headers; rows keep their global positions in the query order. */
@@ -73,6 +81,7 @@ export function buildItems(
       group: i,
       key: g.key,
       count: g.count,
+      values: g.values,
       start,
       collapsed: isCollapsed,
     });

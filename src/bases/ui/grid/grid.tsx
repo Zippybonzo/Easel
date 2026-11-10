@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 import { chipVar } from "@/lib/colors";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
-import { Maximize2, Plus, Trash2, X } from "@/ui/icons";
+import { GripVertical, Maximize2, Plus, Trash2, X } from "@/ui/icons";
 import { Checkbox } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
@@ -34,7 +34,7 @@ import type { RecordActions } from "../mutations";
 import type { RecordWindow } from "../records";
 import { CellEditor, type EditorExit, INLINE_TYPES, POPOVER_TYPES } from "./cell-editor";
 import { emptyValue, missingOptions, pastedValue, rangeToRows, writable } from "./clipboard";
-import { GridFooter } from "./footer";
+import { AGGREGATE_LABELS, GridFooter, formatAggregate } from "./footer";
 import { GridHeader } from "./header";
 import {
   ADD_COL_W,
@@ -84,6 +84,7 @@ export function Grid(props: GridProps) {
   const { canEdit, canManage, members, memberById, baseId, setSchema } = useBase();
   const { toast } = useToast();
   useSyncExternalStore(win.subscribe, win.getVersion, win.getVersion);
+  win.groupAggregates = config.aggregates;
   const total = win.total ?? 0;
   const rowHeight = ROW_HEIGHTS[config.rowHeight ?? "short"];
   const wrap = (config.rowHeight ?? "short") !== "short";
@@ -96,6 +97,8 @@ export function Grid(props: GridProps) {
     null,
   );
   const [menu, setMenu] = useState<{ x: number; y: number; row: number } | null>(null);
+  /** Where dragged rows would land: before the row at this index (`total` is the end). */
+  const [dropAt, setDropAt] = useState<number | null>(null);
   const [scrollLeft, setScrollLeft] = useState(0);
   const [viewportW, setViewportW] = useState(1200);
 
@@ -106,8 +109,8 @@ export function Grid(props: GridProps) {
   const totalWidth = Math.max(contentWidth, viewportW);
 
   const items = useMemo(
-    () => buildItems(total, props.config.groupBy ? win.groups : null, collapsed, false),
-    [total, win.groups, collapsed, props.config.groupBy, win.version],
+    () => buildItems(total, props.config.groupBy ? win.groups : null, collapsed, canEdit),
+    [total, win.groups, collapsed, props.config.groupBy, win.version, canEdit],
   );
   const count = items ? items.length : total + (canEdit ? 1 : 0);
   const itemAt = useCallback(
@@ -447,6 +450,75 @@ export function Grid(props: GridProps) {
       }
     }
   }, [actions, win, props.config.groupBy, props.config.sorts, scrollToCell, fields, commit]);
+
+  // Group headers carry the view's column summaries, so a changed summary refetches them.
+  const summariesKey = JSON.stringify(config.aggregates ?? {});
+  const firstSummaries = useRef(true);
+  useEffect(() => {
+    if (firstSummaries.current) {
+      firstSummaries.current = false;
+      return;
+    }
+    if (!config.groupBy) return;
+    win.groupsStale = true;
+    win.scheduleRefetch();
+  }, [summariesKey]);
+
+  // ---- manual row order
+  // Rows can only be dragged where the order shown is the table's own: no sort, no grouping
+  // and no search, any of which would put the row straight back where the view wants it.
+  const canReorder =
+    canEdit && !config.sorts?.length && !config.groupBy && !win.spec.search && total > 1;
+  const startReorder = useCallback(
+    (e: React.PointerEvent, row: number) => {
+      const el = scrollRef.current;
+      const record = win.at(row);
+      if (!el || !record || e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // Dragging one of several selected rows moves the whole selection.
+      const ids = !selection.all && selection.ids.has(record.id) ? [...selection.ids] : [record.id];
+      let target: number | null = null;
+      const indexAt = (clientY: number) => {
+        const y = clientY - el.getBoundingClientRect().top + el.scrollTop - HEADER_H;
+        return Math.max(0, Math.min(total, Math.round(y / rowHeight)));
+      };
+      const onMove = (ev: PointerEvent) => {
+        target = indexAt(ev.clientY);
+        setDropAt(target);
+        // Nudge the grid along when the pointer nears its top or bottom edge.
+        const rect = el.getBoundingClientRect();
+        if (ev.clientY > rect.bottom - 48) el.scrollTop += 18;
+        else if (ev.clientY < rect.top + HEADER_H + 24) el.scrollTop -= 18;
+      };
+      const finish = async (ev: PointerEvent) => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", finish);
+        setDropAt(null);
+        if (ev.type === "pointercancel" || target === null) return;
+        const before = target < total ? win.at(target) : null;
+        // Dropped on a stretch that has not loaded, or back where it started: nothing to do.
+        if (target < total && !before) return;
+        if (before && ids.includes(before.id)) return;
+        if (ids.length === 1 && (target === row || target === row + 1)) return;
+        try {
+          const { basePost } = await import("../api");
+          await basePost(`/api/bases/${baseId}/tables/${tableId}/records/reorder`, {
+            ids: ids.slice(0, 500),
+            beforeId: before ? before.id : null,
+          });
+          await win.reload();
+        } catch (err) {
+          toast((err as Error).message || "Could not move the rows", { tone: "error" });
+        }
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", finish);
+      window.addEventListener("pointercancel", finish);
+    },
+    [win, selection, total, rowHeight, baseId, tableId, toast],
+  );
 
   // ---- keyboard
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -868,6 +940,21 @@ export function Grid(props: GridProps) {
                   field={gf}
                   value={it.key}
                   count={it.count}
+                  summaries={fields.flatMap((f, i) => {
+                    const fn = props.config.aggregates?.[f.id];
+                    const v = it.values?.[f.id];
+                    // The first column is covered by the group's own label.
+                    if (i === 0 || !fn || fn === "none" || v === undefined) return [];
+                    return [
+                      {
+                        id: f.id,
+                        left: lefts[i]!,
+                        width: widths[i]!,
+                        label: AGGREGATE_LABELS[fn],
+                        text: formatAggregate(f, fn, v, it.count),
+                      },
+                    ];
+                  })}
                   collapsed={it.collapsed}
                   onToggle={() =>
                     setCollapsed((c) => {
@@ -933,6 +1020,7 @@ export function Grid(props: GridProps) {
                   requestAnimationFrame(() => startEditAt(row, col));
                 }}
                 onGutterDown={startMarquee}
+                onReorderDown={canReorder ? startReorder : undefined}
                 onToggle={toggleRow}
                 onOpen={props.onOpenRecord}
                 onContext={(ev, row) => {
@@ -960,6 +1048,13 @@ export function Grid(props: GridProps) {
             }}
             onPointerDown={startMarquee}
           />
+          {dropAt !== null ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute left-0 z-[6] h-[2px] bg-[var(--accent)]"
+              style={{ top: HEADER_H + dropAt * rowHeight - 1, width: contentWidth }}
+            />
+          ) : null}
           {marquee ? (
             <div
               data-marquee
@@ -1102,6 +1197,7 @@ type RowProps = {
   onCellDown: (e: React.PointerEvent, row: number, col: number) => void;
   onCellDouble: (row: number, col: number) => void;
   onGutterDown: (e: React.PointerEvent) => void;
+  onReorderDown?: (e: React.PointerEvent, row: number) => void;
   onToggle: (id: number) => void;
   onOpen: (id: number) => void;
   onContext: (e: React.MouseEvent, row: number) => void;
@@ -1220,6 +1316,16 @@ const Row = memo(function Row(p: RowProps) {
         onPointerDown={p.onGutterDown}
       >
         <div className={cn("pointer-events-none absolute inset-0", rowBg)} />
+        {p.onReorderDown && record ? (
+          <span
+            aria-hidden
+            title="Drag to reorder"
+            onPointerDown={(e) => p.onReorderDown?.(e, index)}
+            className="absolute inset-y-0 left-0 z-[1] hidden w-3 cursor-grab items-center justify-center text-[var(--text-quaternary)] hover:text-[var(--text-secondary)] active:cursor-grabbing group-hover/row:flex"
+          >
+            <GripVertical size={11} />
+          </span>
+        ) : null}
         {p.color ? (
           <div
             className="absolute inset-y-0 left-0 w-[3px]"
@@ -1274,6 +1380,7 @@ function GroupHeader({
   field,
   value,
   count,
+  summaries,
   collapsed,
   onToggle,
 }: {
@@ -1282,6 +1389,7 @@ function GroupHeader({
   field: BaseField | undefined;
   value: unknown;
   count: number;
+  summaries: { id: string; left: number; width: number; label: string; text: string }[];
   collapsed: boolean;
   onToggle: () => void;
 }) {
@@ -1343,6 +1451,19 @@ function GroupHeader({
         <span className="flex items-center font-medium">{label}</span>
         <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">{count}</span>
       </button>
+      {summaries.map((s) => (
+        <span
+          key={s.id}
+          className="pointer-events-none absolute bottom-0 flex h-[34px] items-center justify-end gap-1 truncate px-2 text-[12px] tabular-nums"
+          style={{ left: s.left, width: s.width }}
+        >
+          {/* In a narrow column the number matters more than its label. */}
+          {s.width >= 170 ? <span className="text-[var(--text-tertiary)]">{s.label}</span> : null}
+          <span className="truncate text-[var(--text-secondary)]" title={`${s.label} ${s.text}`}>
+            {s.text}
+          </span>
+        </span>
+      ))}
     </div>
   );
 }

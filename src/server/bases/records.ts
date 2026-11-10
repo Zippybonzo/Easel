@@ -9,7 +9,7 @@ import type {
 } from "@/bases/types";
 import { STORED_TYPES } from "@/bases/types";
 import { ValueError, coerceForStorage, fromStorage } from "@/bases/values";
-import { badRequest } from "@/lib/errors";
+import { badRequest, notFound } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
 import { applyFormulas } from "./formula";
 import { alias, columnName, junctionName, quoteColumn, tableName } from "./ident";
@@ -59,6 +59,8 @@ export type QueryInput = {
   idsOnly?: boolean;
   withTotal?: boolean;
   withGroups?: boolean;
+  /** Column summaries to work out per group as well (the grid's group headers). */
+  groupAggregates?: Record<string, AggregateFn>;
 };
 
 function whereClause(open: OpenBase, ctx: CompileContext, input: QueryInput): Frag {
@@ -150,7 +152,8 @@ export async function queryRecords(open: OpenBase, input: QueryInput): Promise<Q
     groupField && groupField.tableId === input.tableId
       ? groupOrderExpr(ctx, groupField, input.groupBy!.dir)
       : null;
-  const order = orderSql(ctx, input.sorts ?? [], groupOrder);
+  const keyset = input.after !== undefined && input.after !== null;
+  const order = orderSql(ctx, input.sorts ?? [], groupOrder, keyset ? "id" : "rows");
   const fields = fieldsForQuery(open, input.tableId, input.fieldIds);
 
   const statements: Frag[] = [];
@@ -179,12 +182,22 @@ export async function queryRecords(open: OpenBase, input: QueryInput): Promise<Q
   }
   const wantTotal = input.withTotal ?? offset === 0;
   if (wantTotal) statements.push(compose(`SELECT COUNT(*) AS n FROM ${t} r %s`, where));
+  const groupSummaries: string[] = [];
   if (groupField && groupOrder && (input.withGroups ?? offset === 0)) {
     const key = groupKeyExpr(ctx, groupField);
+    const columns: Frag[] = [compose("%s AS k", key), frag("COUNT(*) AS n")];
+    for (const [fieldId, fn] of Object.entries(input.groupAggregates ?? {}).slice(0, 30)) {
+      const field = ctx.fields.get(fieldId);
+      if (!field || field.tableId !== input.tableId || fn === "none" || fn === "count") continue;
+      const e = aggregateSql(ctx, field, fn);
+      if (!e) continue;
+      columns.push(compose(`%s AS "a${groupSummaries.length}"`, e));
+      groupSummaries.push(fieldId);
+    }
     statements.push(
       compose(
-        `SELECT %s AS k, COUNT(*) AS n FROM ${t} r %s GROUP BY 1 ORDER BY %s LIMIT 1000`,
-        key,
+        `SELECT %s FROM ${t} r %s GROUP BY 1 ORDER BY %s LIMIT 1000`,
+        join(columns, ", "),
         where,
         groupOrder,
       ),
@@ -200,7 +213,18 @@ export async function queryRecords(open: OpenBase, input: QueryInput): Promise<Q
   const total = wantTotal ? Number(results[next++]?.[0]?.n ?? 0) : -1;
   const groups: GroupInfo[] | undefined =
     groupField && groupOrder && (input.withGroups ?? offset === 0)
-      ? (results[next] ?? []).map((g) => ({ key: g.k ?? null, count: Number(g.n) }))
+      ? (results[next] ?? []).map((g) => {
+          const info: GroupInfo = { key: g.k ?? null, count: Number(g.n) };
+          if (groupSummaries.length) {
+            info.values = {};
+            groupSummaries.forEach((fieldId, i) => {
+              const v = g[`a${i}`];
+              info.values![fieldId] =
+                v === null || v === undefined ? null : typeof v === "number" ? v : String(v);
+            });
+          }
+          return info;
+        })
       : undefined;
 
   if (input.idsOnly)
@@ -707,3 +731,56 @@ export async function restoreRecords(
 }
 
 export { alias, valueExpr };
+
+/**
+ * Moves records to sit just before `beforeId` in the table's own order (or to the end). Only
+ * the moved records are written: each gets a position between its new neighbours.
+ */
+export async function reorderRecords(
+  open: OpenBase,
+  tableId: string,
+  ids: number[],
+  beforeId: number | null,
+): Promise<void> {
+  const moving = [...new Set(ids)].filter((id) => id !== beforeId);
+  if (!moving.length) return;
+  const t = open.store.table(tableName(tableId));
+  const pos = `coalesce("_pos", "id")`;
+  const others = JSON.stringify(moving);
+  let low: number;
+  let high: number | null = null;
+  if (beforeId !== null) {
+    const target = await open.store.first<{ p: number }>(
+      `SELECT ${pos} AS p FROM ${t} WHERE "id" = ?`,
+      [beforeId],
+    );
+    if (!target) throw notFound("Record not found");
+    high = Number(target.p);
+    const above = await open.store.first<{ p: number | null }>(
+      `SELECT MAX(${pos}) AS p FROM ${t} WHERE ${pos} < ? AND "id" NOT IN (SELECT value FROM json_each(?))`,
+      [high, others],
+    );
+    low = above?.p === null || above?.p === undefined ? high - 1 : Number(above.p);
+  } else {
+    const last = await open.store.first<{ p: number | null }>(
+      `SELECT MAX(${pos}) AS p FROM ${t} WHERE "id" NOT IN (SELECT value FROM json_each(?))`,
+      [others],
+    );
+    low = Number(last?.p ?? 0);
+  }
+  const step = high === null ? 1 : (high - low) / (moving.length + 1);
+  // Midpoints of doubles run out after some fifty moves into the same gap. Rather than hand
+  // two records the same place, the whole table is renumbered once and the move retried.
+  if (high !== null && !(low + step > low && low + step < high)) {
+    await open.store.run(
+      `UPDATE ${t} SET "_pos" = (SELECT n FROM (SELECT "id" AS i, ROW_NUMBER() OVER (ORDER BY ${pos}, "id") AS n FROM ${t}) WHERE i = ${t}."id")`,
+    );
+    return reorderRecords(open, tableId, ids, beforeId);
+  }
+  await open.store.batch(
+    moving.map((id, i) => ({
+      sql: `UPDATE ${t} SET "_pos" = ? WHERE "id" = ?`,
+      params: [low + step * (i + 1), id],
+    })),
+  );
+}

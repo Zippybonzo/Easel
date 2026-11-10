@@ -1,5 +1,5 @@
 import type { FieldType } from "./types";
-import { normaliseDate, parseNumberText, splitList } from "./values";
+import { compactTimestamp, normaliseDate, parseNumberText, splitList } from "./values";
 
 export type Inference = {
   type: FieldType;
@@ -31,6 +31,9 @@ export function inferType(samples: string[]): Inference {
     return { type: "checkbox" };
   if (all((v) => PERCENT.test(v))) return { type: "percent" };
   if (all((v) => CURRENCY.test(v))) return { type: "currency", precision: 2 };
+  // Fourteen digits that every time spell a real date and time are a timestamp, not a count.
+  if (all((v) => /^\d{14}$/.test(v) && compactTimestamp(v) !== null))
+    return { type: "date", includeTime: true };
   if (all((v) => parseNumberText(v) !== null && !/^0\d/.test(v.replace(/^-/, "")))) {
     const decimals = Math.max(
       ...values.map((v) => (v.split(".")[1] ?? "").replace(/\D/g, "").length),

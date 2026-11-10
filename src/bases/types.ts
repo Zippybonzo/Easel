@@ -180,6 +180,10 @@ export type ViewConfig = {
   colorBySelect?: string | null;
   aggregates?: Record<string, AggregateFn>;
   frozen?: number;
+  /** A locked view keeps its filters, sorts, grouping and fields until someone unlocks it. */
+  locked?: boolean;
+  /** A personal view is listed only for this user; everyone else never sees it. */
+  personalFor?: string | null;
   /** kanban / gallery / calendar */
   stackFieldId?: string | null;
   dateFieldId?: string | null;
@@ -235,7 +239,12 @@ export type RecordDTO = {
 export type LinkRef = { id: number; label: string };
 export type Attachment = { id: string; name: string; size: number; mime: string };
 
-export type GroupInfo = { key: unknown; count: number };
+export type GroupInfo = {
+  key: unknown;
+  count: number;
+  /** The view's column summaries worked out for this group alone, by field id. */
+  values?: Record<string, number | string | null>;
+};
 
 export type QueryResult = {
   records: RecordDTO[];

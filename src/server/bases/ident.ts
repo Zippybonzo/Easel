@@ -5,9 +5,9 @@
 
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const LOGICAL =
-  /^(?:_[a-z]{2,20}|[tlx]_[0-9a-hjkmnp-tv-z]{26}|i_[0-9a-hjkmnp-tv-z]{26}_[0-9a-hjkmnp-tv-z]{26})$/;
+  /^(?:_[a-z]{2,20}|[tlxo]_[0-9a-hjkmnp-tv-z]{26}|i_[0-9a-hjkmnp-tv-z]{26}_[0-9a-hjkmnp-tv-z]{26})$/;
 const PHYSICAL =
-  /^(?:bx_[0-9a-hjkmnp-tv-z]{26}_)?(?:_[a-z]{2,20}|[tlx]_[0-9a-hjkmnp-tv-z]{26}|i_[0-9a-hjkmnp-tv-z]{26}_[0-9a-hjkmnp-tv-z]{26})$/;
+  /^(?:bx_[0-9a-hjkmnp-tv-z]{26}_)?(?:_[a-z]{2,20}|[tlxo]_[0-9a-hjkmnp-tv-z]{26}|i_[0-9a-hjkmnp-tv-z]{26}_[0-9a-hjkmnp-tv-z]{26})$/;
 const COLUMN =
   /^(?:c_[0-9a-hjkmnp-tv-z]{26}|id|_created_at|_updated_at|_created_by|_updated_by|a|b)$/;
 
@@ -24,6 +24,8 @@ export const isUlid = (id: unknown): id is string => typeof id === "string" && U
 export const tableName = (tableId: string) => `t_${assertId(tableId).toLowerCase()}`;
 /** Logical name of a link field's junction table (keyed by the owning field). */
 export const junctionName = (fieldId: string) => `l_${assertId(fieldId).toLowerCase()}`;
+/** Logical name of the index behind a table's own row order. */
+export const orderIndexName = (tableId: string) => `o_${assertId(tableId).toLowerCase()}`;
 /** Logical name of an index on one field. */
 export const indexName = (tableId: string, fieldId: string) =>
   `i_${assertId(tableId).toLowerCase()}_${assertId(fieldId).toLowerCase()}`;

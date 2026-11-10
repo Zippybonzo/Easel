@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspace } from "@/ui/app/providers";
+
 import { apiGet } from "@/lib/fetcher";
 import {
   createContext,
@@ -68,6 +70,7 @@ export function BaseProvider({
   const [bundle, setBundle] = useState(initial);
   const [dataVersion, setDataVersion] = useState(0);
   const members = useMembers();
+  const me = useWorkspace().user.id;
   const latest = useRef(bundle);
   latest.current = bundle;
 
@@ -89,7 +92,11 @@ export function BaseProvider({
         bundle.fields.filter((f) => f.tableId === tableId).sort((a, b) => a.position - b.position),
       table: (tableId) => bundle.tables.find((t) => t.id === tableId),
       viewsOf: (tableId) =>
-        bundle.views.filter((v) => v.tableId === tableId).sort((a, b) => a.position - b.position),
+        bundle.views
+          .filter(
+            (v) => v.tableId === tableId && (!v.config.personalFor || v.config.personalFor === me),
+          )
+          .sort((a, b) => a.position - b.position),
       setSchema: (schema) =>
         setBundle((b) => ({
           ...b,

@@ -545,3 +545,33 @@ describe("forms", () => {
     );
   });
 });
+
+describe("digit-run timestamps", () => {
+  it("reads YYYYMMDDHHMMSS, YYYYMMDDHHMM and YYYYMMDD", async () => {
+    const { compactTimestamp, normaliseDate } = await import("@/bases/values");
+    expect(compactTimestamp("20241103110933")).toBe("2024-11-03T11:09:33.000Z");
+    expect(compactTimestamp("202411031109")).toBe("2024-11-03T11:09:00.000Z");
+    expect(compactTimestamp("20241103")).toBe("2024-11-03T00:00:00.000Z");
+    expect(compactTimestamp("20241103110933.0")).toBe("2024-11-03T11:09:33.000Z");
+    expect(normaliseDate("20241103110933", true)).toBe("2024-11-03T11:09:33.000Z");
+    expect(normaliseDate("20241103110933", false)).toBe("2024-11-03");
+  });
+
+  it("rejects digits that are not a real date or time", async () => {
+    const { compactTimestamp } = await import("@/bases/values");
+    expect(compactTimestamp("20240231000000")).toBeNull();
+    expect(compactTimestamp("20241303110933")).toBeNull();
+    expect(compactTimestamp("20241103250000")).toBeNull();
+    expect(compactTimestamp("12345678")).toBeNull();
+    expect(compactTimestamp("2024110311093")).toBeNull();
+  });
+
+  it("infers a date-time column from fourteen-digit timestamps, and a number otherwise", async () => {
+    const { inferType } = await import("@/bases/infer");
+    expect(inferType(["20241103110933", "20250101000000"])).toEqual({
+      type: "date",
+      includeTime: true,
+    });
+    expect(inferType(["20241103110933", "99999999999999"]).type).toBe("number");
+  });
+});

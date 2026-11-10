@@ -192,13 +192,34 @@ export async function convertStatements(
       return { statements: [] };
     }
     if (TEXT_TYPES.has(from.type) || NUMERIC.has(from.type)) {
-      const distinct = await distinctValues(open, from, `CAST(${c} AS TEXT)`);
+      // Digit-run timestamps (20241103110933) are nearly all distinct, so they are rebuilt in
+      // SQL rather than mapped value by value; `datetime()` rejects ones that are not real.
+      const digits = NUMERIC.has(from.type)
+        ? `CAST(CAST(${c} AS INTEGER) AS TEXT)`
+        : `trim(CAST(${c} AS TEXT))`;
+      const isDigits = `(${digits} <> '' AND ${digits} NOT GLOB '*[^0-9]*' AND length(${digits}) IN (8, 12, 14))`;
+      const part = (from: number) => `substr(${digits}, ${from}, 2)`;
+      const iso = `substr(${digits}, 1, 4) || '-' || ${part(5)} || '-' || ${part(7)} || 'T' || CASE WHEN length(${digits}) >= 12 THEN ${part(9)} || ':' || ${part(11)} ELSE '00:00' END || ':' || CASE WHEN length(${digits}) = 14 THEN ${part(13)} ELSE '00' END`;
+      // strftime round-trips only a real calendar date and time (no 31 February, no 25:00).
+      const compact = `CASE WHEN strftime('%Y-%m-%dT%H:%M:%S', ${iso}) = ${iso} THEN ${
+        to.config.includeTime ? `${iso} || '.000Z'` : `substr(${iso}, 1, 10)`
+      } END`;
+      const distinct = await distinctValues(
+        open,
+        from,
+        `CAST(${c} AS TEXT)`,
+        [],
+        `NOT ${isDigits}`,
+      );
       const map: Record<string, string | null> = {};
       for (const v of distinct) map[v] = normaliseDate(v, !!to.config.includeTime);
       return {
         statements: [
           dropIndex,
-          update(`json_extract(?, '$.' || json_quote(CAST(${c} AS TEXT)))`, [JSON.stringify(map)]),
+          update(
+            `CASE WHEN ${isDigits} THEN ${compact} ELSE json_extract(?, '$.' || json_quote(CAST(${c} AS TEXT))) END`,
+            [JSON.stringify(map)],
+          ),
         ],
       };
     }
@@ -218,10 +239,12 @@ async function distinctValues(
   field: BaseField,
   expr: string,
   params: unknown[] = [],
+  /** A trusted SQL condition narrowing which rows are read (built here, never from input). */
+  where?: string,
 ): Promise<string[]> {
   const t = open.store.table(tableName(field.tableId));
   const rows = await open.store.all<{ v: string | null }>(
-    `SELECT DISTINCT ${expr} AS v FROM ${t} WHERE ${quoteColumn(columnName(field.id))} IS NOT NULL LIMIT ${MAX_DISTINCT + 1}`,
+    `SELECT DISTINCT ${expr} AS v FROM ${t} WHERE ${quoteColumn(columnName(field.id))} IS NOT NULL${where ? ` AND ${where}` : ""} LIMIT ${MAX_DISTINCT + 1}`,
     params,
   );
   if (rows.length > MAX_DISTINCT)

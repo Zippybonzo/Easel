@@ -27,6 +27,7 @@ export const POST = route(async (request, { params }) => {
       idsOnly: z.boolean().optional(),
       withTotal: z.boolean().optional(),
       withGroups: z.boolean().optional(),
+      groupAggregates: z.record(z.string().max(20)).optional(),
     }),
   );
   const view = input.viewId ? requireView(open, input.viewId) : null;
@@ -46,6 +47,7 @@ export const POST = route(async (request, { params }) => {
     idsOnly: input.idsOnly,
     withTotal: input.withTotal,
     withGroups: input.withGroups,
+    groupAggregates: (input.groupAggregates ?? config.aggregates) as never,
   });
   return json(result);
 });
