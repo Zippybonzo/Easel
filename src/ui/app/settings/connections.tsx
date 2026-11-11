@@ -550,10 +550,7 @@ export function ConnectionsSettings({ canManage }: { canManage: boolean }) {
           <DiscordChannelHook />
         </SettingsSection>
       ) : null}
-      <SettingsSection
-        title="Calendar links"
-        description="Let calendar apps follow a database calendar. Private links only show what you can see."
-      >
+      <SettingsSection title="Calendar links">
         <div className="py-2" data-settings-row>
           <CalendarFeedsList />
         </div>

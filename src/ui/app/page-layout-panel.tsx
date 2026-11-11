@@ -181,9 +181,9 @@ const choices = <T extends string>(labels: Record<T, string>) =>
   (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 
 function HeaderThumb({ kind }: { kind: PageHeader }) {
-  const muted = { fill: "currentColor", opacity: 0.18 };
-  const line = { fill: "currentColor", opacity: 0.55 };
-  const faint = { fill: "currentColor", opacity: 0.28 };
+  const muted = { fill: "currentColor", opacity: 0.28 };
+  const line = { fill: "currentColor", opacity: 0.75 };
+  const faint = { fill: "currentColor", opacity: 0.38 };
   return (
     <svg viewBox="0 0 40 28" className="easel-header-thumb" aria-hidden>
       {kind === "classic" ? (
@@ -1013,6 +1013,54 @@ export function PageLayoutPanel({
 
   const pristine = isDefaultPageStyle(style) && !fullWidth && !smallText;
 
+  const footer = (
+    <div
+      className={cn(
+        "p-1",
+        mobile
+          ? "mt-1 border-t border-[var(--border)]"
+          : "shrink-0 border-t border-[var(--border)]",
+      )}
+    >
+      <SettingRow
+        icon={<RotateCcw size={15} />}
+        label="Reset to default"
+        chevron={false}
+        disabled={pristine}
+        onClick={resetAll}
+      />
+      <SettingRow
+        icon={<CopyPlus size={15} />}
+        label={isRow ? "Apply to every page in this database" : "Apply to all sub-pages"}
+        chevron={false}
+        disabled={!!busy}
+        onClick={() =>
+          void bulk(isRow ? "apply-to-database" : "apply-to-subpages", (r) =>
+            r.updated ? `Applied to ${plural(r.updated)}` : "No pages to update",
+          )
+        }
+      />
+      {admin && !isRow ? (
+        <SettingRow
+          icon={<Star size={15} />}
+          label="Use as default for new pages"
+          chevron={false}
+          disabled={!!busy}
+          onClick={() => void bulk("save-default", () => "New pages will start with this look")}
+        />
+      ) : null}
+      {admin && !isRow && hasDefault ? (
+        <SettingRow
+          icon={<X size={15} />}
+          label="Clear the default for new pages"
+          chevron={false}
+          disabled={!!busy}
+          onClick={() => void bulk("clear-default", () => "New pages will start plain again")}
+        />
+      ) : null}
+    </div>
+  );
+
   return (
     <div
       ref={panelRef}
@@ -1051,45 +1099,9 @@ export function PageLayoutPanel({
       </div>
       <div className="easel-scroll easel-touch-scroll min-h-0 flex-1 overflow-y-auto px-1 pb-1">
         {tab === "layout" ? layoutTab : styleTab}
+        {mobile ? footer : null}
       </div>
-      <div className="shrink-0 border-t border-[var(--border)] p-1">
-        <SettingRow
-          icon={<RotateCcw size={15} />}
-          label="Reset to default"
-          chevron={false}
-          disabled={pristine}
-          onClick={resetAll}
-        />
-        <SettingRow
-          icon={<CopyPlus size={15} />}
-          label={isRow ? "Apply to every page in this database" : "Apply to all sub-pages"}
-          chevron={false}
-          disabled={!!busy}
-          onClick={() =>
-            void bulk(isRow ? "apply-to-database" : "apply-to-subpages", (r) =>
-              r.updated ? `Applied to ${plural(r.updated)}` : "No pages to update",
-            )
-          }
-        />
-        {admin && !isRow ? (
-          <SettingRow
-            icon={<Star size={15} />}
-            label="Use as default for new pages"
-            chevron={false}
-            disabled={!!busy}
-            onClick={() => void bulk("save-default", () => "New pages will start with this look")}
-          />
-        ) : null}
-        {admin && !isRow && hasDefault ? (
-          <SettingRow
-            icon={<X size={15} />}
-            label="Clear the default for new pages"
-            chevron={false}
-            disabled={!!busy}
-            onClick={() => void bulk("clear-default", () => "New pages will start plain again")}
-          />
-        ) : null}
-      </div>
+      {mobile ? null : footer}
     </div>
   );
 }

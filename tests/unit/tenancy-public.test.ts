@@ -44,7 +44,9 @@ const walk = (node: any, visit: (n: any) => void) => {
   if (node === null || node === undefined) return;
   visit(node);
   if (Array.isArray(node)) for (const child of node) walk(child, visit);
-  else if (typeof node === "object" && node.props) walk(node.props.children, visit);
+  else if (typeof node === "object" && node.props)
+    for (const slot of ["children", "title", "description", "icon", "cover", "actions"])
+      walk(node.props[slot], visit);
 };
 const hrefsOf = (tree: any): string[] => {
   const out: string[] = [];

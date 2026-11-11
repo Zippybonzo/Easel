@@ -228,6 +228,7 @@
   bottom: auto;
 }
 .easel-page[data-page-header="banner"] > .easel-page-main {
+  width: 100%;
   padding-top: 20px;
 }
 
@@ -452,7 +453,7 @@ main:has(.easel-page[data-page-bg]) > header:not([data-over-cover="true"]) {
 }
 @media (min-width: 768px) {
   .easel-layout-panel {
-    top: calc(var(--topbar-height) + 8px);
+    top: 8px;
     right: 12px;
     bottom: 12px;
     width: 316px;
@@ -487,8 +488,8 @@ main:has(.easel-page[data-page-bg]) > header:not([data-over-cover="true"]) {
 
 .easel-header-thumb {
   display: block;
-  width: 40px;
-  height: 28px;
+  width: 46px;
+  height: 32px;
   color: currentColor;
 }
 

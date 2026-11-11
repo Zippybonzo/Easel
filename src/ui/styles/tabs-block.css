@@ -15,8 +15,14 @@
   padding-top: 6px;
 }
 
-.bn-editor :is(.node-tabs, .bn-block-content[data-content-type="tabs"]) + .bn-block-group > .bn-block-outer::before,
-.bn-editor :is(.node-tab, .bn-block-content[data-content-type="tab"]) + .bn-block-group > .bn-block-outer::before {
+.bn-editor
+  :is(.node-tabs, .bn-block-content[data-content-type="tabs"])
+  + .bn-block-group
+  > .bn-block-outer::before,
+.bn-editor
+  :is(.node-tab, .bn-block-content[data-content-type="tab"])
+  + .bn-block-group
+  > .bn-block-outer::before {
   display: none;
 }
 

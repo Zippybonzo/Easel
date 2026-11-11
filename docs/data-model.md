@@ -103,3 +103,13 @@ the same column names, so filters and sorts work identically.
 
 Every id is a ULID stored as `TEXT(26)`: sortable by creation time, URL-safe, and needs no
 coordination between the Worker and the Durable Objects.
+
+## Data operations
+
+`data_operations` holds named operation specs saved on a database (`spec_json`, scoped by
+`workspace_id` and `database_id`). `data_operation_runs` records each run: its spec, status
+(`running`, `done`, `failed`, `reverted`), progress and the id cursor it resumes from.
+`data_operation_cells` keeps one row per changed cell (`before_json`, `after_json`) and one per
+row a run created (`property_id = '*'`), which is what undo reads. See
+[data-operations.md](data-operations.md).
+

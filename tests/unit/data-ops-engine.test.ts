@@ -553,3 +553,54 @@ describe("validation", () => {
     expect(checkSpec(viaWrongRelation, target, source)[0]).toMatch(/relation/);
   });
 });
+
+describe("query text", () => {
+  it("renders an auto-link as readable SQL", async () => {
+    const { operationToQuery } = await import("@/server/data-ops/query-text");
+    const spec: OperationSpec = {
+      ...backfill(),
+      assignments: [{ propertyId: "t-project", value: { kind: "link" }, write: "overwrite" }],
+    };
+    spec.source!.createMissing = true;
+    expect(
+      operationToQuery(
+        spec,
+        { title: "Tasks", properties: taskProps },
+        { title: "Projects", properties: projectProps },
+      ),
+    ).toBe(
+      [
+        "UPDATE Tasks",
+        "SET Project = LINK(Projects)",
+        "FROM Projects",
+        'WHERE lower(Tasks."Project name") = lower(Projects.Name)',
+        "ON MANY MATCHES TAKE FIRST",
+        "INSERT MISSING INTO Projects",
+      ].join("\n"),
+    );
+  });
+
+  it("shows fill-empty, combine and filters", async () => {
+    const { operationToQuery } = await import("@/server/data-ops/query-text");
+    const spec = backfill({
+      filter: { op: "and", conditions: [{ property: "t-owner", operator: "is_empty" }] },
+      assignments: [
+        {
+          propertyId: "t-budget",
+          value: { kind: "source", propertyId: "p-budget" },
+          write: "fill_empty",
+          combine: "sum",
+        },
+      ],
+    });
+    spec.source!.multiple = "combine";
+    const text = operationToQuery(
+      spec,
+      { title: "Tasks", properties: taskProps },
+      { title: "Projects", properties: projectProps },
+    );
+    expect(text).toContain("SET Budget = COALESCE(Budget, SUM(Projects.Budget))");
+    expect(text).toContain("AND Tasks.Owner is empty");
+    expect(text).toContain("ON MANY MATCHES COMBINE");
+  });
+});

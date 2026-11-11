@@ -339,7 +339,9 @@ export function SettingsDialog({
   const [highlight, setHighlight] = useState<string | null>(null);
   const [data, setData] = useState<SharedData>({});
   const isMobile = useIsMobile();
-  const [showNav, setShowNav] = useState(true);
+  const [showNav, setShowNav] = useState(
+    () => resolveSettingsTab(initialTab, user.role) === "account",
+  );
   const contentRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -347,7 +349,7 @@ export function SettingsDialog({
   useEffect(() => {
     if (!open) return;
     setTab(resolveSettingsTab(initialTab, user.role));
-    setShowNav(!initialTab);
+    setShowNav(resolveSettingsTab(initialTab, user.role) === "account");
   }, [open, initialTab, user.role]);
 
   useEffect(() => {
@@ -567,7 +569,7 @@ export function SettingsDialog({
   const navRowClass = (selected: boolean) =>
     cn(
       "easel-settings-nav-row",
-      isMobile ? "h-11 text-[15px]" : "h-[30px] text-[14px]",
+      isMobile ? "h-11 text-[15px]" : "h-[28px] text-[14px]",
       selected && !isMobile && "is-active",
     );
 
@@ -657,10 +659,10 @@ export function SettingsDialog({
               )}
             >
               {groups.map((g) => (
-                <div key={g.name} role="group" aria-label={g.name} className="mt-2.5 first:mt-1.5">
+                <div key={g.name} role="group" aria-label={g.name} className="mt-2 first:mt-1">
                   <div className="easel-settings-nav-label">{g.name}</div>
                   {g.name === "Account" && !query ? (
-                    <div className="mb-0.5 flex h-[38px] items-center gap-2 px-2">
+                    <div className="flex h-[36px] items-center gap-2 px-2">
                       <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={22} />
                       <div className="min-w-0 leading-tight">
                         <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
@@ -750,7 +752,9 @@ export function SettingsDialog({
   );
 }
 
+/** Panes render sections; the dialog gives each one its header. The sidebar pane brings its own. */
 function PaneFrame({ tab, children }: { tab: Tab; children: ReactNode }) {
+  if (tab.id === "sidebar") return <>{children}</>;
   return (
     <SettingsPage title={tab.title ?? tab.label} description={tab.description}>
       {children}

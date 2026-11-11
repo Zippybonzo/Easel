@@ -496,7 +496,7 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
       </SettingsSection>
 
       <SettingsSection
-        title="Teamspaces"
+        title="All teamspaces"
         actions={
           archived.length ? (
             <div className="flex items-center gap-0.5" role="tablist" aria-label="Teamspace status">

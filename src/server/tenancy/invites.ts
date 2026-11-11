@@ -10,8 +10,8 @@ import type { MembershipStatusReason } from "../db/schema";
 import { bumpPermissionVersion, requirePermission, resolvePagePermission } from "../permissions";
 import { rank } from "../permissions/types";
 import { enqueue } from "../queue/producer";
-import { type WorkspaceContext, requireWorkspaceContext } from "./context";
 import { requireCanInviteGuests } from "../workspace-policy";
+import { type WorkspaceContext, requireWorkspaceContext } from "./context";
 import { getQuotas, getWorkspaceById, invalidateMembership } from "./workspaces";
 
 export type InviteRole = "view" | "comment" | "edit";

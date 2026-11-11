@@ -299,8 +299,8 @@ const tabs = (withProps: boolean) => ({
           ],
         },
         {
-          id: `tab-two-columns-${withProps}`,
           ...columns,
+          id: `tab-two-columns-${withProps}`,
           children: columns.children.map((c) => ({
             ...c,
             id: `${c.id}-${withProps}`,

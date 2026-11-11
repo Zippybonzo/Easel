@@ -21,6 +21,7 @@ import {
   workspaceKeyPrefix,
 } from "../files";
 import { processFile } from "../files/variants";
+import { handleWebhookJob } from "../integrations/webhooks";
 import { type DigestItem, queueDiscordDm, readDigest, sendScheduledDm } from "../notifications/dm";
 import { materialiseShares } from "../permissions/materialise";
 import { filterVisiblePageIds, resolvePagePermission } from "../permissions/resolve";
@@ -29,7 +30,6 @@ import { roleAtLeast } from "../tenancy/membership";
 import { syncWorkspaceMembers } from "../tenancy/sync";
 import { rollupUsage } from "../tenancy/usage";
 import { activeMemberIds, getMembership, getWorkspaceById, isUsable } from "../tenancy/workspaces";
-import { handleWebhookJob } from "../integrations/webhooks";
 import { enqueue } from "./producer";
 import type { Job } from "./types";
 

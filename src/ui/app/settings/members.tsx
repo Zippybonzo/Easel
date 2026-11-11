@@ -263,7 +263,7 @@ export function MembersSettings({
             <span className="hidden w-[110px] sm:block">
               {canManage && filter === "paused" ? "Reason" : "Last active"}
             </span>
-            <span className="w-[150px]">Role</span>
+            <span className="w-[112px] sm:w-[150px]">Role</span>
             <span className="w-7" />
           </div>
           {shown.map((m) => {
@@ -305,7 +305,7 @@ export function MembersSettings({
                         ? relativeTime(m.lastSeenAt)
                         : "Never"}
                   </span>
-                  <span className="w-[150px]">
+                  <span className="w-[112px] sm:w-[150px]">
                     {canManage && !lockedOwner && !m.disabled ? (
                       <Select
                         className="-ml-2"

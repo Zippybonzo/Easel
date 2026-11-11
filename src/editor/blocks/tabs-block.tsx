@@ -2,13 +2,12 @@
 
 import { fitTabs } from "@/database/view-tabs";
 import { cn } from "@/lib/cn";
-import { Button } from "@/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader } from "@/ui/dialog";
 import { IconPicker, teamspaceIconToValue, teamspaceValueToString } from "@/ui/emoji-picker";
 import { ArrowLeft, ArrowRight, ChevronDown, Copy, Pencil, Plus, Smile, Trash2 } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { createBlockNoteExtension } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
@@ -209,7 +208,10 @@ function TabMenuContent({
       onCloseAutoFocus={onCloseAutoFocus}
       onPointerDownOutside={(e) => {
         const target = e.target as Element | null;
-        if (e.detail.originalEvent.button === 2 && target?.closest?.(`#${globalThis.CSS.escape(tabId)}`))
+        if (
+          e.detail.originalEvent.button === 2 &&
+          target?.closest?.(`#${globalThis.CSS.escape(tabId)}`)
+        )
           e.preventDefault();
       }}
     >
@@ -267,7 +269,7 @@ function SortableTab({
   iconPicker: ReactNode;
   menu: ReactNode;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: tab.id,
     disabled: !editable || renaming,
   });
@@ -287,7 +289,6 @@ function SortableTab({
             <button
               ref={tabRef}
               type="button"
-              {...attributes}
               {...listeners}
               id={tabDomId(tab.id)}
               role="tab"
@@ -331,6 +332,7 @@ function TabsStrip({
   fullWidth: boolean;
 }) {
   const view = liveView(editor);
+  const { toast } = useToast();
   const group = useTabs(view, blockId);
   const editable = useEditable(editor);
   const tabs = group?.tabs ?? [];
@@ -338,7 +340,6 @@ function TabsStrip({
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [iconFor, setIconFor] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<TabInfo | null>(null);
   const [widths, setWidths] = useState<number[]>([]);
   const [moreWidth, setMoreWidth] = useState(0);
   const [available, setAvailable] = useState(Number.POSITIVE_INFINITY);
@@ -452,8 +453,12 @@ function TabsStrip({
   };
 
   const askRemove = (tab: TabInfo) => {
-    if (tabHasContent(view.state, blockId, tab.id)) setDeleting(tab);
-    else remove(tab.id);
+    const kept = tabHasContent(view.state, blockId, tab.id);
+    remove(tab.id);
+    if (kept)
+      toast(`Deleted “${tab.title || "Untitled"}”`, {
+        action: { label: "Undo", onClick: () => editor.undo() },
+      });
   };
 
   const onDragEnd = (event: DragEndEvent) => {
@@ -475,6 +480,18 @@ function TabsStrip({
       show(target.id, false);
       focusTabButton(target.id);
     };
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && editable && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) editor.redo();
+      else editor.undo();
+      return;
+    }
+    if (mod && editable && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      editor.redo();
+      return;
+    }
     if (e.key === "ArrowRight") go(shown[(index + 1) % shown.length]);
     else if (e.key === "ArrowLeft") go(shown[(index - 1 + shown.length) % shown.length]);
     else if (e.key === "Home") go(shown[0]);
@@ -675,42 +692,13 @@ function TabsStrip({
           </span>
         </div>
       </div>
-
-      <Dialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
-        <DialogContent maxWidth={400}>
-          <DialogHeader
-            title="Delete this tab?"
-            description={
-              deleting
-                ? `“${deleting.title || "Untitled"}” and everything in it will be deleted.`
-                : undefined
-            }
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleting(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="dangerFill"
-              autoFocus
-              onClick={() => {
-                const target = deleting;
-                setDeleting(null);
-                if (target) remove(target.id);
-              }}
-            >
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
 
 function MoreTabs({ tabs, onSelect }: { tabs: TabInfo[]; onSelect: (id: string) => void }) {
   return (
-    <Menu>
+    <Menu modal={false}>
       <MenuTrigger asChild>
         <button
           type="button"

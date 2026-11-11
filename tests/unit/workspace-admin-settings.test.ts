@@ -224,24 +224,22 @@ describe("webhooks", () => {
   it("signs payloads in a verifiable way", async () => {
     const sig = await webhooks.signWebhook("whsec_test", 1700000000, '{"a":1}');
     expect(sig).toMatch(/^t=1700000000,v1=[0-9a-f]{64}$/);
-    expect(
-      await webhooks.verifyWebhookSignature("whsec_test", sig, '{"a":1}', 1700000100),
-    ).toBe(true);
-    expect(
-      await webhooks.verifyWebhookSignature("whsec_test", sig, '{"a":2}', 1700000100),
-    ).toBe(false);
-    expect(
-      await webhooks.verifyWebhookSignature("whsec_other", sig, '{"a":1}', 1700000100),
-    ).toBe(false);
-    expect(
-      await webhooks.verifyWebhookSignature("whsec_test", sig, '{"a":1}', 1700009999),
-    ).toBe(false);
+    expect(await webhooks.verifyWebhookSignature("whsec_test", sig, '{"a":1}', 1700000100)).toBe(
+      true,
+    );
+    expect(await webhooks.verifyWebhookSignature("whsec_test", sig, '{"a":2}', 1700000100)).toBe(
+      false,
+    );
+    expect(await webhooks.verifyWebhookSignature("whsec_other", sig, '{"a":1}', 1700000100)).toBe(
+      false,
+    );
+    expect(await webhooks.verifyWebhookSignature("whsec_test", sig, '{"a":1}', 1700009999)).toBe(
+      false,
+    );
   });
 
   it("maps activity to events and ignores rows", () => {
-    expect(webhooks.webhookEventForActivity("page.renamed", { isRow: false })).toBe(
-      "page.updated",
-    );
+    expect(webhooks.webhookEventForActivity("page.renamed", { isRow: false })).toBe("page.updated");
     expect(webhooks.webhookEventForActivity("page.created", { isRow: true })).toBeNull();
     expect(webhooks.webhookEventForActivity("page.archived", { isRow: false })).toBe(
       "page.deleted",
@@ -329,7 +327,15 @@ describe("custom emoji", () => {
     await env.DB.prepare(
       "INSERT INTO files (id, r2_key, name, mime, size, sha256, uploaded_by, status, kind, workspace_id, created_at, updated_at) VALUES (?, ?, ?, ?, 10, ?, ?, 'ready', 'upload', ?, '2026', '2026')",
     )
-      .bind(id, `ws/${DEFAULT_WORKSPACE}/${id}`, `${id}.png`, mime, id, uploadedBy, DEFAULT_WORKSPACE)
+      .bind(
+        id,
+        `ws/${DEFAULT_WORKSPACE}/${id}`,
+        `${id}.png`,
+        mime,
+        id,
+        uploadedBy,
+        DEFAULT_WORKSPACE,
+      )
       .run();
   }
 
@@ -345,10 +351,12 @@ describe("custom emoji", () => {
       (await call(emojiRoute.POST, { body: { name: "party", fileId: "f-party" } })).status,
     ).toBe(404);
     signIn("alice");
-    expect(
-      (await call(emojiRoute.POST, { body: { name: "doc", fileId: "f-pdf" } })).status,
-    ).toBe(400);
-    const made = await call(emojiRoute.POST, { body: { name: ":Party Parrot:", fileId: "f-party" } });
+    expect((await call(emojiRoute.POST, { body: { name: "doc", fileId: "f-pdf" } })).status).toBe(
+      400,
+    );
+    const made = await call(emojiRoute.POST, {
+      body: { name: ":Party Parrot:", fileId: "f-party" },
+    });
     expect(made.status).toBe(201);
     expect(made.body.emoji.name).toBe("party_parrot");
     expect(

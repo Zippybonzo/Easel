@@ -58,6 +58,9 @@ GET/POST /api/databases/:id/templates
 POST   /api/databases/:id/import            GET    /api/databases/:id/export.csv
 GET/POST/PATCH /api/databases/:id/sources   PATCH/DELETE /api/databases/:id/sources/:sourceId
 POST   /api/databases/from-template
+GET/POST /api/databases/:id/operations    PATCH/DELETE /api/databases/:id/operations/:operationId
+POST   /api/databases/:id/operations/preview
+GET/POST /api/databases/:id/operations/runs GET/POST /api/databases/:id/operations/runs/:runId
 
 GET/PATCH/DELETE /api/views/:id             POST   /api/views/:id/duplicate
 PATCH/DELETE /api/properties/:id            POST   /api/properties/:id/convert  /restore
@@ -104,6 +107,15 @@ POST /api/databases/01J.../query
 Returns `{ rows, groups?, aggregations?, nextCursor, total }`. Filters compile to SQL where
 they can; operators SQL cannot express are applied in JavaScript using the same definitions,
 and both paths are tested against each other.
+
+## Data operations
+
+`POST /api/databases/:id/operations/preview` with `{ "spec": … }` returns `{ preview: { totals,
+sample, warnings } }` without writing anything. `POST …/operations/runs` with `{ "spec" }` or
+`{ "operationId" }` starts a run and does its first step; `POST …/runs/:runId` with
+`{ "action": "step" | "background" | "revert" }` continues it, hands the rest to the queue, or
+undoes it (call `revert` until `done` is true). `GET/POST …/operations` lists and saves named
+operations (`{ "name", "spec" }`). See [data-operations.md](data-operations.md) for the spec.
 
 ## Data sources
 
