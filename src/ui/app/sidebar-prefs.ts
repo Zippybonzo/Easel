@@ -73,6 +73,7 @@ export function updateSidebarPrefs(
 }
 
 let watching = false;
+const SERVER_DEFAULT = defaultSidebarPrefs();
 
 function onStorage(event: StorageEvent) {
   if (event.key !== CACHE_KEY || !event.newValue) return;
@@ -96,7 +97,7 @@ function subscribe(listener: () => void) {
 /** The signed-in user's sidebar layout and behaviour; `initial` is the server copy for SSR. */
 export function useSidebarPrefs(initial?: SidebarPrefs) {
   if (initial && typeof window !== "undefined") seedSidebarPrefs(initial);
-  const prefs = useSyncExternalStore(subscribe, snapshot, () => initial ?? defaultSidebarPrefs());
+  const prefs = useSyncExternalStore(subscribe, snapshot, () => initial ?? SERVER_DEFAULT);
   useEffect(() => {
     if (initial) {
       seedSidebarPrefs(initial);

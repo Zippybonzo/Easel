@@ -119,7 +119,11 @@ export function PreviewPanel({
         <div className="dops-table" role="table">
           <div className="dops-tr dops-th" role="row">
             <span role="columnheader">Row</span>
-            {sourceTitle ? <span role="columnheader">Match in {sourceTitle}</span> : null}
+            {sourceTitle ? (
+              <span role="columnheader" className="dops-match">
+                Match in {sourceTitle}
+              </span>
+            ) : null}
             <span role="columnheader">{tab === "change" ? "Before → after" : "Status"}</span>
           </div>
           {rows.map((r) => (
@@ -150,9 +154,13 @@ export function PreviewPanel({
                       {r.cells.length > 1 || !sourceTitle ? (
                         <span className="dops-cell-name">{names.get(c.propertyId)}</span>
                       ) : null}
-                      <span className="dops-before">{c.before || "Empty"}</span>
+                      <span className={c.before ? "dops-before" : "dops-empty"}>
+                        {c.before || "Empty"}
+                      </span>
                       <ArrowRight size={12} className="dops-arrow" />
-                      <span className="dops-after">{c.after || "Empty"}</span>
+                      <span className={c.after ? "dops-after" : "dops-empty"}>
+                        {c.after || "Empty"}
+                      </span>
                     </span>
                   ))
                 ) : (

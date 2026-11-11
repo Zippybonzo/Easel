@@ -1122,10 +1122,10 @@ function AssignmentRow({
           value={a.write}
           onValueChange={(write) => onChange({ ...a, write: write as WriteMode })}
           options={[
-            { value: "overwrite", label: "always" },
+            { value: "overwrite", label: "overwriting" },
             { value: "fill_empty", label: "only if empty" },
             ...(prop && LISTS.has(prop.type)
-              ? [{ value: "append", label: "adding to what’s there" }]
+              ? [{ value: "append", label: "adding to existing" }]
               : []),
           ]}
         />

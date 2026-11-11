@@ -490,6 +490,9 @@
   text-decoration-color: var(--text-quaternary);
   overflow-wrap: anywhere;
 }
+.dops-empty {
+  color: var(--text-tertiary);
+}
 .dops-arrow {
   flex-shrink: 0;
   align-self: center;

@@ -225,7 +225,11 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
             </div>
           </div>
         </div>
-        <MenuItem icon={<Settings size={15} />} shortcut="mod+," onSelect={() => openSettingsTab()}>
+        <MenuItem
+          icon={<Settings size={15} />}
+          shortcut={mobile ? undefined : "mod+,"}
+          onSelect={() => openSettingsTab()}
+        >
           Settings
         </MenuItem>
         {guest ? null : (
