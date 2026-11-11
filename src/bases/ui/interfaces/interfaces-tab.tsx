@@ -817,6 +817,17 @@ function ElementSettings({
   focusTitle: number;
 }) {
   const { bundle, fieldsOf, viewsOf } = useBase();
+  const titleRef = useRef<HTMLInputElement>(null);
+  // "Rename" puts the caret in the title box with its text selected. The menu that asked for
+  // it hands focus back to its button as it closes, so this waits for that to finish.
+  useEffect(() => {
+    if (!focusTitle) return;
+    const timer = setTimeout(() => {
+      titleRef.current?.focus();
+      titleRef.current?.select();
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [focusTitle, el.id]);
   const c = el.config;
   const set = (patch: Partial<InterfaceElement["config"]>) =>
     onChange({ ...el, config: { ...c, ...patch } });
@@ -844,10 +855,7 @@ function ElementSettings({
         <label>
           <span className={label}>Title</span>
           <Input
-            // Remounted when "Rename" is chosen, so the box takes focus with its text selected.
-            key={focusTitle}
-            autoFocus={focusTitle > 0}
-            onFocus={(e) => focusTitle > 0 && e.currentTarget.select()}
+            ref={titleRef}
             value={c.title ?? ""}
             placeholder="Automatic"
             onChange={(e) => set({ title: e.target.value })}

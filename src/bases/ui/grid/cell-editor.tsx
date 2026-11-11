@@ -214,6 +214,12 @@ function PopoverEditor({
         align="start"
         sideOffset={-1}
         className="p-0"
+        // Portaled content still bubbles React events to the cell's pointer handlers,
+        // which would select a different cell instead of interacting with the picker.
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === "Escape") onExit("stay");

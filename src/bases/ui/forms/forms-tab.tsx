@@ -120,7 +120,9 @@ export function FormsTab({
               <Skeleton className="h-[300px] w-full" radius={12} />
             </div>
           }
-          className="h-full"
+          // The reveal wrapper's grid row would otherwise grow with the builder, leaving its
+          // two panes nothing to scroll within.
+          className="h-full min-h-0 grid-rows-[minmax(0,1fr)] [&>.easel-reveal-content]:h-full [&>.easel-reveal-content]:min-h-0"
         >
           {current ? (
             <FormBuilder
