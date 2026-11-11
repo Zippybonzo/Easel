@@ -30,7 +30,8 @@ describe("page style validation", () => {
     expect(zPageStyle.safeParse({ spacing: "huge" }).success).toBe(false);
     expect(zPageStyle.safeParse({ headingFont: "comic" }).success).toBe(false);
     expect(zPageStyle.safeParse({ titleAlign: "right" }).success).toBe(false);
-    expect(zPageStyle.safeParse({ background: "red" }).success).toBe(false);
+    expect(zPageStyle.safeParse({ background: "teal" }).success).toBe(false);
+    expect(zPageStyle.safeParse({ backgroundImage: "red" }).success).toBe(false);
   });
 
   it("never lets a stored bad value reset the other fields", () => {
@@ -88,6 +89,7 @@ describe("theme presets", () => {
   it("puts every knob on the container as a data attribute", () => {
     expect(
       pageStyleAttributes({
+        ...DEFAULT_PAGE_STYLE,
         theme: "outline",
         accent: "red",
         headingFont: "mono",

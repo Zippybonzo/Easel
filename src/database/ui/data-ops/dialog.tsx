@@ -1020,13 +1020,20 @@ function AssignmentRow({
           const allowed = valueKinds(mode, next, source?.id ?? null).some(
             (k) => k.value === v.kind,
           );
+          let value =
+            allowed && v.kind !== "constant"
+              ? v
+              : freshValue(allowed ? v.kind : kinds[0]!.value, next);
+          if (value.kind === "source" && !value.propertyId && next && source) {
+            const same = source.properties.find(
+              (p) => p.name.toLowerCase() === next.name.toLowerCase(),
+            );
+            if (same) value = { kind: "source", propertyId: same.id };
+          }
           onChange({
             ...a,
             propertyId: id,
-            value:
-              allowed && v.kind !== "constant"
-                ? v
-                : freshValue(allowed ? v.kind : kinds[0]!.value, next),
+            value,
             write: a.write === "append" && next && !LISTS.has(next.type) ? "overwrite" : a.write,
           });
         }}

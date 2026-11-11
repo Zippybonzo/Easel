@@ -523,3 +523,10 @@ main:has(.easel-page[data-page-bg]) > header:not([data-over-cover="true"]) {
 .easel-page[data-under-topbar="false"][data-page-header="banner"] > .easel-page-head {
   padding-top: 40px;
 }
+
+/* Room for the Customize page panel, so the page it previews stays in view beside it. */
+@media (min-width: 768px) {
+  main:has(.easel-layout-panel[data-state="open"]) {
+    padding-right: 328px;
+  }
+}

@@ -103,4 +103,37 @@ describe("Yjs ↔ BlockNote conversion", () => {
     expect(textA).toContain("from A");
     expect(textA).toContain("from B");
   });
+
+  it("round-trips a tabs block with its hidden tabs", () => {
+    const tabs = [
+      {
+        id: "tabs",
+        type: "tabs",
+        props: { tabStyle: "pills" },
+        children: [
+          {
+            id: "t1",
+            type: "tab",
+            props: { title: "One" },
+            children: [blocks[1]!],
+          },
+          {
+            id: "t2",
+            type: "tab",
+            props: { title: "Two", icon: "📦" },
+            children: [blocks[2]!],
+          },
+        ],
+      },
+    ];
+    const out = yDocToBlocks(blocksToYDoc(tabs as any));
+    expect(out[0]!.type).toBe("tabs");
+    expect(out[0]!.props.tabStyle).toBe("pills");
+    expect(out[0]!.children.map((t) => t.props.title)).toEqual(["One", "Two"]);
+    expect(out[0]!.children[1]!.children[0]!.type).toBe("childDatabase");
+    expect(blocksToPlainText(out)).toContain("Two");
+    expect(extractBlockIndex(out).find((e) => e.blockType === "childDatabase")?.refDatabaseId).toBe(
+      "db1",
+    );
+  });
 });

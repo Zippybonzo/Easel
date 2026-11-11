@@ -206,9 +206,9 @@ export function initialSpec(
     databaseId: database.pageId,
     filter: null,
     source: emptySource(),
-    assignments: prop
-      ? [{ propertyId: prop.id, value: { kind: "source", propertyId: "" }, write: "overwrite" }]
-      : [],
+    assignments: [
+      { propertyId: prop?.id ?? "", value: { kind: "source", propertyId: "" }, write: "overwrite" },
+    ],
   };
 }
 

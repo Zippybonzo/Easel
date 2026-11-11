@@ -482,7 +482,9 @@ export function PageView({
     };
     const onOpen = (e: Event) => {
       const detail = (e as CustomEvent<{ pageId?: string }>).detail;
-      if (detail?.pageId === page.id) setLayoutOpen(true);
+      if (detail?.pageId !== page.id) return;
+      openPanel(null);
+      setLayoutOpen(true);
     };
     window.addEventListener(PAGE_STYLE_EVENT, onStyle);
     window.addEventListener(OPEN_PAGE_LAYOUT_EVENT, onOpen);
@@ -898,7 +900,10 @@ export function PageView({
             <PageAction
               icon={<LayoutTemplate size={15} />}
               aria-expanded={layoutOpen}
-              onClick={() => setLayoutOpen(true)}
+              onClick={() => {
+                openPanel(null);
+                setLayoutOpen(true);
+              }}
             >
               Customize
             </PageAction>

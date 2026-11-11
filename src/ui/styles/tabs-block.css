@@ -6,21 +6,22 @@
   padding: 4px 0 0;
 }
 
-.bn-block-content[data-content-type="tabs"] + .bn-block-group,
-.bn-block-content[data-content-type="tab"] + .bn-block-group {
+.bn-editor :is(.node-tabs, .bn-block-content[data-content-type="tabs"]) + .bn-block-group,
+.bn-editor :is(.node-tab, .bn-block-content[data-content-type="tab"]) + .bn-block-group {
   margin-left: 0;
 }
 
-.bn-block-content[data-content-type="tabs"] + .bn-block-group {
+:is(.node-tabs, .bn-block-content[data-content-type="tabs"]) + .bn-block-group {
   padding-top: 6px;
 }
 
-.bn-block-content[data-content-type="tabs"] + .bn-block-group > .bn-block-outer::before,
-.bn-block-content[data-content-type="tab"] + .bn-block-group > .bn-block-outer::before {
+.bn-editor :is(.node-tabs, .bn-block-content[data-content-type="tabs"]) + .bn-block-group > .bn-block-outer::before,
+.bn-editor :is(.node-tab, .bn-block-content[data-content-type="tab"]) + .bn-block-group > .bn-block-outer::before {
   display: none;
 }
 
 /* A tab's own block only carries its title; its children are the panel. */
+.node-tab,
 .bn-block-content[data-content-type="tab"] {
   display: none;
 }
@@ -255,7 +256,7 @@
     display: none;
   }
 
-  .bn-block-content[data-content-type="tabs"] + .bn-block-group {
+  :is(.node-tabs, .bn-block-content[data-content-type="tabs"]) + .bn-block-group {
     padding-top: 0;
   }
 
@@ -263,6 +264,7 @@
     display: block;
   }
 
+  .node-tab,
   .bn-block-content[data-content-type="tab"] {
     display: block;
     padding: 14px 0 4px;

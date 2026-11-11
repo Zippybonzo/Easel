@@ -15,32 +15,45 @@ export function CollabIllustration({ className }: { className?: string }) {
       label="A shared page with three people in it. Ada selects a sentence and leaves a comment, Kit ticks off a checklist item and Sam types a new line."
     >
       <g filter={SKETCH} {...ink}>
-        <rect x="50" y="40" width="400" height="330" rx="8" fill={PAPER} />
+        <rect x="50" y="40" width="400" height="352" rx="8" fill={PAPER} />
         <path d="M80 86h160" strokeWidth="8" />
         <path d="M80 120h330M80 156h250" strokeWidth="3" opacity="0.3" />
       </g>
 
-      <rect className="mk-select" x="156" y="128" width="176" height="20" rx="3" fill="var(--selection)" />
+      <rect
+        className="mk-select"
+        x="156"
+        y="128"
+        width="176"
+        height="20"
+        rx="3"
+        fill="var(--selection)"
+      />
 
       <g filter={SKETCH} {...ink}>
         <path d="M80 138h300" strokeWidth="3" opacity="0.55" />
-        <Tick x={80} y={186} />
-        <path d="M106 194h150" strokeWidth="3" opacity="0.3" />
-        <Tick x={80} y={214} />
-        <path d="M106 222h120" strokeWidth="3" opacity="0.3" />
-        <Tick x={80} y={242} filled={false} />
+        <Tick x={80} y={180} />
+        <path d="M106 188h150" strokeWidth="3" opacity="0.3" />
+        <Tick x={80} y={206} />
+        <path d="M106 214h120" strokeWidth="3" opacity="0.3" />
+        <Tick x={80} y={232} filled={false} />
         <g className="mk-collab-tick">
-          <Tick x={80} y={242} />
+          <Tick x={80} y={232} />
         </g>
-        <path d="M106 250h170" strokeWidth="3" />
-        <path className="mk-type-line" pathLength={1} d="M80 292h210" strokeWidth="3" />
-        <path d="M80 322h290M80 340h200" strokeWidth="3" opacity="0.3" />
+        <path d="M106 240h170" strokeWidth="3" />
+        <path className="mk-type-line" pathLength={1} d="M80 322h210" strokeWidth="3" />
+        <path d="M80 348h290M80 366h200" strokeWidth="3" opacity="0.3" />
       </g>
 
       <g className="mk-type-caret">
-        <path d="M84 280v24" stroke="var(--color-text-orange)" strokeWidth="2.5" strokeLinecap="round" />
-        <rect x="84" y="262" width="34" height="16" rx="4" fill="var(--color-text-orange)" />
-        <Label x={101} y={274} size={10} weight={600} fill="#fff" anchor="middle">
+        <path
+          d="M84 310v24"
+          stroke="var(--color-text-orange)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+        <rect x="84" y="292" width="34" height="16" rx="4" fill="var(--color-text-orange)" />
+        <Label x={101} y={304} size={10} weight={600} fill="#fff" anchor="middle">
           Sam
         </Label>
       </g>
@@ -51,7 +64,14 @@ export function CollabIllustration({ className }: { className?: string }) {
         ))}
       </g>
       {PEOPLE.map((p) => (
-        <Label key={p.initial} x={p.x} y={44.5} anchor="middle" weight={600} fill="var(--text-primary)">
+        <Label
+          key={p.initial}
+          x={p.x}
+          y={44.5}
+          anchor="middle"
+          weight={600}
+          fill="var(--text-primary)"
+        >
           {p.initial}
         </Label>
       ))}
@@ -72,7 +92,7 @@ export function CollabIllustration({ className }: { className?: string }) {
         <Cursor x={156} y={134} name="Ada" color="var(--color-text-purple)" />
       </g>
       <g className="mk-kit">
-        <Cursor x={90} y={250} name="Kit" color="var(--color-text-green)" />
+        <Cursor x={90} y={240} name="Kit" color="var(--color-text-green)" />
       </g>
 
       <g filter={SKETCH} {...ink}>

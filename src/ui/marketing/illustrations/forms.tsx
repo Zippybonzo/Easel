@@ -17,7 +17,10 @@ export function FormsIllustration({ className }: { className?: string }) {
     >
       <g filter={SKETCH} {...ink}>
         <rect x="36" y="36" width="214" height="332" rx="10" fill={PAPER} />
-        <path d="M46 36h194a10 10 0 0 1 10 10v36H36V46a10 10 0 0 1 10-10Z" fill="var(--chip-purple)" />
+        <path
+          d="M46 36h194a10 10 0 0 1 10 10v36H36V46a10 10 0 0 1 10-10Z"
+          fill="var(--chip-purple)"
+        />
         <path d="M58 110h122" strokeWidth="7" />
         <path d="M58 136h80" strokeWidth="3" opacity="0.5" />
         <rect x="58" y="146" width="170" height="28" rx="6" fill={PAPER} />
@@ -43,11 +46,11 @@ export function FormsIllustration({ className }: { className?: string }) {
 
       <g className="mk-float" style={{ animationDelay: "-2s" }}>
         <g filter={SKETCH} {...ink}>
-          <circle cx="292" cy="262" r="22" fill="var(--chip-yellow)" />
-          <path d="M295 248l-11 16h9l-3 12 11-17h-9l3-11Z" fill={INK} strokeWidth="1.5" />
-          <rect x="236" y="296" width="112" height="24" rx="12" fill={PAPER} />
+          <circle cx="300" cy="258" r="22" fill="var(--chip-yellow)" />
+          <path d="M303 244l-11 16h9l-3 12 11-17h-9l3-11Z" fill={INK} strokeWidth="1.5" />
+          <rect x="240" y="294" width="120" height="26" rx="13" fill={PAPER} />
         </g>
-        <Label x={292} y={312.5} anchor="middle" size={12} fill="var(--text-primary)">
+        <Label x={300} y={311.5} anchor="middle" size={12} fill="var(--text-primary)">
           Notify the team
         </Label>
       </g>
@@ -55,7 +58,11 @@ export function FormsIllustration({ className }: { className?: string }) {
       <g filter={SKETCH} {...ink}>
         <rect x="350" y="86" width="186" height="216" rx="10" fill={PAPER} />
         <path d="M350 122h186" strokeWidth="2" />
-        <path d="M350 152h186M350 182h186M350 212h186M350 242h186M450 122v150" strokeWidth="1.5" opacity="0.3" />
+        <path
+          d="M350 152h186M350 182h186M350 212h186M350 242h186M450 122v150"
+          strokeWidth="1.5"
+          opacity="0.3"
+        />
         {ROWS.map((r) => (
           <g key={r.y}>
             <path d={`M366 ${r.y}h${r.line}`} strokeWidth="3" opacity="0.35" />
@@ -68,7 +75,14 @@ export function FormsIllustration({ className }: { className?: string }) {
       </Label>
 
       <g className="mk-newrow">
-        <rect className="mk-newrow-glow" x="352" y="244" width="182" height="28" fill="var(--color-bg-yellow)" />
+        <rect
+          className="mk-newrow-glow"
+          x="352"
+          y="244"
+          width="182"
+          height="28"
+          fill="var(--color-bg-yellow)"
+        />
         <g filter={SKETCH} {...ink}>
           <path d="M366 258h74" strokeWidth="3" />
           <rect x="462" y="250" width="52" height="16" rx="8" fill="var(--chip-yellow)" />

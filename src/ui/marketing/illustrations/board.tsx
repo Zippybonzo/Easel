@@ -99,7 +99,7 @@ export function BoardIllustration({ className }: { className?: string }) {
           fill="var(--text-primary)"
         />
         <g filter={SKETCH} {...ink}>
-          <Card x={32} y={242} line={88} tag="var(--chip-yellow)" who="var(--chip-pink)" />
+          <Card x={32} y={242} line={74} tag="var(--chip-yellow)" who="var(--chip-pink)" />
           <rect x="146" y="254" width="16" height="16" rx="4" fill={PAPER} />
           <g className="mk-drag-tick">
             <Tick x={146} y={254} />

@@ -161,6 +161,17 @@ Notion-fidelity pass. `[ ]` open, `[x]` done.
       them without a toggle).
 - [x] Page themes and accent/heading/spacing/title options; Notion colour menus for every block;
       callouts hold nested blocks; Student hub and Team home page templates.
+- [x] Customize page panel (page "…" menu and the "Customize" hover action): header presets
+      (Classic, Centered, Compact, Banner, Minimal), cover height / fade / hide, icon size /
+      position / shape, title size / weight / alignment, description position, page width
+      (narrow to full) and content alignment; reorderable page sections (verification,
+      backlinks, comments, table of contents as a floating rail or inline, sub-pages, created
+      and edited byline, and row properties in the page or a side panel); background tint,
+      heading / callout / divider / link styles, text size and line height. Live preview,
+      reset, apply to sub-pages or a whole database, and an admin "default for new pages".
+- [ ] Row page layout is stored per row; Notion keeps one layout per database. "Apply to every
+      page in this database" copies it, but new rows still start plain. Pinned properties under
+      the title are not built yet.
 - [x] Right-click menus across the app, sharing their entries with each "…" menu.
 - [x] Motion pass: menus, dialogs, tooltips, toasts, sidebar collapse and hover peek, tree and
       toggle expansion, peeks and panels, view switches. Off under reduced motion.

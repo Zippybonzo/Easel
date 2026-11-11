@@ -27,7 +27,6 @@ import type { EditorView } from "@tiptap/pm/view";
 import {
   type ReactNode,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -190,11 +189,13 @@ type TabActions = {
 };
 
 function TabMenuContent({
+  tabId,
   first,
   last,
   actions,
   onCloseAutoFocus,
 }: {
+  tabId: string;
   first: boolean;
   last: boolean;
   actions: TabActions;
@@ -206,6 +207,11 @@ function TabMenuContent({
       sideOffset={6}
       className="w-[220px]"
       onCloseAutoFocus={onCloseAutoFocus}
+      onPointerDownOutside={(e) => {
+        const target = e.target as Element | null;
+        if (e.detail.originalEvent.button === 2 && target?.closest?.(`#${globalThis.CSS.escape(tabId)}`))
+          e.preventDefault();
+      }}
     >
       <MenuItem icon={<Pencil size={16} />} shortcut="F2" onSelect={actions.rename}>
         Rename
@@ -366,12 +372,12 @@ function TabsStrip({
     return () => observer.disconnect();
   }, [signature, tabStyle, editable]);
 
-  useEffect(() => {
-    const outer = rootRef.current?.closest(".bn-block-outer");
-    if (!outer || !view) return;
-    const release = () => releaseTabsHeight(view);
-    outer.addEventListener("pointerleave", release);
-    return () => outer.removeEventListener("pointerleave", release);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const keep = (e: Event) => e.stopPropagation();
+    root.addEventListener("mousedown", keep);
+    return () => root.removeEventListener("mousedown", keep);
   }, [view]);
 
   const activeIndex = tabs.findIndex((tab) => tab.id === active);
@@ -511,6 +517,7 @@ function TabsStrip({
       data-full={fullWidth || undefined}
       contentEditable={false}
       suppressContentEditableWarning
+      onPointerLeave={() => releaseTabsHeight(view)}
     >
       <div ref={trackRef} className="easel-tabs-track">
         <DndContext
@@ -557,7 +564,7 @@ function TabsStrip({
                     onKeyDown={onTabKeyDown(tab)}
                     onContextMenu={() => {
                       show(tab.id, false);
-                      openMenu(tab.id);
+                      requestAnimationFrame(() => openMenu(tab.id));
                     }}
                     onRenameDone={(title) => {
                       setRenaming(null);
@@ -611,6 +618,7 @@ function TabsStrip({
                           </MenuTrigger>
                           {menuFor === tab.id ? (
                             <TabMenuContent
+                              tabId={tabDomId(tab.id)}
                               first={index === 0}
                               last={index === tabs.length - 1}
                               actions={actionsFor(tab)}

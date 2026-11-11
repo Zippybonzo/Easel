@@ -47,8 +47,8 @@ import {
   widgetCount,
 } from "../views/dashboard/config";
 import { LinkSource, NewSource } from "./add-view";
-import { openDataOps } from "./data-ops/api";
 import { useDatabase } from "./context";
+import { openDataOps } from "./data-ops/api";
 import { LayoutGrid } from "./layout-grid";
 import { layoutIcons, layoutLabels, propertyIcons } from "./layout-meta";
 import {

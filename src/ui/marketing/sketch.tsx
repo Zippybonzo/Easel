@@ -46,7 +46,12 @@ export function Art({
   );
 }
 
-export function Sparkle({ x, y, r = 12, fill = PAPER }: { x: number; y: number; r?: number; fill?: string }) {
+export function Sparkle({
+  x,
+  y,
+  r = 12,
+  fill = PAPER,
+}: { x: number; y: number; r?: number; fill?: string }) {
   const k = r * 0.2;
   return (
     <path
@@ -126,23 +131,17 @@ export function Label({
   );
 }
 
-export function Tick({ x, y, size = 16, filled = true }: { x: number; y: number; size?: number; filled?: boolean }) {
+export function Tick({
+  x,
+  y,
+  size = 16,
+  filled = true,
+}: { x: number; y: number; size?: number; filled?: boolean }) {
   return (
     <>
-      <rect
-        x={x}
-        y={y}
-        width={size}
-        height={size}
-        rx="4"
-        fill={filled ? "var(--accent)" : PAPER}
-      />
+      <rect x={x} y={y} width={size} height={size} rx="4" fill={filled ? "var(--accent)" : PAPER} />
       {filled ? (
-        <path
-          d={`M${x + 4} ${y + size / 2}l3 3 6-7`}
-          stroke="#fff"
-          strokeWidth="2"
-        />
+        <path d={`M${x + 4} ${y + size / 2}l3 3 6-7`} stroke="#fff" strokeWidth="2" />
       ) : null}
     </>
   );

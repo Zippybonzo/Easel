@@ -57,7 +57,21 @@ Fonts: `--font-sans` (Inter, loaded by `next/font` and exposed as `--font-inter`
 ## Layout
 
 `--editor-width: 708px`, `--sidebar-width: 240px` (drag 180–480), `--topbar-height: 45px`,
-`--panel-width: 380px`. Sidebar and menu rows are 30px tall. Block padding is 3px vertical with a 1px top margin. The drag handle
+`--panel-width: 380px`. Pages can also be narrow (`--page-narrow-width: 560px`), wide
+(`--page-wide-width: 960px`) or full width; both tokens live in `src/ui/styles/page-layout.css`.
+
+Page chrome is drawn by `PageFrame` (`src/ui/app/page-frame.tsx`) for the live page, the loading
+skeleton, page history and published pages, so all four share one geometry. Its data attributes
+(`data-page-header`, `data-cover-height`, `data-icon-size`, `data-icon-position`,
+`data-title-size`, `data-page-width`, …) drive the rules in `page-layout.css`. Header presets:
+Classic (icon overlaps the cover by half its box, 86px box / 78px icon), Centered, Compact (icon
+inline with the title at 1.2em, 48-56px top padding), Banner (title and icon on the bottom of a
+tall cover over a black 0-58% scrim, white text) and Minimal (no icon row, title at 0.75x).
+Cover heights are 0.6x, 1x, 1.4x of `--cover-height`, and Hero is the larger of 1.6x and 62vh.
+Title sizes are 0.75x, 1x and 1.3x of `--title-size`. The Customize page panel is a 316px
+floating panel on the right (a bottom sheet on phones) that previews every change live. Sidebar and menu rows are 30px tall (the sidebar's `--sidebar-row`, 26px
+in compact density and 34/30px on touch screens, set in `src/ui/styles/sidebar.css`), with 8px
+radius and a 12px indent step. Block padding is 3px vertical with a 1px top margin. The drag handle
 and `+` sit at `left: -44px` and fade in over 100ms.
 
 ## Radius and shadow
@@ -94,7 +108,7 @@ utilities default to `--dur-hover` / `--ease-out`, so a bare `transition-colors`
 | Dialogs, quick find, template gallery (`.easel-overlay`, `.easel-modal`) | overlay fades 150ms; content fades, rises 6px and scales .985 to 1 in 160ms; exit 100ms. Phones: bottom sheet / drawer 200ms, exit 100ms. |
 | Tooltips (`.easel-tooltip`) | 500ms open delay, then a 110ms fade. Moving to a neighbouring trigger within 500ms opens it with no animation (`instant-open`) and drops the closing one, so there is no flicker. |
 | Toasts | rise 8px and fade in 200ms; the slot grows from 0 so the stack glides up; exit 120ms fade while the slot collapses in 160ms. |
-| Sidebar | collapsing eases the margin so the page widens with it (240ms) while the sidebar fades in 150ms. Collapsed, hovering the left edge peeks a floating, rounded sidebar that slides in from the left and out again after a 220ms grace. Nothing animates until the stored state has painted. Tree children and sections open with a 180ms height and fade (`collapseClass` in `sidebar.tsx`); chevrons rotate 90deg (`.easel-chevron`). |
+| Sidebar | collapsing eases the margin so the page widens with it (240ms) while the sidebar fades in 150ms. Collapsed, hovering the left edge peeks a floating, rounded sidebar that slides in from the left and out again after a 220ms grace (unless the user turned "Open on hover when closed" off). Nothing animates until the stored state has painted. Tree children, teamspaces and sections open with a 180ms height and fade (`collapseClass` in `sidebar.tsx`); chevrons rotate 90deg (`.easel-chevron`). Row actions (`…`, `+`) and section actions fade in on hover and stay visible on touch. The resize hairline appears 120ms after hover. |
 | Editor toggles | the chevron turns 180ms; children transition `height` and `opacity` (`interpolate-size`, `display ... allow-discrete`). Only while `<html data-toggling>` is set, so documents that load with open toggles do not animate. |
 | Side peek, comments and history panels | the peek slides in from the right edge in 200ms and out in 80ms; the panel slot animates its width so the page beside it eases over. The centre peek is a dialog. |
 | Databases | switching view fades the new view in (150ms) and dims the old rows after 150ms of loading; rows and cards added after a view has settled fade in (`.easel-row-in` inside `[data-settled]`); a picked-up board card lifts (rotate 2deg, scale 1.02, popover shadow, 120ms) and drops with a 160ms settle; checkbox fills ease and the tick wipes in left to right (140ms); row hover background eases over `--dur-hover`. |
@@ -134,3 +148,22 @@ for placeholders, hints and inactive icons only; never put information a user mu
 `<Button loading>` shows a spinner, sets `aria-busy` and blocks clicks; use it for any button that
 awaits a request. Tooltips and toasts are always dark (`--bg-tooltip`) in every theme, so their
 white text and tints are deliberate rather than themed.
+
+## Sidebar preferences
+
+What the sidebar shows is per user and lives in `users.prefs_json.sidebar`
+(`src/lib/sidebar-prefs.ts` normalises it; `src/ui/app/sidebar-prefs.ts` is the hook). The
+server copy rides along with the sidebar tree, so the first paint is already right, and
+`localStorage` (`easel-sidebar-prefs`) caches it so changes apply instantly and across tabs;
+the newer copy (`updatedAt`) wins. Saves go to `PATCH /api/me/prefs`, debounced 400ms.
+
+- Tabs (presets): an ordered list of items (Search, Home, Inbox, Calendar, Updates, Recents,
+  Favorites, Teamspaces, Shared, Private, Templates, Trash, Settings), each shown or hidden.
+  "Home" is the default tab and cannot be deleted; with more than one tab, the tabs appear at
+  the top of the sidebar.
+- Behaviour: density, recent page count, page counts, indent guides, peek on hover, sections
+  that start collapsed.
+- Teamspaces: a personal order (drag a teamspace row) and a hidden list; both are per user.
+  Shared teamspace options (colour, banner, landing page, pinned pages, page sort, nested pages,
+  who can invite) live in `teamspaces.settings_json` (`src/lib/teamspace-settings.ts`).
+

@@ -45,7 +45,14 @@ export function SharingIllustration({ className }: { className?: string }) {
       </Label>
       {TEAMS.map((t) => (
         <Fragment key={t.name}>
-          <Label x={59} y={t.y + 3.5} anchor="middle" size={11} weight={700} fill="var(--text-primary)">
+          <Label
+            x={59}
+            y={t.y + 3.5}
+            anchor="middle"
+            size={11}
+            weight={700}
+            fill="var(--text-primary)"
+          >
             {t.name.slice(0, 1)}
           </Label>
           <Label x={80} y={t.y + 4} size={13} fill="var(--text-primary)">

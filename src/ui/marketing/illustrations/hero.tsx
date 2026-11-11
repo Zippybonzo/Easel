@@ -54,7 +54,7 @@ export function HeroIllustration({ className }: { className?: string }) {
 
       <g className="mk-in" style={delay(3)}>
         <g filter={SKETCH} {...ink}>
-          <path d="M156 292l10 50M180 280v62M208 296l-14 46" />
+          <path d="M156 292l14 70M180 280v82M208 296l-20 66" />
           <path d="M154 282l2 10" stroke="var(--color-text-red)" strokeWidth="7" />
           <path d="M180 268v12" stroke="var(--accent)" strokeWidth="7" />
           <path d="M211 286l-3 10" stroke="var(--color-text-yellow)" strokeWidth="7" />
@@ -93,7 +93,11 @@ export function HeroIllustration({ className }: { className?: string }) {
             <path d="M92 135h40" strokeWidth="3" />
             <path d="M200 135h30" strokeWidth="3" opacity="0.5" />
             <path d="M74 150h210" strokeWidth="2" />
-            <path d="M74 180h210M74 208h210M74 236h210M184 150v118" strokeWidth="1.5" opacity="0.35" />
+            <path
+              d="M74 180h210M74 208h210M74 236h210M184 150v118"
+              strokeWidth="1.5"
+              opacity="0.35"
+            />
             <path d="M92 166h66M92 194h52M92 222h72M92 250h44" strokeWidth="3" opacity="0.35" />
             <rect x="200" y="158" width="64" height="16" rx="8" fill="var(--chip-green)" />
             <rect x="200" y="186" width="48" height="16" rx="8" fill="var(--chip-yellow)" />

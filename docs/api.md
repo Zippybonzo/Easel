@@ -1,7 +1,7 @@
 # API
 
 Base path `/api`. Authenticate with the `easel_session` cookie, or with a personal token as
-`Authorization: Bearer easel_…` (create one in Settings → My account → Integrations). Cookie
+`Authorization: Bearer easel_…` (create one in Settings → Developer). Cookie
 requests are origin-checked on every mutation.
 
 Errors are `{ "error": { "code", "message", "details"? } }` with codes `unauthorized`,
@@ -22,6 +22,13 @@ POST   /api/auth/logout
 GET    /api/sidebar
 
 GET    /api/workspace                       PATCH  /api/workspace
+GET    /api/workspace/policy                PATCH  /api/workspace/policy          (admin)
+GET    /api/workspace/teamspaces            (admin: every teamspace, incl. archived and private)
+GET    /api/workspace/public-pages          DELETE /api/workspace/public-pages?pageId  (admin)
+GET    /api/workspace/emoji                 POST   /api/workspace/emoji   DELETE /api/workspace/emoji/:id
+GET    /api/workspace/webhooks              POST   /api/workspace/webhooks        (admin)
+PATCH  /api/workspace/webhooks/:id          DELETE /api/workspace/webhooks/:id
+POST   /api/workspace/webhooks/:id/test
 GET    /api/members                         PATCH  /api/members/:id       DELETE /api/members/:id
 POST   /api/members/resync-roles
 GET    /api/role-mappings                   PUT    /api/role-mappings     DELETE /api/role-mappings
@@ -138,3 +145,26 @@ are dropped unless that one is on too.
 | `POST /api/files/presign` | 120 per minute per user |
 | `GET /api/bookmark` | 60 per minute per user |
 | `GET /api/places` | 30 per minute per user |
+
+
+## Webhooks
+
+Admins add outgoing webhooks in Settings → Connections. Easel POSTs JSON
+`{ id, type, createdAt, workspaceId, data }` for the events a webhook subscribes to:
+`page.created`, `page.updated` (rename, move, restore, lock, icon, cover), `page.deleted`
+(moved to trash or deleted), `row.created`, `row.updated`, `comment.created`. Only pages in
+open or closed teamspaces are sent; private pages never are. Content edits made in the editor
+do not fire `page.updated`. "Send test" sends a `ping`.
+
+Headers: `x-easel-event`, `x-easel-delivery`, and `x-easel-signature: t=<unix seconds>,v1=<hex>`
+where `v1` is HMAC-SHA256 of `"<t>.<raw body>"` with the webhook's signing secret. URLs must be
+public https addresses; redirects are not followed and requests time out after 8 seconds.
+
+## Workspace policy
+
+`PATCH /api/workspace/policy` (admin) sets, and the server enforces: `publishing`
+(`members` | `admins` | `off`; `off` also takes existing public pages and public links offline),
+`allowSearchIndexing`, `guestInvites` (`members` | `admins` | `off`), `exports`
+(`members` = anyone who can view | `admins`), `teamspaceCreation` (`members` | `admins`),
+`defaultTeamspaceIds` (new members from Discord or invite links join these), `allowJoinLinks`,
+`allowPasswordSignup`.

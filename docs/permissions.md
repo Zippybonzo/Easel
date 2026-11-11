@@ -24,6 +24,17 @@ A page-level share with `subject_type = 'teamspace'` replaces what that teamspac
 otherwise grant on this page, which is how "restrict access" works without removing anyone
 from the teamspace.
 
+## Teamspace membership
+
+Workspace owners and admins, and a teamspace's own owners, manage it: settings, access,
+roles and removal (`canManageTeamspace` in `src/server/permissions/teamspace-rules.ts`). When a
+teamspace's "Who can add members" is "Owners and editors", its editors may add people who are
+not yet members, never as owners, and may not change existing members. Anyone may leave, but a
+teamspace keeps at least one owner while it has other members (workspace admins are exempt).
+`POST /api/teamspaces/:id/join` adds the caller with the default role to an open teamspace
+(admins can join any), notifies the owners of a closed one (rate limited), and 404s on a private
+one the caller cannot see. Guests can never join. Discord role grants are unchanged.
+
 ## Inheritance
 
 Children inherit their parent's shares. On every share change a `materialise_shares` job walks

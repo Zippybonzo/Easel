@@ -10,8 +10,8 @@ export function SelfHostIllustration({ className }: { className?: string }) {
     >
       <g filter={SKETCH} {...ink}>
         <path className="mk-draw" pathLength={1} d="M30 380c150-6 330 6 500-2" />
-        <path d="M86 380c-4-30 6-50 24-60 4 26-6 46-24 60Z" fill="var(--chip-green)" />
-        <path d="M82 380c-14-20-34-26-48-24 4 18 22 28 48 24Z" fill="var(--chip-green)" />
+        <path d="M86 340c-4-30 6-50 24-60 4 26-6 46-24 60Z" fill="var(--chip-green)" />
+        <path d="M82 340c-14-20-34-26-48-24 4 18 22 28 48 24Z" fill="var(--chip-green)" />
         <path d="M60 340h48l-6 40H66l-6-40Z" fill="var(--chip-orange)" />
       </g>
 
@@ -31,7 +31,10 @@ export function SelfHostIllustration({ className }: { className?: string }) {
           <path d="M150 174l-7 9 7 9M164 174l7 9-7 9" strokeWidth="2" />
           <rect x="236" y="160" width="50" height="46" rx="10" fill="var(--chip-blue)" />
           <ellipse cx="261" cy="173" rx="12" ry="4.5" strokeWidth="2" />
-          <path d="M249 173v18c0 2.5 5.4 4.5 12 4.5s12-2 12-4.5v-18M249 182c0 2.5 5.4 4.5 12 4.5s12-2 12-4.5" strokeWidth="2" />
+          <path
+            d="M249 173v18c0 2.5 5.4 4.5 12 4.5s12-2 12-4.5v-18M249 182c0 2.5 5.4 4.5 12 4.5s12-2 12-4.5"
+            strokeWidth="2"
+          />
           <rect x="340" y="160" width="50" height="46" rx="10" fill="var(--chip-green)" />
           <path d="M353 174h24l-3 20h-18l-3-20ZM351 174h28" strokeWidth="2" />
         </g>

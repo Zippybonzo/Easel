@@ -63,7 +63,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../context-menu";
-import { TeamspaceIconDisplay } from "../emoji-picker";
 import { ErrorBoundary } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "../menu";
 import { ContextMenuEntries, EntriesContextMenu, MenuEntries } from "../menu-entries";
