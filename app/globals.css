@@ -3,6 +3,12 @@
 @import "../src/editor/theme/notion.css";
 @import "../src/editor/theme/page-themes.css";
 @import "../src/ui/print.css";
+@import "../src/ui/styles/settings.css";
+@import "../src/ui/styles/sidebar.css";
+@import "../src/ui/styles/marketing.css";
+@import "../src/ui/styles/page-layout.css";
+@import "../src/ui/styles/tabs-block.css";
+@import "../src/ui/styles/database-ops.css";
 
 @source "../node_modules/@blocknote/shadcn/dist/blocknote-shadcn.js";
 

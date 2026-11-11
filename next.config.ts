@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Lets `next dev` and a preview build run side by side without sharing a build directory.
+  distDir: process.env.EASEL_DIST_DIR ?? ".next",
   poweredByHeader: false,
   experimental: {
     serverActions: { bodySizeLimit: "8mb" },
