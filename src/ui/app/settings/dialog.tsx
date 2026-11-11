@@ -3,126 +3,324 @@
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import { useIsMobile } from "@/lib/use-media-query";
+import { Avatar } from "@/ui/avatar";
 import {
   Bell,
   ChevronLeft,
+  ChevronRight,
   Clock,
+  Code2,
   Download,
+  Fingerprint,
+  Globe,
   HardDrive,
   LayoutGrid,
+  Network,
+  PanelLeft,
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
+  Smile,
   User,
   UserPlus,
   Users,
   X,
 } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorBoundary } from "../../error-boundary";
-import { useWorkspace } from "../providers";
-import { AccountSettings } from "./account";
+import { type CurrentUser, useWorkspace } from "../providers";
+import { AccountSettings, PreferencesSettings } from "./account";
+import { ConnectionsSettings } from "./connections";
+import { DeveloperSettings } from "./developer";
+import { EmojiSettings } from "./emoji";
 import { GuestsSettings } from "./guests";
+import { IdentitySettings } from "./identity";
 import { ImportSettings } from "./import";
 import { JobsSettings } from "./jobs";
 import { MembersSettings } from "./members";
+import { SettingsNavProvider } from "./nav-context";
 import { NotificationSettings } from "./notifications";
+import { SettingsPage, SettingsSkeleton } from "./primitives";
+import { PublicPagesSettings } from "./public-pages";
 import { SecuritySettings } from "./security";
+import { SidebarSettings } from "./sidebar";
 import { StorageSettings } from "./storage";
-import { TeamspaceSettings } from "./teamspaces";
+import { TeamspaceSettings, TeamspacesAdmin } from "./teamspaces";
 import { WorkspaceSettingsForm } from "./workspace";
 
-type TabId =
+type Role = CurrentUser["role"];
+type Group = "Account" | "Workspace" | "Features" | "Admin";
+
+export type TabId =
   | "account"
+  | "preferences"
   | "notifications"
+  | "sidebar"
   | "workspace"
   | "members"
   | "guests"
-  | "security"
   | "teamspaces"
   | "import"
   | "storage"
+  | "connections"
+  | "public-pages"
+  | "emoji"
+  | "developer"
+  | "security"
+  | "identity"
   | "jobs";
 
-const TABS: {
+type Tab = {
   id: TabId;
   label: string;
-  group: string;
-  icon: React.ReactNode;
+  title?: string;
+  group: Group;
+  icon: ReactNode;
   description: string;
-}[] = [
+  keywords: string[];
+  roles?: Role[];
+};
+
+const ADMINS: Role[] = ["owner", "admin"];
+const PEOPLE: Role[] = ["owner", "admin", "member"];
+
+const TABS: Tab[] = [
   {
     id: "account",
     label: "My account",
     group: "Account",
-    icon: <User size={15} />,
-    description: "Manage your profile, appearance and sessions.",
+    icon: <User size={16} />,
+    description: "Your profile, sign-in and session.",
+    keywords: ["profile", "name", "avatar", "password", "log out", "sign out", "leave workspace"],
+  },
+  {
+    id: "preferences",
+    label: "Preferences",
+    group: "Account",
+    icon: <SlidersHorizontal size={16} />,
+    description: "How Easel looks for you.",
+    keywords: ["theme", "appearance", "dark mode", "light", "amoled"],
   },
   {
     id: "notifications",
     label: "Notifications",
     group: "Account",
-    icon: <Bell size={15} />,
-    description: "Choose how you want to be notified.",
+    icon: <Bell size={16} />,
+    description: "Choose what reaches you, in Easel and on Discord.",
+    keywords: ["mentions", "replies", "discord", "direct messages", "digest", "reminders"],
+  },
+  {
+    id: "sidebar",
+    label: "Sidebar",
+    group: "Account",
+    icon: <PanelLeft size={16} />,
+    description: "Choose what shows in your sidebar.",
+    keywords: ["sections", "favorites", "shortcuts", "navigation"],
   },
   {
     id: "workspace",
     label: "General",
+    title: "Workspace settings",
     group: "Workspace",
-    icon: <Settings size={15} />,
-    description: "Manage your workspace name, access and defaults.",
+    icon: <Settings size={16} />,
+    description: "Name, icon and defaults for everyone in this workspace.",
+    keywords: [
+      "workspace name",
+      "icon",
+      "version history",
+      "week starts",
+      "analytics",
+      "anonymous forms",
+      "limits",
+      "export",
+    ],
+    roles: PEOPLE,
   },
   {
     id: "members",
     label: "People",
     group: "Workspace",
-    icon: <Users size={15} />,
-    description: "Manage workspace members and roles.",
+    icon: <Users size={16} />,
+    description: "Members of this workspace and how they join.",
+    keywords: ["members", "roles", "invite link", "seats", "remove member", "admin"],
+    roles: PEOPLE,
   },
   {
     id: "guests",
     label: "Guests",
     group: "Workspace",
-    icon: <UserPlus size={15} />,
-    description: "See who was invited to individual pages.",
-  },
-  {
-    id: "security",
-    label: "Security",
-    group: "Workspace",
-    icon: <ShieldCheck size={15} />,
-    description: "Review when the platform inspected your workspace.",
+    icon: <UserPlus size={16} />,
+    description: "People invited to individual pages.",
+    keywords: ["guest seats", "remove guest"],
+    roles: ADMINS,
   },
   {
     id: "teamspaces",
     label: "Teamspaces",
     group: "Workspace",
-    icon: <LayoutGrid size={15} />,
-    description: "Organize pages into teamspaces with their own members.",
+    icon: <LayoutGrid size={16} />,
+    description: "Teamspaces you belong to and who is in them.",
+    keywords: ["teamspace members", "access"],
+    roles: ["member"],
   },
   {
     id: "import",
     label: "Import",
     group: "Workspace",
-    icon: <Download size={15} />,
+    icon: <Download size={16} />,
     description: "Bring pages in from Notion, Markdown, CSV or HTML.",
+    keywords: ["notion", "markdown", "csv", "html", "zip"],
+    roles: PEOPLE,
   },
   {
     id: "storage",
     label: "Storage",
-    group: "Advanced",
-    icon: <HardDrive size={15} />,
-    description: "See usage and clean up unreferenced files.",
+    group: "Workspace",
+    icon: <HardDrive size={16} />,
+    description: "Files uploaded to this workspace.",
+    keywords: ["files", "usage", "largest files", "unreferenced", "clean up"],
+    roles: ADMINS,
+  },
+  {
+    id: "connections",
+    label: "Connections",
+    group: "Features",
+    icon: <Network size={16} />,
+    description: "Webhooks, Discord and calendar feeds connected to Easel.",
+    keywords: ["webhooks", "integrations", "discord channel", "calendar", "ical", "feed"],
+    roles: PEOPLE,
+  },
+  {
+    id: "public-pages",
+    label: "Public pages",
+    group: "Features",
+    icon: <Globe size={16} />,
+    description: "Pages published to the web from this workspace.",
+    keywords: ["publish", "published", "web", "search engines", "unpublish", "site"],
+    roles: ADMINS,
+  },
+  {
+    id: "emoji",
+    label: "Emoji",
+    group: "Features",
+    icon: <Smile size={16} />,
+    description: "Custom emoji everyone in the workspace can use.",
+    keywords: ["custom emoji", "upload", "icons"],
+    roles: PEOPLE,
+  },
+  {
+    id: "developer",
+    label: "Developer",
+    group: "Features",
+    icon: <Code2 size={16} />,
+    description: "Build on Easel with the API and webhooks.",
+    keywords: ["api", "tokens", "personal access token", "bearer", "rest"],
+    roles: PEOPLE,
+  },
+  {
+    id: "teamspaces",
+    label: "Teamspaces",
+    group: "Admin",
+    icon: <LayoutGrid size={16} />,
+    description: "Every teamspace in the workspace, and who can create them.",
+    keywords: ["default teamspaces", "archive", "create teamspaces", "owners"],
+    roles: ADMINS,
+  },
+  {
+    id: "security",
+    label: "Security",
+    group: "Admin",
+    icon: <ShieldCheck size={16} />,
+    description: "Control sharing, guests and exports, and see platform access.",
+    keywords: ["disable publishing", "guest invites", "export", "audit", "inspection"],
+    roles: ADMINS,
+  },
+  {
+    id: "identity",
+    label: "Identity",
+    group: "Admin",
+    icon: <Fingerprint size={16} />,
+    description: "How people sign in and join this workspace.",
+    keywords: [
+      "discord server",
+      "role mapping",
+      "sign in",
+      "password",
+      "invite links",
+      "provisioning",
+    ],
+    roles: ADMINS,
   },
   {
     id: "jobs",
     label: "Background jobs",
-    group: "Advanced",
-    icon: <Clock size={15} />,
-    description: "Inspect async work like imports and exports.",
+    group: "Admin",
+    icon: <Clock size={16} />,
+    description: "Work that failed after retrying, like imports and exports.",
+    keywords: ["queue", "failed", "retry"],
+    roles: ADMINS,
   },
 ];
+
+const GROUP_ORDER: Group[] = ["Account", "Workspace", "Features", "Admin"];
+
+const ALIASES: Record<string, TabId> = {
+  "": "account",
+  profile: "account",
+  password: "account",
+  appearance: "preferences",
+  theme: "preferences",
+  general: "workspace",
+  people: "members",
+  "invite-links": "members",
+  "api-tokens": "developer",
+  api: "developer",
+  tokens: "developer",
+  webhooks: "connections",
+  integrations: "connections",
+  "role-mappings": "identity",
+  discord: "identity",
+  publish: "public-pages",
+  "custom-emoji": "emoji",
+};
+
+const tabsFor = (role: Role) => TABS.filter((t) => !t.roles || t.roles.includes(role));
+
+export function resolveSettingsTab(id: string | undefined, role: Role): TabId {
+  const allowed = tabsFor(role);
+  const wanted = ALIASES[id ?? ""] ?? (id as TabId);
+  return allowed.some((t) => t.id === wanted) ? wanted : "account";
+}
+
+const normalise = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+type SearchHit = { tab: Tab; match: string | null };
+
+function searchTabs(tabs: Tab[], query: string): SearchHit[] {
+  const q = normalise(query);
+  if (!q) return tabs.map((tab) => ({ tab, match: null }));
+  const out: SearchHit[] = [];
+  for (const tab of tabs) {
+    if (normalise(tab.label).includes(q) || normalise(tab.group).includes(q)) {
+      out.push({ tab, match: null });
+      continue;
+    }
+    const keyword = tab.keywords.find((k) => normalise(k).includes(q));
+    if (keyword) out.push({ tab, match: keyword });
+  }
+  return out;
+}
+
+type SharedData = {
+  ws?: any;
+  ts?: any;
+  members?: any;
+  roleMappings?: any;
+  notifs?: any;
+  storage?: any;
+};
 
 export function SettingsDialog({
   open,
@@ -133,82 +331,255 @@ export function SettingsDialog({
   onOpenChange: (v: boolean) => void;
   initialTab?: string;
 }) {
-  const { user, workspace } = useWorkspace();
-  const tabs = useMemo(
-    () =>
-      user.role === "guest"
-        ? TABS.filter((t) => t.group === "Account")
-        : ["owner", "admin"].includes(user.role)
-          ? TABS
-          : TABS.filter((t) => t.id !== "guests" && t.id !== "security"),
-    [user.role],
-  );
-  const [tab, setTab] = useState<TabId>(
-    tabs.some((t) => t.id === initialTab) ? (initialTab as TabId) : "account",
-  );
+  const { user } = useWorkspace();
+  const isAdmin = user.role === "owner" || user.role === "admin";
+  const tabs = useMemo(() => tabsFor(user.role), [user.role]);
+  const [tab, setTab] = useState<TabId>(() => resolveSettingsTab(initialTab, user.role));
   const [query, setQuery] = useState("");
-  const [data, setData] = useState<any>({});
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [data, setData] = useState<SharedData>({});
+  const isMobile = useIsMobile();
+  const [showNav, setShowNav] = useState(true);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open && initialTab && tabs.some((t) => t.id === initialTab)) setTab(initialTab as TabId);
-  }, [open, initialTab]);
+    if (!open) return;
+    setTab(resolveSettingsTab(initialTab, user.role));
+    setShowNav(!initialTab);
+  }, [open, initialTab, user.role]);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     (async () => {
-      try {
-        const [ws, ts, members, roleMappings, notifs, storage] = await Promise.all([
-          apiGet("/api/workspace").catch(() => null),
-          apiGet("/api/teamspaces").catch(() => null),
-          apiGet("/api/members").catch(() => null),
-          apiGet("/api/role-mappings").catch(() => null),
-          apiGet("/api/notifications/prefs").catch(() => null),
-          apiGet("/api/workspace?storage=1").catch(() => null),
-        ]);
-        if (!cancelled) setData({ ws, ts, members, roleMappings, notifs, storage });
-      } catch {}
+      const guest = user.role === "guest";
+      const [ws, ts, members, roleMappings, notifs, storage] = await Promise.all([
+        apiGet("/api/workspace").catch(() => null),
+        guest ? null : apiGet("/api/teamspaces").catch(() => null),
+        guest ? null : apiGet("/api/members").catch(() => null),
+        isAdmin ? apiGet("/api/role-mappings").catch(() => null) : null,
+        apiGet("/api/notifications/prefs").catch(() => null),
+        isAdmin ? apiGet("/api/workspace?storage=1").catch(() => null) : null,
+      ]);
+      if (!cancelled) setData({ ws, ts, members, roleMappings, notifs, storage });
     })();
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, isAdmin, user.role]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return tabs;
-    return tabs.filter((t) => t.label.toLowerCase().includes(q));
-  }, [query, tabs]);
-
-  const groups = useMemo(() => {
-    const out: { name: string; items: typeof TABS }[] = [];
-    for (const t of filtered) {
-      const g = out.find((x) => x.name === t.group);
-      if (g) g.items.push(t);
-      else out.push({ name: t.group, items: [t] });
-    }
-    return out;
-  }, [filtered]);
-
+  const hits = useMemo(() => searchTabs(tabs, query), [tabs, query]);
+  const groups = useMemo(
+    () =>
+      GROUP_ORDER.map((name) => ({ name, hits: hits.filter((h) => h.tab.group === name) })).filter(
+        (g) => g.hits.length,
+      ),
+    [hits],
+  );
+  const flat = useMemo(() => groups.flatMap((g) => g.hits), [groups]);
   const active = tabs.find((t) => t.id === tab) ?? tabs[0]!;
-  const isMobile = useIsMobile();
-  // On a phone the two panes become a drill-down: the tab list, then the
-  // selected pane with a back control.
-  const [showNav, setShowNav] = useState(true);
+
+  const select = useCallback(
+    (hit: SearchHit) => {
+      setTab(hit.tab.id);
+      setHighlight(hit.match ?? (query.trim() ? query.trim() : null));
+      setShowNav(false);
+      contentRef.current?.scrollTo({ top: 0 });
+    },
+    [query],
+  );
+
+  const go = useCallback(
+    (id: string) => {
+      setTab(resolveSettingsTab(id, user.role));
+      setShowNav(false);
+      contentRef.current?.scrollTo({ top: 0 });
+    },
+    [user.role],
+  );
+
   useEffect(() => {
-    if (open) setShowNav(true);
-  }, [open]);
+    if (!highlight) return;
+    const needle = normalise(highlight);
+    let tries = 0;
+    let timer = 0;
+    const find = () => {
+      const root = contentRef.current;
+      if (!root) return;
+      const candidates = root.querySelectorAll<HTMLElement>(
+        "[data-settings-row], .easel-settings-section-title",
+      );
+      const hit = [...candidates].find((el) => normalise(el.textContent ?? "").includes(needle));
+      if (hit) {
+        const target = hit.closest<HTMLElement>("[data-settings-row]") ?? hit;
+        target.scrollIntoView({ block: "center" });
+        target.classList.remove("easel-settings-hit");
+        void target.offsetWidth;
+        target.classList.add("easel-settings-hit");
+        setHighlight(null);
+        return;
+      }
+      if (++tries < 20) timer = window.setTimeout(find, 100);
+      else setHighlight(null);
+    };
+    timer = window.setTimeout(find, 60);
+    return () => window.clearTimeout(timer);
+  }, [highlight, tab]);
+
+  const onNavKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
+    const items = [
+      ...(navRef.current?.querySelectorAll<HTMLButtonElement>("[data-settings-nav]") ?? []),
+    ];
+    if (!items.length) return;
+    e.preventDefault();
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? items.length - 1
+          : e.key === "ArrowDown"
+            ? Math.min(items.length - 1, index + 1)
+            : index <= 0
+              ? -1
+              : index - 1;
+    if (next < 0) searchRef.current?.focus();
+    else items[next]?.focus();
+  };
+
+  const roleData = useMemo(() => {
+    const list = data.members?.members ?? data.members?.users ?? [];
+    return list.map((m: any) => ({
+      id: m.id,
+      name: m.global_name || m.name || m.username,
+      username: m.username ?? m.name,
+      avatarUrl: m.avatar_url ?? m.avatarUrl ?? null,
+      email: m.email ?? null,
+      role: m.role,
+      disabled: !!m.disabled,
+      lastSeenAt: m.last_seen_at ?? m.lastSeenAt ?? null,
+    }));
+  }, [data.members]);
+
+  const pane = (() => {
+    switch (active.id) {
+      case "account":
+        return <AccountSettings user={user} />;
+      case "preferences":
+        return <PreferencesSettings />;
+      case "notifications":
+        return data.notifs ? (
+          <NotificationSettings prefs={data.notifs.prefs ?? data.notifs} />
+        ) : (
+          <SettingsSkeleton />
+        );
+      case "sidebar":
+        return <SidebarSettings />;
+      case "workspace":
+        return data.ws?.workspace ? (
+          <WorkspaceSettingsForm
+            workspace={{
+              id: data.ws.workspace.id,
+              name: data.ws.workspace.name,
+              slug: data.ws.workspace.slug,
+              settings: data.ws.workspace.settingsJson ?? {},
+              iconFileId: data.ws.workspace.iconFileId ?? null,
+            }}
+            canManage={isAdmin}
+          />
+        ) : (
+          <SettingsSkeleton />
+        );
+      case "members":
+        return data.members ? (
+          <MembersSettings
+            members={roleData}
+            canManage={isAdmin}
+            isOwner={user.role === "owner"}
+            discordLinked={!!data.ws?.workspace?.discordGuildId}
+          />
+        ) : (
+          <SettingsSkeleton />
+        );
+      case "guests":
+        return <GuestsSettings canManage={isAdmin} />;
+      case "teamspaces":
+        if (isAdmin)
+          return (
+            <TeamspacesAdmin
+              members={roleData.map((m: any) => ({
+                id: m.id,
+                name: m.name,
+                avatarUrl: m.avatarUrl,
+              }))}
+            />
+          );
+        return data.ts?.teamspaces ? (
+          <TeamspaceSettings
+            teamspaces={data.ts.teamspaces}
+            members={roleData.map((m: any) => ({ id: m.id, name: m.name, avatarUrl: m.avatarUrl }))}
+            canManage={false}
+          />
+        ) : (
+          <SettingsSkeleton />
+        );
+      case "import":
+        return (
+          <ImportSettings
+            teamspaces={(data.ts?.teamspaces ?? []).map((t: any) => ({ id: t.id, name: t.name }))}
+          />
+        );
+      case "storage":
+        return data.storage?.storage ? (
+          <StorageSettings stats={data.storage.storage} />
+        ) : (
+          <SettingsSkeleton />
+        );
+      case "connections":
+        return <ConnectionsSettings canManage={isAdmin} />;
+      case "public-pages":
+        return <PublicPagesSettings />;
+      case "emoji":
+        return <EmojiSettings />;
+      case "developer":
+        return <DeveloperSettings canManage={isAdmin} />;
+      case "security":
+        return <SecuritySettings canManage={isAdmin} />;
+      case "identity":
+        return data.ws?.workspace ? (
+          <IdentitySettings
+            workspace={data.ws.workspace}
+            mappings={data.roleMappings?.mappings ?? []}
+            guildRoles={data.roleMappings?.guildRoles ?? []}
+            isOwner={user.role === "owner"}
+          />
+        ) : (
+          <SettingsSkeleton />
+        );
+      case "jobs":
+        return <JobsSettings />;
+    }
+  })();
+
+  const navRowClass = (selected: boolean) =>
+    cn(
+      "easel-settings-nav-row",
+      isMobile ? "h-11 text-[15px]" : "h-[30px] text-[14px]",
+      selected && !isMobile && "is-active",
+    );
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="easel-overlay fixed inset-0 z-50 bg-[var(--bg-overlay)]" />
         <DialogPrimitive.Content
+          aria-describedby={undefined}
           className={cn(
-            "z-50 flex overflow-hidden bg-[var(--bg-primary)]",
-            isMobile
-              ? "easel-drawer fixed inset-0"
-              : "easel-modal fixed left-1/2 top-1/2 h-[82vh] w-[calc(100vw-48px)] max-w-[1000px] rounded-[14px]",
+            "easel-settings-dialog z-50 flex overflow-hidden bg-[var(--bg-primary)]",
+            isMobile ? "easel-drawer fixed inset-0" : "easel-modal fixed left-1/2 top-1/2",
           )}
           style={
             isMobile
@@ -219,193 +590,151 @@ export function SettingsDialog({
                 }
               : { translate: "-50% -50%", boxShadow: "var(--shadow-popover)" }
           }
+          onOpenAutoFocus={(e) => {
+            if (isMobile) return;
+            e.preventDefault();
+            navRef.current
+              ?.querySelector<HTMLButtonElement>("[data-settings-nav][aria-current=page]")
+              ?.focus();
+          }}
         >
-          <div
+          <DialogPrimitive.Title className="sr-only">Settings</DialogPrimitive.Title>
+          <nav
+            aria-label="Settings"
             className={cn(
-              "flex shrink-0 flex-col border-[var(--border)] bg-[var(--bg-sidebar)]",
-              isMobile ? (showNav ? "w-full" : "hidden") : "w-[240px] border-r",
+              "easel-settings-nav flex shrink-0 flex-col bg-[var(--bg-sidebar)]",
+              isMobile ? (showNav ? "w-full" : "hidden") : "w-[240px]",
             )}
           >
-            <div className={cn("px-2.5 pt-2.5", isMobile && "pr-12")}>
-              <div className="flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-2">
-                <Search size={13} className="shrink-0 text-[var(--text-tertiary)]" />
+            <div className={cn("px-2 pt-2", isMobile && "px-3 pr-14 pt-3")}>
+              <div className="easel-settings-search">
+                <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
                 <input
+                  ref={searchRef}
                   data-bare
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && query) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setQuery("");
+                    } else if (e.key === "Enter" && flat[0]) {
+                      e.preventDefault();
+                      select(flat[0]);
+                    } else if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      navRef.current
+                        ?.querySelector<HTMLButtonElement>("[data-settings-nav]")
+                        ?.focus();
+                    }
+                  }}
                   placeholder="Search settings"
                   aria-label="Search settings"
-                  className="w-full bg-transparent text-[13px] outline-none placeholder:text-[var(--text-tertiary)]"
+                  className="w-full min-w-0 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
                 />
+                {query ? (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setQuery("");
+                      searchRef.current?.focus();
+                    }}
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--text-tertiary)] text-[var(--bg-sidebar)]"
+                  >
+                    <X size={10} />
+                  </button>
+                ) : null}
               </div>
             </div>
-            <div className="mt-1 flex items-center gap-2 px-3.5 py-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--bg-active)] text-[11px] font-medium">
-                {user.name.slice(0, 1).toUpperCase()}
-              </span>
-              <span className="truncate text-[13px] font-medium">{user.name}</span>
-            </div>
-            <div className="flex-1 overflow-y-auto easel-scroll px-2 pb-3">
+            <div
+              ref={navRef}
+              onKeyDown={onNavKeyDown}
+              className={cn(
+                "easel-scroll flex-1 overflow-y-auto pb-3",
+                isMobile ? "px-3 pt-2" : "px-2 pt-1",
+              )}
+            >
               {groups.map((g) => (
-                <div key={g.name} className="mb-2">
-                  <div className="px-2 pb-1 pt-2 text-[11px] font-medium text-[var(--text-tertiary)]">
-                    {g.name}
-                  </div>
-                  {g.items.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      aria-current={tab === t.id ? "page" : undefined}
-                      onClick={() => {
-                        setTab(t.id);
-                        setShowNav(false);
-                      }}
-                      className={cn(
-                        "easel-hover flex w-full items-center gap-2 rounded-[8px] px-2 text-[13px]",
-                        isMobile ? "h-10" : "h-7",
-                        tab === t.id
-                          ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
-                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
-                      )}
-                    >
-                      <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
-                        {t.icon}
-                      </span>
-                      <span className="flex-1 truncate text-left">{t.label}</span>
-                    </button>
-                  ))}
+                <div key={g.name} role="group" aria-label={g.name} className="mt-2.5 first:mt-1.5">
+                  <div className="easel-settings-nav-label">{g.name}</div>
+                  {g.name === "Account" && !query ? (
+                    <div className="mb-0.5 flex h-[38px] items-center gap-2 px-2">
+                      <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={22} />
+                      <div className="min-w-0 leading-tight">
+                        <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+                          {user.name}
+                        </div>
+                        <div className="truncate text-[12px] text-[var(--text-secondary)]">
+                          {user.email ?? `@${user.username}`}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                  {g.hits.map((hit) => {
+                    const selected = tab === hit.tab.id;
+                    return (
+                      <button
+                        key={`${hit.tab.group}-${hit.tab.id}`}
+                        type="button"
+                        data-settings-nav
+                        aria-current={selected ? "page" : undefined}
+                        onClick={() => select(hit)}
+                        className={navRowClass(selected)}
+                      >
+                        <span className="flex w-[18px] shrink-0 items-center justify-center text-[var(--text-secondary)]">
+                          {hit.tab.icon}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-left">
+                          {hit.tab.label}
+                          {hit.match ? (
+                            <span className="ml-1.5 text-[12px] text-[var(--text-tertiary)]">
+                              {hit.match}
+                            </span>
+                          ) : null}
+                        </span>
+                        {isMobile ? (
+                          <ChevronRight size={16} className="text-[var(--text-tertiary)]" />
+                        ) : null}
+                      </button>
+                    );
+                  })}
                 </div>
               ))}
-              {!filtered.length ? (
-                <div className="px-2 py-4 text-[13px] text-[var(--text-tertiary)]">
-                  No settings match “{query}”.
+              {!flat.length ? (
+                <div className="px-2 py-4 text-[13px] text-[var(--text-secondary)]">
+                  No settings match "{query}".
                 </div>
               ) : null}
             </div>
-          </div>
+          </nav>
 
           <div
+            ref={contentRef}
             className={cn(
-              "easel-touch-scroll relative min-w-0 flex-1 overflow-y-auto easel-scroll px-5 py-6 sm:px-10 sm:py-8",
+              "easel-touch-scroll easel-scroll relative min-w-0 flex-1 overflow-y-auto",
               isMobile && showNav && "hidden",
             )}
           >
-            {isMobile && !showNav ? (
-              <button
-                type="button"
-                onClick={() => setShowNav(true)}
-                className="easel-hover mb-3 -ml-1 flex h-9 items-center gap-1 rounded-[8px] px-1 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-              >
-                <ChevronLeft size={16} />
-                All settings
-              </button>
-            ) : null}
-            <DialogPrimitive.Title className="pr-10 text-[22px] font-semibold tracking-[-0.01em]">
-              {active.label === "General" ? "Preferences" : active.label}
-            </DialogPrimitive.Title>
-            <DialogPrimitive.Description className="mb-6 mt-1 border-b border-[var(--border)] pb-4 text-[14px] text-[var(--text-secondary)]">
-              {active.description}
-            </DialogPrimitive.Description>
-            <div key={active.id} className="easel-fade pb-10">
-              <ErrorBoundary label={active.label} resetKey={active.id}>
-                {active.id === "account" ? (
-                  <AccountSettings
-                    user={{
-                      id: user.id,
-                      name: user.name,
-                      username: user.username,
-                      avatarUrl: user.avatarUrl,
-                      email: user.email,
-                      role: user.role,
-                    }}
-                  />
-                ) : null}
-                {tab === "notifications" ? (
-                  data.notifs ? (
-                    <NotificationSettings prefs={data.notifs.prefs ?? data.notifs} />
-                  ) : (
-                    <SettingsSkeleton />
-                  )
-                ) : null}
-                {tab === "workspace" ? (
-                  data.ws?.workspace ? (
-                    <WorkspaceSettingsForm
-                      workspace={{
-                        id: data.ws.workspace.id,
-                        name: data.ws.workspace.name,
-                        slug: data.ws.workspace.slug,
-                        settings: data.ws.workspace.settingsJson ?? {},
-                        iconFileId: data.ws.workspace.iconFileId ?? null,
-                      }}
-                      canManage={["owner", "admin"].includes(user.role)}
-                    />
-                  ) : (
-                    <SettingsSkeleton />
-                  )
-                ) : null}
-                {tab === "members" ? (
-                  data.members ? (
-                    <MembersSettings
-                      members={(data.members.members ?? data.members.users ?? []).map((m: any) => ({
-                        id: m.id,
-                        name: m.global_name || m.name || m.username,
-                        username: m.username ?? m.name,
-                        avatarUrl: m.avatar_url ?? m.avatarUrl ?? null,
-                        email: m.email ?? null,
-                        role: m.role,
-                        disabled: !!m.disabled,
-                        lastSeenAt: m.last_seen_at ?? m.lastSeenAt ?? null,
-                      }))}
-                      mappings={data.roleMappings?.mappings ?? data.members.mappings ?? []}
-                      guildRoles={data.roleMappings?.guildRoles ?? data.members.guildRoles ?? []}
-                      canManage={["owner", "admin"].includes(user.role)}
-                      isOwner={user.role === "owner"}
-                      discordLinked={!!data.ws?.workspace?.discordGuildId}
-                    />
-                  ) : (
-                    <SettingsSkeleton />
-                  )
-                ) : null}
-                {tab === "guests" ? (
-                  <GuestsSettings canManage={["owner", "admin"].includes(user.role)} />
-                ) : null}
-                {tab === "security" ? (
-                  <SecuritySettings canManage={["owner", "admin"].includes(user.role)} />
-                ) : null}
-                {tab === "teamspaces" ? (
-                  data.ts?.teamspaces ? (
-                    <TeamspaceSettings
-                      teamspaces={data.ts.teamspaces}
-                      members={(data.members?.members ?? data.members?.users ?? []).map(
-                        (m: any) => ({
-                          id: m.id,
-                          name: m.global_name || m.name || m.username,
-                          avatarUrl: m.avatar_url ?? m.avatarUrl ?? null,
-                        }),
-                      )}
-                      canManage={["owner", "admin"].includes(user.role)}
-                    />
-                  ) : (
-                    <SettingsSkeleton />
-                  )
-                ) : null}
-                {tab === "import" ? (
-                  <ImportSettings
-                    teamspaces={(data.ts?.teamspaces ?? []).map((t: any) => ({
-                      id: t.id,
-                      name: t.name,
-                    }))}
-                  />
-                ) : null}
-                {tab === "storage" ? (
-                  data.storage?.storage ? (
-                    <StorageSettings stats={data.storage.storage} />
-                  ) : (
-                    <SettingsSkeleton />
-                  )
-                ) : null}
-                {tab === "jobs" ? <JobsSettings failures={[]} /> : null}
-              </ErrorBoundary>
+            <div className="easel-settings-content">
+              {isMobile && !showNav ? (
+                <button
+                  type="button"
+                  onClick={() => setShowNav(true)}
+                  className="easel-hover -ml-1.5 mb-2 flex h-9 items-center gap-1 rounded-[8px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                >
+                  <ChevronLeft size={16} />
+                  Settings
+                </button>
+              ) : null}
+              <div key={active.id} className="easel-settings-pane">
+                <SettingsNavProvider value={go}>
+                  <ErrorBoundary label={active.label} resetKey={active.id}>
+                    <PaneFrame tab={active}>{pane}</PaneFrame>
+                  </ErrorBoundary>
+                </SettingsNavProvider>
+              </div>
             </div>
           </div>
           <DialogPrimitive.Close
@@ -421,12 +750,10 @@ export function SettingsDialog({
   );
 }
 
-function SettingsSkeleton() {
+function PaneFrame({ tab, children }: { tab: Tab; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3 pt-2">
-      <div className="easel-skeleton h-[20px] w-full" />
-      <div className="easel-skeleton h-[20px] w-[92%]" />
-      <div className="easel-skeleton h-[20px] w-[70%]" />
-    </div>
+    <SettingsPage title={tab.title ?? tab.label} description={tab.description}>
+      {children}
+    </SettingsPage>
   );
 }

@@ -56,6 +56,7 @@ import {
   Music2,
   Network,
   Newspaper,
+  PanelTop,
   Paperclip,
   PenLine,
   PenTool,
@@ -80,6 +81,7 @@ import {
 import type { DefaultReactSuggestionItem } from "@blocknote/react";
 import type { ReactNode } from "react";
 import { markFreshBlock } from "./blocks/editor-context";
+import { tabsBlock } from "./blocks/tabs-block";
 import { EMBED_PROVIDERS, type EmbedProvider } from "./embed-url";
 import { formatLongDate, isoDay } from "./natural-date";
 import { TURN_INTO } from "./turn-into";
@@ -129,7 +131,7 @@ export function insertBlock(editor: any, block: any): any {
     : editor.insertBlocks([block], current, "after")[0];
   if (!inserted) return null;
   const content = editor.schema.blockSchema[inserted.type]?.content;
-  if (inserted.type === "columnList") {
+  if (inserted.type === "columnList" || inserted.type === "tabs") {
     const first = inserted.children?.[0]?.children?.[0];
     if (first) editor.setTextCursorPosition(first, "start");
   } else if (content === "inline" || content === "table") {
@@ -608,6 +610,15 @@ export function buildSlashItems(
         props: {},
         children: [{ id: crypto.randomUUID(), type: "paragraph", content: [] }],
       }),
+  );
+  add(
+    "tabs",
+    "Tabs",
+    GROUPS.advanced,
+    "Switch between sections of content.",
+    ["tabs", "tabbed", "tab group", "tab", "sections"],
+    icon(PanelTop),
+    () => insertBlock(editor, tabsBlock()),
   );
   const columnIcons = [Columns2, Columns3, Columns4, Columns4];
   for (const count of [2, 3, 4, 5])

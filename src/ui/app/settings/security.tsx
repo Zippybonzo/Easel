@@ -3,7 +3,16 @@
 import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { ShieldCheck } from "@/ui/icons";
+import { Select, Switch } from "@/ui/inputs";
 import { useEffect, useState } from "react";
+import {
+  SettingsNote,
+  SettingsRow,
+  SettingsSection,
+  SettingsSkeleton,
+  SettingsTable,
+} from "./primitives";
+import { usePolicy } from "./use-policy";
 
 type AuditEntry = {
   id?: string;
@@ -35,6 +44,7 @@ const entriesOf = (data: any): AuditEntry[] => {
 
 export function SecuritySettings({ canManage }: { canManage: boolean }) {
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
+  const { policy, update } = usePolicy();
 
   useEffect(() => {
     if (!canManage) return;
@@ -44,50 +54,88 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
   }, [canManage]);
 
   if (!canManage)
-    return (
-      <div>
-        <p className="text-[14px] text-[var(--text-secondary)]">
-          Only admins can see security activity.
-        </p>
-      </div>
-    );
+    return <SettingsNote>Only workspace admins can see security settings.</SettingsNote>;
 
   return (
-    <div>
-      <p className="mb-5 text-[14px] text-[var(--text-secondary)]">
-        When a platform admin looks at your workspace to help with a problem, it is recorded here.
-        Inspection is read-only, time-limited and needs a reason.
-      </p>
+    <>
+      <SettingsSection title="General">
+        {policy ? (
+          <>
+            <SettingsRow
+              label="Disable publishing to the web"
+              description="Nobody can publish pages or share public links. Pages that are already published go offline until this is turned off."
+              control={
+                <Switch
+                  checked={policy.publishing === "off"}
+                  onCheckedChange={(v) => void update({ publishing: v ? "off" : "members" })}
+                />
+              }
+            />
+            <SettingsRow
+              label="Guest invites"
+              description="Who can invite people from outside the workspace to individual pages. Invites already sent keep working until they expire."
+              control={
+                <Select
+                  value={policy.guestInvites}
+                  onValueChange={(v) =>
+                    void update({ guestInvites: v as typeof policy.guestInvites })
+                  }
+                  options={[
+                    { value: "members", label: "Members with full access" },
+                    { value: "admins", label: "Only admins" },
+                    { value: "off", label: "Nobody" },
+                  ]}
+                />
+              }
+            />
+            <SettingsRow
+              label="Export"
+              description="Who can download pages as Markdown, HTML or zip files, and databases as CSV."
+              control={
+                <Select
+                  value={policy.exports}
+                  onValueChange={(v) => void update({ exports: v as typeof policy.exports })}
+                  options={[
+                    { value: "members", label: "Anyone who can view" },
+                    { value: "admins", label: "Only admins" },
+                  ]}
+                />
+              }
+            />
+          </>
+        ) : (
+          <SettingsSkeleton />
+        )}
+      </SettingsSection>
 
-      {entries === null ? (
-        <div className="flex flex-col gap-3 pt-2">
-          <div className="easel-skeleton h-[20px] w-full" />
-          <div className="easel-skeleton h-[20px] w-[80%]" />
-        </div>
-      ) : entries.length ? (
-        <div className="flex flex-col">
-          {entries.map((e, i) => (
-            <div
-              key={e.id ?? `${e.createdAt}-${i}`}
-              className="border-b border-[var(--border)] py-2.5"
-            >
-              <div className="text-[14px]">{labelFor(e.action)}</div>
-              <div className="text-[12px] text-[var(--text-tertiary)]">
-                {e.actorName ? `${e.actorName} · ` : ""}
-                {relativeTime(e.createdAt)}
-                {e.reason ? ` · “${e.reason}”` : ""}
+      <SettingsSection
+        title="Platform access"
+        description="When an Easel platform admin looks at your workspace to help with a problem, it is recorded here. Inspection is read-only, time-limited and needs a reason."
+      >
+        {entries === null ? (
+          <SettingsSkeleton />
+        ) : entries.length ? (
+          <SettingsTable>
+            {entries.map((e, i) => (
+              <div key={e.id ?? `${e.createdAt}-${i}`} data-tr className="gap-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px]">{labelFor(e.action)}</div>
+                  <div className="truncate text-[12px] text-[var(--text-secondary)]">
+                    {e.actorName ? `${e.actorName}, ` : ""}
+                    {relativeTime(e.createdAt)}
+                    {e.reason ? `: "${e.reason}"` : ""}
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="flex items-center gap-3 rounded-[10px] bg-[var(--bg-hover)] px-4 py-4">
-          <ShieldCheck size={18} className="shrink-0 text-[var(--text-secondary)]" />
-          <p className="text-[14px] text-[var(--text-secondary)]">
+            ))}
+          </SettingsTable>
+        ) : (
+          <div className="flex items-center gap-2.5 py-4 text-[14px] text-[var(--text-secondary)]">
+            <ShieldCheck size={16} className="shrink-0" />
             Nobody from the platform has inspected this workspace.
-          </p>
-        </div>
-      )}
-    </div>
+          </div>
+        )}
+      </SettingsSection>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import type { PageStyle } from "@/lib/page-style";
 import { sql } from "drizzle-orm";
 import { sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { bool, json, timestamps } from "./_shared";
@@ -12,6 +13,21 @@ export type WorkspaceSettings = {
   startWeekOn: 0 | 1;
   allowAnonymousForms: boolean;
   pageAnalyticsEnabled?: boolean;
+  publishing?: "members" | "admins" | "off";
+  allowSearchIndexing?: boolean;
+  guestInvites?: "members" | "admins" | "off";
+  exports?: "members" | "admins";
+  teamspaceCreation?: "members" | "admins";
+  defaultTeamspaceIds?: string[];
+  allowJoinLinks?: boolean;
+  allowPasswordSignup?: boolean;
+  /** The look new pages start with, saved from a page's Customize panel. */
+  defaultPageStyle?: {
+    style: Partial<PageStyle> | null;
+    fullWidth: boolean;
+    smallText: boolean;
+    font: "default" | "serif" | "mono";
+  } | null;
 };
 
 export const workspaceStatuses = ["active", "suspended", "deleted"] as const;

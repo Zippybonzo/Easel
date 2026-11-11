@@ -1,5 +1,6 @@
+import type { TeamspaceSettings } from "@/lib/teamspace-settings";
 import { index, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { bool, timestamps } from "./_shared";
+import { bool, json, timestamps } from "./_shared";
 
 export const teamspaceAccess = ["open", "closed", "private"] as const;
 export type TeamspaceAccess = (typeof teamspaceAccess)[number];
@@ -20,6 +21,7 @@ export const teamspaces = sqliteTable(
       .default("editor"),
     archived: bool("archived").notNull().default(0),
     sortIndex: real("sort_index").notNull().default(0),
+    settingsJson: json<Partial<TeamspaceSettings>>("settings_json"),
     workspaceId: text("workspace_id"),
     ...timestamps,
   },

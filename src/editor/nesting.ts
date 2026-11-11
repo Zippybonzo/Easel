@@ -1,4 +1,6 @@
 import type { EditorView } from "@tiptap/pm/view";
+import { tabIndentBlocked, tabOutdentBlocked } from "./blocks/tabs-state";
+import { liveView } from "./live-view";
 
 /**
  * Nesting helpers shared by the keyboard shortcuts, the block handle menu and the right-click
@@ -21,6 +23,8 @@ export function inFirstTableCell(view: EditorView): boolean {
 
 /** Nest the selected blocks under the block above them, or lift them out of their parent. */
 export function indentSelection(editor: any, direction: "in" | "out"): boolean {
+  const view = liveView(editor);
+  if (view && (direction === "in" ? tabIndentBlocked : tabOutdentBlocked)(view.state)) return false;
   try {
     if (direction === "in") {
       if (!editor.canNestBlock()) return false;
@@ -58,6 +62,10 @@ export const indentBlock = (editor: any, blockId: string, direction: "in" | "out
 export function canIndentBlock(editor: any, blockId: string, direction: "in" | "out"): boolean {
   const block = editor.getBlock(blockId);
   if (!block) return false;
-  if (direction === "in") return !!editor.getPrevBlock(block);
-  return !!editor.getParentBlock(block);
+  if (direction === "in") {
+    const prev = editor.getPrevBlock(block);
+    return !!prev && prev.type !== "tabs";
+  }
+  const parent = editor.getParentBlock(block);
+  return !!parent && parent.type !== "tab";
 }

@@ -819,6 +819,177 @@
 }
 
 /* ------------------------------------------------------------------ *
+ * Per-block overrides from the Customize page panel. Each one beats
+ * the theme's own rule for that block; "auto" leaves the theme alone.
+ * ------------------------------------------------------------------ */
+
+[data-heading-style]:is(.easel-page, .easel-theme-sample)
+  :is(
+    .easel-editor .bn-block-content[data-content-type="heading"]:not([data-level]),
+    .easel-editor
+      .bn-block-content[data-content-type="heading"]:is([data-level="1"], [data-level="2"]),
+    .pt-sample-h
+  ) {
+  background-image: none;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+[data-heading-style="plain"]:is(.easel-page, .easel-theme-sample)
+  :is(
+    .easel-editor .bn-block-content[data-content-type="heading"],
+    .easel-editor .bn-block-content[data-content-type="toggleHeading"],
+    .pt-sample-h
+  ) {
+  color: inherit;
+}
+[data-heading-style="underline"]:is(.easel-page, .easel-theme-sample)
+  :is(
+    .easel-editor .bn-block-content[data-content-type="heading"]:not([data-level]),
+    .easel-editor
+      .bn-block-content[data-content-type="heading"]:is([data-level="1"], [data-level="2"]),
+    .pt-sample-h
+  ) {
+  border-bottom: 1px solid var(--border-strong);
+  padding-bottom: 6px;
+}
+[data-heading-style="mark"]:is(.easel-page, .easel-theme-sample)
+  :is(
+    .easel-editor .bn-block-content[data-content-type="heading"]:not([data-level]),
+    .easel-editor
+      .bn-block-content[data-content-type="heading"]:is([data-level="1"], [data-level="2"]),
+    .pt-sample-h
+  ) {
+  background-image: linear-gradient(var(--pt-accent-soft), var(--pt-accent-soft));
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: 28px 3px;
+  padding-bottom: 10px;
+}
+[data-heading-style="color"]:is(.easel-page, .easel-theme-sample)
+  :is(
+    .easel-editor .bn-block-content[data-content-type="heading"],
+    .easel-editor .bn-block-content[data-content-type="toggleHeading"],
+    .pt-sample-h
+  ) {
+  color: var(--pt-accent);
+}
+[data-heading-style="color"][data-page-accent="default"]:is(.easel-page, .easel-theme-sample) {
+  --pt-accent: var(--color-text-blue);
+}
+
+[data-callout-style]:is(.easel-page, .easel-theme-sample)
+  :is(
+    .easel-editor .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"]),
+    .pt-callout
+  ) {
+  background: var(--callout-bg);
+  box-shadow: none;
+}
+[data-callout-style="filled"]:is(.easel-page, .easel-theme-sample)
+  :is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="default"]
+      ),
+    .pt-callout[data-color="default"]
+  ) {
+  --callout-bg: var(--bg-secondary);
+  background: var(--callout-bg);
+  box-shadow: none;
+}
+[data-callout-style="outline"]:is(.easel-page, .easel-theme-sample)
+  :is(
+    .easel-editor .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"]),
+    .pt-callout
+  ) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--callout-ring);
+}
+[data-callout-style="bar"]:is(.easel-page, .easel-theme-sample)
+  :is(
+    .easel-editor .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"]),
+    .pt-callout
+  ) {
+  border-radius: 4px;
+  box-shadow: inset 3px 0 0 var(--callout-ring);
+}
+[data-callout-style="bar"]:not([data-page-accent="default"]):is(.easel-page, .easel-theme-sample)
+  :is(
+    .easel-editor
+      .bn-block:has(
+        > .react-renderer > .bn-block-content[data-content-type="callout"][data-color="default"]
+      ),
+    .pt-callout[data-color="default"]
+  ) {
+  box-shadow: inset 3px 0 0 var(--pt-accent);
+}
+
+[data-divider-style]:is(.easel-page, .easel-theme-sample)
+  :is(.easel-editor [data-content-type="divider"] hr, .pt-sample-divider hr) {
+  border-top: 1px solid var(--border-strong);
+  border-radius: 0;
+}
+[data-divider-style="bold"]:is(.easel-page, .easel-theme-sample)
+  :is(.easel-editor [data-content-type="divider"] hr, .pt-sample-divider hr) {
+  border-top-width: 2px;
+  border-top-color: color-mix(in srgb, var(--text-primary) 38%, transparent);
+  border-radius: 2px;
+}
+[data-divider-style="dashed"]:is(.easel-page, .easel-theme-sample)
+  :is(.easel-editor [data-content-type="divider"] hr, .pt-sample-divider hr) {
+  border-top-style: dashed;
+  border-top-color: color-mix(in srgb, var(--text-primary) 30%, transparent);
+}
+[data-divider-style="dotted"]:is(.easel-page, .easel-theme-sample)
+  :is(.easel-editor [data-content-type="divider"] hr, .pt-sample-divider hr) {
+  border-top: 2px dotted color-mix(in srgb, var(--text-primary) 32%, transparent);
+}
+
+[data-link-style="underline"]:is(.easel-page, .easel-theme-sample)
+  :is(.easel-editor .bn-editor a, .pt-sample-link) {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-quaternary);
+}
+[data-link-style="color"]:is(.easel-page, .easel-theme-sample)
+  :is(.easel-editor .bn-editor a, .pt-sample-link) {
+  color: var(--pt-accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--pt-accent) 40%, transparent);
+}
+[data-link-style="color"][data-page-accent="default"]:is(.easel-page, .easel-theme-sample) {
+  --pt-accent: var(--color-text-blue);
+}
+[data-link-style="quiet"]:is(.easel-page, .easel-theme-sample)
+  :is(.easel-editor .bn-editor a, .pt-sample-link) {
+  color: inherit;
+  text-decoration-color: transparent;
+  box-shadow: inset 0 -1px 0 var(--border-strong);
+}
+[data-link-style="quiet"]:is(.easel-page, .easel-theme-sample)
+  :is(.easel-editor .bn-editor a:hover) {
+  text-decoration-color: currentColor;
+  box-shadow: none;
+}
+
+[data-text-size="large"] .easel-editor:not([data-small-text="true"]) .bn-editor,
+.easel-theme-sample[data-text-size="large"] .pt-sample-page {
+  font-size: 18px;
+}
+[data-line-height="tight"] .easel-editor .bn-editor,
+.easel-theme-sample[data-line-height="tight"] .pt-sample-page {
+  line-height: 1.38;
+}
+[data-line-height="loose"] .easel-editor .bn-editor,
+.easel-theme-sample[data-line-height="loose"] .pt-sample-page {
+  line-height: 1.75;
+}
+
+.easel-theme-sample[data-page-bg] {
+  background: var(--page-surface);
+}
+
+/* ------------------------------------------------------------------ *
  * The theme menu: a miniature page and the preset chips.
  * ------------------------------------------------------------------ */
 

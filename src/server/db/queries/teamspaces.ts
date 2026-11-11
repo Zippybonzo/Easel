@@ -1,5 +1,10 @@
 import { badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
+import {
+  type TeamspaceSettings,
+  mergeTeamspaceSettings,
+  normalizeTeamspaceSettings,
+} from "@/lib/teamspace-settings";
 import { nowIso } from "@/lib/time";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { bumpPermissionVersion } from "../../permissions/resolve";
@@ -19,7 +24,94 @@ export async function listTeamspaces(workspaceId: string, ids?: string[]) {
   return rows
     .filter((t) => !t.archived && (!allowed || allowed.has(t.id)))
     .sort((a, b) => a.sortIndex - b.sortIndex)
-    .map((t) => ({ ...t, archived: !!t.archived }));
+    .map((t) => ({
+      ...t,
+      archived: !!t.archived,
+      settings: normalizeTeamspaceSettings(t.settingsJson),
+    }));
+}
+
+export async function listArchivedTeamspaces(workspaceId: string) {
+  const rows = await db().select().from(teamspaces).where(eq(teamspaces.workspaceId, workspaceId));
+  return rows
+    .filter((t) => t.archived)
+    .sort((a, b) => a.sortIndex - b.sortIndex)
+    .map((t) => ({
+      ...t,
+      archived: true,
+      settings: normalizeTeamspaceSettings(t.settingsJson),
+    }));
+}
+
+/** Member counts and the viewer's own role for each teamspace, in one query. */
+export async function teamspaceMembership(
+  userId: string,
+  teamspaceIds: string[],
+): Promise<Map<string, { count: number; role: TeamspaceRole | null }>> {
+  const out = new Map<string, { count: number; role: TeamspaceRole | null }>();
+  if (!teamspaceIds.length) return out;
+  const rows = await all<{ teamspace_id: string; n: number; mine: TeamspaceRole | null }>(
+    `SELECT m.teamspace_id, COUNT(*) AS n, MAX(CASE WHEN m.user_id = ? THEN m.role END) AS mine
+     FROM teamspace_members m
+     JOIN teamspaces t ON t.id = m.teamspace_id
+     JOIN workspace_members wm ON wm.workspace_id = t.workspace_id AND wm.user_id = m.user_id AND wm.status = 'active'
+     WHERE m.teamspace_id IN (${teamspaceIds.map(() => "?").join(",")})
+     GROUP BY m.teamspace_id`,
+    [userId, ...teamspaceIds],
+  );
+  for (const row of rows) out.set(row.teamspace_id, { count: row.n, role: row.mine ?? null });
+  return out;
+}
+
+export async function teamspaceOwnerIds(teamspaceId: string): Promise<string[]> {
+  const rows = await all<{ user_id: string }>(
+    "SELECT user_id FROM teamspace_members WHERE teamspace_id = ? AND role = 'owner'",
+    [teamspaceId],
+  );
+  return rows.map((r) => r.user_id);
+}
+
+export async function teamspaceMemberRole(
+  teamspaceId: string,
+  userId: string,
+): Promise<TeamspaceRole | null> {
+  const row = await first<{ role: TeamspaceRole }>(
+    "SELECT role FROM teamspace_members WHERE teamspace_id = ? AND user_id = ?",
+    [teamspaceId, userId],
+  );
+  return row?.role ?? null;
+}
+
+export async function getTeamspace(teamspaceId: string) {
+  const row = await db().query.teamspaces.findFirst({ where: eq(teamspaces.id, teamspaceId) });
+  return row
+    ? { ...row, archived: !!row.archived, settings: normalizeTeamspaceSettings(row.settingsJson) }
+    : null;
+}
+
+/** Keeps a landing page and pinned pages only when they are live pages of this teamspace. */
+export async function sanitizeTeamspaceSettings(
+  teamspaceId: string,
+  settings: TeamspaceSettings,
+): Promise<TeamspaceSettings> {
+  const ids = [
+    ...new Set([
+      ...settings.pinnedPageIds,
+      ...(settings.landingPageId ? [settings.landingPageId] : []),
+    ]),
+  ];
+  if (!ids.length) return settings;
+  const rows = await all<{ id: string }>(
+    `SELECT id FROM pages WHERE teamspace_id = ? AND archived = 0 AND id IN (${ids.map(() => "?").join(",")})`,
+    [teamspaceId, ...ids],
+  );
+  const live = new Set(rows.map((r) => r.id));
+  return {
+    ...settings,
+    landingPageId:
+      settings.landingPageId && live.has(settings.landingPageId) ? settings.landingPageId : null,
+    pinnedPageIds: settings.pinnedPageIds.filter((id) => live.has(id)),
+  };
 }
 
 export async function createTeamspace(input: {
@@ -28,6 +120,7 @@ export async function createTeamspace(input: {
   description?: string;
   access?: TeamspaceAccess;
   defaultRole?: Exclude<TeamspaceRole, "owner">;
+  settings?: Partial<TeamspaceSettings>;
   actorId: string;
   workspaceId: string;
 }) {
@@ -47,6 +140,13 @@ export async function createTeamspace(input: {
         description: input.description ?? null,
         access: input.access ?? "open",
         defaultRole: input.defaultRole ?? "editor",
+        settingsJson: input.settings
+          ? mergeTeamspaceSettings(normalizeTeamspaceSettings(null), {
+              ...input.settings,
+              landingPageId: null,
+              pinnedPageIds: [],
+            })
+          : null,
         archived: 0,
         workspaceId: input.workspaceId,
         sortIndex: (top?.mx ?? 0) + 1024,
@@ -69,7 +169,7 @@ export async function createTeamspace(input: {
     payload: { name: input.name },
   });
   await bumpPermissionVersion();
-  return (await db().query.teamspaces.findFirst({ where: eq(teamspaces.id, id) }))!;
+  return (await getTeamspace(id))!;
 }
 
 export async function updateTeamspace(
@@ -82,17 +182,25 @@ export async function updateTeamspace(
     defaultRole: Exclude<TeamspaceRole, "owner">;
     archived: boolean;
     sortIndex: number;
+    settings: Partial<TeamspaceSettings>;
   }>,
 ) {
   const set: Record<string, unknown> = { updatedAt: nowIso() };
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined) continue;
     if (k === "archived") set.archived = v ? 1 : 0;
-    else set[k] = v;
+    else if (k === "settings") {
+      const current = await getTeamspace(teamspaceId);
+      if (!current) throw notFound("Teamspace not found");
+      set.settingsJson = await sanitizeTeamspaceSettings(
+        teamspaceId,
+        mergeTeamspaceSettings(current.settings, v as Partial<TeamspaceSettings>),
+      );
+    } else set[k] = v;
   }
   await db().update(teamspaces).set(set).where(eq(teamspaces.id, teamspaceId));
   await bumpPermissionVersion();
-  return (await db().query.teamspaces.findFirst({ where: eq(teamspaces.id, teamspaceId) }))!;
+  return (await getTeamspace(teamspaceId))!;
 }
 
 export async function deleteTeamspace(teamspaceId: string): Promise<void> {

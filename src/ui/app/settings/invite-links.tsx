@@ -3,11 +3,12 @@
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
-import { Check, Copy, Link2, Loader2, Trash2 } from "@/ui/icons";
+import { Check, Copy, Link2, Trash2 } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { EntriesContextMenu } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
+import { SettingsEmpty, SettingsSection } from "./primitives";
 
 type JoinLink = {
   id: string;
@@ -47,7 +48,7 @@ function describe(link: JoinLink): string {
     link.expiresAt ? `expires ${relativeTime(link.expiresAt)}` : "never expires",
   ];
   if (link.createdBy) parts.push(`created by ${link.createdBy.name}`);
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
@@ -103,25 +104,23 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
   };
 
   return (
-    <section className="mb-8">
-      <h2 className="mb-1 text-[15px] font-semibold">Invite links</h2>
-      <p className="mb-3 text-[13px] text-[var(--text-secondary)]">
-        Anyone with a link can join as a member, using Discord or a username and password.
-        {discordLinked ? " They don't need to be in the Discord server." : null}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
+    <SettingsSection
+      title="Invite links"
+      description={`Anyone with a link can join as a member, with Discord or a username and password.${discordLinked ? " They don't need to be in the Discord server." : ""}`}
+    >
+      <div className="flex flex-wrap items-center gap-1 py-2" data-settings-row>
         <Select value={expiry} onValueChange={setExpiry} options={EXPIRY_OPTIONS} />
         <Select value={uses} onValueChange={setUses} options={USE_OPTIONS} />
-        <Button size="sm" variant="primary" disabled={creating} onClick={create}>
-          {creating ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}
+        <Button size="sm" variant="primary" className="ml-auto" loading={creating} onClick={create}>
+          {creating ? null : <Link2 size={14} />}
           Create link
         </Button>
       </div>
 
       {links === null ? (
-        <div className="mt-3 h-12 animate-pulse rounded-[8px] bg-[var(--bg-hover)]" />
+        <div className="easel-skeleton my-2 h-10 w-full" />
       ) : links.length ? (
-        <ul className="mt-3 flex flex-col">
+        <ul className="flex flex-col">
           {links.map((link) => (
             <EntriesContextMenu
               key={link.id}
@@ -142,20 +141,20 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
                 },
               ]}
             >
-              <li className="group flex items-center gap-3 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)]">
+              <li className="flex min-h-[48px] items-center gap-3 border-b border-[var(--border)] py-1.5 last:border-b-0">
                 <Link2 size={16} className="shrink-0 text-[var(--text-tertiary)]" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-mono text-[12px]">{linkUrl(link.path)}</p>
-                  <p className="truncate text-[12px] text-[var(--text-tertiary)]">
+                  <p className="truncate text-[12px] text-[var(--text-secondary)]">
                     {describe(link)}
                   </p>
                 </div>
-                <Button size="xs" variant="subtle" onClick={() => copy(link)}>
+                <Button size="sm" variant="subtle" onClick={() => copy(link)}>
                   {copied === link.id ? <Check size={14} /> : <Copy size={14} />}
                   {copied === link.id ? "Copied" : "Copy"}
                 </Button>
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="subtle"
                   aria-label="Turn off link"
                   title="Turn off link"
@@ -168,8 +167,8 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
           ))}
         </ul>
       ) : (
-        <p className="mt-3 text-[13px] text-[var(--text-tertiary)]">No active invite links.</p>
+        <SettingsEmpty>No active invite links.</SettingsEmpty>
       )}
-    </section>
+    </SettingsSection>
   );
 }

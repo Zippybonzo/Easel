@@ -1,1 +1,271 @@
 /* tabs-block styles. Owned by one workstream; imported from app/globals.css. */
+
+/* The tabs block: a strip (the tabs block's own content) above its tab children. */
+.bn-block-content[data-content-type="tabs"] {
+  display: block;
+  padding: 4px 0 0;
+}
+
+.bn-block-content[data-content-type="tabs"] + .bn-block-group,
+.bn-block-content[data-content-type="tab"] + .bn-block-group {
+  margin-left: 0;
+}
+
+.bn-block-content[data-content-type="tabs"] + .bn-block-group {
+  padding-top: 6px;
+}
+
+.bn-block-content[data-content-type="tabs"] + .bn-block-group > .bn-block-outer::before,
+.bn-block-content[data-content-type="tab"] + .bn-block-group > .bn-block-outer::before {
+  display: none;
+}
+
+/* A tab's own block only carries its title; its children are the panel. */
+.bn-block-content[data-content-type="tab"] {
+  display: none;
+}
+
+.bn-block-outer[data-tab-panel="hidden"] {
+  display: none;
+}
+
+.bn-block-outer[data-tab-panel] {
+  margin-top: 0;
+}
+
+.bn-block-outer[data-tab-enter] > .bn-block > .bn-block-group {
+  animation: easel-tab-in var(--dur-fade) var(--ease-out) both;
+}
+
+@keyframes easel-tab-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.easel-tabs-strip {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  user-select: none;
+}
+
+.easel-tabs-track {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.easel-tabs-strip[data-style="underline"] .easel-tabs-track {
+  padding-bottom: 5px;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+.easel-tabs-strip[data-align="center"] .easel-tabs-track {
+  justify-content: center;
+}
+
+.easel-tabs-list {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.easel-tabs-strip[data-full] .easel-tabs-list {
+  flex: 1 1 auto;
+}
+
+.easel-tab-slot {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.easel-tab-slot[data-active] {
+  flex-shrink: 1;
+}
+
+.easel-tabs-strip[data-full] .easel-tab-slot {
+  flex: 1 1 0;
+}
+
+.easel-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  cursor: pointer;
+  outline: none;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+
+.easel-tabs-strip[data-full] .easel-tab {
+  width: 100%;
+  justify-content: center;
+}
+
+.easel-tab:hover,
+.easel-tab[data-open],
+.easel-tabs-more[data-state="open"] {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.easel-tab[aria-selected="true"] {
+  color: var(--text-primary);
+}
+
+.easel-tab:focus-visible,
+.easel-tabs-add:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.easel-tabs-strip[data-style="pills"] .easel-tab[aria-selected="true"] {
+  background: var(--bg-hover);
+}
+
+.easel-tabs-strip[data-style="pills"] .easel-tab[aria-selected="true"]:hover {
+  background: var(--bg-active);
+}
+
+.easel-tabs-strip[data-style="underline"] .easel-tab-slot[data-active]::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -5px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text-primary);
+  pointer-events: none;
+}
+
+.easel-tab-slot[data-dragging] {
+  z-index: 2;
+}
+
+.easel-tab-slot[data-dragging] .easel-tab {
+  cursor: grabbing;
+  color: var(--text-primary);
+  background: var(--bg-active);
+  box-shadow: var(--shadow-card);
+}
+
+.easel-tab-slot[data-dragging]::after {
+  opacity: 0;
+}
+
+.easel-tab-label {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 0;
+}
+
+.easel-tab-icon {
+  flex-shrink: 0;
+}
+
+.easel-tab-renaming {
+  cursor: text;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.easel-tab-input {
+  min-width: 3ch;
+  max-width: 220px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  field-sizing: content;
+}
+
+.easel-tabs-more {
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.easel-tabs-add {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  outline: none;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+
+.easel-tabs-add:hover {
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+}
+
+.easel-tabs-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.easel-tabs-measure .easel-tabs-list {
+  width: max-content;
+}
+
+.easel-tab-print-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+@media print {
+  .easel-tabs-strip {
+    display: none;
+  }
+
+  .bn-block-content[data-content-type="tabs"] + .bn-block-group {
+    padding-top: 0;
+  }
+
+  .bn-block-outer[data-tab-panel="hidden"] {
+    display: block;
+  }
+
+  .bn-block-content[data-content-type="tab"] {
+    display: block;
+    padding: 14px 0 4px;
+    break-after: avoid;
+  }
+}

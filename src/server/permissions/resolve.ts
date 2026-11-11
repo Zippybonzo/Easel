@@ -6,6 +6,7 @@ import { all } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
 import type { WorkspaceRole } from "../db/schema";
 import { getMembership, getWorkspaceById, isUsable } from "../tenancy/workspaces";
+import { publicSharingEnabled } from "../workspace-policy";
 import { type ComputeInput, type ShareInput, computePermission } from "./compute";
 import { type PermissionLevel, atLeast, lowest } from "./types";
 
@@ -243,8 +244,15 @@ export async function resolvePagePermissions(
     publishedPageIds(ids),
     scope,
   ]);
+  const sharingOff = new Set(
+    [...usableWorkspaces.values()]
+      .filter((ws) => !publicSharingEnabled(ws.settingsJson))
+      .map((ws) => ws.id),
+  );
+  const workspaceOf = new Map(pending.map((p) => [p.id, p.workspaceId ?? ""]));
   const isPublished = (id: string) =>
-    published.has(id) || (shares.get(id) ?? []).some((s) => s.subjectType === "public");
+    !sharingOff.has(workspaceOf.get(id) ?? "") &&
+    (published.has(id) || (shares.get(id) ?? []).some((s) => s.subjectType === "public"));
   for (const page of pending)
     if (!page.workspaceId || !usableWorkspaces.has(page.workspaceId)) levels.set(page.id, "none");
   if (!user || !access) {

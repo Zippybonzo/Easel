@@ -26,6 +26,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Unlink,
+  Workflow,
 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
@@ -46,6 +47,7 @@ import {
   widgetCount,
 } from "../views/dashboard/config";
 import { LinkSource, NewSource } from "./add-view";
+import { openDataOps } from "./data-ops/api";
 import { useDatabase } from "./context";
 import { LayoutGrid } from "./layout-grid";
 import { layoutIcons, layoutLabels, propertyIcons } from "./layout-meta";
@@ -379,6 +381,17 @@ function MainPanel({
           onClick={onSubscribe}
         />
       ) : null}
+      {readOnly || NO_ROW_QUERY.has(view.layout) ? null : (
+        <SettingRow
+          icon={<Workflow size={16} />}
+          label="Data operations"
+          chevron={false}
+          onClick={() => {
+            onClose();
+            setTimeout(() => openDataOps({ databaseId: database.pageId }));
+          }}
+        />
+      )}
       {readOnly ? null : (
         <>
           <SettingRow

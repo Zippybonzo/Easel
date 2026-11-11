@@ -5,7 +5,16 @@ import { isDiscordWebhookUrl } from "@/server/automations/logic";
 import { Button } from "@/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
-import { Bell, Database, MessageSquare, Plus, SlidersHorizontal, Trash2, X } from "@/ui/icons";
+import {
+  Bell,
+  Database,
+  MessageSquare,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  Workflow,
+  X,
+} from "@/ui/icons";
 import { Checkbox, Input, Select, Textarea } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
@@ -15,6 +24,7 @@ import { filterOperatorLabels, unaryOperators } from "../../properties/registry.
 import type { FilterOperator } from "../../properties/registry.types";
 import type { DatabaseDTO, FilterGroup, PropertyDTO } from "../../types";
 import { DatabaseContext, useDatabase } from "../context";
+import { RunOperationAction } from "../data-ops/automation-action";
 import { ConditionRow, OperandInput, defaultOperand } from "../filter-editor";
 import { propertyIcons } from "../layout-meta";
 import {
@@ -573,6 +583,7 @@ function DiscordAction({
 const newAction = (type: string, properties: PropertyDTO[]): DraftAction => {
   if (type === "set_properties") return { type, values: {} };
   if (type === "add_page") return { type, databaseId: "", values: {} };
+  if (type === "run_operation") return { type, operationId: "" };
   if (type === "notify")
     return {
       type,
@@ -747,6 +758,21 @@ export function AutomationEditor({
                       />
                     </ActionCard>
                   );
+                if (action.type === "run_operation")
+                  return (
+                    <ActionCard
+                      key={index}
+                      icon={<Workflow size={15} />}
+                      title="Run a saved operation"
+                      onRemove={remove}
+                    >
+                      <RunOperationAction
+                        databaseId={databaseId}
+                        action={action}
+                        onChange={(next) => patchAction(index, next)}
+                      />
+                    </ActionCard>
+                  );
                 return (
                   <ActionCard
                     key={index}
@@ -817,6 +843,17 @@ export function AutomationEditor({
                       }
                     >
                       Send a Discord message
+                    </MenuItem>
+                    <MenuItem
+                      icon={<Workflow size={15} />}
+                      onSelect={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          actions: [...d.actions, newAction("run_operation", properties)],
+                        }))
+                      }
+                    >
+                      Run a saved operation
                     </MenuItem>
                   </MenuContent>
                 </Menu>

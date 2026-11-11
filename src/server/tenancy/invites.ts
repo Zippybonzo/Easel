@@ -11,6 +11,7 @@ import { bumpPermissionVersion, requirePermission, resolvePagePermission } from 
 import { rank } from "../permissions/types";
 import { enqueue } from "../queue/producer";
 import { type WorkspaceContext, requireWorkspaceContext } from "./context";
+import { requireCanInviteGuests } from "../workspace-policy";
 import { getQuotas, getWorkspaceById, invalidateMembership } from "./workspaces";
 
 export type InviteRole = "view" | "comment" | "edit";
@@ -63,6 +64,7 @@ export async function createInvite(
   pageId: string,
   input: CreateInviteInput,
 ) {
+  requireCanInviteGuests(ctx.workspace.settingsJson, ctx.role);
   const quotas = await getQuotas(ctx.workspace.id);
   const dayStart = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
   const today = await first<{ n: number }>(

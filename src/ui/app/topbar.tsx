@@ -12,6 +12,7 @@ import {
   CornerUpRight,
   Download,
   History,
+  LayoutTemplate,
   Link2,
   Lock,
   Menu as MenuIcon,
@@ -49,6 +50,7 @@ import { useLatch } from "../use-latch";
 import { PageMenuExtras } from "../wiki/page-menu";
 import { announceNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu } from "./page-actions";
+import { openPageLayout } from "./page-layout";
 import { PageStyleMenu } from "./page-style-menu";
 import { usePresence, useWorkspace } from "./providers";
 
@@ -464,7 +466,15 @@ function TopbarImpl({
                     </div>
                   ) : null}
                   {page.canEdit && page.kind === "page" ? (
-                    <PageStyleMenu pageId={page.id} style={page.style} font={page.font} />
+                    <>
+                      <MenuItem
+                        icon={<LayoutTemplate size={15} />}
+                        onSelect={() => openPageLayout(page.id)}
+                      >
+                        Customize page
+                      </MenuItem>
+                      <PageStyleMenu pageId={page.id} style={page.style} font={page.font} />
+                    </>
                   ) : null}
                   {mobile ? (
                     <>

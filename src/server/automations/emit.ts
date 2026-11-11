@@ -1,3 +1,4 @@
+import { webhookFromRow } from "../integrations/webhooks";
 import { enqueue } from "../queue/producer";
 import { signatureOf } from "./logic";
 import { databaseInterest } from "./store";
@@ -13,6 +14,14 @@ export async function emitAutomationEvent(input: {
   depth?: number;
 }): Promise<boolean> {
   const depth = input.depth ?? 0;
+  if (depth === 0)
+    await webhookFromRow({
+      databaseId: input.databaseId,
+      pageId: input.pageId,
+      event: input.event,
+      propertyIds: Object.keys(input.changes ?? {}),
+      actorId: input.actorId,
+    });
   if (depth >= MAX_AUTOMATION_DEPTH) return false;
   try {
     const interest = await databaseInterest(input.databaseId);

@@ -29,6 +29,7 @@ import { roleAtLeast } from "../tenancy/membership";
 import { syncWorkspaceMembers } from "../tenancy/sync";
 import { rollupUsage } from "../tenancy/usage";
 import { activeMemberIds, getMembership, getWorkspaceById, isUsable } from "../tenancy/workspaces";
+import { handleWebhookJob } from "../integrations/webhooks";
 import { enqueue } from "./producer";
 import type { Job } from "./types";
 
@@ -77,6 +78,8 @@ export async function handleJob(job: Job): Promise<void> {
       return;
     case "gc_files":
       return handleGcFiles();
+    case "webhook_deliver":
+      return handleWebhookJob(job);
     case "repeat_templates":
       return handleRepeatTemplates();
     case "import_step":
@@ -88,6 +91,10 @@ export async function handleJob(job: Job): Promise<void> {
     case "automation": {
       const { handleAutomationJob } = await import("../automations/run");
       return handleAutomationJob(job);
+    }
+    case "data_operation": {
+      const { handleDataOperationJob } = await import("../data-ops/execute");
+      return handleDataOperationJob(job);
     }
     default:
       return;

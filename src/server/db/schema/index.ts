@@ -15,3 +15,5 @@ export * from "./calendar";
 export * from "./automations";
 export * from "./reminders";
 export * from "./credentials";
+export * from "./integrations";
+export * from "./data-ops";

@@ -256,6 +256,12 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
       height: { type: "number", default: 620 },
     }),
     whiteboard: atomBlock({ ...defaultProps, height: { type: "number", default: 480 } }),
+    tabs: atomBlock({
+      tabStyle: { type: "string", default: "underline", values: ["underline", "pills"] },
+      align: { type: "string", default: "left", values: ["left", "center"] },
+      fullWidth: { type: "boolean", default: false },
+    }),
+    tab: atomBlock({ title: text(), icon: text() }),
     column: { content: "none", group: "bnBlock", props: { width: { type: "number", default: 1 } } },
     columnList: { content: "none", group: "bnBlock", props: {} },
   },
@@ -528,7 +534,7 @@ function normaliseBlock(raw: unknown, schema: BlockSchemaManifest): BlockJson[] 
     return columns.flatMap((column) => column.children);
   }
 
-  const children = normaliseBlocks(raw.children, schema);
+  const children = normaliseBlocks(raw.children, schema, raw.type);
   const spec = schema.blocks[raw.type];
   if (!spec || spec.group !== "blockContent") {
     if (!hasInlineContent(raw.content)) return children;
@@ -556,9 +562,55 @@ function normaliseBlock(raw: unknown, schema: BlockSchemaManifest): BlockJson[] 
   return [block];
 }
 
-export function normaliseBlocks(input: unknown, schema: BlockSchemaManifest): BlockJson[] {
+function tabWith(tab: BlockJson, children: BlockJson[]): BlockJson {
+  return { ...tab, children };
+}
+
+/** Tabs hold only tabs, each tab holds at least one block, and a tab outside tabs is unwrapped. */
+function shapeTabs(blocks: BlockJson[], parent: string | null, schema: BlockSchemaManifest) {
+  if (!schema.blocks.tabs || !schema.blocks.tab) return blocks;
+  if (parent !== "tabs") {
+    const out: BlockJson[] = [];
+    for (const block of blocks) {
+      if (block.type === "tab") out.push(...block.children);
+      else if (block.type === "tabs" && !block.children.length) continue;
+      else out.push(block);
+    }
+    return out;
+  }
+  const tabs: BlockJson[] = [];
+  const lead: BlockJson[] = [];
+  for (const block of blocks) {
+    if (block.type === "tab") tabs.push(block);
+    else if (tabs.length) {
+      const last = tabs[tabs.length - 1]!;
+      tabs[tabs.length - 1] = tabWith(last, [...last.children, block]);
+    } else lead.push(block);
+  }
+  if (lead.length) {
+    if (tabs.length) tabs[0] = tabWith(tabs[0]!, [...lead, ...tabs[0]!.children]);
+    else
+      tabs.push({
+        id: newId(),
+        type: "tab",
+        props: normaliseProps({ title: "Tab 1" }, schema.blocks.tab.props),
+        children: lead,
+      });
+  }
+  return tabs.map((tab) => (tab.children.length ? tab : tabWith(tab, [emptyParagraph(schema)])));
+}
+
+export function normaliseBlocks(
+  input: unknown,
+  schema: BlockSchemaManifest,
+  parent: string | null = null,
+): BlockJson[] {
   if (!Array.isArray(input)) return [];
-  return input.flatMap((raw) => normaliseBlock(raw, schema));
+  return shapeTabs(
+    input.flatMap((raw) => normaliseBlock(raw, schema)),
+    parent,
+    schema,
+  );
 }
 
 export const isBlankBlock = (block: BlockJson): boolean =>

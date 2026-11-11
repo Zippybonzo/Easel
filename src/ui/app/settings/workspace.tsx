@@ -1,32 +1,26 @@
 "use client";
 
-import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
+import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { formatBytes } from "@/lib/upload";
 import { Button } from "@/ui/button";
 import { IconPicker } from "@/ui/emoji-picker";
-import { Field, Input, Select, Stack, Switch } from "@/ui/inputs";
+import { Input, Select, Switch } from "@/ui/inputs";
 import type { PageIconValue } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
+import { SettingsNote, SettingsRow, SettingsSection } from "./primitives";
 
-type WorkspaceOverview = {
-  configured: boolean;
-  hint: string | null;
-  guildLinked: boolean;
-  guildName: string | null;
-  slug: string;
-  quotas: {
-    storageBytes: number;
-    perFileBytes: number;
-    maxPages: number;
-    maxMembers: number;
-    maxGuests: number;
-    guestInvitesPerDay: number;
-    exportsPerDay: number;
-    apiTokensPerUser: number;
-  };
+type Quotas = {
+  storageBytes: number;
+  perFileBytes: number;
+  maxPages: number;
+  maxMembers: number;
+  maxGuests: number;
+  guestInvitesPerDay: number;
+  exportsPerDay: number;
+  apiTokensPerUser: number;
 };
 
 export function WorkspaceSettingsForm({
@@ -37,383 +31,280 @@ export function WorkspaceSettingsForm({
   canManage: boolean;
 }) {
   const { toast } = useToast();
-  const { setWorkspace, user } = useWorkspace();
-  const [disconnecting, setDisconnecting] = useState(false);
+  const { setWorkspace } = useWorkspace();
   const [settings, setSettings] = useState(workspace.settings);
   const [iconFileId, setIconFileId] = useState<string | null>(workspace.iconFileId ?? null);
-  const [overview, setOverview] = useState<WorkspaceOverview | null>(null);
-  const [hook, setHook] = useState<{ configured: boolean; hint: string | null } | null>(null);
-  const [hookUrl, setHookUrl] = useState("");
+  const [quotas, setQuotas] = useState<Quotas | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     if (!canManage) return;
-    apiGet<WorkspaceOverview>("/api/workspace/webhook")
-      .then((o) => {
-        setOverview(o);
-        setHook({ configured: o.configured, hint: o.hint });
-      })
+    apiGet<{ quotas: Quotas }>("/api/workspace/webhook")
+      .then((o) => setQuotas(o.quotas))
       .catch(() => {});
   }, [canManage]);
 
   const patch = async (body: Record<string, unknown>) => {
-    const res = await apiPatch<{ workspace: any }>("/api/workspace", body);
-    if (res?.workspace) {
-      setWorkspace((prev) => ({
-        ...prev,
-        name: res.workspace.name ?? prev.name,
-        iconFileId: res.workspace.iconFileId ?? null,
-      }));
-      if (body.iconFileId !== undefined) setIconFileId(res.workspace.iconFileId ?? null);
+    try {
+      const res = await apiPatch<{ workspace: any }>("/api/workspace", body);
+      if (res?.workspace) {
+        setWorkspace((prev) => ({
+          ...prev,
+          name: res.workspace.name ?? prev.name,
+          iconFileId: res.workspace.iconFileId ?? null,
+          startWeekOn: res.workspace.settingsJson?.startWeekOn ?? prev.startWeekOn,
+        }));
+        if (body.iconFileId !== undefined) setIconFileId(res.workspace.iconFileId ?? null);
+      }
+      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+      toast("Saved");
+    } catch {
+      toast("Could not save", { tone: "error" });
     }
-    window.dispatchEvent(new Event("easel:sidebar-refresh"));
-    toast("Saved");
+  };
+
+  const setFlag = (key: string, v: unknown) => {
+    setSettings((s: any) => ({ ...s, [key]: v }));
+    void patch({ settings: { [key]: v } });
+  };
+
+  const retention = (key: "fullDays" | "dailyDays" | "weeklyDays", raw: string) => {
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 1 || n === settings.versionRetention?.[key]) return;
+    const next = { ...settings.versionRetention, [key]: n };
+    setSettings((s: any) => ({ ...s, versionRetention: next }));
+    void patch({ settings: { versionRetention: next } });
   };
 
   const iconValue: PageIconValue = iconFileId ? { type: "file", fileId: iconFileId } : null;
 
   return (
-    <div>
-      <Stack label="Icon">
-        <Popover>
-          <PopoverTrigger asChild disabled={!canManage}>
-            <button
-              type="button"
-              className="flex h-12 w-12 items-center justify-center rounded-[10px] hover:bg-[var(--bg-hover)]"
-              title="Change workspace icon"
-            >
-              {iconFileId ? (
-                <img
-                  src={`/api/files/${iconFileId}?v=thumb`}
-                  alt=""
-                  className="h-10 w-10 rounded-[8px] object-cover"
-                />
-              ) : (
-                <span className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent)] text-[18px] font-bold text-white">
-                  {workspace.name.slice(0, 1).toUpperCase()}
-                </span>
-              )}
-            </button>
-          </PopoverTrigger>
-          <PopoverContent>
-            <IconPicker
-              value={iconValue}
-              onChange={async (next) => {
-                const fileId = next?.type === "file" ? next.fileId : null;
-                setIconFileId(fileId);
-                await patch({ iconFileId: fileId });
-                window.dispatchEvent(new Event("easel:sidebar-refresh"));
-              }}
-              onRemove={async () => {
-                setIconFileId(null);
-                await patch({ iconFileId: null });
-                window.dispatchEvent(new Event("easel:sidebar-refresh"));
-              }}
-            />
-          </PopoverContent>
-        </Popover>
-      </Stack>
-
-      <Stack label="Name">
-        <Input
-          defaultValue={workspace.name}
-          disabled={!canManage}
-          onBlur={(e) => patch({ name: e.target.value })}
-        />
-      </Stack>
-
-      {overview && !overview.guildLinked ? (
-        <Stack
-          label="Discord server"
-          description="Not connected. People join with invite links from Settings → People, and can still sign in with Discord."
-        >
-          <div className="text-[14px] text-[var(--text-secondary)]">
-            No server <span className="text-[var(--text-tertiary)]">· /w/{workspace.slug}</span>
-          </div>
-        </Stack>
-      ) : (
-        <>
-          <Stack
-            label="Discord server"
-            description="Members of this server can sign in, and roles sync from it. Invite links work alongside it."
-          >
-            <div className="flex items-center gap-3 text-[14px]">
-              <span className="min-w-0 truncate">
-                {overview?.guildName ?? "Connected server"}{" "}
-                <span className="text-[var(--text-tertiary)]">· /w/{workspace.slug}</span>
-              </span>
-              {user.role === "owner" && overview?.guildLinked ? (
-                <Button
-                  size="xs"
-                  variant="subtle"
-                  className="ml-auto shrink-0"
-                  disabled={disconnecting}
-                  onClick={async () => {
-                    if (
-                      !confirm(
-                        "Disconnect the Discord server? Everyone keeps their access and role, roles stop syncing from Discord, and new people join with invite links.",
-                      )
-                    )
-                      return;
-                    setDisconnecting(true);
-                    try {
-                      await apiDelete("/api/workspace/discord");
-                      setOverview((prev) =>
-                        prev ? { ...prev, guildLinked: false, guildName: null } : prev,
-                      );
-                      toast("Discord server disconnected");
-                    } catch (e) {
-                      toast(e instanceof ApiError ? e.message : "Could not disconnect", {
-                        tone: "error",
-                      });
-                    } finally {
-                      setDisconnecting(false);
-                    }
-                  }}
+    <>
+      <SettingsSection title="Workspace">
+        <SettingsRow
+          label="Icon"
+          description="Upload an image. It shows in the sidebar and the workspace switcher."
+          control={
+            <Popover>
+              <PopoverTrigger asChild disabled={!canManage}>
+                <button
+                  type="button"
+                  className="easel-hover flex h-11 w-11 items-center justify-center rounded-[10px] hover:bg-[var(--bg-hover)] disabled:pointer-events-none"
+                  aria-label="Change workspace icon"
                 >
-                  Disconnect
-                </Button>
-              ) : null}
-            </div>
-          </Stack>
-
-          <Stack
-            label="Discord invite link"
-            description="Shown to people who are not in the server yet."
-          >
+                  {iconFileId ? (
+                    <img
+                      src={`/api/files/${iconFileId}?v=thumb`}
+                      alt=""
+                      className="h-9 w-9 rounded-[8px] object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--bg-active)] text-[17px] font-semibold text-[var(--text-secondary)]">
+                      {workspace.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                </button>
+              </PopoverTrigger>
+              <PopoverContent>
+                <IconPicker
+                  allowedTabs={["Upload"]}
+                  value={iconValue}
+                  onChange={async (next) => {
+                    const fileId = next?.type === "file" ? next.fileId : null;
+                    setIconFileId(fileId);
+                    await patch({ iconFileId: fileId });
+                  }}
+                  onRemove={async () => {
+                    setIconFileId(null);
+                    await patch({ iconFileId: null });
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+          }
+        />
+        <SettingsRow
+          label="Name"
+          htmlFor="settings-workspace-name"
+          description="You can use your organisation's name or your community's."
+          control={
             <Input
-              defaultValue={settings.discordInviteUrl ?? ""}
+              id="settings-workspace-name"
+              className="w-[240px]"
+              defaultValue={workspace.name}
               disabled={!canManage}
-              placeholder="https://discord.gg/…"
-              onBlur={(e) => patch({ settings: { discordInviteUrl: e.target.value } })}
+              maxLength={120}
+              onBlur={(e) => {
+                const name = e.target.value.trim();
+                if (name && name !== workspace.name) void patch({ name });
+              }}
             />
-          </Stack>
-        </>
-      )}
+          }
+        />
+        <SettingsRow
+          label="Address"
+          description="The workspace address is set when the workspace is created."
+          control={
+            <code className="rounded-[6px] bg-[var(--bg-hover)] px-2 py-1 font-mono text-[12px] text-[var(--text-secondary)]">
+              /w/{workspace.slug}
+            </code>
+          }
+        />
+      </SettingsSection>
 
-      <section className="mt-6 border-t border-[var(--border)] pt-4">
-        <h2 className="mb-1 text-[15px] font-semibold">Version history</h2>
-        <Field
-          label="Keep every version for"
-          description="Days before versions are thinned to one a day."
-        >
-          <Input
-            type="number"
-            className="w-24"
-            disabled={!canManage}
-            defaultValue={settings.versionRetention.fullDays}
-            onBlur={(e) =>
-              patch({
-                settings: {
-                  versionRetention: {
-                    ...settings.versionRetention,
-                    fullDays: Number(e.target.value),
-                  },
-                },
-              })
-            }
-          />
-        </Field>
-        <Field
-          label="Daily versions for"
-          description="Days before versions are thinned to one a week."
-        >
-          <Input
-            type="number"
-            className="w-24"
-            disabled={!canManage}
-            defaultValue={settings.versionRetention.dailyDays}
-            onBlur={(e) =>
-              patch({
-                settings: {
-                  versionRetention: {
-                    ...settings.versionRetention,
-                    dailyDays: Number(e.target.value),
-                  },
-                },
-              })
-            }
-          />
-        </Field>
-        <Field label="Weekly versions for" description="Days before old versions are removed.">
-          <Input
-            type="number"
-            className="w-24"
-            disabled={!canManage}
-            defaultValue={settings.versionRetention.weeklyDays}
-            onBlur={(e) =>
-              patch({
-                settings: {
-                  versionRetention: {
-                    ...settings.versionRetention,
-                    weeklyDays: Number(e.target.value),
-                  },
-                },
-              })
-            }
-          />
-        </Field>
-      </section>
-
-      <section className="mt-6 border-t border-[var(--border)] pt-4">
-        <h2 className="mb-1 text-[15px] font-semibold">Access</h2>
-        <Field
-          label="Admins can open private teamspaces"
-          description="Turn off to keep private teamspaces private from admins too."
-        >
-          <Switch
-            checked={settings.adminsSeePrivateTeamspaces !== false}
-            disabled={!canManage}
-            onCheckedChange={(v) => {
-              setSettings((s: any) => ({ ...s, adminsSeePrivateTeamspaces: v }));
-              patch({ settings: { adminsSeePrivateTeamspaces: v } });
-            }}
-          />
-        </Field>
-        <Field
-          label="Anonymous form responses"
-          description="Allow forms to accept responses without sign-in."
-        >
-          <Switch
-            checked={settings.allowAnonymousForms !== false}
-            disabled={!canManage}
-            onCheckedChange={(v) => {
-              setSettings((s: any) => ({ ...s, allowAnonymousForms: v }));
-              patch({ settings: { allowAnonymousForms: v } });
-            }}
-          />
-        </Field>
-        <Field
+      <SettingsSection title="Defaults">
+        <SettingsRow
+          label="Week starts on"
+          description="Used by calendars, date pickers and timelines for everyone."
+          control={
+            <Select
+              value={String(settings.startWeekOn ?? 1)}
+              disabled={!canManage}
+              onValueChange={(v) => setFlag("startWeekOn", Number(v))}
+              options={[
+                { value: "1", label: "Monday" },
+                { value: "0", label: "Sunday" },
+              ]}
+            />
+          }
+        />
+        <SettingsRow
           label="Page analytics"
           description="Record page views and show view counts to members."
-        >
-          <Switch
-            checked={settings.pageAnalyticsEnabled !== false}
-            disabled={!canManage}
-            onCheckedChange={(v) => {
-              setSettings((s: any) => ({ ...s, pageAnalyticsEnabled: v }));
-              patch({ settings: { pageAnalyticsEnabled: v } });
-            }}
-          />
-        </Field>
-        <Field label="Week starts on">
-          <Select
-            value={String(settings.startWeekOn ?? 1)}
-            disabled={!canManage}
-            onValueChange={(v) => patch({ settings: { startWeekOn: Number(v) } })}
-            options={[
-              { value: "1", label: "Monday" },
-              { value: "0", label: "Sunday" },
-            ]}
-          />
-        </Field>
-      </section>
-
-      {canManage ? (
-        <section className="mt-6 border-t border-[var(--border)] pt-4">
-          <h2 className="mb-1 text-[15px] font-semibold">Discord notifications</h2>
-          <p className="mb-2 text-[12px] text-[var(--text-secondary)]">
-            Form responses can post to a Discord channel through a webhook. The address is never
-            shown again after you save it.
-          </p>
-          {hook?.configured ? (
-            <div className="mb-2 flex items-center gap-2 text-[14px]">
-              <span className="text-[var(--text-secondary)]">Configured</span>
-              <code className="rounded-[4px] bg-[var(--bg-hover)] px-1.5 py-0.5 font-mono text-[12px]">
-                {hook.hint}
-              </code>
-              <Button
-                size="xs"
-                variant="subtle"
-                onClick={async () => {
-                  const res = await apiPost<{ ok: boolean }>("/api/workspace/webhook/test").catch(
-                    () => ({ ok: false }),
-                  );
-                  toast(res.ok ? "Test message sent" : "Discord did not accept the message", {
-                    tone: res.ok ? "success" : "error",
-                  });
-                }}
-              >
-                Send a test
-              </Button>
-              <Button
-                size="xs"
-                variant="danger"
-                onClick={async () => {
-                  await apiDelete("/api/workspace/webhook");
-                  setHook({ configured: false, hint: null });
-                  toast("Webhook removed");
-                }}
-              >
-                Remove
-              </Button>
-            </div>
-          ) : null}
-          <div className="flex items-center gap-2">
-            <Input
-              type="password"
-              autoComplete="off"
-              placeholder="https://discord.com/api/webhooks/…"
-              value={hookUrl}
-              onChange={(e) => setHookUrl(e.target.value)}
+          control={
+            <Switch
+              checked={settings.pageAnalyticsEnabled !== false}
+              disabled={!canManage}
+              onCheckedChange={(v) => setFlag("pageAnalyticsEnabled", v)}
             />
-            <Button
-              size="md"
-              variant="outline"
-              disabled={!hookUrl.trim()}
-              onClick={async () => {
-                try {
-                  const res = await apiPut<{ configured: boolean; hint: string }>(
-                    "/api/workspace/webhook",
-                    { url: hookUrl.trim() },
-                  );
-                  setHook({ configured: res.configured, hint: res.hint });
-                  setHookUrl("");
-                  toast("Webhook saved");
-                } catch (e) {
-                  toast(e instanceof ApiError ? e.message : "Could not save the webhook", {
-                    tone: "error",
-                  });
-                }
-              }}
-            >
-              {hook?.configured ? "Replace" : "Save"}
-            </Button>
-          </div>
-        </section>
-      ) : null}
+          }
+        />
+        <SettingsRow
+          label="Anonymous form responses"
+          description="Let forms accept responses from people who are not signed in."
+          control={
+            <Switch
+              checked={settings.allowAnonymousForms !== false}
+              disabled={!canManage}
+              onCheckedChange={(v) => setFlag("allowAnonymousForms", v)}
+            />
+          }
+        />
+        <SettingsRow
+          label="Admins can open private teamspaces"
+          description="Turn off to keep private teamspaces private from admins too."
+          control={
+            <Switch
+              checked={settings.adminsSeePrivateTeamspaces !== false}
+              disabled={!canManage}
+              onCheckedChange={(v) => setFlag("adminsSeePrivateTeamspaces", v)}
+            />
+          }
+        />
+      </SettingsSection>
 
-      {canManage && overview?.quotas ? (
-        <section className="mt-6 border-t border-[var(--border)] pt-4">
-          <h2 className="mb-1 text-[15px] font-semibold">Limits</h2>
-          <p className="mb-2 text-[12px] text-[var(--text-secondary)]">
-            Set by the Easel platform admins. Ask them if you need more room.
-          </p>
-          <Field label="Storage">{formatBytes(overview.quotas.storageBytes)}</Field>
-          <Field label="Largest file">{formatBytes(overview.quotas.perFileBytes)}</Field>
-          <Field label="Pages">{overview.quotas.maxPages.toLocaleString()}</Field>
-          <Field label="Members">{overview.quotas.maxMembers}</Field>
-          <Field label="Guests">{overview.quotas.maxGuests}</Field>
-          <Field label="Guest invites per day">{overview.quotas.guestInvitesPerDay}</Field>
-          <Field label="Exports per day">{overview.quotas.exportsPerDay}</Field>
-          <Field label="API tokens per person">{overview.quotas.apiTokensPerUser}</Field>
-        </section>
-      ) : null}
+      <SettingsSection
+        title="Version history"
+        description="Easel keeps every version for a while, then thins older ones out."
+      >
+        {(
+          [
+            [
+              "fullDays",
+              "Keep every version for",
+              "Days before versions are thinned to one a day.",
+            ],
+            [
+              "dailyDays",
+              "Keep daily versions for",
+              "Days before versions are thinned to one a week.",
+            ],
+            ["weeklyDays", "Keep weekly versions for", "Days before old versions are removed."],
+          ] as const
+        ).map(([key, label, description]) => (
+          <SettingsRow
+            key={key}
+            label={label}
+            description={description}
+            htmlFor={`settings-retention-${key}`}
+            control={
+              <span className="flex items-center gap-2 text-[14px] text-[var(--text-secondary)]">
+                <Input
+                  id={`settings-retention-${key}`}
+                  type="number"
+                  min={1}
+                  max={3650}
+                  className="w-20 text-right"
+                  disabled={!canManage}
+                  defaultValue={settings.versionRetention?.[key]}
+                  onBlur={(e) => retention(key, e.target.value)}
+                />
+                days
+              </span>
+            }
+          />
+        ))}
+      </SettingsSection>
 
       {canManage ? (
-        <section className="mt-6 border-t border-[var(--border)] pt-4">
-          <h2 className="mb-2 text-[15px] font-semibold">Export</h2>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={async () => {
-              await apiPost("/api/export/workspace.zip");
-              toast("Export queued — you will get a notification when it is ready");
-            }}
-          >
-            Export the whole workspace
-          </Button>
-        </section>
+        <SettingsSection title="Export">
+          <SettingsRow
+            label="Export all workspace content"
+            description="A zip of every page as Markdown and every database as CSV. You get a notification when it is ready."
+            control={
+              <Button
+                size="sm"
+                variant="outline"
+                loading={exporting}
+                onClick={async () => {
+                  setExporting(true);
+                  try {
+                    await apiPost("/api/export/workspace.zip");
+                    toast("Export started. You will get a notification when it is ready.");
+                  } catch {
+                    toast("Could not start the export", { tone: "error" });
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+              >
+                Export
+              </Button>
+            }
+          />
+        </SettingsSection>
       ) : null}
-    </div>
+
+      {canManage && quotas ? (
+        <SettingsSection
+          title="Limits"
+          description="Set by the Easel platform admins. Ask them if you need more room."
+        >
+          <div className="grid grid-cols-2 gap-x-8 sm:grid-cols-4">
+            {(
+              [
+                ["Storage", formatBytes(quotas.storageBytes)],
+                ["Largest file", formatBytes(quotas.perFileBytes)],
+                ["Pages", quotas.maxPages.toLocaleString()],
+                ["Members", quotas.maxMembers.toLocaleString()],
+                ["Guests", quotas.maxGuests.toLocaleString()],
+                ["Guest invites a day", quotas.guestInvitesPerDay],
+                ["Exports a day", quotas.exportsPerDay],
+                ["API tokens each", quotas.apiTokensPerUser],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="py-3" data-settings-row>
+                <div className="text-[12px] text-[var(--text-secondary)]">{label}</div>
+                <div className="text-[15px] tabular-nums">{value}</div>
+              </div>
+            ))}
+          </div>
+        </SettingsSection>
+      ) : null}
+
+      {!canManage ? (
+        <SettingsNote>Only workspace admins can change these settings.</SettingsNote>
+      ) : null}
+    </>
   );
 }

@@ -2,6 +2,7 @@ import { workspacePath } from "@/lib/paths";
 import { getAuth } from "@/server/auth/current-user";
 import { type JoinLinkFailure, findJoinTarget } from "@/server/tenancy/join-links";
 import { getMembership } from "@/server/tenancy/workspaces";
+import { policyOf } from "@/server/workspace-policy";
 import {
   AUTH_INPUT_CLASS,
   AuthDivider,
@@ -61,6 +62,10 @@ const SIGN_UP_PROBLEMS: Record<string, { title: string; message: string }> = {
     title: "Choose a longer password",
     message: "Passwords need at least 12 characters.",
   },
+  password_signup_off: {
+    title: "Sign up with Discord",
+    message: "This workspace only lets new people join with Discord.",
+  },
   rate: {
     title: "Too many sign-ups",
     message: "Too many accounts were created from your network recently. Try again later.",
@@ -116,6 +121,7 @@ export default async function JoinPage({
   }
 
   const problem = error ? SIGN_UP_PROBLEMS[error] : null;
+  const passwordSignup = policyOf(workspace.settingsJson).allowPasswordSignup;
 
   return (
     <AuthShell>
@@ -126,47 +132,49 @@ export default async function JoinPage({
 
       <DiscordButton href={`/auth/discord?redirect=${encodeURIComponent(here)}`} />
 
-      <AuthDivider />
+      {passwordSignup ? <AuthDivider /> : null}
 
-      <AuthForm id="signup" method="post" action="/auth/join" className="flex flex-col gap-3">
-        <input type="hidden" name="token" value={token} />
-        <AuthField label="Name">
-          <input
-            name="name"
-            autoComplete="name"
-            required
-            maxLength={64}
-            defaultValue={name ?? ""}
-            className={AUTH_INPUT_CLASS}
-          />
-        </AuthField>
-        <AuthField label="Username">
-          <input
-            name="login"
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            required
-            minLength={3}
-            maxLength={32}
-            pattern="[A-Za-z0-9._-]{3,32}"
-            title="3–32 characters: letters, numbers, dots, dashes and underscores"
-            defaultValue={login ?? ""}
-            className={AUTH_INPUT_CLASS}
-          />
-        </AuthField>
-        <AuthField label="Password" hint="At least 12 characters.">
-          <PasswordInput
-            name="password"
-            autoComplete="new-password"
-            required
-            minLength={12}
-            maxLength={256}
-          />
-        </AuthField>
-        <AuthSubmit pendingLabel="Creating account…">Create account and join</AuthSubmit>
-      </AuthForm>
+      {passwordSignup ? (
+        <AuthForm id="signup" method="post" action="/auth/join" className="flex flex-col gap-3">
+          <input type="hidden" name="token" value={token} />
+          <AuthField label="Name">
+            <input
+              name="name"
+              autoComplete="name"
+              required
+              maxLength={64}
+              defaultValue={name ?? ""}
+              className={AUTH_INPUT_CLASS}
+            />
+          </AuthField>
+          <AuthField label="Username">
+            <input
+              name="login"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              minLength={3}
+              maxLength={32}
+              pattern="[A-Za-z0-9._-]{3,32}"
+              title="3–32 characters: letters, numbers, dots, dashes and underscores"
+              defaultValue={login ?? ""}
+              className={AUTH_INPUT_CLASS}
+            />
+          </AuthField>
+          <AuthField label="Password" hint="At least 12 characters.">
+            <PasswordInput
+              name="password"
+              autoComplete="new-password"
+              required
+              minLength={12}
+              maxLength={256}
+            />
+          </AuthField>
+          <AuthSubmit pendingLabel="Creating account…">Create account and join</AuthSubmit>
+        </AuthForm>
+      ) : null}
 
       <p className="mt-5 text-[13px] text-[var(--text-secondary)]">
         Already have an account?{" "}

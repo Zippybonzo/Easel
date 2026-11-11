@@ -26,6 +26,7 @@ import type { DatabaseStore } from "../store";
 import { AddViewButton } from "./add-view";
 import { AutomationsButton } from "./automations";
 import { useDatabase } from "./context";
+import { DataOpsHost } from "./data-ops/host";
 import { DatabaseSearch } from "./database-search";
 import { FilterEditor } from "./filter-editor";
 import type { LayoutId } from "./layout-meta";
@@ -183,6 +184,8 @@ export function DatabaseToolbar({
           {readOnly || !store.sourceAccessible || !rowTools ? null : <NewRowButton store={store} />}
         </div>
       </div>
+
+      {readOnly ? null : <DataOpsHost store={store} />}
 
       {feedViewId ? (
         <CalendarFeedDialog

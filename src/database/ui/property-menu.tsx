@@ -23,6 +23,7 @@ import { propertyRegistry } from "../properties/registry";
 import type { DatabaseStore } from "../store";
 import type { PropertyDTO } from "../types";
 import { propertyIcons } from "./layout-meta";
+import { dataOpsEntries } from "./data-ops/entries";
 import { PropertyConfigEditor } from "./property-config";
 
 const DUPLICABLE_WITH_VALUES = new Set([
@@ -102,6 +103,7 @@ export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) 
         refresh();
       },
     },
+    ...dataOpsEntries(property),
     {
       type: "item",
       label: "Move left",

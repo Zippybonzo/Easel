@@ -5,6 +5,8 @@ import { nowIso } from "@/lib/time";
 import { workspaceWebhookUrl } from "../auth/discord";
 import type { SessionUser } from "../auth/session";
 import { env } from "../cf";
+import { runForRows } from "../data-ops/execute";
+import { getOperation, specOfRecord } from "../data-ops/store";
 import { all, run } from "../db/client";
 import { propertyMap } from "../db/queries/database";
 import { fetchUsers, workspaceOfPage } from "../db/queries/lookup";
@@ -247,7 +249,22 @@ async function runAction(action: Action, context: Context): Promise<void> {
       return notify(action, context);
     case "discord":
       return sendDiscord(action, context);
+    case "run_operation":
+      return runOperation(action, context);
   }
+}
+
+async function runOperation(
+  action: Extract<Action, { type: "run_operation" }>,
+  context: Context,
+): Promise<void> {
+  const record = await getOperation(action.operationId, context.databaseId, context.workspace.id);
+  if (!record) throw new Error("The saved operation no longer exists");
+  await runForRows(
+    context.creator,
+    specOfRecord(record),
+    context.rows.map((r) => r.id),
+  );
 }
 
 async function setProperties(

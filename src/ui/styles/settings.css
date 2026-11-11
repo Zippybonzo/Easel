@@ -1,1 +1,265 @@
 /* settings styles. Owned by one workstream; imported from app/globals.css. */
+
+.easel-settings-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.easel-settings-page-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.easel-settings-page-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--text-primary);
+}
+.easel-settings-page-desc {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+.easel-settings-page-body {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 48px;
+}
+
+.easel-settings-section {
+  padding-top: 32px;
+}
+.easel-settings-page-body > .easel-settings-section:first-child {
+  padding-top: 18px;
+}
+.easel-settings-section-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.easel-settings-section-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--text-primary);
+}
+.easel-settings-section-desc {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+.easel-settings-section-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.easel-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 52px;
+  padding: 10px 0;
+}
+.easel-settings-row + .easel-settings-row {
+  border-top: 1px solid transparent;
+}
+.easel-settings-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.easel-settings-row-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.easel-settings-row-label {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-primary);
+}
+.easel-settings-row-desc {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+.easel-settings-row-desc a {
+  text-decoration: underline;
+  text-decoration-color: var(--text-quaternary);
+  text-underline-offset: 2px;
+}
+.easel-settings-row-control {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 60%;
+}
+.easel-settings-row-stack .easel-settings-row-control {
+  max-width: none;
+  justify-content: flex-start;
+}
+
+.easel-settings-note {
+  padding: 8px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+.easel-settings-empty {
+  padding: 20px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.easel-settings-table {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+.easel-settings-table [data-head] {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+.easel-settings-table [data-tr] {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  border-bottom: 1px solid var(--border);
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-settings-table [data-tr]:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .easel-settings-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .easel-settings-row-control {
+    max-width: 100%;
+  }
+}
+
+.easel-settings-dialog:not(.easel-drawer) {
+  width: min(1150px, calc(100vw - 100px));
+  height: min(720px, calc(100vh - 100px));
+  border-radius: var(--radius-lg);
+}
+@media (max-width: 900px) {
+  .easel-settings-dialog:not(.easel-drawer) {
+    width: calc(100vw - 32px);
+    height: calc(100vh - 64px);
+  }
+}
+
+.easel-settings-nav {
+  border-right: 1px solid var(--border);
+}
+.easel-drawer .easel-settings-nav {
+  border-right: 0;
+}
+.easel-settings-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  transition: box-shadow var(--dur-hover) var(--ease-out);
+}
+.easel-settings-search:focus-within {
+  box-shadow: var(--shadow-focus);
+}
+.easel-drawer .easel-settings-search {
+  height: 36px;
+}
+.easel-settings-nav-label {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.easel-settings-nav-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  margin: 1px 0;
+  border-radius: 6px;
+  color: var(--sidebar-text);
+  outline: none;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.easel-settings-nav-row:hover {
+  background: var(--sidebar-hover);
+}
+.easel-settings-nav-row.is-active {
+  background: var(--sidebar-active);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.easel-settings-nav-row.is-active span:first-child {
+  color: var(--text-primary);
+}
+.easel-settings-nav-row:focus-visible {
+  box-shadow: var(--shadow-focus);
+}
+
+.easel-settings-content {
+  width: 100%;
+  max-width: 900px;
+  padding: 36px 60px 0;
+}
+.easel-drawer .easel-settings-content {
+  padding: 14px 16px 0;
+}
+@media (max-width: 1000px) {
+  .easel-settings-dialog:not(.easel-drawer) .easel-settings-content {
+    padding: 32px 36px 0;
+  }
+}
+.easel-settings-pane {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out);
+}
+.easel-drawer .easel-settings-pane .easel-settings-page-head {
+  padding-right: 0;
+}
+
+.easel-settings-hit {
+  animation: easel-settings-hit 1200ms var(--ease-out);
+  border-radius: var(--radius-sm);
+}
+@keyframes easel-settings-hit {
+  0%,
+  50% {
+    background-color: var(--search-highlight);
+    box-shadow: 0 0 0 6px var(--search-highlight);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}

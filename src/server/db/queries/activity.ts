@@ -1,6 +1,7 @@
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { desc, eq } from "drizzle-orm";
+import { webhookFromActivity } from "../../integrations/webhooks";
 import { all, db, run } from "../client";
 import { activity } from "../schema";
 
@@ -60,6 +61,7 @@ export async function recordActivity(input: {
       teamspaceId,
     ],
   );
+  await webhookFromActivity(input);
 }
 
 export async function pageActivity(pageId: string, limit = 50) {

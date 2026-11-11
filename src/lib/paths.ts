@@ -68,12 +68,18 @@ export function rootTarget(slug: string | null | undefined): string {
   return slug ? workspacePath(slug) : "/welcome";
 }
 
+/** The landing page's sign-in link, carrying a `redirect` it was given through to /login. */
+export function landingLoginHref(redirect?: string | null): string {
+  return redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : "/login";
+}
+
 export function loginTarget(pathname = "/", search = ""): string {
   if (pathname === "/" && !normalizeSearch(search)) return "/login";
   return `/login?redirect=${encodeURIComponent(`${pathname}${normalizeSearch(search)}`)}`;
 }
 
 export type LegacyDecision =
+  | { kind: "landing" }
   | { kind: "login"; location: string }
   | { kind: "welcome"; location: string }
   | { kind: "redirect"; location: string };
@@ -85,6 +91,7 @@ export function decideLegacyRedirect(input: {
   search?: string;
 }): LegacyDecision {
   const { signedIn, slug, pathname, search = "" } = input;
+  if (!signedIn && pathname === "/") return { kind: "landing" };
   if (!signedIn) return { kind: "login", location: loginTarget(pathname, search) };
   if (!slug) return { kind: "welcome", location: "/welcome" };
   if (pathname === "/") return { kind: "redirect", location: rootTarget(slug) };

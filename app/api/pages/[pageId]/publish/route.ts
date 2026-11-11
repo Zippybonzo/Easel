@@ -6,6 +6,7 @@ import {
   unpublishPage,
 } from "@/server/db/queries/shares";
 import { requirePermission } from "@/server/permissions";
+import { requirePublishAllowed } from "@/server/workspace-policy-guards";
 import { z } from "zod";
 
 export const GET = route(async (_request, { params }) => {
@@ -26,6 +27,7 @@ export const POST = route(async (request, { params }) => {
   const { pageId } = await params;
   const { user } = await requireAuthContext();
   await requirePermission(user, pageId, "full");
+  await requirePublishAllowed(user, pageId);
   const input = await parseBody(
     request,
     z.object({

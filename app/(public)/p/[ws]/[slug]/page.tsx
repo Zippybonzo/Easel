@@ -1,9 +1,18 @@
 import { coverImageUrl } from "@/lib/cover-url";
-import { pageStyleAttributes, resolvePageStyle } from "@/lib/page-style";
+import { moduleOn, resolvePageStyle } from "@/lib/page-style";
 import { fileSrc } from "@/lib/upload";
 import { db } from "@/server/db/client";
 import { loadPublicPage, publicChildren } from "@/server/db/queries/public-pages";
 import { pageDocuments } from "@/server/db/schema";
+import { searchIndexingAllowed } from "@/server/workspace-policy";
+import {
+  PAGE_DESCRIPTION_CLASS,
+  PAGE_TITLE_TEXT_CLASS,
+  PageFrame,
+  pageIconPixels,
+} from "@/ui/app/page-frame";
+import { PAGE_ICON_BOX_CLASS } from "@/ui/app/page-layout";
+import { PublicPageModules } from "@/ui/app/page-modules/public";
 import { PublicDocument } from "@/ui/app/public-document";
 import { gradientCss } from "@/ui/gradients";
 import { PageIcon } from "@/ui/page-icon";
@@ -23,7 +32,12 @@ export async function generateMetadata({
   if (!found) return { title: "Not found", robots: { index: false, follow: false } };
   return {
     title: found.page.title || "Untitled",
-    robots: found.published.allowSearchEngines ? undefined : { index: false, follow: false },
+    robots: searchIndexingAllowed(
+      found.workspace.settingsJson,
+      !!found.published.allowSearchEngines,
+    )
+      ? undefined
+      : { index: false, follow: false },
   };
 }
 
@@ -50,7 +64,6 @@ export default async function PublishedPage({
   if (coverUrl) preload(coverUrl, { as: "image", fetchPriority: "high" });
   const style = resolvePageStyle(page.styleJson);
   const titleFont = style.headingFont === "default" ? page.font : style.headingFont;
-  const centered = style.titleAlign === "center";
   const coverStyle =
     cover?.type === "gradient"
       ? { background: gradientCss(cover.id) }
@@ -59,64 +72,90 @@ export default async function PublishedPage({
         : cover?.type === "external"
           ? { backgroundImage: `url(${cover.url})` }
           : undefined;
+  const subpagesOn = moduleOn(style, "subpages");
 
   return (
-    <article className="pb-32" {...pageStyleAttributes(style)}>
-      {cover ? (
+    <PageFrame
+      style={style}
+      kind={page.kind as "page" | "database"}
+      hasCover={!!cover && !style.coverHidden}
+      hasIcon={!!page.iconJson}
+      fullWidth={!!page.fullWidth}
+      underTopbar={false}
+      cover={
         <div
-          className="h-[30vh] max-h-[280px] w-full bg-cover"
-          style={{ ...coverStyle, backgroundPosition: `center ${cover.position ?? 50}%` }}
+          className="easel-page-cover relative w-full bg-cover"
+          style={{ ...coverStyle, backgroundPosition: `center ${cover?.position ?? 50}%` }}
         />
-      ) : null}
-      <div
-        className="mx-auto px-[var(--editor-gutter)]"
-        style={{ maxWidth: page.fullWidth ? "none" : "calc(var(--editor-width) + 192px)" }}
-      >
-        {page.iconJson ? (
-          <div className={`${cover ? "-mt-12" : "pt-16"} ${centered ? "flex justify-center" : ""}`}>
-            <PageIcon icon={page.iconJson as any} size={78} kind={page.kind as any} />
-          </div>
-        ) : null}
+      }
+      icon={
+        <div className={PAGE_ICON_BOX_CLASS}>
+          <PageIcon
+            icon={page.iconJson as any}
+            size={pageIconPixels(style)}
+            kind={page.kind as any}
+          />
+        </div>
+      }
+      actions={<div className="mt-2" />}
+      title={
         <h1
-          className={`mb-4 text-[length:var(--title-size)] font-bold leading-tight ${page.iconJson ? "pt-2" : "pt-16"} ${centered ? "text-center" : ""}`}
+          className={`${PAGE_TITLE_TEXT_CLASS} whitespace-pre-wrap break-words`}
           style={titleFont === "default" ? undefined : { fontFamily: `var(--font-${titleFont})` }}
         >
           {page.title || "Untitled"}
         </h1>
+      }
+      description={
+        page.description && !style.descriptionHidden ? (
+          <p className={`${PAGE_DESCRIPTION_CLASS} whitespace-pre-wrap`}>{page.description}</p>
+        ) : null
+      }
+    >
+      <PublicPageModules
+        style={style}
+        lastEditedAt={page.lastEditedAt}
+        subpages={children.map((child) => ({
+          id: child.id,
+          title: child.title,
+          icon: child.icon_json ? JSON.parse(child.icon_json) : null,
+          href: child.slug ? `/p/${workspace.slug}/${child.slug}` : null,
+        }))}
+      >
         <PublicDocument
           content={(doc?.snapshotJson ?? []) as any[]}
           font={page.font}
           smallText={!!page.smallText}
         />
-        {children.length ? (
-          <nav className="mt-10 border-t border-[var(--border)] pt-4">
-            {children.map((child) => {
-              const icon = child.icon_json ? JSON.parse(child.icon_json) : null;
-              return child.slug ? (
-                <Link
-                  key={child.id}
-                  href={`/p/${workspace.slug}/${child.slug}`}
-                  className="flex items-center gap-2 rounded-[4px] px-1.5 py-1.5 text-[15px] hover:bg-[var(--bg-hover)]"
-                >
-                  <PageIcon icon={icon} size={18} />
-                  {child.title || "Untitled"}
-                </Link>
-              ) : (
-                <span
-                  key={child.id}
-                  className="flex items-center gap-2 px-1.5 py-1.5 text-[15px] text-[var(--text-secondary)]"
-                >
-                  <PageIcon icon={icon} size={18} />
-                  {child.title || "Untitled"}
-                </span>
-              );
-            })}
-          </nav>
-        ) : null}
-        <footer className="mt-16 text-[12px] text-[var(--text-tertiary)]">
-          Published with Easel
-        </footer>
-      </div>
-    </article>
+      </PublicPageModules>
+      {children.length && !subpagesOn ? (
+        <nav className="mt-10 border-t border-[var(--border)] pt-4">
+          {children.map((child) => {
+            const icon = child.icon_json ? JSON.parse(child.icon_json) : null;
+            return child.slug ? (
+              <Link
+                key={child.id}
+                href={`/p/${workspace.slug}/${child.slug}`}
+                className="flex items-center gap-2 rounded-[4px] px-1.5 py-1.5 text-[15px] hover:bg-[var(--bg-hover)]"
+              >
+                <PageIcon icon={icon} size={18} />
+                {child.title || "Untitled"}
+              </Link>
+            ) : (
+              <span
+                key={child.id}
+                className="flex items-center gap-2 px-1.5 py-1.5 text-[15px] text-[var(--text-secondary)]"
+              >
+                <PageIcon icon={icon} size={18} />
+                {child.title || "Untitled"}
+              </span>
+            );
+          })}
+        </nav>
+      ) : null}
+      <footer className="mt-16 text-[12px] text-[var(--text-tertiary)]">
+        Published with Easel
+      </footer>
+    </PageFrame>
   );
 }

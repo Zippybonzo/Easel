@@ -1,11 +1,13 @@
 import { requireAuthContext, route } from "@/server/api/handler";
 import { exportPageHtml, exportPageMarkdown, exportPageZip } from "@/server/export";
 import { requirePermission } from "@/server/permissions";
+import { requireExportAllowed } from "@/server/workspace-policy-guards";
 
 export const GET = route(async (request, { params }) => {
   const { pageId } = await params;
   const { user } = await requireAuthContext();
   await requirePermission(user, pageId, "view");
+  await requireExportAllowed(user, pageId);
   const url = new URL(request.url);
   const format = (url.searchParams.get("format") ?? "markdown") as "markdown" | "html";
 

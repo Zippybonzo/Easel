@@ -143,9 +143,8 @@ const blockSchema = (easelSchemaWithColumns as any).blockSchema as Record<
   string,
   { content: string; propSchema: Record<string, unknown> }
 >;
-const contentTypes = Object.entries(blockSchema).filter(
-  ([type]) => type !== "column" && type !== "columnList",
-);
+const STRUCTURAL = new Set(["column", "columnList", "tabs", "tab"]);
+const contentTypes = Object.entries(blockSchema).filter(([type]) => !STRUCTURAL.has(type));
 
 const tableContent = {
   type: "tableContent",
@@ -253,6 +252,66 @@ const columns = {
   ],
 };
 
+const tabs = (withProps: boolean) => ({
+  id: `tabs-${withProps ? "styled" : "plain"}`,
+  type: "tabs",
+  props: withProps ? { tabStyle: "pills", align: "center", fullWidth: true } : {},
+  children: [
+    {
+      id: `tab-one-${withProps}`,
+      type: "tab",
+      props: withProps ? { title: "Overview", icon: "lucide:Rocket:blue" } : {},
+      children: [
+        {
+          id: `tab-one-heading-${withProps}`,
+          type: "heading",
+          props: { level: 2 },
+          content: text("Intro"),
+        },
+        {
+          id: `tab-one-list-${withProps}`,
+          type: "bulletListItem",
+          content: richInline,
+          children: [
+            { id: `tab-one-nested-${withProps}`, type: "paragraph", content: text("deep") },
+          ],
+        },
+      ],
+    },
+    {
+      id: `tab-two-${withProps}`,
+      type: "tab",
+      props: withProps ? { title: "Details 📦", icon: "📦" } : { title: "Tab 2" },
+      children: [
+        { id: `tab-two-table-${withProps}`, type: "table", content: tableContent },
+        {
+          id: `tab-two-inner-${withProps}`,
+          type: "tabs",
+          children: [
+            {
+              id: `tab-inner-${withProps}`,
+              type: "tab",
+              props: { title: "Nested" },
+              children: [
+                { id: `tab-inner-para-${withProps}`, type: "paragraph", content: text("x") },
+              ],
+            },
+          ],
+        },
+        {
+          id: `tab-two-columns-${withProps}`,
+          ...columns,
+          children: columns.children.map((c) => ({
+            ...c,
+            id: `${c.id}-${withProps}`,
+            children: c.children.map((k) => ({ ...k, id: `${k.id}-${withProps}` })),
+          })),
+        },
+      ],
+    },
+  ],
+});
+
 const cases: [string, any[]][] = [
   ...contentTypes.flatMap(([type]) => [
     [`${type} with defaults`, [representative(type, false)]] as [string, any[]],
@@ -260,12 +319,15 @@ const cases: [string, any[]][] = [
   ]),
   ["a table with a spanned header cell", [{ id: "spanned", type: "table", content: spannedTable }]],
   ["columns with nested children", [columns]],
+  ["tabs with defaults and nested content", [tabs(false)]],
+  ["tabs with every prop set and nested content", [tabs(true)]],
 ];
 
 describe("round trips for every block type in the editor schema", () => {
   it("covers every block type the schema defines", () => {
     const covered = new Set(cases.flatMap(([, blocks]) => blocks.map((b) => b.type)));
     covered.add("column");
+    covered.add("tab");
     expect([...covered].sort()).toEqual(Object.keys(blockSchema).sort());
   });
 
