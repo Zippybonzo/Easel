@@ -530,4 +530,14 @@ main:has(.easel-page[data-page-bg]) > header:not([data-over-cover="true"]) {
   main:has(.easel-layout-panel[data-state="open"]) {
     padding-right: 328px;
   }
+  main:has(.easel-layout-panel[data-state="open"]) .easel-page > .easel-page-cover {
+    width: calc(100% + 328px);
+    margin-right: -328px;
+  }
+  main:has(.easel-layout-panel[data-state="open"]) header[data-over-cover="true"] > [aria-hidden] {
+    right: -328px;
+  }
+  main:has(.easel-layout-panel[data-state="open"]) .easel-cover-controls {
+    right: 328px;
+  }
 }
