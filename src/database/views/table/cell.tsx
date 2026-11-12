@@ -84,7 +84,12 @@ export const stickyStyle = (left: number): CSSProperties => ({
 export const gutterClass =
   "z-[6] shrink-0 bg-[var(--bg-primary)] [background-image:linear-gradient(var(--row-tint),var(--row-tint))] lg:group-data-[hang]/table:mb-[-1px] lg:group-data-[hang]/table:[background-image:none]";
 
-export const gutterStyle: CSSProperties = { position: "sticky", left: 0, width: GUTTER_WIDTH };
+// Phones have no hover, so the gutter of row controls folds away there (see useGutterWidth).
+export const gutterStyle: CSSProperties = {
+  position: "sticky",
+  left: 0,
+  width: `var(--table-gutter, ${GUTTER_WIDTH}px)`,
+};
 
 export const TableRow = memo(function TableRow({
   row,
@@ -181,7 +186,7 @@ export const TableRow = memo(function TableRow({
             <button
               type="button"
               tabIndex={-1}
-              className="easel-hover flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100"
+              className="easel-hover flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-[var(--dur-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100"
               aria-label="Add a row below"
               onClick={() => handlers.addBelow?.(row, section)}
             >
@@ -192,7 +197,7 @@ export const TableRow = memo(function TableRow({
             <button
               type="button"
               className={cn(
-                "easel-hover flex h-6 w-[18px] cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-100 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100 active:cursor-grabbing",
+                "easel-hover flex h-6 w-[18px] cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-[var(--dur-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100 active:cursor-grabbing",
                 isDragging && "opacity-100",
               )}
               aria-label={`Reorder ${row.title || "Untitled"}`}
@@ -204,7 +209,7 @@ export const TableRow = memo(function TableRow({
           ) : null}
           <span
             className={cn(
-              "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/row:opacity-100 group-data-[selecting]/table:opacity-100",
+              "flex h-6 w-5 items-center justify-center transition-opacity duration-[var(--dur-hover)] group-hover/row:opacity-100 group-data-[selecting]/table:opacity-100",
               selected ? "opacity-100" : "opacity-0",
             )}
             onClickCapture={(e) => {
@@ -356,7 +361,7 @@ function GridCell({
           tabIndex={-1}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => handlers.openRow(row.id)}
-          className="easel-hover absolute right-1.5 top-[5px] flex h-[22px] items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 shadow-[var(--shadow-card)] transition-opacity duration-100 hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)] group-hover/row:opacity-100"
+          className="easel-hover absolute right-1.5 top-[5px] flex h-[22px] items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 shadow-[var(--shadow-card)] transition-opacity duration-[var(--dur-hover)] hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)] group-hover/row:opacity-100"
         >
           <Maximize2 size={11} /> Open
         </button>

@@ -120,7 +120,7 @@ export function WidgetCard({
         role="toolbar"
         aria-label={`${title} actions`}
         className={cn(
-          "absolute right-2 top-[7px] z-[2] flex items-center gap-px rounded-[8px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] transition-opacity duration-100",
+          "absolute right-2 top-[7px] z-[2] flex items-center gap-px rounded-[8px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] transition-opacity duration-[var(--dur-hover)]",
           "focus-within:opacity-100 group-hover/widget:opacity-100",
           editing && "opacity-100",
         )}
@@ -262,7 +262,7 @@ function Refreshing({ show }: { show: boolean }) {
     <span
       aria-hidden={!show}
       className={cn(
-        "pointer-events-none absolute bottom-2.5 right-3 text-[var(--text-tertiary)] transition-opacity duration-150",
+        "pointer-events-none absolute bottom-2.5 right-3 text-[var(--text-tertiary)] transition-opacity duration-[var(--dur-fade)]",
         show ? "opacity-100" : "opacity-0",
       )}
     >
@@ -318,7 +318,7 @@ function ChartBody({
       </div>
     );
   return (
-    <div className={cn("transition-opacity duration-150", entry.refreshing && "opacity-70")}>
+    <div className={cn("transition-opacity duration-[var(--dur-fade)]", entry.refreshing && "opacity-70")}>
       <ChartCanvas
         compact
         data={data}
@@ -371,7 +371,7 @@ function NumberBody({
   return (
     <div
       className={cn(
-        "flex flex-1 flex-col justify-center py-0.5 transition-opacity duration-150",
+        "flex flex-1 flex-col justify-center py-0.5 transition-opacity duration-[var(--dur-fade)]",
         entry.refreshing && "opacity-70",
       )}
     >

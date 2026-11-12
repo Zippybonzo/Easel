@@ -393,7 +393,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                           }}
                           onClick={() => openRow(s.row.id)}
                           className={cn(
-                            "pointer-events-auto absolute flex h-[22px] cursor-grab items-center gap-1 bg-[var(--bg-primary)] px-1.5 text-left text-[13px] text-[var(--text-primary)] shadow-[var(--shadow-card)] transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] active:cursor-grabbing data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]",
+                            "pointer-events-auto absolute flex h-[22px] cursor-grab items-center gap-1 bg-[var(--bg-primary)] px-1.5 text-left text-[13px] text-[var(--text-primary)] shadow-[var(--shadow-card)] transition-shadow duration-[var(--dur-fade)] hover:shadow-[var(--shadow-card-hover)] active:cursor-grabbing data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]",
                             s.continuesBefore ? "rounded-l-none" : "rounded-l-[4px]",
                             s.continuesAfter ? "rounded-r-none" : "rounded-r-[4px]",
                           )}

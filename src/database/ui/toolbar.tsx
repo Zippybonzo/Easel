@@ -16,6 +16,7 @@ import {
 } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useCallback, useEffect, useState } from "react";
@@ -72,7 +73,7 @@ export function DatabaseToolbar({
   const filterCount = countFilters(view.filter);
   const sortCount = view.sorts.length;
   const compact = !!inline || !!linked;
-  const rowTools = view.layout !== "dashboard";
+  const rowTools = view.layout !== "dashboard" && view.layout !== "form";
 
   return (
     <div className="flex flex-col gap-1">
@@ -120,7 +121,11 @@ export function DatabaseToolbar({
                 </button>
               </PopoverTrigger>
             </Tooltip>
-            <PopoverContent className="w-[420px] p-0">
+            <PopoverContent
+              align="end"
+              collisionPadding={16}
+              className="w-[min(420px,var(--radix-popover-content-available-width))] p-0"
+            >
               <FilterEditor store={store} />
             </PopoverContent>
           </Popover>
@@ -143,7 +148,11 @@ export function DatabaseToolbar({
                 </button>
               </PopoverTrigger>
             </Tooltip>
-            <PopoverContent className="w-[360px] p-0">
+            <PopoverContent
+              align="end"
+              collisionPadding={16}
+              className="w-[min(360px,var(--radix-popover-content-available-width))] p-0"
+            >
               <SortEditor store={store} />
             </PopoverContent>
           </Popover>
@@ -195,7 +204,11 @@ export function DatabaseToolbar({
         />
       ) : null}
 
-      {filterCount ? <FilterChips store={store} /> : null}
+      <div className="easel-collapse-rows" data-open={filterCount > 0 && rowTools}>
+        <div className="min-h-0 overflow-hidden">
+          <FilterChips store={store} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -282,9 +295,12 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
           </button>
         </MenuTrigger>
         <MenuContent align="end" className="w-[260px]">
-          <MenuLabel>Templates</MenuLabel>
+          {templates?.length ? <MenuLabel>Templates</MenuLabel> : null}
           {templates === null ? (
-            <MenuItem disabled>Loading…</MenuItem>
+            <div className="flex flex-col gap-2 px-2 py-2" aria-hidden>
+              <Skeleton className="h-3.5 w-36" />
+              <Skeleton className="h-3.5 w-28" />
+            </div>
           ) : templates.length ? (
             templates.map((t) => (
               <MenuItem
@@ -302,10 +318,8 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
                 />
               </MenuItem>
             ))
-          ) : (
-            <MenuItem disabled>No templates yet</MenuItem>
-          )}
-          <MenuSeparator />
+          ) : null}
+          {templates?.length === 0 ? null : <MenuSeparator />}
           <MenuItem
             icon={<Plus size={15} />}
             description="Create one and fill it in"

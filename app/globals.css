@@ -781,6 +781,18 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   opacity: 0.55;
   transition-delay: 150ms;
 }
+/* A row that opens and closes its height, such as the filter chips under a database toolbar. */
+.easel-collapse-rows {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--dur-collapse) var(--ease-out), opacity var(--dur-collapse)
+    var(--ease-out);
+}
+.easel-collapse-rows[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
 @keyframes easel-db-settle {
   from {
     opacity: 0.5;

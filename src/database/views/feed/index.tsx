@@ -179,7 +179,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
             <button
               type="button"
               onClick={() => openRow(row.id)}
-              className="block w-full rounded-[10px] bg-[var(--bg-primary)] p-4 text-left outline-none transition-shadow duration-150 hover:shadow-[var(--shadow-card-hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+              className="block w-full rounded-[10px] bg-[var(--bg-primary)] p-4 text-left outline-none transition-shadow duration-[var(--dur-fade)] hover:shadow-[var(--shadow-card-hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
               style={{ boxShadow: "var(--shadow-card)" }}
             >
               <div className="flex items-center gap-2 text-[13px] text-[var(--text-tertiary)]">

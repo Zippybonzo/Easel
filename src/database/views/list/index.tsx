@@ -211,7 +211,7 @@ function ListRow({
         {sortable ? (
           <button
             type="button"
-            className="easel-hover flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 transition-opacity duration-100 hover:text-[var(--text-tertiary)] focus-visible:opacity-100 group-hover:opacity-100 active:cursor-grabbing"
+            className="easel-hover flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 transition-opacity duration-[var(--dur-hover)] hover:text-[var(--text-tertiary)] focus-visible:opacity-100 group-hover:opacity-100 active:cursor-grabbing"
             aria-label={`Reorder ${row.title || "Untitled"}`}
             {...attributes}
             {...listeners}
@@ -230,7 +230,7 @@ function ListRow({
           <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
             {row.title || "Untitled"}
           </span>
-          <span className="flex shrink-0 items-center gap-3 opacity-80 transition-opacity duration-100 group-hover:opacity-100">
+          <span className="flex shrink-0 items-center gap-3 opacity-80 transition-opacity duration-[var(--dur-hover)] group-hover:opacity-100">
             {sideProps
               .filter((property) => hasCardValue(property, row.values[property.id]))
               .map((property) => (

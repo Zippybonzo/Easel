@@ -1519,8 +1519,11 @@ describe("queue and cron", () => {
   });
 
   describe("daily housekeeping", () => {
-    const daysAgo = (n: number, hours = 0) =>
-      new Date(Date.now() - n * 86400000 - hours * 3600000).toISOString();
+    const daysAgo = (n: number, hours = 0) => {
+      const day = new Date(Date.now() - n * 86400000);
+      day.setUTCHours(12, 0, 0, 0);
+      return new Date(day.getTime() - hours * 3600000).toISOString();
+    };
     const version = (id: string, pageId: string, createdAt: string, reason = "interval") =>
       env.DB.prepare(
         "INSERT INTO page_versions (id, page_id, snapshot_json, title, created_at, reason) VALUES (?, ?, '[]', 't', ?, ?)",
