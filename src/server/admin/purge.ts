@@ -77,6 +77,7 @@ const STEPS: Step[] = [
   [direct("activity")],
   [direct("notifications")],
   [direct("api_tokens")],
+  [direct("workspace_grafana")],
   [direct("calendar_feeds")],
   [direct("database_automations")],
   [direct("automation_rate")],

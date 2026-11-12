@@ -36,6 +36,11 @@ runs it on every push and pull request.
   records with lookups and rollups, a virtualised grid that pages from the server, kanban,
   gallery and calendar views, CSV/Excel/Google Sheets/URL imports with scheduled syncs,
   automations with run history, interface pages and public forms. See [docs/bases.md](docs/bases.md).
+- **Grafana charts** — a `/grafana` block that charts Prometheus metrics from the workspace's
+  Grafana: a visual query builder with metric search and live label values, a PromQL editor
+  with autocomplete, and time series, bar, stat, gauge, bar gauge and table visualisations that
+  fit their width, columns included. Admins connect Grafana in Settings → Connections with a
+  Viewer service account token, which stays on the server; members' queries run through it.
 - **Templates** — 19 ready-made databases (tasks, projects, CRM, content calendar, hiring,
   classes and assignments, budgets and more) with a Customize step that switches optional
   features on and off against a live preview, plus page templates such as a Student hub and a

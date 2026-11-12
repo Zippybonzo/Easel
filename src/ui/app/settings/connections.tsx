@@ -12,6 +12,7 @@ import { MenuEntries } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
 import { CalendarFeedsList } from "../../calendar/feeds-list";
+import { GrafanaSettings } from "./grafana";
 import { useSettingsNav } from "./nav-context";
 import {
   SettingsEmpty,
@@ -569,6 +570,15 @@ export function ConnectionsSettings({ canManage }: { canManage: boolean }) {
   return (
     <>
       {canManage ? <WebhooksManager /> : null}
+      {canManage ? (
+        <SettingsSection
+          title="Grafana"
+          description="Embed Prometheus charts from your Grafana in pages."
+          id="grafana"
+        >
+          <GrafanaSettings />
+        </SettingsSection>
+      ) : null}
       {canManage ? (
         <SettingsSection title="Discord" description="Easel’s Discord bot and channel posts.">
           <DiscordChannelHook />

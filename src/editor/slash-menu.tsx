@@ -2,6 +2,7 @@
 
 import { apiPost } from "@/lib/fetcher";
 import {
+  Activity,
   Airplay,
   AppWindow,
   AtSign,
@@ -628,6 +629,24 @@ export function buildSlashItems(
     ["whiteboard", "draw", "drawing", "sketch", "canvas", "excalidraw", "freehand"],
     icon(PenTool),
     () => insertBlock(editor, { type: "whiteboard" }),
+  );
+  add(
+    "grafana",
+    "Grafana chart",
+    GROUPS.advanced,
+    "Chart Prometheus metrics through the workspace's Grafana.",
+    [
+      "grafana",
+      "prometheus",
+      "promql",
+      "metrics",
+      "monitoring",
+      "graph",
+      "dashboard",
+      "observability",
+    ],
+    icon(Activity),
+    () => insertFresh(editor, { type: "grafana" }),
   );
   add(
     "button",

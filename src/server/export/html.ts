@@ -1,5 +1,6 @@
 import { EMBED_SANDBOX, embedSource, providerName, providerOf } from "@/editor/embed-url";
 import { mentionHref, mentionText } from "@/lib/block-schema";
+import { parseConfig, runnableQueries } from "@/lib/grafana/config";
 import { inlineToPlain, mergeRuns, textStyles } from "@/lib/rich-text";
 import { sceneToSvg } from "@/lib/whiteboard/render";
 import { type Block, tabTitle } from "./markdown";
@@ -192,6 +193,16 @@ export function blocksToHtml(blocks: Block[]): string {
           svg
             ? `<figure class="whiteboard">${svg}</figure>`
             : '<p class="whiteboard">Whiteboard</p>',
+        );
+        break;
+      }
+      case "grafana": {
+        const config = parseConfig(block.props?.config);
+        const queries = runnableQueries(config)
+          .map((q) => `<code>${esc(q.expr)}</code>`)
+          .join("<br>");
+        out.push(
+          `<figure class="grafana"><figcaption>${esc(config.title || "Grafana chart")}</figcaption>${queries ? `<pre>${queries}</pre>` : ""}</figure>`,
         );
         break;
       }

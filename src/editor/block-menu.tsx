@@ -75,6 +75,7 @@ const BLOCK_LABELS: Record<string, string> = {
   chart: "Chart",
   formEmbed: "Form",
   whiteboard: "Whiteboard",
+  grafana: "Grafana chart",
   pageBreak: "Page break",
   tabs: "Tabs",
 };

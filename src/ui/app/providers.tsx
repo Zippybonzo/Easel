@@ -84,6 +84,9 @@ export const useWorkspace = () => {
   return value;
 };
 
+/** The workspace, or null where there is none, such as a published page's read-only editor. */
+export const useOptionalWorkspace = () => useContext(WorkspaceContext);
+
 /** What the user picked. "amoled" is the dark theme with true-black surfaces. */
 export type Theme = "light" | "dark" | "amoled" | "system";
 /** The theme actually on screen. */

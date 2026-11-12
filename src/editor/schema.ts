@@ -32,6 +32,7 @@ import {
   Whiteboard,
 } from "./blocks";
 import { CheckListItem } from "./blocks/check-list";
+import { GrafanaBlock } from "./blocks/grafana/grafana-block";
 import { Tab, Tabs } from "./blocks/tabs-block";
 import { ToggleListItem } from "./blocks/toggle-list";
 
@@ -62,6 +63,7 @@ export const easelSchema = BlockNoteSchema.create({
     button: ActionButton(),
     formEmbed: FormEmbed(),
     whiteboard: Whiteboard(),
+    grafana: GrafanaBlock(),
     tabs: Tabs(),
     tab: Tab(),
   },
