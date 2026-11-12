@@ -61,7 +61,7 @@ export function TimelineSettings({
   const icon = (p: PropertyDTO) => (
     <Icon
       name={propertyIcons[p.type] ?? "Type"}
-      size={14}
+      size={15}
       className="text-[var(--text-tertiary)]"
     />
   );
@@ -70,7 +70,11 @@ export function TimelineSettings({
     <Menu>
       <Tooltip label="Timeline settings">
         <MenuTrigger asChild>
-          <button type="button" className={iconButtonClass} aria-label="Timeline settings">
+          <button
+            type="button"
+            className={`${iconButtonClass} data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]`}
+            aria-label="Timeline settings"
+          >
             <SlidersHorizontal size={16} />
           </button>
         </MenuTrigger>
@@ -214,6 +218,7 @@ export function TimelineSettings({
           <MenuSub>
             <MenuSubTrigger>Table properties</MenuSubTrigger>
             <MenuSubContent className="w-[240px]">
+              {columnProps.length ? null : <MenuItem disabled>No other properties yet</MenuItem>}
               {columnProps.map((p) => (
                 <MenuCheckboxItem
                   key={p.id}

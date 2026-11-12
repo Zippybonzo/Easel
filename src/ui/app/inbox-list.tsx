@@ -1,9 +1,11 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import {
   type InboxFilter,
   type InboxItem,
+  countUnread,
   filterInbox,
   markInboxRead,
   markInboxUnread,
@@ -11,16 +13,17 @@ import {
   payloadSnippet,
 } from "@/lib/inbox";
 import { workspacePath } from "@/lib/paths";
-import { relativeTime } from "@/lib/time";
-import { ArrowUpRight, ExternalLink, Inbox, Link2, Mail, MailOpen } from "@/ui/icons";
+import { ArrowUpRight, CheckCheck, ExternalLink, Inbox, Link2, Mail, MailOpen } from "@/ui/icons";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { Avatar } from "../avatar";
-import { Button } from "../button";
+import { Button, iconButtonClass } from "../button";
+import { Timestamp } from "../comments/timestamp";
 import { EmptyState } from "../empty-state";
 import { EntriesContextMenu } from "../menu-entries";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { useToast } from "../toast";
+import { Tooltip } from "../tooltip";
 import { useLinkActions } from "./page-actions";
 import { useIntentPrefetch } from "./page-link";
 import { useWorkspace } from "./providers";
@@ -109,6 +112,8 @@ export function InboxRow({
   const snippet = payloadSnippet(item.payload_json);
   const href = item.page_id ? `/${item.page_id}` : workspacePath(workspace.slug);
   const prefetch = useIntentPrefetch(href);
+  const unread = !item.read_at;
+  const toggleRead = unread ? onMarkRead : onMarkUnread;
   return (
     <EntriesContextMenu
       entries={[
@@ -149,43 +154,71 @@ export function InboxRow({
         },
       ]}
     >
-      <Link
-        ref={linkRef}
-        href={href}
-        prefetch={false}
-        {...prefetch}
-        onClick={(event) => onOpen(item, event)}
-        className={`easel-hover flex gap-2.5 rounded-[10px] px-2 py-2.5 hover:bg-[var(--bg-hover)] ${
-          item.read_at ? "" : "bg-[var(--accent-bg)]"
-        }`}
-      >
-        <Avatar
-          name={item.global_name || item.username || "Easel"}
-          src={item.avatar_url}
-          userId={item.actor_id ?? "system"}
-          size={26}
-        />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14px]">
-            <span className="font-medium">{item.global_name || item.username || "Easel"}</span>{" "}
-            {LABELS[item.kind] ?? item.kind}
+      <div className="group relative">
+        <Link
+          ref={linkRef}
+          href={href}
+          prefetch={false}
+          {...prefetch}
+          onClick={(event) => onOpen(item, event)}
+          className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+        >
+          <Avatar
+            name={item.global_name || item.username || "Easel"}
+            src={item.avatar_url}
+            userId={item.actor_id ?? "system"}
+            size={26}
+          />
+          <span className="min-w-0 flex-1">
+            <span
+              className={cn(
+                "block break-words text-[14px] leading-[20px]",
+                unread ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]",
+              )}
+            >
+              <span className="font-medium text-[var(--text-primary)]">
+                {item.global_name || item.username || "Easel"}
+              </span>{" "}
+              {LABELS[item.kind] ?? item.kind.replace(/_/g, " ")}
+            </span>
+            {item.page_title ? (
+              <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+                <PageIcon icon={parseJsonField(item.page_icon) as PageIconValue} size={14} />
+                <span className="truncate">{item.page_title}</span>
+              </span>
+            ) : null}
+            {snippet ? (
+              <span className="mt-0.5 block truncate text-[13px] leading-[18px] text-[var(--text-secondary)]">
+                {snippet}
+              </span>
+            ) : null}
           </span>
-          {item.page_title ? (
-            <span className="mt-0.5 flex items-center gap-1 text-[13px] text-[var(--text-secondary)]">
-              <PageIcon icon={parseJsonField(item.page_icon) as PageIconValue} size={14} />
-              {item.page_title}
-            </span>
-          ) : null}
-          {snippet ? (
-            <span className="mt-0.5 block truncate text-[13px] text-[var(--text-tertiary)]">
-              {snippet}
-            </span>
-          ) : null}
-        </span>
-        <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-          {relativeTime(item.created_at)}
-        </span>
-      </Link>
+          <span className="flex h-5 shrink-0 items-center gap-1.5">
+            <Timestamp iso={item.created_at} className="text-[12px] text-[var(--text-tertiary)]" />
+            {/* Always there, so times stay on one edge whether or not a row is unread. */}
+            <span
+              className={cn("h-2 w-2 rounded-full", unread && "bg-[var(--accent)]")}
+              role={unread ? "img" : undefined}
+              aria-label={unread ? "Unread" : undefined}
+            />
+          </span>
+        </Link>
+        {toggleRead ? (
+          <Tooltip label={unread ? "Mark as read" : "Mark as unread"} side="top">
+            <button
+              type="button"
+              aria-label={unread ? "Mark as read" : "Mark as unread"}
+              onClick={() => toggleRead(item)}
+              className={cn(
+                iconButtonClass,
+                "easel-hover-reveal absolute right-1.5 top-2 h-6 w-6 bg-[var(--bg-primary)] text-[var(--text-secondary)] shadow-[var(--shadow-popover)] hover:bg-[var(--bg-secondary)] [@media(pointer:coarse)]:hidden",
+              )}
+            >
+              {unread ? <MailOpen size={14} /> : <Mail size={14} />}
+            </button>
+          </Tooltip>
+        ) : null}
+      </div>
     </EntriesContextMenu>
   );
 }
@@ -200,23 +233,40 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
     [],
   );
   const { markAllRead, markRead, markUnread } = useInboxActions(apply, applyUnread);
+  const unreadTotal = countUnread(items);
 
   return (
     <div>
-      <div className="mb-3 flex items-center gap-1">
+      <div className="mb-3 flex items-center gap-0.5">
         {(["unread", "all"] as const).map((t) => (
           <button
             type="button"
             key={t}
             onClick={() => setTab(t)}
-            className={`easel-hover h-7 rounded-[10px] px-2.5 text-[14px] font-medium capitalize ${
-              tab === t ? "bg-[var(--bg-hover)] font-medium" : "text-[var(--text-secondary)]"
-            }`}
+            aria-pressed={tab === t}
+            className={cn(
+              "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px]",
+              tab === t
+                ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
+            )}
           >
-            {t}
+            {t === "unread" ? "Unread" : "All"}
+            {t === "unread" && unreadTotal ? (
+              <span className="text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
+                {unreadTotal}
+              </span>
+            ) : null}
           </button>
         ))}
-        <Button size="sm" variant="subtle" className="ml-auto" onClick={() => void markAllRead()}>
+        <Button
+          size="sm"
+          variant="subtle"
+          className="ml-auto"
+          disabled={!unreadTotal}
+          onClick={() => void markAllRead()}
+        >
+          <CheckCheck size={14} aria-hidden />
           Mark all as read
         </Button>
       </div>
@@ -234,8 +284,12 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
       ) : (
         <EmptyState
           icon={<Inbox size={18} />}
-          title={tab === "unread" ? "You are all caught up" : "No notifications yet"}
-          description="Mentions, comment replies and access requests land here."
+          title={tab === "unread" ? "You're all caught up" : "No notifications yet"}
+          description={
+            tab === "unread" && items.length
+              ? "Switch to All to see notifications you have read."
+              : "Mentions, comment replies and access requests land here."
+          }
         />
       )}
     </div>

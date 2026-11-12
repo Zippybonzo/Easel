@@ -1,12 +1,14 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { ApiError, apiGet, apiPatch } from "@/lib/fetcher";
-import { Button, iconButtonClass } from "@/ui/button";
+import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { CalendarDays, ChevronLeft, ChevronRight, ListChecks } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "../app/providers";
@@ -140,9 +142,9 @@ export function CalendarScreen() {
 
   if (!today || !cursor || !grid || !prefs || !databases)
     return (
-      <div className="flex flex-col gap-3 px-6 py-6">
+      <div className="flex flex-col gap-3 px-4 py-4 md:px-6 md:py-6">
         <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-[480px] w-full" />
+        <Skeleton className="h-[480px] w-full" radius={12} />
       </div>
     );
 
@@ -179,55 +181,65 @@ export function CalendarScreen() {
     <div className="flex flex-col gap-4 px-4 py-4 md:flex-row md:gap-6 md:px-6 md:py-6">
       <aside className="hidden w-[220px] shrink-0 md:block">{panel}</aside>
       <section className="min-w-0 flex-1">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <h1 className="text-[18px] font-semibold">{formatRangeTitle(mode, grid, cursor)}</h1>
-          <div className="ml-auto flex items-center gap-0.5">
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <h1 className="min-w-0 truncate text-[18px] font-semibold leading-7 tabular-nums">
+            {formatRangeTitle(mode, grid, cursor)}
+          </h1>
+          <div className="flex items-center gap-0.5 max-md:w-full md:ml-auto">
             <Popover>
               <PopoverTrigger asChild>
-                <Button size="sm" variant="subtle" className="md:hidden">
-                  <ListChecks size={15} /> Calendars
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  className="-ml-2 mr-auto data-[state=open]:bg-[var(--bg-hover)] md:hidden"
+                >
+                  <ListChecks size={14} aria-hidden /> Calendars
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-[260px] p-2" align="end">
+              <PopoverContent className="w-[260px] p-2" align="start">
                 {panel}
               </PopoverContent>
             </Popover>
-            <Button
-              size="icon"
-              variant="subtle"
-              className={iconButtonClass}
-              aria-label="Previous"
-              onClick={() => step(-1)}
-            >
-              <ChevronLeft size={16} />
-            </Button>
-            <button
-              type="button"
-              className="easel-hover h-7 rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              onClick={() => setCursor(today)}
-            >
+            <Tooltip label={mode === "month" ? "Previous month" : "Previous week"}>
+              <Button
+                size="icon"
+                variant="subtle"
+                aria-label={mode === "month" ? "Previous month" : "Previous week"}
+                onClick={() => step(-1)}
+              >
+                <ChevronLeft size={16} />
+              </Button>
+            </Tooltip>
+            <Button size="sm" variant="subtle" onClick={() => setCursor(today)}>
               Today
-            </button>
-            <Button
-              size="icon"
-              variant="subtle"
-              className={iconButtonClass}
-              aria-label="Next"
-              onClick={() => step(1)}
-            >
-              <ChevronRight size={16} />
             </Button>
-            <div className="ml-2 flex rounded-[8px] bg-[var(--bg-hover)] p-0.5">
+            <Tooltip label={mode === "month" ? "Next month" : "Next week"}>
+              <Button
+                size="icon"
+                variant="subtle"
+                aria-label={mode === "month" ? "Next month" : "Next week"}
+                onClick={() => step(1)}
+              >
+                <ChevronRight size={16} />
+              </Button>
+            </Tooltip>
+            <div
+              role="group"
+              aria-label="Calendar view"
+              className="ml-2 flex rounded-[8px] bg-[var(--bg-hover)] p-0.5"
+            >
               {(["month", "week"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
+                  aria-pressed={mode === m}
                   onClick={() => update({ ...prefs, mode: m })}
-                  className={`easel-hover h-6 rounded-[5px] px-2 text-[13px] font-medium ${
+                  className={cn(
+                    "easel-hover h-6 rounded-[6px] px-2.5 text-[13px] font-medium",
                     mode === m
-                      ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-sm"
-                      : "text-[var(--text-secondary)]"
-                  }`}
+                      ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-[var(--shadow-card)]"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                  )}
                 >
                   {m === "month" ? "Month" : "Week"}
                 </button>
@@ -236,11 +248,14 @@ export function CalendarScreen() {
           </div>
         </div>
         {!sources.length ? (
-          <p className="mb-3 text-[13px] text-[var(--text-tertiary)]">
-            Pick a calendar to see its dates.
+          <p className="mb-3 text-[13px] text-[var(--text-secondary)]">
+            No calendars are selected. Tick one to see its dates.
           </p>
         ) : null}
-        <div className={loading ? "opacity-70 transition-opacity" : "transition-opacity"}>
+        <div
+          aria-busy={loading || undefined}
+          className={cn("transition-opacity", loading && "opacity-70")}
+        >
           {mode === "month" ? (
             <MonthGrid
               grid={grid}

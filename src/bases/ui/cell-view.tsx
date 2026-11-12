@@ -20,7 +20,7 @@ export function Stars({
   size = 13,
 }: { value: number; max: number; onChange?: (n: number) => void; size?: number }) {
   return (
-    <span className="inline-flex items-center gap-0.5">
+    <span className="inline-flex shrink-0 items-center gap-0.5">
       {Array.from({ length: max }, (_, i) => (
         <button
           key={i}
@@ -35,7 +35,7 @@ export function Stars({
             onChange(value === i + 1 ? 0 : i + 1);
           }}
           className={cn(
-            "leading-none disabled:cursor-default",
+            "easel-hover leading-none disabled:cursor-default",
             i < value ? "text-[var(--color-text-yellow)]" : "text-[var(--text-quaternary)]",
           )}
         >
@@ -142,7 +142,7 @@ export function CellView({
           href={`mailto:${String(value)}`}
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            "underline decoration-[var(--border-strong)] underline-offset-2",
+            "underline decoration-[var(--border-strong)] underline-offset-2 hover:decoration-current",
             lineClass,
           )}
         >
@@ -154,12 +154,12 @@ export function CellView({
     case "modified_by": {
       const ids = Array.isArray(value) ? (value as string[]) : [String(value)];
       return (
-        <span className={cn("flex items-center gap-1.5", wrap ? "flex-wrap" : "overflow-hidden")}>
+        <span className={cn("flex items-center gap-2", wrap ? "flex-wrap" : "overflow-hidden")}>
           {ids.map((id) => {
             const m = memberById.get(id);
             return (
-              <span key={id} className="inline-flex shrink-0 items-center gap-1">
-                <Avatar name={m?.name ?? "?"} src={m?.avatarUrl} userId={id} size={18} />
+              <span key={id} className="inline-flex shrink-0 items-center gap-1.5">
+                <Avatar name={m?.name ?? "?"} src={m?.avatarUrl} userId={id} size={20} />
                 <span className="truncate">{m?.name ?? "Unknown"}</span>
               </span>
             );
@@ -176,14 +176,17 @@ export function CellView({
                 key={a.id}
                 src={fileUrl(baseId, a.id, "thumb")}
                 alt={a.name}
-                className="h-[22px] w-[22px] shrink-0 rounded-[4px] object-cover shadow-[0_0_0_1px_var(--border)]"
+                title={a.name}
+                loading="lazy"
+                className="h-[22px] w-[22px] shrink-0 rounded-[3px] object-cover shadow-[0_0_0_1px_var(--border)]"
               />
             ) : (
               <span
                 key={a.id}
-                className="inline-flex h-[22px] max-w-[140px] shrink-0 items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[12px]"
+                title={a.name}
+                className="inline-flex h-[20px] max-w-[140px] shrink-0 items-center gap-1 rounded-[3px] bg-[var(--bg-hover)] px-1.5 text-[12px]"
               >
-                <FileText size={12} className="shrink-0 text-[var(--text-tertiary)]" />
+                <FileText size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
                 <span className="truncate">{a.name}</span>
               </span>
             ),
@@ -196,7 +199,7 @@ export function CellView({
           {(value as LinkRef[]).map((l) => (
             <span
               key={l.id}
-              className="inline-flex h-[20px] max-w-[200px] shrink-0 items-center rounded-[4px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent)]"
+              className="inline-flex h-[20px] max-w-[200px] shrink-0 items-center rounded-[3px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent)]"
             >
               <span className="truncate">{l.label || `Record ${l.id}`}</span>
             </span>
@@ -211,7 +214,14 @@ export function CellView({
       );
     case "formula": {
       if (value && typeof value === "object" && "error" in (value as object))
-        return <span className="text-[12px] text-[var(--danger)]">#ERROR</span>;
+        return (
+          <span
+            className="text-[12px] font-medium text-[var(--danger)]"
+            title="This formula could not be computed"
+          >
+            #ERROR
+          </span>
+        );
       if (typeof value === "number")
         return (
           <span className="block text-right tabular-nums">

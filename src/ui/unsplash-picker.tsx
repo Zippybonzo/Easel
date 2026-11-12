@@ -112,6 +112,7 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
     <div className="flex flex-col gap-2 p-3">
       <Input
         autoFocus
+        aria-label="Search Unsplash"
         placeholder="Search for an image…"
         value={input}
         onChange={(e) => {
@@ -120,27 +121,37 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
         }}
       />
 
-      <div ref={scroller} className="max-h-[320px] overflow-y-auto">
+      <div
+        ref={scroller}
+        className="easel-scroll max-h-[320px] overflow-y-auto overscroll-contain"
+        aria-busy={loading || undefined}
+      >
         {photos.length === 0 && error ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-            <p className="max-w-[320px] text-[13px] text-[var(--text-tertiary)]">{error.message}</p>
+            <p className="max-w-[320px] text-[13px] text-[var(--text-secondary)] [text-wrap:pretty]">
+              {error.message}
+            </p>
             {error.retryable ? (
-              <Button size="xs" variant="outline" onClick={retry}>
+              <Button size="sm" variant="outline" onClick={retry}>
                 Try again
               </Button>
             ) : null}
           </div>
         ) : photos.length === 0 && loading ? (
-          <div className="grid grid-cols-3 gap-[6px]">
+          <div className="grid grid-cols-3 gap-1.5">
             {Array.from({ length: 9 }).map((_, i) => (
               <Skeleton key={i} className="aspect-[16/10] w-full" />
             ))}
           </div>
         ) : photos.length === 0 ? (
-          <EmptyState compact title="No results" description="Try a different search." />
+          <EmptyState
+            compact
+            title={query ? `No photos match “${query}”` : "No photos to show"}
+            description={query ? "Try a different search." : undefined}
+          />
         ) : (
           <>
-            <div className="grid grid-cols-3 gap-[6px]">
+            <div className="grid grid-cols-3 gap-1.5">
               {photos.map((photo) => (
                 <div
                   key={photo.id}
@@ -151,7 +162,7 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
                     type="button"
                     aria-label={photo.alt || `Photo by ${photo.author.name}`}
                     onClick={() => pick(photo)}
-                    className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]"
+                    className="absolute inset-0 outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
                   >
                     <img
                       src={photo.thumb}
@@ -161,7 +172,7 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
                     />
                   </button>
                   <div
-                    className="pointer-events-none absolute inset-x-0 bottom-0 truncate px-2 pb-1 pt-5 text-[11px] text-white opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                    className="easel-hover-reveal pointer-events-none absolute inset-x-0 bottom-0 truncate px-2 pb-1 pt-5 text-[11px] text-white"
                     style={{
                       background: "linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0))",
                     }}
@@ -181,7 +192,7 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
               ))}
             </div>
             {error ? (
-              <span className="flex flex-wrap items-center justify-center gap-1 py-2 text-center text-[13px] text-[var(--text-tertiary)]">
+              <span className="flex flex-wrap items-center justify-center gap-1 py-2 text-center text-[13px] text-[var(--text-secondary)]">
                 {error.message}
                 {error.retryable ? (
                   <Button size="xs" variant="subtle" onClick={retry}>
@@ -192,7 +203,11 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
             ) : hasMore ? (
               <div ref={sentinel} className="flex h-8 items-center justify-center">
                 {loading ? (
-                  <Loader2 size={14} className="animate-spin text-[var(--text-tertiary)]" />
+                  <Loader2
+                    size={14}
+                    className="easel-spin text-[var(--text-tertiary)]"
+                    aria-label="Loading more photos"
+                  />
                 ) : null}
               </div>
             ) : null}
@@ -204,7 +219,7 @@ export function UnsplashPicker({ onChange }: { onChange: (cover: CoverValue) => 
         href="https://unsplash.com/?utm_source=easel&utm_medium=referral"
         target="_blank"
         rel="noopener noreferrer"
-        className="self-start text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] hover:underline"
+        className="easel-hover self-start text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] hover:underline"
       >
         Photos from Unsplash
       </a>

@@ -4,7 +4,14 @@ import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import { dragDropAnimation } from "@/lib/motion";
 import { ChevronDown, ChevronRight, GripVertical, Plus } from "@/ui/icons";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@/ui/menu";
 import { useToast } from "@/ui/toast";
 import {
   DndContext,
@@ -32,6 +39,7 @@ import { orderedSelection, spanInBand } from "../../ui/marquee";
 import { type RowAction, deleteRows } from "../../ui/row-operations";
 import { pressedOn, stickyTopFor, useMarquee } from "../../ui/use-marquee";
 import { useRowActions } from "../../ui/use-row-actions";
+import { GroupCount, GroupLabel, newRowClass } from "../shared";
 import {
   type ColumnLayout,
   EMPTY_ROW_STATE,
@@ -506,7 +514,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       }
       toast("Undone");
     } catch (e) {
-      toast((e as Error).message || "That could not be undone");
+      toast((e as Error).message || "That could not be undone", { tone: "error" });
     }
   };
 
@@ -529,7 +537,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     try {
       await write(updates);
     } catch (e) {
-      toast((e as Error).message || "Those cells could not be cleared");
+      toast((e as Error).message || "Those cells could not be cleared", { tone: "error" });
     }
   };
 
@@ -606,7 +614,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
         },
       );
     } catch (e) {
-      toast((e as Error).message || "That paste could not be saved");
+      toast((e as Error).message || "That paste could not be saved", { tone: "error" });
     }
   };
 
@@ -1042,6 +1050,9 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
 
   if (!database || !view) return null;
 
+  const statusGroups =
+    database.properties.find((p) => p.id === view.group?.propertyId)?.type === "status";
+
   const stateFor = (item: Extract<GridItem, { kind: "row" }>): RowState => {
     const r = resolved;
     const editingHere = editing?.rowId === item.key ? (colIndex.get(editing.colId) ?? -1) : -1;
@@ -1080,6 +1091,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
           <GroupHeader
             key={item.key}
             group={item.group}
+            status={statusGroups}
             collapsed={item.collapsed}
             readOnly={readOnly}
             onToggle={() => {
@@ -1119,11 +1131,12 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             <div className={gutterClass} style={gutterStyle} />
             <button
               type="button"
-              className="easel-hover sticky flex h-full items-center gap-1.5 rounded-[8px] pl-[2px] pr-3 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              // Icon and label line up with the page icons and titles of the rows above.
+              className={cn(newRowClass, "sticky h-full gap-2 pr-3")}
               style={{ left: "var(--table-gutter, 64px)" }}
               onClick={() => void store.createRow(groupValues(item.section))}
             >
-              <Plus size={15} /> New
+              <Plus size={14} aria-hidden /> New
             </button>
           </div>
         );
@@ -1244,12 +1257,14 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
 
 function GroupHeader({
   group,
+  status,
   collapsed,
   readOnly,
   onToggle,
   onCreate,
 }: {
   group: GroupResult;
+  status: boolean;
   collapsed: boolean;
   readOnly: boolean;
   onToggle: () => void;
@@ -1268,11 +1283,12 @@ function GroupHeader({
         <span className="flex h-[36px] items-center lg:group-data-[hang]/table:mb-px">
           <button
             type="button"
-            className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
             onClick={onToggle}
-            aria-label={collapsed ? "Expand group" : "Collapse group"}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? `Expand ${group.label}` : `Collapse ${group.label}`}
           >
-            {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+            {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
           </button>
         </span>
       </div>
@@ -1280,21 +1296,16 @@ function GroupHeader({
         className="sticky flex h-[36px] items-center gap-1.5 pl-[2px] pr-2"
         style={{ left: "var(--table-gutter, 64px)" }}
       >
-        <span
-          className="rounded-[4px] px-1.5 text-[14px] font-medium leading-[22px]"
-          style={{ background: group.color ? `var(--chip-${group.color})` : "var(--bg-hover)" }}
-        >
-          {group.label}
-        </span>
-        <span className="px-1 text-[13px] text-[var(--text-tertiary)]">{group.count}</span>
+        <GroupLabel label={group.label} color={group.color} status={status} />
+        <GroupCount count={group.count} />
         {!readOnly ? (
           <button
             type="button"
-            className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/grp:opacity-100"
+            className="flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 transition-[opacity,color,background-color] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/grp:opacity-100 group-focus-within/grp:opacity-100 [@media(pointer:coarse)]:opacity-100"
             onClick={onCreate}
             aria-label={`New row in ${group.label}`}
           >
-            <Plus size={15} />
+            <Plus size={14} />
           </button>
         ) : null}
       </div>
@@ -1344,19 +1355,17 @@ function FooterRow({
           <MenuTrigger asChild>
             <button
               type="button"
-              className="easel-hover flex h-[26px] max-w-full items-center truncate rounded-[8px] px-1.5 text-[12px] text-[var(--text-tertiary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover/calc:opacity-100 data-[has-value=true]:opacity-100 data-[state=open]:opacity-100"
+              className="flex h-[26px] min-w-0 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-[12px] text-[var(--text-tertiary)] opacity-0 transition-[opacity,color,background-color] hover:bg-[var(--bg-hover)] focus-visible:opacity-100 group-hover/calc:opacity-100 group-focus-within/calc:opacity-100 data-[has-value=true]:opacity-100 data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               data-has-value={agg !== "none"}
             >
               {agg === "none" ? (
                 <>
-                  Calculate <ChevronDown size={12} className="ml-0.5" />
+                  Calculate <ChevronDown size={14} aria-hidden />
                 </>
               ) : (
                 <>
-                  <span className="mr-1 uppercase tracking-wide text-[11px]">
-                    {aggregationShortLabel[agg] ?? agg}
-                  </span>
-                  <span className="font-medium text-[var(--text-primary)]">
+                  <span className="shrink-0">{aggregationShortLabel[agg] ?? agg}</span>
+                  <span className="truncate font-medium tabular-nums text-[var(--text-primary)]">
                     {formatAggregation(agg, values.get(property.id), property)}
                   </span>
                 </>
@@ -1365,16 +1374,20 @@ function FooterRow({
           </MenuTrigger>
           <MenuContent align="end">
             <MenuLabel>Calculate</MenuLabel>
-            {core.aggregations.map((a) => (
-              <MenuItem
-                key={a}
-                onSelect={() =>
-                  updateView({ options: { aggregations: { ...configured, [property.id]: a } } })
-                }
-              >
-                {a === "none" ? "None" : (aggregationShortLabel[a] ?? a)}
-              </MenuItem>
-            ))}
+            <MenuRadioGroup
+              value={agg}
+              onValueChange={(a) =>
+                updateView({
+                  options: { aggregations: { ...configured, [property.id]: a as AggregationId } },
+                })
+              }
+            >
+              {core.aggregations.map((a) => (
+                <MenuRadioItem key={a} value={a}>
+                  {a === "none" ? "None" : (aggregationShortLabel[a] ?? a)}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
           </MenuContent>
         </Menu>
       </div>

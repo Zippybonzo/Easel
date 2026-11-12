@@ -44,7 +44,7 @@ export function DbChip({ title, icon }: { title: string; icon?: unknown }) {
       {icon ? (
         <PageIcon icon={icon as never} size={14} kind="database" />
       ) : (
-        <Database size={14} className="text-[var(--text-tertiary)]" />
+        <Database size={14} className="shrink-0 text-[var(--text-tertiary)]" />
       )}
       <span className="truncate">{title || "Untitled"}</span>
     </span>
@@ -222,9 +222,9 @@ export function FilterButton({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" className={cn("dops-pill", count > 0 && "dops-pill-active")}>
-          <ListFilter size={14} />
+          <ListFilter size={14} className="shrink-0" />
           {count ? `${count} ${count === 1 ? "condition" : "conditions"}` : everything}
-          <ChevronDown size={12} className="opacity-60" />
+          <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-[520px] p-0">
@@ -251,7 +251,7 @@ export function FilterButton({
               />
             ))
           ) : (
-            <p className="px-2 py-4 text-center text-[13px] text-[var(--text-tertiary)]">
+            <p className="px-2 py-4 text-center text-[13px] text-[var(--text-secondary)]">
               Every row is included.
             </p>
           )}
@@ -297,7 +297,7 @@ export function DatabaseButton({
           <span className="truncate">
             {value ? value.title || "Untitled" : "Choose a database"}
           </span>
-          <ChevronDown size={12} className="opacity-60" />
+          <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-[340px] p-0">
@@ -317,7 +317,13 @@ export function DatabaseButton({
 
 export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} className="dops-remove" onClick={onClick}>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className="dops-remove"
+      onClick={onClick}
+    >
       <X size={14} />
     </button>
   );

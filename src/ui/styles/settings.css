@@ -18,12 +18,14 @@
   font-weight: 600;
   line-height: 24px;
   color: var(--text-primary);
+  text-wrap: balance;
 }
 .easel-settings-page-desc {
   margin-top: 2px;
   font-size: 13px;
   line-height: 18px;
   color: var(--text-secondary);
+  text-wrap: pretty;
 }
 .easel-settings-page-body {
   display: flex;
@@ -47,7 +49,7 @@
 }
 .easel-settings-section-title {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 20px;
   color: var(--text-primary);
 }
@@ -56,6 +58,15 @@
   font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);
+  text-wrap: pretty;
+}
+/* Buttons in a section head are 28px tall; pull them down so the divider stays put. */
+.easel-settings-section-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0;
 }
 .easel-settings-section-body {
   display: flex;
@@ -68,9 +79,6 @@
   gap: 24px;
   min-height: 52px;
   padding: 10px 0;
-}
-.easel-settings-row + .easel-settings-row {
-  border-top: 1px solid transparent;
 }
 .easel-settings-row-stack {
   flex-direction: column;
@@ -86,13 +94,19 @@
 }
 .easel-settings-row-label {
   font-size: 14px;
+  font-weight: 500;
   line-height: 20px;
   color: var(--text-primary);
+}
+/* This file is unlayered, so a Tailwind colour utility on the label would lose to the rule above. */
+.easel-settings-row-label[data-danger] {
+  color: var(--danger);
 }
 .easel-settings-row-desc {
   font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);
+  text-wrap: pretty;
 }
 .easel-settings-row-desc a {
   text-decoration: underline;
@@ -117,11 +131,7 @@
   font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);
-}
-.easel-settings-empty {
-  padding: 20px 0;
-  font-size: 13px;
-  color: var(--text-secondary);
+  text-wrap: pretty;
 }
 
 .easel-settings-table {
@@ -130,21 +140,38 @@
   font-size: 14px;
 }
 .easel-settings-table [data-head] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   min-height: 32px;
   font-size: 12px;
-  color: var(--text-secondary);
+  font-weight: 500;
+  color: var(--text-tertiary);
+  background: var(--bg-primary);
   border-bottom: 1px solid var(--border);
+}
+.easel-drawer .easel-settings-table [data-head] {
+  position: static;
 }
 .easel-settings-table [data-tr] {
   display: flex;
   align-items: center;
   min-height: 48px;
   border-bottom: 1px solid var(--border);
-  transition: background-color var(--dur-hover) var(--ease-out);
 }
 .easel-settings-table [data-tr]:last-child {
+  border-bottom: 0;
+}
+/* Row variants are attributes because utilities cannot override the unlayered rules above. */
+.easel-settings-table [data-tr][data-compact] {
+  min-height: 40px;
+}
+.easel-settings-table [data-tr][data-align="start"] {
+  align-items: flex-start;
+}
+.easel-settings-table [data-tr][data-flush] {
   border-bottom: 0;
 }
 
@@ -199,7 +226,7 @@
   padding: 0 8px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
 }
 .easel-settings-nav-row {
   display: flex;
@@ -207,7 +234,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--sidebar-text);
   outline: none;
   transition: background-color var(--dur-hover) var(--ease-out);
@@ -236,8 +263,9 @@
   padding: 14px 16px 0;
 }
 @media (max-width: 1000px) {
+  /* The wider right gutter keeps right-aligned controls clear of the close button. */
   .easel-settings-dialog:not(.easel-drawer) .easel-settings-content {
-    padding: 32px 36px 0;
+    padding: 32px 48px 0 36px;
   }
 }
 .easel-settings-pane {

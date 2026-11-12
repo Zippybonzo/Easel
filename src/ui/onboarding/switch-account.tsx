@@ -2,13 +2,18 @@
 
 import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
+import { useState } from "react";
 
 export function SwitchAccount({ redirectTo }: { redirectTo: string }) {
+  const [leaving, setLeaving] = useState(false);
   return (
     <button
       type="button"
-      className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+      disabled={leaving}
+      aria-busy={leaving || undefined}
+      className="easel-hover rounded-[4px] font-medium text-[var(--text-secondary)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline disabled:pointer-events-none disabled:opacity-60"
       onClick={async () => {
+        setLeaving(true);
         try {
           await apiPost("/api/auth/logout");
         } catch {
@@ -18,7 +23,7 @@ export function SwitchAccount({ redirectTo }: { redirectTo: string }) {
         }
       }}
     >
-      Switch account
+      {leaving ? "Signing out…" : "Switch account"}
     </button>
   );
 }

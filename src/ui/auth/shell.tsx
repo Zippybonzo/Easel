@@ -5,15 +5,15 @@ import { AuthIllustration } from "./illustration";
 /** Form column on the left; from `lg` up, an illustrated panel fills the other half. */
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="relative grid min-h-screen lg:grid-cols-2">
+    <main className="relative grid min-h-dvh lg:grid-cols-2">
       <a
         href="/"
-        className="easel-hover absolute left-4 top-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+        className="easel-hover absolute left-4 top-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
       >
         <ArrowLeft size={14} aria-hidden />
         Easel home
       </a>
-      <div className="flex items-center justify-center px-6 py-12">
+      <div className="flex items-center justify-center px-6 py-16">
         <div className="w-full max-w-[360px]">{children}</div>
       </div>
       <aside
@@ -23,7 +23,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         <AuthIllustration className="w-full max-w-[460px]" />
         <p className="max-w-[340px] text-balance text-center text-[22px] font-semibold leading-snug">
           Pages, databases and forms.{" "}
-          <span className="text-[var(--text-tertiary)]">One place for your team's work.</span>
+          <span className="text-[var(--text-tertiary)]">One place for your team’s work.</span>
         </p>
       </aside>
     </main>

@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { ApiError, apiGet, workspaceHeaders } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Loader2, Upload } from "@/ui/icons";
@@ -7,6 +8,9 @@ import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
 import { SettingsRow, SettingsSection } from "./primitives";
+
+/** Radix shows the placeholder for an empty value, so "no teamspace" needs a value of its own. */
+const PRIVATE = "private";
 
 export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name: string }[] }) {
   const { toast } = useToast();
@@ -69,28 +73,51 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
     >
       <SettingsRow
         label="Import into"
+        description={
+          target
+            ? "Everyone with access to this teamspace can see the imported pages."
+            : "Only you can see the imported pages until you share or move them."
+        }
         control={
           <Select
-            value={target}
-            onValueChange={setTarget}
-            placeholder="Import into"
+            value={target || PRIVATE}
+            onValueChange={(v) => setTarget(v === PRIVATE ? "" : v)}
             options={[
-              { value: "", label: "Private pages" },
+              { value: PRIVATE, label: "Private pages" },
               ...teamspaces.map((t) => ({ value: t.id, label: t.name })),
             ]}
           />
         }
       />
 
-      <label className="easel-hover mt-2 flex cursor-pointer flex-col items-center gap-2 rounded-[10px] border border-dashed border-[var(--border-strong)] px-6 py-10 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
-        {uploading ? <Loader2 size={20} className="easel-spin" /> : <Upload size={20} />}
-        {uploading ? "Uploading…" : "Choose a file to import"}
+      <label
+        aria-busy={uploading || undefined}
+        className={cn(
+          "easel-hover mt-2 flex flex-col items-center gap-1.5 rounded-[12px] border border-dashed border-[var(--border-strong)] px-6 py-10 text-center focus-within:shadow-[var(--shadow-focus)]",
+          uploading ? "cursor-progress" : "cursor-pointer hover:bg-[var(--bg-hover)]",
+        )}
+      >
+        <span className="mb-0.5 flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
+          {uploading ? (
+            <Loader2 size={16} className="easel-spin" aria-hidden />
+          ) : (
+            <Upload size={16} aria-hidden />
+          )}
+        </span>
+        <span className="text-[14px] font-medium text-[var(--text-secondary)]">
+          {uploading ? "Uploading…" : "Choose a file to import"}
+        </span>
+        <span className="text-[12px] text-[var(--text-tertiary)]">
+          .zip, .md, .csv, .html or .txt
+        </span>
         <input
           type="file"
-          className="hidden"
+          className="sr-only"
+          disabled={uploading}
           accept=".zip,.md,.csv,.html,.txt"
           onChange={async (e) => {
-            const file = e.target.files?.[0];
+            const input = e.currentTarget;
+            const file = input.files?.[0];
             if (!file) return;
             setUploading(true);
             try {
@@ -117,6 +144,7 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
               });
             } finally {
               setUploading(false);
+              input.value = "";
             }
           }}
         />
@@ -125,33 +153,41 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
       {pollError ? (
         <div
           role="alert"
-          className="mt-4 flex items-start gap-3 rounded-[8px] border border-[var(--border)] p-3 text-[14px] text-[var(--text-secondary)]"
+          className="mt-4 flex items-center gap-3 rounded-[8px] border border-[var(--border)] px-3 py-2.5 text-[14px] text-[var(--text-secondary)]"
         >
-          <p className="min-w-0 flex-1">{pollError}</p>
-          <Button size="sm" variant="subtle" onClick={() => setPollAttempt((n) => n + 1)}>
+          <p className="min-w-0 flex-1 [text-wrap:pretty]">{pollError}</p>
+          <Button size="sm" variant="outline" onClick={() => setPollAttempt((n) => n + 1)}>
             Check again
           </Button>
         </div>
       ) : null}
 
       {job ? (
-        <div className="mt-4 rounded-[8px] border border-[var(--border)] p-3 text-[14px]">
-          <div className="mb-1 flex items-center justify-between">
+        <div
+          role="status"
+          className="mt-4 rounded-[8px] border border-[var(--border)] px-3 py-2.5 text-[14px]"
+        >
+          <div className="mb-2 flex items-baseline justify-between gap-3">
             <span className="font-medium capitalize">{job.status}</span>
-            <span className="text-[12px] text-[var(--text-tertiary)]">
-              {job.progress} / {job.total || "?"}
+            <span className="text-[12px] tabular-nums text-[var(--text-secondary)]">
+              {job.total ? `${job.progress} of ${job.total}` : `${job.progress}`}
             </span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-hover)]">
+          <div className="h-1 overflow-hidden rounded-full bg-[var(--bg-active)]">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200"
+              className={cn(
+                "h-full rounded-full transition-[width] duration-200",
+                job.status === "failed" ? "bg-[var(--danger)]" : "bg-[var(--accent)]",
+              )}
               style={{
-                width: `${job.total ? (Number(job.progress) / Number(job.total)) * 100 : 10}%`,
+                width: `${job.total ? Math.min(100, (Number(job.progress) / Number(job.total)) * 100) : 10}%`,
               }}
             />
           </div>
           {job.message ? (
-            <p className="mt-1 text-[12px] text-[var(--text-tertiary)]">{job.message}</p>
+            <p className="mt-2 text-[12px] text-[var(--text-secondary)] [text-wrap:pretty]">
+              {job.message}
+            </p>
           ) : null}
         </div>
       ) : null}

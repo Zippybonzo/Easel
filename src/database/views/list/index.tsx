@@ -2,7 +2,6 @@
 
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
-import { Chip } from "@/ui/chip";
 import { EmptyState } from "@/ui/empty-state";
 import { GripVertical, List, Plus } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
@@ -21,12 +20,13 @@ import { CSS } from "@dnd-kit/utilities";
 import { type MouseEvent, useMemo, useRef } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
-import { PropertyCell, hasCardValue } from "../../ui/cells";
+import { hasCardValue } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import type { RowAction } from "../../ui/row-operations";
 import { useViewSelection } from "../../ui/use-view-selection";
+import { CardProperty, GroupCount, GroupLabel, newRowClass } from "../shared";
 
 export function ListView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, createRow } = store;
@@ -110,7 +110,15 @@ export function ListView({ store }: { store: DatabaseStore }) {
     </SortableContext>
   );
 
-  if (empty) return <EmptyState compact icon={<List size={18} />} title="No items yet" />;
+  if (empty)
+    return (
+      <EmptyState
+        compact
+        icon={<List size={18} />}
+        title="No pages yet"
+        description="Pages added to this database show up here, one per line."
+      />
+    );
 
   return (
     <DndContext
@@ -124,22 +132,9 @@ export function ListView({ store }: { store: DatabaseStore }) {
         {groups
           ? groups.map((group) => (
               <div key={group.key} className="mb-4">
-                <div className="mb-1 flex items-center gap-2">
-                  {statusGroups ? (
-                    <Chip color={group.color ?? "default"} variant="status">
-                      {group.label}
-                    </Chip>
-                  ) : (
-                    <span
-                      className="rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
-                      style={{
-                        background: group.color ? `var(--chip-${group.color})` : "var(--bg-hover)",
-                      }}
-                    >
-                      {group.label}
-                    </span>
-                  )}
-                  <span className="text-[12px] text-[var(--text-tertiary)]">{group.count}</span>
+                <div className="mb-1 flex h-7 items-center gap-1.5 px-1">
+                  <GroupLabel label={group.label} color={group.color} status={statusGroups} />
+                  <GroupCount count={group.count} />
                 </div>
                 {renderRows(group.rows ?? [])}
                 {group.nextCursor ? (
@@ -157,10 +152,11 @@ export function ListView({ store }: { store: DatabaseStore }) {
         {!readOnly ? (
           <button
             type="button"
-            className="easel-hover flex h-9 items-center gap-1.5 rounded-[4px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            // The plus sits under the page icons of the rows above.
+            className={cn(newRowClass, "h-8", sortable ? "pl-[26px]" : "pl-[14px]")}
             onClick={() => createRow()}
           >
-            <Plus size={15} /> New
+            <Plus size={14} aria-hidden /> New
           </button>
         ) : null}
       </div>
@@ -201,7 +197,7 @@ function ListRow({
         data-marquee-id={row.id}
         style={{ transform: CSS.Transform.toString(transform), transition }}
         className={cn(
-          "easel-hover easel-row-in group flex w-full items-center gap-1 rounded-[4px] border-b border-[var(--border)] pr-2",
+          "easel-hover easel-row-in group flex w-full items-center gap-1 rounded-[8px] pr-2",
           selected
             ? "bg-[var(--accent-bg)]"
             : "hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
@@ -211,7 +207,7 @@ function ListRow({
         {sortable ? (
           <button
             type="button"
-            className="easel-hover flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded-[3px] text-[var(--text-quaternary)] opacity-0 transition-opacity duration-[var(--dur-hover)] hover:text-[var(--text-tertiary)] focus-visible:opacity-100 group-hover:opacity-100 active:cursor-grabbing"
+            className="easel-hover-reveal flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] active:cursor-grabbing"
             aria-label={`Reorder ${row.title || "Untitled"}`}
             {...attributes}
             {...listeners}
@@ -224,29 +220,28 @@ function ListRow({
         <button
           type="button"
           onClick={onOpen}
-          className="easel-list-row-main flex min-w-0 flex-1 items-center gap-2 px-1 py-2 text-left"
+          className="easel-list-row-main flex min-h-[34px] min-w-0 flex-1 items-center gap-2 px-1 py-1 text-left"
         >
           {icons ? <PageIcon icon={row.icon} size={18} /> : null}
-          <span className="min-w-0 flex-1 truncate text-[15px] font-medium">
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-[14px] font-medium",
+              !row.title && "text-[var(--text-tertiary)]",
+            )}
+          >
             {row.title || "Untitled"}
           </span>
-          <span className="flex shrink-0 items-center gap-3 opacity-80 transition-opacity duration-[var(--dur-hover)] group-hover:opacity-100">
+          <span className="flex shrink-0 items-center gap-3">
             {sideProps
               .filter((property) => hasCardValue(property, row.values[property.id]))
               .map((property) => (
-                <span
+                <CardProperty
                   key={property.id}
-                  className="max-w-[200px] text-[13px] text-[var(--text-secondary)]"
-                >
-                  <PropertyCell
-                    property={property}
-                    row={row}
-                    value={row.values[property.id]}
-                    readOnly
-                    variant="card"
-                    onChange={(value) => onChange(property.id, value)}
-                  />
-                </span>
+                  property={property}
+                  row={row}
+                  className="max-w-[200px]"
+                  onChange={(value) => onChange(property.id, value)}
+                />
               ))}
           </span>
         </button>

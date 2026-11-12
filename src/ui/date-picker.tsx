@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { ChevronLeft, ChevronRight } from "@/ui/icons";
 import { useEffect, useMemo, useState } from "react";
 import { iconButtonSmClass } from "./button";
+import { Tooltip } from "./tooltip";
 
 const MONTHS = [
   "January",
@@ -21,7 +22,19 @@ const MONTHS = [
 ];
 
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 const pad = (n: number) => String(n).padStart(2, "0");
+
+// The small icon button is drawn for hover-revealed controls; these two are always on show.
+const navButtonClass = cn(iconButtonSmClass, "text-[var(--text-tertiary)]");
 
 export type DateParts = { y: number; m: number; d: number; hh: number; mm: number };
 
@@ -165,7 +178,8 @@ export function Calendar({
   const endKey = endParts ? dayKeyOf(endParts.y, endParts.m, endParts.d) : null;
 
   const offset = (new Date(Date.UTC(month.y, month.m - 1, 1)).getUTCDay() - weekStart + 7) % 7;
-  const weekdays = [...WEEKDAYS.slice(weekStart), ...WEEKDAYS.slice(0, weekStart)];
+  const weekdays = WEEKDAYS.map((_, i) => (i + weekStart) % 7);
+  const hasRange = !!selectedKey && !!endKey && endKey > selectedKey;
   const days = Array.from({ length: 42 }, (_, i) => {
     const date = new Date(Date.UTC(month.y, month.m - 1, 1 - offset + i));
     return {
@@ -183,37 +197,43 @@ export function Calendar({
 
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between px-1">
-        <span className="text-[13px] font-medium">
+      <div className="mb-1 flex h-7 items-center justify-between pl-1.5">
+        <span className="text-[14px] font-medium tabular-nums" aria-live="polite">
           {MONTHS[month.m - 1]} {month.y}
         </span>
         <span className="flex items-center gap-0.5">
-          <button
-            type="button"
-            className={iconButtonSmClass}
-            onClick={() => shift(-1)}
-            aria-label="Previous month"
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <button
-            type="button"
-            className={iconButtonSmClass}
-            onClick={() => shift(1)}
-            aria-label="Next month"
-          >
-            <ChevronRight size={14} />
-          </button>
+          <Tooltip label="Previous month">
+            <button
+              type="button"
+              className={navButtonClass}
+              onClick={() => shift(-1)}
+              aria-label="Previous month"
+            >
+              <ChevronLeft size={14} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Next month">
+            <button
+              type="button"
+              className={navButtonClass}
+              onClick={() => shift(1)}
+              aria-label="Next month"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </Tooltip>
         </span>
       </div>
 
       <div className="grid grid-cols-7">
-        {weekdays.map((label, i) => (
+        {weekdays.map((weekday) => (
           <span
-            key={`${label}-${i}`}
-            className="flex h-6 items-center justify-center text-[11px] font-medium text-[var(--text-tertiary)]"
+            key={weekday}
+            title={WEEKDAY_NAMES[weekday]}
+            className="flex h-6 items-center justify-center text-[12px] font-medium text-[var(--text-tertiary)]"
           >
-            {label}
+            <span aria-hidden>{WEEKDAYS[weekday]}</span>
+            <span className="sr-only">{WEEKDAY_NAMES[weekday]}</span>
           </span>
         ))}
         {days.map((day) => {
@@ -227,12 +247,22 @@ export function Calendar({
               key={key}
               type="button"
               onClick={() => onSelect({ y: day.y, m: day.m, d: day.d })}
+              aria-label={`${day.d} ${MONTHS[day.m - 1]} ${day.y}`}
+              aria-pressed={isStart || isEnd}
+              aria-current={key === today ? "date" : undefined}
               className={cn(
-                "easel-hover flex h-7 items-center justify-center text-[13px]",
-                !day.inMonth && "text-[var(--text-quaternary)]",
-                inRange && "bg-[var(--accent-bg)]",
-                (isStart || isEnd) && "rounded-[8px] bg-[var(--accent)] font-medium text-white",
-                !isStart && !isEnd && !inRange && "rounded-[8px] hover:bg-[var(--bg-hover)]",
+                "easel-hover flex h-8 items-center justify-center text-[13px] tabular-nums",
+                !day.inMonth && "text-[var(--text-tertiary)]",
+                inRange && "bg-[var(--accent-bg)] hover:bg-[var(--accent-ring)]",
+                (isStart || isEnd) &&
+                  "rounded-[8px] bg-[var(--accent)] font-medium text-white hover:bg-[var(--accent-hover)]",
+                // The two ends of a range butt up against the tint between them.
+                hasRange && isStart && !isEnd && "rounded-r-none",
+                hasRange && isEnd && !isStart && "rounded-l-none",
+                !isStart &&
+                  !isEnd &&
+                  !inRange &&
+                  "rounded-[8px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
                 key === today && !isStart && !isEnd && "font-semibold text-[var(--accent)]",
               )}
             >
@@ -275,32 +305,39 @@ export function DateField({
   };
 
   return (
-    <input
-      aria-label={ariaLabel}
-      aria-invalid={invalid}
-      autoFocus={autoFocus}
-      value={draft}
-      placeholder={placeholder}
-      onChange={(e) => {
-        setDraft(e.target.value);
-        setInvalid(false);
-      }}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          commit();
-        }
-        if (e.key === "Escape") {
-          setDraft(value);
+    <>
+      <input
+        aria-label={ariaLabel}
+        aria-invalid={invalid}
+        autoFocus={autoFocus}
+        value={draft}
+        placeholder={placeholder}
+        onChange={(e) => {
+          setDraft(e.target.value);
           setInvalid(false);
-        }
-      }}
-      className={cn(
-        "h-7 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]",
-        invalid &&
-          "shadow-[inset_0_0_0_1px_var(--danger)] focus:shadow-[inset_0_0_0_1px_var(--danger)]",
-      )}
-    />
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          }
+          if (e.key === "Escape") {
+            setDraft(value);
+            setInvalid(false);
+          }
+        }}
+        className={cn(
+          "h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]",
+          invalid &&
+            "shadow-[inset_0_0_0_1px_var(--danger)] focus:shadow-[inset_0_0_0_1px_var(--danger)]",
+        )}
+      />
+      {invalid ? (
+        <span role="alert" className="mt-1 block px-0.5 text-[12px] text-[var(--danger)]">
+          Use {placeholder}
+        </span>
+      ) : null}
+    </>
   );
 }

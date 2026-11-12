@@ -4,6 +4,7 @@ import { ApiError } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { operationToQuery } from "@/server/data-ops/query-text";
 import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
 import { Dialog, DialogBody, DialogContent } from "@/ui/dialog";
 import {
   ArrowUpRight,
@@ -31,6 +32,7 @@ import {
 } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../../store";
@@ -154,6 +156,7 @@ export function DataOpsDialog({
 }) {
   const database = store.database as DatabaseDTO;
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [mode, setMode] = useState<DataOpsMode>(request.mode ?? "fill");
   const [spec, setSpec] = useState<OperationSpec>(() =>
     initialSpec(request.mode ?? "fill", database, request.propertyId),
@@ -402,7 +405,16 @@ export function DataOpsDialog({
   };
 
   const removeSaved = async (op: SavedOperationDTO) => {
-    if (!confirm(`Delete the saved operation “${op.name}”?`)) return;
+    if (
+      !(await confirm({
+        title: `Delete the saved operation “${op.name}”?`,
+        description: op.automationId
+          ? "The automation that runs it will stop working. Changes it already made are kept."
+          : "Changes it already made are kept.",
+        confirmLabel: "Delete operation",
+      }))
+    )
+      return;
     try {
       await deleteOperation(database.pageId, op.id);
       if (editing?.id === op.id) setEditing(null);
@@ -436,13 +448,15 @@ export function DataOpsDialog({
         onClose();
       }}
     >
-      <DialogContent maxWidth={840} className="dops-dialog" aria-describedby={undefined}>
+      <DialogContent maxWidth={840} className="dops-dialog">
         <div className="dops-head">
           <div className="min-w-0 flex-1">
             <DialogPrimitive.Title className="dops-title">
               {editing ? editing.name : heading.title}
             </DialogPrimitive.Title>
-            <p className="dops-subtitle">{heading.description}</p>
+            <DialogPrimitive.Description className="dops-subtitle">
+              {heading.description}
+            </DialogPrimitive.Description>
           </div>
           <SavedMenu
             saved={saved}
@@ -602,7 +616,12 @@ export function DataOpsDialog({
             ) : null}
 
             <div className="dops-query-toggle">
-              <button type="button" className="dops-link" onClick={() => setShowQuery((v) => !v)}>
+              <button
+                type="button"
+                className="dops-link"
+                aria-expanded={showQuery}
+                onClick={() => setShowQuery((v) => !v)}
+              >
                 <Code2 size={14} />
                 {showQuery ? "Hide query" : "Show as query"}
               </button>
@@ -610,17 +629,21 @@ export function DataOpsDialog({
             {showQuery ? (
               <div className="dops-query">
                 <pre>{query}</pre>
-                <button
-                  type="button"
-                  className="dops-copy"
-                  aria-label="Copy query"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(query);
-                    toast("Query copied");
-                  }}
-                >
-                  <Copy size={14} />
-                </button>
+                <Tooltip label="Copy query" side="left">
+                  <button
+                    type="button"
+                    className="dops-copy"
+                    aria-label="Copy query"
+                    onClick={() => {
+                      navigator.clipboard.writeText(query).then(
+                        () => toast("Query copied"),
+                        () => toast("Could not copy the query", { tone: "error" }),
+                      );
+                    }}
+                  >
+                    <Copy size={14} />
+                  </button>
+                </Tooltip>
               </div>
             ) : null}
           </div>
@@ -1209,12 +1232,12 @@ function SaveButton({
       <PopoverTrigger asChild>
         <Button variant="subtle" disabled={disabled}>
           {editing ? "Save changes" : "Save"}
-          <ChevronDown size={12} className="opacity-60" />
+          <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
         </Button>
       </PopoverTrigger>
       <PopoverContent side="top" className="w-[320px] p-3">
         <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
+          <label className="flex flex-col gap-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
             Name
             <Input
               autoFocus
@@ -1231,13 +1254,13 @@ function SaveButton({
               <span className="block text-[14px] text-[var(--text-primary)]">
                 Run automatically
               </span>
-              <span className="block text-[12px] text-[var(--text-secondary)]">
+              <span className="block text-[12px] leading-[16px] text-[var(--text-secondary)] [text-wrap:pretty]">
                 Whenever a row is added, or a property it matches on changes. Uses an automation.
               </span>
             </span>
           </label>
           <Button variant="primary" loading={busy} onClick={() => void save()}>
-            Save
+            {editing ? "Save changes" : "Save operation"}
           </Button>
         </div>
       </PopoverContent>
@@ -1258,6 +1281,7 @@ function SavedMenu({
   onDelete: (op: SavedOperationDTO) => void;
   onUndo: (run: RunDTO) => void;
 }) {
+  const confirm = useConfirm();
   const ops = saved?.operations ?? [];
   const runs = (saved?.runs ?? []).filter((r) => r.status !== "running");
   return (
@@ -1267,7 +1291,7 @@ function SavedMenu({
           <History size={14} />
           Saved
           {ops.length ? <span className="dops-tab-count">{ops.length}</span> : null}
-          <ChevronDown size={12} className="opacity-60" />
+          <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
         </button>
       </MenuTrigger>
       <MenuContent align="end" className="w-[300px]">
@@ -1276,24 +1300,24 @@ function SavedMenu({
           ops.map((op) => (
             <MenuSub key={op.id}>
               <MenuSubTrigger
-                icon={op.automationId ? <Check size={14} /> : <PlayCircle size={14} />}
+                icon={op.automationId ? <Check size={15} /> : <PlayCircle size={15} />}
               >
                 {op.name}
               </MenuSubTrigger>
               <MenuSubContent className="w-[220px]">
                 <MenuItem
-                  icon={<PlayCircle size={14} />}
+                  icon={<PlayCircle size={15} />}
                   disabled={!saved?.canEdit}
                   onSelect={() => onRun(op)}
                 >
                   Run now
                 </MenuItem>
-                <MenuItem icon={<SquarePen size={14} />} onSelect={() => onLoad(op)}>
+                <MenuItem icon={<SquarePen size={15} />} onSelect={() => onLoad(op)}>
                   Open and edit
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem
-                  icon={<Trash2 size={14} />}
+                  icon={<Trash2 size={15} />}
                   destructive
                   disabled={!saved?.canEdit}
                   onSelect={() => onDelete(op)}
@@ -1304,7 +1328,9 @@ function SavedMenu({
             </MenuSub>
           ))
         ) : (
-          <MenuItem disabled>Nothing saved yet</MenuItem>
+          <p className="px-2 pb-1.5 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
+            Nothing saved yet. Build an operation, then choose Save to reuse it.
+          </p>
         )}
         {runs.length ? (
           <>
@@ -1313,11 +1339,18 @@ function SavedMenu({
             {runs.slice(0, 5).map((r) => (
               <MenuItem
                 key={r.id}
-                icon={<History size={14} />}
+                icon={<History size={15} />}
                 disabled={r.status !== "done" || !saved?.canEdit}
                 description={`${relativeTime(r.createdAt)}${r.status === "done" ? " · Select to undo" : r.status === "failed" ? " · Failed" : ""}`}
-                onSelect={() => {
-                  if (confirm(`Undo “${r.summary}”? Cells edited since are left as they are.`))
+                onSelect={async () => {
+                  if (
+                    await confirm({
+                      title: `Undo “${r.summary}”?`,
+                      description: "Cells edited since then are left as they are.",
+                      confirmLabel: "Undo",
+                      destructive: false,
+                    })
+                  )
                     onUndo(r);
                 }}
               >

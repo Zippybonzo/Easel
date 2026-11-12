@@ -6,9 +6,18 @@ import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Icon } from "@/ui/icon";
-import { ChevronDown, GripVertical, Plus, X } from "@/ui/icons";
+import { ChevronDown, ChevronUp, Plus, X } from "@/ui/icons";
 import { Input, Select, Switch, Textarea } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/ui/menu";
 import { useToast } from "@/ui/toast";
 import { useEffect, useMemo, useState } from "react";
 import type { AutomationDTO } from "../automations";
@@ -18,6 +27,10 @@ import { useBase } from "./context";
 import { FIELD_GROUPS, FIELD_META } from "./meta";
 
 const label = "mb-1 block text-[12px] font-medium text-[var(--text-secondary)]";
+/** A `Select` as tall as the inputs it sits beside, with the chevron at the far end. */
+const fieldSelect =
+  "h-8 w-full min-w-0 justify-between shadow-[inset_0_0_0_1px_var(--border)] [&>span:first-child]:truncate";
+const switchRow = "flex min-h-8 cursor-pointer items-center justify-between gap-3 text-[14px]";
 const ROLLUP_LABELS: Record<string, string> = {
   sum: "Sum",
   avg: "Average",
@@ -39,11 +52,16 @@ export function TypePicker({
       <MenuTrigger asChild>
         <button
           type="button"
-          className="easel-hover flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]"
+          aria-label={`Field type: ${FIELD_META[value].label}`}
+          className="easel-hover flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
         >
-          <Icon name={FIELD_META[value].icon} size={15} className="text-[var(--text-secondary)]" />
-          <span className="flex-1 text-left">{FIELD_META[value].label}</span>
-          <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
+          <Icon
+            name={FIELD_META[value].icon}
+            size={15}
+            className="shrink-0 text-[var(--text-secondary)]"
+          />
+          <span className="min-w-0 flex-1 truncate text-left">{FIELD_META[value].label}</span>
+          <ChevronDown size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
         </button>
       </MenuTrigger>
       <MenuContent className="max-h-[420px] w-[280px]">
@@ -98,64 +116,72 @@ function OptionsEditor({
   return (
     <div>
       <span className={label}>Options</span>
-      <div className="easel-scroll flex max-h-[200px] flex-col gap-0.5 overflow-y-auto">
+      <div className="easel-scroll flex max-h-[200px] flex-col gap-px overflow-y-auto">
         {options.map((o, i) => (
           <div
             key={o.id}
-            className="group flex items-center gap-1.5 rounded-[8px] px-1 py-0.5 hover:bg-[var(--bg-hover)]"
+            className="easel-hover group flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-1 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)]"
           >
-            <span className="flex flex-col">
-              <button
-                type="button"
-                aria-label="Move up"
-                className="h-2 text-[var(--text-quaternary)] hover:text-[var(--text-secondary)]"
-                onClick={() => move(i, i - 1)}
-              >
-                <GripVertical size={12} />
-              </button>
-            </span>
+            <button
+              type="button"
+              aria-label={`Move ${o.name} up`}
+              disabled={i === 0}
+              className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-30"
+              onClick={() => move(i, i - 1)}
+            >
+              <ChevronUp size={14} />
+            </button>
             <Menu modal={false}>
               <MenuTrigger asChild>
-                <button type="button" aria-label={`Colour of ${o.name}`} className="shrink-0">
-                  <Chip color={o.color}>{o.name}</Chip>
+                <button
+                  type="button"
+                  aria-label={`Colour of ${o.name}`}
+                  className="flex max-w-[45%] shrink-0 rounded-[3px]"
+                >
+                  <Chip color={o.color}>{o.name || "Option"}</Chip>
                 </button>
               </MenuTrigger>
               <MenuContent>
-                {notionColors.map((c) => (
-                  <MenuItem
-                    key={c}
-                    onSelect={() =>
-                      onChange(options.map((x) => (x.id === o.id ? { ...x, color: c } : x)))
-                    }
-                  >
-                    <Chip color={c}>{c}</Chip>
-                  </MenuItem>
-                ))}
+                <MenuLabel>Colour</MenuLabel>
+                <MenuRadioGroup
+                  value={o.color}
+                  onValueChange={(c) =>
+                    onChange(options.map((x) => (x.id === o.id ? { ...x, color: c } : x)))
+                  }
+                >
+                  {notionColors.map((c) => (
+                    <MenuRadioItem key={c} value={c}>
+                      <Chip color={c}>{`${c[0]?.toUpperCase()}${c.slice(1)}`}</Chip>
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
               </MenuContent>
             </Menu>
             <input
+              data-bare
               value={o.name}
               onChange={(e) =>
                 onChange(options.map((x) => (x.id === o.id ? { ...x, name: e.target.value } : x)))
               }
-              className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+              className="h-full min-w-0 flex-1 bg-transparent text-[14px] outline-none"
               aria-label="Option name"
             />
             <button
               type="button"
               aria-label={`Remove ${o.name}`}
-              className="rounded-[6px] p-0.5 text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] group-hover:opacity-100"
+              className="easel-hover-reveal flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
               onClick={() => onChange(options.filter((x) => x.id !== o.id))}
             >
-              <X size={12} />
+              <X size={14} />
             </button>
           </div>
         ))}
       </div>
-      <div className="mt-1 flex gap-1">
+      <div className={cn("flex gap-1", options.length > 0 && "mt-1")}>
         <Input
           value={draft}
           placeholder="Add an option"
+          aria-label="New option name"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -164,8 +190,15 @@ function OptionsEditor({
             }
           }}
         />
-        <Button size="icon" variant="subtle" aria-label="Add option" onClick={add}>
-          <Plus size={15} />
+        <Button
+          size="icon"
+          variant="subtle"
+          className="h-8 w-8"
+          aria-label="Add option"
+          disabled={!draft.trim()}
+          onClick={add}
+        >
+          <Plus size={16} />
         </Button>
       </div>
     </div>
@@ -204,7 +237,7 @@ function ConfigFields({
     case "percent":
       return (
         <div className="flex gap-2">
-          <label className="flex-1">
+          <label className="min-w-0 flex-1">
             <span className={label}>Decimal places</span>
             <Select
               value={String(config.precision ?? (type === "currency" ? 2 : "auto"))}
@@ -218,7 +251,7 @@ function ConfigFields({
                   label: n ? `1.${"0".repeat(n)}` : "1",
                 })),
               ]}
-              className="w-full shadow-[inset_0_0_0_1px_var(--border)]"
+              className={fieldSelect}
             />
           </label>
           {type === "currency" ? (
@@ -244,7 +277,7 @@ function ConfigFields({
               value: String(n),
               label: `${n} stars`,
             }))}
-            className="w-full shadow-[inset_0_0_0_1px_var(--border)]"
+            className={fieldSelect}
           />
         </label>
       );
@@ -266,10 +299,10 @@ function ConfigFields({
                 { value: "eu", label: "European (31/01/2026)" },
                 { value: "iso", label: "ISO (2026-01-31)" },
               ]}
-              className="w-full shadow-[inset_0_0_0_1px_var(--border)]"
+              className={fieldSelect}
             />
           </label>
-          <label className="flex items-center justify-between text-[14px]">
+          <label className={switchRow}>
             Include a time
             <Switch
               checked={type === "date" ? !!config.includeTime : config.includeTime !== false}
@@ -288,7 +321,7 @@ function ConfigFields({
       );
     case "user":
       return (
-        <label className="flex items-center justify-between text-[14px]">
+        <label className={switchRow}>
           Allow several people
           <Switch
             checked={!!config.multiple}
@@ -302,16 +335,16 @@ function ConfigFields({
           <span className={label}>Link to</span>
           <Select
             value={config.tableId ?? ""}
-            placeholder="Pick a table"
+            placeholder="Choose a table"
             onValueChange={(v) => setConfig({ ...config, tableId: v })}
             options={bundle.tables.map((t) => ({
               value: t.id,
               label: t.id === tableId ? `${t.name} (this table)` : t.name,
             }))}
-            className="w-full shadow-[inset_0_0_0_1px_var(--border)]"
+            className={fieldSelect}
           />
           {fieldId ? null : (
-            <p className="mt-1.5 text-[12px] text-[var(--text-tertiary)]">
+            <p className="mt-1.5 text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
               A matching field is added to the other table so links show both ways.
             </p>
           )}
@@ -322,7 +355,7 @@ function ConfigFields({
     case "count":
       if (!links.length)
         return (
-          <p className="text-[13px] text-[var(--text-secondary)]">
+          <p className="text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
             Add a “Link to another record” field to this table first.
           </p>
         );
@@ -332,27 +365,35 @@ function ConfigFields({
             <span className={label}>Linked field</span>
             <Select
               value={config.linkFieldId ?? ""}
-              placeholder="Pick a link field"
+              placeholder="Choose a link field"
               onValueChange={(v) => setConfig({ ...config, linkFieldId: v, fieldId: undefined })}
               options={links.map((f) => ({ value: f.id, label: f.name }))}
-              className="w-full shadow-[inset_0_0_0_1px_var(--border)]"
+              className={fieldSelect}
             />
           </label>
           {type !== "count" && link ? (
             <label>
               <span className={label}>
-                Field in {bundle.tables.find((t) => t.id === link.config.tableId)?.name}
+                Field in{" "}
+                {bundle.tables.find((t) => t.id === link.config.tableId)?.name ??
+                  "the linked table"}
               </span>
               <Select
                 value={config.fieldId ?? ""}
-                placeholder="Pick a field"
+                placeholder="Choose a field"
                 onValueChange={(v) => setConfig({ ...config, fieldId: v })}
                 options={targetFields.map((f) => ({
                   value: f.id,
                   label: f.name,
-                  icon: <Icon name={FIELD_META[f.type].icon} size={14} />,
+                  icon: (
+                    <Icon
+                      name={FIELD_META[f.type].icon}
+                      size={14}
+                      className="shrink-0 text-[var(--text-tertiary)]"
+                    />
+                  ),
                 }))}
-                className="w-full shadow-[inset_0_0_0_1px_var(--border)]"
+                className={fieldSelect}
               />
             </label>
           ) : null}
@@ -363,7 +404,7 @@ function ConfigFields({
                 value={config.fn ?? "sum"}
                 onValueChange={(v) => setConfig({ ...config, fn: v as FieldConfig["fn"] })}
                 options={ROLLUP_FNS.map((fn) => ({ value: fn, label: ROLLUP_LABELS[fn]! }))}
-                className="w-full shadow-[inset_0_0_0_1px_var(--border)]"
+                className={fieldSelect}
               />
             </label>
           ) : null}
@@ -378,10 +419,12 @@ function ConfigFields({
             value={config.expression ?? ""}
             rows={3}
             onChange={(e) => setConfig({ ...config, expression: e.target.value })}
+            aria-label="Formula"
+            spellCheck={false}
             className="font-mono text-[13px]"
             placeholder={'prop("Price") * prop("Quantity")'}
           />
-          <div className="mt-1 flex flex-wrap gap-1">
+          <div className={cn("flex flex-wrap gap-1", names.length > 0 && "mt-1")}>
             {names.slice(0, 20).map((f) => (
               <button
                 key={f.id}
@@ -392,14 +435,15 @@ function ConfigFields({
                     expression: `${config.expression ?? ""}prop("${f.name}")`,
                   })
                 }
-                className="easel-hover rounded-[6px] bg-[var(--bg-hover)] px-1.5 py-0.5 text-[12px] hover:bg-[var(--bg-active)]"
+                title={`Insert prop("${f.name}")`}
+                className="easel-hover flex h-5 max-w-[160px] items-center rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
               >
-                {f.name}
+                <span className="truncate">{f.name}</span>
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[12px] text-[var(--text-tertiary)]">
-            Uses Easel's formula language. Formulas are computed when records are read, so they
+          <p className="mt-1.5 text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
+            Uses Easel’s formula language. Formulas are computed when records are read, so they
             cannot be sorted or filtered on.
           </p>
         </div>
@@ -419,18 +463,19 @@ function ConfigFields({
           <label>
             <span className={label}>Runs automation</span>
             {automations && !automations.filter((a) => a.trigger.type === "button").length ? (
-              <p className="text-[13px] text-[var(--text-secondary)]">
+              <p className="text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
                 Create an automation that starts “When a button is pressed” first.
               </p>
             ) : (
               <Select
                 value={config.automationId ?? ""}
-                placeholder={automations ? "Pick an automation" : "Loading…"}
+                placeholder={automations ? "Choose an automation" : "Loading…"}
+                disabled={!automations}
                 onValueChange={(v) => setConfig({ ...config, automationId: v })}
                 options={(automations ?? [])
                   .filter((a) => a.trigger.type === "button")
                   .map((a) => ({ value: a.id, label: a.name }))}
-                className="w-full shadow-[inset_0_0_0_1px_var(--border)]"
+                className={fieldSelect}
               />
             )}
           </label>
@@ -476,6 +521,7 @@ export function FieldEditor({
     [field, isPrimary],
   );
   const save = async () => {
+    if (busy) return;
     setBusy(true);
     try {
       const payload = {
@@ -497,14 +543,14 @@ export function FieldEditor({
         bumpData();
       onDone(res.field);
     } catch (e) {
-      toast((e as Error).message, { tone: "error" });
+      toast((e as Error).message || "Could not save the field", { tone: "error" });
     } finally {
       setBusy(false);
     }
   };
   return (
     <form
-      className="flex w-[340px] flex-col gap-3 p-3"
+      className="flex w-[min(340px,calc(100vw-16px))] flex-col gap-3 p-3"
       onSubmit={(e) => {
         e.preventDefault();
         void save();
@@ -513,7 +559,8 @@ export function FieldEditor({
       <Input
         autoFocus
         value={name}
-        placeholder="Field name"
+        placeholder={field ? "Field name" : FIELD_META[type].label}
+        maxLength={120}
         onChange={(e) => setName(e.target.value)}
         aria-label="Field name"
       />
@@ -541,30 +588,30 @@ export function FieldEditor({
         <span className={label}>Description</span>
         <Input
           value={description}
-          placeholder="Optional"
+          placeholder="Shown when you hover the field’s name"
           onChange={(e) => setDescription(e.target.value)}
         />
       </label>
       {typeChanged ? (
         <p
           className={cn(
-            "rounded-[8px] px-2 py-1.5 text-[12px]",
+            "rounded-[8px] px-2 py-1.5 text-[12px] leading-4 [text-wrap:pretty]",
             lossy
               ? "bg-[var(--color-bg-red)] text-[var(--color-text-red)]"
               : "bg-[var(--bg-hover)] text-[var(--text-secondary)]",
           )}
         >
           {lossy
-            ? "This field's stored values will be removed, because the new type is computed."
-            : "Existing values are converted where they can be; values that don't fit are cleared."}
+            ? "This field’s stored values will be removed, because the new type is computed."
+            : "Existing values are converted where they can be; values that don’t fit are cleared."}
         </p>
       ) : null}
       <div className="flex justify-end gap-2">
-        <Button variant="subtle" size="sm" onClick={() => onDone()}>
+        <Button variant="subtle" size="sm" disabled={busy} onClick={() => onDone()}>
           Cancel
         </Button>
         <Button variant="primary" size="sm" type="submit" loading={busy}>
-          {field ? "Save" : "Create field"}
+          {field ? "Save field" : "Create field"}
         </Button>
       </div>
     </form>

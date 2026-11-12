@@ -170,12 +170,12 @@ function Bar({
       }}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <span className="shrink-0 whitespace-nowrap px-1.5 font-medium text-[var(--accent)]">
+      <span className="shrink-0 whitespace-nowrap px-1.5 font-medium tabular-nums text-[var(--accent)]">
         {ids.length} selected
       </span>
       {quick.length ? (
         <>
-          <span className="mx-1 h-4 w-px shrink-0 bg-[var(--border-strong)]" />
+          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--border-strong)]" />
           {/* One line only: buttons that do not fit wrap onto a clipped second line. */}
           <span className="flex h-7 min-w-0 flex-initial flex-wrap gap-px overflow-hidden">
             {quick.map((property) => {
@@ -201,8 +201,8 @@ function Bar({
                   >
                     <Icon
                       name={propertyIcons[property.type] ?? "Square"}
-                      size={16}
-                      className="text-[var(--text-tertiary)]"
+                      size={15}
+                      className="shrink-0 text-[var(--text-tertiary)]"
                     />
                     <span className="max-w-[140px] truncate">{property.name}</span>
                   </button>
@@ -227,11 +227,13 @@ function Bar({
       ) : null}
       <span className="relative flex shrink-0">
         <Menu>
-          <MenuTrigger asChild>
-            <button type="button" className={iconButton} aria-label="More actions">
-              <MoreHorizontal size={16} />
-            </button>
-          </MenuTrigger>
+          <Tooltip label="More actions" side="top">
+            <MenuTrigger asChild>
+              <button type="button" className={iconButton} aria-label="More actions">
+                <MoreHorizontal size={16} />
+              </button>
+            </MenuTrigger>
+          </Tooltip>
           <MenuContent
             align="start"
             className="w-[240px]"
@@ -241,6 +243,13 @@ function Bar({
               e.preventDefault();
             }}
           >
+            <MenuItem icon={<ExternalLink size={15} />} onSelect={() => actions.openInTabs(ids)}>
+              {ids.length === 1 ? "Open in new tab" : "Open in new tabs"}
+            </MenuItem>
+            <MenuItem icon={<Link2 size={15} />} onSelect={() => void actions.copyLinks(ids)}>
+              {ids.length === 1 ? "Copy link" : "Copy links"}
+            </MenuItem>
+            <MenuSeparator />
             {editable.length ? (
               <MenuSub>
                 <MenuSubTrigger icon={<SquarePen size={15} />}>Edit property</MenuSubTrigger>
@@ -265,17 +274,11 @@ function Bar({
                 Duplicate
               </MenuItem>
             ) : null}
-            <MenuItem icon={<Link2 size={15} />} onSelect={() => void actions.copyLinks(ids)}>
-              {ids.length === 1 ? "Copy link" : "Copy links"}
-            </MenuItem>
             {!readOnly ? (
               <MenuItem icon={<CornerUpRight size={15} />} onSelect={() => setMoving(true)}>
                 Move to
               </MenuItem>
             ) : null}
-            <MenuItem icon={<ExternalLink size={15} />} onSelect={() => actions.openInTabs(ids)}>
-              {ids.length === 1 ? "Open in new tab" : "Open in new tabs"}
-            </MenuItem>
             <MenuSeparator />
             {onSelectAll ? (
               <MenuItem icon={<SquareMousePointer size={15} />} onSelect={onSelectAll}>

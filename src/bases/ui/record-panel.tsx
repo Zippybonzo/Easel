@@ -5,12 +5,14 @@ import { chipVar } from "@/lib/colors";
 import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
+import { EmptyState } from "@/ui/empty-state";
 import { Icon } from "@/ui/icon";
 import { ChevronDown, ChevronUp, Trash2, X } from "@/ui/icons";
 import { Checkbox, Input, Textarea } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { RevealOnReady } from "@/ui/reveal";
 import { Skeleton } from "@/ui/skeleton";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
 import type { Attachment, BaseField, LinkRef, RecordDTO } from "../types";
 import { COMPUTED_TYPES } from "../types";
@@ -20,7 +22,11 @@ import { useBase } from "./context";
 import { FIELD_META } from "./meta";
 import { AttachmentEditor, DatePicker, LinkPicker, SelectPicker, UserPicker } from "./pickers";
 
-const control = "min-h-8 w-full rounded-[8px] px-2 py-1 text-[14px] hover:bg-[var(--bg-hover)]";
+const control =
+  "easel-hover min-h-8 w-full min-w-0 rounded-[8px] px-2 py-1 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]";
+
+const isEmpty = (value: unknown) =>
+  value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length);
 
 function FieldControl({
   field,
@@ -39,7 +45,7 @@ function FieldControl({
       <div className={cn(control, "flex items-center hover:bg-transparent")}>
         {field.type === "button" ? (
           <span
-            className="rounded-[6px] px-2 py-0.5 text-[12px]"
+            className="flex h-6 items-center rounded-[8px] px-2 text-[12px] font-medium"
             style={{ background: chipVar(field.config.color ?? "blue") }}
           >
             {field.config.label ?? "Run"}
@@ -47,7 +53,8 @@ function FieldControl({
         ) : (
           <CellView field={field} value={value} wrap />
         )}
-        {value === null || value === undefined || (Array.isArray(value) && !value.length) ? (
+        {/* A button has no value and an unrated field already draws its empty stars. */}
+        {isEmpty(value) && field.type !== "button" && field.type !== "rating" ? (
           <span className="text-[var(--text-tertiary)]">Empty</span>
         ) : null}
       </div>
@@ -141,9 +148,7 @@ function FieldControl({
           <PopoverTrigger asChild>
             <button type="button" className={cn(control, "flex items-center text-left")}>
               <CellView field={field} value={value} wrap />
-              {value === null || value === undefined || (Array.isArray(value) && !value.length) ? (
-                <span className="text-[var(--text-tertiary)]">Empty</span>
-              ) : null}
+              {isEmpty(value) ? <span className="text-[var(--text-tertiary)]">Empty</span> : null}
             </button>
           </PopoverTrigger>
           <PopoverContent className="p-0">{body}</PopoverContent>
@@ -218,86 +223,110 @@ export function RecordPanel({
       className="easel-peek flex h-full w-[min(520px,100vw)] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--bg-primary)]"
       aria-label="Record"
     >
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-[var(--border)] px-3">
+      <div className="flex h-11 shrink-0 items-center gap-0.5 border-b border-[var(--border)] px-2">
         {onStep ? (
           <>
-            <Button
-              size="iconSm"
-              variant="subtle"
-              aria-label="Previous record"
-              onClick={() => onStep(-1)}
-            >
-              <ChevronUp size={15} />
-            </Button>
-            <Button
-              size="iconSm"
-              variant="subtle"
-              aria-label="Next record"
-              onClick={() => onStep(1)}
-            >
-              <ChevronDown size={15} />
-            </Button>
+            <Tooltip label="Previous record">
+              <Button
+                size="icon"
+                variant="subtle"
+                aria-label="Previous record"
+                onClick={() => onStep(-1)}
+              >
+                <ChevronUp size={16} />
+              </Button>
+            </Tooltip>
+            <Tooltip label="Next record">
+              <Button
+                size="icon"
+                variant="subtle"
+                aria-label="Next record"
+                onClick={() => onStep(1)}
+              >
+                <ChevronDown size={16} />
+              </Button>
+            </Tooltip>
           </>
         ) : null}
-        <span className="ml-1 truncate text-[13px] text-[var(--text-tertiary)]">
+        <span className="ml-1.5 min-w-0 truncate text-[13px] text-[var(--text-secondary)]">
           {table(tableId)?.name}
         </span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
           {canEdit && record ? (
-            <Button
-              size="iconSm"
-              variant="subtle"
-              aria-label="Delete record"
-              onClick={() => void onDelete(record)}
-            >
-              <Trash2 size={14} />
-            </Button>
+            <Tooltip label="Delete record">
+              <Button
+                size="icon"
+                variant="subtle"
+                className="hover:text-[var(--danger)]"
+                aria-label="Delete record"
+                onClick={() => void onDelete(record)}
+              >
+                <Trash2 size={16} />
+              </Button>
+            </Tooltip>
           ) : null}
-          <Button size="iconSm" variant="subtle" aria-label="Close" onClick={onClose}>
-            <X size={15} />
-          </Button>
+          <Tooltip label="Close" shortcut="Escape">
+            <Button size="icon" variant="subtle" aria-label="Close" onClick={onClose}>
+              <X size={16} />
+            </Button>
+          </Tooltip>
         </div>
       </div>
       <div className="easel-scroll min-h-0 flex-1 overflow-y-auto">
         {missing ? (
-          <p className="p-6 text-[14px] text-[var(--text-tertiary)]">This record was deleted.</p>
+          <EmptyState
+            compact
+            title="This record no longer exists"
+            description="It may have been deleted by someone else."
+          />
         ) : (
           <RevealOnReady
             ready={!!record}
             skeleton={
-              <div className="px-6 py-5">
-                <Skeleton className="mb-5 h-[28px] w-2/3" />
-                {Array.from({ length: Math.min(8, fields.length) }).map((_, i) => (
-                  <div key={i} className="mb-3 flex gap-3">
-                    <Skeleton className="h-[14px] w-[110px]" />
-                    <Skeleton className="h-[14px] flex-1" />
-                  </div>
-                ))}
+              <div className="px-4 py-5 sm:px-6" aria-hidden>
+                <div className="mb-1 flex h-8 items-center">
+                  <Skeleton className="h-[24px] w-2/3" />
+                </div>
+                <div className="mb-5 flex h-4 items-center">
+                  <Skeleton className="h-[11px] w-[220px]" />
+                </div>
+                <div className="flex flex-col gap-1">
+                  {Array.from({ length: Math.min(8, fields.length) }).map((_, i) => (
+                    <div key={i} className="flex h-8 items-center gap-2">
+                      <Skeleton className="h-[13px] w-[110px] shrink-0" />
+                      <span className="w-[40px] shrink-0 max-sm:hidden" />
+                      <Skeleton className="h-[13px] flex-1" />
+                    </div>
+                  ))}
+                </div>
               </div>
             }
           >
             {record ? (
-              <div className="px-6 py-5">
-                <h2 className="mb-1 text-[26px] font-bold leading-tight [overflow-wrap:anywhere]">
+              <div className="px-4 py-5 sm:px-6">
+                <h2 className="mb-1 text-[24px] font-bold leading-8 [overflow-wrap:anywhere] [text-wrap:balance]">
                   {title ? (
                     String(typeof title === "object" ? "" : title)
                   ) : (
                     <span className="text-[var(--text-tertiary)]">Unnamed record</span>
                   )}
                 </h2>
-                <p className="mb-5 text-[12px] text-[var(--text-tertiary)]">
-                  #{record.id} · created {relativeTime(record.createdAt)}
+                <p className="mb-5 text-[12px] leading-4 tabular-nums text-[var(--text-tertiary)]">
+                  #{record.id} · Created {relativeTime(record.createdAt)}
                   {record.createdBy
                     ? ` by ${memberById.get(record.createdBy)?.name ?? "someone"}`
                     : ""}{" "}
-                  · edited {relativeTime(record.updatedAt)}
+                  · Edited {relativeTime(record.updatedAt)}
                 </p>
                 <div className="flex flex-col gap-1">
                   {ordered.map((f) => (
-                    <div key={f.id} className="grid grid-cols-[150px_1fr] items-start gap-2">
+                    <div
+                      key={f.id}
+                      className="grid grid-cols-[110px_minmax(0,1fr)] items-start gap-2 sm:grid-cols-[150px_minmax(0,1fr)]"
+                    >
                       <div
-                        className="flex h-8 items-center gap-1.5 text-[13px] text-[var(--text-secondary)]"
-                        title={f.config.description ?? undefined}
+                        className="flex h-8 min-w-0 items-center gap-1.5 text-[14px] text-[var(--text-secondary)]"
+                        title={f.config.description || f.name}
                       >
                         <Icon
                           name={FIELD_META[f.type].icon}

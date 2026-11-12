@@ -100,13 +100,13 @@ function FieldEditor({ property, rows, onApply, onClose, className, style }: Bul
         }}
       >
         <div className="mb-1.5 flex items-center gap-1.5 px-0.5 text-[12px] font-medium text-[var(--text-secondary)]">
-          <Icon name={propertyIcons[property.type] ?? "Square"} size={13} />
+          <Icon name={propertyIcons[property.type] ?? "Square"} size={14} className="shrink-0" />
           <span className="min-w-0 truncate">{property.name}</span>
-          <span className="ml-auto shrink-0 font-normal text-[var(--text-tertiary)]">
+          <span className="ml-auto shrink-0 font-normal tabular-nums text-[var(--text-tertiary)]">
             {rowCountLabel(rows.length)}
           </span>
         </div>
-        <div className="flex min-h-[32px] items-center rounded-[6px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)]">
+        <div className="flex min-h-[32px] items-center rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)]">
           <PropertyCell
             property={property}
             row={sampleOf(rows, property, value)}

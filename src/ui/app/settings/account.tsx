@@ -4,6 +4,7 @@ import { clearOfflineDocs } from "@/editor/collab/offline-store";
 import { apiPost } from "@/lib/fetcher";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
@@ -53,16 +54,34 @@ export function AccountSettings({
 }) {
   const { workspace } = useWorkspace();
   const { toast } = useToast();
-  const [confirmLeave, setConfirmLeave] = useState(false);
+  const confirm = useConfirm();
   const [leaving, setLeaving] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const leave = async () => {
+    const ok = await confirm({
+      title: `Leave “${workspace.name}”?`,
+      description: "You lose access to this workspace. An admin can let you back in later.",
+      confirmLabel: "Leave workspace",
+    });
+    if (!ok) return;
+    setLeaving(true);
+    try {
+      await apiPost(`/api/me/memberships/${workspace.id}/leave`);
+      window.location.assign("/welcome");
+    } catch {
+      setLeaving(false);
+      toast("Could not leave the workspace", { tone: "error" });
+    }
+  };
 
   return (
     <>
       <SettingsSection title="Profile">
-        <div className="flex items-center gap-4 py-3" data-settings-row>
-          <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={56} />
+        <div className="flex items-center gap-3 py-3" data-settings-row>
+          <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={48} />
           <div className="min-w-0">
-            <div className="truncate text-[15px] font-medium">{user.name}</div>
+            <div className="truncate text-[16px] font-semibold leading-6">{user.name}</div>
             <div className="truncate text-[13px] text-[var(--text-secondary)]">
               @{user.username} · {ROLE_LABEL[user.role] ?? user.role}
             </div>
@@ -79,41 +98,15 @@ export function AccountSettings({
         <PasswordSettings defaultLogin={user.username.toLowerCase().replace(/[^a-z0-9._-]/g, "")} />
       </SettingsSection>
 
-      <SettingsSection title="Support">
+      <SettingsSection title="Session">
         {user.role !== "owner" ? (
           <SettingsRow
             label={`Leave ${workspace.name}`}
             description="You lose access to this workspace. An admin can let you back in later."
-            danger
             control={
-              confirmLeave ? (
-                <>
-                  <Button variant="subtle" size="sm" onClick={() => setConfirmLeave(false)}>
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="dangerFill"
-                    size="sm"
-                    loading={leaving}
-                    onClick={async () => {
-                      setLeaving(true);
-                      try {
-                        await apiPost(`/api/me/memberships/${workspace.id}/leave`);
-                        window.location.assign("/welcome");
-                      } catch {
-                        setLeaving(false);
-                        toast("Could not leave the workspace", { tone: "error" });
-                      }
-                    }}
-                  >
-                    Leave
-                  </Button>
-                </>
-              ) : (
-                <Button variant="outline" size="sm" onClick={() => setConfirmLeave(true)}>
-                  Leave workspace
-                </Button>
-              )
+              <Button variant="danger" size="sm" loading={leaving} onClick={() => void leave()}>
+                Leave workspace
+              </Button>
             }
           />
         ) : null}
@@ -124,7 +117,9 @@ export function AccountSettings({
             <Button
               variant="outline"
               size="sm"
+              loading={loggingOut}
               onClick={async () => {
+                setLoggingOut(true);
                 try {
                   await apiPost("/api/auth/logout");
                 } catch {}

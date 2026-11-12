@@ -29,6 +29,7 @@ import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
+import { GroupCount, GroupLabel, newRowClass, toolbarButtonClass } from "../shared";
 import { dayOf, isWeekend, isoForDay, nowPosition, todayDay } from "./dates";
 import {
   BAR_HEIGHT,
@@ -89,6 +90,9 @@ type Drag = {
 };
 
 type Ghost = { rowId: string; day: number; top: number };
+
+const openTrigger =
+  "data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
 
 export function TimelineView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, updateView, setDateWindow, updateValues } = store;
@@ -681,6 +685,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
   if (!dateProperty || !dateProps)
     return (
       <EmptyState
+        compact
         icon={<GanttChart size={18} />}
         title="No date property"
         description="Add a date property to this database to lay its pages out on a timeline."
@@ -721,7 +726,11 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
         <Popover>
           <Tooltip label="Jump to date">
             <PopoverTrigger asChild>
-              <button type="button" className={iconButtonClass} aria-label="Jump to date">
+              <button
+                type="button"
+                className={cn(iconButtonClass, openTrigger)}
+                aria-label="Jump to date"
+              >
                 <CalendarDays size={16} />
               </button>
             </PopoverTrigger>
@@ -736,12 +745,9 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
         </Popover>
         <Menu>
           <MenuTrigger asChild>
-            <button
-              type="button"
-              className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            >
+            <button type="button" className={cn(toolbarButtonClass, "gap-1")} aria-label="Zoom">
               {zoom.label}
-              <ChevronDown size={13} className="text-[var(--text-tertiary)]" />
+              <ChevronDown size={14} className="text-[var(--text-tertiary)]" aria-hidden />
             </button>
           </MenuTrigger>
           <MenuContent align="end" className="w-[180px]">
@@ -754,28 +760,24 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
             </MenuRadioGroup>
           </MenuContent>
         </Menu>
-        <Tooltip label="Previous">
+        <Tooltip label="Earlier">
           <button
             type="button"
             className={iconButtonClass}
-            aria-label="Previous"
+            aria-label="Earlier"
             onClick={() => page(-1)}
           >
             <ChevronLeft size={16} />
           </button>
         </Tooltip>
-        <button
-          type="button"
-          className="easel-hover h-7 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          onClick={() => scrollToDay(today)}
-        >
+        <button type="button" className={toolbarButtonClass} onClick={() => scrollToDay(today)}>
           Today
         </button>
-        <Tooltip label="Next">
+        <Tooltip label="Later">
           <button
             type="button"
             className={iconButtonClass}
-            aria-label="Next"
+            aria-label="Later"
             onClick={() => page(1)}
           >
             <ChevronRight size={16} />
@@ -802,7 +804,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
         onScroll={onScroll}
         onKeyDown={onKeyDown}
         tabIndex={-1}
-        className="easel-scroll easel-touch-scroll relative overflow-auto overscroll-x-contain rounded-[10px] border border-[var(--border)] bg-[var(--bg-primary)] outline-none"
+        className="easel-scroll easel-touch-scroll relative overflow-auto overscroll-x-contain rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)] outline-none"
         style={{ maxHeight: "max(360px, calc(100vh - 240px))" }}
       >
         <div className="relative" style={{ width: panelWidth + contentWidth }}>
@@ -815,13 +817,16 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                 {[{ id: TITLE_COLUMN, name: "Name" }, ...tableProps].map((column) => (
                   <div
                     key={column.id}
-                    className="relative flex items-end truncate px-2 pb-[7px] text-[13px] text-[var(--text-tertiary)]"
+                    className="relative flex items-end truncate px-2 pb-[7px] text-[13px] text-[var(--text-secondary)]"
                     style={{ width: widths[column.id] }}
                   >
                     <span className="truncate">{column.name}</span>
                     {!readOnly ? (
                       <span
-                        className="absolute right-0 top-0 z-10 h-full w-[5px] cursor-col-resize hover:bg-[var(--accent)]/40"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label={`Resize ${column.name}`}
+                        className="absolute right-0 top-0 z-10 h-full w-[5px] cursor-col-resize transition-colors hover:bg-[var(--accent)]/40"
                         onPointerDown={(e) => startResize(e, column.id)}
                       />
                     ) : null}
@@ -991,7 +996,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                   return (
                     <div
                       key={`ghost:${item.row.id}`}
-                      className="pointer-events-none absolute flex items-center rounded-[8px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-hover)] px-2 text-[12px] text-[var(--text-tertiary)]"
+                      className="pointer-events-none absolute flex items-center rounded-[8px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-hover)] px-2 text-[12px] tabular-nums text-[var(--text-secondary)]"
                       style={{
                         left: (ghost.day - range.start) * dayWidth,
                         top: barTop(index),
@@ -1085,9 +1090,9 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                       <button
                         type="button"
                         onClick={() => void createDated()}
-                        className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                        className={cn(newRowClass, "h-7")}
                       >
-                        <Plus size={15} /> New
+                        <Plus size={14} aria-hidden /> New
                       </button>
                     )}
                   </div>
@@ -1152,7 +1157,7 @@ const TimelineHeader = memo(function TimelineHeader({
           <div
             key={cell.key}
             className={cn(
-              "absolute flex items-center text-[12px] text-[var(--text-tertiary)]",
+              "absolute flex items-center text-[12px] tabular-nums text-[var(--text-tertiary)]",
               spec.bottom === "day" ? "justify-center" : "pl-1.5",
             )}
             style={{
@@ -1165,8 +1170,9 @@ const TimelineHeader = memo(function TimelineHeader({
             {cellWidth >= 18 ? (
               <span
                 className={cn(
-                  "truncate rounded-[4px] px-1 leading-[20px]",
-                  isToday && "bg-[var(--danger)] font-medium text-white",
+                  "truncate px-1 leading-[20px]",
+                  isToday &&
+                    "min-w-5 rounded-full bg-[var(--danger)] text-center font-medium text-white",
                   spec.bottom === "day" && isWeekend(cell.start) && !isToday && "opacity-70",
                 )}
               >
@@ -1261,15 +1267,18 @@ const Bar = memo(function Bar({
         style={{ left: x, top: y, width, height: BAR_HEIGHT }}
       >
         <div
+          // The shadow is a class, not an inline style, so the selection ring can sit on top of it.
           className={cn(
-            "easel-hover flex h-full items-center rounded-[8px] text-[13px] transition-shadow duration-[var(--dur-hover)]",
+            "flex h-full items-center rounded-[8px] text-[13px] transition-shadow",
             readOnly ? "cursor-pointer" : dragging ? "cursor-grabbing" : "cursor-grab",
-            selected && "ring-2 ring-[var(--accent)]/60",
+            dragging
+              ? "shadow-[var(--shadow-card-hover)]"
+              : "shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]",
+            selected && "ring-2 ring-[var(--accent-ring)]",
           )}
           style={{
             background: color ? chipVar(color) : "var(--timeline-bar, var(--bg-primary))",
             color: color ? chipTextVar(color) : "var(--text-primary)",
-            boxShadow: dragging ? "var(--shadow-card-hover)" : "var(--shadow-card)",
             overflow: "clip",
           }}
         >
@@ -1297,13 +1306,13 @@ const Bar = memo(function Bar({
         {linkable ? (
           <span
             data-handle="link"
-            className="absolute top-1/2 z-[2] flex h-3 w-3 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] opacity-0 transition-opacity duration-[var(--dur-hover)] group-hover/bar:opacity-100"
+            className="absolute top-1/2 z-[2] flex h-3 w-3 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] opacity-0 transition-opacity hover:border-[var(--accent)] group-hover/bar:opacity-100 group-focus-within/bar:opacity-100 [@media(pointer:coarse)]:opacity-100"
             style={{ left: width + 3 }}
           />
         ) : null}
         {startLabel ? (
           <span
-            className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[11px] text-[var(--text-tertiary)]"
+            className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[12px] tabular-nums text-[var(--text-secondary)]"
             style={{ right: width + 6 }}
           >
             {startLabel}
@@ -1311,7 +1320,7 @@ const Bar = memo(function Bar({
         ) : null}
         {endLabel && inside ? (
           <span
-            className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[11px] text-[var(--text-tertiary)]"
+            className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[12px] tabular-nums text-[var(--text-secondary)]"
             style={{ left: width + (linkable ? 18 : 6) }}
           >
             {endLabel}
@@ -1359,12 +1368,19 @@ const PanelRow = memo(function PanelRow({
           style={{ width: widths[TITLE_COLUMN] }}
         >
           <PageIcon icon={row.icon} size={14} fallback={false} />
-          <span className="min-w-0 flex-1 truncate text-[14px]">{row.title || "Untitled"}</span>
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-[14px]",
+              !row.title && "text-[var(--text-tertiary)]",
+            )}
+          >
+            {row.title || "Untitled"}
+          </span>
         </button>
         {props.map((p) => (
           <div
             key={p.id}
-            className="flex h-full shrink-0 items-center overflow-hidden border-l border-[var(--border)] px-2 text-[13px]"
+            className="flex h-full shrink-0 items-center overflow-hidden border-l border-[var(--border)] px-2 text-[14px]"
             style={{ width: widths[p.id] }}
           >
             <PropertyCell
@@ -1402,27 +1418,16 @@ function SectionHeader({
       <button
         type="button"
         onClick={onToggle}
+        aria-expanded={!collapsed}
         aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
-        className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+        className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
       >
-        <ChevronRight
-          size={14}
-          className={cn(
-            "transition-transform duration-[var(--dur-hover)]",
-            !collapsed && "rotate-90",
-          )}
-        />
+        <span className="easel-chevron flex" data-open={!collapsed}>
+          <ChevronRight size={14} />
+        </span>
       </button>
-      <span
-        className="truncate rounded-[3px] px-1.5 text-[14px] font-medium leading-[22px]"
-        style={{ background: color ? chipVar(color) : "transparent" }}
-      >
-        {label}
-      </span>
-      <span className="text-[13px] text-[var(--text-tertiary)]">
-        {count}
-        {countSuffix}
-      </span>
+      <GroupLabel label={label} color={color} />
+      <GroupCount count={count} suffix={countSuffix} />
     </>
   );
 }

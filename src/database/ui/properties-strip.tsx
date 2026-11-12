@@ -1,6 +1,5 @@
 "use client";
 
-import { Button } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { ChevronDown, ChevronRight, Plus } from "@/ui/icons";
 import { useState } from "react";
@@ -47,15 +46,19 @@ export function PropertiesStrip({
           <PropertyMenu property={property} store={store} contextMenu>
             <button
               type="button"
-              className="flex h-7 w-[180px] shrink-0 items-center gap-1.5 rounded-[4px] px-1.5 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-7 w-[180px] shrink-0 items-center gap-1.5 rounded-[8px] px-1.5 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] max-sm:w-[132px]"
             >
               {showIcons ? (
-                <Icon name={propertyIcons[property.type] ?? "Square"} size={15} />
+                <Icon
+                  name={propertyIcons[property.type] ?? "Square"}
+                  size={15}
+                  className="shrink-0"
+                />
               ) : null}
               <span className="truncate">{property.name}</span>
             </button>
           </PropertyMenu>
-          <div className="min-h-[28px] min-w-0 flex-1 rounded-[4px] px-1.5 py-1 hover:bg-[var(--bg-hover)]">
+          <div className="easel-hover min-h-[28px] min-w-0 flex-1 rounded-[8px] px-1.5 py-1 hover:bg-[var(--bg-hover)]">
             <PropertyCell
               property={property}
               row={row}
@@ -73,7 +76,7 @@ export function PropertiesStrip({
           <NewPropertyMenu store={store}>
             <button
               type="button"
-              className="flex h-7 items-center gap-1.5 rounded-[4px] px-1.5 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)]"
             >
               <Plus size={15} /> Add a property
             </button>
@@ -81,12 +84,13 @@ export function PropertiesStrip({
           {hiddenCount > 0 || showHidden ? (
             <button
               type="button"
-              className="flex h-7 items-center gap-1 rounded-[4px] px-1.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+              aria-expanded={showHidden}
+              className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[13px] tabular-nums text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
               onClick={() => setShowHidden((v) => !v)}
             >
-              {showHidden ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              {showHidden ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               {showHidden
-                ? "Hide"
+                ? "Hide properties"
                 : `${hiddenCount} more ${hiddenCount === 1 ? "property" : "properties"}`}
             </button>
           ) : null}

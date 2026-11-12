@@ -6,8 +6,9 @@ import { pausedNote } from "@/lib/membership-labels";
 import type { MenuInput } from "@/lib/menu-entries";
 import { relativeTime } from "@/lib/time";
 import { Avatar } from "@/ui/avatar";
-import { Button, iconButtonClass } from "@/ui/button";
-import { AtSign, MoreHorizontal, RefreshCw, RotateCcw, Search, UserMinus } from "@/ui/icons";
+import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
+import { AtSign, MoreHorizontal, RefreshCw, RotateCcw, Search, UserMinus, Users } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { Menu, MenuContent, MenuTrigger } from "@/ui/menu";
 import { EntriesContextMenu, MenuEntries } from "@/ui/menu-entries";
@@ -15,7 +16,14 @@ import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
 import { InviteLinks } from "./invite-links";
-import { SettingsEmpty, SettingsSection, SettingsTable } from "./primitives";
+import {
+  SettingsEmpty,
+  SettingsSearch,
+  SettingsSection,
+  SettingsTable,
+  SettingsTabs,
+  rowActionClass,
+} from "./primitives";
 
 type Member = {
   id: string;
@@ -55,15 +63,25 @@ export function SeatMeter({ label, used, max }: { label: string; used: number; m
   const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
   return (
     <div className="min-w-0 flex-1" data-settings-row>
-      <div className="flex items-baseline justify-between text-[13px]">
-        <span>{label}</span>
-        <span className="tabular-nums text-[var(--text-secondary)]">
-          {used} of {max}
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[14px] font-medium">{label}</span>
+        <span className="text-[12px] tabular-nums text-[var(--text-secondary)]">
+          {used.toLocaleString()} of {max.toLocaleString()}
         </span>
       </div>
-      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--bg-active)]">
+      <div
+        role="progressbar"
+        aria-label={`${label} seats used`}
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-valuenow={Math.min(used, max)}
+        className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--bg-active)]"
+      >
         <div
-          className={`h-full rounded-full ${pct >= 90 ? "bg-[var(--danger)]" : "bg-[var(--accent)]"}`}
+          className={cn(
+            "h-full rounded-full transition-[width] duration-200",
+            pct >= 90 ? "bg-[var(--danger)]" : "bg-[var(--accent)]",
+          )}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -102,6 +120,7 @@ export function MembersSettings({
   discordLinked?: boolean;
 }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const { user: me } = useWorkspace();
   const [list, setList] = useState(members);
   const [seats, setSeats] = useState<SeatUsage | null>(initialSeats ?? null);
@@ -141,25 +160,43 @@ export function MembersSettings({
   };
 
   const setRole = async (m: Member, role: string) => {
-    if (await change(m, { role }, { role, roleSource: "manual" }))
-      toast(`${m.name} is now ${ALL_ROLES.find((r) => r.value === role)?.label.toLowerCase()}`);
+    if (!(await change(m, { role }, { role, roleSource: "manual" }))) return;
+    const label = ALL_ROLES.find((r) => r.value === role)?.label.toLowerCase() ?? role;
+    toast(`${m.name} is now ${/^[aeiou]/.test(label) ? "an" : "a"} ${label}`);
   };
 
-  const setDisabled = (m: Member) =>
-    change(
+  const setDisabled = async (m: Member) => {
+    if (
+      !m.disabled &&
+      !(await confirm({
+        title: `Remove “${m.name}” from the workspace?`,
+        description: "They lose access right away. You can let them back in from the Paused list.",
+        confirmLabel: "Remove member",
+      }))
+    )
+      return;
+    const done = await change(
       m,
       { disabled: !m.disabled },
       m.disabled
         ? { disabled: false, status: "active", statusReason: null }
         : { disabled: true, status: "removed", statusReason: "removed_by_admin" },
     );
+    if (done) toast(m.disabled ? `${m.name} was restored` : `${m.name} was removed`);
+  };
+
+  const copyUsername = (m: Member) =>
+    navigator.clipboard
+      .writeText(`@${m.username}`)
+      .then(() => toast("Username copied"))
+      .catch(() => toast("Could not copy the username", { tone: "error" }));
 
   const memberEntries = (m: Member, lockedOwner: boolean, self: boolean): MenuInput[] => [
     {
       type: "item",
       label: "Copy username",
       icon: <AtSign size={15} />,
-      onSelect: () => void navigator.clipboard.writeText(`@${m.username}`).catch(() => {}),
+      onSelect: () => void copyUsername(m),
     },
     canManage && !lockedOwner && !self && { type: "separator" },
     canManage &&
@@ -180,7 +217,7 @@ export function MembersSettings({
           title="Seats"
           description="Seat limits are set by the Easel platform admins."
         >
-          <div className="flex flex-col gap-4 py-3 sm:flex-row sm:gap-8">
+          <div className="flex flex-col gap-4 py-3 sm:flex-row sm:gap-10">
             <SeatMeter label="Members" used={seats.members} max={seats.maxMembers} />
             <SeatMeter label="Guests" used={seats.guests} max={seats.maxGuests} />
           </div>
@@ -195,7 +232,7 @@ export function MembersSettings({
           canManage && discordLinked ? (
             <Button
               size="sm"
-              variant="subtle"
+              variant="outline"
               loading={syncing}
               onClick={async () => {
                 setSyncing(true);
@@ -203,7 +240,9 @@ export function MembersSettings({
                   const res = await apiPost<{ synced: number; removed: number }>(
                     "/api/members/resync-roles",
                   );
-                  toast(`Synced ${res.synced} members, paused ${res.removed}`);
+                  toast(
+                    `Synced ${res.synced} ${res.synced === 1 ? "member" : "members"}, paused ${res.removed}`,
+                  );
                 } catch {
                   toast("Could not reach Discord", { tone: "error" });
                 } finally {
@@ -211,60 +250,40 @@ export function MembersSettings({
                 }
               }}
             >
-              {syncing ? null : <RefreshCw size={14} />}
+              {syncing ? null : <RefreshCw size={14} aria-hidden />}
               Resync Discord roles
             </Button>
           ) : null
         }
       >
-        <div className="flex flex-wrap items-center gap-2 pb-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 py-2">
           {canManage ? (
-            <div className="flex items-center gap-0.5" role="tablist" aria-label="Member status">
-              {(
-                [
-                  ["active", "Active", active.length],
-                  ["paused", "Paused", paused.length],
-                ] as const
-              ).map(([id, label, count]) => (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === id}
-                  key={id}
-                  onClick={() => setFilter(id)}
-                  className={cn(
-                    "easel-hover h-7 rounded-[8px] px-2 text-[14px]",
-                    filter === id
-                      ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
-                  )}
-                >
-                  {label} <span className="text-[var(--text-tertiary)]">{count}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <label className="ml-auto flex h-7 w-full items-center gap-1.5 rounded-[8px] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border-strong)] focus-within:shadow-[var(--shadow-focus)] sm:w-[200px]">
-            <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
-            <input
-              data-bare
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search people"
-              aria-label="Search people"
-              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--text-tertiary)]"
+            <SettingsTabs
+              label="Member status"
+              value={filter}
+              onChange={setFilter}
+              tabs={[
+                { value: "active", label: "Active", count: active.length },
+                { value: "paused", label: "Paused", count: paused.length },
+              ]}
             />
-          </label>
+          ) : null}
+          <SettingsSearch
+            value={query}
+            onChange={setQuery}
+            placeholder="Search people"
+            className="ml-auto w-full sm:w-[200px]"
+          />
         </div>
 
         <SettingsTable>
           <div data-head className="gap-3">
-            <span className="min-w-0 flex-1">User</span>
-            <span className="hidden w-[110px] sm:block">
+            <span className="min-w-0 flex-1">Name</span>
+            <span className="hidden w-[120px] sm:block">
               {canManage && filter === "paused" ? "Reason" : "Last active"}
             </span>
             <span className="w-[112px] sm:w-[150px]">Role</span>
-            <span className="w-7" />
+            <span className="w-7 shrink-0" />
           </div>
           {shown.map((m) => {
             const lockedOwner = m.role === "owner" && !isOwner;
@@ -277,11 +296,14 @@ export function MembersSettings({
                     <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={28} />
                     <span className="min-w-0">
                       <span
-                        className={cn("block truncate text-[14px]", m.disabled && "opacity-60")}
+                        className={cn(
+                          "block truncate text-[14px] font-medium",
+                          m.disabled && "text-[var(--text-secondary)]",
+                        )}
                       >
                         {m.name}
                         {self ? (
-                          <span className="ml-1.5 text-[12px] text-[var(--text-tertiary)]">
+                          <span className="ml-1.5 text-[12px] font-normal text-[var(--text-tertiary)]">
                             You
                           </span>
                         ) : null}
@@ -294,7 +316,7 @@ export function MembersSettings({
                       </span>
                     </span>
                   </span>
-                  <span className="hidden w-[110px] truncate text-[13px] text-[var(--text-secondary)] sm:block">
+                  <span className="hidden w-[120px] truncate text-[13px] tabular-nums text-[var(--text-secondary)] sm:block">
                     {canManage && filter === "paused"
                       ? (pausedNote({
                           status: "active",
@@ -314,20 +336,20 @@ export function MembersSettings({
                         options={ALL_ROLES.filter((o) => (o.value === "owner" ? isOwner : true))}
                       />
                     ) : (
-                      <span className="text-[14px] text-[var(--text-secondary)]">
+                      <span className="block truncate text-[14px] text-[var(--text-secondary)]">
                         {ALL_ROLES.find((r) => r.value === m.role)?.label ?? m.role}
                       </span>
                     )}
                   </span>
-                  <span className="w-7">
+                  <span className="w-7 shrink-0">
                     <Menu>
                       <MenuTrigger asChild>
                         <button
                           type="button"
                           aria-label={`Actions for ${m.name}`}
-                          className={iconButtonClass}
+                          className={rowActionClass}
                         >
-                          <MoreHorizontal size={16} />
+                          <MoreHorizontal size={16} aria-hidden />
                         </button>
                       </MenuTrigger>
                       <MenuContent align="end">
@@ -341,12 +363,21 @@ export function MembersSettings({
           })}
         </SettingsTable>
         {!shown.length ? (
-          <SettingsEmpty>
+          <SettingsEmpty
+            icon={q ? <Search size={16} /> : <Users size={16} />}
+            description={
+              q
+                ? "Check the spelling, or search by username."
+                : filter === "paused" && canManage
+                  ? "People who were removed, left or are waiting for a seat are listed here."
+                  : undefined
+            }
+          >
             {q
-              ? `No one matches "${query.trim()}".`
+              ? `No one matches “${query.trim()}”`
               : filter === "paused" && canManage
-                ? "Nobody is paused."
-                : "No members to show."}
+                ? "Nobody is paused"
+                : "No members to show"}
           </SettingsEmpty>
         ) : null}
       </SettingsSection>

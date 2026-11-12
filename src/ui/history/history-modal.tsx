@@ -258,27 +258,32 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
       aria-label="Versions"
     >
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] pl-4 pr-2">
-        <DialogPrimitive.Title className="text-[14px] font-semibold">
+        <DialogPrimitive.Title className="min-w-0 truncate text-[14px] font-semibold">
           Page history
         </DialogPrimitive.Title>
-        <button
-          type="button"
-          className={cn(iconButtonClass, "easel-tap-target")}
-          onClick={mobile ? () => setListOpen(false) : close}
-          aria-label={mobile ? "Back to version" : "Close page history"}
+        <Tooltip
+          label={mobile ? "Back to version" : "Close"}
+          shortcut={mobile ? undefined : "Escape"}
         >
-          <X size={16} />
-        </button>
+          <button
+            type="button"
+            className={cn(iconButtonClass, "easel-tap-target")}
+            onClick={mobile ? () => setListOpen(false) : close}
+            aria-label={mobile ? "Back to version" : "Close page history"}
+          >
+            <X size={16} />
+          </button>
+        </Tooltip>
       </div>
       <div
         data-history-list
         className="easel-scroll easel-touch-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3"
       >
         {list.status === "loading" && !list.versions.length ? (
-          <div className="flex flex-col gap-2 p-2 pt-4">
-            <Skeleton className="h-9 w-full" />
-            <Skeleton className="h-9 w-full" />
-            <Skeleton className="h-9 w-[80%]" />
+          <div className="flex flex-col gap-1.5 pt-2">
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-[80%]" />
           </div>
         ) : (
           <VersionList
@@ -293,8 +298,8 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
           />
         )}
         {list.status === "error" ? (
-          <p className="px-2 pt-3 text-[13px] text-[var(--text-secondary)]">
-            Some versions could not be loaded.
+          <p className="px-2 pt-3 text-[13px] text-[var(--text-secondary)] [text-wrap:pretty]">
+            Some versions could not be loaded. Close page history and open it again to retry.
           </p>
         ) : null}
         {list.nextCursor ? (
@@ -302,14 +307,13 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
             size="sm"
             variant="subtle"
             className="mt-1 w-full"
-            disabled={list.loadingMore}
+            loading={list.loadingMore}
             onClick={() =>
               void loadMoreVersions(page.id).catch((error) =>
                 toast(errorText(error, "Could not load more versions"), { tone: "error" }),
               )
             }
           >
-            {list.loadingMore ? <Loader2 size={14} className="easel-spin" /> : null}
             Load older versions
           </Button>
         ) : null}
@@ -344,7 +348,7 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
             <header className="flex h-12 shrink-0 items-center gap-3 border-b border-[var(--border)] px-3 sm:px-4">
               {mobile ? (
                 <Button size="sm" variant="subtle" onClick={() => setListOpen(true)}>
-                  <List size={15} />
+                  <List size={14} aria-hidden />
                   Versions
                 </Button>
               ) : null}
@@ -355,13 +359,17 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
                 ) : null}
               </div>
               {loading && shown ? (
-                <Loader2 size={14} className="easel-spin shrink-0 text-[var(--text-tertiary)]" />
+                <Loader2
+                  size={14}
+                  className="easel-spin shrink-0 text-[var(--text-tertiary)]"
+                  aria-label="Loading version"
+                />
               ) : null}
               <Tooltip label="Nothing earlier to compare with" disabled={!noPrevious} side="bottom">
                 <label
                   className={cn(
                     "flex shrink-0 cursor-pointer select-none items-center gap-2 text-[13px] text-[var(--text-secondary)]",
-                    noPrevious && "cursor-default opacity-60",
+                    noPrevious && "cursor-default opacity-50",
                   )}
                 >
                   Highlight changes
@@ -417,7 +425,7 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
           <div className="mr-auto flex min-w-0 items-center gap-3 text-[13px] text-[var(--text-secondary)]">
             {view?.highlighted ? (
               <>
-                <span className="truncate">{summary}</span>
+                <span className="truncate tabular-nums">{summary}</span>
                 <span className="hidden shrink-0 items-center gap-2 md:flex" aria-hidden>
                   <ins className="easel-diff-ins rounded-[3px] px-1">Added</ins>
                   <del className="easel-diff-del rounded-[3px] px-1">Removed</del>
@@ -454,10 +462,10 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
         <Dialog open={confirming} onOpenChange={(open) => !restoring && setConfirming(open)}>
           <DialogContent maxWidth={420} hideClose aria-describedby={undefined}>
             <div className="px-5 pb-2 pt-5">
-              <DialogPrimitive.Title className="text-[16px] font-semibold">
+              <DialogPrimitive.Title className="text-[16px] font-semibold [text-wrap:balance]">
                 Restore this version?
               </DialogPrimitive.Title>
-              <p className="mt-1.5 text-[14px] leading-5 text-[var(--text-secondary)]">
+              <p className="mt-1.5 text-[14px] leading-5 text-[var(--text-secondary)] [text-wrap:pretty]">
                 The page will be replaced with the version from{" "}
                 {detail ? versionPhrase(detail.createdAt) : "this point"}. The current page is saved
                 to history first, so you can come back to it.
@@ -467,9 +475,8 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
               <Button variant="outline" onClick={() => setConfirming(false)} disabled={restoring}>
                 Cancel
               </Button>
-              <Button variant="primary" onClick={() => void restore()} disabled={restoring}>
-                {restoring ? <Loader2 size={14} className="easel-spin" /> : null}
-                Restore
+              <Button variant="primary" onClick={() => void restore()} loading={restoring}>
+                Restore version
               </Button>
             </div>
           </DialogContent>

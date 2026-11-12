@@ -1,7 +1,8 @@
 import { getAuth } from "@/server/auth/current-user";
 import { type InviteFailure, acceptInvite } from "@/server/tenancy/invites";
-import { WorkspaceBadge } from "@/ui/auth/fields";
+import { AuthProblem, WorkspaceBadge } from "@/ui/auth/fields";
 import { AuthShell } from "@/ui/auth/shell";
+import { Button } from "@/ui/button";
 import { SwitchAccount } from "@/ui/onboarding/switch-account";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -10,7 +11,7 @@ export const metadata = { title: "Invitation", robots: { index: false, follow: f
 
 const PROBLEMS: Record<InviteFailure, { title: string; message: string }> = {
   not_found: {
-    title: "This invitation does not exist",
+    title: "This invitation doesn’t exist",
     message:
       "The link may have been copied incorrectly. Ask the person who invited you for a new one.",
   },
@@ -39,7 +40,7 @@ const PROBLEMS: Record<InviteFailure, { title: string; message: string }> = {
     message: "Ask a workspace admin to make room, then use the link again.",
   },
   membership_inactive: {
-    title: "You do not have access to this workspace",
+    title: "You don’t have access to this workspace",
     message: "Your access was paused or removed. Ask a workspace admin for help.",
   },
 };
@@ -56,16 +57,14 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   return (
     <AuthShell>
       <WorkspaceBadge name="Easel" />
-      <h1 className="text-balance text-[26px] font-bold leading-[1.2]">{problem.title}</h1>
-      <p className="mt-2 text-[15px] text-[var(--text-secondary)]">{problem.message}</p>
-      <div className="mt-6 flex items-center gap-4 text-[14px]">
-        <Link href="/welcome" className="font-medium text-[var(--accent)]">
-          Go to your workspaces
-        </Link>
+      <AuthProblem title={problem.title} message={problem.message}>
+        <Button asChild variant="outline">
+          <Link href="/welcome">Go to your workspaces</Link>
+        </Button>
         {result.reason === "wrong_account" ? (
           <SwitchAccount redirectTo={`/invite/${token}`} />
         ) : null}
-      </div>
+      </AuthProblem>
     </AuthShell>
   );
 }

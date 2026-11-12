@@ -1,7 +1,15 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@/ui/menu";
 import { useEffect, useMemo, useState } from "react";
 import { operatorKind } from "../../operators";
 import type { AggregateFn, BaseField, ViewConfig } from "../../types";
@@ -131,14 +139,25 @@ export function GridFooter(props: {
             <MenuTrigger asChild>
               <button
                 type="button"
-                className={`easel-hover flex h-6 items-center gap-1 rounded-[6px] px-1.5 hover:bg-[var(--bg-hover)] ${fn === "none" ? "opacity-0 group-hover/foot:opacity-100" : ""}`}
+                aria-label={
+                  fn === "none"
+                    ? `Summarise ${field.name}`
+                    : `${field.name}: ${AGGREGATE_LABELS[fn]} ${formatAggregate(field, fn, values[field.id] ?? null, total)}`
+                }
+                className={cn(
+                  "easel-hover flex h-6 min-w-0 items-center gap-1 rounded-[8px] px-1.5 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
+                  fn === "none" &&
+                    "opacity-0 group-hover/foot:opacity-100 group-focus-within/foot:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100",
+                )}
               >
                 {fn === "none" ? (
                   <span className="text-[var(--text-tertiary)]">Summarise</span>
                 ) : (
                   <>
-                    <span className="text-[var(--text-tertiary)]">{AGGREGATE_LABELS[fn]}</span>
-                    <span className="font-medium tabular-nums text-[var(--text-primary)]">
+                    <span className="shrink-0 text-[var(--text-tertiary)]">
+                      {AGGREGATE_LABELS[fn]}
+                    </span>
+                    <span className="truncate font-medium tabular-nums text-[var(--text-primary)]">
                       {formatAggregate(field, fn, values[field.id] ?? null, total)}
                     </span>
                   </>
@@ -146,19 +165,27 @@ export function GridFooter(props: {
               </button>
             </MenuTrigger>
             <MenuContent align="end">
-              {options.map((o) => (
-                <MenuItem
-                  key={o}
-                  onSelect={() => props.onConfig({ aggregates: { ...aggregates, [field.id]: o } })}
-                >
-                  {AGGREGATE_LABELS[o]}
-                </MenuItem>
-              ))}
+              <MenuLabel>Summarise</MenuLabel>
+              <MenuRadioGroup
+                value={fn}
+                onValueChange={(o) =>
+                  props.onConfig({ aggregates: { ...aggregates, [field.id]: o as AggregateFn } })
+                }
+              >
+                {options.map((o) => (
+                  <MenuRadioItem key={o} value={o}>
+                    {AGGREGATE_LABELS[o]}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
             </MenuContent>
           </Menu>
         ) : fn !== "none" ? (
-          <span className="tabular-nums">
-            {formatAggregate(field, fn, values[field.id] ?? null, total)}
+          <span className="flex min-w-0 items-center gap-1 px-1.5">
+            <span className="shrink-0 text-[var(--text-tertiary)]">{AGGREGATE_LABELS[fn]}</span>
+            <span className="truncate font-medium tabular-nums">
+              {formatAggregate(field, fn, values[field.id] ?? null, total)}
+            </span>
           </span>
         ) : null}
       </div>

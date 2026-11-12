@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiPost } from "@/lib/fetcher";
+import { useConfirm } from "@/ui/confirm";
 import { IconPicker } from "@/ui/emoji-picker";
 import { Icon } from "@/ui/icon";
 import {
@@ -33,6 +34,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/me
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useRef, useState } from "react";
 import { boardGroupableTypes, groupableTypes } from "../groups";
@@ -138,11 +140,13 @@ export function ViewSettingsButton({
         if (!next) setPanel("main");
       }}
     >
-      <PopoverTrigger asChild>
-        <button type="button" className={className} aria-label="View settings">
-          <SlidersHorizontal size={16} />
-        </button>
-      </PopoverTrigger>
+      <Tooltip label="View settings" disabled={open}>
+        <PopoverTrigger asChild>
+          <button type="button" className={className} aria-label="View settings">
+            <SlidersHorizontal size={16} />
+          </button>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent
         align="end"
         className="w-[316px] p-1"
@@ -236,6 +240,7 @@ function MainPanel({
   const { database, container, view, updateView, setViewId, refresh, source, sources } = store;
   const { readOnly, ownerPageId } = useDatabase();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [name, setName] = useState(view?.name ?? "");
   if (!database || !container || !view) return null;
 
@@ -263,7 +268,7 @@ function MainPanel({
             <button
               type="button"
               aria-label="Change view icon"
-              className="easel-hover flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] disabled:pointer-events-none"
+              className="easel-hover flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] disabled:pointer-events-none"
             >
               <ViewIcon view={view} size={16} />
             </button>
@@ -279,6 +284,7 @@ function MainPanel({
         </Popover>
         <Input
           aria-label="View name"
+          placeholder="View name"
           value={name}
           disabled={readOnly}
           maxLength={120}
@@ -294,14 +300,14 @@ function MainPanel({
         />
       </div>
       <SettingRow
-        icon={<Icon name={layoutIcons[view.layout]} size={16} />}
+        icon={<Icon name={layoutIcons[view.layout]} size={15} />}
         label="Layout"
         value={layoutLabels[view.layout]}
         onClick={() => onPanel("layout")}
       />
       {NO_PROPERTIES.has(view.layout) ? null : (
         <SettingRow
-          icon={<Settings2 size={16} />}
+          icon={<Settings2 size={15} />}
           label="Property visibility"
           value={`${shownCount} shown`}
           onClick={() => onPanel("properties")}
@@ -310,7 +316,7 @@ function MainPanel({
       {NO_ROW_QUERY.has(view.layout) ? null : (
         <>
           <SettingRow
-            icon={<Filter size={16} />}
+            icon={<Filter size={15} />}
             label="Filter"
             value={
               filterCount ? `${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : "None"
@@ -318,7 +324,7 @@ function MainPanel({
             onClick={onOpenFilter}
           />
           <SettingRow
-            icon={<ArrowDownUp size={16} />}
+            icon={<ArrowDownUp size={15} />}
             label="Sort"
             value={
               view.sorts.length
@@ -331,7 +337,7 @@ function MainPanel({
       )}
       {GROUPABLE_LAYOUTS.has(view.layout) ? (
         <SettingRow
-          icon={<Layers size={16} />}
+          icon={<Layers size={15} />}
           label="Group"
           value={groupName("group")}
           onClick={() => onPanel("group")}
@@ -339,7 +345,7 @@ function MainPanel({
       ) : null}
       {view.layout === "board" || view.layout === "table" ? (
         <SettingRow
-          icon={<Layers size={16} />}
+          icon={<Layers size={15} />}
           label="Sub-group"
           value={groupName("subGroup")}
           onClick={() => onPanel("subGroup")}
@@ -348,7 +354,7 @@ function MainPanel({
       <Divider />
       {(!linked || sources.length > 1) && view.layout !== "dashboard" ? (
         <SettingRow
-          icon={<Database size={16} />}
+          icon={<Database size={15} />}
           label="Data source"
           value={source ? sourceTitle(source) : container.title}
           onClick={() => onPanel("sources")}
@@ -356,7 +362,7 @@ function MainPanel({
       ) : null}
       {readOnly && !view.locked ? null : (
         <ToggleRow
-          icon={<Lock size={16} />}
+          icon={<Lock size={15} />}
           label="Lock view"
           checked={view.locked}
           disabled={!!store.container?.locked}
@@ -364,18 +370,20 @@ function MainPanel({
         />
       )}
       <SettingRow
-        icon={<Link2 size={16} />}
+        icon={<Link2 size={15} />}
         label="Copy link to view"
         chevron={false}
         onClick={() => {
-          void navigator.clipboard.writeText(viewUrl(view, container.pageId, ownerPageId));
-          toast("Link to view copied");
+          navigator.clipboard.writeText(viewUrl(view, container.pageId, ownerPageId)).then(
+            () => toast("Link to view copied"),
+            () => toast("Could not copy the link", { tone: "error" }),
+          );
           onClose();
         }}
       />
       {view.layout === "calendar" ? (
         <SettingRow
-          icon={<CalendarPlus size={16} />}
+          icon={<CalendarPlus size={15} />}
           label="Subscribe in a calendar app"
           chevron={false}
           onClick={onSubscribe}
@@ -383,7 +391,7 @@ function MainPanel({
       ) : null}
       {readOnly || NO_ROW_QUERY.has(view.layout) ? null : (
         <SettingRow
-          icon={<Workflow size={16} />}
+          icon={<Workflow size={15} />}
           label="Data operations"
           chevron={false}
           onClick={() => {
@@ -394,8 +402,9 @@ function MainPanel({
       )}
       {readOnly ? null : (
         <>
+          <Divider />
           <SettingRow
-            icon={<Copy size={16} />}
+            icon={<Copy size={15} />}
             label="Duplicate view"
             chevron={false}
             onClick={async () => {
@@ -410,13 +419,22 @@ function MainPanel({
             }}
           />
           <SettingRow
-            icon={<Trash2 size={16} />}
+            icon={<Trash2 size={15} />}
             label="Delete view"
             chevron={false}
             destructive
             disabled={ownViews <= 1}
             onClick={async () => {
               onClose();
+              if (
+                !(await confirm({
+                  title: `Delete the view “${view.name || "Untitled"}”?`,
+                  description:
+                    "It is removed for everyone. The pages in the database stay as they are.",
+                  confirmLabel: "Delete view",
+                }))
+              )
+                return;
               try {
                 await apiDelete(`/api/views/${view.id}`);
                 setViewId(undefined);
@@ -473,6 +491,7 @@ function LayoutOptions({
 }) {
   const { database, updateView } = store;
   const { readOnly } = useDatabase();
+  const confirm = useConfirm();
   if (!database) return null;
   const options = view.options;
   const set = (patch: ViewOptions) => updateView({ options: patch });
@@ -711,12 +730,21 @@ function LayoutOptions({
         readOnly || !count ? null : (
           <SettingRow
             key="clear"
-            icon={<Trash2 size={16} />}
+            icon={<Trash2 size={15} />}
             label="Remove all widgets"
             chevron={false}
             destructive
-            onClick={() => {
-              if (confirm(`Remove all ${count} widgets from this dashboard?`))
+            onClick={async () => {
+              if (
+                await confirm({
+                  title:
+                    count === 1
+                      ? "Remove the widget from this dashboard?"
+                      : `Remove all ${count} widgets from this dashboard?`,
+                  description: "The data they summarise is not affected.",
+                  confirmLabel: count === 1 ? "Remove widget" : "Remove widgets",
+                })
+              )
                 setDashboard({ ...dashboard, rows: [] });
             }}
           />
@@ -730,7 +758,7 @@ function LayoutOptions({
   const shown = rows.filter(Boolean);
   if (!shown.length)
     return (
-      <p className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">
+      <p className="px-2 py-2 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
         {view.layout === "chart"
           ? "Chart settings live on the chart itself."
           : "Edit the form’s questions and settings in the form builder."}
@@ -750,6 +778,7 @@ function PropertiesPanel({
 }) {
   const { database, view, updateView, refresh } = store;
   const { readOnly } = useDatabase();
+  const { toast } = useToast();
   const [query, setQuery] = useState("");
   if (!database || !view) return null;
   const visible = view.visibleProperties ?? database.properties.map((p) => p.id);
@@ -767,19 +796,19 @@ function PropertiesPanel({
 
   const row = (p: (typeof database.properties)[number], on: boolean) => (
     <div key={p.id} className={cn(rowClass, "cursor-default pr-1")}>
-      <Icon
-        name={propertyIcons[p.type] ?? "Square"}
-        size={16}
-        className="text-[var(--text-secondary)]"
-      />
-      <span className="min-w-0 flex-1 truncate">{p.name}</span>
+      <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
+        <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />
+      </span>
+      <span className={cn("min-w-0 flex-1 truncate", !on && "text-[var(--text-secondary)]")}>
+        {p.name}
+      </span>
       {p.type === "title" ? null : (
         <button
           type="button"
           disabled={readOnly}
           aria-label={on ? `Hide ${p.name}` : `Show ${p.name}`}
           onClick={() => toggle(p.id)}
-          className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:opacity-40"
+          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40"
         >
           {on ? <Eye size={15} /> : <EyeOff size={15} />}
         </button>
@@ -792,11 +821,12 @@ function PropertiesPanel({
       <PanelHeader title="Property visibility" onBack={onBack} onClose={onClose} />
       <div className="relative px-1.5 pb-1">
         <Search
-          size={13}
-          className="pointer-events-none absolute left-3.5 top-[9px] text-[var(--text-tertiary)]"
+          size={14}
+          className="pointer-events-none absolute left-3.5 top-2 text-[var(--text-tertiary)]"
         />
         <Input
           autoFocus
+          aria-label="Search properties"
           placeholder="Search for a property…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -808,7 +838,7 @@ function PropertiesPanel({
         {shown.length > 1 && !readOnly ? (
           <button
             type="button"
-            className="easel-hover rounded-[6px] px-1.5 py-0.5 text-[12px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-6 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)]"
             onClick={() =>
               updateView({
                 visibleProperties: database.properties
@@ -822,6 +852,11 @@ function PropertiesPanel({
         ) : null}
       </div>
       {shown.map((p) => row(p, true))}
+      {!shown.length && !hidden.length ? (
+        <p className="px-2 py-1.5 text-[13px] text-[var(--text-secondary)]">
+          No properties match “{query.trim()}”.
+        </p>
+      ) : null}
       {hidden.length ? (
         <>
           <div className="flex items-center justify-between pr-1">
@@ -829,7 +864,7 @@ function PropertiesPanel({
             {readOnly ? null : (
               <button
                 type="button"
-                className="easel-hover rounded-[6px] px-1.5 py-0.5 text-[12px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-6 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)]"
                 onClick={() =>
                   updateView({ visibleProperties: database.properties.map((p) => p.id) })
                 }
@@ -845,15 +880,19 @@ function PropertiesPanel({
         <>
           <Divider />
           <SettingRow
-            icon={<Plus size={16} />}
+            icon={<Plus size={15} />}
             label="New property"
             chevron={false}
             onClick={async () => {
-              await apiPost(`/api/databases/${database.pageId}/properties`, {
-                name: "Property",
-                type: "text",
-              });
-              await refresh();
+              try {
+                await apiPost(`/api/databases/${database.pageId}/properties`, {
+                  name: "Property",
+                  type: "text",
+                });
+                await refresh();
+              } catch (e) {
+                toast((e as Error).message || "Could not add the property", { tone: "error" });
+              }
             }}
           />
         </>
@@ -902,7 +941,7 @@ function GroupPanel({
       {candidates.map((p) => (
         <SettingRow
           key={p.id}
-          icon={<Icon name={propertyIcons[p.type] ?? "Square"} size={16} />}
+          icon={<Icon name={propertyIcons[p.type] ?? "Square"} size={15} />}
           label={p.name}
           chevron={false}
           disabled={readOnly}
@@ -914,6 +953,11 @@ function GroupPanel({
           }
         />
       ))}
+      {candidates.length ? null : (
+        <p className="px-2 py-1.5 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
+          Add a select, status or person property to group by it.
+        </p>
+      )}
       {current ? (
         <>
           <Divider />
@@ -945,6 +989,7 @@ function SourcesPanel({
   const { container, view, sources, refresh, setViewId } = store;
   const { readOnly } = useDatabase();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const router = useRouter();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -978,10 +1023,20 @@ function SourcesPanel({
 
   const remove = async (source: DataSourceDTO, deleteSource: boolean) => {
     const name = sourceTitle(source);
-    const message = deleteSource
-      ? `Move “${name}” to the trash? Its pages go with it, and its views here are removed.`
-      : `Remove “${name}” from this database? Its views here are removed. The data source itself stays where it is.`;
-    if (!confirm(message)) return;
+    const confirmed = await confirm(
+      deleteSource
+        ? {
+            title: `Move “${name}” to the trash?`,
+            description: "Its pages go with it, and its views here are removed.",
+            confirmLabel: "Move to trash",
+          }
+        : {
+            title: `Remove “${name}” from this database?`,
+            description: "Its views here are removed. The data source itself stays where it is.",
+            confirmLabel: "Remove",
+          },
+    );
+    if (!confirmed) return;
     try {
       await removeDataSource(containerId, source.id, deleteSource);
       if (view.databaseId === source.id) setViewId(undefined);
@@ -1025,7 +1080,15 @@ function SourcesPanel({
               "group/source pr-1",
               (!canSwitch || !source.accessible) && "cursor-default",
             )}
+            role={canSwitch && source.accessible ? "button" : undefined}
+            tabIndex={canSwitch && source.accessible ? 0 : undefined}
+            aria-current={source.id === view.databaseId ? "true" : undefined}
             onClick={() => void switchTo(source)}
+            onKeyDown={(e) => {
+              if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+              e.preventDefault();
+              void switchTo(source);
+            }}
           >
             <PageIcon icon={source.icon} size={16} kind="database" />
             <span className="min-w-0 flex-1 truncate">{sourceTitle(source)}</span>
@@ -1054,13 +1117,13 @@ function SourcesPanel({
         <>
           <Divider />
           <SettingRow
-            icon={<CopyPlus size={16} />}
+            icon={<CopyPlus size={15} />}
             label="New data source"
             chevron={false}
             onClick={() => onPanel("new-source")}
           />
           <SettingRow
-            icon={<Link2 size={16} />}
+            icon={<Link2 size={15} />}
             label="Link existing data source"
             chevron={false}
             onClick={() => onPanel("link-source")}
@@ -1094,7 +1157,7 @@ function SourceMenu({
           type="button"
           aria-label={`Options for ${sourceTitle(source)}`}
           onClick={(e) => e.stopPropagation()}
-          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/source:opacity-100 data-[state=open]:opacity-100"
+          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/source:opacity-100 group-focus-within/source:opacity-100 data-[state=open]:bg-[var(--bg-active)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
         >
           <MoreHorizontal size={15} />
         </button>

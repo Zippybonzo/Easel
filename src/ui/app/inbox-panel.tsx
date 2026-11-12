@@ -7,10 +7,11 @@ import {
   countUnread,
   filterInbox,
 } from "@/lib/inbox";
-import { Check, CheckCheck, ChevronsLeft, ListFilter } from "@/ui/icons";
+import { CheckCheck, ChevronsLeft, Inbox, ListFilter } from "@/ui/icons";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { EmptyState } from "../empty-state";
 import { ErrorBoundary } from "../error-boundary";
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../menu";
+import { Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../menu";
 import { PanelError } from "../panel-error";
 import { Skeleton } from "../skeleton";
 import { Tooltip } from "../tooltip";
@@ -145,20 +146,21 @@ export function InboxPanel({
       }}
     >
       <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-0.5 border-b border-[var(--border)] pl-4 pr-2">
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">Inbox</h2>
+        <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold">Inbox</h2>
         <Menu onOpenChange={setMenuOpen}>
-          <Tooltip label="Filter">
+          <Tooltip label={filter === "unread" ? "Filter: unread" : "Filter: all"}>
             <MenuTrigger asChild>
               <button
                 type="button"
                 aria-label="Filter notifications"
                 className={headerButtonClass({ active: menuOpen })}
               >
-                <ListFilter size={17} />
+                <ListFilter size={16} />
               </button>
             </MenuTrigger>
           </Tooltip>
           <MenuContent align="end" className="w-[160px]">
+            <MenuLabel>Show</MenuLabel>
             <MenuRadioGroup
               value={filter}
               onValueChange={(value) => setFilter(value as InboxFilter)}
@@ -176,17 +178,17 @@ export function InboxPanel({
             onClick={() => void markAllRead()}
             className={headerButtonClass({})}
           >
-            <CheckCheck size={17} />
+            <CheckCheck size={16} />
           </button>
         </Tooltip>
-        <Tooltip label="Close">
+        <Tooltip label="Close" shortcut="Escape">
           <button
             type="button"
             aria-label="Close"
             onClick={() => onClose()}
             className={headerButtonClass({})}
           >
-            <ChevronsLeft size={17} />
+            <ChevronsLeft size={16} />
           </button>
         </Tooltip>
       </div>
@@ -220,7 +222,7 @@ export function InboxPanel({
               />
             ))
           ) : (
-            <InboxEmpty filter={filter} />
+            <InboxEmpty filter={filter} hasRead={items.length > 0} />
           )}
         </ErrorBoundary>
       </div>
@@ -233,7 +235,7 @@ function InboxSkeleton() {
     <div>
       {SKELETON_WIDTHS.map((width, i) => (
         <div key={i} className="flex gap-2.5 px-2 py-2.5">
-          <Skeleton className="h-[26px] w-[26px] shrink-0" style={{ borderRadius: 9999 }} />
+          <Skeleton className="h-[26px] w-[26px] shrink-0" radius={9999} />
           <div className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
             <Skeleton className={`h-[14px] ${width}`} />
             <Skeleton className="h-[12px] w-1/2" />
@@ -244,18 +246,18 @@ function InboxSkeleton() {
   );
 }
 
-function InboxEmpty({ filter }: { filter: InboxFilter }) {
+function InboxEmpty({ filter, hasRead }: { filter: InboxFilter; hasRead: boolean }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-[var(--topbar-height)] text-center">
-      <Check size={48} strokeWidth={1.25} aria-hidden className="text-[var(--text-quaternary)]" />
-      <div className="text-[14px] font-medium text-[var(--text-secondary)]">
-        {filter === "unread" ? "You're all caught up" : "No notifications yet"}
-      </div>
-      {filter === "all" ? (
-        <div className="max-w-[260px] text-[13px] text-[var(--text-tertiary)]">
-          Mentions, comment replies and access requests land here.
-        </div>
-      ) : null}
-    </div>
+    <EmptyState
+      compact
+      className="flex-1 pb-[var(--topbar-height)]"
+      icon={<Inbox size={18} />}
+      title={filter === "unread" ? "You're all caught up" : "No notifications yet"}
+      description={
+        filter === "unread" && hasRead
+          ? "Use the filter to see notifications you have read."
+          : "Mentions, comment replies and access requests land here."
+      }
+    />
   );
 }

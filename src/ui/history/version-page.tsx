@@ -158,8 +158,8 @@ export function VersionPage({
           onReady={onReady}
         />
       ) : (
-        <div className="mt-2 flex items-center gap-2 rounded-[10px] bg-[var(--bg-secondary)] px-3 py-2.5 text-[14px] text-[var(--text-secondary)]">
-          <Database size={16} className="shrink-0" />
+        <div className="mt-2 flex items-start gap-2 rounded-[8px] bg-[var(--bg-secondary)] px-3 py-2.5 text-[14px] leading-5 text-[var(--text-secondary)] [text-wrap:pretty]">
+          <Database size={16} className="mt-0.5 shrink-0" aria-hidden />
           Rows and views are not part of page history. This version keeps the title, icon and cover.
         </div>
       )}

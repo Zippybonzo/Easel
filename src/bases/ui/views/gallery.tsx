@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@/ui/empty-state";
 import { Plus } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -59,18 +60,31 @@ export function GalleryView({
   }
   return (
     <div className="easel-scroll min-h-0 flex-1 overflow-y-auto" data-settled="true">
-      <div className="flex items-center gap-2 px-4 pt-3 text-[13px] text-[var(--text-secondary)]">
-        Cover
-        <Select
-          value={cover?.id ?? "none"}
-          onValueChange={(v) => onConfig({ coverFieldId: v === "none" ? null : v })}
-          options={[
-            { value: "none", label: "No cover" },
-            ...attachments.map((f) => ({ value: f.id, label: f.name })),
-          ]}
-          className="h-7"
+      {/* Only an attachment field can be a cover, so without one there is nothing to choose. */}
+      {attachments.length ? (
+        <div className="flex h-7 items-center gap-1 px-4 pt-3 text-[13px] text-[var(--text-secondary)]">
+          <span id="gallery-cover-label">Cover</span>
+          <Select
+            value={cover?.id ?? "none"}
+            onValueChange={(v) => onConfig({ coverFieldId: v === "none" ? null : v })}
+            options={[
+              { value: "none", label: "No cover" },
+              ...attachments.map((f) => ({ value: f.id, label: f.name })),
+            ]}
+            className="h-7 text-[13px]"
+          />
+        </div>
+      ) : null}
+      {win.loaded() && total === 0 && !canEdit ? (
+        <EmptyState
+          compact
+          title={
+            win.spec.search || win.spec.filter?.conditions.length
+              ? "No records match"
+              : "No records yet"
+          }
         />
-      </div>
+      ) : null}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3 p-4">
         {records.map((r) => (
           <RecordCard
@@ -92,9 +106,9 @@ export function GalleryView({
                 onOpenRecord(created.id);
               }
             }}
-            className="easel-hover flex min-h-[120px] items-center justify-center gap-1.5 rounded-[10px] border border-dashed border-[var(--border-strong)] text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex min-h-[120px] items-center justify-center gap-1.5 rounded-[12px] border border-dashed border-[var(--border-strong)] text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
           >
-            <Plus size={15} /> New record
+            <Plus size={15} aria-hidden /> New record
           </button>
         ) : null}
       </div>

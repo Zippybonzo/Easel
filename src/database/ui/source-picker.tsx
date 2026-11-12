@@ -95,7 +95,7 @@ export function SourcePicker({
           className="min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
         />
         {results === null ? (
-          <Loader2 size={13} className="shrink-0 animate-spin text-[var(--text-tertiary)]" />
+          <Loader2 size={14} className="easel-spin shrink-0 text-[var(--text-tertiary)]" />
         ) : null}
       </div>
       <div
@@ -116,7 +116,7 @@ export function SourcePicker({
               onMouseMove={() => setActive(index)}
               onClick={() => onSelect(db)}
               className={cn(
-                "flex min-h-[42px] w-full items-center gap-2.5 rounded-[8px] px-2 py-1 text-left",
+                "flex min-h-[42px] w-full items-center gap-2.5 rounded-[8px] px-2 py-1 text-left outline-none",
                 index === active && "bg-[var(--bg-hover)]",
               )}
             >
@@ -135,8 +135,8 @@ export function SourcePicker({
           );
         })}
         {results !== null && !shown.length ? (
-          <div className="px-2 py-4 text-center text-[13px] text-[var(--text-tertiary)]">
-            {query.trim() ? "No data sources match" : "No databases yet"}
+          <div className="px-2 py-4 text-center text-[13px] text-[var(--text-secondary)]">
+            {query.trim() ? `No data sources match “${query.trim()}”` : "No databases yet"}
           </div>
         ) : null}
       </div>
@@ -163,13 +163,13 @@ export function SourceThenLayout({
           type="button"
           aria-label="Choose another data source"
           onClick={() => setPicked(null)}
-          className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
         >
           <ChevronLeft size={16} />
         </button>
         <PageIcon icon={picked.icon} size={16} kind="database" />
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{picked.title}</span>
-        {busy ? <Loader2 size={13} className="animate-spin text-[var(--text-tertiary)]" /> : null}
+        {busy ? <Loader2 size={14} className="easel-spin text-[var(--text-tertiary)]" /> : null}
       </div>
       <div className="px-1.5 pb-1 pt-0.5 text-[12px] font-medium text-[var(--text-tertiary)]">
         Choose a layout

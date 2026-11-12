@@ -10,7 +10,8 @@ import {
 } from "@/server/formulas";
 import { propTypeMap, toFormulaValue } from "@/server/formulas/bridge";
 import { Button } from "@/ui/button";
-import { AlertCircle, Check } from "@/ui/icons";
+import { AlertCircle } from "@/ui/icons";
+import { useToast } from "@/ui/toast";
 import { type CompletionContext, autocompletion, closeBrackets } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
@@ -31,6 +32,7 @@ export function FormulaEditor({
   const viewRef = useRef<EditorView | null>(null);
   const [expression, setExpression] = useState(property.config?.expression ?? "");
   const [saving, setSaving] = useState(false);
+  const { toast } = useToast();
 
   const propTypes = useMemo(
     () => propTypeMap((database?.properties ?? []).filter((p) => p.id !== property.id)),
@@ -111,12 +113,12 @@ export function FormulaEditor({
     <div className="w-[420px] p-2">
       <div
         ref={host}
-        className="overflow-hidden rounded-[4px] bg-[var(--bg-hover)]"
+        className="overflow-hidden rounded-[8px] bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]"
         style={!compiled.ok ? { boxShadow: "inset 0 0 0 1px var(--danger)" } : undefined}
       />
       {!compiled.ok ? (
-        <p className="mt-1.5 flex items-start gap-1.5 text-[12px] text-[var(--danger)]">
-          <AlertCircle size={13} className="mt-0.5 shrink-0" />
+        <p className="mt-1.5 flex items-start gap-1.5 text-[12px] leading-[16px] text-[var(--danger)]">
+          <AlertCircle size={14} className="mt-px shrink-0" />
           <span>
             {compiled.error.message}
             {compiled.error.position ? ` (at character ${compiled.error.position + 1})` : ""}
@@ -124,14 +126,14 @@ export function FormulaEditor({
         </p>
       ) : (
         <>
-          <p className="mt-1.5 text-[12px] text-[var(--text-tertiary)]">
+          <p className="mt-1.5 text-[12px] leading-[16px] text-[var(--text-secondary)]">
             Returns {resultTypeName(compiled.compiled.resultType)}
             {compiled.compiled.dependencies.length
               ? ` · uses ${compiled.compiled.dependencies.join(", ")}`
               : ""}
           </p>
           {preview !== null ? (
-            <p className="mt-1 truncate rounded-[4px] bg-[var(--bg-hover)] px-2 py-1 text-[12px] text-[var(--text-secondary)]">
+            <p className="mt-1.5 truncate rounded-[8px] bg-[var(--bg-hover)] px-2 py-1 text-[12px] leading-[16px] text-[var(--text-secondary)]">
               Preview: {preview}
             </p>
           ) : null}
@@ -141,7 +143,8 @@ export function FormulaEditor({
         size="sm"
         variant="primary"
         className="mt-2"
-        disabled={!compiled.ok || saving}
+        disabled={!compiled.ok}
+        loading={saving}
         onClick={async () => {
           if (!compiled.ok) return;
           setSaving(true);
@@ -153,12 +156,15 @@ export function FormulaEditor({
               },
             });
             refresh();
+            toast("Formula saved");
+          } catch (e) {
+            toast((e as Error).message || "Could not save the formula", { tone: "error" });
           } finally {
             setSaving(false);
           }
         }}
       >
-        <Check size={14} /> Done
+        Save formula
       </Button>
     </div>
   );

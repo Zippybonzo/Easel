@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/ui/button";
 import { AlertTriangle } from "@/ui/icons";
 import { Component, type ReactNode } from "react";
 
@@ -61,7 +62,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.props.fallback) return this.props.fallback({ error, reset: this.reset });
     return (
       <ErrorNotice
-        title={`${this.props.label ?? "This section"} failed to load`}
+        title={`${this.props.label ?? "This section"} couldn’t be loaded`}
         onRetry={this.reset}
         compact={this.props.compact}
       />
@@ -86,26 +87,29 @@ export function ErrorNotice({
       className={
         compact
           ? "flex items-center gap-2 px-2 py-1.5 text-[13px] text-[var(--text-secondary)]"
-          : "flex items-start gap-3 rounded-[10px] bg-[var(--bg-hover)] px-4 py-3 text-[14px] text-[var(--text-secondary)]"
+          : "flex items-start gap-3 rounded-[12px] bg-[var(--bg-hover)] px-4 py-3 text-[14px] text-[var(--text-secondary)]"
       }
     >
       <AlertTriangle
         size={compact ? 14 : 16}
-        className="mt-[3px] shrink-0 text-[var(--text-tertiary)]"
+        className={`shrink-0 text-[var(--text-tertiary)] ${compact ? "" : "mt-[3px]"}`}
         aria-hidden
       />
       <div className="min-w-0 flex-1">
-        <div className="font-medium text-[var(--text-primary)]">{title}</div>
-        {compact ? null : <div className="mt-0.5 text-[13px]">{detail}</div>}
+        <div className="font-medium text-[var(--text-primary)] [text-wrap:balance]">{title}</div>
+        {compact ? null : (
+          <div className="mt-0.5 text-[13px] leading-[18px] [text-wrap:pretty]">{detail}</div>
+        )}
       </div>
       {onRetry ? (
-        <button
-          type="button"
+        <Button
+          variant="subtle"
+          size={compact ? "xs" : "sm"}
           onClick={onRetry}
-          className="easel-hover shrink-0 rounded-[8px] px-2 py-1 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="-my-0.5 shrink-0"
         >
           Try again
-        </button>
+        </Button>
       ) : null}
     </div>
   );

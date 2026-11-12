@@ -7,6 +7,7 @@ import { Chip } from "@/ui/chip";
 import { EmptyState } from "@/ui/empty-state";
 import { Plus } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
+import { useToast } from "@/ui/toast";
 import { useCallback, useEffect, useState } from "react";
 import type {
   BaseField,
@@ -43,6 +44,7 @@ export function KanbanView({
   onOpenRecord: (id: number) => void;
 }) {
   const { baseId, canEdit } = useBase();
+  const { toast } = useToast();
   const selects = fields.filter((f) => f.type === "single_select");
   const stack =
     fields.find((f) => f.id === config.stackFieldId && f.type === "single_select") ?? null;
@@ -106,10 +108,10 @@ export function KanbanView({
   if (!stack)
     return (
       <EmptyState
-        title="Pick a field to stack cards by"
+        title="Choose a field to stack cards by"
         description={
           selects.length
-            ? "Kanban columns come from a single select field's options."
+            ? "Kanban columns come from a single select field’s options."
             : "Add a single select field to this table first."
         }
         action={
@@ -119,7 +121,7 @@ export function KanbanView({
               placeholder="Choose a field"
               onValueChange={(v) => onConfig({ stackFieldId: v })}
               options={selects.map((f) => ({ value: f.id, label: f.name }))}
-              className="shadow-[inset_0_0_0_1px_var(--border)]"
+              className="h-8 min-w-[200px] justify-between shadow-[inset_0_0_0_1px_var(--border)]"
             />
           ) : null
         }
@@ -146,6 +148,13 @@ export function KanbanView({
 
   return (
     <div className="easel-scroll flex min-h-0 flex-1 gap-3 overflow-x-auto p-4" data-settled="true">
+      {!stack.config.options?.length && columns.every((c) => !c.total) ? (
+        <EmptyState
+          className="flex-1"
+          title={`“${stack.name}” has no options yet`}
+          description="Add options to the field and each one becomes a column."
+        />
+      ) : null}
       {columns.map((col) => {
         const option = stack.config.options?.find((o) => o.id === col.key);
         if (!col.key && !col.total) return null;
@@ -170,14 +179,18 @@ export function KanbanView({
               over === col.key ? "bg-[var(--bg-active)]" : "bg-[var(--bg-sidebar)]",
             )}
           >
-            <header className="flex h-8 items-center gap-2 px-1.5">
-              {option ? (
-                <Chip color={option.color}>{option.name}</Chip>
-              ) : (
-                <span className="text-[13px] text-[var(--text-secondary)]">No {stack.name}</span>
-              )}
-              <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
-                {col.total}
+            <header className="flex h-8 shrink-0 items-center gap-2 px-1.5">
+              <span className="flex min-w-0">
+                {option ? (
+                  <Chip color={option.color}>{option.name}</Chip>
+                ) : (
+                  <span className="truncate text-[14px] text-[var(--text-secondary)]">
+                    No {stack.name}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]">
+                {col.total.toLocaleString()}
               </span>
             </header>
             <div className="easel-scroll flex min-h-[40px] flex-1 flex-col gap-2 overflow-y-auto p-0.5">
@@ -200,13 +213,22 @@ export function KanbanView({
                 <Button
                   size="sm"
                   variant="subtle"
+                  className="shrink-0"
                   onClick={async () => {
-                    const more = await fetchColumn(col.key, col.records.length);
-                    setColumns((cols) =>
-                      cols.map((c) =>
-                        c.key === col.key ? { ...c, records: [...c.records, ...more.records] } : c,
-                      ),
-                    );
+                    try {
+                      const more = await fetchColumn(col.key, col.records.length);
+                      setColumns((cols) =>
+                        cols.map((c) =>
+                          c.key === col.key
+                            ? { ...c, records: [...c.records, ...more.records] }
+                            : c,
+                        ),
+                      );
+                    } catch (e) {
+                      toast((e as Error).message || "Could not load more records", {
+                        tone: "error",
+                      });
+                    }
                   }}
                 >
                   Load more
@@ -229,9 +251,9 @@ export function KanbanView({
                     onOpenRecord(created.id);
                   }
                 }}
-                className="easel-hover mt-1 flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                className="easel-hover mt-1 flex h-[30px] shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
               >
-                <Plus size={14} /> New
+                <Plus size={15} aria-hidden /> New record
               </button>
             ) : null}
           </section>

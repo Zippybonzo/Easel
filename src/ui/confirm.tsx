@@ -34,10 +34,15 @@ const ConfirmContext = createContext<Confirm | null>(null);
  * it replaces: `if (!(await confirm({ title: "Delete this view?" }))) return;`
  */
 export function useConfirm(): Confirm {
-  const confirm = useContext(ConfirmContext);
-  if (!confirm) throw new Error("useConfirm must be used inside <ConfirmProvider>");
-  return confirm;
+  return useContext(ConfirmContext) ?? nativeConfirm;
 }
+
+/** Outside the provider (an isolated render, a test) the browser's own dialog still asks. */
+const nativeConfirm: Confirm = async ({ title, description }) => {
+  if (typeof window === "undefined") return false;
+  const text = [title, description].filter((part) => typeof part === "string").join("\n\n");
+  return window.confirm(text || "Are you sure?");
+};
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [options, setOptions] = useState<ConfirmOptions | null>(null);

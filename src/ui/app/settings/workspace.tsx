@@ -1,6 +1,6 @@
 "use client";
 
-import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { ApiError, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { formatBytes } from "@/lib/upload";
 import { Button } from "@/ui/button";
 import { IconPicker } from "@/ui/emoji-picker";
@@ -8,9 +8,9 @@ import { Input, Select, Switch } from "@/ui/inputs";
 import type { PageIconValue } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../providers";
-import { SettingsNote, SettingsRow, SettingsSection } from "./primitives";
+import { SettingsCode, SettingsNote, SettingsRow, SettingsSection } from "./primitives";
 
 type Quotas = {
   storageBytes: number;
@@ -36,6 +36,7 @@ export function WorkspaceSettingsForm({
   const [iconFileId, setIconFileId] = useState<string | null>(workspace.iconFileId ?? null);
   const [quotas, setQuotas] = useState<Quotas | null>(null);
   const [exporting, setExporting] = useState(false);
+  const savedName = useRef(workspace.name);
 
   useEffect(() => {
     if (!canManage) return;
@@ -58,22 +59,43 @@ export function WorkspaceSettingsForm({
       }
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
       toast("Saved");
-    } catch {
-      toast("Could not save", { tone: "error" });
+      return true;
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Could not save", { tone: "error" });
+      return false;
     }
   };
 
-  const setFlag = (key: string, v: unknown) => {
+  const setFlag = async (key: string, v: unknown) => {
+    const before = settings[key];
     setSettings((s: any) => ({ ...s, [key]: v }));
-    void patch({ settings: { [key]: v } });
+    if (!(await patch({ settings: { [key]: v } })))
+      setSettings((s: any) => ({ ...s, [key]: before }));
   };
 
-  const retention = (key: "fullDays" | "dailyDays" | "weeklyDays", raw: string) => {
-    const n = Number(raw);
-    if (!Number.isInteger(n) || n < 1 || n === settings.versionRetention?.[key]) return;
-    const next = { ...settings.versionRetention, [key]: n };
+  const setIcon = async (fileId: string | null) => {
+    const before = iconFileId;
+    setIconFileId(fileId);
+    if (!(await patch({ iconFileId: fileId }))) setIconFileId(before);
+  };
+
+  const retention = async (
+    key: "fullDays" | "dailyDays" | "weeklyDays",
+    input: HTMLInputElement,
+  ) => {
+    const before = settings.versionRetention;
+    const n = Number(input.value);
+    if (!Number.isInteger(n) || n < 1 || n > 3650) {
+      input.value = String(before?.[key] ?? "");
+      return;
+    }
+    if (n === before?.[key]) return;
+    const next = { ...before, [key]: n };
     setSettings((s: any) => ({ ...s, versionRetention: next }));
-    void patch({ settings: { versionRetention: next } });
+    if (!(await patch({ settings: { versionRetention: next } }))) {
+      setSettings((s: any) => ({ ...s, versionRetention: before }));
+      input.value = String(before?.[key] ?? "");
+    }
   };
 
   const iconValue: PageIconValue = iconFileId ? { type: "file", fileId: iconFileId } : null;
@@ -89,7 +111,7 @@ export function WorkspaceSettingsForm({
               <PopoverTrigger asChild disabled={!canManage}>
                 <button
                   type="button"
-                  className="easel-hover flex h-11 w-11 items-center justify-center rounded-[10px] hover:bg-[var(--bg-hover)] disabled:pointer-events-none"
+                  className="easel-hover flex h-11 w-11 items-center justify-center rounded-[12px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)] disabled:pointer-events-none data-[state=open]:bg-[var(--bg-hover)]"
                   aria-label="Change workspace icon"
                 >
                   {iconFileId ? (
@@ -99,8 +121,11 @@ export function WorkspaceSettingsForm({
                       className="h-9 w-9 rounded-[8px] object-cover"
                     />
                   ) : (
-                    <span className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--bg-active)] text-[17px] font-semibold text-[var(--text-secondary)]">
-                      {workspace.name.slice(0, 1).toUpperCase()}
+                    <span
+                      aria-hidden
+                      className="flex h-9 w-9 items-center justify-center rounded-[8px] bg-[var(--bg-active)] text-[16px] font-semibold text-[var(--text-secondary)]"
+                    >
+                      {(workspace.name.trim().slice(0, 1) || "?").toUpperCase()}
                     </span>
                   )}
                 </button>
@@ -109,15 +134,8 @@ export function WorkspaceSettingsForm({
                 <IconPicker
                   allowedTabs={["Upload"]}
                   value={iconValue}
-                  onChange={async (next) => {
-                    const fileId = next?.type === "file" ? next.fileId : null;
-                    setIconFileId(fileId);
-                    await patch({ iconFileId: fileId });
-                  }}
-                  onRemove={async () => {
-                    setIconFileId(null);
-                    await patch({ iconFileId: null });
-                  }}
+                  onChange={(next) => void setIcon(next?.type === "file" ? next.fileId : null)}
+                  onRemove={() => void setIcon(null)}
                 />
               </PopoverContent>
             </Popover>
@@ -126,17 +144,24 @@ export function WorkspaceSettingsForm({
         <SettingsRow
           label="Name"
           htmlFor="settings-workspace-name"
-          description="You can use your organisation's name or your community's."
+          description="You can use your organisation’s name or your community’s."
           control={
             <Input
               id="settings-workspace-name"
-              className="w-[240px]"
+              className="w-[240px] max-w-full"
               defaultValue={workspace.name}
               disabled={!canManage}
               maxLength={120}
               onBlur={(e) => {
                 const name = e.target.value.trim();
-                if (name && name !== workspace.name) void patch({ name });
+                if (!name) e.target.value = savedName.current;
+                else if (name !== savedName.current) {
+                  savedName.current = name;
+                  void patch({ name });
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
               }}
             />
           }
@@ -144,11 +169,7 @@ export function WorkspaceSettingsForm({
         <SettingsRow
           label="Address"
           description="The workspace address is set when the workspace is created."
-          control={
-            <code className="rounded-[6px] bg-[var(--bg-hover)] px-2 py-1 font-mono text-[12px] text-[var(--text-secondary)]">
-              /w/{workspace.slug}
-            </code>
-          }
+          control={<SettingsCode>/w/{workspace.slug}</SettingsCode>}
         />
       </SettingsSection>
 
@@ -170,9 +191,11 @@ export function WorkspaceSettingsForm({
         />
         <SettingsRow
           label="Page analytics"
+          htmlFor="settings-page-analytics"
           description="Record page views and show view counts to members."
           control={
             <Switch
+              id="settings-page-analytics"
               checked={settings.pageAnalyticsEnabled !== false}
               disabled={!canManage}
               onCheckedChange={(v) => setFlag("pageAnalyticsEnabled", v)}
@@ -181,9 +204,11 @@ export function WorkspaceSettingsForm({
         />
         <SettingsRow
           label="Anonymous form responses"
+          htmlFor="settings-anonymous-forms"
           description="Let forms accept responses from people who are not signed in."
           control={
             <Switch
+              id="settings-anonymous-forms"
               checked={settings.allowAnonymousForms !== false}
               disabled={!canManage}
               onCheckedChange={(v) => setFlag("allowAnonymousForms", v)}
@@ -192,9 +217,11 @@ export function WorkspaceSettingsForm({
         />
         <SettingsRow
           label="Admins can open private teamspaces"
+          htmlFor="settings-admins-private"
           description="Turn off to keep private teamspaces private from admins too."
           control={
             <Switch
+              id="settings-admins-private"
               checked={settings.adminsSeePrivateTeamspaces !== false}
               disabled={!canManage}
               onCheckedChange={(v) => setFlag("adminsSeePrivateTeamspaces", v)}
@@ -234,10 +261,14 @@ export function WorkspaceSettingsForm({
                   type="number"
                   min={1}
                   max={3650}
-                  className="w-20 text-right"
+                  inputMode="numeric"
+                  className="w-20 text-right tabular-nums"
                   disabled={!canManage}
                   defaultValue={settings.versionRetention?.[key]}
-                  onBlur={(e) => retention(key, e.target.value)}
+                  onBlur={(e) => void retention(key, e.currentTarget)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
                 />
                 days
               </span>
@@ -268,7 +299,7 @@ export function WorkspaceSettingsForm({
                   }
                 }}
               >
-                Export
+                Start export
               </Button>
             }
           />
@@ -288,14 +319,14 @@ export function WorkspaceSettingsForm({
                 ["Pages", quotas.maxPages.toLocaleString()],
                 ["Members", quotas.maxMembers.toLocaleString()],
                 ["Guests", quotas.maxGuests.toLocaleString()],
-                ["Guest invites a day", quotas.guestInvitesPerDay],
-                ["Exports a day", quotas.exportsPerDay],
-                ["API tokens each", quotas.apiTokensPerUser],
+                ["Guest invites a day", quotas.guestInvitesPerDay.toLocaleString()],
+                ["Exports a day", quotas.exportsPerDay.toLocaleString()],
+                ["API tokens each", quotas.apiTokensPerUser.toLocaleString()],
               ] as const
             ).map(([label, value]) => (
-              <div key={label} className="py-3" data-settings-row>
-                <div className="text-[12px] text-[var(--text-secondary)]">{label}</div>
-                <div className="text-[15px] tabular-nums">{value}</div>
+              <div key={label} className="py-2.5" data-settings-row>
+                <div className="text-[12px] leading-4 text-[var(--text-secondary)]">{label}</div>
+                <div className="mt-0.5 text-[14px] font-medium leading-5 tabular-nums">{value}</div>
               </div>
             ))}
           </div>

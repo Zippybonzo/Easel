@@ -7,7 +7,7 @@ import { Check, MessageSquare, RotateCcw } from "@/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "../app/providers";
 import { Button } from "../button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader } from "../dialog";
+import { useConfirm } from "../confirm";
 import { EmptyState } from "../empty-state";
 import { PanelError } from "../panel-error";
 import { PersonRowsSkeleton } from "../skeleton";
@@ -36,8 +36,8 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
   const loadedRef = useRef(false);
   const [members, setMembers] = useState<Member[]>([]);
   const [filter, setFilter] = useState<ThreadFilter>("open");
-  const [pendingDelete, setPendingDelete] = useState<CommentDTO | null>(null);
   const { toast } = useToast();
+  const confirm = useConfirm();
   const moderator = user.role === "owner" || user.role === "admin";
   const [compose, setCompose] = useState<{
     blockId: string | null;
@@ -87,12 +87,20 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
   }, []);
 
   const attempt = async (fn: () => Promise<unknown>, failure: string) => {
+    let ok = true;
     try {
       await fn();
     } catch (error) {
-      toast(error instanceof Error && error.message ? error.message : failure);
+      ok = false;
+      toast(error instanceof Error && error.message ? error.message : failure, { tone: "error" });
     }
     await load();
+    return ok;
+  };
+
+  // The composer keeps its draft when this throws, so a failed send loses nothing typed.
+  const send = async (fn: () => Promise<unknown>, failure: string) => {
+    if (!(await attempt(fn, failure))) throw new Error(failure);
   };
 
   useEffect(() => {
@@ -154,8 +162,27 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
       await navigator.clipboard.writeText(`${location.href.split("#")[0]}#comment-${id}`);
       toast("Link copied");
     } catch {
-      toast("Could not copy the link");
+      toast("Could not copy the link", { tone: "error" });
     }
+  };
+
+  const toggleResolved = (root: CommentDTO) =>
+    attempt(async () => {
+      await apiPost(`/api/comments/${root.id}/resolve`, { pageId, resolved: !root.resolved });
+      toast(root.resolved ? "Thread reopened" : "Thread resolved");
+    }, "Could not update the thread");
+
+  const remove = async (comment: CommentDTO, isRoot: boolean) => {
+    const ok = await confirm({
+      title: isRoot ? "Delete this thread?" : "Delete this comment?",
+      description: isRoot ? "The first comment and all of its replies will be deleted." : undefined,
+      confirmLabel: isRoot ? "Delete thread" : "Delete comment",
+    });
+    if (!ok) return;
+    await attempt(
+      () => apiDelete(`/api/comments/${comment.id}`),
+      isRoot ? "Could not delete the thread" : "Could not delete the comment",
+    );
   };
 
   const empty =
@@ -169,29 +196,37 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
 
   return (
     <div className="flex min-h-full flex-col">
-      <div className="flex gap-1 px-3 py-2">
-        {FILTERS.map((f) => (
-          <button
-            type="button"
-            key={f.id}
-            onClick={() => setFilter(f.id)}
-            aria-pressed={filter === f.id}
-            className={cn(
-              "easel-hover h-7 rounded-[8px] px-2.5 text-[13px] font-medium",
-              filter === f.id
-                ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
-                : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
+      <div className="flex gap-0.5 px-3 py-2">
+        {FILTERS.map((f) => {
+          const count = filterThreads(threads, f.id).length;
+          return (
+            <button
+              type="button"
+              key={f.id}
+              onClick={() => setFilter(f.id)}
+              aria-pressed={filter === f.id}
+              className={cn(
+                "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px]",
+                filter === f.id
+                  ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
+              )}
+            >
+              {f.label}
+              {count ? (
+                <span className="text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
+                  {count}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
       {compose ? (
-        <div className="mx-2 mb-2 rounded-[12px] bg-[var(--bg-sidebar)] px-2 py-2">
+        <div className="mx-2 mb-2 rounded-[12px] bg-[var(--bg-sidebar)] p-2">
           {compose.quote ? (
-            <div className="mb-1.5 line-clamp-2 border-l-2 border-[var(--color-text-orange)] pl-2 text-[13px] text-[var(--text-secondary)]">
+            <div className="mb-1.5 line-clamp-2 border-l-2 border-[var(--color-text-orange)] pl-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
               {compose.quote}
             </div>
           ) : null}
@@ -202,12 +237,8 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
             placeholder={compose.blockId ? "Comment on this block…" : "Add a comment…"}
             onCancel={() => setCompose(null)}
             onSubmit={async (body) => {
-              const target = compose;
+              await send(() => post(body, undefined, compose.blockId), "Could not add the comment");
               setCompose(null);
-              await attempt(
-                () => post(body, undefined, target.blockId),
-                "Could not add the comment",
-              );
             }}
           />
         </div>
@@ -222,12 +253,19 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
               <div
                 key={root.threadId}
                 id={`thread-${root.threadId}`}
-                className="mx-2 mb-1 rounded-[12px] px-2 py-1.5 transition-colors hover:bg-[var(--bg-sidebar)]"
+                className="mx-2 mb-1 rounded-[12px] px-2 py-1.5 transition-colors hover:bg-[var(--bg-sidebar)] focus-within:bg-[var(--bg-sidebar)]"
               >
+                {root.resolved ? (
+                  <div className="mb-0.5 flex items-center gap-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+                    <Check size={14} aria-hidden />
+                    Resolved
+                  </div>
+                ) : null}
                 {quote ? (
                   <button
                     type="button"
-                    className="mb-1 line-clamp-2 w-full border-l-2 border-[var(--color-text-orange)] pl-2 text-left text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    title="Show in page"
+                    className="easel-hover mb-1 line-clamp-2 w-full border-l-2 border-[var(--color-text-orange)] pl-2 text-left text-[13px] leading-[18px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     onClick={() => revealAnchor(root.blockId, root.threadId)}
                   >
                     {quote}
@@ -249,53 +287,34 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
                       )
                     }
                     onEdit={async (body) => {
-                      await attempt(
+                      await send(
                         () => apiPatch(`/api/comments/${c.id}`, { body }),
                         "Could not save the comment",
                       );
                     }}
-                    onDelete={() =>
-                      c.id === root.id
-                        ? setPendingDelete(c)
-                        : attempt(() => apiDelete(`/api/comments/${c.id}`), "Could not delete")
-                    }
+                    onDelete={() => void remove(c, c.id === root.id)}
                     onCopyLink={() => copyLink(c.id)}
-                    onToggleResolved={
-                      c.id === root.id
-                        ? () =>
-                            attempt(async () => {
-                              await apiPost(`/api/comments/${root.id}/resolve`, {
-                                pageId,
-                                resolved: !root.resolved,
-                              });
-                              toast(root.resolved ? "Thread reopened" : "Thread resolved");
-                            }, "Could not update the thread")
-                        : undefined
-                    }
+                    onToggleResolved={c.id === root.id ? () => toggleResolved(root) : undefined}
                   />
                 ))}
-                <div className="mt-1 flex items-start gap-2 pb-1 pl-8">
+                <div className="mt-1 flex items-start gap-1.5 pb-1 pl-8">
                   <Composer
-                    className="flex-1"
+                    className="min-w-0 flex-1"
                     members={members}
                     placeholder="Reply…"
-                    onSubmit={(body) => attempt(() => post(body, root.threadId), "Could not reply")}
+                    onSubmit={(body) => send(() => post(body, root.threadId), "Could not reply")}
                   />
                   <Button
                     size="xs"
                     variant="subtle"
-                    className="mt-0.5"
-                    onClick={() =>
-                      attempt(async () => {
-                        await apiPost(`/api/comments/${root.id}/resolve`, {
-                          pageId,
-                          resolved: !root.resolved,
-                        });
-                        toast(root.resolved ? "Thread reopened" : "Thread resolved");
-                      }, "Could not update the thread")
-                    }
+                    className="mt-1"
+                    onClick={() => toggleResolved(root)}
                   >
-                    {root.resolved ? <RotateCcw size={13} /> : <Check size={13} />}
+                    {root.resolved ? (
+                      <RotateCcw size={14} aria-hidden />
+                    ) : (
+                      <Check size={14} aria-hidden />
+                    )}
                     {root.resolved ? "Reopen" : "Resolve"}
                   </Button>
                 </div>
@@ -307,7 +326,11 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
             compact
             icon={<MessageSquare size={18} />}
             title={empty}
-            description="Select any text in the page to start a conversation about it."
+            description={
+              filter === "resolved"
+                ? "Threads you resolve are kept here."
+                : "Select any text in the page to start a conversation about it."
+            }
           />
         )}
       </div>
@@ -315,34 +338,9 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
       <div className="sticky bottom-0 bg-[var(--bg-primary)] p-3 pt-2">
         <Composer
           members={members}
-          onSubmit={(body) => attempt(() => post(body), "Could not add the comment")}
+          onSubmit={(body) => send(() => post(body), "Could not add the comment")}
         />
       </div>
-
-      <Dialog open={!!pendingDelete} onOpenChange={(open) => !open && setPendingDelete(null)}>
-        <DialogContent maxWidth={400}>
-          <DialogHeader
-            title="Delete this thread?"
-            description="The first comment and all of its replies will be deleted."
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingDelete(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="dangerFill"
-              onClick={() => {
-                const target = pendingDelete;
-                setPendingDelete(null);
-                if (target)
-                  attempt(() => apiDelete(`/api/comments/${target.id}`), "Could not delete");
-              }}
-            >
-              Delete thread
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

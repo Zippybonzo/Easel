@@ -25,7 +25,7 @@ export function PanelHeader({
           type="button"
           onClick={onBack}
           aria-label="Back"
-          className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
         >
           <ChevronLeft size={16} />
         </button>
@@ -36,9 +36,9 @@ export function PanelHeader({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="easel-hover flex h-6 w-6 items-center justify-center rounded-full bg-[var(--bg-hover)] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+          className="easel-hover easel-press mr-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
         >
-          <X size={13} />
+          <X size={14} />
         </button>
       ) : null}
     </div>
@@ -95,7 +95,7 @@ export function SettingRow({
       ) : null}
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {value !== undefined && value !== null ? (
-        <span className="max-w-[45%] shrink-0 truncate text-[13px] text-[var(--text-tertiary)]">
+        <span className="max-w-[45%] shrink-0 truncate text-[13px] text-[var(--text-secondary)]">
           {value}
         </span>
       ) : null}
@@ -158,16 +158,16 @@ export function ChoiceRow<T extends string>({
   return (
     <Menu modal={false}>
       <MenuTrigger asChild disabled={disabled}>
-        <button type="button" className={rowClass}>
+        <button type="button" className={cn(rowClass, "data-[state=open]:bg-[var(--bg-hover)]")}>
           {icon ? (
             <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
               {icon}
             </span>
           ) : null}
           <span className="min-w-0 flex-1 truncate">{label}</span>
-          <span className="flex max-w-[50%] shrink-0 items-center gap-0.5 text-[13px] text-[var(--text-tertiary)]">
+          <span className="flex max-w-[50%] shrink-0 items-center gap-0.5 text-[13px] text-[var(--text-secondary)]">
             <span className="truncate">{current?.label ?? "None"}</span>
-            <ChevronDown size={13} className="shrink-0" />
+            <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
           </span>
         </button>
       </MenuTrigger>

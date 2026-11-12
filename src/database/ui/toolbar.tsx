@@ -1,12 +1,13 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
-import { apiPatch } from "@/lib/fetcher";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
 import { addShortcut, removeShortcut, singularLabel, useShortcuts } from "@/ui/app/shortcuts";
+import { iconButtonSmClass } from "@/ui/button";
 import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
 import { Chip } from "@/ui/chip";
+import { useConfirm } from "@/ui/confirm";
 import {
   ArrowDownUp,
   Bookmark,
@@ -43,7 +44,7 @@ import { ViewSettingsButton } from "./view-settings";
 import { ViewTabs } from "./view-tabs";
 
 const toolbarIconClass =
-  "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
+  "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
 
 export function DatabaseToolbar({
   store,
@@ -115,20 +116,25 @@ export function DatabaseToolbar({
         {presence ? <div className="flex shrink-0 items-center pr-1">{presence}</div> : null}
         <div className="flex shrink-0 items-center gap-0.5">
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
-            <Tooltip label="Filter" disabled={filterOpen}>
+            <Tooltip
+              label={filterCount ? `Filter · ${filterCount} active` : "Filter"}
+              disabled={filterOpen}
+            >
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  aria-label="Filter"
+                  aria-label={filterCount ? `Filter, ${filterCount} active` : "Filter"}
                   className={cn(
                     toolbarIconClass,
                     filterCount &&
-                      "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)]",
+                      "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)] data-[state=open]:text-[var(--accent)]",
                     !rowTools && "hidden",
                   )}
                 >
                   <ListFilter size={16} />
-                  {filterCount ? <span className="text-[13px]">{filterCount}</span> : null}
+                  {filterCount ? (
+                    <span className="text-[13px] font-medium tabular-nums">{filterCount}</span>
+                  ) : null}
                 </button>
               </PopoverTrigger>
             </Tooltip>
@@ -142,20 +148,22 @@ export function DatabaseToolbar({
           </Popover>
 
           <Popover open={sortOpen} onOpenChange={setSortOpen}>
-            <Tooltip label="Sort" disabled={sortOpen}>
+            <Tooltip label={sortCount ? `Sort · ${sortCount} active` : "Sort"} disabled={sortOpen}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  aria-label="Sort"
+                  aria-label={sortCount ? `Sort, ${sortCount} active` : "Sort"}
                   className={cn(
                     toolbarIconClass,
                     sortCount &&
-                      "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)]",
+                      "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)] data-[state=open]:text-[var(--accent)]",
                     !rowTools && "hidden",
                   )}
                 >
                   <ArrowDownUp size={16} />
-                  {sortCount ? <span className="text-[13px]">{sortCount}</span> : null}
+                  {sortCount ? (
+                    <span className="text-[13px] font-medium tabular-nums">{sortCount}</span>
+                  ) : null}
                 </button>
               </PopoverTrigger>
             </Tooltip>
@@ -227,6 +235,7 @@ export function DatabaseToolbar({
 function NewRowButton({ store }: { store: DatabaseStore }) {
   const { openRow } = useDatabase();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [templates, setTemplates] = useState<{ id: string; title: string }[] | null>(null);
   const databaseId = store.database?.pageId;
   const defaultTemplateId = store.database?.defaultTemplateId ?? null;
@@ -289,7 +298,14 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   };
 
   const deleteTemplate = async (templateId: string, title: string) => {
-    if (!confirm(`Delete the template “${title || "Untitled template"}”?`)) return;
+    if (
+      !(await confirm({
+        title: `Delete the template “${title || "Untitled template"}”?`,
+        description: "Pages already created from it are kept.",
+        confirmLabel: "Delete template",
+      }))
+    )
+      return;
     try {
       await apiDelete(`/api/pages/${templateId}`);
       setTemplates((prev) => prev?.filter((t) => t.id !== templateId) ?? null);
@@ -311,15 +327,15 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   };
 
   return (
-    <span className="ml-1 flex h-7 items-stretch overflow-hidden rounded-[8px] bg-[var(--accent)]">
+    <span className="ml-1 flex h-7 shrink-0 items-stretch rounded-[8px] bg-[var(--accent)]">
       <button
         type="button"
-        className="easel-hover px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-hover)]"
+        className="easel-hover rounded-l-[8px] px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-hover)] active:brightness-95"
         onClick={() => store.createRow({}, undefined, defaultTemplateId ?? undefined)}
       >
         New
       </button>
-      <span className="my-1 w-px shrink-0 bg-white/25" />
+      <span aria-hidden className="my-1 w-px shrink-0 bg-white/25" />
       <Menu
         onOpenChange={(open) => {
           if (open && !templates) void loadTemplates();
@@ -328,13 +344,13 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
         <MenuTrigger asChild>
           <button
             type="button"
-            className="easel-hover flex w-6 items-center justify-center text-white hover:bg-[var(--accent-hover)]"
+            className="easel-hover flex w-6 items-center justify-center rounded-r-[8px] text-white hover:bg-[var(--accent-hover)] active:brightness-95 data-[state=open]:bg-[var(--accent-hover)]"
             aria-label="New from template"
           >
             <ChevronDown size={14} />
           </button>
         </MenuTrigger>
-        <MenuContent align="end" className="w-[300px]">
+        <MenuContent align="end" className="w-[320px]">
           {templates?.length ? <MenuLabel>Templates</MenuLabel> : null}
           {templates === null ? (
             <div className="flex flex-col gap-2 px-2 py-2" aria-hidden>
@@ -351,7 +367,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
                 <span className="flex min-w-0 flex-1 items-center gap-2">
                   <span className="truncate">{t.title || "Untitled template"}</span>
                   {t.id === defaultTemplateId ? (
-                    <span className="shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1 text-[11px] text-[var(--text-secondary)]">
+                    <span className="shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1 text-[11px] leading-[16px] text-[var(--text-secondary)]">
                       Default
                     </span>
                   ) : null}
@@ -370,7 +386,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
               </MenuItem>
             ))
           ) : null}
-          {templates?.length === 0 ? null : <MenuSeparator />}
+          <MenuSeparator />
           <MenuItem
             icon={<Plus size={15} />}
             description="Create one and fill it in"
@@ -385,6 +401,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
           >
             Customize layout
           </MenuItem>
+          <MenuSeparator />
           <MenuItem
             icon={<Pin size={15} />}
             onSelect={() =>
@@ -407,6 +424,8 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
     </span>
   );
 }
+
+const templateActionClass = cn(iconButtonSmClass, "text-[var(--text-tertiary)]");
 
 function TemplateActions({
   isDefault,
@@ -431,19 +450,19 @@ function TemplateActions({
     run();
   };
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-0.5">
+    <span className="ml-auto flex shrink-0 items-center">
       <button
         type="button"
         aria-label={isDefault ? "Remove as default template" : "Set as default template"}
         aria-pressed={isDefault}
         title={isDefault ? "Remove as default" : "Set as default"}
         className={cn(
-          "easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]",
-          isDefault ? "text-[var(--accent)]" : "text-[var(--text-quaternary)]",
+          templateActionClass,
+          isDefault && "text-[var(--accent)] hover:text-[var(--accent)]",
         )}
         onClick={(e) => stop(e, onToggleDefault)}
       >
-        <Bookmark size={12} />
+        <Bookmark size={14} />
       </button>
       <button
         type="button"
@@ -451,36 +470,39 @@ function TemplateActions({
         aria-pressed={inSidebar}
         title={inSidebar ? "Remove from sidebar" : "Add to sidebar"}
         className={cn(
-          "easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]",
-          inSidebar ? "text-[var(--accent)]" : "text-[var(--text-quaternary)]",
+          templateActionClass,
+          inSidebar && "text-[var(--accent)] hover:text-[var(--accent)]",
         )}
         onClick={(e) => stop(e, onToggleSidebar)}
       >
-        <Pin size={12} />
+        <Pin size={14} />
       </button>
       <button
         type="button"
         aria-label="Edit template"
-        className="easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+        title="Edit"
+        className={templateActionClass}
         onClick={(e) => stop(e, onEdit)}
       >
-        <Pencil size={12} />
+        <Pencil size={14} />
       </button>
       <button
         type="button"
         aria-label="Duplicate template"
-        className="easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+        title="Duplicate"
+        className={templateActionClass}
         onClick={(e) => stop(e, onDuplicate)}
       >
-        <Copy size={12} />
+        <Copy size={14} />
       </button>
       <button
         type="button"
         aria-label="Delete template"
-        className="easel-hover flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--danger)]"
+        title="Delete"
+        className={cn(templateActionClass, "hover:text-[var(--danger)]")}
         onClick={(e) => stop(e, onDelete)}
       >
-        <Trash2 size={12} />
+        <Trash2 size={14} />
       </button>
     </span>
   );

@@ -224,9 +224,17 @@ function RowMenuItems({
           <ContextMenuItem icon={<Maximize size={15} />} onSelect={() => openRow(rowId, "center")}>
             Open in center peek
           </ContextMenuItem>
-          <ContextMenuSeparator />
         </>
       )}
+      {many ? (
+        <ContextMenuItem icon={<ExternalLink size={15} />} onSelect={() => actions.openInTabs(ids)}>
+          Open in new tabs
+        </ContextMenuItem>
+      ) : null}
+      <ContextMenuItem icon={<Link2 size={15} />} onSelect={() => void actions.copyLinks(ids)}>
+        {many ? "Copy links" : "Copy link"}
+      </ContextMenuItem>
+      {readOnly ? null : <ContextMenuSeparator />}
       {editable.length ? (
         <ContextMenuSub>
           <ContextMenuSubTrigger icon={<SquarePen size={15} />}>
@@ -245,14 +253,6 @@ function RowMenuItems({
           </ContextMenuSubContent>
         </ContextMenuSub>
       ) : null}
-      {many ? (
-        <ContextMenuItem icon={<ExternalLink size={15} />} onSelect={() => actions.openInTabs(ids)}>
-          Open in new tabs
-        </ContextMenuItem>
-      ) : null}
-      <ContextMenuItem icon={<Link2 size={15} />} onSelect={() => void actions.copyLinks(ids)}>
-        {many ? "Copy links" : "Copy link"}
-      </ContextMenuItem>
       {!readOnly ? (
         <>
           <ContextMenuItem

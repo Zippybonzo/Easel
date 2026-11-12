@@ -5,14 +5,17 @@ import { getMembership } from "@/server/tenancy/workspaces";
 import { policyOf } from "@/server/workspace-policy";
 import {
   AUTH_INPUT_CLASS,
+  AUTH_LINK_CLASS,
   AuthDivider,
   AuthField,
   AuthNotice,
+  AuthProblem,
   WorkspaceBadge,
 } from "@/ui/auth/fields";
 import { AuthForm, AuthSubmit, DiscordButton, PasswordInput } from "@/ui/auth/form";
 import { JoinButton } from "@/ui/auth/join-button";
 import { AuthHeading, AuthShell } from "@/ui/auth/shell";
+import { Button } from "@/ui/button";
 import { SwitchAccount } from "@/ui/onboarding/switch-account";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -21,7 +24,7 @@ export const metadata = { title: "Join workspace", robots: { index: false, follo
 
 const LINK_PROBLEMS: Record<JoinLinkFailure, { title: string; message: string }> = {
   not_found: {
-    title: "This invite link does not work",
+    title: "This invite link doesn’t work",
     message: "It may have been copied incorrectly. Ask the person who shared it for a new one.",
   },
   revoked: {
@@ -45,7 +48,7 @@ const LINK_PROBLEMS: Record<JoinLinkFailure, { title: string; message: string }>
     message: "There are no free member seats. Ask a workspace admin to make room.",
   },
   membership_inactive: {
-    title: "You do not have access to this workspace",
+    title: "You don’t have access to this workspace",
     message: "Your access was paused or removed. Ask a workspace admin for help.",
   },
 };
@@ -88,14 +91,11 @@ export default async function JoinPage({
     return (
       <AuthShell>
         <WorkspaceBadge name="Easel" />
-        <h1 className="text-balance text-[26px] font-bold leading-[1.2]">{problem.title}</h1>
-        <p className="mt-2 text-[15px] text-[var(--text-secondary)]">{problem.message}</p>
-        <Link
-          href="/login"
-          className="mt-6 inline-block text-[14px] font-medium text-[var(--accent)]"
-        >
-          Go to sign in
-        </Link>
+        <AuthProblem title={problem.title} message={problem.message}>
+          <Button asChild variant="outline">
+            <Link href="/login">Go to sign in</Link>
+          </Button>
+        </AuthProblem>
       </AuthShell>
     );
   }
@@ -111,11 +111,16 @@ export default async function JoinPage({
     return (
       <AuthShell>
         <WorkspaceBadge name={workspace.name} />
-        <AuthHeading title="You're invited." subtitle={`Join ${workspace.name} as a member`} />
+        <AuthHeading title="You’re invited." subtitle={`Join ${workspace.name} as a member`} />
         <JoinButton token={token} workspaceName={workspace.name} />
-        <div className="mt-5 flex items-center gap-1.5 text-[13px] text-[var(--text-tertiary)]">
-          Signed in as {auth.user.globalName || auth.user.username} ·
-          <SwitchAccount redirectTo={here} />
+        <div className="mt-5 flex min-w-0 items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
+          <span className="min-w-0 truncate">
+            Signed in as {auth.user.globalName || auth.user.username}
+          </span>
+          <span aria-hidden>·</span>
+          <span className="shrink-0">
+            <SwitchAccount redirectTo={here} />
+          </span>
         </div>
       </AuthShell>
     );
@@ -127,7 +132,7 @@ export default async function JoinPage({
   return (
     <AuthShell>
       <WorkspaceBadge name={workspace.name} />
-      <AuthHeading title="You're invited." subtitle={`Join ${workspace.name}`} />
+      <AuthHeading title="You’re invited." subtitle={`Join ${workspace.name}`} />
 
       {problem ? <AuthNotice title={problem.title} message={problem.message} /> : null}
 
@@ -138,8 +143,9 @@ export default async function JoinPage({
       {passwordSignup ? (
         <AuthForm id="signup" method="post" action="/auth/join" className="flex flex-col gap-3">
           <input type="hidden" name="token" value={token} />
-          <AuthField label="Name">
+          <AuthField label="Name" htmlFor="join-name">
             <input
+              id="join-name"
               name="name"
               autoComplete="name"
               required
@@ -148,9 +154,15 @@ export default async function JoinPage({
               className={AUTH_INPUT_CLASS}
             />
           </AuthField>
-          <AuthField label="Username">
+          <AuthField
+            label="Username"
+            htmlFor="join-username"
+            hint="3–32 letters, numbers, dots, dashes or underscores."
+          >
             <input
+              id="join-username"
               name="login"
+              aria-describedby="join-username-hint"
               autoComplete="username"
               autoCapitalize="none"
               autoCorrect="off"
@@ -164,9 +176,11 @@ export default async function JoinPage({
               className={AUTH_INPUT_CLASS}
             />
           </AuthField>
-          <AuthField label="Password" hint="At least 12 characters.">
+          <AuthField label="Password" htmlFor="join-password" hint="At least 12 characters.">
             <PasswordInput
+              id="join-password"
               name="password"
+              aria-describedby="join-password-hint"
               autoComplete="new-password"
               required
               minLength={12}
@@ -181,7 +195,7 @@ export default async function JoinPage({
         Already have an account?{" "}
         <Link
           href={`/login?method=password&redirect=${encodeURIComponent(here)}`}
-          className="font-medium text-[var(--accent)]"
+          className={AUTH_LINK_CLASS}
         >
           Sign in
         </Link>

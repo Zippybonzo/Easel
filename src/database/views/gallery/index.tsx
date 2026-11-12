@@ -2,7 +2,6 @@
 
 import { cn } from "@/lib/cn";
 import { fileSrc } from "@/lib/upload";
-import { Chip } from "@/ui/chip";
 import { EmptyState } from "@/ui/empty-state";
 import { FadeImage } from "@/ui/fade-image";
 import { gradientCss } from "@/ui/gradients";
@@ -11,11 +10,12 @@ import { PageIcon } from "@/ui/page-icon";
 import { useMemo, useRef } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
-import { PropertyCell, hasCardValue } from "../../ui/cells";
+import { hasCardValue } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import { useViewSelection } from "../../ui/use-view-selection";
+import { CardProperty, GroupCount, GroupLabel, newRowClass } from "../shared";
 
 const HEIGHTS = { small: 120, medium: 180, large: 260 };
 
@@ -79,14 +79,12 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                 onClick={(e) => {
                   if (!selection.pick(e, row.id)) openRow(row.id);
                 }}
-                className="easel-row-in flex flex-col overflow-hidden rounded-[10px] bg-[var(--bg-primary)] text-left transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
+                // The shadow is a class, not an inline style, so hover and the rings can add to it.
+                className="easel-row-in flex flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
                 style={
                   selection.selected.has(row.id)
-                    ? {
-                        boxShadow: "0 0 0 2px var(--accent-ring), var(--shadow-card)",
-                        backgroundImage: "linear-gradient(var(--accent-bg), var(--accent-bg))",
-                      }
-                    : { boxShadow: "var(--shadow-card)" }
+                    ? { backgroundImage: "linear-gradient(var(--accent-bg), var(--accent-bg))" }
+                    : undefined
                 }
               >
                 {preview !== "none" ? (
@@ -114,28 +112,29 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                     </div>
                   )
                 ) : null}
-                <div className="p-3">
+                <div className="w-full px-2.5 py-2">
                   <div className="flex items-start gap-1.5">
                     {view.options.pageIcons !== false ? (
-                      <PageIcon icon={row.icon} size={16} fallback={false} />
+                      <PageIcon icon={row.icon} size={16} fallback={false} className="mt-0.5" />
                     ) : null}
-                    <span className="min-w-0 break-words text-[14px] font-medium">
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 break-words text-[14px] font-medium leading-[20px]",
+                        !row.title && "text-[var(--text-tertiary)]",
+                      )}
+                    >
                       {row.title || "Untitled"}
                     </span>
                   </div>
                   {shownProps.length ? (
-                    <div className="mt-2 flex flex-col gap-1">
+                    <div className="mt-1.5 flex flex-col gap-1">
                       {shownProps.map((property) => (
-                        <div key={property.id} className="text-[12px] text-[var(--text-secondary)]">
-                          <PropertyCell
-                            property={property}
-                            row={row}
-                            value={row.values[property.id]}
-                            readOnly
-                            variant="card"
-                            onChange={(value) => updateValue(row.id, property.id, value)}
-                          />
-                        </div>
+                        <CardProperty
+                          key={property.id}
+                          property={property}
+                          row={row}
+                          onChange={(value) => updateValue(row.id, property.id, value)}
+                        />
                       ))}
                     </div>
                   ) : null}
@@ -147,10 +146,13 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
         {!readOnly ? (
           <button
             type="button"
-            className="easel-hover flex min-h-[120px] items-center justify-center gap-1.5 rounded-[10px] border border-dashed border-[var(--border-strong)] text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className={cn(
+              newRowClass,
+              "min-h-[120px] justify-center rounded-[12px] border border-dashed border-[var(--border-strong)]",
+            )}
             onClick={() => createRow()}
           >
-            <Plus size={15} /> New
+            <Plus size={14} aria-hidden /> New
           </button>
         ) : null}
       </div>
@@ -172,22 +174,9 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
       <div className="flex flex-col gap-6">
         {groups.map((group) => (
           <div key={group.key}>
-            <div className="mb-2 flex items-center gap-2">
-              {statusGroups ? (
-                <Chip color={group.color ?? "default"} variant="status">
-                  {group.label}
-                </Chip>
-              ) : (
-                <span
-                  className="rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
-                  style={{
-                    background: group.color ? `var(--chip-${group.color})` : "var(--bg-hover)",
-                  }}
-                >
-                  {group.label}
-                </span>
-              )}
-              <span className="text-[12px] text-[var(--text-tertiary)]">{group.count}</span>
+            <div className="mb-2 flex h-6 items-center gap-1.5">
+              <GroupLabel label={group.label} color={group.color} status={statusGroups} />
+              <GroupCount count={group.count} />
             </div>
             {renderCards(
               group.rows ?? [],
@@ -199,7 +188,15 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
       </div>,
     );
 
-  if (empty) return <EmptyState compact icon={<LayoutGrid size={18} />} title="No cards yet" />;
+  if (empty)
+    return (
+      <EmptyState
+        compact
+        icon={<LayoutGrid size={18} />}
+        title="No cards yet"
+        description="Pages added to this database show up here as cards."
+      />
+    );
 
   return root(renderCards(rows, store.loadMore, store.hasMore));
 }

@@ -92,14 +92,14 @@ export function PreviewPanel({
         <div className="dops-warnings">
           {[...(error ? [error] : []), ...preview.warnings].map((w) => (
             <p key={w}>
-              <AlertTriangle size={13} className="shrink-0" />
+              <AlertTriangle size={14} className="shrink-0" />
               <span>{w}</span>
             </p>
           ))}
         </div>
       ) : null}
 
-      <div className="dops-tabs" role="tablist">
+      <div className="dops-tabs" role="tablist" aria-label="Preview">
         {tabs.map((x) => (
           <button
             key={x.id}
@@ -157,7 +157,7 @@ export function PreviewPanel({
                       <span className={c.before ? "dops-before" : "dops-empty"}>
                         {c.before || "Empty"}
                       </span>
-                      <ArrowRight size={12} className="dops-arrow" />
+                      <ArrowRight size={14} className="dops-arrow" />
                       <span className={c.after ? "dops-after" : "dops-empty"}>
                         {c.after || "Empty"}
                       </span>

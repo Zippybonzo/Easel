@@ -3,10 +3,11 @@
 import { propertyType } from "@/database/properties/registry";
 import type { PropertyDTO } from "@/database/types";
 import { apiPost } from "@/lib/fetcher";
+import { prefersReducedMotion } from "@/lib/motion";
 import { inlineToPlain } from "@/lib/rich-text";
 import { Button } from "@/ui/button";
-import { ArrowLeft, ArrowRight, Check, Loader2 } from "@/ui/icons";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, Check } from "@/ui/icons";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { QuestionInput } from "./inputs";
 import { applyOverride } from "./overrides";
 import {
@@ -41,6 +42,27 @@ type Question = {
   override: Record<string, any>;
   conditional: Conditional;
 };
+
+/** The public page sets these so cards sit above the page in every theme; elsewhere they fall back. */
+const CARD_SURFACE = "bg-[var(--form-card,var(--bg-primary))]";
+const PAGE_SURFACE = "bg-[var(--form-page,var(--bg-primary))]";
+const CARD_CLASS = `rounded-[12px] ${CARD_SURFACE} shadow-[var(--shadow-card)]`;
+const PROGRESS_FILL_CLASS =
+  "block h-full rounded-full bg-[var(--accent)] transition-[width] duration-(--dur-panel) ease-(--ease-out)";
+
+const fieldId = (questionId: string) => `q-${questionId}`;
+
+/** Brings the first question with a problem into view and puts the caret in it. */
+function revealQuestion(questionId: string) {
+  requestAnimationFrame(() => {
+    const card = document.getElementById(`${fieldId(questionId)}-card`);
+    if (!card) return;
+    card.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    card
+      .querySelector<HTMLElement>("input:not([type=hidden]), textarea, button, [tabindex='0']")
+      ?.focus({ preventScroll: true });
+  });
+}
 
 export function extractQuestions(document: any[]): Question[] {
   const out: Question[] = [];
@@ -100,6 +122,12 @@ export function FormRuntime({
   useEffect(() => {
     setPath([0]);
   }, [form.document]);
+
+  // The form is replaced by the confirmation, so move focus (and the viewport) to it.
+  const doneRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (done) doneRef.current?.focus();
+  }, [done]);
 
   useEffect(() => {
     if (!turnstileSiteKey || preview) return;
@@ -175,17 +203,22 @@ export function FormRuntime({
 
   if (done)
     return (
-      <div className="flex flex-col items-center gap-3 py-16 text-center">
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent-bg)]">
-          <Check size={20} className="text-[var(--accent)]" />
+      <div
+        role="status"
+        tabIndex={-1}
+        ref={doneRef}
+        className={`easel-fade flex flex-col items-center px-6 py-14 text-center outline-none ${CARD_CLASS}`}
+      >
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent-bg)] text-[var(--accent)]">
+          <Check size={16} aria-hidden />
         </span>
-        <p className="text-[16px]">
+        <p className="mt-4 max-w-[440px] whitespace-pre-wrap text-[16px] font-medium leading-[24px] [overflow-wrap:anywhere] [text-wrap:balance]">
           {settings.confirmationMessage || "Thanks — your response has been recorded."}
         </p>
         {settings.allowAnother !== false ? (
           <Button
             variant="outline"
-            size="sm"
+            className="mt-5"
             onClick={() => {
               setAnswers({});
               setErrors({});
@@ -201,7 +234,7 @@ export function FormRuntime({
 
   if (settings.accepting === false && !preview)
     return (
-      <p className="py-16 text-center text-[15px] text-[var(--text-secondary)]">
+      <p className="py-16 text-center text-[15px] leading-[22px] text-[var(--text-secondary)] [text-wrap:balance]">
         This form is no longer accepting responses.
       </p>
     );
@@ -223,7 +256,10 @@ export function FormRuntime({
       if (redirect) location.href = redirect;
       else setDone(true);
     } catch (err) {
-      setFailure((err as Error).message);
+      setFailure(
+        (err as Error).message ||
+          "Your response couldn’t be sent. Check your connection and try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -251,13 +287,18 @@ export function FormRuntime({
     const scope = paged ? questionsOf([current]) : questions;
     const nextErrors = validate(scope);
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) return;
+    if (Object.keys(nextErrors).length) {
+      const first = scope.find((q) => nextErrors[q.propertyId]);
+      if (first) revealQuestion(first.id);
+      return;
+    }
 
     if (!atEnd) {
       const next = resolveNext(sections, current, answers, questions);
       if (next !== "submit") {
         setPath((prev) => [...prev, next]);
-        if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+        if (typeof window !== "undefined")
+          window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
         return;
       }
     }
@@ -269,6 +310,8 @@ export function FormRuntime({
         questionsOf([index]).some((q) => finalErrors[q.propertyId]),
       );
       if (owner !== undefined && owner !== current) setPath((prev) => [...prev, owner]);
+      const first = questionsOf(reachable).find((q) => finalErrors[q.propertyId]);
+      if (first) revealQuestion(first.id);
       return;
     }
 
@@ -289,18 +332,39 @@ export function FormRuntime({
         property.type === "person"
           ? { ...question.override, members: form.members ?? [] }
           : question.override;
+      const id = fieldId(question.id);
+      const descriptionId = question.description ? `${id}-description` : undefined;
       return (
         <div
           key={block.id}
-          className="rounded-[12px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow focus-within:shadow-[var(--shadow-card-hover)] sm:p-5"
+          id={`${id}-card`}
+          className={`${CARD_CLASS} p-4 transition-shadow focus-within:shadow-[var(--shadow-card-hover)] sm:p-5`}
         >
-          <label className="mb-1.5 block text-[16px] font-medium leading-snug">
-            {question.label || property.name}
-            {question.required ? <span className="ml-1 text-[var(--danger)]">*</span> : null}
-          </label>
-          {question.description ? (
-            <p className="mb-2 text-[13px] text-[var(--text-secondary)]">{question.description}</p>
-          ) : null}
+          <div className="mb-3 flex flex-col gap-1">
+            <label
+              id={`${id}-label`}
+              htmlFor={id}
+              className="block text-[16px] font-medium leading-[22px] [overflow-wrap:anywhere]"
+            >
+              {question.label || property.name}
+              {question.required ? (
+                <>
+                  <span aria-hidden className="ml-1 text-[var(--danger)]">
+                    *
+                  </span>
+                  <span className="sr-only"> (required)</span>
+                </>
+              ) : null}
+            </label>
+            {question.description ? (
+              <p
+                id={descriptionId}
+                className="whitespace-pre-wrap text-[14px] leading-[20px] text-[var(--text-secondary)] [overflow-wrap:anywhere]"
+              >
+                {question.description}
+              </p>
+            ) : null}
+          </div>
           <QuestionInput
             property={property}
             value={answers[question.propertyId]}
@@ -308,6 +372,10 @@ export function FormRuntime({
             placeholder={question.placeholder}
             override={override}
             error={errors[question.propertyId]}
+            id={id}
+            labelId={`${id}-label`}
+            descriptionId={descriptionId}
+            required={question.required}
           />
         </div>
       );
@@ -316,7 +384,7 @@ export function FormRuntime({
       return (
         <h2
           key={block.id}
-          className="font-semibold"
+          className="mt-2 font-semibold leading-[1.25] [overflow-wrap:anywhere] [text-wrap:balance]"
           style={{ fontSize: block.props?.level === 1 ? 30 : block.props?.level === 2 ? 24 : 20 }}
         >
           {inlineToPlain(block.content)}
@@ -328,12 +396,15 @@ export function FormRuntime({
           key={block.id}
           src={block.props?.url}
           alt={block.props?.caption ?? ""}
-          className="rounded-[4px]"
+          className="self-start rounded-[4px]"
         />
       );
     const text = inlineToPlain(block.content);
     return text ? (
-      <p key={block.id} className="text-[15px] text-[var(--text-secondary)]">
+      <p
+        key={block.id}
+        className="text-[15px] leading-[22px] text-[var(--text-secondary)] [overflow-wrap:anywhere]"
+      >
         {text}
       </p>
     ) : null;
@@ -342,14 +413,23 @@ export function FormRuntime({
   return (
     <form onSubmit={submit} className="relative flex flex-col gap-3 sm:gap-4">
       {showProgress ? (
-        <div className="sticky top-0 z-10 -mx-1 flex items-center gap-3 bg-[var(--bg-primary)] px-1 py-2">
-          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-active)]">
+        <div
+          className={`sticky top-0 z-10 -mx-1 flex items-center gap-3 px-1 py-2 ${PAGE_SURFACE}`}
+        >
+          <span
+            role="progressbar"
+            aria-label="Questions answered"
+            aria-valuemin={0}
+            aria-valuemax={visibleQuestions.length}
+            aria-valuenow={answered}
+            className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--bg-active)]"
+          >
             <span
-              className="block h-full rounded-full bg-[var(--accent)] transition-[width] duration-200 ease-out"
+              className={PROGRESS_FILL_CLASS}
               style={{ width: `${(answered / visibleQuestions.length) * 100}%` }}
             />
           </span>
-          <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
+          <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-secondary)]">
             {answered} of {visibleQuestions.length}
           </span>
         </div>
@@ -373,29 +453,42 @@ export function FormRuntime({
         <div id="easel-turnstile" className={atEnd ? undefined : "hidden"} />
       ) : null}
 
-      {failure ? <p className="text-[13px] text-[var(--danger)]">{failure}</p> : null}
+      {failure ? (
+        <p
+          role="alert"
+          className="rounded-[8px] bg-[var(--color-bg-red)] px-3 py-2 text-[14px] leading-[20px] [text-wrap:pretty]"
+        >
+          {failure}
+        </p>
+      ) : null}
 
       {settings.anonymousResponses ? (
-        <p className="text-[12px] text-[var(--text-tertiary)]">
+        <p className="text-[12px] leading-[16px] text-[var(--text-secondary)]">
           Your responses are anonymous — the form owner will not see who you are.
         </p>
       ) : null}
 
-      <div className="flex items-center gap-2 max-sm:[&>button]:flex-1">
+      <div className="flex items-center gap-2 pt-1 max-sm:[&>button]:flex-1">
         {paged && path.length > 1 ? (
           <Button
             type="button"
             variant="outline"
             size="lg"
+            disabled={submitting}
             onClick={() => setPath((prev) => prev.slice(0, -1))}
           >
-            <ArrowLeft size={15} /> Back
+            <ArrowLeft size={14} aria-hidden /> Back
           </Button>
         ) : null}
-        <Button type="submit" variant="primary" size="lg" disabled={submitting}>
-          {submitting ? <Loader2 size={15} className="animate-spin" /> : null}
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          className="min-w-[96px]"
+          loading={submitting}
+        >
           {atEnd ? settings.submitLabel || "Submit" : "Next"}
-          {!atEnd ? <ArrowRight size={15} /> : null}
+          {!atEnd ? <ArrowRight size={14} aria-hidden /> : null}
         </Button>
       </div>
     </form>
@@ -413,20 +506,26 @@ function SectionHeader({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <span className="text-[12px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">
+      <div className="flex items-center gap-3">
+        <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--text-secondary)]">
           Section {index + 1} of {total}
         </span>
-        <span className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--bg-active)]">
+        <span aria-hidden className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--bg-active)]">
           <span
-            className="block h-full rounded-full bg-[var(--accent)] transition-[width]"
+            className={PROGRESS_FILL_CLASS}
             style={{ width: `${((index + 1) / total) * 100}%` }}
           />
         </span>
       </div>
-      {section.title ? <h2 className="text-[24px] font-semibold">{section.title}</h2> : null}
+      {section.title ? (
+        <h2 className="text-[24px] font-semibold leading-[30px] [overflow-wrap:anywhere] [text-wrap:balance]">
+          {section.title}
+        </h2>
+      ) : null}
       {section.description ? (
-        <p className="text-[15px] text-[var(--text-secondary)]">{section.description}</p>
+        <p className="whitespace-pre-wrap text-[15px] leading-[22px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+          {section.description}
+        </p>
       ) : null}
     </div>
   );

@@ -2,7 +2,6 @@
 
 import { cn } from "@/lib/cn";
 import type { MenuInput } from "@/lib/menu-entries";
-import { relativeTime } from "@/lib/time";
 import type { CommentDTO } from "@/server/db/queries/comments";
 import {
   Check,
@@ -23,6 +22,7 @@ import { EntriesContextMenu, MenuEntries } from "../menu-entries";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Tooltip } from "../tooltip";
 import { Composer, type Member } from "./composer";
+import { Timestamp } from "./timestamp";
 
 export function CommentBody({ body }: { body: any[] }) {
   return (
@@ -84,14 +84,14 @@ export function ReactionPills({
               aria-pressed={mine}
               onClick={() => onToggle(r.emoji)}
               className={cn(
-                "easel-hover flex h-6 items-center gap-1 rounded-full px-2 text-[12px] leading-none",
+                "easel-hover easel-press flex h-6 items-center gap-1 rounded-full px-2 text-[12px] leading-none",
                 mine
                   ? "bg-[var(--accent-bg)] text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]"
                   : "bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]",
               )}
             >
-              <span className="text-[13px]">{r.emoji}</span>
-              <span className="font-medium">{r.users.length}</span>
+              <span className="text-[13px] text-[var(--emoji-ink)]">{r.emoji}</span>
+              <span className="font-medium tabular-nums">{r.users.length}</span>
             </button>
           </Tooltip>
         );
@@ -108,7 +108,7 @@ export function ReactButton({ onPick }: { onPick: (emoji: string) => void }) {
         <PopoverTrigger asChild>
           <button
             type="button"
-            className={cn(iconButtonClass, "h-6 w-6")}
+            className={cn(iconButtonClass, "h-6 w-6 data-[state=open]:bg-[var(--bg-hover)]")}
             aria-label="Add reaction"
           >
             <SmilePlus size={14} />
@@ -169,7 +169,7 @@ export function CommentRow({
         ({ emoji, label }): MenuInput => ({
           type: "check",
           label,
-          icon: <span className="text-[14px] leading-none">{emoji}</span>,
+          icon: <span className="text-[14px] leading-none text-[var(--emoji-ink)]">{emoji}</span>,
           checked: comment.reactions.some((r) => r.emoji === emoji && r.users.includes(meId)),
           onChange: () => onReact(emoji),
         }),
@@ -210,11 +210,12 @@ export function CommentRow({
       <div id={`comment-${comment.id}`} className="group/comment relative flex gap-2 py-1.5">
         <Avatar name={name} src={comment.author?.avatarUrl} userId={comment.authorId} size={24} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 leading-[24px]">
+          <div className="flex items-center gap-1.5 leading-[24px] [@media(pointer:coarse)]:pr-14">
             <span className="truncate text-[14px] font-medium">{name}</span>
-            <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-              {relativeTime(comment.createdAt)}
-            </span>
+            <Timestamp
+              iso={comment.createdAt}
+              className="shrink-0 text-[12px] text-[var(--text-tertiary)]"
+            />
             {comment.editedAt ? (
               <Tooltip label={`Edited ${new Date(comment.editedAt).toLocaleString()}`} side="top">
                 <span className="shrink-0 cursor-default text-[12px] text-[var(--text-tertiary)]">
@@ -243,21 +244,24 @@ export function CommentRow({
           ) : null}
         </div>
         {!editing ? (
-          <div
-            className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[10px] bg-[var(--bg-primary)] p-0.5 opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/comment:opacity-100"
-            style={{ boxShadow: "var(--shadow-popover)" }}
-          >
+          // 10px corners: the 8px buttons sit inside 2px of padding.
+          <div className="absolute -top-1 right-0 flex items-center gap-0.5 rounded-[10px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[var(--shadow-popover)] transition-opacity focus-within:opacity-100 group-hover/comment:opacity-100 has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:shadow-none">
             {canReact ? <ReactButton onPick={onReact} /> : null}
             <Menu>
-              <MenuTrigger asChild>
-                <button
-                  type="button"
-                  className={cn(iconButtonClass, "h-6 w-6")}
-                  aria-label="Comment actions"
-                >
-                  <MoreHorizontal size={14} />
-                </button>
-              </MenuTrigger>
+              <Tooltip label="More actions" side="top">
+                <MenuTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      iconButtonClass,
+                      "h-6 w-6 data-[state=open]:bg-[var(--bg-hover)]",
+                    )}
+                    aria-label="Comment actions"
+                  >
+                    <MoreHorizontal size={14} />
+                  </button>
+                </MenuTrigger>
+              </Tooltip>
               <MenuContent align="end">
                 <MenuEntries entries={entries} />
               </MenuContent>

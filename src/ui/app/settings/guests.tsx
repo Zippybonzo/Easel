@@ -3,10 +3,11 @@
 import { ApiError, apiDelete, apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Avatar } from "@/ui/avatar";
-import { Button } from "@/ui/button";
-import { AtSign, UserMinus } from "@/ui/icons";
+import { useConfirm } from "@/ui/confirm";
+import { AtSign, UserMinus, UserPlus } from "@/ui/icons";
 import { EntriesContextMenu } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { SeatMeter, type SeatUsage } from "./members";
@@ -16,6 +17,7 @@ import {
   SettingsSection,
   SettingsSkeleton,
   SettingsTable,
+  rowDangerActionClass,
 } from "./primitives";
 
 export type GuestItem = {
@@ -46,9 +48,9 @@ export function GuestsSettings({
   canManage: boolean;
 }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [list, setList] = useState<GuestItem[] | null>(guests ?? null);
   const [usage, setUsage] = useState<SeatUsage | null>(seats ?? null);
-  const [confirming, setConfirming] = useState<string | null>(null);
 
   useEffect(() => {
     if (guests || !canManage) return;
@@ -63,6 +65,15 @@ export function GuestsSettings({
   if (!canManage) return <SettingsNote>Only workspace admins can manage guests.</SettingsNote>;
 
   const remove = async (g: GuestItem) => {
+    const ok = await confirm({
+      title: `Remove “${g.name}” as a guest?`,
+      description:
+        g.pages.length === 1
+          ? "They lose access to the page shared with them."
+          : `They lose access to all ${g.pages.length} pages shared with them.`,
+      confirmLabel: "Remove guest",
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/members/${g.id}?guest=1`);
       setList((prev) => (prev ?? []).filter((x) => x.id !== g.id));
@@ -70,10 +81,14 @@ export function GuestsSettings({
       toast(`${g.name} was removed`);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Could not remove that guest", { tone: "error" });
-    } finally {
-      setConfirming(null);
     }
   };
+
+  const copyUsername = (g: GuestItem) =>
+    navigator.clipboard
+      .writeText(`@${g.username}`)
+      .then(() => toast("Username copied"))
+      .catch(() => toast("Could not copy the username", { tone: "error" }));
 
   return (
     <>
@@ -93,13 +108,13 @@ export function GuestsSettings({
         description="Guests only see the pages shared with them. Invite one from the Share menu of any page."
       >
         {list === null ? (
-          <SettingsSkeleton />
+          <SettingsSkeleton table />
         ) : list.length ? (
           <SettingsTable>
             <div data-head className="gap-3">
               <span className="min-w-0 flex-1">Guest</span>
               <span className="hidden w-[220px] sm:block">Access</span>
-              <span className="w-[120px]" />
+              <span className="w-7 shrink-0" />
             </div>
             {list.map((g) => (
               <EntriesContextMenu
@@ -109,8 +124,7 @@ export function GuestsSettings({
                     type: "item",
                     label: "Copy username",
                     icon: <AtSign size={15} />,
-                    onSelect: () =>
-                      void navigator.clipboard.writeText(`@${g.username}`).catch(() => {}),
+                    onSelect: () => void copyUsername(g),
                   },
                   { type: "separator" },
                   {
@@ -118,18 +132,18 @@ export function GuestsSettings({
                     label: "Remove guest",
                     icon: <UserMinus size={15} />,
                     danger: true,
-                    onSelect: () => setConfirming(g.id),
+                    onSelect: () => void remove(g),
                   },
                 ]}
               >
-                <div data-tr className="gap-3 py-2">
+                <div data-tr className="group gap-3 py-2">
                   <span className="flex min-w-0 flex-1 items-center gap-2.5">
                     <Avatar name={g.name} src={g.avatarUrl} userId={g.id} size={28} />
                     <span className="min-w-0">
-                      <span className="block truncate text-[14px]">{g.name}</span>
+                      <span className="block truncate text-[14px] font-medium">{g.name}</span>
                       <span className="block truncate text-[12px] text-[var(--text-secondary)]">
-                        @{g.username}, joined {relativeTime(g.joinedAt)}
-                        {g.invitedByName ? `, invited by ${g.invitedByName}` : ""}
+                        @{g.username} · joined {relativeTime(g.joinedAt)}
+                        {g.invitedByName ? ` · invited by ${g.invitedByName}` : ""}
                       </span>
                     </span>
                   </span>
@@ -153,33 +167,32 @@ export function GuestsSettings({
                       <span className="text-[13px] text-[var(--text-secondary)]">No pages</span>
                     )}
                     {g.pages.length > 3 ? (
-                      <span className="text-[12px] text-[var(--text-tertiary)]">
+                      <span className="text-[12px] tabular-nums text-[var(--text-secondary)]">
                         and {g.pages.length - 3} more
                       </span>
                     ) : null}
                   </span>
-                  <span className="flex w-[120px] justify-end gap-1">
-                    {confirming === g.id ? (
-                      <>
-                        <Button size="sm" variant="subtle" onClick={() => setConfirming(null)}>
-                          Cancel
-                        </Button>
-                        <Button size="sm" variant="dangerFill" onClick={() => void remove(g)}>
-                          Remove
-                        </Button>
-                      </>
-                    ) : (
-                      <Button size="sm" variant="subtle" onClick={() => setConfirming(g.id)}>
-                        Remove
-                      </Button>
-                    )}
-                  </span>
+                  <Tooltip label="Remove guest">
+                    <button
+                      type="button"
+                      aria-label={`Remove ${g.name}`}
+                      className={rowDangerActionClass}
+                      onClick={() => void remove(g)}
+                    >
+                      <UserMinus size={15} aria-hidden />
+                    </button>
+                  </Tooltip>
                 </div>
               </EntriesContextMenu>
             ))}
           </SettingsTable>
         ) : (
-          <SettingsEmpty>There are no guests yet.</SettingsEmpty>
+          <SettingsEmpty
+            icon={<UserPlus size={16} />}
+            description="Invite someone from the Share menu of any page and they show up here."
+          >
+            No guests yet
+          </SettingsEmpty>
         )}
       </SettingsSection>
     </>

@@ -73,6 +73,9 @@ export const EMPTY_ROW_STATE: RowState = {
 };
 
 const INTERACTIVE = new Set(["checkbox", "button"]);
+// Row controls show on hover, on focus inside the row, while their menu is open and always on touch.
+const rowReveal =
+  "opacity-0 transition-[opacity,color,background-color] group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
 const tinted = "linear-gradient(var(--row-tint), var(--row-tint))";
 
 export const stickyStyle = (left: number): CSSProperties => ({
@@ -186,18 +189,22 @@ export const TableRow = memo(function TableRow({
             <button
               type="button"
               tabIndex={-1}
-              className="easel-hover flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-[var(--dur-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100"
-              aria-label="Add a row below"
+              className={cn(
+                rowReveal,
+                "flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
+              )}
+              aria-label={`Add a row below ${row.title || "Untitled"}`}
               onClick={() => handlers.addBelow?.(row, section)}
             >
-              <Plus size={15} />
+              <Plus size={14} />
             </button>
           ) : null}
           {sortable ? (
             <button
               type="button"
               className={cn(
-                "easel-hover flex h-6 w-[18px] cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity duration-[var(--dur-hover)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] group-hover/row:opacity-100 active:cursor-grabbing",
+                rowReveal,
+                "flex h-6 w-[18px] cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:cursor-grabbing",
                 isDragging && "opacity-100",
               )}
               aria-label={`Reorder ${row.title || "Untitled"}`}
@@ -209,7 +216,7 @@ export const TableRow = memo(function TableRow({
           ) : null}
           <span
             className={cn(
-              "flex h-6 w-5 items-center justify-center transition-opacity duration-[var(--dur-hover)] group-hover/row:opacity-100 group-data-[selecting]/table:opacity-100",
+              "flex h-6 w-5 items-center justify-center transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 group-data-[selecting]/table:opacity-100 [@media(pointer:coarse)]:opacity-100",
               selected ? "opacity-100" : "opacity-0",
             )}
             onClickCapture={(e) => {
@@ -361,9 +368,12 @@ function GridCell({
           tabIndex={-1}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => handlers.openRow(row.id)}
-          className="easel-hover absolute right-1.5 top-[5px] flex h-[22px] items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] opacity-0 shadow-[var(--shadow-card)] transition-opacity duration-[var(--dur-hover)] hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)] group-hover/row:opacity-100"
+          className={cn(
+            rowReveal,
+            "absolute right-1.5 top-[5px] flex h-[22px] items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] shadow-[var(--shadow-card)] hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)]",
+          )}
         >
-          <Maximize2 size={11} /> Open
+          <Maximize2 size={14} aria-hidden /> Open
         </button>
       ) : null}
       {inRange ? (

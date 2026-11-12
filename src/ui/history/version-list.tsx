@@ -17,7 +17,7 @@ export type ListEntry = {
 };
 
 const rowClass =
-  "easel-hover flex w-full items-center gap-2.5 rounded-[8px] px-2 py-[7px] text-left hover:bg-[var(--bg-hover)] data-[selected=true]:bg-[var(--bg-active)]";
+  "easel-hover flex w-full items-center gap-2.5 rounded-[8px] px-2 py-[7px] text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[selected=true]:bg-[var(--bg-active)]";
 
 function secondary(entry: ListEntry): string {
   const reason = reasonLabel(entry.reason);
@@ -73,7 +73,9 @@ function Row({
         </span>
       </span>
       {aside ? (
-        <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">{aside}</span>
+        <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]">
+          {aside}
+        </span>
       ) : null}
     </button>
   );
@@ -118,7 +120,7 @@ export function VersionList({
             selectedRef={selectedRef}
             avatar={
               <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[var(--accent-bg)] text-[var(--accent)]">
-                <Clock size={13} />
+                <Clock size={14} aria-hidden />
               </span>
             }
             primary="Current version"

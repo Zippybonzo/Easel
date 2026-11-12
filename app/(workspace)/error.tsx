@@ -2,7 +2,7 @@
 
 import { Button } from "@/ui/button";
 import { reloadOnceForChunkError } from "@/ui/error-boundary";
-import { StatusScreen } from "@/ui/status-screen";
+import { ErrorReference, StatusScreen } from "@/ui/status-screen";
 import { useEffect } from "react";
 
 export default function WorkspaceError({
@@ -21,8 +21,8 @@ export default function WorkspaceError({
     <StatusScreen
       inShell
       title="Something went wrong"
-      description="This page could not be displayed. Your content is safe, so try again or reload the page."
-      detail={error.digest ? `Error ID: ${error.digest}` : null}
+      description="This page couldn’t be displayed. Your content is safe. Try again, or reload the page if that doesn’t help."
+      detail={error.digest ? <ErrorReference digest={error.digest} /> : null}
       actions={
         <>
           <Button variant="outline" onClick={reset}>
