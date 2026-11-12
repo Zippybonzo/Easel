@@ -333,10 +333,10 @@ export function ConditionRow({
   const core = property ? propertyType(property.type) : null;
 
   return (
-    <div className="easel-row-in mb-1 flex items-center gap-1">
+    <div className="easel-row-in mb-1 flex items-center gap-1 [&_button]:whitespace-nowrap">
       {prefix}
       <Select
-        className="w-[120px] shrink-0"
+        className="w-[116px] shrink-0 overflow-hidden"
         value={condition.property}
         onValueChange={(v) => {
           const next = properties.find((p) => p.id === v)!;
@@ -353,7 +353,7 @@ export function ConditionRow({
         }))}
       />
       <Select
-        className="w-[110px] shrink-0"
+        className="w-[100px] shrink-0 overflow-hidden"
         value={condition.operator}
         onValueChange={(v) => onChange({ ...condition, operator: v })}
         options={(core?.filterOperators ?? []).map((op) => ({
@@ -397,7 +397,7 @@ export function OperandInput({
   if (["select", "status", "multi_select"].includes(property.type))
     return (
       <Select
-        className="min-w-0 flex-1"
+        className="min-w-0 flex-1 overflow-hidden"
         value={String(value ?? "")}
         onValueChange={onChange}
         options={(property.options ?? []).map((o) => ({ value: o.id, label: o.name }))}

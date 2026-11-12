@@ -27,6 +27,7 @@ const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const LANE_HEIGHT = 24;
 const HEADER_HEIGHT = 28;
 const MAX_LANES = 3;
+const MIN_MONTH_LANES = 2;
 
 const startOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
@@ -110,6 +111,12 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
     ),
   );
 
+  const monthLanes = Math.max(
+    MIN_MONTH_LANES,
+    ...weeks.map((weekDays) =>
+      Math.min(MAX_LANES, Math.max(0, ...layoutWeek(weekDays, rows, spans).map((s) => s.lane + 1))),
+    ),
+  );
   const today = dayKey(new Date());
   const eventsOn = (day: Date) => {
     const n = dayNumber(day.toISOString());
@@ -221,7 +228,10 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
       </div>
 
       <div className="easel-scroll easel-touch-scroll -mx-1 overflow-x-auto px-1">
-        <div style={{ minWidth: `${columns * 96}px` }}>
+        <div
+          className="min-w-[var(--calendar-min)] max-sm:min-w-0"
+          style={{ "--calendar-min": `${columns * 96}px` } as React.CSSProperties}
+        >
           <div
             className="grid"
             style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
@@ -238,7 +248,11 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
           <div className="border-t border-[var(--border)]" />
           {weeks.map((weekDays) => {
             const segments = layoutWeek(weekDays, rows, spans);
-            const laneCount = Math.min(MAX_LANES, Math.max(0, ...segments.map((s) => s.lane + 1)));
+            // Every week of the month shares one height, as in Notion, so rows never jump.
+            const laneCount =
+              mode === "month"
+                ? monthLanes
+                : Math.min(MAX_LANES, Math.max(0, ...segments.map((s) => s.lane + 1)));
             const weekKey = dayKey(weekDays[0]!);
             return (
               <div
@@ -326,7 +340,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                               className={cn(
                                 "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full text-[13px]",
                                 key === today
-                                  ? "bg-[#EB5757] px-1 font-medium text-white"
+                                  ? "bg-[var(--danger)] px-1 font-medium text-white"
                                   : inMonth
                                     ? "text-[var(--text-secondary)]"
                                     : "text-[var(--text-tertiary)]",

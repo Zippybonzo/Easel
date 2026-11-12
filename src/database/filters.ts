@@ -44,6 +44,17 @@ export function isPendingCondition(condition: FilterCondition): boolean {
   );
 }
 
+/** The filter as it narrows rows: rules still waiting for a value, and empty groups, dropped. */
+export function activeFilter(node: FilterGroup | null | undefined): FilterGroup | null {
+  if (!node) return null;
+  const conditions = node.conditions.flatMap((c): (FilterGroup | FilterCondition)[] => {
+    if (!isGroup(c)) return isPendingCondition(c) ? [] : [c];
+    const inner = activeFilter(c);
+    return inner ? [inner] : [];
+  });
+  return conditions.length ? { ...node, conditions } : null;
+}
+
 function compileNode(node: FilterGroup | FilterCondition, env: FilterEnv, depth: number): Part {
   if (depth > MAX_FILTER_DEPTH) return { sql: null, residual: null };
 

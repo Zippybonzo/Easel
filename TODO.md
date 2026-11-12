@@ -189,6 +189,40 @@ Notion-fidelity pass. `[ ]` open, `[x]` done.
 - [ ] `tests/do/page-document.test.ts` "keeps content that only existed in page_documents"
       failed once under heavy machine load; it is timing-sensitive with the 2s snapshot debounce.
 
+## 11. Database polish (UX audit follow-up)
+
+- [x] View switches are instant when warm: each view's last rows are cached for the session,
+      siblings are prefetched on idle and on tab hover, and layout code is preloaded, so there is
+      no blank frame and no skeleton. A cold view keeps the previous one on screen (dimmed after
+      150ms); only a cold first load shows the wireframe, which now fades out in 150ms and no
+      longer trails below a short table. Revisiting a database paints from cache, then revalidates.
+- [x] The open view is in the URL (`?v=`, or the `/v/<id>` segment on view links): back and
+      forward step through views, reload keeps it, and "Copy link to view" gives the same URL.
+      Inline and linked databases leave the host page's URL alone.
+- [x] Select, status, date, person, relation, files and place cells open on the first click;
+      clicking a row title's text edits it in place with the caret where you clicked and no shift.
+- [x] Dates follow the viewer's locale by default (format, 12/24 hour clock, date input order,
+      first day of the week in the picker). Explicitly chosen formats are kept.
+- [x] New board, gallery, list, calendar, timeline and map views show the title only.
+- [x] Filter opens on a property list; a new rule starts blank and narrows nothing (and does not
+      re-query) until it has a value; the chip row animates; toolbar popovers stay in the column.
+- [x] Board: the column under a dragged card tints, the far edge fades when more columns are
+      past it, empty columns are no taller than their New row. Calendar month rows share one
+      height and fit a phone. Chart draws from cache with a chart-shaped skeleton, no redundant
+      legend, wider bars. Timeline bars are visible in dark mode. Peek titles are editable.
+- [x] Phone: the table drops its hover gutter, and view tabs fold into one chip naming the view.
+- [x] Form view: the grey block was dev route compile latency (about 35s per recompile); the
+      builder now shows a form-shaped skeleton and an error with Try again instead of waiting
+      forever, and the form view hides the row toolbar.
+- [ ] Calendar and timeline views are not prefetched (their rows depend on the visible window),
+      so the first switch to one keeps the previous view up until its rows arrive.
+- [ ] Adding a property appends it to every view's visible list (`src/server/db/queries/
+      properties.ts`), so it also appears on board and gallery cards; Notion hides it there.
+- [ ] The workspace "Start week on" setting defaults to Monday, so calendars do not follow the
+      locale; consider an "Automatic" option. The date picker already follows the locale.
+- [ ] Column header menu: group rarely used entries (duplicate with values, fill and set for
+      every row) under "More".
+
 ## Notes
 
 - The repo had no `drizzle/meta/0000_snapshot.json`, so `db:generate` could not diff and emitted

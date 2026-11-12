@@ -318,7 +318,12 @@ function ChartBody({
       </div>
     );
   return (
-    <div className={cn("transition-opacity duration-[var(--dur-fade)]", entry.refreshing && "opacity-70")}>
+    <div
+      className={cn(
+        "transition-opacity duration-[var(--dur-fade)]",
+        entry.refreshing && "opacity-70",
+      )}
+    >
       <ChartCanvas
         compact
         data={data}

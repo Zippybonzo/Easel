@@ -781,6 +781,31 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   opacity: 0.55;
   transition-delay: 150ms;
 }
+/* Uncoloured timeline bars sit on the page colour in light, and lift off it in dark. */
+:is(:root[data-theme="dark"], :root[data-theme="amoled"]) {
+  --timeline-bar: var(--bg-secondary);
+}
+
+/* A horizontal database scroller fades the edge that has more columns past it (useScrollEdges). */
+.easel-edge-fade[data-more-end] {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 48px);
+  mask-image: linear-gradient(to left, transparent, #000 48px);
+}
+.easel-edge-fade[data-more-start] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 48px);
+  mask-image: linear-gradient(to right, transparent, #000 48px);
+}
+.easel-edge-fade[data-more-start][data-more-end] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 48px,
+    #000 calc(100% - 48px),
+    transparent
+  );
+  mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+}
+
 /* A row that opens and closes its height, such as the filter chips under a database toolbar. */
 .easel-collapse-rows {
   display: grid;

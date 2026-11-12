@@ -1,4 +1,9 @@
-import { compileFilter, evaluateFilter, isPendingCondition } from "@/database/filters";
+import {
+  activeFilter,
+  compileFilter,
+  evaluateFilter,
+  isPendingCondition,
+} from "@/database/filters";
 import type { PropertyDTO, RowDTO } from "@/database/types";
 import { defaultVisibleProperties } from "@/database/view-defaults";
 import { describe, expect, it } from "vitest";
@@ -59,5 +64,18 @@ describe("filter rules without a value", () => {
     expect(evaluateFilter(row, { op: "and", conditions: [pending] }, env)).toBe(true);
     const other = { property: "name", operator: "is", value: "Other" };
     expect(evaluateFilter(row, { op: "or", conditions: [pending, other] }, env)).toBe(false);
+  });
+
+  it("are left out of the filter that decides whether to query again", () => {
+    const real = { property: "name", operator: "is", value: "Sketch" };
+    const pending = { property: "name", operator: "is", value: "" };
+    expect(activeFilter({ op: "and", conditions: [pending] })).toBeNull();
+    expect(activeFilter({ op: "or", conditions: [real, pending] })).toEqual({
+      op: "or",
+      conditions: [real],
+    });
+    expect(
+      activeFilter({ op: "and", conditions: [{ op: "or", conditions: [pending] }, real] }),
+    ).toEqual({ op: "and", conditions: [real] });
   });
 });

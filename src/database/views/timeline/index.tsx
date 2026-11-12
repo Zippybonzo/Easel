@@ -1267,7 +1267,7 @@ const Bar = memo(function Bar({
             selected && "ring-2 ring-[var(--accent)]/60",
           )}
           style={{
-            background: color ? chipVar(color) : "var(--bg-primary)",
+            background: color ? chipVar(color) : "var(--timeline-bar, var(--bg-primary))",
             color: color ? chipTextVar(color) : "var(--text-primary)",
             boxShadow: dragging ? "var(--shadow-card-hover)" : "var(--shadow-card)",
             overflow: "clip",
@@ -1407,7 +1407,10 @@ function SectionHeader({
       >
         <ChevronRight
           size={14}
-          className={cn("transition-transform duration-[var(--dur-hover)]", !collapsed && "rotate-90")}
+          className={cn(
+            "transition-transform duration-[var(--dur-hover)]",
+            !collapsed && "rotate-90",
+          )}
         />
       </button>
       <span

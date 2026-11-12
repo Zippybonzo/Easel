@@ -3,6 +3,7 @@
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type BoardMove, type CardDrop, applyBoardMove, planBoardMove, undoOf } from "./board-move";
+import { activeFilter } from "./filters";
 import { sortRows } from "./sorts";
 import { sourceById, sourceDatabase, sourcesOf } from "./sources";
 import type {
@@ -463,7 +464,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
 
   const querySignature = JSON.stringify([
     view?.id,
-    view?.filter,
+    activeFilter(view?.filter),
     view?.sorts,
     queryKeyOf(view?.group),
     queryKeyOf(view?.subGroup),

@@ -6,6 +6,7 @@
   "files": {
     "ignore": [
       ".next",
+      ".next-*",
       ".open-next",
       ".wrangler",
       "node_modules",

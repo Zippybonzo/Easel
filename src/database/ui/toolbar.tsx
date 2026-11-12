@@ -204,7 +204,7 @@ export function DatabaseToolbar({
         />
       ) : null}
 
-      <div className="easel-collapse-rows" data-open={filterCount > 0 && rowTools}>
+      <div key={view.id} className="easel-collapse-rows" data-open={filterCount > 0 && rowTools}>
         <div className="min-h-0 overflow-hidden">
           <FilterChips store={store} />
         </div>

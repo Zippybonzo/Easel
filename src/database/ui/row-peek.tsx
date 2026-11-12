@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiGet, apiPatch } from "@/lib/fetcher";
+import { plainToInline } from "@/lib/rich-text";
 import { useIsMobile } from "@/lib/use-media-query";
 import { Button } from "@/ui/button";
 import { Dialog, DialogContent } from "@/ui/dialog";
@@ -11,7 +12,7 @@ import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../store";
 import type { RowDTO } from "../types";
 import { DatabaseContext, type DatabaseContextValue, useDatabase } from "./context";
@@ -205,9 +206,17 @@ export function RowPeek({
       <div className="easel-touch-scroll flex-1 overflow-y-auto easel-scroll px-5 py-6 sm:px-10 sm:py-8">
         <div className="mb-4 flex items-center gap-2">
           {icon ? <PageIcon icon={icon} size={isMobile ? 32 : 40} /> : null}
-          <h1 className="text-[24px] font-bold leading-tight sm:text-[32px]">
-            {title || (isTemplate ? "Untitled template" : "Untitled")}
-          </h1>
+          <PeekTitle
+            key={pageId}
+            title={title}
+            placeholder={isTemplate ? "Untitled template" : "Untitled"}
+            readOnly={databaseContext.readOnly || (!loadedRow && !fetched)}
+            onCommit={(text) => {
+              const propertyId = databaseContext.database.titlePropertyId;
+              const target = loadedRow ? databaseContext : fetchedContext;
+              void target.updateValue(pageId, propertyId, plainToInline(text));
+            }}
+          />
         </div>
         {loadedRow ? <PropertiesStrip store={store} row={loadedRow} /> : null}
         {!loadedRow && fetched ? (
@@ -253,5 +262,54 @@ export function RowPeek({
     >
       {body}
     </aside>
+  );
+}
+
+/** The open row's title, edited in place as in Notion's peek. */
+function PeekTitle({
+  title,
+  placeholder,
+  readOnly,
+  onCommit,
+}: {
+  title: string;
+  placeholder: string;
+  readOnly: boolean;
+  onCommit: (text: string) => void;
+}) {
+  const [draft, setDraft] = useState(title);
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => setDraft(title), [title]);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    node.style.height = "0px";
+    node.style.height = `${node.scrollHeight}px`;
+  }, [draft]);
+  const commit = () => {
+    const next = draft.replace(/\s+/g, " ").trim();
+    if (next !== title.trim()) onCommit(next);
+  };
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={draft}
+      readOnly={readOnly}
+      placeholder={placeholder}
+      aria-label="Title"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.blur();
+        } else if (e.key === "Escape") {
+          setDraft(title);
+          requestAnimationFrame(() => ref.current?.blur());
+        }
+      }}
+      className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent text-[24px] font-bold leading-tight outline-none placeholder:text-[var(--text-quaternary)] sm:text-[32px]"
+    />
   );
 }

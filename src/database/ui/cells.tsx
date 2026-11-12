@@ -470,7 +470,7 @@ function SelectCell({
             group.options.length ? (
               <div key={group.group} className="mb-1">
                 {group.label ? (
-                  <div className="px-1.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
+                  <div className="px-1.5 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
                     {group.label}
                   </div>
                 ) : null}
@@ -532,12 +532,19 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
   const hasRange = v?.end !== undefined && v?.end !== null;
   const locale = useMemo(
     () => ({
-      order: localeDateOrder(),
+      order:
+        config?.dateFormat === "month_day_year"
+          ? ("mdy" as const)
+          : config?.dateFormat === "day_month_year"
+            ? ("dmy" as const)
+            : config?.dateFormat === "year_month_day"
+              ? ("ymd" as const)
+              : localeDateOrder(),
       weekStart: localeWeekStart(),
       twelveHour:
         config?.timeFormat === "12" || (config?.timeFormat !== "24" && localeUses12Hour()),
     }),
-    [config?.timeFormat],
+    [config?.timeFormat, config?.dateFormat],
   );
 
   const setPart = (which: "start" | "end", parts: { y: number; m: number; d: number }) => {

@@ -32,6 +32,7 @@ import { ViewRenameContent } from "./view-rename";
 
 const GAP = 4;
 const ADD_WIDTH = 28;
+const COLLAPSE_BELOW = 240;
 
 const tabClass = (compact: boolean) =>
   cn(
@@ -116,6 +117,8 @@ export function ViewTabs({
   );
   const shown = visible.map((i) => views[i]!);
   const overflow = hidden.map((i) => views[i]!);
+  // On a phone-width toolbar the tabs fold into one chip naming the open view, as in Notion.
+  const folded = Number.isFinite(available) && available < COLLAPSE_BELOW && views.length > 1;
 
   if (!container || !current) return null;
 
@@ -177,7 +180,15 @@ export function ViewTabs({
       >
         <SortableContext items={shown.map((v) => v.id)} strategy={horizontalListSortingStrategy}>
           <div role="tablist" aria-label="Views" className="flex min-w-0 items-center gap-1">
-            {shown.map((v) => (
+            {folded ? (
+              <ViewSwitcher
+                views={views}
+                current={current}
+                compact={compact}
+                onSelect={(id) => setViewId(id)}
+              />
+            ) : null}
+            {(folded ? [] : shown).map((v) => (
               <SortableTab
                 key={v.id}
                 view={v}
@@ -200,6 +211,7 @@ export function ViewTabs({
                   } else setViewId(v.id);
                 }}
                 onContextMenu={() => openMenu(v.id)}
+                onHover={() => void store.prefetchView(v.id)}
                 onArrow={(step) => {
                   const index = shown.findIndex((x) => x.id === v.id);
                   const next = shown[(index + step + shown.length) % shown.length];
@@ -276,7 +288,7 @@ export function ViewTabs({
                 onRenameOpenChange={(open) => !open && setPopover(null)}
               />
             ))}
-            {overflow.length ? (
+            {overflow.length && !folded ? (
               <MoreViews
                 views={overflow}
                 compact={compact}
@@ -333,6 +345,7 @@ function SortableTab({
   tabRef,
   onClick,
   onContextMenu,
+  onHover,
   onArrow,
   menu,
   rename,
@@ -348,6 +361,7 @@ function SortableTab({
   tabRef: (node: HTMLButtonElement | null) => void;
   onClick: () => void;
   onContextMenu: () => void;
+  onHover: () => void;
   onArrow: (step: 1 | -1) => void;
   menu: ReactNode;
   rename: ReactNode;
@@ -382,6 +396,7 @@ function SortableTab({
             aria-expanded={menuOpen}
             title={title}
             onClick={onClick}
+            onPointerEnter={onHover}
             onContextMenu={(e) => {
               e.preventDefault();
               onContextMenu();
@@ -412,6 +427,51 @@ function SortableTab({
       </PopoverAnchor>
       {rename}
     </Popover>
+  );
+}
+
+function ViewSwitcher({
+  views,
+  current,
+  compact,
+  onSelect,
+}: {
+  views: ViewDTO[];
+  current: ViewDTO;
+  compact: boolean;
+  onSelect: (viewId: string) => void;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          role="tab"
+          aria-selected
+          aria-label={`View: ${current.name || "Untitled"}`}
+          className={cn(
+            tabClass(compact),
+            "easel-hover min-w-0 shrink bg-[var(--bg-hover)] text-[var(--text-primary)]",
+          )}
+        >
+          <ViewIcon view={current} size={16} className="shrink-0" />
+          <span className="min-w-0 truncate leading-none">{current.name || "Untitled"}</span>
+          <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+        </button>
+      </MenuTrigger>
+      <MenuContent align="start" sideOffset={6} className="w-[240px]">
+        {views.map((v) => (
+          <MenuItem
+            key={v.id}
+            icon={<ViewIcon view={v} size={16} />}
+            onSelect={() => onSelect(v.id)}
+            className={v.id === current.id ? "bg-[var(--bg-hover)]" : undefined}
+          >
+            {v.name || "Untitled"}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
   );
 }
 
