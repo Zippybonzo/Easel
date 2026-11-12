@@ -35,6 +35,11 @@ reports AMOLED as `theme: "dark"` (what BlockNote needs) and the exact choice as
 | `--selection` | `rgba(35,131,226,0.28)` | `rgba(35,131,226,0.35)` |
 | `--search-highlight` | `rgba(255,196,0,0.42)` | `rgba(255,196,0,0.3)` |
 
+`--emoji-ink` is an opaque ink (`rgb(55,53,47)` light, `#fff` dark). Colour emoji are painted
+with the alpha of the text colour around them, so an emoji inside secondary or tertiary text comes
+out washed. Anything that draws an emoji as an icon sets `text-[var(--emoji-ink)]`; `PageIcon` and
+`TeamspaceIconDisplay` already do.
+
 Ten named colours each have a text token (`--color-text-blue`), a block background token
 (`--color-bg-blue`) and a chip token (`--chip-blue`): default, gray, brown, orange, yellow,
 green, blue, purple, pink, red.
@@ -74,11 +79,18 @@ in compact density and 34/30px on touch screens, set in `src/ui/styles/sidebar.c
 radius and a 12px indent step. Block padding is 3px vertical with a 1px top margin. The drag handle
 and `+` sit at `left: -44px` and fade in over 100ms.
 
+Workspace screens that are not pages (Home, Inbox, Updates, Trash, Bases, Templates, Search) sit
+in `Screen` (`src/ui/app/screen.tsx`): `narrow` (760px) for lists you read down, `wide` (960px)
+for grids, both with a 16px gutter on phones and 48px above the title. `ScreenHeader` draws the
+28px title, an optional line under it and the actions on the title's baseline; `ScreenSection` is
+the small heading over a group of rows or cards. A new screen uses these rather than its own
+container, so every screen starts at the same height.
+
 ## Radius and shadow
 
-`--radius-sm: 8px`, `--radius-md: 10px`, `--radius-lg: 14px`. Buttons, inputs and menu rows are
-8px, popovers, menus and the editor's floating toolbars are 12px, dialogs are 14px, and chips
-and checkboxes stay at 3-4px. Nested radii shrink with the padding between them, so a menu
+`--radius-sm: 8px`, `--radius-md: 10px`, `--radius-lg: 14px`. Buttons, icon buttons, inputs, menu
+rows and list rows are 8px, popovers, menus, cards and the editor's floating toolbars are 12px,
+dialogs are 14px, and chips and checkboxes stay at 3-4px. Nested radii shrink with the padding between them, so a menu
 with 4px padding has 12px corners around 8px rows.
 `--shadow-popover` is a soft three-layer shadow (hairline ring, tight contact shadow, wide
 diffuse shadow); `--shadow-card` and `--shadow-card-hover` are the board and gallery card
@@ -133,13 +145,35 @@ mounted for its exit.
 
 Import UI icons from `@/ui/icons` (Lucide-style names, Phosphor glyphs underneath). Sizes 14,
 15 and 16 all draw the glyph at its 16px design scale, hinted onto the pixel grid; line glyphs
-are 1px on 1x screens and 1.5px on 2x screens. Icons inherit `currentColor`; don't tune
+are 1px on 1x screens and 1.5px on 2x screens. Any other size scales the glyph freely and smears
+its edges on a 1x screen, so chrome uses 14 (small buttons, chips, row controls), 15 (menu rows)
+or 16 (standalone buttons, the top bar and sidebar header) and nothing in between or just above. Icons inherit `currentColor`; don't tune
 `strokeWidth` per call site. View layouts and property types render through
 `<Icon name="view.*">` / `<Icon name="prop.*">` (see `src/database/ui/layout-meta.ts`); any
 other `<Icon name>` is an icon someone picked and loads from Lucide. To add a Phosphor glyph,
 reference `ph.<Name>_<weight>` in `src/ui/icons.tsx` and run
 `pnpm exec tsx scripts/build-icons.ts`; otherwise add the name to the Lucide fallback block at
 the bottom of that file.
+
+## Menus and confirmations
+
+Menus are 12px-radius panels with 4px padding and 30px rows (`src/ui/menu.tsx`,
+`src/ui/context-menu.tsx`). A surface's "…" menu and its right-click menu are drawn from one list
+of entries (`MenuEntries` / `ContextMenuEntries`), and both renderers support the same icons,
+shortcuts, disabled states and sub-menus. Groups run navigate and copy, edit, view options, then
+anything destructive last; `destructive` (or `danger: true` on an entry) turns the label and its
+icon red. A menu never starts or ends on a divider or shows two in a row: `.easel-menu` hides the
+stray ones, since menus are assembled from optional groups.
+
+Anything that cannot be taken back asks first with `useConfirm()` (`src/ui/confirm.tsx`), never
+the browser's `confirm()`: a compact, centred dialog whose title is the question ("Delete this
+view?"), whose optional description is the consequence, and whose button carries the verb
+("Delete view"). It resolves `true` or `false`, the confirming button has focus so Enter confirms
+and Escape cancels, and the button is red unless `destructive: false`.
+
+Controls that appear on row hover use `easel-hover-reveal` (the row carries Tailwind's `group`).
+They also appear on keyboard focus inside the row, while their own menu is open, and always on
+touch screens. Rows with a named group spell the same states out with Tailwind variants.
 
 ## Accessibility
 

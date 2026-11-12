@@ -19,8 +19,8 @@ import {
 import { newQuestionBlock, prefersLongAnswer } from "./question-block";
 import { ensureOpeningSection, newSectionBlock } from "./section-block";
 
-const ICON_SIZE = 17;
-const STROKE = 1.6;
+// The editor's own slash menu draws its icons at 16; these sit in the same rows.
+const ICON_SIZE = 16;
 
 export const QUESTION_PROPERTY_TYPES = [
   "title",
@@ -81,7 +81,7 @@ export function buildFormSlashItems(
     "Questions",
     "Ask for a short answer on one line.",
     ["ask", "field", "input", "property", "short"],
-    <CircleHelp size={ICON_SIZE} strokeWidth={STROKE} />,
+    <CircleHelp size={ICON_SIZE} />,
     async () => {
       const propertyId = await context.onCreateQuestion();
       if (!propertyId) return;
@@ -94,11 +94,24 @@ export function buildFormSlashItems(
     "Questions",
     "Ask for a paragraph, in a box that grows as they type.",
     ["paragraph", "textarea", "multiline", "essay", "comment"],
-    <AlignLeft size={ICON_SIZE} strokeWidth={STROKE} />,
+    <AlignLeft size={ICON_SIZE} />,
     async () => {
       const propertyId = await context.onCreateQuestion(true);
       if (!propertyId) return;
       insert(editor, newQuestionBlock(propertyId, true));
+    },
+  );
+
+  // Kept with the other questions so the group is not split around “Ask about”.
+  add(
+    "Section",
+    "Questions",
+    "Break the form into steps you can route between.",
+    ["page", "step", "break", "branch", "logic", "route"],
+    <SplitSquareVertical size={ICON_SIZE} />,
+    () => {
+      ensureOpeningSection(editor);
+      insert(editor, newSectionBlock(`Section ${context.sectionCount + 1}`));
     },
   );
 
@@ -113,23 +126,11 @@ export function buildFormSlashItems(
     );
 
   add(
-    "Section",
-    "Questions",
-    "Break the form into steps you can route between.",
-    ["page", "step", "break", "branch", "logic", "route"],
-    <SplitSquareVertical size={ICON_SIZE} strokeWidth={STROKE} />,
-    () => {
-      ensureOpeningSection(editor);
-      insert(editor, newSectionBlock(`Section ${context.sectionCount + 1}`));
-    },
-  );
-
-  add(
     "Text",
     "Basic blocks",
     "Just start writing with plain text.",
     ["p", "paragraph", "plain"],
-    <Type size={ICON_SIZE} strokeWidth={STROKE} />,
+    <Type size={ICON_SIZE} />,
     () => insert(editor, { type: "paragraph", content: [] }),
   );
 
@@ -141,7 +142,7 @@ export function buildFormSlashItems(
       "Basic blocks",
       `${level === 1 ? "Big" : level === 2 ? "Medium" : "Small"} section heading.`,
       [`h${level}`, `heading${level}`],
-      <HeadingIcon size={ICON_SIZE} strokeWidth={STROKE} />,
+      <HeadingIcon size={ICON_SIZE} />,
       () => insert(editor, { type: "heading", props: { level }, content: [] }),
       "#".repeat(level),
     );
@@ -152,7 +153,7 @@ export function buildFormSlashItems(
     "Basic blocks",
     "Create a simple bulleted list.",
     ["ul", "bullet", "list"],
-    <List size={ICON_SIZE} strokeWidth={STROKE} />,
+    <List size={ICON_SIZE} />,
     () => insert(editor, { type: "bulletListItem", content: [] }),
     "-",
   );
@@ -161,7 +162,7 @@ export function buildFormSlashItems(
     "Basic blocks",
     "Create a list with numbering.",
     ["ol", "number"],
-    <ListOrdered size={ICON_SIZE} strokeWidth={STROKE} />,
+    <ListOrdered size={ICON_SIZE} />,
     () => insert(editor, { type: "numberedListItem", content: [] }),
     "1.",
   );
@@ -170,7 +171,7 @@ export function buildFormSlashItems(
     "Basic blocks",
     "Upload or embed with a link.",
     ["picture", "photo", "img"],
-    <Image size={ICON_SIZE} strokeWidth={STROKE} />,
+    <Image size={ICON_SIZE} />,
     () => insert(editor, { type: "image" }),
   );
 

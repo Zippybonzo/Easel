@@ -6,13 +6,22 @@ import { type SwitcherWorkspace, pausedNote } from "@/lib/membership-labels";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
-import { ArrowUpRight, Check, Loader2 } from "@/ui/icons";
+import { ArrowUpRight, Check } from "@/ui/icons";
 import { Input, Textarea } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { WorkspaceIcon } from "../app/workspace-switcher";
+import { SwitchAccount } from "./switch-account";
+
+const SECTION_LABEL_CLASS = "mb-2 text-[12px] font-medium text-[var(--text-tertiary)]";
+const SECTION_TITLE_CLASS = "text-[18px] font-semibold leading-[24px]";
+const SECTION_BODY_CLASS =
+  "mt-1 text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]";
+const NOTE_CLASS =
+  "rounded-[12px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]";
+const FIELD_LABEL_CLASS = "mb-1.5 block text-[13px] font-medium";
 
 export type WelcomeGuild = {
   id: string;
@@ -127,16 +136,25 @@ export function Welcome({
 
   return (
     <div>
-      <img src="/logo.svg" alt="" width={36} height={36} className="mb-6 rounded-[9px]" />
-      <h1 className="text-[32px] font-bold leading-tight">Welcome, {name}</h1>
-      <p className="mt-1 text-[15px] text-[var(--text-secondary)]">
-        Pick a workspace to open, or create a new one.
+      <span
+        aria-hidden
+        className="mb-6 flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--accent)] text-[18px] font-bold text-white"
+      >
+        E
+      </span>
+      <h1 className="text-[32px] font-bold leading-[1.2] [overflow-wrap:anywhere] [text-wrap:balance]">
+        Welcome, {name}
+      </h1>
+      <p className="mt-1 text-[15px] leading-[22px] text-[var(--text-secondary)]">
+        {!enabled
+          ? "Pick a workspace to open."
+          : workspaces.length
+            ? "Pick a workspace to open, or create a new one."
+            : "Join a workspace with an invite link, or create your own."}
       </p>
 
       <section className="mt-10">
-        <h2 className="mb-2 text-[13px] font-medium text-[var(--text-tertiary)]">
-          Your workspaces
-        </h2>
+        <h2 className={SECTION_LABEL_CLASS}>Your workspaces</h2>
         {workspaces.length ? (
           <div className="flex flex-col">
             {workspaces.map((w) => (
@@ -144,29 +162,29 @@ export function Welcome({
             ))}
           </div>
         ) : (
-          <p className="rounded-[12px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
-            You are not in any workspace yet. Open an invite link from a workspace admin, or create
-            a workspace below.
+          <p className={NOTE_CLASS}>
+            You’re not in a workspace yet. Open an invite link from a workspace admin
+            {enabled ? ", or create a workspace below." : "."}
           </p>
         )}
       </section>
 
       {!enabled ? (
-        <p className="mt-10 border-t border-[var(--border)] pt-5 text-[14px] text-[var(--text-secondary)]">
+        <p className="mt-10 border-t border-[var(--border)] pt-6 text-[14px] leading-[20px] text-[var(--text-secondary)]">
           New workspaces aren’t open yet. Check back soon.
         </p>
       ) : (
         <section className="mt-10 border-t border-[var(--border)] pt-6">
           <div className="flex items-start gap-4">
             <div className="min-w-0 flex-1">
-              <h2 className="text-[18px] font-semibold">Create a workspace</h2>
-              <p className="mt-1 text-[14px] text-[var(--text-secondary)]">
+              <h2 className={SECTION_TITLE_CLASS}>Create a workspace</h2>
+              <p className={SECTION_BODY_CLASS}>
                 Pick a name and address. A platform admin approves it, and you become the owner.
                 People join with invite links, so nobody needs Discord.
               </p>
             </div>
             {creating ? null : (
-              <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
+              <Button variant="primary" className="shrink-0" onClick={() => setCreating(true)}>
                 New workspace
               </Button>
             )}
@@ -174,6 +192,7 @@ export function Welcome({
           {creating ? (
             <RequestForm
               guild={null}
+              onCancel={workspaces.length ? () => setCreating(false) : undefined}
               onDone={() => {
                 setCreating(false);
                 router.refresh();
@@ -185,18 +204,18 @@ export function Welcome({
 
       {enabled && discord ? (
         <section className="mt-10 border-t border-[var(--border)] pt-6">
-          <h2 className="text-[18px] font-semibold">Use a Discord server you manage</h2>
-          <p className="mb-3 mt-1 text-[14px] text-[var(--text-secondary)]">
+          <h2 className={SECTION_TITLE_CLASS}>Use a Discord server you manage</h2>
+          <p className={`${SECTION_BODY_CLASS} mb-3`}>
             Add the Easel bot to your server, then request a workspace for it. Server members can
             sign in straight away and roles sync from Discord.
           </p>
 
           {guilds === null ? (
-            <div className="rounded-[12px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
-              We could not read your Discord servers.{" "}
+            <div className={NOTE_CLASS}>
+              We couldn’t read your Discord servers.{" "}
               <a
                 href="/auth/discord?redirect=/welcome"
-                className="font-medium text-[var(--accent)]"
+                className="rounded-[4px] font-medium text-[var(--accent)] underline-offset-2 hover:underline"
               >
                 Sign in again
               </a>{" "}
@@ -215,8 +234,9 @@ export function Welcome({
               ))}
             </div>
           ) : (
-            <p className="text-[14px] text-[var(--text-secondary)]">
-              You do not own or manage any Discord servers.
+            <p className={NOTE_CLASS}>
+              You don’t own or manage any Discord servers. Create a workspace above instead; people
+              can join it with invite links.
             </p>
           )}
         </section>
@@ -224,30 +244,30 @@ export function Welcome({
 
       {enabled && visibleRequests.length ? (
         <section className="mt-10 border-t border-[var(--border)] pt-6">
-          <h2 className="mb-2 text-[13px] font-medium text-[var(--text-tertiary)]">
-            Your requests
-          </h2>
+          <h2 className={SECTION_LABEL_CLASS}>Your requests</h2>
           <div className="flex flex-col">
             {visibleRequests.map((r) => (
-              <div key={r.id} className="flex items-center gap-3 py-2">
+              <div key={r.id} className="flex min-h-[48px] items-center gap-3 py-1.5">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[14px] font-medium">
-                    {r.name} <span className="text-[var(--text-tertiary)]">/{r.slug}</span>
+                  <div className="truncate text-[14px] font-medium leading-[20px]">
+                    {r.name}{" "}
+                    <span className="font-normal text-[var(--text-tertiary)]">/{r.slug}</span>
                   </div>
-                  <div className="truncate text-[12px] text-[var(--text-secondary)]">
+                  <div className="text-[12px] leading-[16px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
                     {r.guildName ?? "No Discord server"} ·{" "}
                     {r.status === "pending"
-                      ? `waiting for approval, sent ${relativeTime(r.createdAt)}`
+                      ? `Waiting for approval, sent ${relativeTime(r.createdAt)}`
                       : r.status === "approved"
-                        ? "approved"
-                        : `not approved${r.reviewNote ? `: ${r.reviewNote}` : ""}`}
+                        ? "Approved"
+                        : `Not approved${r.reviewNote ? `: ${r.reviewNote}` : ""}`}
                   </div>
                 </div>
                 {r.status === "pending" ? (
                   <Button
                     size="sm"
                     variant="subtle"
-                    disabled={busy === r.id}
+                    className="shrink-0"
+                    loading={busy === r.id}
                     onClick={() => withdraw(r.id)}
                   >
                     Withdraw
@@ -258,6 +278,14 @@ export function Welcome({
           </div>
         </section>
       ) : null}
+
+      <footer className="mt-12 flex min-w-0 items-center gap-1.5 border-t border-[var(--border)] pt-4 text-[13px] text-[var(--text-secondary)]">
+        <span className="min-w-0 truncate">Signed in as {name}</span>
+        <span aria-hidden>·</span>
+        <span className="shrink-0">
+          <SwitchAccount redirectTo="/welcome" />
+        </span>
+      </footer>
     </div>
   );
 }
@@ -269,25 +297,27 @@ function WorkspaceRow({ w }: { w: SwitcherWorkspace }) {
     <>
       <WorkspaceIcon name={w.name} iconFileId={w.iconFileId} guildIcon={w.guildIcon} size={32} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-medium">{w.name}</span>
+        <span className="block truncate text-[15px] font-medium leading-[20px]">{w.name}</span>
         <span
-          className={`block truncate text-[13px] ${open ? "text-[var(--text-tertiary)]" : "text-[var(--text-secondary)]"}`}
+          className={`block text-[13px] leading-[18px] ${open ? "truncate text-[var(--text-tertiary)]" : "text-[var(--text-secondary)]"}`}
         >
           {open ? `/${w.slug}` : note}
         </span>
       </span>
-      {open ? <ArrowUpRight size={16} className="text-[var(--text-tertiary)]" /> : null}
+      {open ? (
+        <ArrowUpRight size={16} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
+      ) : null}
     </>
   );
   return open ? (
     <Link
       href={workspacePath(w.slug)}
-      className="easel-hover -mx-2 flex items-center gap-3 rounded-[12px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
+      className="easel-hover -mx-2 flex items-center gap-3 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
     >
       {body}
     </Link>
   ) : (
-    <div className="-mx-2 flex items-center gap-3 rounded-[12px] px-2 py-2.5">{body}</div>
+    <div className="-mx-2 flex items-center gap-3 rounded-[8px] px-2 py-2">{body}</div>
   );
 }
 
@@ -305,13 +335,13 @@ function GuildRow({
   const [open, setOpen] = useState(false);
   return (
     <div className="border-b border-[var(--border)] py-3 last:border-b-0">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <WorkspaceIcon name={guild.name} iconFileId={null} guildIcon={guild.icon} size={32} />
         <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{guild.name}</span>
         {guild.state === "has_workspace" ? (
           <>
-            <span className="flex items-center gap-1 text-[13px] text-[var(--text-secondary)]">
-              <Check size={14} /> Already on Easel
+            <span className="flex shrink-0 items-center gap-1 text-[13px] text-[var(--text-secondary)]">
+              <Check size={14} aria-hidden /> Already on Easel
             </span>
             {guild.isMember && guild.workspaceSlug ? (
               <Button asChild size="sm" variant="outline">
@@ -326,8 +356,7 @@ function GuildRow({
                 Add the bot
               </a>
             </Button>
-            <Button size="sm" variant="subtle" disabled={busy} onClick={onRecheck}>
-              {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+            <Button size="sm" variant="subtle" loading={busy} onClick={onRecheck}>
               Check again
             </Button>
           </>
@@ -335,9 +364,10 @@ function GuildRow({
           <Button
             size="sm"
             variant={open ? "subtle" : "primary"}
+            aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
           >
-            Request a workspace
+            {open ? "Cancel" : "Request a workspace"}
           </Button>
         )}
       </div>
@@ -354,7 +384,15 @@ function GuildRow({
   );
 }
 
-function RequestForm({ guild, onDone }: { guild: WelcomeGuild | null; onDone: () => void }) {
+function RequestForm({
+  guild,
+  onDone,
+  onCancel,
+}: {
+  guild: WelcomeGuild | null;
+  onDone: () => void;
+  onCancel?: () => void;
+}) {
   const { toast } = useToast();
   const key = guild?.id ?? "new";
   const [name, setName] = useState(guild?.name ?? "");
@@ -398,13 +436,15 @@ function RequestForm({ guild, onDone }: { guild: WelcomeGuild | null; onDone: ()
       }}
     >
       <div>
-        <label htmlFor={`n-${key}`} className="mb-1 block text-[13px] font-medium">
+        <label htmlFor={`n-${key}`} className={FIELD_LABEL_CLASS}>
           Workspace name
         </label>
         <Input
           id={`n-${key}`}
           value={name}
           maxLength={80}
+          required
+          autoComplete="organization"
           onChange={(e) => {
             setName(e.target.value);
             if (!touched) setSlug(suggestSlug(e.target.value));
@@ -412,41 +452,61 @@ function RequestForm({ guild, onDone }: { guild: WelcomeGuild | null; onDone: ()
         />
       </div>
       <div>
-        <label htmlFor={`s-${key}`} className="mb-1 block text-[13px] font-medium">
+        <label htmlFor={`s-${key}`} className={FIELD_LABEL_CLASS}>
           Address
         </label>
         <div className="flex items-center gap-1.5">
-          <span className="text-[14px] text-[var(--text-tertiary)]">/w/</span>
+          <span aria-hidden className="shrink-0 text-[14px] text-[var(--text-secondary)]">
+            /w/
+          </span>
           <Input
             id={`s-${key}`}
             value={slug}
             maxLength={40}
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-invalid={slugProblem ? true : undefined}
+            aria-describedby={`s-${key}-hint`}
             onChange={(e) => {
               setTouched(true);
               setSlug(e.target.value.toLowerCase());
             }}
           />
         </div>
-        {slugProblem ? (
-          <p className="mt-1 text-[12px] text-[var(--danger)]">{slugProblem}</p>
-        ) : null}
+        <p
+          id={`s-${key}-hint`}
+          className={`mt-1.5 text-[12px] leading-[16px] ${slugProblem ? "text-[var(--danger)]" : "text-[var(--text-secondary)]"}`}
+        >
+          {slugProblem ?? "3 to 40 lowercase letters, numbers or hyphens."}
+        </p>
       </div>
       <div>
-        <label htmlFor={`m-${key}`} className="mb-1 block text-[13px] font-medium">
-          Message <span className="font-normal text-[var(--text-tertiary)]">(optional)</span>
+        <label htmlFor={`m-${key}`} className={FIELD_LABEL_CLASS}>
+          Message <span className="font-normal text-[var(--text-secondary)]">(optional)</span>
         </label>
         <Textarea
           id={`m-${key}`}
           rows={3}
           maxLength={500}
+          placeholder="What the workspace is for, and who will use it"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
         />
       </div>
-      {error ? <p className="text-[13px] text-[var(--danger)]">{error}</p> : null}
-      <div className="flex justify-end">
-        <Button type="submit" variant="primary" disabled={!ready || saving}>
-          {saving ? <Loader2 size={14} className="animate-spin" /> : null}
+      {error ? (
+        <p role="alert" className="text-[13px] leading-[18px] text-[var(--danger)]">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex justify-end gap-2">
+        {onCancel ? (
+          <Button variant="subtle" disabled={saving} onClick={onCancel}>
+            Cancel
+          </Button>
+        ) : null}
+        <Button type="submit" variant="primary" disabled={!ready} loading={saving}>
           Send request
         </Button>
       </div>

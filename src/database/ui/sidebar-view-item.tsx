@@ -35,7 +35,7 @@ export function SidebarViewItem({ node, indent }: { node: SidebarNode; indent: n
       );
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
     } catch {
-      toast("Couldn't remove the view from the sidebar", { tone: "error" });
+      toast("Could not remove the view from the sidebar", { tone: "error" });
     }
   };
   const copyLink = async () => {
@@ -54,7 +54,7 @@ export function SidebarViewItem({ node, indent }: { node: SidebarNode; indent: n
           role="treeitem"
           aria-current={active ? "page" : undefined}
           className={cn(
-            "group easel-hover relative flex h-[30px] cursor-pointer select-none items-center rounded-[8px] pr-1",
+            "group easel-sidebar-row easel-hover relative flex min-w-0 cursor-pointer select-none items-center rounded-[8px] pr-1",
             active
               ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
               : "hover:bg-[var(--sidebar-hover)]",
@@ -78,13 +78,13 @@ export function SidebarViewItem({ node, indent }: { node: SidebarNode; indent: n
             <MenuTrigger asChild>
               <button
                 type="button"
-                aria-label="View options"
-                className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+                aria-label={`Options for ${node.title}`}
+                className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               >
-                <MoreHorizontal size={13} />
+                <MoreHorizontal size={14} />
               </button>
             </MenuTrigger>
-            <MenuContent>
+            <MenuContent align="start">
               <MenuItem icon={<Link2 size={15} />} onSelect={() => void copyLink()}>
                 Copy link to view
               </MenuItem>

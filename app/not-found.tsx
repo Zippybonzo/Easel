@@ -1,3 +1,4 @@
+import { Button } from "@/ui/button";
 import { StatusScreen } from "@/ui/status-screen";
 import Link from "next/link";
 
@@ -5,14 +6,11 @@ export default function NotFound() {
   return (
     <StatusScreen
       title="Page not found"
-      description="It may have been deleted, or you may not have access to it."
+      description="It may have been moved or deleted, or you may not have access to it. Check the link, or ask the person who shared it."
       actions={
-        <Link
-          href="/"
-          className="easel-hover easel-press inline-flex h-8 items-center rounded-[8px] border border-[var(--border-strong)] px-3 text-[14px] font-medium hover:bg-[var(--bg-hover)]"
-        >
-          Go home
-        </Link>
+        <Button asChild variant="outline">
+          <Link href="/">Go home</Link>
+        </Button>
       }
     />
   );

@@ -223,6 +223,29 @@ Notion-fidelity pass. `[ ]` open, `[x]` done.
 - [ ] Column header menu: group rarely used entries (duplicate with values, fill and set for
       every row) under "More".
 
+## 12. Refinement pass and base queries
+
+- [x] One audit of every surface in light, dark and at phone width, then a file-by-file pass:
+      shell, workspace screens, editor and blocks, databases and their views, bases, settings,
+      admin, auth, forms, panels and pickers. Conventions are in `docs/ui-tokens.md`.
+- [x] Colour emoji drawn as icons were washed out by the alpha of the text around them
+      (`--emoji-ink`). Nested list items no longer draw BlockNote's guide line.
+- [x] The browser's `confirm()` is gone: `useConfirm()` (`src/ui/confirm.tsx`) asks everywhere.
+- [x] Workspace screens share `Screen` / `ScreenHeader`; Updates folds repeated activity into
+      one line; Recents no longer lights a third sidebar row for the page you are on.
+- [x] The page "…" menu is regrouped and no longer has two entries called "Customize page".
+- [x] Hover-only row controls are reachable by keyboard and touch (`easel-hover-reveal`);
+      icon-only buttons have labels and tooltips; chrome icons sit on the hinted 14/15/16px sizes.
+- [x] Bases have **Query**: match two tables, find records (including "no match" and "several
+      matches"), and fill fields from the match, with a preview, progress and undo
+      (`docs/bases.md`, "Queries").
+- [ ] Base queries: saving a query on the server, running one from an automation, matching
+      across bases, and matching multi-value fields value by value.
+- [ ] `pnpm preview` / `pnpm deploy` stop at OpenNext's support check for Next 15 unless
+      `--dangerouslyUseUnsupportedNextVersion` is passed; move to a supported Next release.
+- [ ] `BarButton` in the editor still uses a native `title`; the formatting toolbar draws every
+      icon at 16px, including the turn-into chevron (`notion.css`).
+
 ## Notes
 
 - The repo had no `drizzle/meta/0000_snapshot.json`, so `db:generate` could not diff and emitted

@@ -7,7 +7,7 @@ import { Button } from "@/ui/button";
 import { IconPicker } from "@/ui/emoji-picker";
 import { Database, HardDrive, MoreHorizontal, Trash2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
@@ -170,6 +170,7 @@ function BaseHeader({
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(bundle.base.name);
+  const discard = useRef(false);
   const savePage = async (patch: { title?: string; icon?: unknown }) => {
     try {
       await apiPatch(`/api/pages/${baseId}`, patch);
@@ -180,17 +181,18 @@ function BaseHeader({
       );
       router.refresh();
     } catch (e) {
-      toast((e as Error).message, { tone: "error" });
+      toast((e as Error).message || "Could not save the change", { tone: "error" });
     }
   };
+  const storageLabel = bundle.base.storage === "d1" ? "Dedicated database" : "Shared storage";
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--border)] px-4">
+    <header className="flex h-12 shrink-0 items-center gap-1 border-b border-[var(--border)] px-3 sm:px-4">
       <Popover>
         <PopoverTrigger asChild disabled={!canManage}>
           <button
             type="button"
-            aria-label="Change icon"
-            className="easel-hover flex h-8 w-8 items-center justify-center rounded-[8px] enabled:hover:bg-[var(--bg-hover)]"
+            aria-label={canManage ? "Change icon" : "Base icon"}
+            className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] disabled:cursor-default enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
           >
             <PageIcon icon={bundle.base.pageIcon as never} kind="base" size={20} />
           </button>
@@ -207,13 +209,22 @@ function BaseHeader({
         <Input
           autoFocus
           value={name}
+          aria-label="Base name"
+          maxLength={120}
           onChange={(e) => setName(e.target.value)}
+          onFocus={(e) => e.currentTarget.select()}
           onBlur={() => {
             setEditing(false);
-            if (name.trim() !== bundle.base.name) void savePage({ title: name.trim() });
+            const next = name.trim();
+            if (!discard.current && next && next !== bundle.base.name)
+              void savePage({ title: next });
+            discard.current = false;
           }}
-          onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
-          className="h-8 w-[220px] text-[15px] font-semibold"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") discard.current = true;
+            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+          }}
+          className="h-7 w-[220px] max-w-[40vw] px-1.5 font-semibold"
         />
       ) : (
         <button
@@ -223,13 +234,14 @@ function BaseHeader({
             setName(bundle.base.name);
             setEditing(true);
           }}
-          className="easel-hover max-w-[260px] truncate rounded-[8px] px-1.5 py-0.5 text-[15px] font-semibold enabled:hover:bg-[var(--bg-hover)]"
+          title={canManage ? "Rename" : undefined}
+          className="easel-hover h-7 min-w-0 max-w-[120px] shrink truncate rounded-[8px] px-1.5 text-[14px] font-semibold disabled:cursor-default enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-active)] sm:max-w-[260px]"
         >
-          {bundle.base.name}
+          {bundle.base.name || "Untitled base"}
         </button>
       )}
       <nav
-        className="ml-4 flex h-full items-stretch gap-1"
+        className="ml-2 flex h-full min-w-0 items-stretch gap-0.5 overflow-x-auto [scrollbar-width:none] sm:ml-4"
         role="tablist"
         aria-label="Base sections"
       >
@@ -241,7 +253,7 @@ function BaseHeader({
             aria-selected={tab === t.id}
             onClick={() => onTab(t.id)}
             className={cn(
-              "easel-hover relative flex items-center px-2.5 text-[14px]",
+              "easel-hover relative flex shrink-0 items-center px-2.5 text-[14px]",
               tab === t.id
                 ? "font-medium text-[var(--text-primary)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -249,12 +261,15 @@ function BaseHeader({
           >
             {t.label}
             {tab === t.id ? (
-              <span className="absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-[var(--text-primary)]" />
+              <span
+                aria-hidden
+                className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-[var(--text-primary)]"
+              />
             ) : null}
           </button>
         ))}
       </nav>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
         <PresenceAvatars
           room={room}
           size={24}
@@ -266,27 +281,40 @@ function BaseHeader({
           onGoTo={onGoTo}
         />
         <Tooltip
-          label={bundle.base.storage === "d1" ? "Dedicated database" : "Shared storage"}
+          label={storageLabel}
           description={
             bundle.base.storage === "d1"
               ? "This base has its own D1 database."
-              : "This base's tables live in the workspace database. Bases created while the server has a Cloudflare D1 API token get a database of their own; this one was created without it."
+              : "This base’s tables live in the workspace database. Bases created while the server has a Cloudflare D1 API token get a database of their own; this one was created without it."
           }
         >
-          <span className="hidden items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[12px] text-[var(--text-tertiary)] sm:flex">
-            {bundle.base.storage === "d1" ? <Database size={13} /> : <HardDrive size={13} />}
-            {bundle.base.storage === "d1" ? "Dedicated database" : "Shared storage"}
+          <span className="hidden cursor-default items-center gap-1 whitespace-nowrap text-[12px] text-[var(--text-tertiary)] md:flex">
+            {bundle.base.storage === "d1" ? (
+              <Database size={14} aria-hidden />
+            ) : (
+              <HardDrive size={14} aria-hidden />
+            )}
+            {storageLabel}
           </span>
         </Tooltip>
         {canManage ? (
           <Menu modal={false}>
-            <MenuTrigger asChild>
-              <Button size="iconSm" variant="subtle" aria-label="Base options">
-                <MoreHorizontal size={15} />
-              </Button>
-            </MenuTrigger>
+            <Tooltip label="Base options">
+              <MenuTrigger asChild>
+                <Button
+                  size="icon"
+                  variant="subtle"
+                  aria-label="Base options"
+                  className="data-[state=open]:bg-[var(--bg-hover)]"
+                >
+                  <MoreHorizontal size={16} />
+                </Button>
+              </MenuTrigger>
+            </Tooltip>
             <MenuContent align="end" className="w-[240px]">
-              <MenuLabel>Sharing and access follow this page — use Share in the top bar.</MenuLabel>
+              <p className="px-2 py-1.5 text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
+                Sharing and access follow this page. Use Share in the top bar.
+              </p>
               <MenuSeparator />
               <MenuItem
                 destructive
@@ -298,7 +326,9 @@ function BaseHeader({
                     toast(`Moved “${bundle.base.name}” to the trash`);
                     router.push("/");
                   } catch (e) {
-                    toast((e as Error).message, { tone: "error" });
+                    toast((e as Error).message || "Could not move the base to the trash", {
+                      tone: "error",
+                    });
                   }
                 }}
               >

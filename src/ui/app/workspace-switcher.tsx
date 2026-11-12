@@ -38,6 +38,7 @@ import {
   MenuTrigger,
 } from "../menu";
 import { ContextMenuEntries } from "../menu-entries";
+import { Skeleton } from "../skeleton";
 import { useLinkActions } from "./page-actions";
 import { type Theme, useTheme, useWorkspace } from "./providers";
 
@@ -66,20 +67,23 @@ export function WorkspaceIcon({
   size?: number;
 }) {
   const src = iconFileId ? `/api/files/${iconFileId}?v=thumb` : (guildIcon ?? null);
+  // A quarter of the side, like teamspace tiles, so a 16px icon is not a circle and a 34px one is not boxy.
+  const borderRadius = Math.max(4, Math.round(size * 0.25));
   if (src) {
     return (
       <img
         src={src}
         alt=""
-        style={{ width: size, height: size }}
-        className="shrink-0 rounded-[8px] object-cover"
+        style={{ width: size, height: size, borderRadius }}
+        className="shrink-0 object-cover"
       />
     );
   }
   return (
     <span
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.55) }}
-      className="flex shrink-0 items-center justify-center rounded-[8px] bg-[var(--accent)] font-bold leading-none text-white"
+      aria-hidden
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.55), borderRadius }}
+      className="flex shrink-0 items-center justify-center bg-[var(--accent)] font-semibold leading-none text-white"
     >
       {(name.trim().slice(0, 1) || "?").toUpperCase()}
     </span>
@@ -199,7 +203,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
             size={22}
           />
           <span className="min-w-0 truncate text-[14px] font-medium">{workspace.name}</span>
-          <ChevronsUpDown size={13} className="shrink-0 text-[var(--text-tertiary)]" />
+          <ChevronsUpDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
           <span className="flex-1" />
           <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={22} />
         </button>
@@ -218,8 +222,8 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
             size={34}
           />
           <div className="min-w-0">
-            <div className="truncate text-[14px] font-semibold">{workspace.name}</div>
-            <div className="truncate text-[12px] text-[var(--text-secondary)]">
+            <div className="truncate text-[14px] font-semibold leading-5">{workspace.name}</div>
+            <div className="truncate text-[12px] leading-4 tabular-nums text-[var(--text-secondary)]">
               {roleLabel(user.role)}
               {members !== null ? ` · ${members} member${members === 1 ? "" : "s"}` : ""}
             </div>
@@ -249,7 +253,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
           <MenuSubTrigger icon={preference === "light" ? <Sun size={15} /> : <Moon size={15} />}>
             <span className="flex items-center justify-between gap-2">
               Appearance
-              <span className="text-[12px] text-[var(--text-tertiary)]">
+              <span className="text-[12px] font-normal text-[var(--text-tertiary)]">
                 {THEMES.find((t) => t.value === preference)?.label}
               </span>
             </span>
@@ -265,16 +269,26 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
           </MenuSubContent>
         </MenuSub>
         <MenuSeparator />
-        <div className="flex items-center gap-2 px-2 pb-1 pt-1">
+        <div className="flex min-h-[30px] items-center gap-2 px-2">
           <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
-          <div className="min-w-0 flex-1 truncate text-[12px] text-[var(--text-secondary)]">
+          <div className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--text-tertiary)]">
             {user.email || `@${user.username}`}
           </div>
         </div>
         {list === null ? (
-          <div className="px-2 py-1.5 text-[13px] text-[var(--text-tertiary)]">
-            {failed ? "Could not load workspaces" : "Loading…"}
-          </div>
+          failed ? (
+            <div
+              role="status"
+              className="flex min-h-[30px] items-center px-2 text-[13px] text-[var(--text-secondary)]"
+            >
+              Could not load your workspaces
+            </div>
+          ) : (
+            <div className="flex min-h-[30px] items-center gap-2 px-2" aria-hidden>
+              <Skeleton className="h-5 w-5 shrink-0" radius={5} />
+              <Skeleton className="h-[12px] w-[45%]" />
+            </div>
+          )
         ) : (
           list.map((w, i) => {
             const current = w.id === workspace.id;
@@ -283,6 +297,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
               <MenuItem
                 key={w.id}
                 disabled={!!note && !current}
+                aria-current={current ? "true" : undefined}
                 onSelect={() => {
                   if (!current) switchTo(w);
                 }}
@@ -303,11 +318,11 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
                     ) : null}
                   </span>
                   {current ? (
-                    <Check size={14} className="shrink-0 text-[var(--text-primary)]" />
+                    <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
                   ) : i < 9 && !mobile ? (
                     <span
                       suppressHydrationWarning
-                      className="shrink-0 text-[12px] text-[var(--text-tertiary)]"
+                      className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]"
                     >
                       {formatCombo(switchCombo(i + 1))}
                     </span>

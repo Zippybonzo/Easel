@@ -16,6 +16,13 @@ const STATUS_LABEL: Record<PreviewRow["status"], string> = {
   ambiguous: "Several matches, skipped",
 };
 
+const EMPTY_LABEL: Record<Tab, string> = {
+  change: "No rows will change.",
+  unmatched: "Every row found a match.",
+  ambiguous: "No rows were skipped.",
+  same: "No rows are already up to date.",
+};
+
 export function PreviewPanel({
   preview,
   loading,
@@ -43,14 +50,14 @@ export function PreviewPanel({
   if (error && !preview)
     return (
       <div className="dops-preview dops-preview-empty dops-preview-error" role="alert">
-        <AlertTriangle size={14} />
+        <AlertTriangle size={14} className="shrink-0" aria-hidden />
         <p>{error}</p>
       </div>
     );
   if (!preview)
     return (
-      <div className="dops-preview dops-preview-empty">
-        <Loader2 size={14} className="easel-spin" />
+      <div className="dops-preview dops-preview-empty" role="status">
+        <Loader2 size={14} className="easel-spin shrink-0" aria-hidden />
         <p>Working out what will change…</p>
       </div>
     );
@@ -85,21 +92,23 @@ export function PreviewPanel({
           {t.ambiguous ? ` · ${plural(t.ambiguous, "row")} with several matches` : ""}
           {t.creates ? ` · ${plural(t.creates, "new row")} in ${sourceTitle}` : ""}
         </span>
-        {loading ? <Loader2 size={14} className="easel-spin dops-summary-spinner" /> : null}
+        {loading ? (
+          <Loader2 size={14} className="easel-spin dops-summary-spinner" aria-hidden />
+        ) : null}
       </div>
 
       {preview.warnings.length || error ? (
         <div className="dops-warnings">
           {[...(error ? [error] : []), ...preview.warnings].map((w) => (
             <p key={w}>
-              <AlertTriangle size={13} className="shrink-0" />
+              <AlertTriangle size={14} className="shrink-0" aria-hidden />
               <span>{w}</span>
             </p>
           ))}
         </div>
       ) : null}
 
-      <div className="dops-tabs" role="tablist">
+      <div className="dops-tabs" role="tablist" aria-label="Preview">
         {tabs.map((x) => (
           <button
             key={x.id}
@@ -157,7 +166,7 @@ export function PreviewPanel({
                       <span className={c.before ? "dops-before" : "dops-empty"}>
                         {c.before || "Empty"}
                       </span>
-                      <ArrowRight size={12} className="dops-arrow" />
+                      <ArrowRight size={14} className="dops-arrow" />
                       <span className={c.after ? "dops-after" : "dops-empty"}>
                         {c.after || "Empty"}
                       </span>
@@ -171,9 +180,7 @@ export function PreviewPanel({
           ))}
         </div>
       ) : (
-        <p className="dops-table-empty">
-          {tab === "change" ? "No rows will change." : "No rows here."}
-        </p>
+        <p className="dops-table-empty">{EMPTY_LABEL[tab]}</p>
       )}
       {(tabs.find((x) => x.id === tab)?.count ?? 0) > rows.length ? (
         <p className="dops-footnote">

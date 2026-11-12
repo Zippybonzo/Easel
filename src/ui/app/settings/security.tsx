@@ -6,6 +6,7 @@ import { ShieldCheck } from "@/ui/icons";
 import { Select, Switch } from "@/ui/inputs";
 import { useEffect, useState } from "react";
 import {
+  SettingsEmpty,
   SettingsNote,
   SettingsRow,
   SettingsSection,
@@ -58,14 +59,16 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
 
   return (
     <>
-      <SettingsSection title="General">
+      <SettingsSection title="Sharing and export">
         {policy ? (
           <>
             <SettingsRow
               label="Disable publishing to the web"
               description="Nobody can publish pages or share public links. Pages that are already published go offline until this is turned off."
+              htmlFor="settings-disable-publishing"
               control={
                 <Switch
+                  id="settings-disable-publishing"
                   checked={policy.publishing === "off"}
                   onCheckedChange={(v) => void update({ publishing: v ? "off" : "members" })}
                 />
@@ -113,27 +116,50 @@ export function SecuritySettings({ canManage }: { canManage: boolean }) {
         description="When an Easel platform admin looks at your workspace to help with a problem, it is recorded here. Inspection is read-only, time-limited and needs a reason."
       >
         {entries === null ? (
-          <SettingsSkeleton />
+          <SettingsSkeleton rows={2} table />
         ) : entries.length ? (
           <SettingsTable>
+            <div data-head className="gap-3">
+              <span className="min-w-0 flex-1">Action</span>
+              <span className="hidden w-[140px] sm:block">By</span>
+              <span className="w-[120px] text-right">When</span>
+            </div>
             {entries.map((e, i) => (
               <div key={e.id ?? `${e.createdAt}-${i}`} data-tr className="gap-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[14px]">{labelFor(e.action)}</div>
-                  <div className="truncate text-[12px] text-[var(--text-secondary)]">
-                    {e.actorName ? `${e.actorName}, ` : ""}
-                    {relativeTime(e.createdAt)}
-                    {e.reason ? `: "${e.reason}"` : ""}
+                  <div className="truncate text-[14px]">{labelFor(e.action)}</div>
+                  <div
+                    className="truncate text-[12px] text-[var(--text-secondary)]"
+                    title={e.reason ?? undefined}
+                  >
+                    <span className="sm:hidden">
+                      {e.actorName ?? "Platform admin"}
+                      {e.reason ? " · " : ""}
+                    </span>
+                    {e.reason ? `“${e.reason}”` : null}
                   </div>
                 </div>
+                <span className="hidden w-[140px] truncate text-[13px] text-[var(--text-secondary)] sm:block">
+                  {e.actorName ?? "Platform admin"}
+                </span>
+                <time
+                  dateTime={e.createdAt}
+                  title={new Date(e.createdAt).toLocaleString()}
+                  suppressHydrationWarning
+                  className="w-[120px] truncate text-right text-[13px] tabular-nums text-[var(--text-secondary)]"
+                >
+                  {relativeTime(e.createdAt)}
+                </time>
               </div>
             ))}
           </SettingsTable>
         ) : (
-          <div className="flex items-center gap-2.5 py-4 text-[14px] text-[var(--text-secondary)]">
-            <ShieldCheck size={16} className="shrink-0" />
-            Nobody from the platform has inspected this workspace.
-          </div>
+          <SettingsEmpty
+            icon={<ShieldCheck size={16} />}
+            description="If a platform admin ever looks at this workspace, it is listed here with their reason."
+          >
+            Nobody from the platform has inspected this workspace
+          </SettingsEmpty>
         )}
       </SettingsSection>
     </>

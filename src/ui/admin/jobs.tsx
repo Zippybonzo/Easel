@@ -3,9 +3,10 @@
 import { api } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
-import { CheckCircle2 } from "@/ui/icons";
+import { CheckCircle2, RotateCcw } from "@/ui/icons";
 import Link from "next/link";
-import { When } from "./common";
+import { useState } from "react";
+import { EMPTY, When } from "./common";
 import { useAdminAction } from "./confirm";
 import { Table, Td, Th, Tr, linkClass } from "./table";
 
@@ -21,8 +22,28 @@ export type FailureRow = {
 
 export function JobsTable({ failures }: { failures: FailureRow[] }) {
   const act = useAdminAction();
+  const [retrying, setRetrying] = useState<string | null>(null);
+
+  const retry = async (id: string) => {
+    setRetrying(id);
+    try {
+      await act(() => api("/api/admin/jobs", { method: "POST", json: { id } }), "Job queued again");
+    } catch {
+      // useAdminAction has already shown the error.
+    } finally {
+      setRetrying(null);
+    }
+  };
+
   if (!failures.length)
-    return <EmptyState compact icon={<CheckCircle2 size={18} />} title="No failed jobs" />;
+    return (
+      <EmptyState
+        compact
+        icon={<CheckCircle2 size={16} />}
+        title="No failed jobs"
+        description="Jobs that still fail after every retry show up here."
+      />
+    );
   return (
     <Table>
       <thead>
@@ -32,26 +53,28 @@ export function JobsTable({ failures }: { failures: FailureRow[] }) {
           <Th>Error</Th>
           <Th className="text-right">Attempts</Th>
           <Th>Failed</Th>
-          <Th />
+          <Th>
+            <span className="sr-only">Actions</span>
+          </Th>
         </tr>
       </thead>
       <tbody>
         {failures.map((f) => (
           <Tr key={f.id}>
             <Td className="whitespace-nowrap font-mono text-[13px]">{f.type}</Td>
-            <Td className="whitespace-nowrap">
+            <Td className="max-w-[200px] truncate">
               {f.workspaceId ? (
                 <Link href={`/admin/workspaces/${f.workspaceId}`} className={linkClass}>
                   {f.workspaceName ?? f.workspaceId.slice(0, 8)}
                 </Link>
               ) : (
-                <span className="text-[var(--text-tertiary)]">-</span>
+                <span className="text-[var(--text-tertiary)]">{EMPTY}</span>
               )}
             </Td>
             <Td className="max-w-[320px] truncate text-[var(--text-secondary)]">
-              <span title={f.error ?? undefined}>{f.error}</span>
+              <span title={f.error ?? undefined}>{f.error ?? EMPTY}</span>
             </Td>
-            <Td className="text-right tabular-nums">{f.attempts}</Td>
+            <Td className="text-right">{f.attempts}</Td>
             <Td className="whitespace-nowrap text-[var(--text-secondary)]">
               <When at={f.createdAt} />
             </Td>
@@ -59,13 +82,10 @@ export function JobsTable({ failures }: { failures: FailureRow[] }) {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() =>
-                  act(
-                    () => api("/api/admin/jobs", { method: "POST", json: { id: f.id } }),
-                    "Job queued again",
-                  ).catch(() => undefined)
-                }
+                loading={retrying === f.id}
+                onClick={() => void retry(f.id)}
               >
+                {retrying === f.id ? null : <RotateCcw size={14} aria-hidden />}
                 Retry
               </Button>
             </Td>

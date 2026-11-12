@@ -32,10 +32,16 @@ function BacklinkList({ links }: { links: BacklinkItem[] }) {
           <Link
             href={`/${link.id}`}
             prefetch={false}
-            className="easel-hover flex min-h-[30px] items-center gap-2 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+            className="easel-hover flex min-h-[30px] min-w-0 items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
           >
             <PageIcon icon={parseIcon(link.icon_json)} size={16} />
-            <span className="truncate">{link.title || "Untitled"}</span>
+            <span
+              className={
+                link.title ? "min-w-0 truncate" : "min-w-0 truncate text-[var(--text-tertiary)]"
+              }
+            >
+              {link.title || "Untitled"}
+            </span>
           </Link>
         </PageContextMenu>
       ))}
@@ -55,8 +61,8 @@ export function PageBacklinks({
   if (mode === "expanded")
     return (
       <div className="mb-3 text-[14px]">
-        <div className="flex h-[26px] items-center gap-1.5 px-1 text-[13px] text-[var(--text-tertiary)]">
-          <Link2 size={14} />
+        <div className="flex h-[26px] items-center gap-1.5 px-2 text-[12px] font-medium tabular-nums text-[var(--text-tertiary)]">
+          <Link2 size={14} aria-hidden className="shrink-0" />
           {label(links.length)}
         </div>
         <BacklinkList links={links} />
@@ -69,13 +75,13 @@ export function PageBacklinks({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="easel-hover inline-flex h-[26px] items-center gap-1.5 rounded-[8px] px-1.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className="easel-hover inline-flex h-[26px] items-center gap-1.5 rounded-[8px] px-2 text-[12px] font-medium tabular-nums text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
           >
-            <Link2 size={14} />
+            <Link2 size={14} aria-hidden className="shrink-0" />
             {label(links.length)}
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-[300px] p-1.5">
+        <PopoverContent className="easel-scroll max-h-[320px] w-[300px] overflow-y-auto p-1">
           <BacklinkList links={links} />
         </PopoverContent>
       </Popover>

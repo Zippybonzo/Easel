@@ -18,7 +18,9 @@ import { useBase } from "./context";
 const COLORS = ["blue", "green", "orange", "purple", "pink", "yellow", "red", "brown", "gray"];
 
 const rowClass =
-  "easel-hover flex h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] data-[active=true]:bg-[var(--bg-hover)]";
+  "easel-hover flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[active=true]:bg-[var(--bg-hover)]";
+
+const hintClass = "px-2 py-1.5 text-[13px] text-[var(--text-tertiary)]";
 
 function SearchInput({
   value,
@@ -34,12 +36,14 @@ function SearchInput({
   onKeyDown?: (e: React.KeyboardEvent) => void;
 }) {
   return (
-    <div className="flex items-center gap-1.5 border-b border-[var(--border)] px-2.5 py-2">
-      <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+    <div className="flex h-9 items-center gap-2 border-b border-[var(--border)] px-3">
+      <Search size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
       <input
         autoFocus
+        data-bare
         value={value}
         placeholder={placeholder}
+        aria-label={placeholder}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           onKeyDown?.(e);
@@ -100,7 +104,7 @@ export function SelectPicker({
       if (created) toggle(created.id);
       setQuery("");
     } catch (e) {
-      toast((e as Error).message, { tone: "error" });
+      toast((e as Error).message || "Could not add the option", { tone: "error" });
     }
   };
   const canCreate = canManage && q && !exact;
@@ -150,9 +154,11 @@ export function SelectPicker({
             onMouseEnter={() => setActive(i)}
             onClick={() => toggle(o.id)}
           >
-            <Chip color={o.color}>{o.name}</Chip>
+            <span className="flex min-w-0 flex-1">
+              <Chip color={o.color}>{o.name}</Chip>
+            </span>
             {value.includes(o.id) ? (
-              <Check size={14} className="ml-auto text-[var(--text-secondary)]" />
+              <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
             ) : null}
           </button>
         ))}
@@ -164,14 +170,20 @@ export function SelectPicker({
             onMouseEnter={() => setActive(filtered.length)}
             onClick={() => void create()}
           >
-            <Plus size={14} className="text-[var(--text-tertiary)]" />
-            <span className="text-[var(--text-secondary)]">Create</span>
-            <Chip color={COLORS[options.length % COLORS.length]!}>{query.trim()}</Chip>
+            <Plus size={15} aria-hidden className="shrink-0 text-[var(--text-secondary)]" />
+            <span className="shrink-0 text-[var(--text-secondary)]">Create</span>
+            <span className="flex min-w-0 flex-1">
+              <Chip color={COLORS[options.length % COLORS.length]!}>{query.trim()}</Chip>
+            </span>
           </button>
         ) : null}
         {!filtered.length && !canCreate ? (
-          <div className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">
-            {options.length ? "No matching options" : "No options yet"}
+          <div className={hintClass}>
+            {options.length
+              ? "No matching options"
+              : canManage
+                ? "No options yet. Type a name to create one."
+                : "No options yet"}
           </div>
         ) : null}
       </div>
@@ -206,14 +218,14 @@ export function UserPicker({
         {list.map((m) => (
           <button key={m.id} type="button" className={rowClass} onClick={() => toggle(m.id)}>
             <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={20} />
-            <span className="truncate">{m.name}</span>
+            <span className="min-w-0 flex-1 truncate">{m.name}</span>
             {value.includes(m.id) ? (
-              <Check size={14} className="ml-auto text-[var(--text-secondary)]" />
+              <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
             ) : null}
           </button>
         ))}
         {!list.length ? (
-          <div className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">Nobody matches</div>
+          <div className={hintClass}>{q ? "No people match" : "No people yet"}</div>
         ) : null}
       </div>
     </div>
@@ -255,12 +267,13 @@ export function DatePicker({
           const parsed = normaliseDate(text, includeTime);
           if (parsed || !text.trim()) onChange(parsed);
         }}
+        aria-label="Date"
         placeholder={includeTime ? "2026-01-31 14:30" : "2026-01-31"}
-        className="mb-2 h-7 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:shadow-[var(--shadow-focus)]"
+        className="mb-2 h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
       />
       <Calendar selected={selected} month={month} onMonthChange={setMonth} onSelect={setDay} />
       {includeTime ? (
-        <label className="mt-2 flex items-center justify-between text-[13px] text-[var(--text-secondary)]">
+        <label className="mt-2 flex items-center justify-between pl-2 text-[14px] text-[var(--text-secondary)]">
           Time
           <input
             type="time"
@@ -273,7 +286,7 @@ export function DatePicker({
                 onChange(new Date(p.y, p.m - 1, p.d, hh ?? 0, mm ?? 0).toISOString());
               }
             }}
-            className="h-7 rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] outline-none"
+            className="h-8 rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow focus:shadow-[var(--shadow-focus)]"
           />
         </label>
       ) : null}
@@ -283,7 +296,7 @@ export function DatePicker({
           className={cn(rowClass, "mt-1 text-[var(--text-secondary)]")}
           onClick={() => onChange(null)}
         >
-          <X size={14} /> Clear
+          <X size={15} aria-hidden className="shrink-0" /> Clear date
         </button>
       ) : null}
     </div>
@@ -331,34 +344,35 @@ export function AttachmentEditor({
         {value.map((a) => (
           <div
             key={a.id}
-            className="group flex items-center gap-2 rounded-[8px] px-1 py-1 hover:bg-[var(--bg-hover)]"
+            className="easel-hover group flex items-center gap-2 rounded-[8px] p-1 hover:bg-[var(--bg-hover)]"
           >
             {a.mime.startsWith("image/") ? (
               <img
                 src={fileUrl(baseId, a.id, "thumb")}
                 alt=""
-                className="h-8 w-8 rounded-[6px] object-cover"
+                className="h-8 w-8 shrink-0 rounded-[4px] object-cover shadow-[0_0_0_1px_var(--border)]"
               />
             ) : (
-              <span className="flex h-8 w-8 items-center justify-center rounded-[6px] bg-[var(--bg-hover)]">
-                <FileText size={14} />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
+                <FileText size={14} aria-hidden />
               </span>
             )}
             <a
               href={fileUrl(baseId, a.id)}
               target="_blank"
-              rel="noreferrer"
-              className="min-w-0 flex-1 truncate text-[13px] hover:underline"
+              rel="noreferrer noopener"
+              title={a.name}
+              className="min-w-0 flex-1 truncate text-[14px] hover:underline"
             >
               {a.name}
             </a>
             <button
               type="button"
               aria-label={`Remove ${a.name}`}
-              className="rounded-[6px] p-1 text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] group-hover:opacity-100"
+              className="easel-hover-reveal flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
               onClick={() => onChange(value.filter((x) => x.id !== a.id))}
             >
-              <X size={13} />
+              <X size={14} />
             </button>
           </div>
         ))}
@@ -366,10 +380,18 @@ export function AttachmentEditor({
       <button
         type="button"
         onClick={() => input.current?.click()}
-        className="easel-hover mt-1 flex h-16 w-full flex-col items-center justify-center gap-1 rounded-[10px] border border-dashed border-[var(--border-strong)] text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        aria-busy={busy > 0 || undefined}
+        className={cn(
+          "easel-hover flex h-16 w-full flex-col items-center justify-center gap-1 rounded-[8px] border border-dashed border-[var(--border-strong)] text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+          value.length > 0 && "mt-1",
+        )}
       >
-        {busy ? <Loader2 size={16} className="easel-spin" /> : <Upload size={16} />}
-        {busy ? "Uploading…" : "Drop files or click to upload"}
+        {busy ? (
+          <Loader2 size={16} aria-hidden className="easel-spin" />
+        ) : (
+          <Upload size={16} aria-hidden />
+        )}
+        {busy ? "Uploading…" : "Drop files here or click to upload"}
       </button>
       <input
         ref={input}
@@ -419,8 +441,8 @@ export function LinkPicker({
   const ids = useMemo(() => new Set(value.map((v) => v.id)), [value]);
   if (!target)
     return (
-      <div className="p-3 text-[13px] text-[var(--text-tertiary)]">
-        The linked table was deleted.
+      <div className="w-[260px] p-3 text-[13px] text-[var(--text-secondary)]">
+        The table this field links to was deleted.
       </div>
     );
   return (
@@ -430,12 +452,13 @@ export function LinkPicker({
           {value.map((l) => (
             <span
               key={l.id}
-              className="inline-flex h-[22px] items-center gap-1 rounded-[4px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent)]"
+              className="inline-flex h-[20px] max-w-full items-center gap-1 rounded-[3px] bg-[var(--accent-bg)] px-1.5 text-[12px] text-[var(--accent)]"
             >
               <span className="max-w-[160px] truncate">{l.label || `Record ${l.id}`}</span>
               <button
                 type="button"
-                aria-label="Unlink"
+                aria-label={`Unlink ${l.label || `record ${l.id}`}`}
+                className="shrink-0 opacity-60 transition-opacity hover:opacity-100"
                 onClick={() => onChange(value.filter((v) => v.id !== l.id))}
               >
                 <X size={11} />
@@ -451,7 +474,7 @@ export function LinkPicker({
       />
       <div className="easel-scroll max-h-[260px] overflow-y-auto p-1">
         {results === null ? (
-          <div className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">Searching…</div>
+          <div className={hintClass}>Searching…</div>
         ) : results.length ? (
           results.map((r) => (
             <button
@@ -462,16 +485,18 @@ export function LinkPicker({
                 onChange(ids.has(r.id) ? value.filter((v) => v.id !== r.id) : [...value, r])
               }
             >
-              <span className="truncate">
+              <span className="min-w-0 flex-1 truncate">
                 {r.label || <span className="text-[var(--text-tertiary)]">Unnamed record</span>}
               </span>
               {ids.has(r.id) ? (
-                <Check size={14} className="ml-auto shrink-0 text-[var(--text-secondary)]" />
+                <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
               ) : null}
             </button>
           ))
         ) : (
-          <div className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">No records match</div>
+          <div className={hintClass}>
+            {query.trim() ? "No records match" : `No records in ${target.name} yet`}
+          </div>
         )}
       </div>
     </div>

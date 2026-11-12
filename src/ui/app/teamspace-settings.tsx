@@ -9,12 +9,15 @@ import {
   type TeamspaceSort,
 } from "@/lib/teamspace-settings";
 import { GRADIENTS, gradientCss } from "@/ui/gradients";
-import { Check, LogOut, Search, UserMinus, UserPlus } from "@/ui/icons";
+import { Check, LogOut, Search, UserMinus, UserPlus, Users } from "@/ui/icons";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";
+import { useConfirm } from "../confirm";
 import { Dialog, DialogContent } from "../dialog";
+import { EmptyState } from "../empty-state";
 import { Checkbox, Input, Select, Switch, Textarea } from "../inputs";
 import { PageIcon } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
@@ -22,7 +25,14 @@ import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useWorkspace } from "./providers";
-import { SettingsRow, SettingsSection } from "./settings/primitives";
+import {
+  SettingsEmpty,
+  SettingsRow,
+  SettingsSearch,
+  SettingsSection,
+  SettingsSkeleton,
+  rowDangerActionClass,
+} from "./settings/primitives";
 import { updateSidebarPrefs } from "./sidebar-prefs";
 import {
   AccessPicker,
@@ -152,6 +162,7 @@ export function TeamspaceSettingsDialog({
       <DialogContent
         maxWidth={760}
         fullScreenOnMobile
+        aria-describedby={undefined}
         className="flex flex-col sm:h-[min(640px,85vh)]"
       >
         <div className="shrink-0 px-5 pt-5 sm:px-6">
@@ -162,8 +173,12 @@ export function TeamspaceSettingsDialog({
               <Skeleton className="h-7 w-7" />
             )}
             <div className="min-w-0">
-              <div className="truncate text-[16px] font-semibold">{ts?.name ?? "Teamspace"}</div>
-              <div className="text-[12px] text-[var(--text-tertiary)]">Teamspace settings</div>
+              <DialogPrimitive.Title className="truncate text-[16px] font-semibold leading-6">
+                {ts?.name ?? "Teamspace"}
+              </DialogPrimitive.Title>
+              <div className="text-[12px] leading-4 text-[var(--text-secondary)]">
+                Teamspace settings
+              </div>
             </div>
           </div>
           <div
@@ -179,7 +194,7 @@ export function TeamspaceSettingsDialog({
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  "easel-hover relative mb-[-1px] shrink-0 rounded-t-[8px] px-2.5 pb-2 pt-1.5 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+                  "easel-hover relative -mb-px flex h-8 shrink-0 items-center rounded-t-[8px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
                   tab === t.id
                     ? "font-medium text-[var(--text-primary)] shadow-[inset_0_-2px_0_var(--text-primary)]"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -187,7 +202,7 @@ export function TeamspaceSettingsDialog({
               >
                 {t.label}
                 {t.id === "members" && detail ? (
-                  <span className="ml-1 text-[12px] text-[var(--text-tertiary)]">
+                  <span className="ml-1.5 text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
                     {detail.members.length}
                   </span>
                 ) : null}
@@ -195,17 +210,29 @@ export function TeamspaceSettingsDialog({
             ))}
           </div>
         </div>
-        <div className="easel-scroll easel-touch-scroll min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-2 sm:px-6">
+        <div className="easel-scroll easel-touch-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6 sm:px-6">
           {!detail || !ts ? (
             failed ? (
-              <div className="py-12 text-center text-[14px] text-[var(--text-secondary)]">
-                This teamspace could not be loaded.
-              </div>
+              <EmptyState
+                compact
+                title="This teamspace could not be loaded"
+                description="It may have been archived, or you may have lost access to it."
+                action={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setFailed(false);
+                      void load();
+                    }}
+                  >
+                    Try again
+                  </Button>
+                }
+              />
             ) : (
-              <div className="flex flex-col gap-3 pt-4">
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-[80%]" />
-                <Skeleton className="h-8 w-[60%]" />
+              <div className="pt-6">
+                <SettingsSkeleton rows={4} />
               </div>
             )
           ) : tab === "general" ? (
@@ -245,32 +272,46 @@ function GeneralTab({
   onChanged: () => void | Promise<void>;
 }) {
   const ts = detail.teamspace;
-  const { user } = useWorkspace();
+  const { user, workspace } = useWorkspace();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const router = useRouter();
-  const { workspace } = useWorkspace();
+  const [leaving, setLeaving] = useState(false);
   const [name, setName] = useState(ts.name);
   const [description, setDescription] = useState(ts.description ?? "");
   const settings = (next: Partial<TeamspaceSettings>) => patch({ settings: next });
 
   const leave = async () => {
+    const ok = await confirm({
+      title: `Leave “${ts.name}”?`,
+      description:
+        ts.access === "open"
+          ? "It leaves your sidebar. You can join again whenever you like."
+          : "It leaves your sidebar. Someone has to add you again before you can come back.",
+      confirmLabel: "Leave teamspace",
+    });
+    if (!ok) return;
+    setLeaving(true);
     try {
       await apiDelete(`/api/teamspaces/${ts.id}/members/${user.id}`);
       toast(`You left ${ts.name}`);
       onLeft();
       await onChanged();
     } catch (e) {
-      toast((e as Error).message || "Couldn't leave the teamspace", { tone: "error" });
+      toast((e as Error).message || "Could not leave the teamspace", { tone: "error" });
+    } finally {
+      setLeaving(false);
     }
   };
 
   const archive = async () => {
-    if (
-      !confirm(
-        `Archive ${ts.name}? It leaves everyone's sidebar. Admins can restore it from Browse teamspaces.`,
-      )
-    )
-      return;
+    const ok = await confirm({
+      title: `Archive “${ts.name}”?`,
+      description:
+        "It leaves everyone’s sidebar. Its pages are kept, and workspace admins can restore it from Browse teamspaces.",
+      confirmLabel: "Archive teamspace",
+    });
+    if (!ok) return;
     await patch({ archived: true }, `${ts.name} archived`);
     onLeft();
     router.push(`/w/${encodeURIComponent(workspace.slug)}`);
@@ -283,7 +324,7 @@ function GeneralTab({
           label="Icon and name"
           htmlFor="ts-settings-name"
           control={
-            <div className="flex w-[min(300px,60vw)] items-center gap-1.5">
+            <div className="flex w-[min(300px,60vw)] items-center gap-1">
               <TeamspaceIconButton
                 name={ts.name}
                 icon={ts.icon}
@@ -359,14 +400,14 @@ function GeneralTab({
           }
         />
       </SettingsSection>
-      <SettingsSection title="Danger zone">
+      <SettingsSection title="Leave or archive">
         {detail.myRole ? (
           <SettingsRow
             label="Leave teamspace"
             description="It disappears from your sidebar. You can join again if it is open."
             control={
-              <Button size="sm" variant="outline" onClick={() => void leave()}>
-                <LogOut size={14} /> Leave
+              <Button size="sm" variant="outline" loading={leaving} onClick={() => void leave()}>
+                {leaving ? null : <LogOut size={14} />} Leave teamspace
               </Button>
             }
           />
@@ -374,18 +415,17 @@ function GeneralTab({
         {editable ? (
           <SettingsRow
             label="Archive teamspace"
-            danger
             description="Hides it for everyone. Pages are kept and workspace admins can restore it."
             control={
               <Button size="sm" variant="danger" onClick={() => void archive()}>
-                Archive
+                Archive teamspace
               </Button>
             }
           />
         ) : null}
         {!detail.myRole && !editable ? (
-          <p className="text-[13px] text-[var(--text-secondary)]">
-            You are not a member of this teamspace.
+          <p className="py-2.5 text-[13px] text-[var(--text-secondary)]">
+            You are not a member of this teamspace, so there is nothing to leave.
           </p>
         ) : null}
       </SettingsSection>
@@ -413,7 +453,7 @@ function BannerPicker({
         aria-pressed={value === id}
         onClick={() => onChange(id)}
         className={cn(
-          "easel-hover h-9 w-14 rounded-[8px] outline-none focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50",
+          "easel-hover h-9 w-14 rounded-[8px] outline-none focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-50",
           value === id
             ? "shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--accent)]"
             : "shadow-[inset_0_0_0_1px_var(--border)] hover:shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--border-strong)]",
@@ -441,6 +481,7 @@ function MembersTab({
   onChanged: () => void | Promise<void>;
 }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const { user } = useWorkspace();
   const ts = detail.teamspace;
   const [filter, setFilter] = useState("");
@@ -453,8 +494,23 @@ function MembersTab({
       await reload();
       await onChanged();
     } catch (e) {
-      toast((e as Error).message || "Couldn't update members", { tone: "error" });
+      toast((e as Error).message || "Could not update members", { tone: "error" });
     }
+  };
+
+  const remove = async (m: Member, self: boolean) => {
+    const ok = await confirm({
+      title: self ? `Leave “${ts.name}”?` : `Remove “${memberName(m)}” from “${ts.name}”?`,
+      description: self
+        ? "It leaves your sidebar, and you lose the access it gave you."
+        : "They lose the access this teamspace gave them.",
+      confirmLabel: self ? "Leave teamspace" : "Remove member",
+    });
+    if (!ok) return;
+    await run(
+      () => apiDelete(`/api/teamspaces/${ts.id}/members/${m.user_id}`),
+      self ? `You left ${ts.name}` : `${memberName(m)} removed`,
+    );
   };
 
   const shown = detail.members.filter((m) => {
@@ -488,17 +544,12 @@ function MembersTab({
       }
     >
       {detail.members.length > 6 ? (
-        <div className="relative mb-2">
-          <Search
-            size={14}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
-          />
-          <Input
+        <div className="py-2">
+          <SettingsSearch
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter members"
-            aria-label="Filter members"
-            className="pl-8"
+            onChange={setFilter}
+            placeholder="Search members"
+            className="w-full sm:w-[240px]"
           />
         </div>
       ) : null}
@@ -509,15 +560,19 @@ function MembersTab({
           return (
             <li
               key={m.user_id}
-              className="flex items-center gap-3 border-b border-[var(--border)] py-2 last:border-b-0"
+              className="group flex min-h-[48px] items-center gap-2.5 border-b border-[var(--border)] py-1.5 last:border-b-0"
             >
               <Avatar name={memberName(m)} src={m.avatar_url} userId={m.user_id} size={28} />
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[14px]">
+                <div className="truncate text-[14px] font-medium">
                   {memberName(m)}
-                  {self ? <span className="text-[var(--text-tertiary)]"> (you)</span> : null}
+                  {self ? (
+                    <span className="ml-1.5 text-[12px] font-normal text-[var(--text-tertiary)]">
+                      You
+                    </span>
+                  ) : null}
                 </div>
-                <div className="truncate text-[12px] text-[var(--text-tertiary)]">
+                <div className="truncate text-[12px] text-[var(--text-secondary)]">
                   @{m.username}
                 </div>
               </div>
@@ -531,10 +586,9 @@ function MembersTab({
                     )
                   }
                   options={ROLE_OPTIONS}
-                  className="text-[13px] text-[var(--text-secondary)]"
                 />
               ) : (
-                <span className="px-2 text-[13px] text-[var(--text-secondary)]">
+                <span className="px-2 text-[14px] text-[var(--text-secondary)]">
                   {roleName(m.role)}
                 </span>
               )}
@@ -544,13 +598,8 @@ function MembersTab({
                     type="button"
                     aria-label={self ? "Leave teamspace" : `Remove ${memberName(m)}`}
                     disabled={lastOwner && detail.members.length > 1}
-                    onClick={() =>
-                      void run(
-                        () => apiDelete(`/api/teamspaces/${ts.id}/members/${m.user_id}`),
-                        self ? `You left ${ts.name}` : `${memberName(m)} removed`,
-                      )
-                    }
-                    className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)] disabled:pointer-events-none disabled:opacity-30"
+                    onClick={() => void remove(m, self)}
+                    className={rowDangerActionClass}
                   >
                     {self ? <LogOut size={15} /> : <UserMinus size={15} />}
                   </button>
@@ -561,7 +610,16 @@ function MembersTab({
         })}
       </ul>
       {!detail.members.length ? (
-        <p className="py-6 text-center text-[13px] text-[var(--text-secondary)]">No members yet</p>
+        <SettingsEmpty
+          icon={<Users size={16} />}
+          description={detail.canInvite ? "Add people to give them access." : undefined}
+        >
+          No members yet
+        </SettingsEmpty>
+      ) : !shown.length ? (
+        <SettingsEmpty icon={<Search size={16} />}>
+          No members match “{filter.trim()}”
+        </SettingsEmpty>
       ) : null}
     </SettingsSection>
   );
@@ -624,14 +682,14 @@ function AddMembers({
             aria-label="Search people"
           />
         </div>
-        <div className="px-2 pb-1 pt-1.5 text-[12px] text-[var(--text-tertiary)]">
+        <div className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
           New members join as {JOIN_AS[defaultRole] ?? "editors"}
         </div>
-        <div className="easel-scroll max-h-[280px] overflow-y-auto">
+        <div className="easel-scroll max-h-[280px] overflow-y-auto overscroll-contain">
           {users === null ? (
             <div className="flex flex-col gap-1 p-1">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-[30px] w-full" />
+              <Skeleton className="h-[30px] w-full" />
             </div>
           ) : candidates.length ? (
             candidates.map((u) => {
@@ -646,23 +704,32 @@ function AddMembers({
                     await onAdd(u.id, u.name);
                     setAdding(null);
                   }}
-                  className="easel-hover flex min-h-[34px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] disabled:cursor-default disabled:hover:bg-transparent"
+                  className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:cursor-default disabled:hover:bg-transparent"
                 >
-                  <Avatar name={u.name} src={u.avatarUrl} userId={u.id} size={22} />
-                  <span className="min-w-0 flex-1 truncate">{u.name}</span>
+                  <Avatar name={u.name} src={u.avatarUrl} userId={u.id} size={20} />
+                  <span
+                    className={cn(
+                      "min-w-0 flex-1 truncate",
+                      member && "text-[var(--text-secondary)]",
+                    )}
+                  >
+                    {u.name}
+                  </span>
                   {member ? (
-                    <span className="flex items-center gap-1 text-[12px] text-[var(--text-tertiary)]">
-                      <Check size={12} /> Member
+                    <span className="flex shrink-0 items-center gap-1 text-[12px] text-[var(--text-tertiary)]">
+                      <Check size={14} /> Member
                     </span>
                   ) : (
-                    <span className="text-[12px] text-[var(--text-tertiary)]">@{u.username}</span>
+                    <span className="max-w-[45%] shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
+                      @{u.username}
+                    </span>
                   )}
                 </button>
               );
             })
           ) : (
-            <div className="px-2 py-4 text-center text-[13px] text-[var(--text-tertiary)]">
-              No one found
+            <div className="px-2 py-4 text-center text-[13px] text-[var(--text-secondary)]">
+              {query.trim() ? `No one matches “${query.trim()}”` : "No one to add"}
             </div>
           )}
         </div>
@@ -739,7 +806,7 @@ function PermissionsTab({
                   )
                 }
               >
-                Manage
+                Open settings
               </Button>
             }
           />
@@ -762,6 +829,7 @@ function SidebarTab({
 }) {
   const ts = detail.teamspace;
   const s = ts.settings;
+  const { toast } = useToast();
   const settings = (next: Partial<TeamspaceSettings>) => patch({ settings: next });
   const pinned = new Set(s.pinnedPageIds);
   const togglePin = (id: string, on: boolean) => {
@@ -777,7 +845,7 @@ function SidebarTab({
       >
         <SettingsRow
           label="Opens to"
-          description="Where clicking the teamspace's name takes people."
+          description="Where clicking the teamspace’s name takes people."
           control={
             <Select
               value={s.landingPageId ?? "home"}
@@ -828,13 +896,13 @@ function SidebarTab({
           <ul className="flex flex-col py-1">
             {pages.map((p) => (
               <li key={p.id}>
-                <label className="easel-hover flex min-h-[32px] cursor-pointer items-center gap-2 rounded-[8px] px-1 hover:bg-[var(--bg-hover)]">
+                <label className="easel-hover -mx-1 flex min-h-[30px] cursor-pointer items-center gap-2 rounded-[8px] px-1 hover:bg-[var(--bg-hover)] has-[:disabled]:cursor-default">
                   <Checkbox
                     checked={pinned.has(p.id)}
                     disabled={!editable || (!pinned.has(p.id) && pinned.size >= MAX_PINNED)}
                     onCheckedChange={(on) => togglePin(p.id, on)}
                   />
-                  <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
                     <PageIcon icon={p.icon as any} size={15} kind={p.kind as "page" | "database"} />
                   </span>
                   <span className="min-w-0 flex-1 truncate text-[14px]">
@@ -845,9 +913,9 @@ function SidebarTab({
             ))}
           </ul>
         ) : (
-          <p className="py-2 text-[13px] text-[var(--text-secondary)]">
-            Pages at the top of this teamspace show up here.
-          </p>
+          <SettingsEmpty description="Pages at the top of this teamspace show up here, ready to pin.">
+            No pages to pin yet
+          </SettingsEmpty>
         )}
       </SettingsSection>
       <SettingsSection title="Just for you">
@@ -858,13 +926,16 @@ function SidebarTab({
             <Button
               size="sm"
               variant="outline"
-              onClick={() =>
+              onClick={() => {
                 updateSidebarPrefs((prev) => ({
-                  hiddenTeamspaces: [...prev.hiddenTeamspaces, ts.id],
-                }))
-              }
+                  hiddenTeamspaces: prev.hiddenTeamspaces.includes(ts.id)
+                    ? prev.hiddenTeamspaces
+                    : [...prev.hiddenTeamspaces, ts.id],
+                }));
+                toast(`${ts.name} is hidden from your sidebar`);
+              }}
             >
-              Hide
+              Hide teamspace
             </Button>
           }
         />

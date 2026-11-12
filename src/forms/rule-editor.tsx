@@ -4,6 +4,12 @@ import type { PropertyDTO } from "@/database/types";
 import { Input, Select } from "@/ui/inputs";
 import { useFormSchema } from "./schema-context";
 
+/** Dropdowns in the builder's panels are drawn as fields, the same box as the inputs beside them. */
+export const PANEL_SELECT_BOX =
+  "h-8 justify-between bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)] [&>span:first-child]:min-w-0 [&>span:first-child]:truncate";
+export const PANEL_SELECT_CLASS = `${PANEL_SELECT_BOX} w-full`;
+export const PANEL_LABEL_CLASS = "text-[12px] font-medium text-[var(--text-tertiary)]";
+
 export const RULE_OPERATORS = [
   { value: "is", label: "is" },
   { value: "is_not", label: "is not" },
@@ -58,7 +64,7 @@ export function RuleValueInput({
   if (choices?.length)
     return (
       <Select
-        className="min-w-0 flex-1"
+        className={`${PANEL_SELECT_BOX} min-w-0 flex-1`}
         value={current}
         onValueChange={onChange}
         placeholder="Choose an answer"
@@ -67,6 +73,12 @@ export function RuleValueInput({
     );
 
   return (
-    <Input placeholder="Value" defaultValue={current} onBlur={(e) => onChange(e.target.value)} />
+    <Input
+      placeholder="Value"
+      aria-label="Value to compare with"
+      className="min-w-0 flex-1"
+      defaultValue={current}
+      onBlur={(e) => onChange(e.target.value)}
+    />
   );
 }

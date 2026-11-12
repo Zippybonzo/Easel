@@ -49,11 +49,14 @@ const COLORABLE = new Set([
   "callout",
 ]);
 
+export const isColorable = (type: string) => COLORABLE.has(type);
+
 export function ColorSwatch({ kind, color, size = 20 }: ColorChoice & { size?: number }) {
   return (
     <span
       className="easel-color-swatch"
       data-kind={kind}
+      aria-hidden
       style={{
         width: size,
         height: size,
@@ -169,9 +172,13 @@ export function BlockColorContextItem({
       onSelect={() => applyBlockColor(editor, blocks, choice)}
     >
       <span className="flex items-center">
-        <span className="flex-1 truncate">{colorLabel(choice)}</span>
+        <span className="min-w-0 flex-1 truncate">{colorLabel(choice)}</span>
         {showCheck && current[choice.kind] === choice.color ? (
-          <Check size={14} className="ml-2 shrink-0 text-[var(--text-secondary)]" />
+          <Check
+            size={14}
+            className="ml-2 shrink-0 text-[var(--text-secondary)]"
+            aria-label="Current"
+          />
         ) : null}
       </span>
     </ContextMenuItem>

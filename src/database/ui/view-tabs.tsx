@@ -2,9 +2,8 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete } from "@/lib/fetcher";
-import { Button } from "@/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader } from "@/ui/dialog";
-import { ChevronDown } from "@/ui/icons";
+import { useConfirm } from "@/ui/confirm";
+import { Check, ChevronDown } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
@@ -39,7 +38,7 @@ const tabClass = (compact: boolean) =>
     "flex shrink-0 select-none items-center whitespace-nowrap font-medium outline-none",
     compact
       ? "h-7 gap-1.5 rounded-[8px] px-2 text-[14px]"
-      : "h-8 gap-1.5 rounded-[10px] px-3 text-[15px]",
+      : "h-8 gap-1.5 rounded-[8px] px-2.5 text-[14px]",
   );
 
 function TabFace({ view, compact }: { view: ViewDTO; compact: boolean }) {
@@ -72,10 +71,10 @@ export function ViewTabs({
 }) {
   const { container, view: current, setViewId, updateView, refresh } = store;
   const { toast } = useToast();
+  const confirm = useConfirm();
   const views = useMemo(() => orderViews(container?.views ?? []), [container?.views]);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [popover, setPopover] = useState<{ id: string; kind: "rename" | "source" } | null>(null);
-  const [deleting, setDeleting] = useState<ViewDTO | null>(null);
   const [widths, setWidths] = useState<number[]>([]);
   const [moreWidth, setMoreWidth] = useState(0);
   const [available, setAvailable] = useState(Number.POSITIVE_INFINITY);
@@ -138,6 +137,14 @@ export function ViewTabs({
   };
 
   const remove = async (target: ViewDTO) => {
+    if (
+      !(await confirm({
+        title: `Delete the view “${target.name || "Untitled"}”?`,
+        description: "It is removed for everyone. The pages in the database stay as they are.",
+        confirmLabel: "Delete view",
+      }))
+    )
+      return;
     try {
       await apiDelete(`/api/views/${target.id}`);
       if (target.id === current.id) setViewId(views.find((v) => v.id !== target.id)?.id);
@@ -249,7 +256,7 @@ export function ViewTabs({
                         handoff.current = () => onEditView(v.id);
                       }}
                       onDelete={() => {
-                        handoff.current = () => setDeleting(v);
+                        handoff.current = () => void remove(v);
                       }}
                       onManageCalendar={() => {
                         handoff.current = () => onManageCalendar(v.id);
@@ -321,15 +328,6 @@ export function ViewTabs({
           </span>
         </div>
       </div>
-
-      <DeleteViewDialog
-        view={deleting}
-        onOpenChange={(open) => !open && setDeleting(null)}
-        onConfirm={(target) => {
-          setDeleting(null);
-          void remove(target);
-        }}
-      />
     </div>
   );
 }
@@ -413,7 +411,7 @@ function SortableTab({
             className={cn(
               tabClass(compact),
               active && "min-w-0 max-w-full shrink",
-              "transition-[background-color,color,box-shadow] duration-[var(--dur-panel)] ease-[var(--ease-out)]",
+              "transition-[background-color,color,box-shadow]",
               active || menuOpen || renaming
                 ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
@@ -451,7 +449,7 @@ function ViewSwitcher({
           aria-label={`View: ${current.name || "Untitled"}`}
           className={cn(
             tabClass(compact),
-            "easel-hover min-w-0 shrink bg-[var(--bg-hover)] text-[var(--text-primary)]",
+            "easel-hover min-w-0 shrink bg-[var(--bg-hover)] text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-active)]",
           )}
         >
           <ViewIcon view={current} size={16} className="shrink-0" />
@@ -463,11 +461,16 @@ function ViewSwitcher({
         {views.map((v) => (
           <MenuItem
             key={v.id}
-            icon={<ViewIcon view={v} size={16} />}
+            icon={<ViewIcon view={v} size={15} />}
             onSelect={() => onSelect(v.id)}
-            className={v.id === current.id ? "bg-[var(--bg-hover)]" : undefined}
+            aria-current={v.id === current.id ? "true" : undefined}
           >
-            {v.name || "Untitled"}
+            <span className="flex items-center justify-between gap-3">
+              <span className="truncate">{v.name || "Untitled"}</span>
+              {v.id === current.id ? (
+                <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
+              ) : null}
+            </span>
           </MenuItem>
         ))}
       </MenuContent>
@@ -499,14 +502,14 @@ function MoreViews({
         >
           {views.length}
           <span className="max-sm:hidden">more</span>
-          <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
+          <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
         </button>
       </MenuTrigger>
       <MenuContent align="start" sideOffset={6} className="w-[240px]">
         {views.map((v) => (
           <MenuItem
             key={v.id}
-            icon={<ViewIcon view={v} size={16} />}
+            icon={<ViewIcon view={v} size={15} />}
             onSelect={() => onSelect(v.id)}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -518,38 +521,5 @@ function MoreViews({
         ))}
       </MenuContent>
     </Menu>
-  );
-}
-
-function DeleteViewDialog({
-  view,
-  onOpenChange,
-  onConfirm,
-}: {
-  view: ViewDTO | null;
-  onOpenChange: (open: boolean) => void;
-  onConfirm: (view: ViewDTO) => void;
-}) {
-  return (
-    <Dialog open={!!view} onOpenChange={onOpenChange}>
-      <DialogContent maxWidth={400}>
-        <DialogHeader
-          title="Delete this view?"
-          description={
-            view
-              ? `“${view.name || "Untitled"}” will be removed for everyone. The pages in the database stay as they are.`
-              : undefined
-          }
-        />
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button variant="dangerFill" autoFocus onClick={() => view && onConfirm(view)}>
-            Delete
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

@@ -12,10 +12,10 @@ export const MenuSub = DropdownMenu.Sub;
 export const MenuPortal = DropdownMenu.Portal;
 
 export const menuContentClass =
-  "easel-popper easel-scroll z-50 flex min-w-[180px] max-w-[calc(100vw-24px)] flex-col overflow-y-auto overflow-x-hidden rounded-[12px] bg-[var(--bg-primary)] p-1 text-[14px]";
+  "easel-popper easel-menu easel-scroll z-50 flex min-w-[180px] max-w-[calc(100vw-24px)] flex-col overflow-y-auto overflow-x-hidden rounded-[12px] bg-[var(--bg-primary)] p-1 text-[14px]";
 
 export const menuItemClass =
-  "easel-hover flex min-h-[30px] cursor-pointer select-none items-center gap-2 rounded-[8px] px-2 outline-none data-[highlighted]:bg-[var(--bg-hover)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40";
+  "easel-hover group/item flex min-h-[30px] cursor-pointer select-none items-center gap-2 rounded-[8px] px-2 outline-none data-[highlighted]:bg-[var(--bg-hover)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40";
 
 export function MenuContent({
   children,
@@ -23,6 +23,7 @@ export function MenuContent({
   align = "start",
   sideOffset = 4,
   collisionPadding = 12,
+  style,
   ...props
 }: DropdownMenu.DropdownMenuContentProps) {
   return (
@@ -35,6 +36,7 @@ export function MenuContent({
         style={{
           boxShadow: "var(--shadow-popover)",
           maxHeight: "min(70vh, var(--radix-dropdown-menu-content-available-height))",
+          ...style,
         }}
         {...props}
       >
@@ -58,7 +60,7 @@ function MenuItemBody({
   return (
     <>
       {icon ? (
-        <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
+        <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)] group-data-[danger]/item:text-current">
           {icon}
         </span>
       ) : null}
@@ -96,6 +98,7 @@ export function MenuItem({
         destructive ? "text-[var(--danger)]" : "text-[var(--text-primary)]",
         className,
       )}
+      data-danger={destructive ? "" : undefined}
       {...props}
     >
       <MenuItemBody
@@ -121,16 +124,21 @@ export function MenuCheckboxItem({
   onCheckedChange,
   icon,
   description,
+  shortcut,
+  disabled,
 }: {
   children: ReactNode;
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
   icon?: ReactNode;
   description?: ReactNode;
+  shortcut?: string;
+  disabled?: boolean;
 }) {
   return (
     <DropdownMenu.CheckboxItem
       checked={checked}
+      disabled={disabled}
       onCheckedChange={onCheckedChange}
       onSelect={(e) => e.preventDefault()}
       className={cn(menuItemClass, "text-[var(--text-primary)]")}
@@ -139,9 +147,16 @@ export function MenuCheckboxItem({
         icon={icon}
         description={description}
         trailing={
-          <DropdownMenu.ItemIndicator className="ml-2 shrink-0">
-            <Check size={14} className="text-[var(--text-secondary)]" />
-          </DropdownMenu.ItemIndicator>
+          <>
+            {shortcut ? (
+              <span className="ml-3 shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                {formatCombo(shortcut)}
+              </span>
+            ) : null}
+            <DropdownMenu.ItemIndicator className="ml-2 shrink-0">
+              <Check size={14} className="text-[var(--text-secondary)]" />
+            </DropdownMenu.ItemIndicator>
+          </>
         }
       >
         {children}
@@ -166,16 +181,33 @@ export function MenuRadioGroup({
   );
 }
 
-export function MenuRadioItem({ value, children }: { value: string; children: ReactNode }) {
+export function MenuRadioItem({
+  value,
+  children,
+  icon,
+  disabled,
+}: {
+  value: string;
+  children: ReactNode;
+  icon?: ReactNode;
+  disabled?: boolean;
+}) {
   return (
     <DropdownMenu.RadioItem
       value={value}
+      disabled={disabled}
       className={cn(menuItemClass, "text-[var(--text-primary)]")}
     >
-      <span className="min-w-0 flex-1 truncate py-1">{children}</span>
-      <DropdownMenu.ItemIndicator className="ml-2 shrink-0">
-        <Check size={14} className="text-[var(--text-secondary)]" />
-      </DropdownMenu.ItemIndicator>
+      <MenuItemBody
+        icon={icon}
+        trailing={
+          <DropdownMenu.ItemIndicator className="ml-2 shrink-0">
+            <Check size={14} className="text-[var(--text-secondary)]" />
+          </DropdownMenu.ItemIndicator>
+        }
+      >
+        {children}
+      </MenuItemBody>
     </DropdownMenu.RadioItem>
   );
 }
@@ -192,9 +224,18 @@ export function MenuSeparator() {
   return <DropdownMenu.Separator className="my-1 h-px bg-[var(--border)]" />;
 }
 
-export function MenuSubTrigger({ children, icon }: { children: ReactNode; icon?: ReactNode }) {
+export function MenuSubTrigger({
+  children,
+  icon,
+  disabled,
+}: {
+  children: ReactNode;
+  icon?: ReactNode;
+  disabled?: boolean;
+}) {
   return (
     <DropdownMenu.SubTrigger
+      disabled={disabled}
       className={cn(
         menuItemClass,
         "text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]",

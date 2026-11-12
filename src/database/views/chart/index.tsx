@@ -2,8 +2,9 @@
 
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
+import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
-import { ArrowUpRight, BarChart3, ListFilter, Settings2 } from "@/ui/icons";
+import { AlertTriangle, ArrowUpRight, BarChart3, ListFilter, Settings2 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { DatabaseViewSkeleton } from "@/ui/skeleton";
 import { Tooltip } from "@/ui/tooltip";
@@ -40,7 +41,7 @@ const countConditions = (filter: any): number =>
   );
 
 const embedButton =
-  "easel-hover flex h-6 items-center gap-1 rounded-[6px] px-1.5 text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] aria-pressed:bg-[var(--bg-active)] aria-pressed:text-[var(--text-primary)]";
+  "easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] aria-pressed:bg-[var(--bg-active)] aria-pressed:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]";
 
 function EmbedTitle({
   embed,
@@ -87,6 +88,8 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
     view ? (chartCache.get(view.id) ?? null) : null,
   );
   const [loading, setLoading] = useState(() => !view || !chartCache.has(view.id));
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const options = (view?.options ?? {}) as ChartOptions;
   const optionsKey = JSON.stringify(options);
@@ -104,9 +107,12 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
         if (cancelled) return;
         chartCache.set(view.id, result);
         setData(result);
+        setFailed(false);
       })
       .catch(() => {
-        if (!cancelled) setData(null);
+        if (cancelled) return;
+        setData(null);
+        setFailed(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -114,7 +120,7 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
     return () => {
       cancelled = true;
     };
-  }, [database?.pageId, view?.id, filterKey, optionsKey]);
+  }, [database?.pageId, view?.id, filterKey, optionsKey, attempt]);
 
   if (!database || !view) return null;
 
@@ -145,7 +151,7 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
         />
         <div
           data-chart-controls=""
-          className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/chart:opacity-100 has-[[data-state=open]]:opacity-100 max-sm:opacity-100"
+          className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/chart:opacity-100 has-[[data-state=open]]:opacity-100 max-sm:opacity-100 [@media(pointer:coarse)]:opacity-100"
         >
           {readOnly ? null : (
             <>
@@ -162,24 +168,32 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
                   </button>
                 </Tooltip>
               ))}
-              <span className="mx-1 h-3.5 w-px bg-[var(--border)]" />
+              <span className="mx-1 h-3.5 w-px bg-[var(--border)]" aria-hidden />
               <Popover>
-                <PopoverTrigger asChild>
-                  <button type="button" aria-label="Filter" className={embedButton}>
-                    <ListFilter size={14} />
-                    {filterCount ? <span className="tabular-nums">{filterCount}</span> : null}
-                  </button>
-                </PopoverTrigger>
+                <Tooltip label="Filter">
+                  <PopoverTrigger asChild>
+                    <button type="button" aria-label="Filter" className={embedButton}>
+                      <ListFilter size={14} />
+                      {filterCount ? <span className="tabular-nums">{filterCount}</span> : null}
+                    </button>
+                  </PopoverTrigger>
+                </Tooltip>
                 <PopoverContent align="end" className="w-auto p-0">
                   <FilterEditor store={store} />
                 </PopoverContent>
               </Popover>
               <Popover>
-                <PopoverTrigger asChild>
-                  <button type="button" aria-label="Chart settings" className={embedButton}>
-                    <Settings2 size={14} />
-                  </button>
-                </PopoverTrigger>
+                <Tooltip label="Chart settings">
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Chart settings"
+                      className={cn(embedButton, "w-6 justify-center px-0")}
+                    >
+                      <Settings2 size={14} />
+                    </button>
+                  </PopoverTrigger>
+                </Tooltip>
                 <PopoverContent align="end" className="w-[300px] p-1">
                   {settings}
                 </PopoverContent>
@@ -217,46 +231,70 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
       className={cn(
         "flex flex-col",
         embed &&
-          "group/chart rounded-[10px] border border-[var(--border)] bg-[var(--bg-primary)] px-4 pb-3 pt-3",
+          "group/chart rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)] px-4 pb-3 pt-3",
       )}
     >
       {header}
       <div className={cn("mb-3 flex items-center gap-1", embed && "hidden")}>
         <Popover>
           <PopoverTrigger asChild>
-            <button
-              type="button"
-              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            <Button
+              variant="subtle"
+              size="sm"
+              className="data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
             >
-              <Settings2 size={14} /> Chart settings
-            </button>
+              <Settings2 size={14} aria-hidden /> Chart settings
+            </Button>
           </PopoverTrigger>
           <PopoverContent className="w-[300px] p-1">{settings}</PopoverContent>
         </Popover>
-        <span className="ml-auto text-[12px] tabular-nums text-[var(--text-tertiary)]">
-          {data ? `${measureLabel.toLowerCase()}: ${formatValue(data.total)}` : ""}
-        </span>
+        {data ? (
+          <span className="ml-auto flex min-w-0 items-center gap-1 text-[12px] text-[var(--text-tertiary)]">
+            <span className="truncate">{measureLabel}</span>
+            <span className="font-medium tabular-nums text-[var(--text-primary)]">
+              {formatValue(data.total)}
+            </span>
+          </span>
+        ) : null}
       </div>
 
       {loading ? (
         <div style={{ height }} aria-busy>
           <DatabaseViewSkeleton layout="chart" />
         </div>
+      ) : failed ? (
+        <div className="flex items-center justify-center" style={{ height }}>
+          <EmptyState
+            compact
+            icon={<AlertTriangle size={16} />}
+            title="This chart couldn’t be loaded"
+            description="Check your connection and try again."
+            action={
+              <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+                Try again
+              </Button>
+            }
+          />
+        </div>
       ) : !hasChartData(data) ? (
         <div className="flex items-center justify-center" style={{ height }}>
           <EmptyState
             compact
-            icon={<BarChart3 size={18} />}
+            icon={<BarChart3 size={16} />}
             title="Nothing to chart yet"
-            description="Add some rows, or pick a different property in chart settings."
+            description={
+              filterCount
+                ? "No rows match this chart’s filter."
+                : "Add some rows, or pick a different property in chart settings."
+            }
           />
         </div>
       ) : options.chartType === "number" ? (
         <div className="flex flex-col items-start justify-center py-8">
-          <span className="text-[52px] font-bold leading-none tabular-nums">
+          <span className="text-[52px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
             {formatValue(data.total)}
           </span>
-          <span className="mt-1 text-[13px] text-[var(--text-tertiary)]">{measureLabel}</span>
+          <span className="mt-2 text-[13px] text-[var(--text-secondary)]">{measureLabel}</span>
         </div>
       ) : (
         <ChartCanvas

@@ -14,7 +14,7 @@ import { RowPeek } from "../../ui/row-peek";
 import { useRowRefs } from "./row-refs";
 import { applyViewPatch, virtualViewOf } from "./virtual-view";
 
-const loading = () => <Skeleton className="h-[160px] w-full" />;
+const loading = () => <Skeleton className="h-[160px] w-full rounded-[8px]" />;
 const TableView = dynamic(() => import("../table").then((m) => m.TableView), {
   ssr: false,
   loading,
@@ -194,7 +194,7 @@ export function MiniView({
     return (
       <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-4 text-[13px] text-[var(--text-secondary)]">
         <Lock size={14} className="shrink-0 text-[var(--text-tertiary)]" />
-        You do not have access to this widget’s data source.
+        You don’t have access to this widget’s data source.
       </div>
     );
   if (!context || !store.view) return loading();
@@ -225,7 +225,7 @@ export function MiniView({
         <button
           type="button"
           onClick={onExpand}
-          className="easel-hover mt-1 flex h-7 items-center rounded-[8px] px-2 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          className="easel-hover mt-1 flex h-7 items-center rounded-[8px] px-2 text-[13px] tabular-nums text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
         >
           {hidden.toLocaleString("en-GB")} more {hidden === 1 ? "row" : "rows"} · Open as full view
         </button>

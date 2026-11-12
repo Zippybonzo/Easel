@@ -610,7 +610,7 @@ export function SettingsDialog({
               isMobile ? (showNav ? "w-full" : "hidden") : "w-[240px]",
             )}
           >
-            <div className={cn("px-2 pt-2", isMobile && "px-3 pr-14 pt-3")}>
+            <div className={cn("px-2 pt-2", isMobile && "px-3 pr-12")}>
               <div className="easel-settings-search">
                 <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
                 <input
@@ -645,9 +645,9 @@ export function SettingsDialog({
                       setQuery("");
                       searchRef.current?.focus();
                     }}
-                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--text-tertiary)] text-[var(--bg-sidebar)]"
+                    className="easel-hover -mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
                   >
-                    <X size={10} />
+                    <X size={14} />
                   </button>
                 ) : null}
               </div>
@@ -656,7 +656,7 @@ export function SettingsDialog({
               ref={navRef}
               onKeyDown={onNavKeyDown}
               className={cn(
-                "easel-scroll flex-1 overflow-y-auto pb-3",
+                "easel-scroll easel-touch-scroll flex-1 overflow-y-auto overscroll-contain pb-3",
                 isMobile ? "px-3 pt-2" : "px-2 pt-1",
               )}
             >
@@ -664,9 +664,11 @@ export function SettingsDialog({
                 <div key={g.name} role="group" aria-label={g.name} className="mt-2 first:mt-1">
                   <div className="easel-settings-nav-label">{g.name}</div>
                   {g.name === "Account" && !query ? (
-                    <div className="flex h-[36px] items-center gap-2 px-2">
-                      <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={22} />
-                      <div className="min-w-0 leading-tight">
+                    <div className="flex h-9 items-center gap-2 px-2">
+                      <span className="flex w-[18px] shrink-0 justify-center">
+                        <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
+                      </span>
+                      <div className="min-w-0 leading-[16px]">
                         <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">
                           {user.name}
                         </div>
@@ -688,19 +690,25 @@ export function SettingsDialog({
                         onClick={() => select(hit)}
                         className={navRowClass(selected)}
                       >
-                        <span className="flex w-[18px] shrink-0 items-center justify-center text-[var(--text-secondary)]">
+                        <span
+                          aria-hidden
+                          className="flex w-[18px] shrink-0 items-center justify-center text-[var(--text-secondary)]"
+                        >
                           {hit.tab.icon}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-left">
                           {hit.tab.label}
                           {hit.match ? (
-                            <span className="ml-1.5 text-[12px] text-[var(--text-tertiary)]">
+                            <span className="ml-1.5 text-[12px] font-normal text-[var(--text-tertiary)]">
                               {hit.match}
                             </span>
                           ) : null}
                         </span>
                         {isMobile ? (
-                          <ChevronRight size={16} className="text-[var(--text-tertiary)]" />
+                          <ChevronRight
+                            size={16}
+                            className="shrink-0 text-[var(--text-tertiary)]"
+                          />
                         ) : null}
                       </button>
                     );
@@ -708,8 +716,11 @@ export function SettingsDialog({
                 </div>
               ))}
               {!flat.length ? (
-                <div className="px-2 py-4 text-[13px] text-[var(--text-secondary)]">
-                  No settings match "{query}".
+                <div
+                  role="status"
+                  className="px-2 py-4 text-[13px] text-[var(--text-secondary)] [overflow-wrap:anywhere]"
+                >
+                  No settings match “{query.trim()}”.
                 </div>
               ) : null}
             </div>
@@ -718,20 +729,23 @@ export function SettingsDialog({
           <div
             ref={contentRef}
             className={cn(
-              "easel-touch-scroll easel-scroll relative min-w-0 flex-1 overflow-y-auto",
+              "easel-touch-scroll easel-scroll relative min-w-0 flex-1 overflow-y-auto overscroll-contain",
               isMobile && showNav && "hidden",
             )}
           >
             <div className="easel-settings-content">
               {isMobile && !showNav ? (
-                <button
-                  type="button"
-                  onClick={() => setShowNav(true)}
-                  className="easel-hover -ml-1.5 mb-2 flex h-9 items-center gap-1 rounded-[8px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                >
-                  <ChevronLeft size={16} />
-                  Settings
-                </button>
+                // Sticky, so the close button always sits on this bar and never on top of a control.
+                <div className="sticky top-0 z-[5] -mx-4 -mt-3.5 mb-1 flex bg-[var(--bg-primary)] px-4 pb-1 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowNav(true)}
+                    className="easel-hover -ml-1.5 flex h-9 items-center gap-1 rounded-[8px] px-1.5 text-[14px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
+                  >
+                    <ChevronLeft size={16} />
+                    Settings
+                  </button>
+                </div>
               ) : null}
               <div key={active.id} className="easel-settings-pane">
                 <SettingsNavProvider value={go}>
@@ -743,7 +757,7 @@ export function SettingsDialog({
             </div>
           </div>
           <DialogPrimitive.Close
-            className="easel-hover easel-tap-target absolute right-3 z-10 flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover easel-tap-target absolute right-3 z-10 flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
             style={{ top: isMobile ? "calc(var(--safe-top) + 12px)" : "12px" }}
             aria-label="Close settings"
           >

@@ -2,13 +2,13 @@
 
 import { apiGet } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
-import { relativeTime } from "@/lib/time";
 import type { CommentDTO } from "@/server/db/queries/comments";
 import { MessageSquarePlus } from "@/ui/icons";
 import { useEffect, useState } from "react";
 import { Avatar } from "../../avatar";
 import { requestComment } from "../../comments/compose-request";
 import { groupThreads } from "../../comments/draft";
+import { Timestamp } from "../../comments/timestamp";
 import { useShell } from "../shell";
 
 const SHOWN = 3;
@@ -64,7 +64,7 @@ export function PageDiscussion({ pageId, canComment }: { pageId: string; canComm
               openPanel("comments");
               requestComment({ kind: "focus", pageId, threadId: root.threadId });
             }}
-            className="easel-hover -mx-1.5 flex w-[calc(100%+12px)] items-start gap-2 rounded-[8px] px-1.5 py-1.5 text-left hover:bg-[var(--bg-hover)]"
+            className="easel-hover -mx-1.5 flex w-[calc(100%+12px)] items-start gap-2 rounded-[8px] px-1.5 py-1.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
           >
             <Avatar
               name={root.author?.name ?? "Someone"}
@@ -76,12 +76,10 @@ export function PageDiscussion({ pageId, canComment }: { pageId: string; canComm
               <span className="mr-1.5 font-medium text-[var(--text-primary)]">
                 {root.author?.name ?? "Someone"}
               </span>
-              <span className="text-[12px] text-[var(--text-tertiary)]">
-                {relativeTime(root.createdAt)}
-              </span>
+              <Timestamp iso={root.createdAt} className="text-[12px] text-[var(--text-tertiary)]" />
               <span className="line-clamp-2 text-[var(--text-primary)]">{plain(root.body)}</span>
               {replies ? (
-                <span className="text-[12px] text-[var(--text-tertiary)]">
+                <span className="text-[12px] tabular-nums text-[var(--text-secondary)]">
                   {replies} {replies === 1 ? "reply" : "replies"}
                 </span>
               ) : null}
@@ -93,18 +91,21 @@ export function PageDiscussion({ pageId, canComment }: { pageId: string; canComm
         <button
           type="button"
           onClick={() => openPanel("comments")}
-          className="easel-hover rounded-[6px] px-1.5 py-0.5 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          className="easel-hover -mx-1.5 flex h-7 items-center rounded-[8px] px-1.5 text-[13px] tabular-nums text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
         >
-          {threads.length - SHOWN} more
+          Show {threads.length - SHOWN} more
         </button>
       ) : null}
       {canComment ? (
         <button
           type="button"
           onClick={compose}
-          className="easel-hover -mx-1.5 flex h-[30px] w-[calc(100%+12px)] items-center gap-2 rounded-[8px] px-1.5 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+          className="easel-hover -mx-1.5 flex h-[30px] w-[calc(100%+12px)] items-center gap-2 rounded-[8px] px-1.5 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
         >
-          <MessageSquarePlus size={16} />
+          {/* As wide as the avatars above, so the label lines up with the comment text. */}
+          <span className="flex w-[22px] shrink-0 justify-center">
+            <MessageSquarePlus size={16} aria-hidden />
+          </span>
           Add a comment…
         </button>
       ) : null}

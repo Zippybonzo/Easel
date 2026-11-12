@@ -1,14 +1,15 @@
 "use client";
 
-import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import type { TeamspaceColor } from "@/lib/teamspace-settings";
 import { updateSidebarPrefs, useSidebarPrefs } from "@/ui/app/sidebar-prefs";
-import { Check, Plus, RotateCcw, Search } from "@/ui/icons";
+import { Check, LayoutGrid, Plus, RotateCcw, Search } from "@/ui/icons";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "../button";
+import { useConfirm } from "../confirm";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "../dialog";
+import { EmptyState } from "../empty-state";
 import { Input, Textarea } from "../inputs";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
@@ -24,6 +25,8 @@ import { TeamspaceSettingsDialog, type TeamspaceSettingsTab } from "./teamspace-
 import { TeamspaceTile, teamspaceHref } from "./teamspace-tile";
 
 const EVENT = "easel:teamspace-dialog";
+
+const fieldLabelClass = "mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]";
 
 type DialogRequest =
   | { kind: "create" }
@@ -114,7 +117,7 @@ function CreateTeamspaceDialog({
       toast(`${name.trim()} is ready`);
       router.push(teamspaceHref(workspace.slug, teamspace));
     } catch (e) {
-      toast((e as Error).message || "Couldn't create the teamspace", { tone: "error" });
+      toast((e as Error).message || "Could not create the teamspace", { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -135,13 +138,10 @@ function CreateTeamspaceDialog({
         >
           <DialogBody className="flex flex-col gap-5">
             <div>
-              <label
-                htmlFor="ts-create-name"
-                className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]"
-              >
+              <label htmlFor="ts-create-name" className={fieldLabelClass}>
                 Icon and name
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <TeamspaceIconButton
                   name={name}
                   icon={icon}
@@ -154,16 +154,13 @@ function CreateTeamspaceDialog({
                   autoFocus
                   value={name}
                   maxLength={120}
-                  placeholder="e.g. Design, Engineering, Art club"
+                  placeholder="Design, Engineering, Art club"
                   onChange={(e) => setName(e.target.value)}
                 />
               </div>
             </div>
             <div>
-              <label
-                htmlFor="ts-create-desc"
-                className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]"
-              >
+              <label htmlFor="ts-create-desc" className={fieldLabelClass}>
                 Description{" "}
                 <span className="font-normal text-[var(--text-tertiary)]">Optional</span>
               </label>
@@ -177,20 +174,16 @@ function CreateTeamspaceDialog({
               />
             </div>
             <div>
-              <div className="mb-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
-                Colour
-              </div>
+              <div className={fieldLabelClass}>Colour</div>
               <ColorSwatches value={color} onChange={setColor} />
             </div>
             <div>
-              <div className="mb-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
-                Who can see it
-              </div>
+              <div className={fieldLabelClass}>Who can see it</div>
               <AccessPicker value={access} onChange={setAccess} />
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button variant="subtle" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()}>
@@ -225,6 +218,7 @@ function BrowseTeamspacesDialog({
   onChanged: () => void | Promise<void>;
 }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const router = useRouter();
   const { user, workspace } = useWorkspace();
   const [prefs] = useSidebarPrefs();
@@ -286,12 +280,22 @@ function BrowseTeamspacesDialog({
       await Promise.all([load(), onChanged()]);
     });
 
-  const leave = (ts: BrowseTeamspace) =>
-    run(ts.id, async () => {
+  const leave = async (ts: BrowseTeamspace) => {
+    const ok = await confirm({
+      title: `Leave “${ts.name}”?`,
+      description:
+        ts.access === "open"
+          ? "It leaves your sidebar. You can join again whenever you like."
+          : "It leaves your sidebar. Someone has to add you again before you can come back.",
+      confirmLabel: "Leave teamspace",
+    });
+    if (!ok) return;
+    await run(ts.id, async () => {
       await apiDelete(`/api/teamspaces/${ts.id}/members/${user.id}`);
       toast(`You left ${ts.name}`);
       await Promise.all([load(), onChanged()]);
     });
+  };
 
   const restore = (ts: BrowseTeamspace) =>
     run(ts.id, async () => {
@@ -319,14 +323,16 @@ function BrowseTeamspacesDialog({
           size="sm"
           variant="subtle"
           loading={loading}
-          className="group/joined min-w-[72px]"
+          className="group/joined min-w-[78px]"
           onClick={() => void leave(ts)}
           aria-label={`Leave ${ts.name}`}
         >
-          <span className="flex items-center gap-1 group-hover/joined:hidden">
+          <span className="flex items-center gap-1 group-hover/joined:hidden group-focus-visible/joined:hidden">
             <Check size={14} /> Joined
           </span>
-          <span className="hidden text-[var(--danger)] group-hover/joined:inline">Leave</span>
+          <span className="hidden text-[var(--danger)] group-hover/joined:inline group-focus-visible/joined:inline">
+            Leave
+          </span>
         </Button>
       );
     if (admin || ts.access === "open")
@@ -354,11 +360,11 @@ function BrowseTeamspacesDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent maxWidth={600}>
-        <DialogHeader title="Teamspaces" description={`All teamspaces in ${workspace.name}`} />
+        <DialogHeader title="Teamspaces" description={`Every teamspace in ${workspace.name}.`} />
         <div className="px-4 pt-3 sm:px-5">
           <div className="relative">
             <Search
-              size={15}
+              size={14}
               className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
             />
             <Input
@@ -372,10 +378,16 @@ function BrowseTeamspacesDialog({
         </div>
         <DialogBody className="pt-2">
           {list === null ? (
-            <div className="flex flex-col gap-2 py-1">
-              <Skeleton className="h-12 w-full" />
-              <Skeleton className="h-12 w-full" />
-              <Skeleton className="h-12 w-full" />
+            <div className="flex flex-col" aria-hidden>
+              {[0, 1, 2].map((row) => (
+                <div key={row} className="flex h-[52px] items-center gap-3">
+                  <Skeleton className="h-8 w-8 shrink-0" />
+                  <div className="flex flex-1 flex-col gap-2">
+                    <Skeleton className="h-[12px] w-[32%]" />
+                    <Skeleton className="h-[10px] w-[52%]" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : filtered.length ? (
             <ul className="-mx-2 flex flex-col">
@@ -384,7 +396,7 @@ function BrowseTeamspacesDialog({
                 return (
                   <li
                     key={ts.id}
-                    className="easel-hover group flex items-center gap-3 rounded-[10px] px-2 py-2 hover:bg-[var(--bg-hover)]"
+                    className="easel-hover group flex min-h-[52px] items-center gap-3 rounded-[8px] px-2 py-2 focus-within:bg-[var(--bg-hover)] hover:bg-[var(--bg-hover)]"
                   >
                     <button
                       type="button"
@@ -399,10 +411,7 @@ function BrowseTeamspacesDialog({
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[14px] font-medium">{ts.name}</span>
-                        <span className="flex items-center gap-1 truncate text-[12px] text-[var(--text-secondary)]">
-                          <span className="flex shrink-0 text-[var(--text-tertiary)] [&_svg]:h-3 [&_svg]:w-3">
-                            {access?.icon}
-                          </span>
+                        <span className="block truncate text-[12px] tabular-nums text-[var(--text-secondary)]">
                           {access?.label} · {ts.memberCount} member
                           {ts.memberCount === 1 ? "" : "s"}
                           {ts.description ? ` · ${ts.description}` : ""}
@@ -415,32 +424,39 @@ function BrowseTeamspacesDialog({
               })}
             </ul>
           ) : (
-            <div className="py-10 text-center text-[14px] text-[var(--text-secondary)]">
-              {query ? "No teamspaces match" : "No teamspaces yet"}
-            </div>
+            <EmptyState
+              compact
+              icon={query.trim() ? <Search size={16} /> : <LayoutGrid size={16} />}
+              title={query.trim() ? `No teamspaces match “${query.trim()}”` : "No teamspaces yet"}
+              description={
+                !query.trim() && canCreate
+                  ? "Create one to give a team its own pages and members."
+                  : undefined
+              }
+            />
           )}
           {archived?.length ? (
             <div className="mt-4 border-t border-[var(--border)] pt-3">
-              <div className="mb-1 px-0.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+              <div className="mb-1 text-[12px] font-medium text-[var(--text-tertiary)]">
                 Archived
               </div>
               <ul className="-mx-2 flex flex-col">
                 {archived.map((ts) => (
                   <li
                     key={ts.id}
-                    className="flex items-center gap-3 rounded-[10px] px-2 py-1.5 text-[var(--text-secondary)]"
+                    className="flex min-h-[40px] items-center gap-3 rounded-[8px] px-2 py-1 text-[var(--text-secondary)]"
                   >
-                    <span className="opacity-60">
+                    <span className="flex w-8 shrink-0 justify-center opacity-60">
                       <TeamspaceTile name={ts.name} icon={ts.icon} size={24} />
                     </span>
                     <span className="min-w-0 flex-1 truncate text-[14px]">{ts.name}</span>
                     <Button
                       size="sm"
-                      variant="subtle"
+                      variant="outline"
                       loading={busy === ts.id}
                       onClick={() => void restore(ts)}
                     >
-                      <RotateCcw size={14} /> Restore
+                      {busy === ts.id ? null : <RotateCcw size={14} />} Restore
                     </Button>
                   </li>
                 ))}
@@ -451,14 +467,14 @@ function BrowseTeamspacesDialog({
         {canCreate ? (
           <DialogFooter>
             <Button
-              variant="subtle"
-              className={cn("mr-auto")}
+              variant="outline"
+              className="mr-auto"
               onClick={() => {
                 onOpenChange(false);
                 openCreateTeamspace();
               }}
             >
-              <Plus size={15} /> New teamspace
+              <Plus size={14} /> New teamspace
             </Button>
           </DialogFooter>
         ) : null}

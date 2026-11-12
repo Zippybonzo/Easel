@@ -123,7 +123,9 @@ function MiniTable({
           className="grid grid-cols-[1.5fr_1fr_1fr] items-center gap-2 border-b border-[var(--border)] py-[5px] last:border-b-0"
         >
           <span className="flex min-w-0 items-center gap-1 font-medium text-[var(--text-primary)]">
-            {row.icon ? <span className="shrink-0 text-[10px]">{row.icon}</span> : null}
+            {row.icon ? (
+              <span className="shrink-0 text-[10px] text-[var(--emoji-ink)]">{row.icon}</span>
+            ) : null}
             <span className="truncate">{seedTitle(row.title)}</span>
           </span>
           {names.map((name) => (
@@ -169,12 +171,12 @@ function MiniBoard({
             {rows.map((row) => (
               <div
                 key={row.title}
-                className="rounded-[6px] bg-[var(--bg-primary)] px-1.5 py-1 text-[10.5px] font-medium leading-[14px] shadow-[var(--shadow-card)]"
+                className="rounded-[4px] bg-[var(--bg-primary)] px-1.5 py-1 text-[10.5px] font-medium leading-[14px] shadow-[var(--shadow-card)]"
               >
                 <span className="line-clamp-2">{seedTitle(row.title)}</span>
               </div>
             ))}
-            {rows.length ? null : <div className="h-6 rounded-[6px] bg-[var(--bg-hover)]" />}
+            {rows.length ? null : <div className="h-6 rounded-[4px] bg-[var(--bg-hover)]" />}
           </div>
         );
       })}
@@ -197,7 +199,7 @@ function MiniCalendar({
   }
   const start = -today.getUTCDay() - 7;
   return (
-    <div className="grid grid-cols-7 gap-px overflow-hidden rounded-[6px] bg-[var(--border)] text-[9.5px]">
+    <div className="grid grid-cols-7 gap-px overflow-hidden rounded-[4px] bg-[var(--border)] text-[9.5px] tabular-nums">
       {Array.from({ length: 21 }, (_, i) => {
         const offset = start + i;
         const day = new Date(today);
@@ -259,7 +261,7 @@ function MiniTimeline({
       {spans.map((s) => (
         <div key={s.title} className="relative h-[18px]">
           <span
-            className="absolute flex h-full items-center truncate rounded-[5px] bg-[var(--bg-primary)] px-1.5 text-[10.5px] font-medium shadow-[var(--shadow-card)]"
+            className="absolute flex h-full items-center truncate rounded-[4px] bg-[var(--bg-primary)] px-1.5 text-[10.5px] font-medium shadow-[var(--shadow-card)]"
             style={{ left: `${pct(s.from)}%`, width: `${Math.max(pct(s.to) - pct(s.from), 18)}%` }}
           >
             {s.title}
@@ -280,9 +282,9 @@ function MiniGallery({
       {source.rows.slice(0, 3).map((row) => (
         <div
           key={row.title}
-          className="flex min-w-0 flex-col overflow-hidden rounded-[6px] shadow-[var(--shadow-card)]"
+          className="flex min-w-0 flex-col overflow-hidden rounded-[4px] shadow-[var(--shadow-card)]"
         >
-          <div className="flex h-9 items-center justify-center bg-[var(--bg-hover)] text-[16px]">
+          <div className="flex h-9 items-center justify-center bg-[var(--bg-hover)] text-[16px] text-[var(--emoji-ink)]">
             {row.icon ?? ""}
           </div>
           <div className="flex flex-col gap-1 bg-[var(--bg-primary)] p-1.5">
@@ -372,7 +374,9 @@ export const DatabaseThumbnail = memo(function DatabaseThumbnail({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold">
-        <span className="text-[13px] leading-none">{source.emoji ?? template.emoji}</span>
+        <span className="text-[13px] leading-none text-[var(--emoji-ink)]">
+          {source.emoji ?? template.emoji}
+        </span>
         <span className="truncate">{source.title}</span>
       </div>
       <div className="flex gap-1 overflow-hidden">
@@ -380,7 +384,7 @@ export const DatabaseThumbnail = memo(function DatabaseThumbnail({
           <span
             key={v.name}
             className={cn(
-              "flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-medium",
+              "flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-medium",
               i === 0
                 ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                 : "text-[var(--text-tertiary)]",
@@ -427,7 +431,7 @@ function MiniBlock({ block }: { block: TemplateBlock }) {
       const color = String(block.props?.color ?? "gray");
       return (
         <div
-          className="flex items-center gap-1.5 rounded-[5px] px-1.5 py-1"
+          className="flex items-center gap-1.5 rounded-[4px] px-1.5 py-1"
           style={{ background: bgColorVar(color) }}
         >
           <span className="text-[10px]" style={{ color: calloutIconVar(color) }}>
@@ -459,7 +463,7 @@ function MiniBlock({ block }: { block: TemplateBlock }) {
       return <div className="my-0.5 h-px bg-[var(--border)]" />;
     case "childDatabase":
       return (
-        <div className="grid grid-cols-3 gap-1 rounded-[5px] p-1 ring-1 ring-[var(--border)]">
+        <div className="grid grid-cols-3 gap-1 rounded-[4px] p-1 ring-1 ring-[var(--border)]">
           {Array.from({ length: 6 }, (_, i) => (
             <span
               key={i}
@@ -483,7 +487,7 @@ export const PageThumbnail = memo(function PageThumbnail({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex min-w-0 items-center gap-1.5 pb-0.5 text-[14px] font-bold">
-        <span className="leading-none">{template.emoji}</span>
+        <span className="leading-none text-[var(--emoji-ink)]">{template.emoji}</span>
         <span className="truncate">{template.title}</span>
       </div>
       {blocks.map((block, i) => (
@@ -522,8 +526,8 @@ export function TemplateCard({
         onClick={onPick}
         disabled={busy}
         className={cn(
-          "easel-hover group relative flex min-w-0 flex-col overflow-hidden rounded-[12px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-[box-shadow,transform] duration-200",
-          "hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)] focus-visible:shadow-[var(--shadow-focus)]",
+          "group relative flex min-w-0 flex-col overflow-hidden rounded-[12px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow disabled:pointer-events-none disabled:opacity-60",
+          "hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)]",
         )}
       >
         <div
@@ -531,15 +535,17 @@ export function TemplateCard({
           style={{ background: tint ? bgColorVar(tint) : "var(--bg-secondary)" }}
           aria-hidden
         >
-          <div className="absolute bottom-0 left-5 right-0 top-5 overflow-hidden rounded-tl-[10px] bg-[var(--bg-primary)] px-3.5 pt-3 shadow-[inset_0_0_0_1px_var(--border),var(--shadow-card)] transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-1 motion-reduce:transition-none">
+          <div className="absolute bottom-0 left-5 right-0 top-5 overflow-hidden rounded-tl-[8px] bg-[var(--bg-primary)] px-3.5 pt-3 shadow-[inset_0_0_0_1px_var(--border),var(--shadow-card)] transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-1 motion-reduce:transition-none">
             {children}
           </div>
         </div>
         <div className="flex min-h-[72px] flex-col gap-0.5 border-t border-[var(--border)] px-4 py-3">
           <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold leading-[20px]">
-            {emoji ? <span className="shrink-0 leading-none">{emoji}</span> : null}
+            {emoji ? (
+              <span className="shrink-0 leading-none text-[var(--emoji-ink)]">{emoji}</span>
+            ) : null}
             <span className="truncate">{title}</span>
-            {busy ? <Loader2 size={13} className="shrink-0 animate-spin" /> : null}
+            {busy ? <Loader2 size={14} className="easel-spin shrink-0" aria-hidden /> : null}
             {badge ? (
               <span className="ml-auto shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[11px] font-medium leading-[18px] text-[var(--text-secondary)]">
                 {badge}
@@ -547,7 +553,7 @@ export function TemplateCard({
             ) : null}
           </div>
           {description ? (
-            <p className="line-clamp-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+            <p className="line-clamp-2 text-[13px] leading-[18px] font-normal text-[var(--text-secondary)] [text-wrap:pretty]">
               {description}
             </p>
           ) : null}

@@ -37,6 +37,7 @@ export function SearchList({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchTarget[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(0);
   const request = useRef(0);
   const skip = useRef(new Set<string>());
@@ -45,10 +46,11 @@ export function SearchList({
   const search = useMemo(
     () =>
       debounce((q: string, id: number) => {
-        const done = (list: SearchTarget[]) => {
+        const done = (list: SearchTarget[], error = false) => {
           if (id !== request.current) return;
           setResults(skip.current.size ? list.filter((t) => !skip.current.has(t.id)) : list);
           setActive(0);
+          setFailed(error);
           setLoading(false);
         };
         if (!q.trim()) {
@@ -65,7 +67,7 @@ export function SearchList({
                   })),
               ),
             )
-            .catch(() => done([]));
+            .catch(() => done([], true));
           return;
         }
         apiGet<{ hits: { pageId: string; title: string; icon: any; kind: "page" | "database" }[] }>(
@@ -74,7 +76,7 @@ export function SearchList({
           .then((r) =>
             done(r.hits.map((h) => ({ id: h.pageId, title: h.title, icon: h.icon, kind: h.kind }))),
           )
-          .catch(() => done([]));
+          .catch(() => done([], true));
       }, 180),
     [kind],
   );
@@ -86,19 +88,22 @@ export function SearchList({
 
   const empty = loading
     ? "Searching…"
-    : query.trim()
-      ? `No ${kind === "database" ? "databases" : "pages"} found`
-      : `No recent ${kind === "database" ? "databases" : "pages"}`;
+    : failed
+      ? "Couldn’t load results. Check your connection and try again."
+      : query.trim()
+        ? `No ${kind === "database" ? "databases" : "pages"} found`
+        : `No recent ${kind === "database" ? "databases" : "pages"}`;
 
   return (
     <div className="flex flex-col">
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-2 py-1.5">
-        <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+        <Search size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
         <Input
           autoFocus={autoFocus}
           placeholder={
             placeholder ?? (kind === "database" ? "Search for a database…" : "Search for a page…")
           }
+          aria-label={kind === "database" ? "Search databases" : "Search pages"}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -116,9 +121,9 @@ export function SearchList({
           className="bg-transparent"
         />
       </div>
-      <div className="easel-scroll max-h-[280px] overflow-y-auto p-1.5" role="listbox">
+      <div className="easel-scroll max-h-[280px] overflow-y-auto p-1" role="listbox">
         {!query.trim() && results.length ? (
-          <div className="px-1.5 pb-1 pt-0.5 text-[11px] font-medium text-[var(--text-tertiary)]">
+          <div className="px-2 pb-1 pt-1 text-[12px] font-medium text-[var(--text-tertiary)]">
             Recent
           </div>
         ) : null}
@@ -130,18 +135,18 @@ export function SearchList({
               role="option"
               aria-selected={index === active}
               className={cn(
-                "flex h-8 w-full items-center gap-2 rounded-[8px] px-1.5 text-left hover:bg-[var(--bg-hover)]",
+                "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[var(--text-primary)]",
                 index === active && "bg-[var(--bg-hover)]",
               )}
               onMouseEnter={() => setActive(index)}
               onClick={() => onSelect(r)}
             >
               <PageIcon icon={r.icon} size={16} kind={r.kind} />
-              <span className="truncate text-[14px]">{r.title || "Untitled"}</span>
+              <span className="min-w-0 flex-1 truncate text-[14px]">{r.title || "Untitled"}</span>
             </button>
           ))
         ) : (
-          <div className="px-2 py-3 text-center text-[13px] text-[var(--text-tertiary)]">
+          <div className="px-2 py-3 text-center text-[13px] text-[var(--text-tertiary)] [text-wrap:pretty]">
             {empty}
           </div>
         )}

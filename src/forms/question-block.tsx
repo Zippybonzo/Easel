@@ -1,14 +1,24 @@
 "use client";
 
 import { propertyIcons } from "@/database/ui/layout-meta";
+import { cn } from "@/lib/cn";
+import { iconButtonSmClass } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Settings2 } from "@/ui/icons";
 import { Input, Select, Switch } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Tooltip } from "@/ui/tooltip";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import { QuestionInput } from "./inputs";
-import { RULE_OPERATORS, RuleValueInput, operatorNeedsValue } from "./rule-editor";
+import {
+  PANEL_LABEL_CLASS,
+  PANEL_SELECT_BOX,
+  PANEL_SELECT_CLASS,
+  RULE_OPERATORS,
+  RuleValueInput,
+  operatorNeedsValue,
+} from "./rule-editor";
 import { type FormQuestionRef, useFormSchema } from "./schema-context";
 import { type Conditional, parseConditional, parseJsonProp, parseOverride } from "./sections";
 
@@ -24,6 +34,8 @@ export const newQuestionBlock = (propertyId: string, long?: boolean) => ({
 
 export const prefersLongAnswer = (property: { type: string; config?: Record<string, any> }) =>
   ["title", "text"].includes(property.type) && property.config?.multiline === true;
+
+const TOGGLE_ROW_CLASS = "flex min-h-7 items-center justify-between gap-3 text-[14px]";
 
 export const QuestionBlock = createReactBlockSpec(
   {
@@ -52,37 +64,47 @@ export const QuestionBlock = createReactBlockSpec(
 
       return (
         <div className="group my-2 rounded-[12px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow focus-within:shadow-[var(--shadow-card-hover)]">
-          <div className="mb-1 flex items-center gap-2">
-            <span className="flex items-center gap-1 text-[12px] text-[var(--text-tertiary)]">
-              <Icon name={propertyIcons[property?.type ?? "text"] ?? "Square"} size={13} />
-              {property?.name ?? "Unbound question"}
+          <div className="mb-1 flex min-h-6 items-center gap-2" contentEditable={false}>
+            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--text-tertiary)]">
+              <Icon
+                name={propertyIcons[property?.type ?? "text"] ?? "Square"}
+                size={14}
+                className="shrink-0"
+              />
+              <span className="min-w-0 truncate">{property?.name ?? "No property chosen"}</span>
             </span>
             {block.props.required ? (
-              <span className="text-[12px] text-[var(--danger)]">Required</span>
+              <span className="shrink-0 text-[12px] text-[var(--danger)]">Required</span>
             ) : null}
             <Popover>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  contentEditable={false}
-                  className="ml-auto flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] group-hover:opacity-100"
-                  aria-label="Question settings"
-                >
-                  <Settings2 size={14} />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent className="w-[280px] p-3">
+              <Tooltip label="Question settings">
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      iconButtonSmClass,
+                      "easel-hover-reveal ml-auto text-[var(--text-tertiary)] data-[state=open]:bg-[var(--bg-active)] data-[state=open]:text-[var(--text-secondary)]",
+                    )}
+                    aria-label="Question settings"
+                  >
+                    <Settings2 size={14} aria-hidden />
+                  </button>
+                </PopoverTrigger>
+              </Tooltip>
+              <PopoverContent align="end" className="w-[280px] p-3">
                 <div className="flex flex-col gap-2">
                   <Select
+                    className={PANEL_SELECT_CLASS}
                     value={block.props.propertyId}
                     onValueChange={(propertyId) =>
                       editor.updateBlock(block, { props: { propertyId } } as any)
                     }
-                    placeholder="Bind to a property"
+                    placeholder="Choose a property"
                     options={properties.map((p) => ({ value: p.id, label: p.name }))}
                   />
                   <Input
                     placeholder="Description"
+                    aria-label="Description"
                     defaultValue={block.props.description}
                     onBlur={(e) =>
                       editor.updateBlock(block, { props: { description: e.target.value } } as any)
@@ -90,12 +112,13 @@ export const QuestionBlock = createReactBlockSpec(
                   />
                   <Input
                     placeholder="Placeholder"
+                    aria-label="Placeholder"
                     defaultValue={block.props.placeholder}
                     onBlur={(e) =>
                       editor.updateBlock(block, { props: { placeholder: e.target.value } } as any)
                     }
                   />
-                  <label className="flex items-center justify-between text-[13px]">
+                  <label className={TOGGLE_ROW_CLASS}>
                     Required
                     <Switch
                       checked={!!block.props.required}
@@ -107,6 +130,7 @@ export const QuestionBlock = createReactBlockSpec(
                   {property && ["title", "text"].includes(property.type) ? (
                     <>
                       <Select
+                        className={PANEL_SELECT_CLASS}
                         value={override.multiline ? "long" : "short"}
                         onValueChange={(answer) => setOverride({ multiline: answer === "long" })}
                         options={[
@@ -120,6 +144,7 @@ export const QuestionBlock = createReactBlockSpec(
                           min={2}
                           max={20}
                           placeholder="Lines to show"
+                          aria-label="Lines to show"
                           defaultValue={override.rows ?? 4}
                           onBlur={(e) =>
                             setOverride({
@@ -132,6 +157,7 @@ export const QuestionBlock = createReactBlockSpec(
                   ) : null}
                   {property && ["select", "status"].includes(property.type) ? (
                     <Select
+                      className={PANEL_SELECT_CLASS}
                       value={override.display ?? "dropdown"}
                       onValueChange={(display) => setOverride({ display })}
                       options={[
@@ -144,6 +170,7 @@ export const QuestionBlock = createReactBlockSpec(
                   {property?.type === "multi_select" ? (
                     <>
                       <Select
+                        className={PANEL_SELECT_CLASS}
                         value={override.display ?? "chips"}
                         onValueChange={(display) => setOverride({ display })}
                         options={[
@@ -155,6 +182,7 @@ export const QuestionBlock = createReactBlockSpec(
                         type="number"
                         min={1}
                         placeholder="Maximum selections"
+                        aria-label="Maximum selections"
                         defaultValue={override.maxSelections ?? ""}
                         onBlur={(e) => setOverride({ maxSelections: positiveInt(e.target.value) })}
                       />
@@ -162,22 +190,24 @@ export const QuestionBlock = createReactBlockSpec(
                   ) : null}
                   {property?.type === "number" ? (
                     <>
-                      <div className="flex gap-1">
+                      <div className="flex gap-2">
                         <Input
                           type="number"
                           placeholder="Min"
+                          aria-label="Minimum"
                           defaultValue={override.min ?? ""}
                           onBlur={(e) => setOverride({ min: numberOrUndefined(e.target.value) })}
                         />
                         <Input
                           type="number"
                           placeholder="Max"
+                          aria-label="Maximum"
                           defaultValue={override.max ?? ""}
                           onBlur={(e) => setOverride({ max: numberOrUndefined(e.target.value) })}
                         />
                       </div>
                       {Number.isFinite(override.min) && Number.isFinite(override.max) ? (
-                        <label className="flex items-center justify-between text-[13px]">
+                        <label className={TOGGLE_ROW_CLASS}>
                           Show as slider
                           <Switch
                             checked={override.display === "slider"}
@@ -190,7 +220,7 @@ export const QuestionBlock = createReactBlockSpec(
                     </>
                   ) : null}
                   {property?.type === "date" ? (
-                    <label className="flex items-center justify-between text-[13px]">
+                    <label className={TOGGLE_ROW_CLASS}>
                       Include time
                       <Switch
                         checked={!!override.withTime}
@@ -209,12 +239,13 @@ export const QuestionBlock = createReactBlockSpec(
                         Only shown on forms limited to workspace members. Uploads count toward the
                         workspace storage quota.
                       </p>
-                      <div className="flex gap-1">
+                      <div className="flex gap-2">
                         <Input
                           type="number"
                           min={1}
                           max={10}
                           placeholder="Max files"
+                          aria-label="Maximum number of files"
                           defaultValue={override.maxCount ?? ""}
                           onBlur={(e) =>
                             setOverride({
@@ -226,6 +257,7 @@ export const QuestionBlock = createReactBlockSpec(
                           type="number"
                           min={1}
                           placeholder="Max MB"
+                          aria-label="Maximum file size in megabytes"
                           defaultValue={
                             override.maxSizeBytes ? Math.round(override.maxSizeBytes / 1048576) : ""
                           }
@@ -237,6 +269,7 @@ export const QuestionBlock = createReactBlockSpec(
                       </div>
                       <Input
                         placeholder="Accepted types, e.g. image/*, .pdf"
+                        aria-label="Accepted file types"
                         defaultValue={(override.accept ?? []).join(", ")}
                         onBlur={(e) => {
                           const accept = e.target.value
@@ -253,13 +286,16 @@ export const QuestionBlock = createReactBlockSpec(
               </PopoverContent>
             </Popover>
           </div>
-          <div ref={contentRef} className="text-[16px] font-medium" />
+          <div ref={contentRef} className="text-[16px] font-medium leading-[22px]" />
           {block.props.description ? (
-            <p contentEditable={false} className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
+            <p
+              contentEditable={false}
+              className="mt-1 whitespace-pre-wrap text-[14px] leading-[20px] text-[var(--text-secondary)] [overflow-wrap:anywhere]"
+            >
               {block.props.description}
             </p>
           ) : null}
-          <div contentEditable={false} className="mt-2 opacity-60">
+          <div contentEditable={false} aria-hidden inert className="mt-3 opacity-60">
             {property ? (
               <QuestionInput
                 property={property}
@@ -295,9 +331,11 @@ function ConditionalEditor({
   const conditional = parseConditional(block.props.conditional);
   const rule = conditional?.rules?.[0];
   return (
-    <div className="border-t border-[var(--border)] pt-2">
-      <div className="mb-1 text-[12px] font-medium">Show this question when</div>
+    <div className="mt-1 border-t border-[var(--border)] pt-3">
+      <div className={`${PANEL_LABEL_CLASS} mb-1.5`}>Show this question when</div>
       <Select
+        className={PANEL_SELECT_CLASS}
+        placeholder="Always show"
         value={rule?.questionId ?? ""}
         onValueChange={(questionId) =>
           editor.updateBlock(block, {
@@ -323,8 +361,9 @@ function ConditionalEditor({
         ]}
       />
       {rule ? (
-        <div className="mt-1 flex gap-1">
+        <div className="mt-2 flex gap-2">
           <Select
+            className={`${PANEL_SELECT_BOX} shrink-0`}
             value={rule.operator}
             onValueChange={(operator) =>
               editor.updateBlock(block, {

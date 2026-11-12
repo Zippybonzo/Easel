@@ -98,8 +98,9 @@ export function SearchResults({
         />
         <Input
           autoFocus
-          className="h-11 pl-9 text-[16px]"
-          placeholder="Search all pages…"
+          className="h-10 pl-9 pr-9 text-[15px]"
+          placeholder="Search pages and their content"
+          aria-label="Search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -144,7 +145,15 @@ export function SearchResults({
       </div>
 
       {hits.length ? (
-        <div className="flex flex-col">
+        <div className="flex flex-col" aria-busy={loading}>
+          <p
+            className="mb-1 px-2 text-[12px] tabular-nums text-[var(--text-tertiary)]"
+            aria-live="polite"
+          >
+            {hits.length === 30
+              ? "First 30 results"
+              : `${hits.length} ${hits.length === 1 ? "result" : "results"}`}
+          </p>
           {hits.map((hit) => {
             const crumb = crumbFor(
               hit.teamspaceId ? teamspaceNames.get(hit.teamspaceId) : undefined,
@@ -160,14 +169,16 @@ export function SearchResults({
                   prefetch={false}
                   onPointerEnter={() => router.prefetch(`/${hit.pageId}`)}
                   onFocus={() => router.prefetch(`/${hit.pageId}`)}
-                  className="easel-hover flex gap-2.5 rounded-[10px] px-2 py-2.5 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                  className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
                 >
-                  <PageIcon icon={hit.icon} size={20} kind={hit.kind} />
+                  <span className="flex h-[22px] shrink-0 items-center">
+                    <PageIcon icon={hit.icon} size={18} kind={hit.kind} />
+                  </span>
                   <span className="min-w-0 flex-1">
                     <Highlight
                       text={hit.title || "Untitled"}
                       query={query}
-                      className="block truncate text-[15px] font-medium"
+                      className="block truncate text-[14px] font-medium leading-[22px]"
                     />
                     {crumb ? (
                       <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
@@ -175,12 +186,15 @@ export function SearchResults({
                       </span>
                     ) : null}
                     <span
-                      className="mt-0.5 block text-[13px] text-[var(--text-secondary)] [&_mark]:bg-[var(--accent-bg)] [&_mark]:text-[var(--text-primary)]"
+                      className="mt-0.5 line-clamp-2 text-[13px] leading-[18px] text-[var(--text-secondary)] [&_mark]:rounded-[2px] [&_mark]:bg-[var(--search-highlight)] [&_mark]:text-[var(--text-primary)]"
                       dangerouslySetInnerHTML={{ __html: hit.snippet }}
                     />
                   </span>
                   {hit.lastEditedAt ? (
-                    <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                    <span
+                      className="shrink-0 whitespace-nowrap text-[12px] leading-[22px] text-[var(--text-tertiary)]"
+                      suppressHydrationWarning
+                    >
                       {relativeTime(hit.lastEditedAt)}
                     </span>
                   ) : null}
@@ -197,13 +211,13 @@ export function SearchResults({
         />
       ) : query.trim() && !loading ? (
         <EmptyState
-          icon={<Search size={18} />}
+          icon={<Search size={16} />}
           title={`No pages match “${query}”`}
           description="Try fewer words, or widen the filters above."
         />
       ) : !query.trim() ? (
         <EmptyState
-          icon={<Search size={18} />}
+          icon={<Search size={16} />}
           title="Search your workspace"
           description="Results appear as you type. Filter by teamspace, author, or titles only."
         />

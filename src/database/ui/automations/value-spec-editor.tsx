@@ -103,7 +103,8 @@ export function ValueSpecEditor({
         <>
           <Input
             type="number"
-            className="h-7 w-[70px]"
+            aria-label="Amount"
+            className="h-7 w-[70px] tabular-nums"
             value={spec.amount}
             onChange={(e) => onChange({ ...spec, amount: Math.trunc(Number(e.target.value) || 0) })}
           />
@@ -113,7 +114,7 @@ export function ValueSpecEditor({
             onValueChange={(unit) => onChange({ ...spec, unit: unit as typeof spec.unit })}
             options={UNITS}
           />
-          <span className="text-[13px] text-[var(--text-tertiary)]">from now</span>
+          <span className="text-[14px] text-[var(--text-secondary)]">from now</span>
         </>
       ) : null}
     </div>
@@ -171,7 +172,8 @@ export function ValuesEditor({
             <button
               type="button"
               aria-label="Remove property"
-              className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+              title="Remove"
+              className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
               onClick={() => {
                 const { [propId]: _gone, ...rest } = values;
                 onChange(rest);
@@ -185,13 +187,13 @@ export function ValuesEditor({
       {unused.length ? (
         <button
           type="button"
-          className="easel-hover flex h-7 items-center gap-1 self-start rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-7 items-center gap-1.5 self-start rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           onClick={() => {
             const next = unused[0]!;
             onChange({ ...values, [next.id]: defaultSpec(next) });
           }}
         >
-          <Plus size={13} /> {addLabel}
+          <Plus size={14} /> {addLabel}
         </button>
       ) : null}
     </div>

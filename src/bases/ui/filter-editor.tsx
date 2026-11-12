@@ -1,9 +1,10 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Icon } from "@/ui/icon";
-import { Plus, Trash2 } from "@/ui/icons";
+import { Check, Plus, Trash2 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { isGroup } from "../filter-eval";
@@ -20,7 +21,12 @@ import { defaultOperator } from "./grid/header";
 import { FIELD_META } from "./meta";
 import { SelectPicker, UserPicker } from "./pickers";
 
-const selectClass = "h-7 shadow-[inset_0_0_0_1px_var(--border)]";
+/** A `Select` drawn as a field: bordered, with the chevron at the far end. */
+export const boxedSelectClass =
+  "h-7 min-w-0 justify-between shadow-[inset_0_0_0_1px_var(--border)] [&>span:first-child]:truncate";
+const selectClass = boxedSelectClass;
+
+const conjunctionClass = "w-[62px] shrink-0 px-2 text-[14px] text-[var(--text-secondary)]";
 
 const DATE_MODES: { value: DateValue["mode"]; label: string }[] = [
   { value: "today", label: "today" },
@@ -68,7 +74,7 @@ function ValueInput({
   if (kind === "date") {
     const v = (condition.value as DateValue | undefined) ?? { mode: "today" };
     return (
-      <div className="flex min-w-0 flex-1 gap-1">
+      <div className="flex min-w-[96px] flex-1 gap-1.5">
         <Select
           value={v.mode}
           onValueChange={(mode) => onChange({ ...v, mode })}
@@ -79,16 +85,18 @@ function ValueInput({
           <Input
             type="date"
             value={v.date ?? ""}
+            aria-label="Date"
             onChange={(e) => onChange({ ...v, date: e.target.value })}
-            className="h-7 w-[140px]"
+            className="h-7 w-[140px] shrink-0"
           />
         ) : v.mode === "days_ago" || v.mode === "days_from_now" ? (
           <Input
             type="number"
             min={0}
             value={v.days ?? 1}
+            aria-label="Number of days"
             onChange={(e) => onChange({ ...v, days: Number(e.target.value) })}
-            className="h-7 w-[70px]"
+            className="h-7 w-[70px] shrink-0 tabular-nums"
           />
         ) : null}
       </div>
@@ -100,7 +108,8 @@ function ValueInput({
         condition.value === undefined || condition.value === null ? "" : String(condition.value)
       }
       type={kind === "number" ? "number" : "text"}
-      placeholder="Enter a value"
+      placeholder="Value"
+      aria-label="Value"
       onChange={(e) =>
         onChange(
           kind === "number"
@@ -110,7 +119,7 @@ function ValueInput({
             : e.target.value,
         )
       }
-      className="h-7 min-w-0 flex-1"
+      className="h-7 min-w-[96px] flex-1"
     />
   );
 }
@@ -127,42 +136,52 @@ function ListValue({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="easel-hover flex h-7 min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-[8px] px-2 text-[13px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-7 min-w-[96px] flex-1 items-center gap-1 overflow-hidden rounded-[8px] px-2 text-left text-[14px] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
         >
           {value.length ? (
-            value.map((id) =>
-              isUser ? (
-                <span key={id} className="truncate">
-                  {id === "me" ? "Me" : (memberById.get(id)?.name ?? "Unknown")}
-                </span>
-              ) : (
-                (() => {
-                  const o = field.config.options?.find((x) => x.id === id);
-                  return o ? (
-                    <Chip key={id} color={o.color}>
-                      {o.name}
-                    </Chip>
-                  ) : null;
-                })()
-              ),
+            isUser ? (
+              <span className="truncate">
+                {value
+                  .map((id) => (id === "me" ? "Me" : (memberById.get(id)?.name ?? "Unknown")))
+                  .join(", ")}
+              </span>
+            ) : (
+              value.map((id) => {
+                const o = field.config.options?.find((x) => x.id === id);
+                return o ? (
+                  <Chip key={id} color={o.color} className="shrink-0">
+                    {o.name}
+                  </Chip>
+                ) : null;
+              })
             )
           ) : (
-            <span className="text-[var(--text-tertiary)]">Pick…</span>
+            <span className="text-[var(--text-tertiary)]">Choose…</span>
           )}
         </button>
       </PopoverTrigger>
       <PopoverContent className="p-0">
         {isUser ? (
           <div>
-            <button
-              type="button"
-              className="easel-hover flex h-[30px] w-full items-center gap-2 border-b border-[var(--border)] px-3 text-left text-[14px] hover:bg-[var(--bg-hover)]"
-              onClick={() =>
-                onChange(value.includes("me") ? value.filter((v) => v !== "me") : [...value, "me"])
-              }
-            >
-              Me (whoever is viewing) {value.includes("me") ? "✓" : ""}
-            </button>
+            <div className="border-b border-[var(--border)] p-1">
+              <button
+                type="button"
+                aria-pressed={value.includes("me")}
+                className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+                onClick={() =>
+                  onChange(
+                    value.includes("me") ? value.filter((v) => v !== "me") : [...value, "me"],
+                  )
+                }
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  Me <span className="text-[var(--text-tertiary)]">· whoever is viewing</span>
+                </span>
+                {value.includes("me") ? (
+                  <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
+                ) : null}
+              </button>
+            </div>
             <UserPicker value={value} multiple onChange={onChange} />
           </div>
         ) : (
@@ -204,33 +223,30 @@ function GroupEditor({
     });
   };
   return (
-    <div className={depth ? "rounded-[10px] bg-[var(--bg-hover)] p-2" : ""}>
+    <div className={depth ? "rounded-[8px] bg-[var(--bg-hover)] p-2" : ""}>
       <div className="flex flex-col gap-1.5">
         {group.conditions.map((c, i) => {
           const conj =
             i === 0 ? (
-              <span className="w-[62px] shrink-0 px-1 text-[13px] text-[var(--text-secondary)]">
-                Where
-              </span>
+              <span className={conjunctionClass}>Where</span>
             ) : i === 1 ? (
               <Select
                 value={group.op}
                 onValueChange={(op) => onChange({ ...group, op: op as "and" | "or" })}
                 options={[
-                  { value: "and", label: "and" },
-                  { value: "or", label: "or" },
+                  { value: "and", label: "And" },
+                  { value: "or", label: "Or" },
                 ]}
                 className={`${selectClass} w-[62px] shrink-0`}
               />
             ) : (
-              <span className="w-[62px] shrink-0 px-1 text-[13px] text-[var(--text-secondary)]">
-                {group.op}
-              </span>
+              <span className={conjunctionClass}>{group.op === "and" ? "And" : "Or"}</span>
             );
           if (isGroup(c))
             return (
               <div key={i} className="flex items-start gap-1.5">
-                {conj}
+                {/* Lines the conjunction up with the first row inside the group's padding. */}
+                <div className="mt-2 flex h-7 shrink-0 items-center">{conj}</div>
                 <div className="min-w-0 flex-1">
                   <GroupEditor
                     group={c}
@@ -244,7 +260,7 @@ function GroupEditor({
             );
           const field = fields.find((f) => f.id === c.fieldId);
           return (
-            <div key={i} className="flex items-center gap-1.5">
+            <div key={i} className="flex items-center gap-1.5 max-sm:flex-wrap">
               {conj}
               <Select
                 value={c.fieldId}
@@ -255,7 +271,13 @@ function GroupEditor({
                 options={filterable.map((f) => ({
                   value: f.id,
                   label: f.name,
-                  icon: <Icon name={FIELD_META[f.type].icon} size={14} />,
+                  icon: (
+                    <Icon
+                      name={FIELD_META[f.type].icon}
+                      size={14}
+                      className="shrink-0 text-[var(--text-tertiary)]"
+                    />
+                  ),
                 }))}
                 className={`${selectClass} w-[150px] shrink-0`}
               />
@@ -283,8 +305,8 @@ function GroupEditor({
                   />
                 </>
               ) : (
-                <span className="flex-1 text-[13px] text-[var(--text-tertiary)]">
-                  Deleted field
+                <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-tertiary)]">
+                  This field was deleted
                 </span>
               )}
               <Button
@@ -293,20 +315,21 @@ function GroupEditor({
                 aria-label="Remove condition"
                 onClick={() => removeAt(i)}
               >
-                <Trash2 size={13} />
+                <Trash2 size={14} />
               </Button>
             </div>
           );
         })}
       </div>
-      <div className="mt-2 flex items-center gap-1">
-        <Button size="sm" variant="subtle" onClick={addCondition}>
-          <Plus size={14} /> Add condition
+      <div className={cn("flex items-center gap-1", group.conditions.length > 0 && "mt-2")}>
+        <Button size="sm" variant="subtle" disabled={!filterable.length} onClick={addCondition}>
+          <Plus size={14} aria-hidden /> Add condition
         </Button>
         {depth < 2 ? (
           <Button
             size="sm"
             variant="subtle"
+            disabled={!filterable.length}
             onClick={() => {
               const f = filterable[0];
               if (f)
@@ -319,7 +342,7 @@ function GroupEditor({
                 });
             }}
           >
-            <Plus size={14} /> Add group
+            <Plus size={14} aria-hidden /> Add group
           </Button>
         ) : null}
         {onRemove ? (
@@ -348,7 +371,7 @@ export function FilterEditor({
   return (
     <div className="w-[min(640px,calc(100vw-32px))] p-3">
       {!group.conditions.length ? (
-        <p className="mb-2 text-[13px] text-[var(--text-tertiary)]">{empty}</p>
+        <p className="mb-2 text-[13px] text-[var(--text-secondary)]">{empty}</p>
       ) : null}
       <GroupEditor
         group={group}

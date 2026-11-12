@@ -2,8 +2,10 @@
 
 import type { BaseBundle, BaseSummary } from "@/bases/types";
 import type { EmbedOverrides } from "@/bases/ui/embed";
+import { VIEW_META } from "@/bases/ui/meta";
 import { GridSkeleton } from "@/bases/ui/skeletons";
 import { apiGet } from "@/lib/fetcher";
+import { Icon } from "@/ui/icon";
 import { ChevronLeft, Table2 } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -26,7 +28,11 @@ const EmbeddedBaseView = dynamic(() => import("@/bases/ui/embed").then((m) => m.
 });
 
 const row =
-  "easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]";
+  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+const rowIcon = "shrink-0 text-[var(--text-secondary)]";
+const stepLabel =
+  "flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]";
+const hint = "px-2 py-1.5 text-[13px] text-[var(--text-tertiary)]";
 
 /** Pick a base, then a table, then a view. */
 function BasePicker({ block, editor }: { block: any; editor: any }) {
@@ -50,9 +56,10 @@ function BasePicker({ block, editor }: { block: any; editor: any }) {
           type="button"
           contentEditable={false}
           disabled={!editor.isEditable}
-          className="easel-hover flex w-full items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] disabled:cursor-default"
+          className="easel-hover flex w-full items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-left text-[14px] text-[var(--text-secondary)] enabled:hover:bg-[var(--bg-active)] disabled:cursor-default data-[state=open]:bg-[var(--bg-active)]"
         >
-          <Table2 size={16} /> Choose a base view to show
+          <Table2 size={16} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
+          {editor.isEditable ? "Choose a base view to show" : "No base view chosen"}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -67,9 +74,12 @@ function BasePicker({ block, editor }: { block: any; editor: any }) {
               className={`${row} font-medium`}
               onClick={() => (tableId ? setTableId(null) : setBundle(null))}
             >
-              <ChevronLeft size={15} />{" "}
-              {tableId ? bundle.tables.find((t) => t.id === tableId)?.name : bundle.base.name}
+              <ChevronLeft size={15} aria-hidden className={rowIcon} />
+              <span className="min-w-0 flex-1 truncate">
+                {tableId ? bundle.tables.find((t) => t.id === tableId)?.name : bundle.base.name}
+              </span>
             </button>
+            <div className={stepLabel}>{tableId ? "Choose a view" : "Choose a table"}</div>
             {tableId
               ? bundle.views
                   .filter((v) => v.tableId === tableId)
@@ -85,28 +95,31 @@ function BasePicker({ block, editor }: { block: any; editor: any }) {
                         });
                       }}
                     >
-                      {v.name}
+                      <Icon name={VIEW_META[v.type].icon} size={15} className={rowIcon} />
+                      <span className="min-w-0 flex-1 truncate">{v.name}</span>
                     </button>
                   ))
               : bundle.tables.map((t) => (
                   <button key={t.id} type="button" className={row} onClick={() => setTableId(t.id)}>
-                    <Table2 size={14} className="text-[var(--text-tertiary)]" /> {t.name}
+                    <Table2 size={15} aria-hidden className={rowIcon} />
+                    <span className="min-w-0 flex-1 truncate">{t.name}</span>
                   </button>
                 ))}
           </>
         ) : bases === null ? (
-          <div className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">Loading bases…</div>
+          <div className={hint}>Loading bases…</div>
         ) : bases.length ? (
-          bases.map((b) => (
-            <button key={b.id} type="button" className={row} onClick={() => void pick(b)}>
-              <PageIcon icon={b.pageIcon as never} kind="base" size={16} />
-              <span className="truncate">{b.name}</span>
-            </button>
-          ))
+          <>
+            <div className={stepLabel}>Choose a base</div>
+            {bases.map((b) => (
+              <button key={b.id} type="button" className={row} onClick={() => void pick(b)}>
+                <PageIcon icon={b.pageIcon as never} kind="base" size={16} />
+                <span className="min-w-0 flex-1 truncate">{b.name}</span>
+              </button>
+            ))}
+          </>
         ) : (
-          <div className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">
-            No bases yet. Create one with /base.
-          </div>
+          <div className={hint}>No bases yet. Create one with /base.</div>
         )}
       </PopoverContent>
     </Popover>

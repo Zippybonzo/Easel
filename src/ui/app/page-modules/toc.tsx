@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@/lib/cn";
 import { ListTree } from "@/ui/icons";
 import { type RefObject, useEffect, useState } from "react";
 
@@ -157,7 +156,7 @@ export function TocInline({ headings, editable }: { headings: DocHeading[]; edit
   if (!headings.length)
     return editable ? (
       <div className="mb-4 flex items-center gap-2 px-0.5 text-[14px] text-[var(--text-tertiary)]">
-        <ListTree size={15} />
+        <ListTree size={16} className="shrink-0" aria-hidden />
         Add headings to fill the table of contents
       </div>
     ) : null;
@@ -168,9 +167,7 @@ export function TocInline({ headings, editable }: { headings: DocHeading[]; edit
         <a
           key={h.id}
           href={`#${h.id}`}
-          className={cn(
-            "easel-hover block truncate rounded-[6px] px-1.5 py-[3px] text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
-          )}
+          className="easel-hover block truncate rounded-[8px] px-1.5 py-[3px] text-[14px] leading-[21px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
           style={{ marginLeft: indent(h.level, min) }}
           onClick={(e) => {
             e.preventDefault();

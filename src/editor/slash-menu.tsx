@@ -108,10 +108,7 @@ export const GROUPS = {
 
 export const slashGroupOrder = Object.values(GROUPS);
 
-const ICON_SIZE = 18;
-const STROKE = 1.6;
-
-const icon = (Icon: LucideIcon) => <Icon size={ICON_SIZE} strokeWidth={STROKE} />;
+const icon = (Icon: LucideIcon) => <Icon size={16} />;
 
 const isEmptyParagraph = (block: any) =>
   block?.type === "paragraph" && Array.isArray(block.content) && block.content.length === 0;
@@ -233,7 +230,11 @@ const SUGGESTED = ["text", "page", "todo", "heading1", "table-view", "bullet"];
 
 export function buildSlashItems(
   editor: any,
-  context: { pageId: string; teamspaceId: string | null },
+  context: {
+    pageId: string;
+    teamspaceId: string | null;
+    onError?: (message: string) => void;
+  },
 ): SlashItem[] {
   const items: SlashItem[] = [];
   const add = (
@@ -257,14 +258,22 @@ export function buildSlashItems(
       badge,
     } as unknown as SlashItem);
 
+  const failed = (what: string) => () =>
+    context.onError?.(`Couldn’t create the ${what}. Check your connection and try again.`);
+
   const createDatabase = async (layout: string, inline: boolean) => {
-    const created = await apiPost<{ databaseId: string; viewId: string }>("/api/databases", {
-      parentType: "page",
-      parentId: context.pageId,
-      title: inline ? "Untitled" : "Untitled database",
-      isInline: inline,
-      layout,
-    });
+    let created: { databaseId: string; viewId: string };
+    try {
+      created = await apiPost<{ databaseId: string; viewId: string }>("/api/databases", {
+        parentType: "page",
+        parentId: context.pageId,
+        title: inline ? "Untitled" : "Untitled database",
+        isInline: inline,
+        layout,
+      });
+    } catch {
+      return failed("database")();
+    }
     if (inline)
       insertBlock(editor, {
         type: layout === "chart" ? "chart" : "childDatabase",
@@ -299,7 +308,8 @@ export function buildSlashItems(
       const page = await apiPost<{ id: string }>("/api/pages", {
         parentType: "page",
         parentId: context.pageId,
-      });
+      }).catch(failed("page"));
+      if (!page) return;
       insertBlock(editor, { type: "childPage", props: { pageId: page.id, title: "Untitled" } });
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
     },
@@ -559,11 +569,13 @@ export function buildSlashItems(
     ["base", "airtable", "spreadsheet", "relational", "tables", "full page"],
     icon(Grid3X3),
     async () => {
-      const { base } = await apiPost<{ base: { id: string; name: string } }>("/api/bases", {
+      const created = await apiPost<{ base: { id: string; name: string } }>("/api/bases", {
         parentType: "page",
         parentId: context.pageId,
         name: "Untitled base",
-      });
+      }).catch(failed("base"));
+      if (!created) return;
+      const { base } = created;
       insertBlock(editor, { type: "childPage", props: { pageId: base.id, title: base.name } });
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
     },

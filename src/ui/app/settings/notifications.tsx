@@ -20,20 +20,32 @@ const KINDS: { key: string; label: string; description: string }[] = [
     description: "A reply on a thread you are in.",
   },
   { key: "assigned", label: "Assignments", description: "You are added to a person property." },
-  { key: "page_shared", label: "Pages shared with you", description: "" },
+  {
+    key: "page_shared",
+    label: "Pages shared with you",
+    description: "Someone gives you access to a page.",
+  },
   {
     key: "access_request",
     label: "Access requests",
     description: "Someone asks for access to your page.",
   },
-  { key: "access_granted", label: "Access granted", description: "" },
+  {
+    key: "access_granted",
+    label: "Access granted",
+    description: "Your request for access to a page is approved.",
+  },
   {
     key: "form_submission",
     label: "Form responses",
     description: "A new response to a form you own.",
   },
-  { key: "date_reminder", label: "Date reminders", description: "" },
-  { key: "teamspace_invite", label: "Teamspace invites", description: "" },
+  { key: "date_reminder", label: "Date reminders", description: "A reminder you set is due." },
+  {
+    key: "teamspace_invite",
+    label: "Teamspace invites",
+    description: "Someone invites you to a teamspace.",
+  },
   { key: "export_ready", label: "Exports", description: "An export you asked for is ready." },
 ];
 
@@ -72,6 +84,7 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
 
   const save = async (next: any) => {
     setValue(next);
+    const before = value;
     const timezone = zone.current ?? browserZone();
     try {
       await apiPost("/api/notifications/prefs", {
@@ -83,9 +96,9 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
         ...(timezone ? { timezone } : {}),
       });
       toast("Saved");
-    } catch {
-      setValue(value);
-      toast("Could not save");
+    } catch (error) {
+      setValue(before);
+      toast(error instanceof ApiError ? error.message : "Could not save", { tone: "error" });
     }
   };
 
@@ -95,7 +108,9 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
       await apiPost("/api/notifications/test-dm", {});
       toast("Test message sent");
     } catch (error) {
-      toast(error instanceof ApiError ? error.message : "Could not send the test message");
+      toast(error instanceof ApiError ? error.message : "Could not send the test message", {
+        tone: "error",
+      });
     } finally {
       setTesting(false);
     }
@@ -114,8 +129,10 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
             key={kind.key}
             label={kind.label}
             description={kind.description || undefined}
+            htmlFor={`notify-app-${kind.key}`}
             control={
               <Switch
+                id={`notify-app-${kind.key}`}
                 checked={value.inApp?.[kind.key] !== false}
                 onCheckedChange={(v) =>
                   save({ ...value, inApp: { ...value.inApp, [kind.key]: v } })
@@ -130,8 +147,10 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
         <SettingsRow
           label="Discord direct messages"
           description="Off by default. Easel only messages you when this is on."
+          htmlFor="notify-dm-enabled"
           control={
             <Switch
+              id="notify-dm-enabled"
               checked={dmEnabled}
               onCheckedChange={(v) => save({ ...value, discordDmEnabled: v })}
             />
@@ -148,8 +167,10 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
                     ? "A date reminder you set is due."
                     : "Sent within five minutes, batched together."
                 }
+                htmlFor={`notify-dm-${kind.key}`}
                 control={
                   <Switch
+                    id={`notify-dm-${kind.key}`}
                     checked={value.discordDm?.[kind.key] === true}
                     onCheckedChange={(v) => setDm(kind.key, v)}
                   />
@@ -180,11 +201,11 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
                 }
               />
             ) : null}
-            <div className="py-1">
+            <div className="py-1.5">
               <button
                 type="button"
                 onClick={() => setOtherOpen((open) => !open)}
-                className="easel-hover -ml-2 flex h-8 items-center gap-1 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                className="easel-hover -ml-2 flex h-7 items-center gap-1 rounded-[8px] px-2 text-left text-[14px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
                 aria-expanded={otherOpen}
               >
                 <ChevronRight size={14} className="easel-chevron" data-open={otherOpen} />
@@ -197,8 +218,10 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
                     key={kind.key}
                     label={kind.label}
                     description={kind.description || undefined}
+                    htmlFor={`notify-dm-${kind.key}`}
                     control={
                       <Switch
+                        id={`notify-dm-${kind.key}`}
                         checked={value.discordDm?.[kind.key] === true}
                         onCheckedChange={(v) => setDm(kind.key, v)}
                       />

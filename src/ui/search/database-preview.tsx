@@ -15,7 +15,7 @@ export function PreviewValue({ cell }: { cell: PreviewCell | null | undefined })
         role="img"
         aria-label={cell.checked ? "Checked" : "Unchecked"}
         className={cn(
-          "text-[13px] leading-none",
+          "text-[14px] leading-none",
           cell.checked ? "text-[var(--accent)]" : "text-[var(--text-tertiary)]",
         )}
       >
@@ -48,11 +48,12 @@ export function DatabasePreviewTable({ database }: { database: DatabasePreview }
   return (
     <div className="mt-4">
       {view ? (
-        <div className="flex items-center border-b border-[var(--border)]">
-          <span className="-mb-px flex min-w-0 items-center gap-1.5 border-b-2 border-[var(--text-primary)] pb-1.5 text-[12px] font-medium">
+        <div className="flex items-center border-b border-[var(--border)] pb-1.5">
+          <span className="flex h-6 min-w-0 items-center gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-2 text-[12px] font-medium text-[var(--text-primary)]">
             <Icon
               name={layoutIcons[view.layout] ?? layoutIcons.table}
-              size={13}
+              size={14}
+              aria-hidden
               className="shrink-0"
             />
             <span className="truncate">{view.name}</span>
@@ -62,10 +63,10 @@ export function DatabasePreviewTable({ database }: { database: DatabasePreview }
       <div className="easel-scroll -mx-1 overflow-x-auto px-1">
         <table className="min-w-full border-collapse text-[12px]">
           <thead>
-            <tr className="border-b border-[var(--border)] text-[11px] text-[var(--text-tertiary)]">
-              <th scope="col" className="h-[28px] min-w-[140px] pr-2 text-left font-normal">
+            <tr className="border-b border-[var(--border)] text-[12px] text-[var(--text-tertiary)]">
+              <th scope="col" className="h-7 min-w-[140px] pr-2 text-left font-normal">
                 <span className="flex min-w-0 items-center gap-1">
-                  <Icon name={propertyIcons.title!} size={12} className="shrink-0" />
+                  <Icon name={propertyIcons.title!} size={14} aria-hidden className="shrink-0" />
                   <span className="truncate">{titleName}</span>
                 </span>
               </th>
@@ -73,10 +74,15 @@ export function DatabasePreviewTable({ database }: { database: DatabasePreview }
                 <th
                   key={column.id}
                   scope="col"
-                  className="h-[28px] whitespace-nowrap border-l border-[var(--border)] px-1.5 text-left font-normal"
+                  className="h-7 whitespace-nowrap border-l border-[var(--border)] px-1.5 text-left font-normal"
                 >
                   <span className="flex min-w-0 items-center gap-1">
-                    <Icon name={headerIcon(column.type)} size={12} className="shrink-0" />
+                    <Icon
+                      name={headerIcon(column.type)}
+                      size={14}
+                      aria-hidden
+                      className="shrink-0"
+                    />
                     <span className="truncate">{column.name}</span>
                   </span>
                 </th>
@@ -86,9 +92,9 @@ export function DatabasePreviewTable({ database }: { database: DatabasePreview }
           <tbody>
             {rows.map((row) => (
               <tr key={row.id} className="border-b border-[var(--border)]">
-                <td className="h-[28px] pr-2">
+                <td className="h-7 max-w-[220px] pr-2">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    {row.icon ? <PageIcon icon={row.icon as PageIconValue} size={13} /> : null}
+                    {row.icon ? <PageIcon icon={row.icon as PageIconValue} size={14} /> : null}
                     <span
                       className={cn(
                         "truncate font-medium",
@@ -102,7 +108,7 @@ export function DatabasePreviewTable({ database }: { database: DatabasePreview }
                 {columns.map((column) => (
                   <td
                     key={column.id}
-                    className="h-[28px] max-w-[180px] whitespace-nowrap border-l border-[var(--border)] px-1.5"
+                    className="h-7 max-w-[180px] whitespace-nowrap border-l border-[var(--border)] px-1.5"
                   >
                     <PreviewValue cell={row.cells[column.id]} />
                   </td>
@@ -112,7 +118,7 @@ export function DatabasePreviewTable({ database }: { database: DatabasePreview }
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-[var(--text-tertiary)]">
+      <p className="mt-2 text-[12px] tabular-nums text-[var(--text-tertiary)]">
         {rows.length ? (total === 1 ? "1 row" : `${total.toLocaleString()} rows`) : "No rows yet"}
       </p>
     </div>
@@ -124,9 +130,14 @@ export function RowProperties({ properties }: { properties: PreviewProperty[] })
   return (
     <div className="mt-3 flex flex-col gap-0.5 border-b border-[var(--border)] pb-3">
       {properties.map((property) => (
-        <div key={property.id} className="flex min-h-[24px] items-center gap-2 text-[12px]">
-          <span className="flex w-[104px] shrink-0 items-center gap-1.5 text-[var(--text-tertiary)]">
-            <Icon name={headerIcon(property.type)} size={12} className="shrink-0" />
+        <div key={property.id} className="flex min-h-6 items-center gap-2 text-[12px]">
+          <span className="flex w-[104px] shrink-0 items-center gap-1.5 text-[var(--text-secondary)]">
+            <Icon
+              name={headerIcon(property.type)}
+              size={14}
+              aria-hidden
+              className="shrink-0 text-[var(--text-tertiary)]"
+            />
             <span className="truncate">{property.name}</span>
           </span>
           <span className="min-w-0 flex-1">

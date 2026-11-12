@@ -150,7 +150,9 @@ function renderDropdown(entry: MenuEntry, key: number) {
         <MenuCheckboxItem
           key={key}
           icon={entry.icon}
+          shortcut={entry.shortcut}
           checked={entry.checked}
+          disabled={entry.disabled}
           onCheckedChange={entry.onChange}
         >
           {entry.label}
@@ -160,7 +162,12 @@ function renderDropdown(entry: MenuEntry, key: number) {
       return (
         <MenuRadioGroup key={key} value={entry.value} onValueChange={entry.onChange}>
           {entry.options.map((option) => (
-            <MenuRadioItem key={option.value} value={option.value}>
+            <MenuRadioItem
+              key={option.value}
+              value={option.value}
+              icon={option.icon}
+              disabled={option.disabled}
+            >
               {option.label}
             </MenuRadioItem>
           ))}
@@ -169,7 +176,9 @@ function renderDropdown(entry: MenuEntry, key: number) {
     case "sub":
       return (
         <MenuSub key={key}>
-          <MenuSubTrigger icon={entry.icon}>{entry.label}</MenuSubTrigger>
+          <MenuSubTrigger icon={entry.icon} disabled={entry.disabled}>
+            {entry.label}
+          </MenuSubTrigger>
           <MenuSubContent>
             <MenuEntries entries={entry.entries} />
           </MenuSubContent>

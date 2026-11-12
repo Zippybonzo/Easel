@@ -1,5 +1,6 @@
 "use client";
 
+import { formatCombo } from "@/lib/keyboard";
 import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
 import { useEffect, useRef, useState } from "react";
 import type { Attachment, BaseField, LinkRef, RecordDTO } from "../../types";
@@ -125,6 +126,8 @@ function InlineInput({
         }
       }}
       placeholder={numeric && field.type === "currency" ? formatNumberValue(field, 0) : undefined}
+      aria-label={field.name}
+      inputMode={numeric ? "decimal" : undefined}
       className={`absolute inset-0 z-[3] h-full w-full rounded-[2px] bg-[var(--bg-primary)] px-2 text-[14px] text-[var(--text-primary)] outline-none shadow-[inset_0_0_0_2px_var(--accent)] ${numeric ? "text-right tabular-nums" : ""}`}
     />
   );
@@ -275,8 +278,10 @@ function LongText({
           finish("down");
         }
       }}
-      className="easel-scroll block h-[180px] w-[340px] resize-none bg-transparent p-3 text-[14px] leading-[1.5] outline-none"
-      placeholder="Write something… (⌘↵ to save)"
+      data-bare
+      aria-label="Long text"
+      className="easel-scroll block h-[180px] w-[min(340px,calc(100vw-16px))] resize-none bg-transparent p-3 text-[14px] leading-[1.5] outline-none placeholder:text-[var(--text-tertiary)]"
+      placeholder={`Write something… ${formatCombo("mod+enter")} to save`}
     />
   );
 }

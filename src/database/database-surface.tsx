@@ -9,6 +9,7 @@ import { useRoom } from "@/collab/room";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
+import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorBoundary, ErrorNotice } from "@/ui/error-boundary";
 import { AlertTriangle, Loader2, Lock, Search } from "@/ui/icons";
@@ -452,7 +453,7 @@ export function DatabaseSurface({
     return (
       <div
         role="alert"
-        className="flex items-center gap-2 rounded-[4px] bg-[var(--bg-hover)] px-3 py-4 text-[14px] text-[var(--text-secondary)]"
+        className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
       >
         {store.accessDenied ? (
           <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
@@ -461,13 +462,14 @@ export function DatabaseSurface({
         )}
         <span className="min-w-0 flex-1">{error}</span>
         {store.accessDenied ? null : (
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="outline"
+            className="shrink-0"
             onClick={() => void store.retry()}
-            className="easel-hover shrink-0 rounded-[8px] px-2 py-1 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
           >
             Try again
-          </button>
+          </Button>
         )}
       </div>
     );
@@ -506,9 +508,9 @@ export function DatabaseSurface({
   ) : null;
 
   const body = !store.sourceAccessible ? (
-    <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
+    <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
       <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 [text-wrap:pretty]">
         You do not have access to this view’s data source. Ask someone with access to share it with
         you.
       </span>
@@ -520,17 +522,17 @@ export function DatabaseSurface({
     <div data-search-ignore>
       <EmptyState
         compact
-        icon={<Search size={18} />}
+        icon={<Search size={16} />}
         title={`No results for “${searchQuery}”`}
         description="Nothing in this view matches. Try another word, or clear the search to see everything."
         action={
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="outline"
             onClick={() => store.setLocalState((s) => ({ ...s, search: "" }))}
-            className="easel-hover rounded-[8px] px-2.5 py-1 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
           >
             Clear search
-          </button>
+          </Button>
         }
       />
     </div>
@@ -587,7 +589,7 @@ export function DatabaseSurface({
           <PeerDrags room={room} containerRef={contentRef} viewId={view.id} />
           {loading && !awaitingRows ? (
             <div className="easel-db-busy absolute right-2 top-0 z-10">
-              <Loader2 size={14} className="animate-spin text-[var(--text-tertiary)]" />
+              <Loader2 size={14} className="easel-spin text-[var(--text-tertiary)]" />
             </div>
           ) : null}
           {previous ? (
@@ -629,7 +631,7 @@ export function DatabaseSurface({
 
         {!inline && view.layout === "table" ? (
           <div
-            className="mt-2 px-1 text-[12px] text-[var(--text-tertiary)]"
+            className="mt-2 px-1 text-[12px] tabular-nums text-[var(--text-tertiary)]"
             style={{ visibility: awaitingRows ? "hidden" : undefined }}
           >
             {store.total.toLocaleString()} {store.total === 1 ? "row" : "rows"}

@@ -3,9 +3,12 @@
 import { apiPost } from "@/lib/fetcher";
 import { Icon } from "@/ui/icon";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
+import { useToast } from "@/ui/toast";
 import { propertyTypeGroups } from "../properties/registry";
 import type { DatabaseStore } from "../store";
 import { propertyIcons } from "./layout-meta";
+
+const groupLabels = { basic: "Basic", advanced: "Advanced", computed: "Automatic" } as const;
 
 export function NewPropertyMenu({
   store,
@@ -15,10 +18,15 @@ export function NewPropertyMenu({
   children: React.ReactNode;
 }) {
   const { database, refresh } = store;
+  const { toast } = useToast();
   const create = async (type: string, label: string) => {
     if (!database) return;
-    await apiPost(`/api/databases/${database.pageId}/properties`, { name: label, type });
-    refresh();
+    try {
+      await apiPost(`/api/databases/${database.pageId}/properties`, { name: label, type });
+      refresh();
+    } catch (e) {
+      toast((e as Error).message || "Could not add the property", { tone: "error" });
+    }
   };
 
   return (
@@ -27,7 +35,7 @@ export function NewPropertyMenu({
       <MenuContent align="end" className="w-[240px]">
         {(["basic", "advanced", "computed"] as const).map((group) => (
           <div key={group}>
-            <MenuLabel>{group === "computed" ? "Automatic" : group}</MenuLabel>
+            <MenuLabel>{groupLabels[group]}</MenuLabel>
             {propertyTypeGroups[group]
               .filter((p) => p.id !== "title")
               .map((p) => (

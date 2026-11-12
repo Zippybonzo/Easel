@@ -11,8 +11,9 @@ import {
   formatBytes,
   formatNumber,
 } from "@/ui/admin/common";
-import { Table, Td, Th, Tr } from "@/ui/admin/table";
+import { Table, Td, Th, Tr, smallLinkClass } from "@/ui/admin/table";
 import { WorkspaceControls } from "@/ui/admin/workspace-controls";
+import { ChevronLeft } from "@/ui/icons";
 import Link from "next/link";
 
 export const metadata = { title: "Workspace" };
@@ -30,29 +31,28 @@ export default async function WorkspaceDetailPage({ params }: { params: Promise<
     <>
       <PageHeader
         title={
-          <span className="flex items-center gap-2">
-            {ws.name} <Badge>{ws.status}</Badge>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="min-w-0 break-words">{ws.name}</span>
+            <Badge>{ws.status}</Badge>
           </span>
         }
         description={
           <>
-            <span className="font-mono">{ws.slug}</span>
-            {ws.discordGuildName ? ` - ${ws.discordGuildName}` : ""}
-            {ws.statusReason ? ` - ${ws.statusReason}` : ""}
+            <span className="font-mono text-[13px]">{ws.slug}</span>
+            {ws.discordGuildName ? ` · ${ws.discordGuildName}` : ""}
+            {ws.statusReason ? ` · ${ws.statusReason}` : ""}
           </>
         }
         actions={
-          <Link
-            href="/admin/workspaces"
-            className="text-[13px] text-[var(--text-secondary)] hover:underline"
-          >
+          <Link href="/admin/workspaces" className={smallLinkClass}>
+            <ChevronLeft size={14} aria-hidden />
             All workspaces
           </Link>
         }
       />
 
       <Section title="Usage">
-        <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+        <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat
             label="Pages"
             value={formatNumber(latest?.pages)}
@@ -70,13 +70,15 @@ export default async function WorkspaceDetailPage({ params }: { params: Promise<
           />
           <Stat label="Active, 30 days" value={formatNumber(latest?.active_30d)} />
         </div>
-        <div className="mb-3 grid gap-4 sm:grid-cols-2">
+        <div className="mb-6 grid gap-4 sm:grid-cols-2">
           <div>
-            <div className="mb-1 text-[12px] text-[var(--text-secondary)]">Pages, last 30 days</div>
+            <div className="mb-1 text-[12px] font-medium text-[var(--text-secondary)]">
+              Pages, last 30 days
+            </div>
             <Sparkline values={usage.map((u) => u.pages)} label="Pages over the last 30 days" />
           </div>
           <div>
-            <div className="mb-1 text-[12px] text-[var(--text-secondary)]">
+            <div className="mb-1 text-[12px] font-medium text-[var(--text-secondary)]">
               Storage, last 30 days
             </div>
             <Sparkline
@@ -104,18 +106,18 @@ export default async function WorkspaceDetailPage({ params }: { params: Promise<
             <tbody>
               {[...usage].reverse().map((u) => (
                 <Tr key={u.day}>
-                  <Td className="whitespace-nowrap">{u.day}</Td>
-                  <Td className="text-right tabular-nums">{formatNumber(u.pages)}</Td>
-                  <Td className="text-right tabular-nums">{formatNumber(u.database_rows)}</Td>
-                  <Td className="text-right tabular-nums">{formatNumber(u.files)}</Td>
-                  <Td className="whitespace-nowrap text-right tabular-nums">
-                    {formatBytes(u.storage_bytes)}
+                  <Td className="whitespace-nowrap text-[var(--text-secondary)]">
+                    <time dateTime={u.day}>{u.day}</time>
                   </Td>
-                  <Td className="text-right tabular-nums">{formatNumber(u.members)}</Td>
-                  <Td className="text-right tabular-nums">{formatNumber(u.guests)}</Td>
-                  <Td className="text-right tabular-nums">{formatNumber(u.active_1d)}</Td>
-                  <Td className="text-right tabular-nums">{formatNumber(u.active_30d)}</Td>
-                  <Td className="text-right tabular-nums">{formatNumber(u.edits)}</Td>
+                  <Td className="text-right">{formatNumber(u.pages)}</Td>
+                  <Td className="text-right">{formatNumber(u.database_rows)}</Td>
+                  <Td className="text-right">{formatNumber(u.files)}</Td>
+                  <Td className="whitespace-nowrap text-right">{formatBytes(u.storage_bytes)}</Td>
+                  <Td className="text-right">{formatNumber(u.members)}</Td>
+                  <Td className="text-right">{formatNumber(u.guests)}</Td>
+                  <Td className="text-right">{formatNumber(u.active_1d)}</Td>
+                  <Td className="text-right">{formatNumber(u.active_30d)}</Td>
+                  <Td className="text-right">{formatNumber(u.edits)}</Td>
                 </Tr>
               ))}
             </tbody>
@@ -136,7 +138,10 @@ export default async function WorkspaceDetailPage({ params }: { params: Promise<
       />
 
       <Section title="Recent activity">
-        <AuditTable rows={audit.rows} />
+        <AuditTable
+          rows={audit.rows}
+          emptyDescription="Actions an admin takes on this workspace are recorded here."
+        />
       </Section>
     </>
   );

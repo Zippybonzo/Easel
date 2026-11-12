@@ -12,6 +12,8 @@ import {
   Clock,
   Database,
   FileText,
+  LayoutGrid,
+  Loader2,
   Moon,
   Plus,
   Search,
@@ -348,7 +350,7 @@ export function QuickFind({
         }}
       >
         <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
-          <Search size={18} className="shrink-0 text-[var(--text-tertiary)]" />
+          <Search size={16} className="shrink-0 text-[var(--text-tertiary)]" />
           <Command.Input
             autoFocus
             data-bare
@@ -358,7 +360,12 @@ export function QuickFind({
             className="flex-1 bg-transparent text-[15px] outline-none placeholder:text-[var(--text-tertiary)]"
           />
           {loading ? (
-            <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">Searching…</span>
+            <Loader2
+              size={14}
+              role="status"
+              aria-label="Searching"
+              className="easel-spin shrink-0 text-[var(--text-tertiary)]"
+            />
           ) : null}
         </div>
 
@@ -372,7 +379,7 @@ export function QuickFind({
 
           <FilterMenu
             label="Created by"
-            icon={<User size={12} />}
+            icon={<User size={14} />}
             active={filters.createdBy?.name}
             onClear={() => setFilters((f) => ({ ...f, createdBy: null }))}
           >
@@ -394,7 +401,7 @@ export function QuickFind({
 
           <FilterMenu
             label="In"
-            icon={<Database size={12} />}
+            icon={<LayoutGrid size={14} />}
             active={filters.teamspace?.name}
             onClear={() => setFilters((f) => ({ ...f, teamspace: null }))}
           >
@@ -429,7 +436,7 @@ export function QuickFind({
                 type="button"
                 className="easel-hover flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[12px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
               >
-                <Plus size={12} /> Filter
+                <Plus size={14} /> Filter
               </button>
             </MenuTrigger>
             <MenuContent className="w-[220px]">
@@ -789,11 +796,13 @@ function FilterPill({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={!!active}
       className={cn(
-        "easel-hover flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[12px]",
+        // The border is always there, so switching a pill on never changes its size.
+        "easel-hover flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[12px]",
         active
-          ? "bg-[var(--accent-bg)] text-[var(--accent)]"
-          : "border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
+          ? "border-transparent bg-[var(--accent-bg)] text-[var(--accent)]"
+          : "border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
       )}
     >
       {children}
@@ -803,13 +812,13 @@ function FilterPill({
 
 function ActivePill({ label, onClear }: { label: string; onClear: () => void }) {
   return (
-    <span className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-bg)] py-1 pl-2.5 pr-1 text-[12px] text-[var(--accent)]">
+    <span className="flex shrink-0 items-center gap-1 rounded-full border border-transparent bg-[var(--accent-bg)] py-1 pl-2.5 pr-1 text-[12px] text-[var(--accent)]">
       {label}
       <button
         type="button"
         onClick={onClear}
         aria-label={`Remove ${label} filter`}
-        className="easel-hover flex h-4 w-4 items-center justify-center rounded-full hover:bg-[rgba(35,131,226,0.2)]"
+        className="easel-hover flex h-4 w-4 items-center justify-center rounded-full hover:bg-[var(--accent-bg)]"
       >
         <X size={10} />
       </button>

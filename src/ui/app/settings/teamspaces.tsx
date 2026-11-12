@@ -1,12 +1,12 @@
 "use client";
 
-import { cn } from "@/lib/cn";
 import { ApiError, apiDelete, apiGet, apiPatch, apiPut } from "@/lib/fetcher";
 import type { MenuInput } from "@/lib/menu-entries";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import { Avatar, AvatarStack } from "@/ui/avatar";
-import { Button, iconButtonClass } from "@/ui/button";
+import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
 import {
   IconPicker,
   TeamspaceIconDisplay,
@@ -14,6 +14,7 @@ import {
   teamspaceValueToString,
 } from "@/ui/emoji-picker";
 import {
+  ChevronDown,
   ChevronRight,
   Grid3X3,
   Inbox,
@@ -24,12 +25,14 @@ import {
   StarOff,
   Trash2,
   UserMinus,
+  Users,
 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
 import { Menu, MenuContent, MenuTrigger } from "@/ui/menu";
 import { EntriesContextMenu, MenuEntries } from "@/ui/menu-entries";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
 import {
@@ -38,6 +41,10 @@ import {
   SettingsSection,
   SettingsSkeleton,
   SettingsTable,
+  SettingsTabs,
+  SettingsTag,
+  rowActionClass,
+  rowDangerActionClass,
 } from "./primitives";
 import { usePolicy } from "./use-policy";
 
@@ -83,6 +90,7 @@ export function TeamspaceEditor({
   onChange: (next: any) => void;
 }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const list: TeamspaceMember[] = ts.members ?? [];
 
   const patch = async (body: Record<string, unknown>) => {
@@ -105,6 +113,13 @@ export function TeamspaceEditor({
   };
 
   const removeMember = async (userId: string) => {
+    const member = list.find((x) => x.user_id === userId);
+    const ok = await confirm({
+      title: `Remove “${member?.global_name || member?.username || "this person"}” from “${ts.name}”?`,
+      description: "They lose the access this teamspace gave them.",
+      confirmLabel: "Remove member",
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/teamspaces/${ts.id}/members/${userId}`);
       onChange({ ...ts, members: list.filter((x) => x.user_id !== userId) });
@@ -159,11 +174,11 @@ export function TeamspaceEditor({
               <PopoverTrigger asChild disabled={!canManage}>
                 <button
                   type="button"
-                  className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--emoji-ink)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)] disabled:pointer-events-none data-[state=open]:bg-[var(--bg-hover)]"
                   aria-label="Change icon"
                 >
                   {ts.icon ? (
-                    <TeamspaceIconDisplay icon={ts.icon} size={18} />
+                    <TeamspaceIconDisplay icon={ts.icon} size={16} />
                   ) : (
                     <Grid3X3 size={16} className="text-[var(--text-tertiary)]" />
                   )}
@@ -178,14 +193,18 @@ export function TeamspaceEditor({
               </PopoverContent>
             </Popover>
             <Input
-              className="w-[200px]"
+              className="w-[200px] max-w-full"
               aria-label="Teamspace name"
               defaultValue={ts.name}
               disabled={!canManage}
               maxLength={120}
               onBlur={(e) => {
                 const name = e.target.value.trim();
-                if (name && name !== ts.name) void patch({ name });
+                if (!name) e.target.value = ts.name;
+                else if (name !== ts.name) void patch({ name });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
               }}
             />
           </span>
@@ -215,18 +234,19 @@ export function TeamspaceEditor({
           />
         }
       />
-      <div className="pt-2 text-[12px] font-medium text-[var(--text-secondary)]">
-        Members ({list.length})
+      <div className="flex h-8 items-center gap-1.5 pt-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+        Members
+        <span className="font-normal tabular-nums">{list.length}</span>
       </div>
       <SettingsTable>
         {list.map((m) => (
           <EntriesContextMenu key={m.user_id} entries={memberEntries(m)}>
-            <div data-tr className="min-h-[40px] gap-2.5">
+            <div data-tr data-compact className="group gap-2.5">
               <Avatar
                 name={m.global_name || m.username}
                 src={m.avatar_url}
                 userId={m.user_id}
-                size={22}
+                size={24}
               />
               <span className="min-w-0 flex-1 truncate text-[14px]">
                 {m.global_name || m.username}
@@ -238,24 +258,29 @@ export function TeamspaceEditor({
                 options={MEMBER_ROLES}
               />
               {canManage ? (
-                <button
-                  type="button"
-                  className={iconButtonClass}
-                  aria-label={`Remove ${m.global_name || m.username}`}
-                  onClick={() => void removeMember(m.user_id)}
-                >
-                  <UserMinus size={15} />
-                </button>
+                <Tooltip label="Remove from teamspace">
+                  <button
+                    type="button"
+                    className={rowDangerActionClass}
+                    aria-label={`Remove ${m.global_name || m.username}`}
+                    onClick={() => void removeMember(m.user_id)}
+                  >
+                    <UserMinus size={15} />
+                  </button>
+                </Tooltip>
               ) : null}
             </div>
           </EntriesContextMenu>
         ))}
       </SettingsTable>
+      {!list.length ? (
+        <SettingsEmpty icon={<Users size={16} />}>No members yet</SettingsEmpty>
+      ) : null}
       {canManage && available.length ? (
         <div className="pt-1">
           <Select
             key={`${ts.id}-${available.length}`}
-            className="-ml-2 text-[var(--text-secondary)]"
+            className="-ml-2 font-medium text-[var(--text-secondary)]"
             value=""
             placeholder="Add a member"
             onValueChange={(userId) => void addMember(userId)}
@@ -279,7 +304,15 @@ export function TeamspaceSettings({
 }) {
   const { user } = useWorkspace();
   const [list, setList] = useState(teamspaces);
-  if (!list.length) return <SettingsEmpty>You are not in any teamspaces yet.</SettingsEmpty>;
+  if (!list.length)
+    return (
+      <SettingsEmpty
+        icon={<Grid3X3 size={16} />}
+        description="Browse teamspaces from the sidebar to join one."
+      >
+        You are not in any teamspaces yet
+      </SettingsEmpty>
+    );
   return (
     <>
       {list.map((ts) => {
@@ -290,9 +323,13 @@ export function TeamspaceSettings({
           <SettingsSection
             key={ts.id}
             title={
-              <span className="flex items-center gap-2">
-                {ts.icon ? <TeamspaceIconDisplay icon={ts.icon} size={16} /> : null}
-                {ts.name}
+              <span className="flex min-w-0 items-center gap-2">
+                {ts.icon ? (
+                  <span className="flex shrink-0 text-[var(--emoji-ink)]">
+                    <TeamspaceIconDisplay icon={ts.icon} size={16} />
+                  </span>
+                ) : null}
+                <span className="truncate">{ts.name}</span>
               </span>
             }
           >
@@ -327,6 +364,7 @@ type AdminTeamspace = {
 
 export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const { workspace } = useWorkspace();
   const { policy, update } = usePolicy();
   const [list, setList] = useState<AdminTeamspace[] | null>(null);
@@ -380,11 +418,20 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
   };
 
   const remove = async (ts: AdminTeamspace) => {
-    if (!confirm(`Delete ${ts.name}? Its pages move to the trash.`)) return;
+    const ok = await confirm({
+      title: `Delete the teamspace “${ts.name}”?`,
+      description:
+        ts.pageCount > 0
+          ? `Its ${ts.pageCount === 1 ? "page moves" : `${ts.pageCount} pages move`} to the trash and its ${ts.memberCount === 1 ? "member loses" : "members lose"} access.`
+          : "Its members lose access to it.",
+      confirmLabel: "Delete teamspace",
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/teamspaces/${ts.id}`);
       setList((prev) => (prev ?? []).filter((t) => t.id !== ts.id));
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
+      toast(`${ts.name} deleted`);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Could not delete the teamspace", {
         tone: "error",
@@ -408,7 +455,7 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
         void navigator.clipboard
           .writeText(`${location.origin}${workspacePath(workspace.slug, `teamspaces/${ts.id}`)}`)
           .then(() => toast("Link copied"))
-          .catch(() => {}),
+          .catch(() => toast("Could not copy the link", { tone: "error" })),
     },
     {
       type: "item",
@@ -433,11 +480,12 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
 
   return (
     <>
-      <SettingsSection title="Settings">
+      <SettingsSection title="Defaults">
         {policy ? (
           <>
             <SettingsRow
               label="Who can create teamspaces"
+              description="Admins can always create them."
               control={
                 <Select
                   value={policy.teamspaceCreation}
@@ -459,7 +507,8 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
                   <MenuTrigger asChild>
                     <button
                       type="button"
-                      className="easel-hover flex h-7 max-w-[260px] items-center gap-1 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)]"
+                      aria-label="Default teamspaces"
+                      className="easel-hover flex h-7 max-w-[260px] items-center gap-1 rounded-[8px] px-2 text-[14px] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]"
                     >
                       <span className="truncate">
                         {defaults.length
@@ -469,7 +518,7 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
                               .join(", ") || "None"
                           : "None"}
                       </span>
-                      <ChevronRight size={14} className="rotate-90 text-[var(--text-tertiary)]" />
+                      <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
                     </button>
                   </MenuTrigger>
                   <MenuContent align="end" className="min-w-[220px]">
@@ -491,7 +540,7 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
             />
           </>
         ) : (
-          <SettingsSkeleton />
+          <SettingsSkeleton rows={2} />
         )}
       </SettingsSection>
 
@@ -499,77 +548,58 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
         title="All teamspaces"
         actions={
           archived.length ? (
-            <div className="flex items-center gap-0.5" role="tablist" aria-label="Teamspace status">
-              {(
-                [
-                  [false, "Active", active.length],
-                  [true, "Archived", archived.length],
-                ] as const
-              ).map(([value, label, count]) => (
-                <button
-                  key={label}
-                  type="button"
-                  role="tab"
-                  aria-selected={showArchived === value}
-                  onClick={() => setShowArchived(value)}
-                  className={cn(
-                    "easel-hover h-7 rounded-[8px] px-2 text-[14px]",
-                    showArchived === value
-                      ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
-                  )}
-                >
-                  {label} <span className="text-[var(--text-tertiary)]">{count}</span>
-                </button>
-              ))}
-            </div>
+            <SettingsTabs
+              label="Teamspace status"
+              value={showArchived ? "archived" : "active"}
+              onChange={(v) => setShowArchived(v === "archived")}
+              tabs={[
+                { value: "active", label: "Active", count: active.length },
+                { value: "archived", label: "Archived", count: archived.length },
+              ]}
+            />
           ) : null
         }
       >
         {list === null ? (
-          <SettingsSkeleton />
+          <SettingsSkeleton table />
         ) : shown.length ? (
           <SettingsTable>
             <div data-head className="gap-3">
               <span className="min-w-0 flex-1">Teamspace</span>
               <span className="hidden w-[120px] md:block">Owners</span>
               <span className="hidden w-[70px] text-right sm:block">Members</span>
-              <span className="w-[80px]">Access</span>
-              <span className="w-7" />
+              <span className="w-[72px]">Access</span>
+              <span className="w-7 shrink-0" />
             </div>
             {shown.map((ts) => (
               <div key={ts.id} className="border-b border-[var(--border)] last:border-b-0">
                 <EntriesContextMenu entries={entries(ts)}>
-                  <div data-tr className="gap-3 border-b-0">
+                  <div data-tr data-flush className="group gap-3">
                     <button
                       type="button"
                       onClick={() => setOpen((o) => (o === ts.id ? null : ts.id))}
                       aria-expanded={open === ts.id}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      className="-my-1 flex min-w-0 flex-1 items-center gap-2 rounded-[8px] py-1 text-left outline-none focus-visible:shadow-[var(--shadow-focus)]"
                     >
                       <ChevronRight
                         size={14}
                         className="easel-chevron shrink-0 text-[var(--text-tertiary)]"
                         data-open={open === ts.id}
                       />
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--emoji-ink)]">
                         {ts.icon ? (
                           <TeamspaceIconDisplay icon={ts.icon} size={16} />
                         ) : (
-                          <Grid3X3 size={15} className="text-[var(--text-tertiary)]" />
+                          <Grid3X3 size={16} className="text-[var(--text-tertiary)]" />
                         )}
                       </span>
                       <span className="min-w-0">
-                        <span className="flex items-center gap-1.5 text-[14px]">
+                        <span className="flex items-center gap-1.5 text-[14px] font-medium">
                           <span className="truncate">{ts.name}</span>
-                          {ts.isDefault ? (
-                            <span className="shrink-0 rounded-[4px] bg-[var(--accent-bg)] px-1.5 text-[11px] font-medium leading-[18px] text-[var(--accent)]">
-                              Default
-                            </span>
-                          ) : null}
+                          {ts.isDefault ? <SettingsTag tone="accent">Default</SettingsTag> : null}
                         </span>
-                        <span className="block truncate text-[12px] text-[var(--text-secondary)]">
-                          {ts.pageCount} {ts.pageCount === 1 ? "page" : "pages"}, updated{" "}
+                        <span className="block truncate text-[12px] tabular-nums text-[var(--text-secondary)]">
+                          {ts.pageCount} {ts.pageCount === 1 ? "page" : "pages"} · updated{" "}
                           {relativeTime(ts.updatedAt)}
                         </span>
                       </span>
@@ -592,14 +622,14 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
                     <span className="hidden w-[70px] text-right text-[13px] tabular-nums text-[var(--text-secondary)] sm:block">
                       {ts.memberCount}
                     </span>
-                    <span className="w-[80px] text-[13px] text-[var(--text-secondary)]">
+                    <span className="w-[72px] truncate text-[13px] text-[var(--text-secondary)]">
                       {ACCESS_OPTIONS.find((a) => a.value === ts.access)?.label ?? ts.access}
                     </span>
                     <Menu>
                       <MenuTrigger asChild>
                         <button
                           type="button"
-                          className={iconButtonClass}
+                          className={rowActionClass}
                           aria-label={`Actions for ${ts.name}`}
                         >
                           <MoreHorizontal size={16} />
@@ -663,8 +693,13 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
             ))}
           </SettingsTable>
         ) : (
-          <SettingsEmpty>
-            {showArchived ? "No archived teamspaces." : "This workspace has no teamspaces yet."}
+          <SettingsEmpty
+            icon={<Grid3X3 size={16} />}
+            description={
+              showArchived ? undefined : "Create one from the Teamspaces section of the sidebar."
+            }
+          >
+            {showArchived ? "No archived teamspaces" : "This workspace has no teamspaces yet"}
           </SettingsEmpty>
         )}
       </SettingsSection>

@@ -3,10 +3,10 @@
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import type { SubpageView } from "@/lib/page-style";
-import { relativeTime } from "@/lib/time";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Avatar } from "../../avatar";
+import { Timestamp } from "../../comments/timestamp";
 import { PageIcon, type PageIconValue } from "../../page-icon";
 import { Skeleton } from "../../skeleton";
 import { PageContextMenu } from "../page-actions";
@@ -120,10 +120,12 @@ export function SubpagesList({
           {items.map((item) =>
             link(
               item,
-              "easel-hover flex min-h-[76px] flex-col justify-between gap-3 rounded-[10px] p-3 text-[14px] font-medium text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
+              "easel-hover flex min-h-[76px] min-w-0 flex-col justify-between gap-3 rounded-[12px] p-3 text-[14px] font-medium text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
               <>
                 <PageIcon icon={item.icon} size={22} kind={item.kind as never} />
-                <span className="line-clamp-2 leading-[19px]">{item.title || "Untitled"}</span>
+                <span className="line-clamp-2 break-words leading-[19px]">
+                  {item.title || "Untitled"}
+                </span>
               </>,
             ),
           )}
@@ -133,10 +135,10 @@ export function SubpagesList({
           {items.map((item) =>
             link(
               item,
-              "easel-hover -mx-1 flex min-h-[30px] items-center gap-2 rounded-[8px] px-1.5 text-[15px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
+              "easel-hover -mx-1.5 flex min-h-[30px] min-w-0 items-center gap-2 rounded-[8px] px-1.5 text-[15px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
               <>
                 <PageIcon icon={item.icon} size={18} kind={item.kind as never} />
-                <span className="truncate underline decoration-[var(--border-strong)] underline-offset-[3px]">
+                <span className="min-w-0 truncate underline decoration-[var(--border-strong)] underline-offset-[3px]">
                   {item.title || "Untitled"}
                 </span>
               </>,
@@ -170,7 +172,7 @@ export function Byline({
       {data.createdBy ? (
         <span className="inline-flex min-w-0 items-center gap-1.5">
           Created by <Who person={data.createdBy} />
-          {data.createdAt ? <span>{relativeTime(data.createdAt)}</span> : null}
+          {data.createdAt ? <Timestamp iso={data.createdAt} className="shrink-0" /> : null}
         </span>
       ) : null}
       {data.lastEditedAt && (!sameAuthor || data.lastEditedAt !== data.createdAt) ? (
@@ -181,7 +183,7 @@ export function Byline({
               by <Who person={data.lastEditedBy} />
             </>
           )}
-          <span>{relativeTime(data.lastEditedAt)}</span>
+          <Timestamp iso={data.lastEditedAt} className="shrink-0" />
         </span>
       ) : null}
     </div>

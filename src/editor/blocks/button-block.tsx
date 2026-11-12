@@ -20,10 +20,11 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   type AddPageAction,
   type ButtonAction,
@@ -76,17 +77,26 @@ function PresetInputs({
   onChange: (next: AddPageAction) => void;
 }) {
   const [schema, setSchema] = useState<DatabaseSchema | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
     loadSchema(action.databaseId)
       .then((s) => !cancelled && setSchema(s))
-      .catch(() => !cancelled && setSchema({ title: "", properties: [] }));
+      .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
   }, [action.databaseId]);
 
-  if (!schema) return <div className="py-1 text-[12px] text-[var(--text-tertiary)]">Loading…</div>;
+  if (failed)
+    return (
+      <div className="py-1 text-[12px] text-[var(--danger)]">
+        Couldn’t load this database’s properties
+      </div>
+    );
+  if (!schema)
+    return <div className="py-1 text-[12px] text-[var(--text-tertiary)]">Loading properties…</div>;
   const editable = schema.properties.filter((p) => PRESET_TYPES.has(p.type));
   const set = (id: string, value: string) =>
     onChange({ ...action, inputs: { ...(action.inputs ?? {}), [id]: value } });
@@ -97,7 +107,7 @@ function PresetInputs({
         const value = action.inputs?.[p.id] ?? "";
         return (
           <div key={p.id} className="flex items-center gap-2">
-            <span className="w-[96px] shrink-0 truncate text-[12px] text-[var(--text-secondary)]">
+            <span className="w-[96px] shrink-0 truncate text-[13px] text-[var(--text-secondary)]">
               {p.name}
             </span>
             {p.type === "checkbox" ? (
@@ -149,19 +159,21 @@ function ActionEditor({
   const problem = actionProblem(action);
 
   return (
-    <div className="rounded-[10px] border border-[var(--border)] p-2">
+    <div className="rounded-[8px] border border-[var(--border)] p-2">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--text-primary)]">
           {describeAction(action)}
         </span>
-        <button
-          type="button"
-          className={iconButtonSmClass}
-          aria-label="Remove action"
-          onClick={onRemove}
-        >
-          <X size={13} />
-        </button>
+        <Tooltip label="Remove action">
+          <button
+            type="button"
+            className={iconButtonSmClass}
+            aria-label="Remove action"
+            onClick={onRemove}
+          >
+            <X size={14} aria-hidden />
+          </button>
+        </Tooltip>
       </div>
       {action.type === "insert_blocks" ? (
         <Textarea
@@ -175,6 +187,8 @@ function ActionEditor({
       {action.type === "open_url" ? (
         <Input
           value={action.url}
+          type="url"
+          aria-label="URL to open"
           placeholder="https://example.com"
           onChange={(e) => onChange({ ...action, url: e.target.value })}
           className="mt-1.5 h-7"
@@ -203,7 +217,7 @@ function ActionEditor({
         !picking ? (
           <button
             type="button"
-            className="easel-hover mt-1 flex h-7 w-full items-center gap-1.5 rounded-[8px] px-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]"
+            className="easel-hover mt-1 flex h-7 w-full items-center gap-1.5 rounded-[8px] px-1.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
             onClick={() => setPicking(true)}
           >
             <PageIcon
@@ -211,12 +225,12 @@ function ActionEditor({
               size={14}
               kind={action.type === "add_page" ? "database" : "page"}
             />
-            <span className="truncate">
+            <span className="min-w-0 truncate">
               {action.type === "add_page"
                 ? action.databaseTitle || "Database"
                 : action.title || "Page"}
             </span>
-            <span className="ml-auto text-[12px] text-[var(--text-tertiary)]">Change</span>
+            <span className="ml-auto shrink-0 text-[12px] text-[var(--text-tertiary)]">Change</span>
           </button>
         ) : null
       ) : null}
@@ -224,7 +238,7 @@ function ActionEditor({
         <PresetInputs action={action} onChange={onChange} />
       ) : null}
       {problem ? (
-        <div className="mt-1 text-[12px] text-[var(--text-tertiary)]">{problem}</div>
+        <div className="mt-1 text-[12px] text-[var(--text-secondary)]">{problem}</div>
       ) : null}
     </div>
   );
@@ -236,6 +250,7 @@ function ButtonConfig({ block, editor, onDone }: { block: any; editor: any; onDo
   const [actions, setActions] = useState<ButtonAction[]>(() =>
     parseButtonActions(block.props.actions),
   );
+  const nameId = useId();
 
   const save = () => {
     editor.updateBlock(block.id, {
@@ -250,9 +265,24 @@ function ButtonConfig({ block, editor, onDone }: { block: any; editor: any; onDo
 
   return (
     <div className="flex flex-col gap-2 p-3">
-      <div className="text-[12px] font-medium text-[var(--text-tertiary)]">Button name</div>
-      <Input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} className="h-8" />
-      <label className="flex items-center justify-between text-[13px]">
+      <label htmlFor={nameId} className="text-[12px] font-medium text-[var(--text-tertiary)]">
+        Button name
+      </label>
+      <Input
+        id={nameId}
+        autoFocus
+        value={label}
+        placeholder="New button"
+        onChange={(e) => setLabel(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            save();
+          }
+        }}
+        className="h-8"
+      />
+      <label className="flex min-h-[30px] items-center justify-between gap-2 text-[14px] text-[var(--text-primary)]">
         Highlight button
         <Switch checked={primary} onCheckedChange={setPrimary} />
       </label>
@@ -269,9 +299,9 @@ function ButtonConfig({ block, editor, onDone }: { block: any; editor: any; onDo
         <MenuTrigger asChild>
           <button
             type="button"
-            className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-7 items-center gap-1.5 self-start rounded-[8px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
           >
-            <Plus size={14} />
+            <Plus size={14} aria-hidden />
             Add action
           </button>
         </MenuTrigger>
@@ -320,7 +350,7 @@ function ButtonView({ block, editor }: { block: any; editor: any }) {
         if (actionProblem(action)) continue;
         if (action.type === "insert_blocks") {
           if (!editor.isEditable) {
-            toast("You can't edit this page");
+            toast("You can’t edit this page");
             continue;
           }
           const blocks = action.markdown?.trim()
@@ -351,7 +381,7 @@ function ButtonView({ block, editor }: { block: any; editor: any }) {
         }
       }
     } catch (e) {
-      toast((e as Error).message || "The button could not finish", { tone: "error" });
+      toast((e as Error).message || "Couldn’t finish this button’s actions", { tone: "error" });
     } finally {
       setRunning(false);
     }
@@ -365,17 +395,18 @@ function ButtonView({ block, editor }: { block: any; editor: any }) {
             type="button"
             onClick={run}
             disabled={running}
+            aria-busy={running || undefined}
             className={cn(
-              "easel-hover inline-flex h-7 max-w-full items-center gap-1.5 rounded-[8px] px-2 text-[14px] font-medium",
+              "easel-press inline-flex h-7 max-w-full items-center gap-1.5 rounded-[8px] px-2 text-[14px] font-medium disabled:cursor-default",
               block.props.style === "primary"
-                ? "bg-[var(--accent)] text-white hover:opacity-90"
+                ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
                 : "bg-[var(--bg-hover)] text-[var(--text-primary)] hover:bg-[var(--bg-active)]",
             )}
           >
             {running ? (
-              <Loader2 size={14} className="animate-spin" />
+              <Loader2 size={14} aria-hidden className="easel-spin shrink-0" />
             ) : (
-              <MousePointerClick size={14} className="shrink-0 opacity-70" />
+              <MousePointerClick size={14} aria-hidden className="shrink-0 opacity-70" />
             )}
             <span className="truncate">{block.props.label || "New button"}</span>
           </button>
@@ -385,14 +416,20 @@ function ButtonView({ block, editor }: { block: any; editor: any }) {
         </PopoverContent>
       </Popover>
       {editor.isEditable ? (
-        <button
-          type="button"
-          aria-label="Edit button"
-          className={cn(iconButtonSmClass, "opacity-0 group-hover/button:opacity-100")}
-          onClick={() => setConfigOpen(true)}
-        >
-          <Settings2 size={14} />
-        </button>
+        <Tooltip label="Edit button">
+          <button
+            type="button"
+            aria-label="Edit button"
+            aria-expanded={configOpen}
+            className={cn(
+              iconButtonSmClass,
+              "opacity-0 group-hover/button:opacity-100 group-focus-within/button:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100",
+            )}
+            onClick={() => setConfigOpen(true)}
+          >
+            <Settings2 size={14} aria-hidden />
+          </button>
+        </Tooltip>
       ) : null}
     </div>
   );

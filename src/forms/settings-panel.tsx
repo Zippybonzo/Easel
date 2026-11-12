@@ -9,6 +9,7 @@ import { Input, Select, Switch, Textarea } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useState } from "react";
+import { PANEL_LABEL_CLASS, PANEL_SELECT_BOX, PANEL_SELECT_CLASS } from "./rule-editor";
 import { isHttpsUrl } from "./sections";
 
 export type FormSettingsValue = Record<string, any>;
@@ -17,12 +18,10 @@ type Change = (settings: FormSettingsValue) => Promise<void>;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-3 first:border-t-0 first:pt-0">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
-        {title}
-      </div>
+    <section className="flex flex-col gap-2 border-t border-[var(--border)] pt-3 first:border-t-0 first:pt-0">
+      <h3 className={PANEL_LABEL_CLASS}>{title}</h3>
       {children}
-    </div>
+    </section>
   );
 }
 
@@ -36,12 +35,14 @@ function Row({
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex items-center justify-between gap-3 text-[13px]">
-      <span className="flex flex-col">
+    <label className="flex min-h-7 items-center justify-between gap-3 text-[14px]">
+      <span className="flex min-w-0 flex-col">
         {label}
-        {hint ? <span className="text-[12px] text-[var(--text-tertiary)]">{hint}</span> : null}
+        {hint ? (
+          <span className="text-[12px] leading-[16px] text-[var(--text-tertiary)]">{hint}</span>
+        ) : null}
       </span>
-      {children}
+      <span className="flex shrink-0 items-center">{children}</span>
     </label>
   );
 }
@@ -71,11 +72,11 @@ export function FormHeaderEditor({
       <div className="flex items-center gap-1">
         <Popover>
           <PopoverTrigger asChild>
-            <Button size="sm" variant="subtle">
+            <Button size="sm" variant="subtle" className="data-[state=open]:bg-[var(--bg-hover)]">
               {settings.iconJson ? (
                 <PageIcon icon={settings.iconJson} size={14} fallback={false} />
               ) : (
-                <SmilePlus size={14} />
+                <SmilePlus size={14} aria-hidden />
               )}
               {settings.iconJson ? "Change icon" : "Add icon"}
             </Button>
@@ -91,8 +92,8 @@ export function FormHeaderEditor({
         </Popover>
         <Popover>
           <PopoverTrigger asChild>
-            <Button size="sm" variant="subtle">
-              <ImagePlus size={14} />
+            <Button size="sm" variant="subtle" className="data-[state=open]:bg-[var(--bg-hover)]">
+              <ImagePlus size={14} aria-hidden />
               {cover ? "Change cover" : "Add cover"}
             </Button>
           </PopoverTrigger>
@@ -103,23 +104,27 @@ export function FormHeaderEditor({
                   key={g.id}
                   type="button"
                   title={g.name}
+                  aria-label={`${g.name} gradient`}
+                  aria-pressed={cover?.type === "gradient" && cover.id === g.id}
                   onClick={() =>
                     void onChange({ coverJson: { type: "gradient", id: g.id, position: 50 } })
                   }
-                  className="h-10 rounded-[8px] transition-transform hover:scale-[1.04]"
+                  className="easel-press h-10 rounded-[8px] hover:opacity-85 aria-pressed:shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--accent)]"
                   style={{ background: g.css }}
                 />
               ))}
             </div>
-            <div className="mt-3 flex gap-1">
+            <div className="mt-3 flex gap-2">
               <Input
-                placeholder="https://… image link"
+                placeholder="Paste an https image link"
+                aria-label="Cover image link"
+                inputMode="url"
                 value={coverUrl}
                 onChange={(e) => setCoverUrl(e.target.value)}
               />
               <Button
-                size="sm"
                 variant="outline"
+                className="shrink-0"
                 disabled={!isHttpsUrl(coverUrl)}
                 onClick={() =>
                   void onChange({
@@ -127,14 +132,14 @@ export function FormHeaderEditor({
                   })
                 }
               >
-                Use
+                Use image
               </Button>
             </div>
             {cover ? (
               <Button
                 size="sm"
                 variant="subtle"
-                className="mt-2"
+                className="-ml-1 mt-2"
                 onClick={() => void onChange({ coverJson: null })}
               >
                 Remove cover
@@ -144,7 +149,9 @@ export function FormHeaderEditor({
         </Popover>
       </div>
       <input
-        className="w-full bg-transparent text-[30px] font-bold leading-tight outline-none placeholder:text-[var(--text-quaternary)]"
+        data-bare
+        aria-label="Form title"
+        className="w-full bg-transparent text-[30px] font-bold leading-[1.2] outline-none placeholder:text-[var(--text-quaternary)]"
         placeholder="Form title"
         defaultValue={settings.title ?? ""}
         onBlur={(e) => void onChange({ title: e.target.value })}
@@ -152,6 +159,7 @@ export function FormHeaderEditor({
       <Textarea
         rows={2}
         placeholder="Add a description for respondents"
+        aria-label="Form description"
         defaultValue={description}
         className="resize-none"
         onBlur={(e) =>
@@ -179,10 +187,10 @@ export function FormSettingsPanel({
     s.confirmationType === "redirect" && !!s.redirectUrl && !isHttpsUrl(s.redirectUrl);
 
   return (
-    <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto">
+    <div className="flex flex-col gap-3">
       <Section title="Access">
         <Select
-          className="w-full border border-[var(--border-strong)]"
+          className={PANEL_SELECT_CLASS}
           value={workspaceOnly ? "workspace" : "link"}
           onValueChange={(value) =>
             onChange({
@@ -216,24 +224,26 @@ export function FormSettingsPanel({
               />
             </Row>
             {!s.anonymousResponses ? (
-              <Select
-                className="w-full border border-[var(--border-strong)]"
-                value={s.submitterPropertyId ?? ""}
-                onValueChange={(submitterPropertyId) => onChange({ submitterPropertyId })}
-                placeholder="Record the responder in…"
-                options={[
-                  { value: "", label: "Do not record" },
-                  ...properties
-                    .filter((p) => p.type === "person")
-                    .map((p) => ({ value: p.id, label: p.name })),
-                ]}
-              />
+              <Row label="Record the responder in">
+                <Select
+                  className={`${PANEL_SELECT_BOX} max-w-[150px]`}
+                  value={s.submitterPropertyId ?? ""}
+                  onValueChange={(submitterPropertyId) => onChange({ submitterPropertyId })}
+                  placeholder="Do not record"
+                  options={[
+                    { value: "", label: "Do not record" },
+                    ...properties
+                      .filter((p) => p.type === "person")
+                      .map((p) => ({ value: p.id, label: p.name })),
+                  ]}
+                />
+              </Row>
             ) : null}
           </>
         ) : (
           <>
             <p className="text-[12px] text-[var(--text-tertiary)]">
-              Person and file questions are only shown to signed-in workspace forms.
+              Person and file questions only appear on forms limited to the workspace.
             </p>
             <Row label="Spam trap" hint="Hidden field that bots fill in">
               <Switch
@@ -246,7 +256,7 @@ export function FormSettingsPanel({
                 type="number"
                 min={0}
                 max={600}
-                className="w-16"
+                className="w-16 tabular-nums"
                 defaultValue={s.minFillSeconds ?? ""}
                 onBlur={(e) =>
                   onChange({
@@ -284,7 +294,8 @@ export function FormSettingsPanel({
           <Input
             type="number"
             min={0}
-            className="w-20"
+            placeholder="No limit"
+            className="w-24 tabular-nums"
             defaultValue={s.responseLimit ?? ""}
             onBlur={(e) =>
               onChange({ responseLimit: e.target.value ? Number(e.target.value) : null })
@@ -296,11 +307,12 @@ export function FormSettingsPanel({
       <Section title="After submitting">
         <Input
           placeholder="Submit button label"
+          aria-label="Submit button label"
           defaultValue={s.submitLabel ?? "Submit"}
           onBlur={(e) => onChange({ submitLabel: e.target.value })}
         />
         <Select
-          className="w-full border border-[var(--border-strong)]"
+          className={PANEL_SELECT_CLASS}
           value={s.confirmationType ?? "message"}
           onValueChange={(confirmationType) => onChange({ confirmationType })}
           options={[
@@ -311,18 +323,24 @@ export function FormSettingsPanel({
         {s.confirmationType === "redirect" ? (
           <>
             <Input
-              placeholder="https://…"
+              placeholder="https://example.com/thanks"
+              aria-label="Redirect URL"
+              inputMode="url"
+              aria-invalid={redirectInvalid || undefined}
               defaultValue={s.redirectUrl ?? ""}
               onBlur={(e) => onChange({ redirectUrl: e.target.value })}
             />
             {redirectInvalid ? (
-              <p className="text-[12px] text-[var(--danger)]">Redirects must use https.</p>
+              <p role="alert" className="text-[12px] leading-[16px] text-[var(--danger)]">
+                The link must start with https://
+              </p>
             ) : null}
           </>
         ) : (
           <Textarea
             rows={2}
             placeholder="Thanks — your response has been recorded."
+            aria-label="Thank-you message"
             defaultValue={s.confirmationMessage ?? ""}
             onBlur={(e) => onChange({ confirmationMessage: e.target.value })}
           />

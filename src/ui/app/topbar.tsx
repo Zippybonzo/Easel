@@ -13,6 +13,7 @@ import {
   Copy,
   CornerUpRight,
   Download,
+  Grid3X3,
   History,
   Home,
   Inbox,
@@ -25,6 +26,7 @@ import {
   PanelLeft,
   PanelRight,
   Search,
+  Settings,
   Share2,
   Star,
   Trash2,
@@ -52,7 +54,7 @@ import { printPage } from "../print";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
-import { PageMenuExtras } from "../wiki/page-menu";
+import { PageBacklinksMenu, PageKnowledgeMenu } from "../wiki/page-menu";
 import { announceNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu } from "./page-actions";
 import { openPageLayout } from "./page-layout";
@@ -91,6 +93,8 @@ const SCREEN_GLYPHS: Record<string, ReactElement> = {
   updates: <Clock3 size={15} />,
   templates: <LayoutTemplate size={15} />,
   trash: <Trash2 size={15} />,
+  bases: <Grid3X3 size={15} />,
+  settings: <Settings size={15} />,
 };
 
 export type BreadcrumbEntry = {
@@ -142,7 +146,7 @@ function CrumbMenu({
 }
 
 const topbarIconClass =
-  "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]";
+  "easel-hover easel-press relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)] data-[state=open]:bg-[var(--tb-hover)]";
 
 function TopbarImpl({
   breadcrumbs,
@@ -216,15 +220,32 @@ function TopbarImpl({
 
   const patch = async (body: Record<string, unknown>) => {
     if (!page) return;
-    await apiPatch(`/api/pages/${page.id}`, body);
-    router.refresh();
+    try {
+      await apiPatch(`/api/pages/${page.id}`, body);
+      router.refresh();
+    } catch (error) {
+      toast(error instanceof Error && error.message ? error.message : "Could not update the page", {
+        tone: "error",
+      });
+    }
   };
+
+  const fail = (error: unknown, fallback: string) =>
+    toast(error instanceof Error && error.message ? error.message : fallback, { tone: "error" });
 
   const toggleFavorite = async () => {
     if (!page) return;
-    const next = await apiPost<{ favorite: boolean }>(`/api/pages/${page.id}/favorite`);
-    setFavorite(next.favorite);
-    window.dispatchEvent(new Event("easel:sidebar-refresh"));
+    // The star answers the click at once; the server's answer then settles it.
+    const previous = favorite;
+    setFavorite(!previous);
+    try {
+      const next = await apiPost<{ favorite: boolean }>(`/api/pages/${page.id}/favorite`);
+      setFavorite(next.favorite);
+      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+    } catch (error) {
+      setFavorite(previous);
+      fail(error, "Could not update Favorites");
+    }
   };
 
   // A phone has room for the current page only; wider screens keep the trail.
@@ -273,7 +294,7 @@ function TopbarImpl({
               onClick={onExpandSidebar}
               aria-label="Open sidebar"
             >
-              <PanelLeft size={18} />
+              <PanelLeft size={16} />
             </button>
           </Tooltip>
         ) : null}
@@ -400,16 +421,21 @@ function TopbarImpl({
                 <button
                   type="button"
                   className={cn(
-                    "easel-hover easel-tap-target relative flex h-7 w-7 items-center justify-center rounded-[10px] text-[var(--tb-text)] hover:bg-[var(--tb-hover)]",
+                    topbarIconClass,
+                    "easel-tap-target",
                     activePanel === "comments" && "bg-[var(--tb-hover)]",
                   )}
                   onClick={() => onTogglePanel(activePanel === "comments" ? null : "comments")}
-                  aria-label="Comments"
+                  aria-label={page.openThreads ? `Comments (${page.openThreads} open)` : "Comments"}
+                  aria-pressed={activePanel === "comments"}
                 >
-                  <MessageSquare size={17} />
+                  <MessageSquare size={16} />
                   {page.openThreads ? (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--accent)] px-0.5 text-[9px] font-semibold tabular-nums text-white">
-                      {page.openThreads}
+                    <span
+                      aria-hidden
+                      className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--accent)] px-[3px] text-[9px] font-semibold leading-none tabular-nums text-white"
+                    >
+                      {page.openThreads > 99 ? "99+" : page.openThreads}
                     </span>
                   ) : null}
                 </button>
@@ -421,23 +447,25 @@ function TopbarImpl({
                       type="button"
                       className={cn(
                         topbarIconClass,
-                        activePanel === "updates" && "bg-[var(--bg-hover)]",
+                        activePanel === "updates" && "bg-[var(--tb-hover)]",
                       )}
                       onClick={() => onTogglePanel(activePanel === "updates" ? null : "updates")}
                       aria-label="Updates"
+                      aria-pressed={activePanel === "updates"}
                     >
-                      <Clock size={17} />
+                      <Clock size={16} />
                     </button>
                   </Tooltip>
                   <Tooltip label={favorite ? "Remove from Favorites" : "Add to Favorites"}>
                     <button
                       type="button"
                       className={topbarIconClass}
-                      aria-label="Favorite"
+                      aria-label={favorite ? "Remove from Favorites" : "Add to Favorites"}
+                      aria-pressed={favorite}
                       onClick={toggleFavorite}
                     >
                       <Star
-                        size={17}
+                        size={16}
                         className={favorite ? "fill-[#f5c518] text-[#f5c518]" : undefined}
                       />
                     </button>
@@ -451,17 +479,27 @@ function TopbarImpl({
                     className={cn(topbarIconClass, "easel-tap-target")}
                     aria-label="More options"
                   >
-                    <MoreHorizontal size={18} />
+                    <MoreHorizontal size={16} />
                   </button>
                 </MenuTrigger>
-                <MenuContent align="end" className="w-[265px]">
+                <MenuContent
+                  align="end"
+                  className="w-[265px]"
+                  // The longest menu in the app: let it use the whole window before it scrolls.
+                  style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)" }}
+                >
                   {page.canEdit ? (
-                    <div className="grid grid-cols-3 gap-1 px-1 pb-1 pt-0.5">
+                    <div
+                      role="group"
+                      aria-label="Font"
+                      className="grid grid-cols-3 gap-1 px-1 pb-1 pt-0.5"
+                    >
                       {(["default", "serif", "mono"] as const).map((font) => (
                         <button
                           key={font}
                           type="button"
                           onClick={() => patch({ font })}
+                          aria-pressed={page.font === font}
                           className={cn(
                             "easel-hover flex flex-col items-center gap-0.5 rounded-[8px] py-1.5 hover:bg-[var(--bg-hover)]",
                             page.font === font && "text-[var(--accent)]",
@@ -489,33 +527,6 @@ function TopbarImpl({
                       ))}
                     </div>
                   ) : null}
-                  {page.canEdit && page.kind === "page" ? (
-                    <>
-                      <MenuItem
-                        icon={<LayoutTemplate size={15} />}
-                        onSelect={() => openPageLayout(page.id)}
-                      >
-                        Customize page
-                      </MenuItem>
-                      <PageStyleMenu pageId={page.id} style={page.style} font={page.font} />
-                    </>
-                  ) : null}
-                  {mobile ? (
-                    <>
-                      <MenuItem icon={<Share2 size={15} />} onSelect={() => setShareOpen(true)}>
-                        Share
-                      </MenuItem>
-                      <MenuItem icon={<Star size={15} />} onSelect={toggleFavorite}>
-                        {favorite ? "Remove from Favorites" : "Add to Favorites"}
-                      </MenuItem>
-                      <MenuItem
-                        icon={<Clock size={15} />}
-                        onSelect={() => onTogglePanel("updates")}
-                      >
-                        Updates
-                      </MenuItem>
-                    </>
-                  ) : null}
                   <MenuSeparator />
                   <MenuItem
                     icon={<Link2 size={15} />}
@@ -526,16 +537,38 @@ function TopbarImpl({
                   >
                     Copy link
                   </MenuItem>
+                  {mobile ? (
+                    <>
+                      <MenuItem icon={<Share2 size={15} />} onSelect={() => setShareOpen(true)}>
+                        Share
+                      </MenuItem>
+                      <MenuItem
+                        icon={
+                          <Star
+                            size={15}
+                            className={favorite ? "fill-[#f5c518] text-[#f5c518]" : undefined}
+                          />
+                        }
+                        onSelect={toggleFavorite}
+                      >
+                        {favorite ? "Remove from Favorites" : "Add to Favorites"}
+                      </MenuItem>
+                    </>
+                  ) : null}
                   {page.canEdit ? (
                     <>
                       <MenuItem
                         icon={<Copy size={15} />}
                         onSelect={async () => {
-                          const copy = await apiPost<{ id: string }>(
-                            `/api/pages/${page.id}/duplicate`,
-                          );
-                          window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                          router.push(`/${copy.id}`);
+                          try {
+                            const copy = await apiPost<{ id: string }>(
+                              `/api/pages/${page.id}/duplicate`,
+                            );
+                            window.dispatchEvent(new Event("easel:sidebar-refresh"));
+                            router.push(`/${copy.id}`);
+                          } catch (error) {
+                            fail(error, "Could not duplicate the page");
+                          }
                         }}
                       >
                         Duplicate
@@ -550,11 +583,16 @@ function TopbarImpl({
                       ) : null}
                       <MenuItem
                         icon={<Trash2 size={15} />}
+                        destructive
                         onSelect={async () => {
-                          await apiDelete(`/api/pages/${page.id}`);
-                          window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                          toast("Moved to Trash");
-                          router.push(workspacePath(workspace.slug));
+                          try {
+                            await apiDelete(`/api/pages/${page.id}`);
+                            window.dispatchEvent(new Event("easel:sidebar-refresh"));
+                            toast("Moved to Trash");
+                            router.push(workspacePath(workspace.slug));
+                          } catch (error) {
+                            fail(error, "Could not move the page to Trash");
+                          }
                         }}
                       >
                         Move to Trash
@@ -578,25 +616,39 @@ function TopbarImpl({
                       >
                         Full width
                       </MenuCheckboxItem>
+                      <MenuCheckboxItem
+                        checked={page.locked}
+                        onCheckedChange={(v) => patch({ locked: v })}
+                        icon={<Lock size={15} />}
+                      >
+                        Lock page
+                      </MenuCheckboxItem>
                     </>
                   ) : null}
-                  <MenuSeparator />
-                  <PageMenuExtras
-                    pageId={page.id}
-                    kind={page.kind}
-                    canEdit={page.canEdit}
-                    canShare={page.canShare}
-                  />
                   {page.canEdit ? (
-                    <MenuCheckboxItem
-                      checked={page.locked}
-                      onCheckedChange={(v) => patch({ locked: v })}
-                      icon={<Lock size={15} />}
-                    >
-                      Lock page
-                    </MenuCheckboxItem>
+                    <>
+                      <MenuSeparator />
+                      {page.kind === "page" ? (
+                        <>
+                          <MenuItem
+                            icon={<LayoutTemplate size={15} />}
+                            onSelect={() => openPageLayout(page.id)}
+                          >
+                            Customize page
+                          </MenuItem>
+                          <PageStyleMenu pageId={page.id} style={page.style} font={page.font} />
+                        </>
+                      ) : null}
+                      <PageBacklinksMenu pageId={page.id} canEdit={page.canEdit} />
+                    </>
                   ) : null}
+                  <PageKnowledgeMenu pageId={page.id} kind={page.kind} canShare={page.canShare} />
                   <MenuSeparator />
+                  {mobile ? (
+                    <MenuItem icon={<Clock size={15} />} onSelect={() => onTogglePanel("updates")}>
+                      Updates
+                    </MenuItem>
+                  ) : null}
                   <MenuItem icon={<History size={15} />} onSelect={() => onTogglePanel("history")}>
                     Page history
                   </MenuItem>
@@ -630,6 +682,7 @@ function TopbarImpl({
                           CSV
                         </MenuItem>
                       ) : null}
+                      <MenuSeparator />
                       <MenuItem
                         onSelect={() =>
                           window.open(`/api/pages/${page.id}/export?format=markdown&zip=1`)
@@ -639,15 +692,23 @@ function TopbarImpl({
                       </MenuItem>
                     </MenuSubContent>
                   </MenuSub>
-                  <MenuSeparator />
-                  <div className="px-2.5 pb-1.5 pt-1 text-[12px] leading-[1.6] text-[var(--text-tertiary)]">
-                    {wordCount !== null ? (
-                      <div>Word count: {wordCount.toLocaleString()}</div>
-                    ) : null}
-                    {page.lastEditedAt ? (
-                      <div>Last edited {relativeTime(page.lastEditedAt)}</div>
-                    ) : null}
-                  </div>
+                  {wordCount !== null || page.lastEditedAt ? (
+                    <>
+                      <MenuSeparator />
+                      <div className="px-2 pb-1 pt-0.5 text-[12px] leading-[18px] text-[var(--text-tertiary)]">
+                        {wordCount !== null ? (
+                          <div>
+                            {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
+                          </div>
+                        ) : null}
+                        {page.lastEditedAt ? (
+                          <div suppressHydrationWarning>
+                            Last edited {relativeTime(page.lastEditedAt)}
+                          </div>
+                        ) : null}
+                      </div>
+                    </>
+                  ) : null}
                 </MenuContent>
               </Menu>
             </>

@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@/lib/cn";
 import { Check } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
@@ -34,15 +33,23 @@ export function SourcePanel({
     : databases;
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="px-2 pb-1 text-[12px] font-medium text-[var(--text-tertiary)]">Calendars</div>
+    <div className="flex flex-col gap-px">
+      <div className="flex h-7 items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+        Calendars
+      </div>
       {databases.length > 8 ? (
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Filter"
-          className="mb-1 h-7"
+          aria-label="Filter calendars"
+          placeholder="Filter calendars"
+          className="mb-1"
         />
+      ) : null}
+      {!shown.length ? (
+        <div className="px-2 py-1.5 text-[13px] text-[var(--text-secondary)]">
+          No calendars match “{query.trim()}”
+        </div>
       ) : null}
       {shown.map((database) => {
         const isChecked = checked.has(database.id);
@@ -55,7 +62,7 @@ export function SourcePanel({
         return (
           <div
             key={database.id}
-            className="easel-hover group flex min-h-[30px] items-center gap-2 rounded-[8px] px-2 hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex min-h-[30px] items-center gap-1 rounded-[8px] pl-2 pr-1 hover:bg-[var(--bg-hover)]"
           >
             <button
               type="button"
@@ -64,25 +71,25 @@ export function SourcePanel({
               aria-label={database.title}
               disabled={disabled}
               onClick={() => onToggle(database.id)}
-              className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left disabled:opacity-40"
+              className="flex min-h-[30px] min-w-0 flex-1 items-center gap-2 text-left disabled:cursor-not-allowed disabled:opacity-40"
             >
               <span
-                className={cn(
-                  "easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border",
-                )}
+                className="easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border"
                 style={{
                   borderColor: `var(--color-text-${color})`,
                   background: isChecked ? `var(--color-text-${color})` : "transparent",
                 }}
               >
-                {isChecked ? <Check size={11} strokeWidth={3} className="text-white" /> : null}
+                {isChecked ? (
+                  <Check size={12} strokeWidth={3} className="text-white" aria-hidden />
+                ) : null}
               </span>
-              <PageIcon icon={database.icon as never} size={14} kind="database" />
-              <span className="truncate text-[14px]">{database.title}</span>
+              <PageIcon icon={database.icon as never} size={16} kind="database" />
+              <span className="truncate text-[14px]">{database.title || "Untitled"}</span>
             </button>
             {database.properties.length > 1 ? (
               <Select
-                className="h-6 max-w-[96px] px-1 text-[12px] text-[var(--text-tertiary)]"
+                className="h-6 max-w-[96px] shrink-0 px-1.5 text-[12px] text-[var(--text-secondary)]"
                 value={propertyId}
                 onValueChange={(id) => onPick(database.id, id)}
                 options={database.properties.map((p) => ({ value: p.id, label: p.name }))}
@@ -92,8 +99,8 @@ export function SourcePanel({
         );
       })}
       {atCap ? (
-        <div className="px-2 pt-1 text-[12px] text-[var(--text-tertiary)]">
-          You can show up to {MAX_SELECTED_SOURCES} calendars at once.
+        <div className="px-2 pt-1.5 text-[12px] leading-[16px] text-[var(--text-secondary)] [text-wrap:pretty]">
+          You can show up to {MAX_SELECTED_SOURCES} calendars at once. Untick one to add another.
         </div>
       ) : null}
     </div>

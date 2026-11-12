@@ -18,17 +18,7 @@ import {
   partsOf,
   useCalendarMonth,
 } from "@/ui/date-picker";
-import {
-  Check,
-  ChevronDown,
-  ExternalLink,
-  File as FileIcon,
-  Loader2,
-  MapPin,
-  Plus,
-  Search,
-  X,
-} from "@/ui/icons";
+import { Check, ChevronDown, File as FileIcon, Loader2, MapPin, Pencil, Plus, X } from "@/ui/icons";
 import { Checkbox, Input, Switch, Select as UiSelect } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -131,6 +121,15 @@ const cellBase =
   "flex min-h-[24px] w-full items-center gap-1 overflow-hidden text-[14px] outline-none";
 
 const multilineBase = "flex min-h-[24px] w-full items-start gap-1 text-[14px] outline-none";
+
+// Rows inside the cell pickers share the menu row's metrics.
+const pickerRowClass =
+  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]";
+
+const pickerEmptyClass = "px-2 py-1.5 text-[13px] leading-[18px] text-[var(--text-secondary)]";
+
+const cellEditClass =
+  "easel-hover ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100";
 
 export const isMultilineField = (property: PropertyDTO, variant?: CellProps["variant"]) =>
   variant === "field" && property.config?.multiline === true;
@@ -280,11 +279,14 @@ function SimpleTextCell({
         {!readOnly ? (
           <button
             type="button"
-            className="ml-auto shrink-0 opacity-0 group-hover/link:opacity-60"
+            className={cn(
+              cellEditClass,
+              "group-hover/link:opacity-100 group-focus-within/link:opacity-100",
+            )}
             onClick={() => setEditing(true)}
-            aria-label="Edit"
+            aria-label={type === "email" ? "Edit email" : "Edit phone number"}
           >
-            <ExternalLink size={12} />
+            <Pencil size={14} />
           </button>
         ) : null}
       </span>
@@ -366,11 +368,11 @@ function NumberCell({ property, value, readOnly, onChange }: CellProps) {
     return (
       <button
         type="button"
-        className="flex w-full items-center gap-2"
+        className="flex w-full items-center gap-2 text-left"
         onClick={() => !readOnly && setEditing(true)}
       >
         <NumberMeter value={value} config={config} />
-        <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">
+        <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-secondary)]">
           {formatNumber(value, config)}
         </span>
       </button>
@@ -413,7 +415,21 @@ function SelectCell({
   const selected = multiple ? ((value as string[]) ?? []) : value ? [value as string] : [];
   const options = property.options ?? [];
   const filtered = options.filter((o) => o.name.toLowerCase().includes(query.toLowerCase()));
-  const exact = options.some((o) => o.name.toLowerCase() === query.trim().toLowerCase());
+  const exact = options.find((o) => o.name.toLowerCase() === query.trim().toLowerCase());
+
+  const create = async () => {
+    const name = query.trim();
+    if (!name) return;
+    try {
+      await apiPost(`/api/properties/${property.id}/options`, { name });
+    } catch (e) {
+      toast((e as Error).message || "Could not create the option", { tone: "error" });
+      return;
+    }
+    onChange(multiple ? [...selected, `new:${name}`] : `new:${name}`);
+    setQuery("");
+    refresh();
+  };
 
   const toggle = (id: string) => {
     if (multiple)
@@ -460,17 +476,26 @@ function SelectCell({
         <div className="border-b border-[var(--border)] p-2">
           <Input
             autoFocus
-            placeholder="Search for an option…"
+            aria-label="Search options"
+            placeholder={options.length ? "Search for an option…" : "Type to create an option…"}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || !query.trim()) return;
+              e.preventDefault();
+              if (exact) {
+                toggle(exact.id);
+                setQuery("");
+              } else void create();
+            }}
           />
         </div>
-        <div className="max-h-[280px] overflow-y-auto easel-scroll p-1.5">
+        <div className="max-h-[280px] overflow-y-auto easel-scroll p-1">
           {grouped.map((group) =>
             group.options.length ? (
-              <div key={group.group} className="mb-1">
+              <div key={group.group}>
                 {group.label ? (
-                  <div className="px-1.5 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+                  <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
                     {group.label}
                   </div>
                 ) : null}
@@ -478,14 +503,15 @@ function SelectCell({
                   <button
                     type="button"
                     key={option.id}
-                    className="flex h-7 w-full items-center gap-2 rounded-[4px] px-1.5 hover:bg-[var(--bg-hover)]"
+                    aria-pressed={selected.includes(option.id)}
+                    className={pickerRowClass}
                     onClick={() => toggle(option.id)}
                   >
                     <Chip color={option.color} variant={chipVariant}>
                       {option.name}
                     </Chip>
                     {selected.includes(option.id) ? (
-                      <Check size={14} className="ml-auto text-[var(--text-secondary)]" />
+                      <Check size={14} className="ml-auto shrink-0 text-[var(--text-secondary)]" />
                     ) : null}
                   </button>
                 ))}
@@ -493,24 +519,13 @@ function SelectCell({
             ) : null,
           )}
           {query.trim() && !exact ? (
-            <button
-              type="button"
-              className="flex h-7 w-full items-center gap-2 rounded-[4px] px-1.5 text-[13px] hover:bg-[var(--bg-hover)]"
-              onClick={async () => {
-                const name = query.trim();
-                try {
-                  await apiPost(`/api/properties/${property.id}/options`, { name });
-                } catch (e) {
-                  toast((e as Error).message || "Couldn't create option", { tone: "error" });
-                  return;
-                }
-                onChange(multiple ? [...selected, `new:${name}`] : `new:${name}`);
-                setQuery("");
-                refresh();
-              }}
-            >
-              <Plus size={14} /> Create “{query.trim()}”
+            <button type="button" className={pickerRowClass} onClick={() => void create()}>
+              <Plus size={15} className="shrink-0 text-[var(--text-secondary)]" />
+              <span className="truncate">Create “{query.trim()}”</span>
             </button>
+          ) : null}
+          {!options.length && !query.trim() ? (
+            <p className={pickerEmptyClass}>No options yet. Type a name to create one.</p>
           ) : null}
         </div>
       </PopoverContent>
@@ -647,11 +662,12 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
                 type="button"
                 onClick={() => setEditing(which)}
                 className={cn(
-                  "easel-hover h-6 flex-1 rounded-[4px] text-[12px] font-medium capitalize",
+                  "easel-hover h-6 flex-1 rounded-[6px] text-[12px] font-medium capitalize",
                   editing === which
-                    ? "bg-[var(--bg-primary)] text-[var(--text-primary)]"
-                    : "text-[var(--text-tertiary)]",
+                    ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-[var(--shadow-card)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
                 )}
+                aria-pressed={editing === which}
               >
                 {which}
               </button>
@@ -670,8 +686,8 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
           />
         </div>
 
-        <div className="mt-2 flex flex-col gap-2 border-t border-[var(--border)] pt-2">
-          <label className="flex items-center justify-between text-[13px]">
+        <div className="mt-2 flex flex-col border-t border-[var(--border)] pt-1.5">
+          <label className="flex min-h-7 items-center justify-between gap-3 text-[14px]">
             End date
             <Switch
               checked={hasRange}
@@ -687,7 +703,7 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
               }}
             />
           </label>
-          <label className="flex items-center justify-between text-[13px]">
+          <label className="flex min-h-7 items-center justify-between gap-3 text-[14px]">
             Include time
             <Switch
               checked={!!v?.hasTime}
@@ -696,26 +712,30 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
               }
             />
           </label>
-          <UiSelect
-            value={String((value as any)?.reminder?.amount ?? "none")}
-            onValueChange={(amount) =>
-              onChange({
-                ...(v ?? { start: new Date().toISOString() }),
-                reminder: amount === "none" ? null : { unit: "day", amount: Number(amount) },
-              })
-            }
-            options={[
-              { value: "none", label: "No reminder" },
-              { value: "0", label: "On the day" },
-              { value: "1", label: "1 day before" },
-              { value: "2", label: "2 days before" },
-              { value: "7", label: "1 week before" },
-            ]}
-          />
+          <div className="flex min-h-7 items-center justify-between gap-3 text-[14px]">
+            Remind
+            <UiSelect
+              className="-mr-2 text-[var(--text-secondary)]"
+              value={String((value as any)?.reminder?.amount ?? "none")}
+              onValueChange={(amount) =>
+                onChange({
+                  ...(v ?? { start: new Date().toISOString() }),
+                  reminder: amount === "none" ? null : { unit: "day", amount: Number(amount) },
+                })
+              }
+              options={[
+                { value: "none", label: "None" },
+                { value: "0", label: "On the day" },
+                { value: "1", label: "1 day before" },
+                { value: "2", label: "2 days before" },
+                { value: "7", label: "1 week before" },
+              ]}
+            />
+          </div>
           {v?.start ? (
             <button
               type="button"
-              className="easel-hover h-7 rounded-[4px] text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="easel-hover -mx-1 mt-1 h-7 rounded-[8px] text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               onClick={() => {
                 onChange(null);
                 setOpen(false);
@@ -758,6 +778,18 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
 
   if (readOnly || computed) return <span className={cellBase}>{content}</span>;
 
+  const matches = members.filter((m) => m.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const pick = (id: string) =>
+    onChange(
+      single
+        ? selected[0] === id
+          ? []
+          : [id]
+        : selected.includes(id)
+          ? selected.filter((s) => s !== id)
+          : [...selected, id],
+    );
+
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -769,36 +801,38 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
         <div className="border-b border-[var(--border)] p-2">
           <Input
             autoFocus
+            aria-label="Search people"
             placeholder="Search for a person…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || matches.length !== 1) return;
+              e.preventDefault();
+              pick(matches[0]!.id);
+            }}
           />
         </div>
-        <div className="max-h-[280px] overflow-y-auto easel-scroll p-1.5">
-          {members
-            .filter((m) => m.name.toLowerCase().includes(query.toLowerCase()))
-            .map((m) => (
-              <button
-                type="button"
-                key={m.id}
-                className="flex h-8 w-full items-center gap-2 rounded-[4px] px-1.5 hover:bg-[var(--bg-hover)]"
-                onClick={() =>
-                  onChange(
-                    single
-                      ? selected[0] === m.id
-                        ? []
-                        : [m.id]
-                      : selected.includes(m.id)
-                        ? selected.filter((s) => s !== m.id)
-                        : [...selected, m.id],
-                  )
-                }
-              >
-                <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={20} />
-                <span className="truncate text-[14px]">{m.name}</span>
-                {selected.includes(m.id) ? <Check size={14} className="ml-auto" /> : null}
-              </button>
-            ))}
+        <div className="max-h-[280px] overflow-y-auto easel-scroll p-1">
+          {matches.length ? null : (
+            <p className={pickerEmptyClass}>
+              {query.trim() ? `No people match “${query.trim()}”.` : "No people to choose from."}
+            </p>
+          )}
+          {matches.map((m) => (
+            <button
+              type="button"
+              key={m.id}
+              aria-pressed={selected.includes(m.id)}
+              className={pickerRowClass}
+              onClick={() => pick(m.id)}
+            >
+              <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={20} />
+              <span className="truncate">{m.name}</span>
+              {selected.includes(m.id) ? (
+                <Check size={14} className="ml-auto shrink-0 text-[var(--text-secondary)]" />
+              ) : null}
+            </button>
+          ))}
         </div>
       </PopoverContent>
     </Popover>
@@ -822,39 +856,43 @@ function FilesCell({ value, readOnly, onChange }: CellProps) {
               <img
                 src={fileSrc(id, "thumb")}
                 alt={file?.name ?? ""}
-                className="h-5 w-5 rounded-[3px] object-cover"
+                className="h-5 w-5 shrink-0 rounded-[3px] object-cover"
               />
             ) : (
-              <FileIcon size={14} className="text-[var(--text-secondary)]" />
+              <FileIcon size={14} className="shrink-0 text-[var(--text-secondary)]" />
             )}
             <a
               href={fileSrc(id)}
               target="_blank"
               rel="noopener noreferrer"
-              className="max-w-[120px] truncate text-[12px] underline decoration-[var(--text-quaternary)]"
+              className="max-w-[120px] truncate text-[12px] underline decoration-[var(--text-quaternary)] underline-offset-2"
             >
               {file?.name ?? "File"}
             </a>
             {!readOnly ? (
               <button
                 type="button"
-                className="opacity-0 transition-opacity group-hover/file:opacity-60"
+                className="easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/file:opacity-100 group-focus-within/file:opacity-100 [@media(pointer:coarse)]:opacity-100"
                 onClick={() => onChange(ids.filter((i) => i !== id))}
-                aria-label="Remove file"
+                aria-label={`Remove ${file?.name ?? "file"}`}
               >
-                <X size={11} />
+                <X size={14} />
               </button>
             ) : null}
           </span>
         );
       })}
       {!readOnly ? (
-        <label className="flex cursor-pointer items-center gap-1 text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]">
-          {uploading ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
+        <label
+          title="Add files"
+          className="easel-hover flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-[var(--text-tertiary)] focus-within:bg-[var(--bg-hover)] focus-within:text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+        >
+          {uploading ? <Loader2 size={14} className="easel-spin" /> : <Plus size={14} />}
           <input
             type="file"
             multiple
-            className="hidden"
+            aria-label="Add files"
+            className="sr-only"
             onChange={async (e) => {
               const files = [...(e.target.files ?? [])];
               if (!files.length) return;
@@ -863,7 +901,7 @@ function FilesCell({ value, readOnly, onChange }: CellProps) {
                 const uploaded = await Promise.all(files.map((f) => uploadFile(f)));
                 onChange([...ids, ...uploaded]);
               } catch (err) {
-                toast((err as Error).message || "Couldn't upload the file", { tone: "error" });
+                toast((err as Error).message || "Could not upload the file", { tone: "error" });
               } finally {
                 setUploading(false);
               }
@@ -914,11 +952,14 @@ function UrlCell({ property, value, readOnly, onChange, variant }: CellProps) {
         {!readOnly ? (
           <button
             type="button"
-            className="ml-auto opacity-0 group-hover/url:opacity-60"
+            className={cn(
+              cellEditClass,
+              "group-hover/url:opacity-100 group-focus-within/url:opacity-100",
+            )}
             onClick={() => setEditing(true)}
             aria-label="Edit link"
           >
-            <ExternalLink size={12} />
+            <Pencil size={14} />
           </button>
         ) : null}
       </span>
@@ -949,6 +990,7 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<{ id: string; title: string; icon: any }[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const ids = (value as string[]) ?? [];
 
   useEffect(() => registerPageRefs(ids), [ids.join(",")]);
@@ -960,11 +1002,14 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
       `/api/databases/${property.config.targetDatabaseId}/rows?q=${encodeURIComponent(query)}&limit=25`,
     )
       .then((r) => {
-        if (!cancelled)
-          setResults(r.rows.map((row) => ({ id: row.id, title: row.title, icon: row.icon })));
+        if (cancelled) return;
+        setResults(r.rows.map((row) => ({ id: row.id, title: row.title, icon: row.icon })));
+        setLoaded(true);
       })
       .catch(() => {
-        if (!cancelled) setResults([]);
+        if (cancelled) return;
+        setResults([]);
+        setLoaded(true);
       });
     return () => {
       cancelled = true;
@@ -978,8 +1023,8 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
           key={id}
           className="flex items-center gap-1 rounded-[3px] bg-[var(--bg-hover)] px-1 text-[12px]"
         >
-          <PageIcon icon={pageRefs.get(id)?.icon} size={13} />
-          <span className="max-w-[140px] truncate underline decoration-[var(--text-quaternary)]">
+          <PageIcon icon={pageRefs.get(id)?.icon} size={14} />
+          <span className="max-w-[140px] truncate underline decoration-[var(--text-quaternary)] underline-offset-2">
             {pageRefs.get(id)?.title ?? "Untitled"}
           </span>
         </span>
@@ -999,35 +1044,57 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-[300px] p-0">
-        <div className="flex items-center gap-2 border-b border-[var(--border)] p-2">
-          <Search size={14} className="text-[var(--text-tertiary)]" />
+        {property.config?.targetDatabaseId ? null : (
+          <p className="p-3 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
+            This relation is not linked to a database yet. Choose one in the property’s settings.
+          </p>
+        )}
+        <div
+          className={cn(
+            "border-b border-[var(--border)] p-2",
+            !property.config?.targetDatabaseId && "hidden",
+          )}
+        >
           <Input
             autoFocus
+            aria-label="Search pages"
             placeholder="Search for a page…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="bg-transparent"
           />
         </div>
-        <div className="max-h-[300px] overflow-y-auto easel-scroll p-1.5">
+        <div
+          className={cn(
+            "max-h-[300px] overflow-y-auto easel-scroll p-1",
+            !property.config?.targetDatabaseId && "hidden",
+          )}
+        >
           {results.map((r) => (
             <button
               type="button"
               key={r.id}
-              className="flex h-8 w-full items-center gap-2 rounded-[4px] px-1.5 hover:bg-[var(--bg-hover)]"
+              aria-pressed={ids.includes(r.id)}
+              className={pickerRowClass}
               onClick={() =>
                 onChange(ids.includes(r.id) ? ids.filter((i) => i !== r.id) : [...ids, r.id])
               }
             >
               <PageIcon icon={r.icon} size={16} />
-              <span className="truncate text-[14px]">{r.title || "Untitled"}</span>
-              {ids.includes(r.id) ? <Check size={14} className="ml-auto" /> : null}
+              <span className="truncate">{r.title || "Untitled"}</span>
+              {ids.includes(r.id) ? (
+                <Check size={14} className="ml-auto shrink-0 text-[var(--text-secondary)]" />
+              ) : null}
             </button>
           ))}
+          {!results.length && !query.trim() ? (
+            <p className={pickerEmptyClass}>
+              {loaded ? "No pages yet. Type a title to create one." : "Loading…"}
+            </p>
+          ) : null}
           {query.trim() ? (
             <button
               type="button"
-              className="flex h-8 w-full items-center gap-2 rounded-[4px] px-1.5 text-[13px] hover:bg-[var(--bg-hover)]"
+              className={pickerRowClass}
               onClick={async () => {
                 let created: { row: RowDTO };
                 try {
@@ -1036,14 +1103,15 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
                     { title: query.trim() },
                   );
                 } catch (e) {
-                  toast((e as Error).message || "Couldn't create page", { tone: "error" });
+                  toast((e as Error).message || "Could not create the page", { tone: "error" });
                   return;
                 }
                 onChange([...ids, created.row.id]);
                 setQuery("");
               }}
             >
-              <Plus size={14} /> Create “{query.trim()}”
+              <Plus size={15} className="shrink-0 text-[var(--text-secondary)]" />
+              <span className="truncate">Create “{query.trim()}”</span>
             </button>
           ) : null}
         </div>
@@ -1067,7 +1135,9 @@ function ComputedCell({ property, value, variant }: CellProps) {
     return (
       <span className={cn(cellBase, "gap-2")}>
         <NumberMeter value={value} config={{ ...config, divideBy: config.divideBy ?? 100 }} />
-        <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">{text}</span>
+        <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-secondary)]">
+          {text}
+        </span>
       </span>
     );
   return (
@@ -1100,8 +1170,9 @@ function ButtonCell({ property, row }: CellProps) {
   return (
     <button
       type="button"
-      className="h-6 rounded-[4px] border border-[var(--border-strong)] px-2 text-[12px] hover:bg-[var(--bg-hover)]"
+      className="easel-hover easel-press relative h-6 max-w-full shrink-0 rounded-[8px] border border-[var(--border-strong)] px-2 text-[12px] font-medium hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none"
       disabled={running}
+      aria-busy={running || undefined}
       onClick={async () => {
         setRunning(true);
         try {
@@ -1114,7 +1185,14 @@ function ButtonCell({ property, row }: CellProps) {
         }
       }}
     >
-      {running ? <Loader2 size={12} className="animate-spin" /> : (config.label ?? "Click")}
+      <span className={cn("block truncate", running && "invisible")}>
+        {config.label ?? "Click"}
+      </span>
+      {running ? (
+        <span className="absolute inset-0 flex items-center justify-center">
+          <Loader2 size={14} className="easel-spin" />
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -1124,6 +1202,7 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
   const [results, setResults] = useState<
     { name: string; lat: number; lng: number; address: string }[]
   >([]);
+  const [searched, setSearched] = useState(false);
   const place = value as { name: string; lat: number; lng: number; address?: string } | null;
 
   if (readOnly || !onChange)
@@ -1131,7 +1210,7 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
       <span className={cellBase}>
         {place ? (
           <>
-            <MapPin size={13} className="text-[var(--text-secondary)]" />
+            <MapPin size={14} className="shrink-0 text-[var(--text-secondary)]" />
             <span className="truncate">{place.name}</span>
           </>
         ) : (
@@ -1146,7 +1225,7 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
         <button type="button" className={cn(cellBase, "text-left")}>
           {place ? (
             <>
-              <MapPin size={13} className="text-[var(--text-secondary)]" />
+              <MapPin size={14} className="shrink-0 text-[var(--text-secondary)]" />
               <span className="truncate">{place.name}</span>
             </>
           ) : (
@@ -1157,6 +1236,7 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
       <PopoverContent className="w-[300px] p-2">
         <Input
           autoFocus
+          aria-label="Search places"
           placeholder="Search for a place…"
           value={query}
           onChange={async (e) => {
@@ -1166,31 +1246,49 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
                 `/api/places?q=${encodeURIComponent(e.target.value)}`,
               ).catch(() => ({ places: [] }));
               setResults(res.places);
-            }
+              setSearched(true);
+            } else setSearched(false);
           }}
         />
-        <div className="mt-2 max-h-[240px] overflow-y-auto easel-scroll">
+        <div className="-mx-1 mt-1.5 max-h-[240px] overflow-y-auto easel-scroll">
           {results.map((r) => (
             <button
               type="button"
               key={`${r.lat},${r.lng}`}
-              className="flex w-full flex-col rounded-[4px] px-2 py-1.5 text-left hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex w-full flex-col rounded-[8px] px-2 py-1.5 text-left hover:bg-[var(--bg-hover)]"
               onClick={() => onChange(r)}
             >
-              <span className="text-[14px]">{r.name}</span>
-              <span className="text-[12px] text-[var(--text-tertiary)]">{r.address}</span>
+              <span className="truncate text-[14px]">{r.name}</span>
+              <span className="truncate text-[12px] leading-[16px] text-[var(--text-secondary)]">
+                {r.address}
+              </span>
             </button>
           ))}
+          {searched && !results.length ? (
+            <p className={pickerEmptyClass}>No places match “{query.trim()}”.</p>
+          ) : null}
+          {!searched && !results.length && !place ? (
+            <p className={pickerEmptyClass}>Type at least three letters to search.</p>
+          ) : null}
         </div>
         {place ? (
-          <a
-            className="mt-2 block text-[12px] text-[var(--accent)]"
-            href={`https://www.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lng}#map=15/${place.lat}/${place.lng}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open in map
-          </a>
+          <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2 text-[13px]">
+            <a
+              className="text-[var(--accent)] hover:underline"
+              href={`https://www.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lng}#map=15/${place.lat}/${place.lng}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open in map
+            </a>
+            <button
+              type="button"
+              className="easel-hover -mr-1 h-6 rounded-[8px] px-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              onClick={() => onChange(null)}
+            >
+              Clear
+            </button>
+          </div>
         ) : null}
       </PopoverContent>
     </Popover>

@@ -1,37 +1,49 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
-import { Button } from "@/ui/button";
-import { Copy } from "@/ui/icons";
+import { Button, iconButtonSmClass } from "@/ui/button";
+import { Check, Copy } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
 import { ApiTokens } from "./api-tokens";
 import { useSettingsNav } from "./nav-context";
-import { SettingsRow, SettingsSection } from "./primitives";
+import { SettingsCode, SettingsRow, SettingsSection } from "./primitives";
 
 function CodeBlock({ code, label }: { code: string; label: string }) {
   const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
   return (
-    <div className="relative my-2 rounded-[10px] bg-[var(--bg-secondary)]" data-settings-row>
+    <div className="group relative my-2 rounded-[8px] bg-[var(--bg-secondary)]" data-settings-row>
       <pre
         aria-label={label}
-        className="easel-scroll overflow-x-auto px-3.5 py-3 pr-12 font-mono text-[12px] leading-[18px] text-[var(--text-primary)]"
+        className="easel-scroll overflow-x-auto px-3 py-2.5 pr-10 font-mono text-[12px] leading-[18px] text-[var(--text-primary)]"
       >
         {code}
       </pre>
-      <Button
-        size="iconSm"
-        variant="subtle"
-        className="absolute right-2 top-2"
-        aria-label={`Copy ${label}`}
-        onClick={() => {
-          void navigator.clipboard.writeText(code).catch(() => {});
-          toast("Copied");
-        }}
-      >
-        <Copy size={14} />
-      </Button>
+      <Tooltip label={copied ? "Copied" : "Copy"}>
+        <button
+          type="button"
+          className={cn(
+            iconButtonSmClass,
+            "easel-hover-reveal absolute right-2 top-2 text-[var(--text-tertiary)]",
+          )}
+          aria-label={`Copy ${label}`}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(code);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1600);
+            } catch {
+              toast("Could not copy", { tone: "error" });
+            }
+          }}
+        >
+          {copied ? <Check size={14} /> : <Copy size={14} />}
+        </button>
+      </Tooltip>
     </div>
   );
 }
@@ -67,22 +79,11 @@ export function DeveloperSettings({ canManage }: { canManage: boolean }) {
         title="Using the API"
         description="The REST API is the same one the Easel app uses. Errors come back as JSON with a code and a message."
       >
-        <SettingsRow
-          label="Base URL"
-          control={
-            <code className="rounded-[6px] bg-[var(--bg-hover)] px-2 py-1 font-mono text-[12px]">
-              {origin}/api
-            </code>
-          }
-        />
+        <SettingsRow label="Base URL" control={<SettingsCode>{origin}/api</SettingsCode>} />
         <SettingsRow
           label="Authentication"
           description="Send your token as a bearer token. A token only works in the workspace it was made in."
-          control={
-            <code className="rounded-[6px] bg-[var(--bg-hover)] px-2 py-1 font-mono text-[12px]">
-              Authorization: Bearer easel_…
-            </code>
-          }
+          control={<SettingsCode>Authorization: Bearer easel_…</SettingsCode>}
         />
         <CodeBlock
           label="example request"
@@ -129,7 +130,7 @@ export function DeveloperSettings({ canManage }: { canManage: boolean }) {
         />
         <SettingsRow
           label="Verifying deliveries"
-          description="Each request has x-easel-event, x-easel-delivery and x-easel-signature headers. The signature is an HMAC-SHA256 of the timestamp and the raw body, made with the webhook's signing secret."
+          description="Each request has x-easel-event, x-easel-delivery and x-easel-signature headers. The signature is an HMAC-SHA256 of the timestamp and the raw body, made with the webhook’s signing secret."
         />
         <CodeBlock label="verification example" code={VERIFY} />
       </SettingsSection>

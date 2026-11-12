@@ -1,9 +1,11 @@
 "use client";
 
-import { Button } from "@/ui/button";
+import { cn } from "@/lib/cn";
+import { Button, iconButtonSmClass } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Plus, Trash2 } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
+import { Tooltip } from "@/ui/tooltip";
 import { sortLabel } from "../sorts";
 import type { DatabaseStore } from "../store";
 import { propertyIcons } from "./layout-meta";
@@ -22,7 +24,7 @@ export function SortEditor({ store }: { store: DatabaseStore }) {
             return (
               <div key={index} className="mb-1 flex items-center gap-1">
                 <Select
-                  className="w-[150px]"
+                  className="w-[150px] shrink-0 overflow-hidden"
                   value={sort.property}
                   onValueChange={(v) =>
                     updateView({
@@ -50,20 +52,25 @@ export function SortEditor({ store }: { store: DatabaseStore }) {
                     { value: "desc", label: property ? sortLabel(property, "desc") : "Descending" },
                   ]}
                 />
-                <button
-                  type="button"
-                  className="flex h-6 w-6 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-                  onClick={() => updateView({ sorts: sorts.filter((_, i) => i !== index) })}
-                  aria-label="Remove sort"
-                >
-                  <Trash2 size={13} />
-                </button>
+                <Tooltip label="Remove sort">
+                  <button
+                    type="button"
+                    className={cn(
+                      iconButtonSmClass,
+                      "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]",
+                    )}
+                    onClick={() => updateView({ sorts: sorts.filter((_, i) => i !== index) })}
+                    aria-label="Remove sort"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </Tooltip>
               </div>
             );
           })
         ) : (
-          <p className="px-2 py-4 text-center text-[13px] text-[var(--text-tertiary)]">
-            No sorts yet — rows keep their manual order.
+          <p className="px-2 py-4 text-center text-[13px] text-[var(--text-secondary)]">
+            No sorts yet. Rows keep their manual order.
           </p>
         )}
       </div>
@@ -72,7 +79,9 @@ export function SortEditor({ store }: { store: DatabaseStore }) {
           size="sm"
           variant="subtle"
           onClick={() => {
-            const property = database.properties[0];
+            const property =
+              database.properties.find((p) => !sorts.some((s) => s.property === p.id)) ??
+              database.properties[0];
             if (!property) return;
             updateView({ sorts: [...sorts, { property: property.id, direction: "asc" }] });
           }}
@@ -82,8 +91,8 @@ export function SortEditor({ store }: { store: DatabaseStore }) {
         {sorts.length ? (
           <Button
             size="sm"
-            variant="subtle"
-            className="ml-auto text-[var(--danger)]"
+            variant="danger"
+            className="ml-auto"
             onClick={() => updateView({ sorts: [] })}
           >
             Delete all

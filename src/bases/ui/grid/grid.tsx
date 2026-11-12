@@ -6,10 +6,24 @@ import { cn } from "@/lib/cn";
 import { chipVar } from "@/lib/colors";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
-import { GripVertical, Maximize2, Plus, Trash2, X } from "@/ui/icons";
+import { useConfirm } from "@/ui/confirm";
+import {
+  ArrowDown,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  CopyPlus,
+  GripVertical,
+  Maximize2,
+  Plus,
+  SquareSlash,
+  Trash2,
+  X,
+} from "@/ui/icons";
 import { Checkbox } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   memo,
@@ -305,7 +319,8 @@ export function Grid(props: GridProps) {
     const records = await rangeRecords();
     const text = toTsv(rangeToRows(records, fields.slice(range.c0, range.c1 + 1), memberById));
     await navigator.clipboard.writeText(text).catch(() => {});
-    toast(`Copied ${records.length * (range.c1 - range.c0 + 1)} cells`);
+    const copied = records.length * (range.c1 - range.c0 + 1);
+    toast(`Copied ${copied.toLocaleString()} cell${copied === 1 ? "" : "s"}`);
   }, [range, rangeRecords, fields, memberById, toast]);
 
   const clearRange = useCallback(async () => {
@@ -973,10 +988,10 @@ export function Grid(props: GridProps) {
                   key="add"
                   type="button"
                   onClick={() => void addRow()}
-                  className="easel-hover absolute left-0 flex items-center gap-2 border-b border-r border-[var(--border)] pl-3 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                  className="easel-hover absolute left-0 flex items-center gap-2 border-b border-r border-[var(--border)] pl-3 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
                   style={{ top: v.start, height: ADD_ROW_H, width: contentWidth - ADD_COL_W }}
                 >
-                  <Plus size={15} /> New record
+                  <Plus size={15} aria-hidden className="shrink-0" /> New record
                 </button>
               );
             const record = win.at(it.index);
@@ -1084,18 +1099,32 @@ export function Grid(props: GridProps) {
           />
         </div>
         {win.error ? (
-          <div className="absolute inset-x-0 top-24 mx-auto w-fit rounded-[10px] bg-[var(--bg-primary)] px-3 py-2 text-[13px] text-[var(--danger)] shadow-[var(--shadow-popover)]">
-            {win.error}{" "}
-            <button type="button" className="underline" onClick={() => void win.reload()}>
-              Retry
-            </button>
+          <div
+            role="alert"
+            className="absolute inset-x-0 top-24 mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-2 rounded-[8px] bg-[var(--bg-primary)] py-1 pl-3 pr-1 text-[14px] shadow-[var(--shadow-popover)]"
+          >
+            <span className="min-w-0 truncate text-[var(--danger)]">{win.error}</span>
+            <Button size="xs" variant="outline" onClick={() => void win.reload()}>
+              Try again
+            </Button>
           </div>
         ) : null}
         {win.loaded() && total === 0 && !win.error ? (
-          <div className="pointer-events-none absolute inset-x-0 top-[120px] text-center text-[14px] text-[var(--text-tertiary)]">
-            {win.spec.search || win.spec.filter?.conditions.length
-              ? "No records match this view"
-              : "No records yet"}
+          <div className="pointer-events-none absolute inset-x-0 top-[120px] px-6 text-center">
+            <div className="text-[14px] font-medium text-[var(--text-secondary)]">
+              {win.spec.search || win.spec.filter?.conditions.length
+                ? "No records match"
+                : "No records yet"}
+            </div>
+            <div className="mt-1 text-[13px] text-[var(--text-tertiary)]">
+              {win.spec.search
+                ? "Try a different search."
+                : win.spec.filter?.conditions.length
+                  ? "Change or remove the filters on this view."
+                  : canEdit
+                    ? "Add one with “New record”, or paste rows from a spreadsheet."
+                    : "Records added to this table will show here."}
+            </div>
           </div>
         ) : null}
       </div>
@@ -1109,7 +1138,6 @@ export function Grid(props: GridProps) {
           selectionCount={selectedCount}
           onExpand={(id) => props.onOpenRecord(id)}
           onCopy={() => void copy()}
-          onPasteHint={() => toast("Use ⌘V to paste into the grid")}
           onFill={() => void fillDown()}
           onClear={() => void clearRange()}
           onDuplicate={async (record) => {
@@ -1248,7 +1276,7 @@ const Row = memo(function Row(p: RowProps) {
                 disabled={!p.canEdit || !field.config.automationId}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => p.onButton(record, field)}
-                className="easel-hover easel-press h-6 max-w-full truncate rounded-[6px] px-2 text-[12px] font-medium disabled:opacity-40"
+                className="easel-hover easel-press h-6 max-w-full truncate rounded-[8px] px-2 text-[12px] font-medium hover:brightness-95 disabled:pointer-events-none disabled:opacity-40"
                 style={{ background: chipVar(field.config.color ?? "blue") }}
               >
                 {field.config.label ?? "Run"}
@@ -1278,7 +1306,7 @@ const Row = memo(function Row(p: RowProps) {
             style={{ boxShadow: `inset 0 0 0 ${peer.editing ? 2 : 1.5}px ${peer.color}` }}
           >
             <span
-              className="absolute -top-[15px] left-0 rounded-t-[4px] px-1 text-[10px] leading-[15px] text-white"
+              className="absolute -top-[15px] left-0 max-w-[140px] truncate rounded-t-[4px] px-1 text-[11px] font-medium leading-[15px] text-white"
               style={{ background: peer.color }}
             >
               {peer.name}
@@ -1323,7 +1351,7 @@ const Row = memo(function Row(p: RowProps) {
             onPointerDown={(e) => p.onReorderDown?.(e, index)}
             className="absolute inset-y-0 left-0 z-[1] hidden w-3 cursor-grab items-center justify-center text-[var(--text-quaternary)] hover:text-[var(--text-secondary)] active:cursor-grabbing group-hover/row:flex"
           >
-            <GripVertical size={11} />
+            <GripVertical size={14} className="shrink-0" />
           </span>
         ) : null}
         {p.color ? (
@@ -1362,9 +1390,9 @@ const Row = memo(function Row(p: RowProps) {
               aria-label="Expand record"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => p.onOpen(record.id)}
-              className="easel-hover ml-auto flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--accent)] group-hover/row:opacity-100"
+              className="easel-hover ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100"
             >
-              <Maximize2 size={13} />
+              <Maximize2 size={14} />
             </button>
           ) : null}
         </div>
@@ -1437,19 +1465,20 @@ function GroupHeader({
       <button
         type="button"
         onClick={onToggle}
-        className="easel-hover sticky left-0 flex h-[34px] items-center gap-2 rounded-[8px] px-3 text-[13px] hover:bg-[var(--bg-hover)]"
+        aria-expanded={!collapsed}
+        className="easel-hover sticky left-0 flex h-[34px] items-center gap-2 rounded-[8px] px-3 text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
       >
-        <span
-          className={cn(
-            "easel-chevron text-[var(--text-tertiary)] transition-transform",
-            !collapsed && "rotate-90",
-          )}
-        >
-          ▸
-        </span>
+        <ChevronRight
+          size={14}
+          aria-hidden
+          data-open={!collapsed}
+          className="easel-chevron shrink-0 text-[var(--text-tertiary)]"
+        />
         <span className="text-[12px] text-[var(--text-tertiary)]">{field?.name}</span>
         <span className="flex items-center font-medium">{label}</span>
-        <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">{count}</span>
+        <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
+          {count.toLocaleString()}
+        </span>
       </button>
       {summaries.map((s) => (
         <span
@@ -1483,11 +1512,12 @@ function SelectionBar({
   onDelete: () => Promise<void>;
   onSetField: (field: BaseField, value: unknown) => Promise<void>;
 }) {
-  const [confirm, setConfirm] = useState(false);
+  const confirm = useConfirm();
+  const [deleting, setDeleting] = useState(false);
   const settable = fields.filter((f) => f.type === "checkbox" || f.type === "single_select");
   return (
-    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-[var(--border)] bg-[var(--accent-bg)] px-3 text-[13px]">
-      <span className="font-medium text-[var(--accent)]">
+    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-[var(--border)] bg-[var(--accent-bg)] px-3 text-[14px]">
+      <span className="whitespace-nowrap font-medium tabular-nums text-[var(--accent)]">
         {count.toLocaleString()} record{count === 1 ? "" : "s"} selected
       </span>
       {canEdit ? (
@@ -1495,8 +1525,13 @@ function SelectionBar({
           {settable.length ? (
             <Menu modal={false}>
               <MenuTrigger asChild>
-                <Button size="sm" variant="subtle" className="ml-2">
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  className="ml-2 data-[state=open]:bg-[var(--bg-hover)]"
+                >
                   Set field
+                  <ChevronDown size={14} aria-hidden className="text-[var(--text-tertiary)]" />
                 </Button>
               </MenuTrigger>
               <MenuContent className="w-[240px]">
@@ -1530,29 +1565,37 @@ function SelectionBar({
           <Button
             size="sm"
             variant="danger"
-            onClick={() => {
-              if (!confirm) {
-                setConfirm(true);
-                setTimeout(() => setConfirm(false), 3000);
+            loading={deleting}
+            className={settable.length ? undefined : "ml-2"}
+            onClick={async () => {
+              const records = `${count.toLocaleString()} record${count === 1 ? "" : "s"}`;
+              if (
+                !(await confirm({ title: `Delete ${records}?`, confirmLabel: `Delete ${records}` }))
+              )
                 return;
+              setDeleting(true);
+              try {
+                await onDelete();
+              } finally {
+                setDeleting(false);
               }
-              setConfirm(false);
-              void onDelete();
             }}
           >
-            <Trash2 size={14} /> {confirm ? `Delete ${count.toLocaleString()}?` : "Delete"}
+            {deleting ? null : <Trash2 size={14} aria-hidden />} Delete
           </Button>
         </>
       ) : null}
-      <Button
-        size="iconSm"
-        variant="subtle"
-        className="ml-auto"
-        aria-label="Clear selection"
-        onClick={onClear}
-      >
-        <X size={14} />
-      </Button>
+      <Tooltip label="Clear selection" shortcut="Escape">
+        <Button
+          size="iconSm"
+          variant="subtle"
+          className="ml-auto"
+          aria-label="Clear selection"
+          onClick={onClear}
+        >
+          <X size={14} />
+        </Button>
+      </Tooltip>
     </div>
   );
 }
@@ -1566,7 +1609,6 @@ function RowMenu(props: {
   selectionCount: number;
   onExpand: (id: number) => void;
   onCopy: () => void;
-  onPasteHint: () => void;
   onFill: () => void;
   onClear: () => void;
   onDuplicate: (r: RecordDTO) => Promise<void>;
@@ -1588,20 +1630,29 @@ function RowMenu(props: {
             Expand record
           </MenuItem>
         ) : null}
-        <MenuItem onSelect={props.onCopy} shortcut="Mod+C">
+        <MenuItem icon={<Copy size={15} />} onSelect={props.onCopy} shortcut="Mod+C">
           Copy cells
         </MenuItem>
         {props.canEdit ? (
           <>
-            <MenuItem onSelect={props.onFill} shortcut="Mod+D">
+            <MenuItem icon={<ArrowDown size={15} />} onSelect={props.onFill} shortcut="Mod+D">
               Fill down
             </MenuItem>
-            <MenuItem onSelect={props.onClear} shortcut="Backspace">
+            <MenuItem
+              icon={<SquareSlash size={15} />}
+              onSelect={props.onClear}
+              shortcut="Backspace"
+            >
               Clear cells
             </MenuItem>
             <MenuSeparator />
             {record ? (
-              <MenuItem onSelect={() => void props.onDuplicate(record)}>Duplicate record</MenuItem>
+              <MenuItem
+                icon={<CopyPlus size={15} />}
+                onSelect={() => void props.onDuplicate(record)}
+              >
+                Duplicate record
+              </MenuItem>
             ) : null}
             {record ? (
               <MenuItem

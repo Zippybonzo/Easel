@@ -1,25 +1,138 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { notionColors } from "@/lib/colors";
 import { apiGet } from "@/lib/fetcher";
+import { readStorage, writeStorage } from "@/lib/storage";
 import { uploadFile } from "@/lib/upload";
 import { ArrowLeft, Loader2, Search, Shuffle, Upload, X } from "@/ui/icons";
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { iconButtonClass } from "./button";
+import { EmptyState } from "./empty-state";
 import { Icon, loadIconNames } from "./icon";
 import type { PageIconValue } from "./page-icon";
+import { useToast } from "./toast";
+import { Tooltip } from "./tooltip";
+
+function EmojiLoading() {
+  return (
+    <div className="flex h-[435px] w-full items-center justify-center">
+      <Loader2 size={16} className="easel-spin text-[var(--text-tertiary)]" aria-hidden />
+    </div>
+  );
+}
 
 const Picker = dynamic(() => import("@emoji-mart/react"), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-[380px] w-[352px] items-center justify-center">
-      <Loader2 size={18} className="animate-spin text-[var(--text-tertiary)]" />
-    </div>
-  ),
+  loading: () => <EmojiLoading />,
 });
+
+/*
+ * emoji-mart draws itself as its own card. These put it flush inside ours: no shadow or corners
+ * of its own, the app's font, and the full width of the popover. They have to land on the
+ * element itself, because its stylesheet sets them on `:host`.
+ */
+const emojiHostClass =
+  "[&_em-emoji-picker]:w-full [&_em-emoji-picker]:[--border-radius:0px] [&_em-emoji-picker]:[--shadow:none] [&_em-emoji-picker]:[--font-family:var(--font-sans)] [&_em-emoji-picker]:[--font-size:14px]";
+
+/* Its colours are "r, g, b" triplets, which the app's tokens are not; these mirror --bg-primary and --text-primary. */
+const EMOJI_COLORS = {
+  light: { background: "255, 255, 255", color: "55, 53, 47" },
+  dark: { background: "25, 25, 25", color: "211, 211, 211" },
+  amoled: { background: "0, 0, 0", color: "207, 207, 207" },
+} as const;
+
+type AppTheme = keyof typeof EMOJI_COLORS;
+
+const subscribeTheme = (notify: () => void) => {
+  const observer = new MutationObserver(notify);
+  observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+};
+const readAppTheme = (): AppTheme => {
+  const theme = document.documentElement.dataset.theme;
+  return theme === "dark" || theme === "amoled" ? theme : "light";
+};
+
+/** The theme painted on the page, which a "system" preference resolves and the OS alone does not tell. */
+const useAppTheme = () =>
+  useSyncExternalStore(subscribeTheme, readAppTheme, () => "light" as const);
+
+/** emoji-mart is as wide as its rows plus 28px of padding and scrollbar; fill `width` exactly. */
+function emojiGrid(width: number) {
+  const room = Math.max(0, width - 28);
+  const perLine = Math.max(6, Math.min(10, Math.floor(room / 36)));
+  return { perLine, emojiButtonSize: Math.max(30, Math.floor(room / perLine)) };
+}
 
 const ALL_TABS = ["Icons", "Emoji", "Upload"] as const;
 type Tab = (typeof ALL_TABS)[number];
+
+const RECENT_KEY = "easel-recent-icons";
+const RECENT_LIMIT = 10;
+
+/** Shown above the alphabetical list, which otherwise opens on a wall of arrows. */
+const COMMON_ICONS = [
+  "star",
+  "heart",
+  "house",
+  "flag",
+  "bookmark",
+  "book-open",
+  "file-text",
+  "folder",
+  "calendar",
+  "clock",
+  "circle-check",
+  "list-checks",
+  "target",
+  "rocket",
+  "lightbulb",
+  "zap",
+  "users",
+  "user",
+  "message-circle",
+  "mail",
+  "bell",
+  "briefcase",
+  "graduation-cap",
+  "trophy",
+  "chart-column",
+  "wallet",
+  "shopping-cart",
+  "gift",
+  "globe",
+  "map-pin",
+  "image",
+  "camera",
+  "music",
+  "code",
+  "wrench",
+  "settings",
+  "sun",
+  "moon",
+  "leaf",
+  "smile",
+];
+
+const squash = (name: string) => name.replace(/[^a-z0-9]/gi, "").toLowerCase();
+
+const iconLabel = (name: string) => {
+  const words = name.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+function readRecentIcons(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(readStorage(RECENT_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((n): n is string => typeof n === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+const sectionLabelClass = "mb-1 mt-2 px-0.5 text-[12px] font-medium text-[var(--text-tertiary)]";
 
 export function IconPicker({
   value,
@@ -32,13 +145,27 @@ export function IconPicker({
   onRemove?: () => void;
   allowedTabs?: Tab[];
 }) {
+  const { toast } = useToast();
   const tabs = allowedTabs ?? [...ALL_TABS];
-  const [tab, setTab] = useState<Tab>(tabs.includes("Icons") ? "Icons" : (tabs[0] ?? "Icons"));
+  const [tab, setTab] = useState<Tab>(() => {
+    const preferred: Tab =
+      value?.type === "lucide" ? "Icons" : value?.type === "file" ? "Upload" : "Emoji";
+    return tabs.includes(preferred) ? preferred : (tabs[0] ?? "Icons");
+  });
   const [query, setQuery] = useState("");
   const [selectedIcon, setSelectedIcon] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [emojiData, setEmojiData] = useState<any>(null);
   const [iconNames, setIconNames] = useState<string[] | null>(null);
+  const [recent] = useState(readRecentIcons);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(400);
+  const appTheme = useAppTheme();
+
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (el?.clientWidth) setWidth(el.clientWidth);
+  }, []);
 
   useEffect(() => {
     if (tab !== "Icons" || iconNames) return;
@@ -59,9 +186,13 @@ export function IconPicker({
     import("@emoji-mart/data").then((m) => setEmojiData(m.default));
   const customEmoji = useCustomEmoji(tab === "Emoji");
 
-  const icons = (iconNames ?? [])
-    .filter((n) => n.toLowerCase().includes(query.toLowerCase()))
-    .slice(0, 300);
+  const needle = query.trim().toLowerCase().replace(/\s+/g, "-");
+  const icons = (iconNames ?? []).filter((n) => n.toLowerCase().includes(needle)).slice(0, 300);
+  const known = new Set(iconNames ?? []);
+  const recentIcons = needle ? [] : recent.filter((n) => known.has(n));
+  const commonIcons = needle ? [] : COMMON_ICONS.filter((n) => known.has(n));
+  const current = value?.type === "lucide" ? squash(value.name) : null;
+  const currentColor = value?.type === "lucide" ? (value.color ?? "default") : null;
 
   const switchTab = (t: Tab) => {
     setSelectedIcon(null);
@@ -73,142 +204,213 @@ export function IconPicker({
     setSelectedIcon(iconNames[Math.floor(Math.random() * iconNames.length)]!);
   };
 
+  const chooseIcon = (name: string, color: string) => {
+    writeStorage(
+      RECENT_KEY,
+      JSON.stringify([name, ...recent.filter((n) => n !== name)].slice(0, RECENT_LIMIT)),
+    );
+    onChange({ type: "lucide", name, color });
+  };
+
+  const iconCell = (name: string) => {
+    const active = current === squash(name);
+    return (
+      <button
+        key={name}
+        type="button"
+        title={iconLabel(name)}
+        aria-label={iconLabel(name)}
+        aria-pressed={active}
+        className={cn(
+          "easel-hover flex h-8 items-center justify-center rounded-[8px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+          active && "bg-[var(--bg-active)]",
+        )}
+        onClick={() => setSelectedIcon(name)}
+      >
+        <Icon name={name} size={17} />
+      </button>
+    );
+  };
+
   return (
-    <div className="w-[400px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)]">
-      <div className="flex items-center gap-3 px-3 pt-2.5">
+    <div
+      ref={rootRef}
+      className="w-[400px] max-w-[calc(100vw-24px)] overflow-hidden rounded-[12px] bg-[var(--bg-primary)]"
+    >
+      <div
+        role="tablist"
+        aria-label="Icon type"
+        className="flex items-center gap-1 border-b border-[var(--border)] px-2.5 pt-1"
+      >
         {tabs.map((t) => (
           <button
             key={t}
             type="button"
+            role="tab"
+            aria-selected={tab === t}
             onClick={() => switchTab(t)}
-            className={`pb-1.5 text-[13px] transition-colors ${
+            className={cn(
+              "easel-hover relative flex h-9 items-center px-1.5 text-[14px] font-medium",
               tab === t
-                ? "font-semibold text-[var(--text-primary)] underline decoration-2 underline-offset-4"
-                : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
-            }`}
+                ? "text-[var(--text-primary)]"
+                : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]",
+            )}
           >
             {t}
+            {tab === t ? (
+              <span
+                aria-hidden
+                className="absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-[var(--text-primary)]"
+              />
+            ) : null}
           </button>
         ))}
-        <div className="ml-auto pb-1.5">
-          {onRemove || value ? (
-            <button
-              type="button"
-              onClick={onRemove}
-              className="text-[13px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
-            >
-              Remove
-            </button>
-          ) : null}
-        </div>
+        {onRemove ? (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="easel-hover ml-auto flex h-7 items-center rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
+          >
+            Remove
+          </button>
+        ) : null}
       </div>
 
       {tab === "Icons" ? (
         <div
-          className="max-h-[380px] overflow-y-auto overscroll-contain px-3 pb-3 easel-scroll"
+          className="max-h-[380px] overflow-y-auto overscroll-contain px-3 pb-3 pt-2.5 easel-scroll"
           onWheelCapture={(e) => e.stopPropagation()}
         >
           {selectedIcon ? (
             <div>
-              <div className="mb-2 flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setSelectedIcon(null)}
-                  aria-label="Back to icons"
-                  className="flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                >
-                  <ArrowLeft size={14} />
-                </button>
-                <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--bg-hover)]">
+              <div className="mb-2.5 flex items-center gap-2">
+                <Tooltip label="Back to icons">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIcon(null)}
+                    aria-label="Back to icons"
+                    className={iconButtonClass}
+                  >
+                    <ArrowLeft size={16} />
+                  </button>
+                </Tooltip>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)]">
                   <Icon name={selectedIcon} size={18} />
                 </span>
                 <div className="min-w-0">
-                  <div className="truncate text-[13px] font-medium">{selectedIcon}</div>
-                  <div className="text-[12px] text-[var(--text-tertiary)]">Choose a color</div>
+                  <div className="truncate text-[14px] font-medium leading-[18px]">
+                    {iconLabel(selectedIcon)}
+                  </div>
+                  <div className="text-[12px] leading-[16px] text-[var(--text-secondary)]">
+                    Choose a color
+                  </div>
                 </div>
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
-                {notionColors.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    title={c}
-                    onClick={() => onChange({ type: "lucide", name: selectedIcon, color: c })}
-                    className="flex flex-col items-center gap-1 rounded-[10px] py-2 hover:bg-[var(--bg-hover)]"
-                  >
-                    <Icon
-                      name={selectedIcon}
-                      size={20}
-                      style={c !== "default" ? { color: `var(--color-text-${c})` } : undefined}
-                    />
-                    <span className="text-[10px] capitalize text-[var(--text-tertiary)]">{c}</span>
-                  </button>
-                ))}
+              <div className="grid grid-cols-5 gap-1">
+                {notionColors.map((c) => {
+                  const active = current === squash(selectedIcon) && currentColor === c;
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => chooseIcon(selectedIcon, c)}
+                      className={cn(
+                        "easel-hover flex flex-col items-center gap-1.5 rounded-[8px] pb-1.5 pt-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+                        active && "bg-[var(--bg-hover)]",
+                      )}
+                    >
+                      <Icon
+                        name={selectedIcon}
+                        size={20}
+                        style={c !== "default" ? { color: `var(--color-text-${c})` } : undefined}
+                      />
+                      <span className="text-[11px] capitalize leading-[14px] text-[var(--text-secondary)]">
+                        {c}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : (
             <div>
-              <div className="mb-2 flex items-center gap-1.5">
-                <div className="flex h-7 flex-1 items-center gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-2">
-                  <Search size={13} className="shrink-0 text-[var(--text-tertiary)]" />
+              <div className="flex items-center gap-1">
+                <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]">
+                  <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
                   <input
                     data-bare
-                    placeholder="Filter..."
+                    aria-label="Filter icons"
+                    placeholder="Filter icons"
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value);
                       setSelectedIcon(null);
                     }}
-                    className="w-full bg-transparent text-[13px] outline-none placeholder:text-[var(--text-tertiary)]"
+                    className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
                   />
                   {query ? (
                     <button
                       type="button"
                       onClick={() => setQuery("")}
-                      className="text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
+                      className="easel-hover -mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
                       aria-label="Clear filter"
                     >
-                      <X size={13} />
+                      <X size={14} />
                     </button>
                   ) : null}
                 </div>
-                <button
-                  type="button"
-                  onClick={randomIcon}
-                  title="Random icon"
-                  className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]"
-                >
-                  <Shuffle size={13} />
-                </button>
-                {onRemove ? (
+                <Tooltip label="Random icon">
                   <button
                     type="button"
-                    onClick={onRemove}
-                    title="Remove"
-                    className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                    onClick={randomIcon}
+                    disabled={!iconNames?.length}
+                    aria-label="Random icon"
+                    className={cn(iconButtonClass, "h-8 w-8 text-[var(--text-secondary)]")}
                   >
-                    <X size={13} />
+                    <Shuffle size={16} />
                   </button>
-                ) : null}
+                </Tooltip>
               </div>
-              <div className="mb-1 text-[12px] font-medium text-[var(--text-secondary)]">Icons</div>
               {iconNames ? (
-                <div className="grid grid-cols-10 gap-0.5">
-                  {icons.map((name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      title={name}
-                      className="flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                      onClick={() => setSelectedIcon(name)}
-                    >
-                      <Icon name={name} size={17} />
-                    </button>
-                  ))}
-                </div>
+                icons.length ? (
+                  <>
+                    {recentIcons.length ? (
+                      <>
+                        <div className={sectionLabelClass}>Recent</div>
+                        <div className="grid grid-cols-10 gap-0.5">{recentIcons.map(iconCell)}</div>
+                      </>
+                    ) : null}
+                    {commonIcons.length ? (
+                      <>
+                        <div className={sectionLabelClass}>Common</div>
+                        <div className="grid grid-cols-10 gap-0.5">{commonIcons.map(iconCell)}</div>
+                      </>
+                    ) : null}
+                    <div className={sectionLabelClass}>{needle ? "Results" : "All icons"}</div>
+                    <div className="grid grid-cols-10 gap-0.5">{icons.map(iconCell)}</div>
+                  </>
+                ) : (
+                  <EmptyState
+                    compact
+                    icon={<Search size={16} />}
+                    title={
+                      iconNames.length ? `No icons match “${query.trim()}”` : "Icons couldn't load"
+                    }
+                    description={
+                      iconNames.length
+                        ? "Try a simpler word, such as “star” or “file”."
+                        : "Check your connection and open the picker again."
+                    }
+                  />
+                )
               ) : (
-                <div className="flex h-[120px] items-center justify-center">
-                  <Loader2 size={18} className="animate-spin text-[var(--text-tertiary)]" />
+                <div className="flex h-[160px] items-center justify-center">
+                  <Loader2
+                    size={16}
+                    className="easel-spin text-[var(--text-tertiary)]"
+                    aria-hidden
+                  />
                 </div>
               )}
             </div>
@@ -218,54 +420,81 @@ export function IconPicker({
 
       {tab === "Emoji" ? (
         emojiData ? (
-          <Picker
-            data={emojiData}
-            theme="auto"
-            previewPosition="none"
-            skinTonePosition="search"
-            navPosition="top"
-            perLine={9}
-            custom={
-              customEmoji.length ? [{ id: "custom", name: "Custom", emojis: customEmoji }] : []
+          <div
+            className={emojiHostClass}
+            style={
+              {
+                "--rgb-background": EMOJI_COLORS[appTheme].background,
+                "--rgb-input": EMOJI_COLORS[appTheme].background,
+                "--rgb-color": EMOJI_COLORS[appTheme].color,
+                "--rgb-accent": "35, 131, 226",
+                "--color-border": "var(--bg-hover)",
+                "--color-border-over": "var(--bg-active)",
+              } as React.CSSProperties
             }
-            onEmojiSelect={(e: any) =>
-              e.native
-                ? onChange({ type: "emoji", emoji: e.native })
-                : e.src
-                  ? onChange({ type: "file", fileId: String(e.id).replace(/^custom-/, "") })
-                  : undefined
-            }
-          />
-        ) : (
-          <div className="flex h-[380px] items-center justify-center">
-            <Loader2 size={18} className="animate-spin text-[var(--text-tertiary)]" />
+          >
+            <Picker
+              data={emojiData}
+              theme={appTheme === "light" ? "light" : "dark"}
+              previewPosition="none"
+              skinTonePosition="search"
+              navPosition="top"
+              {...emojiGrid(width)}
+              custom={
+                customEmoji.length ? [{ id: "custom", name: "Custom", emojis: customEmoji }] : []
+              }
+              onEmojiSelect={(e: any) =>
+                e.native
+                  ? onChange({ type: "emoji", emoji: e.native })
+                  : e.src
+                    ? onChange({ type: "file", fileId: String(e.id).replace(/^custom-/, "") })
+                    : undefined
+              }
+            />
           </div>
+        ) : (
+          <EmojiLoading />
         )
       ) : null}
 
       {tab === "Upload" ? (
-        <div className="flex flex-col items-center gap-3 p-6">
-          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-[10px] border border-dashed border-[var(--border-strong)] px-6 py-8 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
-            {uploading ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}
+        <div className="flex flex-col gap-2 p-3">
+          <label
+            aria-busy={uploading || undefined}
+            className={cn(
+              "easel-hover flex cursor-pointer flex-col items-center gap-2 rounded-[8px] border border-dashed border-[var(--border-strong)] px-6 py-8 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-within:border-[var(--accent)]",
+              uploading && "pointer-events-none",
+            )}
+          >
+            {uploading ? (
+              <Loader2 size={16} className="easel-spin" aria-hidden />
+            ) : (
+              <Upload size={16} aria-hidden />
+            )}
             {uploading ? "Uploading…" : "Choose an image"}
             <input
               type="file"
               accept="image/*"
-              className="hidden"
+              className="sr-only"
+              disabled={uploading}
               onChange={async (e) => {
-                const file = e.target.files?.[0];
+                const input = e.currentTarget;
+                const file = input.files?.[0];
                 if (!file) return;
                 setUploading(true);
                 try {
                   const fileId = await uploadFile(file);
                   onChange({ type: "file", fileId });
+                } catch {
+                  toast("Couldn't upload the image", { tone: "error" });
                 } finally {
+                  input.value = "";
                   setUploading(false);
                 }
               }}
             />
           </label>
-          <p className="text-[12px] text-[var(--text-tertiary)]">
+          <p className="text-center text-[12px] text-[var(--text-tertiary)]">
             Images work best at 280×280 pixels or larger.
           </p>
         </div>
@@ -366,7 +595,7 @@ export function TeamspaceIconDisplay({ icon, size = 14 }: { icon: string | null;
   return (
     <span
       style={{ width: size, height: size, fontSize: size }}
-      className="inline-flex items-center justify-center leading-none"
+      className="inline-flex items-center justify-center leading-none text-[var(--emoji-ink)]"
     >
       {icon}
     </span>

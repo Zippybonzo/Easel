@@ -5,6 +5,7 @@ import { notionColors } from "@/lib/colors";
 import { apiGet } from "@/lib/fetcher";
 import { newId } from "@/lib/ids";
 import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -20,6 +21,7 @@ import {
   Copy,
   LayoutDashboard,
   Menu as MenuIcon,
+  MoreHorizontal,
   Pencil,
   Plus,
   Trash2,
@@ -31,6 +33,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { RevealOnReady } from "@/ui/reveal";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AutomationDTO } from "../../automations";
 import type { BaseCursor, Room } from "../../collab";
@@ -194,9 +197,15 @@ export function InterfacesTab({
       toast((e as Error).message, { tone: "error" });
     }
   };
-  const newMenu = (trigger: React.ReactNode) => (
+  const newMenu = (trigger: React.ReactNode, tooltip?: string) => (
     <Menu modal={false}>
-      <MenuTrigger asChild>{trigger}</MenuTrigger>
+      {tooltip ? (
+        <Tooltip label={tooltip}>
+          <MenuTrigger asChild>{trigger}</MenuTrigger>
+        </Tooltip>
+      ) : (
+        <MenuTrigger asChild>{trigger}</MenuTrigger>
+      )}
       <MenuContent className="w-[260px]">
         <MenuLabel>Start from</MenuLabel>
         <MenuItem
@@ -237,9 +246,15 @@ export function InterfacesTab({
           <span className="text-[12px] font-medium text-[var(--text-tertiary)]">Pages</span>
           {canManage
             ? newMenu(
-                <Button size="iconSm" variant="subtle" aria-label="New page">
-                  <Plus size={15} />
+                <Button
+                  size="iconSm"
+                  variant="subtle"
+                  aria-label="New page"
+                  className="data-[state=open]:bg-[var(--bg-hover)]"
+                >
+                  <Plus size={15} aria-hidden />
                 </Button>,
+                "New page",
               )
             : null}
         </div>
@@ -251,13 +266,18 @@ export function InterfacesTab({
                   key={p.id}
                   type="button"
                   onClick={() => onSelect(p.id)}
+                  aria-current={current?.id === p.id ? "page" : undefined}
                   className={cn(
-                    "easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+                    "easel-hover flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
                     current?.id === p.id ? "bg-[var(--bg-active)]" : "hover:bg-[var(--bg-hover)]",
                   )}
                 >
-                  <LayoutDashboard size={15} className="shrink-0 text-[var(--text-secondary)]" />
-                  <span className="truncate">{p.name}</span>
+                  <LayoutDashboard
+                    size={15}
+                    aria-hidden
+                    className="shrink-0 text-[var(--text-secondary)]"
+                  />
+                  <span className="min-w-0 truncate">{p.name}</span>
                 </button>
               ))}
         </div>
@@ -284,24 +304,28 @@ export function InterfacesTab({
                 onSelect(null);
               }}
               onDuplicate={async () => {
-                const res = await basePost<{ interface: InterfaceDTO }>(
-                  `/api/bases/${baseId}/interfaces`,
-                  { name: `${current.name} copy`, layout: current.layout },
-                );
-                setPages((list) => [...(list ?? []), res.interface]);
-                onSelect(res.interface.id);
+                try {
+                  const res = await basePost<{ interface: InterfaceDTO }>(
+                    `/api/bases/${baseId}/interfaces`,
+                    { name: `${current.name} copy`, layout: current.layout },
+                  );
+                  setPages((list) => [...(list ?? []), res.interface]);
+                  onSelect(res.interface.id);
+                } catch (e) {
+                  toast((e as Error).message, { tone: "error" });
+                }
               }}
             />
           ) : pages ? (
             <EmptyState
-              icon={<LayoutDashboard size={18} />}
-              title="No interface pages yet"
-              description="Pages turn this base's data into dashboards and review screens: numbers, charts, lists and details, with filters that drive them."
+              icon={<LayoutDashboard size={16} />}
+              title={pages.length ? "Choose a page" : "No interface pages yet"}
+              description="Pages turn this base’s data into dashboards and review screens: numbers, charts, lists and details, with filters that drive them."
               action={
-                canManage
+                canManage && !pages.length
                   ? newMenu(
                       <Button variant="primary" size="sm">
-                        <Plus size={14} /> New page
+                        <Plus size={14} aria-hidden /> New page
                       </Button>,
                     )
                   : null
@@ -349,6 +373,7 @@ function InterfacePage({
 }) {
   const { baseId, canManage, bundle, fieldsOf } = useBase();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [layout, setLayout] = useState<InterfaceLayout>(page.layout);
   const [name, setName] = useState(page.name);
   const [editing, setEditing] = useState(false);
@@ -562,15 +587,21 @@ function InterfacePage({
               aria-label="Page name"
             />
           ) : (
-            <h1 className="text-[22px] font-semibold">{name}</h1>
+            <h1 className="min-w-0 truncate text-[22px] font-semibold">
+              {name || "Untitled page"}
+            </h1>
           )}
           {canManage ? (
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ml-auto flex shrink-0 items-center gap-1">
               {editing ? (
                 <Menu modal={false}>
                   <MenuTrigger asChild>
-                    <Button size="sm" variant="softPrimary">
-                      <Plus size={14} /> Add element
+                    <Button
+                      size="sm"
+                      variant="softPrimary"
+                      className="data-[state=open]:bg-[rgba(35,131,226,0.18)]"
+                    >
+                      <Plus size={14} aria-hidden /> Add element
                     </Button>
                   </MenuTrigger>
                   <MenuContent className="w-[220px]">
@@ -602,16 +633,23 @@ function InterfacePage({
                   "Done"
                 ) : (
                   <>
-                    <Pencil size={14} /> Edit page
+                    <Pencil size={14} aria-hidden /> Edit page
                   </>
                 )}
               </Button>
               <Menu modal={false}>
-                <MenuTrigger asChild>
-                  <Button size="iconSm" variant="subtle" aria-label="Page options">
-                    ⋯
-                  </Button>
-                </MenuTrigger>
+                <Tooltip label="Page options">
+                  <MenuTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant="subtle"
+                      aria-label="Page options"
+                      className="data-[state=open]:bg-[var(--bg-hover)]"
+                    >
+                      <MoreHorizontal size={16} aria-hidden />
+                    </Button>
+                  </MenuTrigger>
+                </Tooltip>
                 <MenuContent align="end">
                   <MenuItem icon={<Copy size={15} />} onSelect={() => void onDuplicate()}>
                     Duplicate page
@@ -620,6 +658,15 @@ function InterfacePage({
                     destructive
                     icon={<Trash2 size={15} />}
                     onSelect={async () => {
+                      if (
+                        !(await confirm({
+                          title: `Delete “${name || "Untitled page"}”?`,
+                          description:
+                            "Its panels and layout are deleted with it. The data stays in the base.",
+                          confirmLabel: "Delete page",
+                        }))
+                      )
+                        return;
                       try {
                         await baseDelete(`/api/bases/${baseId}/interfaces/${page.id}`);
                         onDeleted();
@@ -646,7 +693,7 @@ function InterfacePage({
               ? Array.from({ length: GRID_COLUMNS }).map((_, i) => (
                   <div
                     key={i}
-                    className="pointer-events-none absolute top-0 h-full rounded-[6px] bg-[var(--bg-hover)] opacity-40"
+                    className="pointer-events-none absolute top-0 h-full rounded-[8px] bg-[var(--bg-hover)] opacity-40"
                     style={{ left: i * (colW + GAP), width: colW }}
                   />
                 ))
@@ -686,16 +733,18 @@ function InterfacePage({
                   ) : null}
                   {canManage ? (
                     <Menu modal={false}>
-                      <MenuTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="Panel options"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          className="easel-hover absolute right-1.5 top-1.5 z-[2] flex h-6 w-6 items-center justify-center rounded-[6px] bg-[var(--bg-primary)] text-[var(--text-tertiary)] opacity-0 shadow-[0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/panel:opacity-100 data-[state=open]:opacity-100"
-                        >
-                          <MenuIcon size={14} />
-                        </button>
-                      </MenuTrigger>
+                      <Tooltip label="Panel options">
+                        <MenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label="Panel options"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            className="easel-hover absolute right-1.5 top-1.5 z-[2] flex h-6 w-6 items-center justify-center rounded-[8px] bg-[var(--bg-primary)] text-[var(--text-tertiary)] opacity-0 shadow-[0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/panel:opacity-100 group-focus-within/panel:opacity-100 data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+                          >
+                            <MenuIcon size={14} aria-hidden />
+                          </button>
+                        </MenuTrigger>
+                      </Tooltip>
                       <MenuContent align="end" className="w-[190px]">
                         <MenuItem icon={<Pencil size={15} />} onSelect={actions.edit}>
                           Edit panel
@@ -763,10 +812,26 @@ function InterfacePage({
               );
             })}
             {!layout.elements.length ? (
-              <div className="absolute inset-0 flex items-center justify-center text-[14px] text-[var(--text-tertiary)]">
-                {canManage
-                  ? "Edit the page to add numbers, charts, lists and more."
-                  : "This page is empty."}
+              <div className="absolute inset-0 flex items-center justify-center">
+                <EmptyState
+                  compact
+                  icon={<LayoutDashboard size={16} />}
+                  title="This page is empty"
+                  description={
+                    canManage
+                      ? editing
+                        ? "Use “Add element” to place numbers, charts, lists and more."
+                        : "Edit the page to add numbers, charts, lists and more."
+                      : undefined
+                  }
+                  action={
+                    canManage && !editing ? (
+                      <Button size="sm" variant="softPrimary" onClick={() => setEditing(true)}>
+                        <Pencil size={14} aria-hidden /> Edit page
+                      </Button>
+                    ) : null
+                  }
+                />
               </div>
             ) : null}
           </div>
@@ -841,15 +906,17 @@ function ElementSettings({
     <aside className="easel-peek easel-scroll flex w-[300px] shrink-0 flex-col gap-3 overflow-y-auto border-l border-[var(--border)] p-4">
       <div className="flex items-center">
         <span className="text-[14px] font-medium">{ELEMENT_META[el.type].label}</span>
-        <Button
-          size="iconSm"
-          variant="subtle"
-          className="ml-auto"
-          aria-label="Close settings"
-          onClick={onClose}
-        >
-          <X size={14} />
-        </Button>
+        <Tooltip label="Close settings">
+          <Button
+            size="iconSm"
+            variant="subtle"
+            className="ml-auto"
+            aria-label="Close settings"
+            onClick={onClose}
+          >
+            <X size={14} aria-hidden />
+          </Button>
+        </Tooltip>
       </div>
       {TITLED.has(el.type) ? (
         <label>
@@ -1057,6 +1124,7 @@ function ElementSettings({
                 <button
                   key={f.id}
                   type="button"
+                  aria-pressed={!!on}
                   onClick={() =>
                     set({
                       fieldIds: on
@@ -1065,10 +1133,10 @@ function ElementSettings({
                     })
                   }
                   className={cn(
-                    "rounded-[6px] px-2 py-0.5 text-[12px]",
+                    "easel-hover block h-5 max-w-full truncate rounded-[4px] px-2 text-[12px] leading-5",
                     on
-                      ? "bg-[var(--accent)] text-white"
-                      : "bg-[var(--bg-hover)] text-[var(--text-secondary)]",
+                      ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
+                      : "bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]",
                   )}
                 >
                   {f.name}
@@ -1191,27 +1259,32 @@ function ElementSettings({
               onChange={(e) => set({ label: e.target.value })}
             />
           </label>
-          <div className="flex gap-1.5">
-            {notionColors
-              .filter((x) => x !== "default")
-              .map((col) => (
-                <button
-                  key={col}
-                  type="button"
-                  aria-label={col}
-                  onClick={() => set({ color: col })}
-                  className={cn(
-                    "h-5 w-5 rounded-full",
-                    (c.color ?? "blue") === col && "ring-2 ring-[var(--accent)] ring-offset-1",
-                  )}
-                  style={{ background: `var(--color-text-${col})` }}
-                />
-              ))}
+          <div>
+            <span className={label}>Colour</span>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Button colour">
+              {notionColors
+                .filter((x) => x !== "default")
+                .map((col) => (
+                  <button
+                    key={col}
+                    type="button"
+                    aria-label={col[0]!.toUpperCase() + col.slice(1)}
+                    aria-pressed={(c.color ?? "blue") === col}
+                    onClick={() => set({ color: col })}
+                    className={cn(
+                      "easel-hover h-5 w-5 rounded-full hover:opacity-85",
+                      (c.color ?? "blue") === col &&
+                        "ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[color:var(--bg-primary)]",
+                    )}
+                    style={{ background: `var(--color-text-${col})` }}
+                  />
+                ))}
+            </div>
           </div>
         </>
       ) : null}
       <Button variant="danger" size="sm" className="mt-auto self-start" onClick={onRemove}>
-        <Trash2 size={14} /> Remove element
+        <Trash2 size={14} aria-hidden /> Remove element
       </Button>
     </aside>
   );

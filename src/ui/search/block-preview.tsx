@@ -167,7 +167,7 @@ function StyledText({ text, styles }: { text: string; styles?: Record<string, un
     !!s.bold && "font-semibold",
     !!s.italic && "italic",
     !!s.code &&
-      "rounded-[3px] bg-[rgba(135,131,120,0.15)] px-[0.3em] py-[0.05em] font-mono text-[0.85em] text-[#eb5757]",
+      "rounded-[4px] bg-[var(--code-inline-bg)] px-[0.3em] py-[0.05em] font-mono text-[0.85em] text-[var(--code-inline-text)]",
   );
   if (!className && !Object.keys(style).length) return <>{text}</>;
   return (
@@ -196,7 +196,11 @@ function InlineNode({ node }: { node: any }): ReactNode {
     if (kind === "page")
       return (
         <span className={cn("font-medium", underlined)}>
-          <FileText size={11} className="mr-0.5 inline align-[-1px] text-[var(--text-tertiary)]" />
+          <FileText
+            size={14}
+            aria-hidden
+            className="mr-0.5 inline align-[-3px] text-[var(--text-tertiary)]"
+          />
           {text}
         </span>
       );
@@ -226,7 +230,7 @@ function Marker({ children, className }: { children: ReactNode; className?: stri
     <span
       aria-hidden
       className={cn(
-        "flex h-[1.55em] min-w-[16px] shrink-0 items-center justify-center pr-1 text-[var(--text-primary)]",
+        "flex h-[1.55em] min-w-[18px] shrink-0 items-center justify-center pr-1 text-[var(--text-primary)]",
         className,
       )}
     >
@@ -259,16 +263,12 @@ function Disclosure({
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={cn(
-        "easel-hover flex h-[1.55em] min-w-[16px] shrink-0 items-center justify-center rounded-[4px] pr-1 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+        "easel-hover mr-0.5 flex h-[1.55em] w-4 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
         className,
       )}
     >
       {children ?? (
-        <ChevronRight
-          size={11}
-          strokeWidth={2.5}
-          className={cn("transition-transform duration-150", open && "rotate-90")}
-        />
+        <ChevronRight size={14} aria-hidden className="easel-chevron" data-open={open} />
       )}
     </button>
   );
@@ -298,7 +298,7 @@ function Target({
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => ctx.select?.(id)}
       className={cn(
-        "easel-hover min-w-0 flex-1 cursor-pointer rounded-[4px] px-1 py-[1px] text-left break-words hover:bg-[var(--bg-hover)]",
+        "easel-hover -mx-1 min-w-0 flex-1 cursor-pointer rounded-[4px] px-1 py-[1px] text-left break-words hover:bg-[var(--bg-hover)]",
         selected && "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[var(--accent-bg)]",
         className,
       )}
@@ -312,12 +312,12 @@ function heading(block: Block, budget: Budget, depth: number, key: string, toggl
   const level = Math.min(6, Math.max(1, Number(block.props?.level) || 1));
   const size =
     level === 1
-      ? "mt-3 text-[17px] leading-[1.3]"
+      ? "mt-3 text-[16px] leading-[1.3]"
       : level === 2
-        ? "mt-2.5 text-[15px] leading-[1.3]"
+        ? "mt-2.5 text-[14px] leading-[1.35]"
         : level === 3
-          ? "mt-2 text-[13.5px] leading-[1.35]"
-          : "mt-1.5 text-[12.5px] leading-[1.4]";
+          ? "mt-2 text-[13px] leading-[1.4]"
+          : "mt-1.5 text-[12px] leading-[1.55]";
   const open = toggle && isOpen(budget, block.id, false);
   return (
     <div
@@ -335,7 +335,7 @@ function heading(block: Block, budget: Budget, depth: number, key: string, toggl
           />
         ) : toggle ? (
           <Marker className="h-[1.3em] text-[var(--text-tertiary)]">
-            <span className="text-[0.6em]">▸</span>
+            <ChevronRight size={14} />
           </Marker>
         ) : null}
         <Target id={block.id} ctx={budget}>
@@ -380,7 +380,7 @@ function renderBlock(
           <Marker className="justify-start tabular-nums">{listLabel(number, depth)}.</Marker>
         ) : block.type === "toggleListItem" ? (
           <Marker className="text-[var(--text-tertiary)]">
-            <span className="text-[0.75em]">▸</span>
+            <ChevronRight size={14} />
           </Marker>
         ) : (
           <Marker>
@@ -390,7 +390,7 @@ function renderBlock(
                 checked ? "bg-[var(--accent)] text-white" : "border-[1.5px] border-current",
               )}
             >
-              {checked ? <Check size={9} strokeWidth={3.5} /> : null}
+              {checked ? <Check size={10} strokeWidth={3} /> : null}
             </span>
           </Marker>
         );
@@ -408,13 +408,9 @@ function renderBlock(
               aria-label={folded ? "Expand list item" : "Collapse list item"}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => budget.flip(block.id as string)}
-              className="easel-hover absolute -left-[15px] top-[3px] flex h-[1.3em] w-[14px] items-center justify-center rounded-[4px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/item:opacity-100"
+              className="easel-hover absolute -left-[17px] top-[1px] flex h-[1.55em] w-4 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/item:opacity-100 group-focus-within/item:opacity-100 [@media(pointer:coarse)]:opacity-100"
             >
-              <ChevronRight
-                size={10}
-                strokeWidth={2.5}
-                className={cn("transition-transform duration-150", !folded && "rotate-90")}
-              />
+              <ChevronRight size={14} aria-hidden className="easel-chevron" data-open={!folded} />
             </button>
           ) : null}
           <div className="flex">
@@ -461,20 +457,25 @@ function renderBlock(
         <div
           key={key}
           className={cn(
-            "my-1 flex gap-2 rounded-[4px] px-2.5 py-2",
+            "my-1 flex gap-1.5 rounded-[4px] px-2.5 py-2",
             colour === "default" && "shadow-[inset_0_0_0_1px_var(--border-strong)]",
           )}
           style={{ background: colour === "default" ? undefined : bgColorVar(colour) }}
         >
-          <span aria-hidden className="flex h-[1.55em] w-4 shrink-0 items-center justify-center">
+          <span
+            aria-hidden
+            className="flex h-[1.55em] w-[18px] shrink-0 items-center justify-center"
+          >
             {props.iconName ? (
               <Icon
                 name={String(props.iconName)}
-                size={13}
+                size={14}
                 style={{ color: calloutIconVar(iconColour) }}
               />
             ) : (
-              <span className="text-[13px] leading-none">{String(props.icon || "💡")}</span>
+              <span className="text-[13px] leading-none text-[var(--emoji-ink)]">
+                {String(props.icon || "💡")}
+              </span>
             )}
           </span>
           <div className="min-w-0 flex-1" style={blockStyle(props)}>
@@ -490,7 +491,7 @@ function renderBlock(
       return (
         <pre
           key={key}
-          className="my-1 max-h-[132px] overflow-hidden whitespace-pre rounded-[4px] bg-[var(--bg-sidebar)] px-2.5 py-2 font-mono text-[10.5px] leading-[1.55] text-[var(--text-primary)]"
+          className="my-1 max-h-[132px] overflow-hidden whitespace-pre rounded-[4px] bg-[var(--bg-sidebar)] px-2.5 py-2 font-mono text-[11px] leading-[1.55] text-[var(--text-primary)]"
         >
           {plainText(block.content)}
         </pre>
@@ -501,7 +502,7 @@ function renderBlock(
       const src = imageSource(props.url);
       if (!src) return null;
       return (
-        <div key={key} className="my-1.5">
+        <div key={key} className="my-1">
           <img
             src={src}
             alt={String(props.caption || props.name || "")}
@@ -519,7 +520,7 @@ function renderBlock(
         block.type === "video" ? PlayCircle : block.type === "audio" ? Music : Paperclip;
       return (
         <div key={key} className="flex items-center gap-1.5 py-[1px] text-[var(--text-secondary)]">
-          <FileIcon size={12} className="shrink-0" />
+          <FileIcon size={14} aria-hidden className="shrink-0" />
           <span className="truncate">{String(props.name || hostOf(props.url) || "File")}</span>
         </div>
       );
@@ -531,8 +532,8 @@ function renderBlock(
           className="my-1 rounded-[4px] border border-[var(--border-strong)] px-2.5 py-1.5"
         >
           <div className="truncate font-medium">{String(props.title || props.url || "")}</div>
-          <div className="flex items-center gap-1 truncate text-[11px] text-[var(--text-tertiary)]">
-            <Globe size={10} className="shrink-0" />
+          <div className="flex items-center gap-1 truncate text-[11px] text-[var(--text-secondary)]">
+            <Globe size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
             <span className="truncate">{hostOf(props.url)}</span>
           </div>
         </div>
@@ -540,7 +541,7 @@ function renderBlock(
     case "embed":
       return (
         <div key={key} className="flex items-center gap-1.5 py-[1px] text-[var(--text-secondary)]">
-          <Globe size={12} className="shrink-0" />
+          <Globe size={14} aria-hidden className="shrink-0" />
           <span className="truncate">{hostOf(props.url) || "Embed"}</span>
         </div>
       );
@@ -549,7 +550,7 @@ function renderBlock(
       if (!rows.length) return null;
       const headerRows = Number(block.content?.headerRows) || 0;
       return (
-        <table key={key} className="my-1.5 w-full table-fixed border-collapse text-[11px]">
+        <table key={key} className="my-1 w-full table-fixed border-collapse text-[11px]">
           <tbody>
             {rows.map((row, r) => (
               <tr key={r}>
@@ -575,12 +576,12 @@ function renderBlock(
     case "pageEmbed":
       return (
         <div key={key} className="flex items-center gap-1.5 py-[1px]">
-          <FileText size={13} className="shrink-0 text-[var(--text-tertiary)]" />
+          <FileText size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
           <span className={cn("truncate font-medium", underlined)}>
             {String(props.title || "Untitled")}
           </span>
           {block.type === "linkToPage" ? (
-            <ArrowUpRight size={11} className="shrink-0 text-[var(--text-tertiary)]" />
+            <ArrowUpRight size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
           ) : null}
         </div>
       );
@@ -589,7 +590,7 @@ function renderBlock(
     case "chart":
       return (
         <div key={key} className="flex items-center gap-1.5 py-[1px]">
-          <Table2 size={13} className="shrink-0 text-[var(--text-tertiary)]" />
+          <Table2 size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
           <span className="truncate font-medium">{String(props.title || "Untitled database")}</span>
         </div>
       );
@@ -602,7 +603,7 @@ function renderBlock(
     case "button":
       return (
         <div key={key} className="py-[1px]">
-          <span className="inline-flex h-[20px] items-center rounded-[4px] border border-[var(--border-strong)] px-2 text-[11px]">
+          <span className="inline-flex h-5 items-center rounded-[4px] border border-[var(--border-strong)] px-2 text-[11px] font-medium">
             {String(props.label || "Button")}
           </span>
         </div>
@@ -620,7 +621,9 @@ function renderBlock(
     case "tab":
       return (
         <div key={key}>
-          <div className="pt-1 font-semibold">{String(props.title || "Untitled")}</div>
+          <div className="pt-1 text-[12px] font-medium text-[var(--text-secondary)]">
+            {String(props.title || "Untitled")}
+          </div>
           {renderBlocks(block.children ?? [], budget, depth)}
         </div>
       );

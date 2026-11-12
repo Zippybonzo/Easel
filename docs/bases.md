@@ -119,6 +119,68 @@ in sync — every 1 to 168 hours, upserting by a chosen key field — and synced
 Export: `GET /api/bases/:id/tables/:tableId/export.csv?viewId=` streams the whole table as the view
 shows it.
 
+## Queries
+
+**Query** in a table's toolbar reads one table, optionally matched against a second the way SQL
+joins on keys, and either returns the records (**Find records**) or writes values into them
+(**Fill fields**). It is what standard databases call data operations (`docs/data-operations.md`),
+rebuilt for a base's storage: the match runs in the base's own database instead of in memory.
+Nothing runs SQL a person wrote. A query is a small typed spec (`src/bases/query.ts`), validated
+with zod (`src/server/bases/zod-query.ts`) and checked against the base's current tables and
+fields (`checkQuerySpec`, `checkFillSpec`) before `src/server/bases/query.ts` compiles it.
+
+```jsonc
+{
+  "tableId": "01J…",                            // the table being read or updated
+  "filter": { "op": "and", "conditions": [] },   // optional, the view filter model
+  "match": {                                     // optional second table in the same base
+    "tableId": "01J…",
+    "filter": null,
+    "on": [{ "left": "<field>", "right": "<field>", "mode": "ignore_case" }]
+  },                                             // up to three conditions, ANDed
+  "keep": "all",                                 // Find: all | matched | unmatched | several
+  "sorts": [{ "fieldId": "…", "dir": "asc" }],
+  "assignments": [                               // Fill only
+    { "fieldId": "…", "write": "overwrite",      // overwrite | fill_empty
+      "value": { "kind": "match", "fieldId": "…" } }
+  ],
+  "multiple": "first"                            // Fill only: first | skip
+}
+```
+
+Match modes: `ignore_case` (trimmed and lower-cased, the default), `equals`, `trimmed`, `number`
+(numeric fields compare as numbers; text counts only when it is nothing but a number) and
+`contains` (the queried table's key contains the matched table's). An empty key never matches.
+Keys compare as the field's text, so a select matches by option name and a link by its labels;
+a field holding several values matches as its joined text, not value by value.
+
+**How it compiles.** Each side's keys are computed in their own materialised CTE (`L`, `R`), in
+the scope the field compiler expects, and a third (`M`) joins them on the plain key columns,
+which SQLite indexes on the fly, giving one row per queried record: its first match (lowest id)
+and how many matched. Find orders and pages `M` and reads the two record sets through
+`getRecords`, so cells decode exactly as in the grid; counts (records, with a match, with
+several) come from the same CTEs over the whole scope. `keep` turns the join into an inner join,
+an anti-join ("records with no match") or a duplicate finder.
+
+**Fill** walks the table in id order, `FILL_CHUNK` (300) records per request; the dialog repeats
+until `done` and shows progress, so a large table never holds a request open. With a match
+defined it behaves like `UPDATE … FROM`: records without a match are left alone, and `multiple:
+"skip"` also leaves records with several matches alone. Assignment values are `match` (a field
+of the matched record), `field` (another field of the same record), `constant` (text, parsed
+like a pasted cell), `link` (a link to the matched record; the target must be a link field to
+the matched table) and `clear`. Values cross fields by meaning: the same type passes through,
+anything else goes by its text, so select options map by name and unknown names become new
+options, numbers and dates are parsed, and people resolve by name. A value that cannot be
+converted is left alone and counted. Writes go through `updateAndEmit`, the path every edit
+uses, so validation, links, stored formula results, realtime and automations behave as for a
+normal edit. The preview is the same step with `dryRun`, so what it shows is what a run does.
+Each step returns what its records held before; the dialog keeps up to 5,000 and offers **Undo**,
+which puts those values back for records that still exist.
+
+Find needs read access; Fill and Undo need edit access. **Show as query** renders the spec as
+read-only, SQL-flavoured text (`queryText`). **Download CSV** pages through the whole result
+(up to 20,000 records). The last query for a table is kept in the browser and offered again.
+
 ## Automations
 
 Triggers: record created, record updated (optionally only when chosen fields change), record
@@ -214,6 +276,8 @@ POST       /api/bases/:id/tables/:tableId/records/:recordId/button/:fieldId
 POST       /api/bases/:id/tables/:tableId/import         one chunk of rows
 GET        /api/bases/:id/tables/:tableId/export.csv
 POST       /api/bases/:id/chart                          grouped aggregates
+POST       /api/bases/:id/query                          a query spec: one page of records with their match, and counts
+POST       /api/bases/:id/query/fill                     one step of a fill (dryRun to preview), or { undo } to put a step back
 POST       /api/bases/:id/fetch-source                   Google Sheet / CSV / JSON URL for the import preview
 GET/POST   /api/bases/:id/syncs                          POST/PATCH/DELETE /api/bases/:id/syncs/:syncId
 GET/POST   /api/bases/:id/automations                    GET/PATCH/DELETE …/:automationId, POST …/test, …/run, GET …/runs
@@ -271,6 +335,9 @@ version gets them, and a backfill, the first time it is opened.
 - A formula reading another table through two or more links is refreshed one hop at a time, so
   its stored result can lag a change two tables away until the record itself next changes.
 - Grouping is one level.
+- Queries match tables of one base; a match across bases, saved queries on the server, and
+  running a query from an automation are not built. A field holding several values (multiple
+  select, people, links) matches as one joined text rather than value by value.
 - Kanban, gallery and calendar are not virtualised (kanban loads 50 cards per column at a time).
 - Record comments; field-level permissions; a public read-only share of a base or view.
 - Scheduled automations and syncs run at most hourly (the existing hourly cron).

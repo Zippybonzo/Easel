@@ -21,11 +21,14 @@ import {
 import { Checkbox } from "@/ui/inputs";
 import { MenuSeparator } from "@/ui/menu";
 import { ContextMenuEntries, MenuEntries } from "@/ui/menu-entries";
+import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { type ReactNode, forwardRef, useRef, useState } from "react";
 import { aggregationShortLabel } from "../../aggregate";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
 import type { AggregationId, PropertyDTO } from "../../types";
+import { useDatabase } from "../../ui/context";
 import { propertyIcons } from "../../ui/layout-meta";
 import { NewPropertyMenu } from "../../ui/new-property-menu";
 import { PropertyMenu, usePropertyEntries } from "../../ui/property-menu";
@@ -52,6 +55,7 @@ export const TableHeader = forwardRef<
   ref,
 ) {
   const { properties, widths, lefts, frozen, win } = layout;
+  const { readOnly } = useDatabase();
   const column = (i: number) => (
     <ColumnHeader
       key={properties[i]!.id}
@@ -95,28 +99,41 @@ export const TableHeader = forwardRef<
           >
             <span
               className={cn(
-                "flex h-6 w-5 items-center justify-center transition-opacity duration-[var(--dur-hover)] group-hover/all:opacity-100",
+                "flex h-6 w-5 items-center justify-center transition-opacity group-hover/all:opacity-100 group-focus-within/all:opacity-100 [@media(pointer:coarse)]:opacity-100",
                 someSelected ? "opacity-100" : "opacity-0",
               )}
             >
-              <Checkbox checked={allSelected} onCheckedChange={onSelectAll} />
+              <Checkbox
+                checked={allSelected}
+                onCheckedChange={onSelectAll}
+                aria-label="Select all rows"
+              />
             </span>
           </div>
           {columns}
-          <div
-            className="flex shrink-0 items-center justify-center"
-            style={{ width: ADD_COLUMN_WIDTH }}
-          >
-            <NewPropertyMenu store={store}>
-              <button
-                type="button"
-                className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-                aria-label="Add a property"
-              >
-                <Plus size={15} />
-              </button>
-            </NewPropertyMenu>
-          </div>
+          {readOnly ? (
+            <div className="shrink-0" style={{ width: ADD_COLUMN_WIDTH }} />
+          ) : (
+            // Pinned to the right edge once the columns overflow, so the header never just stops.
+            <div
+              className="z-[6] flex shrink-0 items-center justify-center bg-[var(--bg-primary)] sm:sticky sm:right-0"
+              style={{ width: ADD_COLUMN_WIDTH }}
+            >
+              <Tooltip label="Add a property">
+                <span className="flex">
+                  <NewPropertyMenu store={store}>
+                    <button
+                      type="button"
+                      className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
+                      aria-label="Add a property"
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </NewPropertyMenu>
+                </span>
+              </Tooltip>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -147,6 +164,7 @@ function ColumnHeader({
   const [resizing, setResizing] = useState(false);
   const [editing, setEditing] = useState(false);
   const editRequested = useRef(false);
+  const { readOnly } = useDatabase();
 
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -185,7 +203,7 @@ function ColumnHeader({
 
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>
+      <ContextMenuTrigger asChild disabled={readOnly}>
         <div
           data-col={property.id}
           className={cn(
@@ -214,12 +232,13 @@ function ColumnHeader({
           >
             <button
               type="button"
-              className="easel-hover flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[8px] px-1.5 text-left hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] group-data-[state=open]/col:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[8px] px-1.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] group-data-[state=open]/col:bg-[var(--bg-hover)]"
             >
               <Icon
                 name={propertyIcons[property.type] ?? "Square"}
                 size={14}
                 className="shrink-0 text-[var(--text-tertiary)]"
+                aria-hidden
               />
               <span className="truncate">{property.name}</span>
             </button>
@@ -233,7 +252,7 @@ function ColumnHeader({
           >
             <span
               className={cn(
-                "h-full w-[3px] rounded-full bg-[var(--accent)] transition-opacity duration-[var(--dur-fade)]",
+                "h-full w-[3px] rounded-full bg-[var(--accent)] transition-opacity",
                 resizing ? "opacity-100" : "opacity-0 hover:opacity-60",
               )}
             />
@@ -279,14 +298,21 @@ function ColumnContextMenuBody({
   onEdit: () => void;
 }) {
   const entries = usePropertyEntries(property, store);
-  const readOnly = !store.view || !store.database;
-  if (readOnly) return null;
+  const { toast } = useToast();
+  if (!store.view || !store.database) return null;
   return (
     <ContextMenuEntries
       entries={[
         { type: "item", label: "Edit property", icon: <Pencil size={15} />, onSelect: onEdit },
         { type: "separator" },
-        ...columnEntries({ property, index, wrap, store, properties }),
+        ...columnEntries({
+          property,
+          index,
+          wrap,
+          store,
+          properties,
+          onError: (message) => toast(message, { tone: "error" }),
+        }),
         { type: "separator" },
         entries.type,
         ...entries.manage,
@@ -303,12 +329,14 @@ function columnEntries({
   wrap,
   store,
   properties,
+  onError,
 }: {
   property: PropertyDTO;
   index: number;
   wrap: boolean;
   store: DatabaseStore;
   properties: PropertyDTO[];
+  onError: (message: string) => void;
 }): MenuInput[] {
   const { view, database, updateView, refresh } = store;
   if (!view || !database) return [];
@@ -341,14 +369,18 @@ function columnEntries({
   };
 
   const insert = async (at: number) => {
-    const res = await apiPost<{ property: PropertyDTO }>(
-      `/api/databases/${database.pageId}/properties`,
-      { name: "Property", type: "text" },
-    );
-    const ids = properties.map((p) => p.id);
-    ids.splice(Math.max(0, Math.min(ids.length, at)), 0, res.property.id);
-    updateView({ visibleProperties: ids });
-    refresh();
+    try {
+      const res = await apiPost<{ property: PropertyDTO }>(
+        `/api/databases/${database.pageId}/properties`,
+        { name: "Property", type: "text" },
+      );
+      const ids = properties.map((p) => p.id);
+      ids.splice(Math.max(0, Math.min(ids.length, at)), 0, res.property.id);
+      updateView({ visibleProperties: ids });
+      refresh();
+    } catch (e) {
+      onError((e as Error).message || "Couldn’t add the property");
+    }
   };
 
   return [
@@ -421,10 +453,16 @@ function ColumnMenuExtras(props: {
   store: DatabaseStore;
   properties: PropertyDTO[];
 }) {
+  const { toast } = useToast();
   return (
     <>
       <MenuSeparator />
-      <MenuEntries entries={columnEntries(props)} />
+      <MenuEntries
+        entries={columnEntries({
+          ...props,
+          onError: (message) => toast(message, { tone: "error" }),
+        })}
+      />
     </>
   );
 }

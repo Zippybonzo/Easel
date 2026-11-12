@@ -4,10 +4,11 @@ import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { announceNavigation } from "@/ui/app/nav-intent";
+import { Screen, ScreenHeader } from "@/ui/app/screen";
 import { Button } from "@/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/ui/dialog";
 import { EmptyState } from "@/ui/empty-state";
-import { Plus, Table2 } from "@/ui/icons";
+import { Check, Plus, Table2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { RevealOnReady } from "@/ui/reveal";
@@ -15,7 +16,7 @@ import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { BaseAccess, BaseSummary } from "../types";
 import { BaseBadge } from "./base-badge";
 
@@ -30,15 +31,22 @@ const STARTERS = [
 
 export function IndexSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-[960px] px-6 py-10 md:px-12" aria-hidden>
-      <Skeleton className="mb-2 h-[30px] w-[120px]" />
-      <Skeleton className="mb-8 h-[14px] w-[320px]" />
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+    <Screen width="wide">
+      {/* The same boxes as ScreenHeader: a 28px title line, then one 20px line of description. */}
+      <div className="mb-6" aria-hidden>
+        <div className="flex h-[34px] items-center">
+          <Skeleton className="h-[26px] w-[96px]" />
+        </div>
+        <div className="mt-1 flex h-5 items-center">
+          <Skeleton className="h-[13px] w-[320px] max-w-full" />
+        </div>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3" aria-hidden>
         {Array.from({ length: 6 }).map((_, i) => (
-          <Skeleton key={i} className="h-[112px] w-full" radius={14} />
+          <Skeleton key={i} className="h-[112px] w-full" radius={12} />
         ))}
       </div>
-    </div>
+    </Screen>
   );
 }
 
@@ -50,11 +58,17 @@ export function BasesIndex({ canCreate }: { canCreate: boolean }) {
   const [name, setName] = useState("");
   const [starter, setStarter] = useState<(typeof STARTERS)[number]["id"]>("blank");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
     apiGet<{ bases: Row[] }>("/api/bases")
       .then((r) => setBases(r.bases))
-      .catch(() => setBases([]));
+      .catch(() => {
+        setBases([]);
+        setFailed(true);
+      });
   }, []);
+  useEffect(load, [load]);
   const announce = (b: Pick<Row, "id" | "name" | "pageIcon">) =>
     announceNavigation({ id: b.id, title: b.name, icon: b.pageIcon, kind: "base" });
   const open = (b: Pick<Row, "id" | "name" | "pageIcon">) => {
@@ -63,6 +77,7 @@ export function BasesIndex({ canCreate }: { canCreate: boolean }) {
     router.push(`/${b.id}`);
   };
   const create = async () => {
+    if (busy) return;
     setBusy(true);
     try {
       const res = await apiPost<{ base: BaseSummary }>("/api/bases", {
@@ -71,27 +86,25 @@ export function BasesIndex({ canCreate }: { canCreate: boolean }) {
       });
       open(res.base);
     } catch (e) {
-      toast((e as Error).message, { tone: "error" });
+      toast((e as Error).message || "Could not create the base", { tone: "error" });
       setBusy(false);
     }
   };
   return (
     <RevealOnReady ready={bases !== null} skeleton={<IndexSkeleton />}>
-      <div className="mx-auto w-full max-w-[960px] px-6 py-10 md:px-12">
-        <div className="mb-8 flex items-end gap-4">
-          <div>
-            <h1 className="text-[30px] font-bold">Bases</h1>
-            <p className="mt-1 text-[14px] text-[var(--text-secondary)]">
-              Every base in this workspace you can open. New bases start in Private; move them
-              anywhere in the sidebar like any page.
-            </p>
-          </div>
-          {canCreate ? (
-            <Button variant="primary" className="ml-auto" onClick={() => setCreating(true)}>
-              <Plus size={15} /> New base
-            </Button>
-          ) : null}
-        </div>
+      <Screen width="wide">
+        <ScreenHeader
+          title="Bases"
+          description="Every base in this workspace you can open. New bases start in Private; move them anywhere in the sidebar like any page."
+          // With nothing here yet the empty state carries the one call to action.
+          actions={
+            canCreate && bases?.length ? (
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                <Plus size={14} aria-hidden /> New base
+              </Button>
+            ) : undefined
+          }
+        />
         {bases?.length ? (
           <div
             className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3"
@@ -102,64 +115,106 @@ export function BasesIndex({ canCreate }: { canCreate: boolean }) {
                 key={b.id}
                 href={`/${b.id}`}
                 onClick={() => announce(b)}
-                className="easel-row-in group flex h-[112px] flex-col justify-between rounded-[14px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
+                className="easel-row-in flex h-[112px] min-w-0 flex-col justify-between rounded-[12px] bg-[var(--bg-primary)] p-4 shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
               >
                 {b.pageIcon ? (
                   <PageIcon icon={b.pageIcon as never} kind="base" size={28} />
                 ) : (
-                  <BaseBadge base={b} size={30} />
+                  <BaseBadge base={b} size={28} />
                 )}
-                <div>
-                  <div className="truncate text-[15px] font-medium">{b.name}</div>
-                  <div className="text-[12px] text-[var(--text-tertiary)]">
+                <div className="min-w-0">
+                  <div className="truncate text-[14px] font-medium leading-5" title={b.name}>
+                    {b.name || "Untitled base"}
+                  </div>
+                  <div className="truncate text-[12px] leading-4 text-[var(--text-secondary)]">
                     Edited {relativeTime(b.updatedAt)}
-                    {b.access === "read" ? " · view only" : ""}
+                    {b.access === "read" ? " · View only" : ""}
                   </div>
                 </div>
               </Link>
             ))}
           </div>
+        ) : failed ? (
+          <EmptyState
+            icon={<Table2 size={16} />}
+            title="Bases could not be loaded"
+            description="Check your connection and try again."
+            action={
+              <Button variant="outline" size="sm" onClick={load}>
+                Try again
+              </Button>
+            }
+          />
         ) : bases ? (
           <EmptyState
-            icon={<Table2 size={18} />}
+            icon={<Table2 size={16} />}
             title="No bases yet"
-            description="A base holds tables of records with real field types, links between tables, and views for each way you work."
+            description={
+              canCreate
+                ? "A base holds tables of records with real field types, links between tables, and views for each way you work."
+                : "Bases shared with you will appear here."
+            }
             action={
               canCreate ? (
                 <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
-                  <Plus size={14} /> Create a base
+                  <Plus size={14} aria-hidden /> Create a base
                 </Button>
               ) : null
             }
           />
         ) : null}
-      </div>
+      </Screen>
       <Dialog open={creating} onOpenChange={(o) => !busy && setCreating(o)}>
         <DialogContent maxWidth={520}>
-          <DialogHeader title="New base" description={undefined} />
+          <DialogHeader title="New base" />
           <DialogBody>
             <Input
               autoFocus
               value={name}
-              placeholder="Base name"
+              aria-label="Base name"
+              placeholder="Untitled base"
+              maxLength={120}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && void create()}
             />
-            <div className="mt-4 grid grid-cols-2 gap-2">
+            <div
+              id="base-starter-label"
+              className="mb-1.5 mt-4 text-[12px] font-medium text-[var(--text-tertiary)]"
+            >
+              Start from
+            </div>
+            <div
+              className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+              role="group"
+              aria-labelledby="base-starter-label"
+            >
               {STARTERS.map((s) => (
                 <button
                   key={s.id}
                   type="button"
+                  aria-pressed={starter === s.id}
                   onClick={() => setStarter(s.id)}
                   className={cn(
-                    "easel-hover rounded-[10px] p-3 text-left shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
-                    starter === s.id && "shadow-[inset_0_0_0_2px_var(--accent)]",
+                    "easel-hover flex items-start gap-2 rounded-[8px] p-3 text-left hover:bg-[var(--bg-hover)]",
+                    starter === s.id
+                      ? "bg-[var(--accent-bg)] shadow-[inset_0_0_0_1.5px_var(--accent)] hover:bg-[var(--accent-bg)]"
+                      : "shadow-[inset_0_0_0_1px_var(--border)]",
                   )}
                 >
-                  <div className="text-[14px] font-medium">{s.name}</div>
-                  <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                    {s.description}
-                  </div>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-medium leading-5">{s.name}</span>
+                    <span className="mt-0.5 block text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
+                      {s.description}
+                    </span>
+                  </span>
+                  <Check
+                    size={14}
+                    aria-hidden
+                    className={cn(
+                      "mt-[3px] shrink-0 text-[var(--accent)]",
+                      starter !== s.id && "invisible",
+                    )}
+                  />
                 </button>
               ))}
             </div>

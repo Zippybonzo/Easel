@@ -6,6 +6,8 @@ import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ChevronLeft, ChevronRight } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
+import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { BaseField, BaseTable, QueryResult, RecordDTO, ViewConfig } from "../../types";
 import { useBase } from "../context";
@@ -33,6 +35,7 @@ export function CalendarView({
   onOpenRecord: (id: number) => void;
 }) {
   const { baseId, canEdit, dataVersion } = useBase();
+  const { toast } = useToast();
   const dates = fields.filter((f) => ["date", "created_time", "modified_time"].includes(f.type));
   const dateField = fields.find((f) => f.id === config.dateFieldId) ?? null;
   const primary = fields.find((f) => f.id === table.primaryFieldId);
@@ -77,13 +80,15 @@ export function CalendarView({
     setRecords(res.records);
   }, [dateField?.id, baseId, table.id, spec, from, to]);
   useEffect(() => {
-    void load();
-  }, [load, dataVersion]);
+    load().catch((e: Error) =>
+      toast(e.message || "Could not load this month’s records", { tone: "error" }),
+    );
+  }, [load, dataVersion, toast]);
 
   if (!dateField)
     return (
       <EmptyState
-        title="Pick a date field"
+        title="Choose a date field"
         description={
           dates.length
             ? "Records are placed on the calendar by a date field."
@@ -96,7 +101,7 @@ export function CalendarView({
               placeholder="Choose a field"
               onValueChange={(v) => onConfig({ dateFieldId: v })}
               options={dates.map((f) => ({ value: f.id, label: f.name }))}
-              className="shadow-[inset_0_0_0_1px_var(--border)]"
+              className="h-8 min-w-[200px] justify-between shadow-[inset_0_0_0_1px_var(--border)]"
             />
           ) : null
         }
@@ -117,16 +122,16 @@ export function CalendarView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col p-4">
-      <div className="mb-3 flex items-center gap-2">
-        <h2 className="text-[18px] font-semibold">
+      <div className="mb-3 flex min-h-7 items-center gap-2">
+        <h2 className="min-w-0 truncate text-[16px] font-semibold tabular-nums">
           {month.toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" })}
         </h2>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <Select
             value={dateField.id}
             onValueChange={(v) => onConfig({ dateFieldId: v })}
             options={dates.map((f) => ({ value: f.id, label: f.name }))}
-            className="h-7"
+            className="h-7 text-[var(--text-secondary)]"
           />
           <Button
             size="sm"
@@ -137,31 +142,38 @@ export function CalendarView({
           >
             Today
           </Button>
-          <Button
-            size="iconSm"
-            variant="subtle"
-            aria-label="Previous month"
-            onClick={() =>
-              setMonth(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1)))
-            }
-          >
-            <ChevronLeft size={15} />
-          </Button>
-          <Button
-            size="iconSm"
-            variant="subtle"
-            aria-label="Next month"
-            onClick={() =>
-              setMonth(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1)))
-            }
-          >
-            <ChevronRight size={15} />
-          </Button>
+          <Tooltip label="Previous month">
+            <Button
+              size="icon"
+              variant="subtle"
+              aria-label="Previous month"
+              onClick={() =>
+                setMonth(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1)))
+              }
+            >
+              <ChevronLeft size={16} />
+            </Button>
+          </Tooltip>
+          <Tooltip label="Next month">
+            <Button
+              size="icon"
+              variant="subtle"
+              aria-label="Next month"
+              onClick={() =>
+                setMonth(new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1)))
+              }
+            >
+              <ChevronRight size={16} />
+            </Button>
+          </Tooltip>
         </div>
       </div>
-      <div className="grid grid-cols-7 border-l border-t border-[var(--border)] text-[12px] text-[var(--text-tertiary)]">
+      <div className="grid shrink-0 grid-cols-7 border-l border-t border-[var(--border)] text-[12px] font-medium text-[var(--text-tertiary)]">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-          <div key={d} className="border-b border-r border-[var(--border)] px-2 py-1">
+          <div
+            key={d}
+            className="flex h-6 items-center justify-end truncate border-b border-r border-[var(--border)] px-2"
+          >
             {d}
           </div>
         ))}
@@ -196,15 +208,15 @@ export function CalendarView({
                 }
               }}
               className={cn(
-                "group flex min-h-0 flex-col overflow-hidden border-b border-r border-[var(--border)] p-1",
+                "flex min-h-0 min-w-0 flex-col overflow-hidden border-b border-r border-[var(--border)] p-1",
                 !inMonth && "bg-[var(--bg-sidebar)]",
               )}
             >
               <span
                 className={cn(
-                  "mb-0.5 self-end rounded-full px-1.5 text-[12px] tabular-nums",
+                  "mb-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center self-end rounded-full px-1 text-[12px] tabular-nums",
                   key === today
-                    ? "bg-[var(--accent)] text-white"
+                    ? "bg-[var(--accent)] font-medium text-white"
                     : inMonth
                       ? "text-[var(--text-secondary)]"
                       : "text-[var(--text-tertiary)]",
@@ -220,7 +232,8 @@ export function CalendarView({
                     draggable={editable}
                     onDragStart={() => setDragging(r.id)}
                     onClick={() => onOpenRecord(r.id)}
-                    className="easel-hover truncate rounded-[6px] bg-[var(--accent-bg)] px-1.5 py-0.5 text-left text-[12px] text-[var(--text-primary)] hover:brightness-95"
+                    title={primary ? String(r.cells[primary.id] ?? "") || undefined : undefined}
+                    className="easel-hover h-5 shrink-0 truncate rounded-[4px] bg-[var(--accent-bg)] px-1.5 text-left text-[12px] text-[var(--text-primary)] hover:brightness-95"
                   >
                     {primary ? String(r.cells[primary.id] ?? "") || "Unnamed record" : `#${r.id}`}
                   </button>
@@ -231,7 +244,7 @@ export function CalendarView({
         })}
       </div>
       {editable ? (
-        <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
+        <p className="mt-2 shrink-0 text-[12px] text-[var(--text-tertiary)] max-sm:hidden">
           Double-click a day to add a record; drag records between days to reschedule.
         </p>
       ) : null}

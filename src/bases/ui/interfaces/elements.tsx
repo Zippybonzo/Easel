@@ -6,6 +6,7 @@ import { compactNumber } from "@/lib/compact-number";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
+import { EmptyState } from "@/ui/empty-state";
 import { Input, Select } from "@/ui/inputs";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
@@ -24,7 +25,7 @@ import { useBase } from "../context";
 
 const Chart = dynamic(() => import("./chart"), {
   ssr: false,
-  loading: () => <Skeleton className="h-full w-full" radius={10} />,
+  loading: () => <Skeleton className="h-full w-full" radius={8} />,
 });
 
 export type PageState = {
@@ -121,7 +122,7 @@ function useChartData(el: InterfaceElement, state: PageState, grouped: boolean) 
 }
 
 const Unbound = ({ text = "Pick a table in the settings" }: { text?: string }) => (
-  <div className="flex h-full items-center justify-center text-[13px] text-[var(--text-tertiary)]">
+  <div className="flex h-full items-center justify-center px-4 text-center text-[13px] text-[var(--text-tertiary)] [text-wrap:balance]">
     {text}
   </div>
 );
@@ -161,7 +162,9 @@ function NumberElement({ el, state }: { el: InterfaceElement; state: PageState }
       : text;
   return (
     <div className="flex h-full flex-col justify-center px-4">
-      <div className="text-[13px] text-[var(--text-secondary)]">{el.config.title || "Records"}</div>
+      <div className="truncate text-[13px] text-[var(--text-secondary)]">
+        {el.config.title || "Records"}
+      </div>
       {points ? (
         <div
           className="easel-fade-up mt-1 truncate text-[32px] font-semibold tabular-nums leading-tight"
@@ -169,10 +172,12 @@ function NumberElement({ el, state }: { el: InterfaceElement; state: PageState }
         >
           {shown}
         </div>
-      ) : (
+      ) : error ? null : (
         <Skeleton className="mt-2 h-[34px] w-[60%]" />
       )}
-      {error ? <div className="text-[12px] text-[var(--danger)]">{error}</div> : null}
+      {error ? (
+        <div className="mt-1 line-clamp-2 text-[12px] text-[var(--danger)]">{error}</div>
+      ) : null}
     </div>
   );
 }
@@ -217,7 +222,7 @@ function ChartElement({ el, state }: { el: InterfaceElement; state: PageState })
         ) : points ? (
           <Chart kind={el.config.chart ?? "bar"} points={data} />
         ) : (
-          <Skeleton className="h-full w-full" radius={10} />
+          <Skeleton className="h-full w-full" radius={8} />
         )}
       </div>
     </div>
@@ -271,8 +276,8 @@ function ListElement({ el, state }: { el: InterfaceElement; state: PageState }) 
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-10 shrink-0 items-center px-3 text-[13px] font-medium">
-        {el.config.title || t?.name}
-        <span className="ml-2 text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
+        <span className="min-w-0 truncate">{el.config.title || t?.name}</span>
+        <span className="ml-2 shrink-0 text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
           {total.toLocaleString()}
         </span>
       </div>
@@ -290,6 +295,7 @@ function ListElement({ el, state }: { el: InterfaceElement; state: PageState }) 
               <button
                 key={r.id}
                 type="button"
+                aria-pressed={selected === r.id}
                 onClick={() => state.select(el.id, selected === r.id ? null : r.id)}
                 className={cn(
                   "easel-hover grid h-[36px] w-full items-center gap-3 border-t border-[var(--border)] px-3 text-left text-[13px]",
@@ -312,7 +318,16 @@ function ListElement({ el, state }: { el: InterfaceElement; state: PageState }) 
               </button>
             ))}
         {records && !records.length ? (
-          <p className="px-3 py-4 text-[13px] text-[var(--text-tertiary)]">No records</p>
+          <EmptyState
+            compact
+            className="border-t border-[var(--border)] py-6"
+            title="No records"
+            description={
+              Object.keys(state.filters).length
+                ? "Nothing matches the filters on this page."
+                : undefined
+            }
+          />
         ) : null}
       </div>
     </div>
@@ -347,9 +362,9 @@ function KanbanElement({ el, state }: { el: InterfaceElement; state: PageState }
           return (
             <div
               key={key ?? "none"}
-              className="flex w-[220px] shrink-0 flex-col rounded-[10px] bg-[var(--bg-sidebar)] p-1.5"
+              className="flex w-[220px] shrink-0 flex-col rounded-[8px] bg-[var(--bg-sidebar)] p-1.5"
             >
-              <div className="mb-1 flex items-center gap-2 px-1 text-[12px]">
+              <div className="mb-1 flex h-6 items-center gap-2 px-1 text-[12px]">
                 {o ? (
                   <Chip color={o.color}>{o.name}</Chip>
                 ) : (
@@ -363,8 +378,14 @@ function KanbanElement({ el, state }: { el: InterfaceElement; state: PageState }
                   <button
                     key={r.id}
                     type="button"
+                    aria-pressed={state.selected[el.id] === r.id}
                     onClick={() => state.select(el.id, r.id)}
-                    className="easel-hover rounded-[8px] bg-[var(--bg-primary)] px-2 py-1.5 text-left text-[13px] shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]"
+                    className={cn(
+                      "easel-hover rounded-[8px] bg-[var(--bg-primary)] px-2 py-1.5 text-left text-[13px] [overflow-wrap:anywhere]",
+                      state.selected[el.id] === r.id
+                        ? "shadow-[0_0_0_2px_var(--accent)]"
+                        : "shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]",
+                    )}
                   >
                     {primary
                       ? valueToText(primary, r.cells[primary.id]) || "Unnamed record"
@@ -422,7 +443,7 @@ function DetailElement({
           {el.config.title}
         </div>
       ) : null}
-      <h3 className="mb-3 text-[20px] font-semibold">
+      <h3 className="mb-3 text-[20px] font-semibold [overflow-wrap:anywhere] [text-wrap:balance]">
         {primary
           ? valueToText(primary, record.cells[primary.id]) || "Unnamed record"
           : `#${record.id}`}
@@ -501,6 +522,7 @@ function FilterElement({ el, state }: { el: InterfaceElement; state: PageState }
     control = (
       <Input
         placeholder="Type to filter"
+        aria-label={el.config.title || field.name}
         value={(current as string) ?? ""}
         onChange={(e) => set(e.target.value)}
         className="h-8"
@@ -508,7 +530,7 @@ function FilterElement({ el, state }: { el: InterfaceElement; state: PageState }
     );
   return (
     <div className="flex h-full flex-col justify-center gap-1 px-3">
-      <span className="text-[12px] text-[var(--text-secondary)]">
+      <span className="truncate text-[12px] text-[var(--text-secondary)]">
         {el.config.title || field.name}
       </span>
       {control}
@@ -534,10 +556,10 @@ function ButtonElement({ el, state }: { el: InterfaceElement; state: PageState }
           href={`/bf/${form.token}`}
           target="_blank"
           rel="noreferrer"
-          className="easel-hover easel-press inline-flex h-9 items-center rounded-[10px] px-4 text-[14px] font-medium"
+          className="easel-hover easel-press inline-flex h-9 min-w-0 max-w-full items-center rounded-[8px] px-4 text-[14px] font-medium hover:brightness-95"
           style={{ background: chipVar(el.config.color ?? "blue") }}
         >
-          {el.config.label || form.name}
+          <span className="truncate">{el.config.label || form.name}</span>
         </a>
       ) : (
         <Button
@@ -579,13 +601,23 @@ export function ElementView({
   switch (el.type) {
     case "heading":
       return (
-        <h2 className="flex h-full items-end px-3 pb-1 text-[22px] font-semibold">
-          {el.config.text || "Heading"}
+        <h2
+          className={cn(
+            "flex h-full items-end px-3 pb-1 text-[22px] font-semibold",
+            !el.config.text && "text-[var(--text-tertiary)]",
+          )}
+        >
+          <span className="min-w-0 truncate">{el.config.text || "Heading"}</span>
         </h2>
       );
     case "text":
       return (
-        <p className="easel-scroll h-full overflow-y-auto whitespace-pre-wrap px-3 py-2 text-[14px] text-[var(--text-secondary)]">
+        <p
+          className={cn(
+            "easel-scroll h-full overflow-y-auto whitespace-pre-wrap px-3 py-2 text-[14px] [overflow-wrap:anywhere]",
+            el.config.text ? "text-[var(--text-secondary)]" : "text-[var(--text-tertiary)]",
+          )}
+        >
           {el.config.text || "Text"}
         </p>
       );

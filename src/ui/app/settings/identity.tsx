@@ -2,12 +2,14 @@
 
 import { ApiError, apiDelete, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
-import { Button, iconButtonClass } from "@/ui/button";
+import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
 import { RefreshCw, Trash2, UserCog } from "@/ui/icons";
 import { Input, Select, Switch } from "@/ui/inputs";
 import { EntriesContextMenu } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
-import { useState } from "react";
+import { Tooltip } from "@/ui/tooltip";
+import { useRef, useState } from "react";
 import {
   SettingsEmpty,
   SettingsNote,
@@ -15,6 +17,7 @@ import {
   SettingsSection,
   SettingsSkeleton,
   SettingsTable,
+  rowDangerActionClass,
 } from "./primitives";
 import { usePolicy } from "./use-policy";
 
@@ -44,7 +47,9 @@ export function IdentitySettings({
   isOwner: boolean;
 }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const { policy, update } = usePolicy();
+  const savedInvite = useRef(workspace.settingsJson?.discordInviteUrl ?? "");
   const [linked, setLinked] = useState(!!workspace.discordGuildId);
   const [disconnecting, setDisconnecting] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -56,22 +61,57 @@ export function IdentitySettings({
       setRoleMappings((prev) =>
         prev.map((x) => (x.discordRoleId === mapping.discordRoleId ? { ...x, workspaceRole } : x)),
       );
-    } catch {
-      toast("Could not change the mapping", { tone: "error" });
-    }
-  };
-
-  const removeMapping = async (mapping: Mapping) => {
-    try {
-      await apiDelete(`/api/role-mappings?discordRoleId=${mapping.discordRoleId}`);
-      setRoleMappings((prev) => prev.filter((x) => x.discordRoleId !== mapping.discordRoleId));
-    } catch {
-      toast("Could not remove the mapping", { tone: "error" });
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Could not change the mapping", {
+        tone: "error",
+      });
     }
   };
 
   const roleName = (m: Mapping) =>
     guildRoles.find((r) => r.id === m.discordRoleId)?.name ?? m.label ?? m.discordRoleId;
+  const unmappedRoles = guildRoles.filter(
+    (r) => !roleMappings.some((m) => m.discordRoleId === r.id),
+  );
+
+  const removeMapping = async (mapping: Mapping) => {
+    const ok = await confirm({
+      title: `Remove the mapping for “@${roleName(mapping)}”?`,
+      description: "People with only this Discord role fall back to their next mapped role.",
+      confirmLabel: "Remove mapping",
+    });
+    if (!ok) return;
+    try {
+      await apiDelete(`/api/role-mappings?discordRoleId=${mapping.discordRoleId}`);
+      setRoleMappings((prev) => prev.filter((x) => x.discordRoleId !== mapping.discordRoleId));
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Could not remove the mapping", {
+        tone: "error",
+      });
+    }
+  };
+
+  const disconnect = async () => {
+    const ok = await confirm({
+      title: "Disconnect the Discord server?",
+      description:
+        "Everyone keeps their access and role. Roles stop syncing from Discord, and new people join with invite links.",
+      confirmLabel: "Disconnect server",
+    });
+    if (!ok) return;
+    setDisconnecting(true);
+    try {
+      await apiDelete("/api/workspace/discord");
+      setLinked(false);
+      toast("Discord server disconnected");
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Could not disconnect the server", {
+        tone: "error",
+      });
+    } finally {
+      setDisconnecting(false);
+    }
+  };
 
   return (
     <>
@@ -81,13 +121,15 @@ export function IdentitySettings({
             <SettingsRow
               label="Discord sign-in"
               description="Anyone can sign in with Discord. It cannot be turned off."
-              control={<span className="text-[13px] text-[var(--text-secondary)]">Always on</span>}
+              control={<span className="text-[14px] text-[var(--text-secondary)]">Always on</span>}
             />
             <SettingsRow
               label="Invite links"
-              description="Let people join as members with a link from Settings, People. Turning this off stops every existing link from working."
+              description="Let people join as members with a link made in People. Turning this off stops every existing link from working."
+              htmlFor="settings-allow-join-links"
               control={
                 <Switch
+                  id="settings-allow-join-links"
                   checked={policy.allowJoinLinks}
                   onCheckedChange={(v) => void update({ allowJoinLinks: v })}
                 />
@@ -96,8 +138,10 @@ export function IdentitySettings({
             <SettingsRow
               label="Sign up with a password"
               description="Let people without Discord create an account with a username and password from an invite link. Existing password sign-ins keep working."
+              htmlFor="settings-allow-password-signup"
               control={
                 <Switch
+                  id="settings-allow-password-signup"
                   checked={policy.allowPasswordSignup}
                   disabled={!policy.allowJoinLinks}
                   onCheckedChange={(v) => void update({ allowPasswordSignup: v })}
@@ -117,7 +161,7 @@ export function IdentitySettings({
           linked ? (
             <Button
               size="sm"
-              variant="subtle"
+              variant="outline"
               loading={syncing}
               onClick={async () => {
                 setSyncing(true);
@@ -125,7 +169,9 @@ export function IdentitySettings({
                   const res = await apiPost<{ synced: number; removed: number }>(
                     "/api/members/resync-roles",
                   );
-                  toast(`Synced ${res.synced} members, paused ${res.removed}`);
+                  toast(
+                    `Synced ${res.synced} ${res.synced === 1 ? "member" : "members"}, paused ${res.removed}`,
+                  );
                 } catch {
                   toast("Could not reach Discord", { tone: "error" });
                 } finally {
@@ -134,7 +180,7 @@ export function IdentitySettings({
               }}
             >
               {syncing ? null : <RefreshCw size={14} />}
-              Resync now
+              Resync roles
             </Button>
           ) : null
         }
@@ -152,28 +198,9 @@ export function IdentitySettings({
             isOwner && linked ? (
               <Button
                 size="sm"
-                variant="outline"
+                variant="danger"
                 loading={disconnecting}
-                onClick={async () => {
-                  if (
-                    !confirm(
-                      "Disconnect the Discord server? Everyone keeps their access and role, roles stop syncing from Discord, and new people join with invite links.",
-                    )
-                  )
-                    return;
-                  setDisconnecting(true);
-                  try {
-                    await apiDelete("/api/workspace/discord");
-                    setLinked(false);
-                    toast("Discord server disconnected");
-                  } catch (e) {
-                    toast(e instanceof ApiError ? e.message : "Could not disconnect", {
-                      tone: "error",
-                    });
-                  } finally {
-                    setDisconnecting(false);
-                  }
-                }}
+                onClick={() => void disconnect()}
               >
                 Disconnect
               </Button>
@@ -188,18 +215,23 @@ export function IdentitySettings({
             control={
               <Input
                 id="settings-discord-invite"
-                className="w-[260px]"
-                defaultValue={workspace.settingsJson?.discordInviteUrl ?? ""}
+                type="url"
+                className="w-[260px] max-w-full"
+                defaultValue={savedInvite.current}
                 placeholder="https://discord.gg/…"
                 onBlur={async (e) => {
                   const url = e.target.value.trim();
-                  if (url === (workspace.settingsJson?.discordInviteUrl ?? "")) return;
+                  if (url === savedInvite.current) return;
                   try {
                     await apiPatch("/api/workspace", { settings: { discordInviteUrl: url } });
+                    savedInvite.current = url;
                     toast("Saved");
                   } catch {
                     toast("Enter a full link, like https://discord.gg/abc", { tone: "error" });
                   }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
                 }}
               />
             }
@@ -217,7 +249,7 @@ export function IdentitySettings({
               <div data-head className="gap-3">
                 <span className="min-w-0 flex-1">Discord role</span>
                 <span className="w-[140px]">Workspace role</span>
-                <span className="w-7" />
+                <span className="w-7 shrink-0" />
               </div>
               {roleMappings.map((mapping) => (
                 <EntriesContextMenu
@@ -246,8 +278,10 @@ export function IdentitySettings({
                     },
                   ]}
                 >
-                  <div data-tr className="gap-3">
-                    <span className="min-w-0 flex-1 truncate">@{roleName(mapping)}</span>
+                  <div data-tr data-compact className="group gap-3">
+                    <span className="min-w-0 flex-1 truncate text-[14px]">
+                      @{roleName(mapping)}
+                    </span>
                     <span className="w-[140px]">
                       <Select
                         className="-ml-2"
@@ -256,22 +290,31 @@ export function IdentitySettings({
                         options={MAPPING_ROLES}
                       />
                     </span>
-                    <button
-                      type="button"
-                      className={iconButtonClass}
-                      aria-label={`Remove mapping for ${roleName(mapping)}`}
-                      onClick={() => void removeMapping(mapping)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    <Tooltip label="Remove mapping">
+                      <button
+                        type="button"
+                        className={rowDangerActionClass}
+                        aria-label={`Remove mapping for ${roleName(mapping)}`}
+                        onClick={() => void removeMapping(mapping)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </Tooltip>
                   </div>
                 </EntriesContextMenu>
               ))}
             </SettingsTable>
           ) : (
-            <SettingsEmpty>No Discord roles are mapped yet.</SettingsEmpty>
+            <SettingsEmpty
+              icon={<UserCog size={16} />}
+              description="Add one below to give people a workspace role from a Discord role."
+            >
+              No Discord roles are mapped yet
+            </SettingsEmpty>
           )}
-          {guildRoles.length ? (
+          {!guildRoles.length ? (
+            <SettingsNote>The Easel bot needs to be in your server to list its roles.</SettingsNote>
+          ) : unmappedRoles.length ? (
             <div className="pt-2">
               <Select
                 value=""
@@ -287,19 +330,17 @@ export function IdentitySettings({
                       ...prev,
                       { discordRoleId, workspaceRole: "member" },
                     ]);
-                  } catch {
-                    toast("Could not add the mapping", { tone: "error" });
+                  } catch (e) {
+                    toast(e instanceof ApiError ? e.message : "Could not add the mapping", {
+                      tone: "error",
+                    });
                   }
                 }}
-                className="-ml-2 text-[var(--text-secondary)]"
-                options={guildRoles
-                  .filter((r) => !roleMappings.some((m) => m.discordRoleId === r.id))
-                  .map((r) => ({ value: r.id, label: r.name }))}
+                className="-ml-2 font-medium text-[var(--text-secondary)]"
+                options={unmappedRoles.map((r) => ({ value: r.id, label: r.name }))}
               />
             </div>
-          ) : (
-            <SettingsNote>The Easel bot needs to be in your server to list its roles.</SettingsNote>
-          )}
+          ) : null}
         </SettingsSection>
       ) : null}
     </>

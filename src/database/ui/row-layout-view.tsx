@@ -61,7 +61,7 @@ export function RowLayoutView({
           <div
             role="tablist"
             aria-label="Page sections"
-            className="mb-4 flex flex-wrap gap-1 border-b border-[var(--border)] pb-2"
+            className="mb-4 flex flex-wrap gap-0.5 border-b border-[var(--border)] pb-2"
           >
             {layout.sections.map((section) => {
               if (section.type === "properties") groupIndex++;
@@ -74,10 +74,10 @@ export function RowLayoutView({
                   aria-selected={selected}
                   onClick={() => setTab(section.id)}
                   className={cn(
-                    "easel-hover h-7 rounded-full px-3 text-[13px] font-medium",
+                    "easel-hover h-7 max-w-full truncate rounded-[8px] px-2 text-[14px] font-medium",
                     selected
-                      ? "bg-[var(--bg-hover)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)]"
-                      : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
+                      ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
                   )}
                 >
                   {sectionLabel(section, groupIndex)}

@@ -5,7 +5,7 @@ import { apiGet } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
-import { Database, FileSpreadsheet, Link2, Sheet, Upload } from "@/ui/icons";
+import { Database, FileSpreadsheet, Link2, Loader2, Sheet, Upload } from "@/ui/icons";
 import { Checkbox, Input, Select, Textarea } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useMemo, useRef, useState } from "react";
@@ -49,11 +49,25 @@ const IMPORTABLE: FieldType[] = [
 
 const tabClass = (on: boolean) =>
   cn(
-    "easel-hover flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-[13px]",
+    "easel-hover flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-[14px] disabled:pointer-events-none",
     on
       ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
-      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
+      : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-40",
   );
+
+const SOURCES: { id: Source; label: string; Glyph: typeof Upload }[] = [
+  { id: "file", label: "File", Glyph: Upload },
+  { id: "paste", label: "Paste", Glyph: Sheet },
+  { id: "gsheet", label: "Google Sheets", Glyph: FileSpreadsheet },
+  { id: "url", label: "From a URL", Glyph: Link2 },
+  { id: "database", label: "Easel database", Glyph: Database },
+];
+
+/** A `Select` drawn as a field: bordered, with the chevron at the far end. */
+const boxedSelect =
+  "h-7 min-w-0 justify-between shadow-[inset_0_0_0_1px_var(--border)] [&>span:first-child]:truncate";
+const optionRow = "flex min-h-7 cursor-pointer items-center gap-2 text-[14px]";
+const hintClass = "text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]";
 
 export function ImportDialog({
   mode,
@@ -92,6 +106,14 @@ export function ImportDialog({
         (f) => STORED_TYPES.has(f.type) && f.type !== "attachment" && f.type !== "user",
       )
     : [];
+
+  const pickSource = (next: Source) => {
+    setSource(next);
+    if (next === "database" && !databases)
+      apiGet<{ databases: { id: string; title: string }[] }>("/api/databases")
+        .then((r) => setDatabases(r.databases))
+        .catch(() => setDatabases([]));
+  };
 
   const sheet = sheets?.[sheetIndex] ?? null;
   const header = useMemo(
@@ -179,7 +201,7 @@ export function ImportDialog({
       setRemote({ kind, url });
       analyse([{ name: kind === "gsheet" ? "Google Sheet" : "Imported data", rows: res.rows }]);
     } catch (e) {
-      toast((e as Error).message, { tone: "error" });
+      toast((e as Error).message || "Could not fetch that link", { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -194,7 +216,7 @@ export function ImportDialog({
       if (!res.ok) throw new Error("Could not read that database");
       analyse([{ name: title, rows: parseDelimited(await res.text()) }]);
     } catch (e) {
-      toast((e as Error).message, { tone: "error" });
+      toast((e as Error).message || "Could not read that database", { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -335,7 +357,7 @@ export function ImportDialog({
       toast("Import finished");
       onDone(target);
     } catch (e) {
-      toast((e as Error).message, { tone: "error" });
+      toast((e as Error).message || "The import did not finish", { tone: "error" });
       setBusy(false);
     }
   };
@@ -368,77 +390,63 @@ export function ImportDialog({
           title={
             mode === "new"
               ? "Import a table"
-              : `Import into ${table(tableId ?? "")?.name ?? "table"}`
+              : `Import into “${table(tableId ?? "")?.name ?? "this table"}”`
           }
           description={
             sheets
-              ? `${body.length.toLocaleString()} rows · ${included} of ${columns.length} columns`
+              ? `${body.length.toLocaleString()} row${body.length === 1 ? "" : "s"} · ${included} of ${columns.length} column${columns.length === 1 ? "" : "s"}`
               : "Bring in data from a file, a spreadsheet, the web or another Easel database."
           }
         />
         <DialogBody className="min-h-[360px]">
           {!sheets ? (
             <>
-              <div className="mb-4 flex flex-wrap gap-1">
-                <button
-                  type="button"
-                  className={tabClass(source === "file")}
-                  onClick={() => setSource("file")}
-                >
-                  <Upload size={14} /> File
-                </button>
-                <button
-                  type="button"
-                  className={tabClass(source === "paste")}
-                  onClick={() => setSource("paste")}
-                >
-                  <Sheet size={14} /> Paste
-                </button>
-                <button
-                  type="button"
-                  className={tabClass(source === "gsheet")}
-                  onClick={() => setSource("gsheet")}
-                >
-                  <FileSpreadsheet size={14} /> Google Sheets
-                </button>
-                <button
-                  type="button"
-                  className={tabClass(source === "url")}
-                  onClick={() => setSource("url")}
-                >
-                  <Link2 size={14} /> From a URL
-                </button>
-                <button
-                  type="button"
-                  className={tabClass(source === "database")}
-                  onClick={() => {
-                    setSource("database");
-                    if (!databases)
-                      apiGet<{ databases: { id: string; title: string }[] }>("/api/databases")
-                        .then((r) => setDatabases(r.databases))
-                        .catch(() => setDatabases([]));
-                  }}
-                >
-                  <Database size={14} /> Easel database
-                </button>
+              <div className="mb-4 flex flex-wrap gap-0.5" role="tablist" aria-label="Import from">
+                {SOURCES.map(({ id, label, Glyph }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={source === id}
+                    disabled={busy}
+                    className={tabClass(source === id)}
+                    onClick={() => pickSource(id)}
+                  >
+                    <Glyph size={14} aria-hidden className="shrink-0" /> {label}
+                  </button>
+                ))}
               </div>
               {source === "file" ? (
-                <button
-                  type="button"
-                  onClick={() => fileInput.current?.click()}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    const f = e.dataTransfer.files[0];
-                    if (f) void readFile(f);
-                  }}
-                  className="easel-hover flex h-[220px] w-full flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed border-[var(--border-strong)] text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                >
-                  <Upload size={22} className="text-[var(--text-tertiary)]" />
-                  {busy ? "Reading…" : "Drop a .csv, .tsv or .xlsx file, or click to choose"}
-                  <span className="text-[12px] text-[var(--text-tertiary)]">
-                    Parsed in your browser and sent in chunks, so large files are fine
-                  </span>
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-busy={busy || undefined}
+                    onClick={() => fileInput.current?.click()}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const f = e.dataTransfer.files[0];
+                      if (f) void readFile(f);
+                    }}
+                    className="easel-hover flex h-[220px] w-full flex-col items-center justify-center gap-2 rounded-[12px] border border-dashed border-[var(--border-strong)] px-4 text-center text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none"
+                  >
+                    <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
+                      {busy ? (
+                        <Loader2 size={16} aria-hidden className="easel-spin" />
+                      ) : (
+                        <Upload size={16} aria-hidden />
+                      )}
+                    </span>
+                    <span className="font-medium [text-wrap:balance]">
+                      {busy
+                        ? "Reading the file…"
+                        : "Drop a .csv, .tsv or .xlsx file, or click to choose"}
+                    </span>
+                    <span className="text-[12px] text-[var(--text-tertiary)] [text-wrap:pretty]">
+                      Parsed in your browser and sent in chunks, so large files are fine.
+                    </span>
+                  </button>
                   <input
                     ref={fileInput}
                     type="file"
@@ -446,7 +454,7 @@ export function ImportDialog({
                     hidden
                     onChange={(e) => e.target.files?.[0] && void readFile(e.target.files[0])}
                   />
-                </button>
+                </>
               ) : null}
               {source === "paste" ? (
                 <div className="flex flex-col gap-2">
@@ -454,8 +462,10 @@ export function ImportDialog({
                     rows={10}
                     value={pasted}
                     onChange={(e) => setPasted(e.target.value)}
+                    aria-label="Pasted data"
+                    spellCheck={false}
                     placeholder="Paste cells copied from a spreadsheet, or CSV text"
-                    className="font-mono text-[12px]"
+                    className="font-mono text-[13px] leading-[18px]"
                   />
                   <Button
                     variant="primary"
@@ -471,6 +481,11 @@ export function ImportDialog({
                 <div className="flex flex-col gap-2">
                   <Input
                     value={link}
+                    type="url"
+                    inputMode="url"
+                    aria-label={
+                      source === "gsheet" ? "Google Sheets link" : "Link to a CSV or JSON file"
+                    }
                     onChange={(e) => setLink(e.target.value)}
                     placeholder={
                       source === "gsheet"
@@ -478,7 +493,7 @@ export function ImportDialog({
                         : "https://example.com/data.csv or .json"
                     }
                   />
-                  <p className="text-[12px] text-[var(--text-tertiary)]">
+                  <p className="text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
                     {source === "gsheet"
                       ? "The sheet must be shared as “Anyone with the link can view”. The tab in the link is the one imported."
                       : "Public CSV or JSON (an array of objects) up to 8 MB."}
@@ -499,19 +514,15 @@ export function ImportDialog({
                       )
                     }
                   >
-                    Fetch
+                    Fetch data
                   </Button>
                 </div>
               ) : null}
               {source === "database" ? (
-                <div className="flex flex-col gap-0.5">
-                  {databases === null ? (
-                    <p className="text-[13px] text-[var(--text-tertiary)]">Loading databases…</p>
-                  ) : null}
+                <div className="flex flex-col gap-px">
+                  {databases === null ? <p className={hintClass}>Loading databases…</p> : null}
                   {databases?.length === 0 ? (
-                    <p className="text-[13px] text-[var(--text-tertiary)]">
-                      No databases you can open.
-                    </p>
+                    <p className={hintClass}>There are no databases you can open yet.</p>
                   ) : null}
                   {databases?.map((d) => (
                     <button
@@ -519,10 +530,14 @@ export function ImportDialog({
                       type="button"
                       disabled={busy}
                       onClick={() => void fetchDatabase(d.id, d.title)}
-                      className="easel-hover flex h-[32px] items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
+                      className="easel-hover flex min-h-[30px] items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40"
                     >
-                      <Database size={14} className="text-[var(--text-tertiary)]" />{" "}
-                      {d.title || "Untitled"}
+                      <Database
+                        size={15}
+                        aria-hidden
+                        className="shrink-0 text-[var(--text-secondary)]"
+                      />
+                      <span className="min-w-0 flex-1 truncate">{d.title || "Untitled"}</span>
                     </button>
                   ))}
                 </div>
@@ -530,12 +545,13 @@ export function ImportDialog({
             </>
           ) : (
             <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {mode === "new" && !allSheets ? (
-                  <label className="flex items-center gap-2 text-[13px]">
+                  <label className="flex items-center gap-2 text-[14px]">
                     Table name
                     <Input
                       value={tableName}
+                      maxLength={120}
                       onChange={(e) => setTableName(e.target.value)}
                       className="h-7 w-[200px]"
                     />
@@ -547,17 +563,17 @@ export function ImportDialog({
                       value={String(sheetIndex)}
                       onValueChange={(v) => analyse(sheets, Number(v))}
                       options={sheets.map((s, i) => ({ value: String(i), label: s.name }))}
-                      className="h-7 shadow-[inset_0_0_0_1px_var(--border)]"
+                      className={cn(boxedSelect, "max-w-[220px]")}
                     />
                     {mode === "new" ? (
-                      <label className="flex items-center gap-2 text-[13px]">
-                        <Checkbox checked={allSheets} onCheckedChange={setAllSheets} /> Import every
-                        sheet as its own table
+                      <label className={optionRow}>
+                        <Checkbox checked={allSheets} onCheckedChange={setAllSheets} />
+                        Import every sheet as its own table
                       </label>
                     ) : null}
                   </>
                 ) : null}
-                <label className="flex items-center gap-2 text-[13px]">
+                <label className={optionRow}>
                   <Checkbox
                     checked={hasHeader}
                     onCheckedChange={(v) => {
@@ -569,20 +585,20 @@ export function ImportDialog({
                 </label>
               </div>
               {allSheets ? (
-                <p className="text-[13px] text-[var(--text-secondary)]">
+                <p className={hintClass}>
                   Every sheet becomes a table; field types are detected per sheet.
                 </p>
               ) : (
-                <div className="easel-scroll overflow-x-auto rounded-[10px] border border-[var(--border)]">
-                  <table className="text-[13px]">
+                <div className="easel-scroll overflow-x-auto rounded-[8px] border border-[var(--border)]">
+                  <table className="border-separate border-spacing-0 text-[13px] [&_td:last-child]:border-r-0 [&_th:last-child]:border-r-0 [&_tr:last-child>td]:border-b-0">
                     <thead>
                       <tr>
                         {columns.map((col, c) => (
                           <th
                             key={c}
-                            className="min-w-[180px] border-b border-r border-[var(--border)] p-2 text-left align-top font-normal"
+                            className="min-w-[180px] max-w-[240px] border-b border-r border-[var(--border)] bg-[var(--bg-secondary)] p-2 text-left align-top font-normal"
                           >
-                            <label className="mb-1.5 flex items-center gap-1.5">
+                            <label className="mb-1.5 flex min-w-0 cursor-pointer items-center gap-2">
                               <Checkbox
                                 checked={col.include}
                                 onCheckedChange={(v) =>
@@ -591,7 +607,9 @@ export function ImportDialog({
                                   )
                                 }
                               />
-                              <span className="truncate font-medium">{header[c]}</span>
+                              <span className="min-w-0 truncate font-medium" title={header[c]}>
+                                {header[c]}
+                              </span>
                             </label>
                             {mode === "new" ? (
                               <Select
@@ -618,9 +636,16 @@ export function ImportDialog({
                                 ).map((t) => ({
                                   value: t,
                                   label: FIELD_META[t].label,
-                                  icon: <Icon name={FIELD_META[t].icon} size={13} />,
+                                  icon: (
+                                    <Icon
+                                      name={FIELD_META[t].icon}
+                                      size={14}
+                                      className="shrink-0 text-[var(--text-tertiary)]"
+                                    />
+                                  ),
                                 }))}
-                                className="h-7 w-full shadow-[inset_0_0_0_1px_var(--border)]"
+                                disabled={!col.include}
+                                className={cn(boxedSelect, "w-full bg-[var(--bg-primary)]")}
                               />
                             ) : (
                               <Select
@@ -639,14 +664,20 @@ export function ImportDialog({
                                   )
                                 }
                                 options={[
-                                  { value: "none", label: "Skip" },
+                                  { value: "none", label: "Skip this column" },
                                   ...existing.map((f) => ({
                                     value: f.id,
                                     label: f.name,
-                                    icon: <Icon name={FIELD_META[f.type].icon} size={13} />,
+                                    icon: (
+                                      <Icon
+                                        name={FIELD_META[f.type].icon}
+                                        size={14}
+                                        className="shrink-0 text-[var(--text-tertiary)]"
+                                      />
+                                    ),
                                   })),
                                 ]}
-                                className="h-7 w-full shadow-[inset_0_0_0_1px_var(--border)]"
+                                className={cn(boxedSelect, "w-full bg-[var(--bg-primary)]")}
                               />
                             )}
                           </th>
@@ -660,7 +691,7 @@ export function ImportDialog({
                             <td
                               key={c}
                               className={cn(
-                                "max-w-[240px] truncate border-b border-r border-[var(--border)] px-2 py-1.5",
+                                "h-[30px] max-w-[240px] truncate border-b border-r border-[var(--border)] px-2",
                                 !col.include && "text-[var(--text-tertiary)]",
                               )}
                             >
@@ -674,7 +705,7 @@ export function ImportDialog({
                 </div>
               )}
               {mode === "existing" ? (
-                <label className="flex items-center gap-2 text-[13px]">
+                <label className="flex flex-wrap items-center gap-2 text-[14px]">
                   Match existing records on
                   <Select
                     value={keyField ?? "none"}
@@ -688,12 +719,12 @@ export function ImportDialog({
                           label: existing.find((f) => f.id === c.target)?.name ?? c.name,
                         })),
                     ]}
-                    className="h-7 shadow-[inset_0_0_0_1px_var(--border)]"
+                    className={boxedSelect}
                   />
                 </label>
               ) : null}
               {remote && canManage ? (
-                <label className="flex items-center gap-2 text-[13px]">
+                <label className={cn(optionRow, "flex-wrap")}>
                   <Checkbox
                     checked={syncHours !== null}
                     onCheckedChange={(v) => setSyncHours(v ? 24 : null)}
@@ -708,14 +739,21 @@ export function ImportDialog({
                         label:
                           h === 1 ? "every hour" : h === 168 ? "every week" : `every ${h} hours`,
                       }))}
-                      className="h-7 shadow-[inset_0_0_0_1px_var(--border)]"
+                      className={boxedSelect}
                     />
                   ) : null}
                 </label>
               ) : null}
               {progress ? (
                 <div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-hover)]">
+                  <div
+                    role="progressbar"
+                    aria-label="Import progress"
+                    aria-valuemin={0}
+                    aria-valuemax={progress.total}
+                    aria-valuenow={progress.done}
+                    className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-hover)]"
+                  >
                     <div
                       className="h-full rounded-full bg-[var(--accent)] transition-[width]"
                       style={{

@@ -1,9 +1,10 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { ArrowUp } from "@/ui/icons";
+import { ArrowUp, Loader2 } from "@/ui/icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../avatar";
+import { Tooltip } from "../tooltip";
 import {
   type Draft,
   activeMentionQuery,
@@ -121,20 +122,26 @@ export function Composer({
               }}
               onMouseEnter={() => setIndex(i)}
               className={cn(
-                "flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+                "flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
                 i === index ? "bg-[var(--bg-hover)]" : "",
               )}
             >
               <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={20} />
               <span className="min-w-0 flex-1 truncate">{m.name}</span>
-              <span className="truncate text-[12px] text-[var(--text-tertiary)]">{m.username}</span>
+              <span className="max-w-[40%] shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
+                {m.username}
+              </span>
             </button>
           ))}
         </div>
       ) : null}
-      <div className="flex items-end gap-1 rounded-[10px] bg-[var(--bg-input)] py-1 pl-2.5 pr-1 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]">
+      <div
+        aria-busy={busy || undefined}
+        className="flex items-end gap-1 rounded-[8px] bg-[var(--bg-input)] py-1 pl-2 pr-1 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]"
+      >
         <textarea
           ref={ref}
+          data-bare
           rows={1}
           value={draft.text}
           placeholder={placeholder}
@@ -178,28 +185,38 @@ export function Composer({
               onCancel();
             }
           }}
-          className="max-h-40 min-h-[24px] flex-1 resize-none bg-transparent py-0.5 text-[14px] leading-[20px] outline-none placeholder:text-[var(--text-tertiary)] focus-visible:shadow-none"
+          className="easel-scroll max-h-40 min-h-[24px] min-w-0 flex-1 resize-none bg-transparent py-0.5 text-[14px] leading-[20px] outline-none placeholder:text-[var(--text-tertiary)]"
         />
-        <button
-          type="button"
-          onClick={submit}
-          disabled={busy || isEmptyDraft(draft)}
-          aria-label={submitLabel}
-          title={submitLabel}
-          className={cn(
-            "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
-            isEmptyDraft(draft)
-              ? "bg-[var(--bg-hover)] text-[var(--text-tertiary)]"
-              : "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]",
-          )}
-        >
-          <ArrowUp size={14} />
-        </button>
+        <Tooltip label={submitLabel} shortcut="Enter" side="top">
+          <button
+            type="button"
+            onClick={submit}
+            disabled={busy || isEmptyDraft(draft)}
+            aria-label={submitLabel}
+            aria-busy={busy || undefined}
+            className={cn(
+              "easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-full disabled:cursor-default",
+              isEmptyDraft(draft)
+                ? "bg-[var(--bg-hover)] text-[var(--text-tertiary)]"
+                : "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]",
+            )}
+          >
+            {busy ? (
+              <Loader2 size={14} className="easel-spin" aria-hidden />
+            ) : (
+              <ArrowUp size={14} aria-hidden />
+            )}
+          </button>
+        </Tooltip>
       </div>
       {onCancel ? (
-        <div className="mt-1 text-[12px] text-[var(--text-tertiary)]">
+        <div className="mt-1 px-0.5 text-[12px] text-[var(--text-tertiary)]">
           Escape to{" "}
-          <button type="button" className="underline" onClick={onCancel}>
+          <button
+            type="button"
+            className="easel-hover underline underline-offset-2 hover:text-[var(--text-secondary)]"
+            onClick={onCancel}
+          >
             cancel
           </button>
         </div>

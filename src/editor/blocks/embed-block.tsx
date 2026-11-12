@@ -20,6 +20,7 @@ import {
 import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -95,16 +96,18 @@ function LinkForm({
         if (!canEmbed(url, location.origin))
           return setError(
             url.startsWith(location.origin)
-              ? "Pages from this workspace can't be embedded. Use Link to page instead."
-              : "Enter a valid https link",
+              ? "Pages from this workspace can’t be embedded. Use Link to page instead."
+              : "That isn’t a valid link. Paste a full address that starts with https://",
           );
         if (spec && !matchesProvider(url, provider))
-          return setError(`That doesn't look like a ${name} link`);
+          return setError(`That doesn’t look like a ${name} link`);
         onSubmit(url);
       }}
     >
       <Input
         autoFocus
+        aria-label="Link"
+        aria-invalid={!!error || undefined}
         value={draft}
         placeholder={name && provider !== "widget" ? `Paste a ${name} link…` : "Paste in https://…"}
         onChange={(e) => {
@@ -116,9 +119,11 @@ function LinkForm({
       <Button type="submit" variant="primary" size="sm" disabled={!draft.trim()}>
         Embed link
       </Button>
-      <div className="text-center text-[12px] leading-[16px] text-[var(--text-tertiary)]">
+      <div className="text-center text-[12px] leading-[16px] text-[var(--text-tertiary)] [text-wrap:pretty]">
         {error ? (
-          <span className="text-[var(--danger)]">{error}</span>
+          <span role="alert" className="text-[var(--danger)]">
+            {error}
+          </span>
         ) : spec ? (
           spec.hint
         ) : (
@@ -150,7 +155,7 @@ function EmbedPlaceholder({ block, editor }: { block: any; editor: any }) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setOpen(true)}
         >
-          <Globe size={18} className="shrink-0" />
+          <Globe size={16} className="shrink-0 text-[var(--text-tertiary)]" />
           {label}
         </button>
       </PopoverAnchor>
@@ -192,17 +197,17 @@ function EmbedNotice({
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[14px] font-medium text-[var(--text-primary)]">{title}</div>
-        <div className="truncate text-[12px] text-[var(--text-tertiary)]">{detail}</div>
+        <div className="truncate text-[12px] text-[var(--text-secondary)]">{detail}</div>
       </div>
       {actions}
       <a
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="easel-hover inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        className="easel-hover inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
       >
         Open
-        <ArrowUpRight size={13} />
+        <ArrowUpRight size={14} />
       </a>
     </div>
   );
@@ -263,8 +268,8 @@ function GistEmbed({ url, height }: { url: string; height: number }) {
       <EmbedNotice
         url={url}
         icon={<Link2 size={16} />}
-        title="This gist couldn't be loaded"
-        detail={url}
+        title="Couldn’t load this gist"
+        detail="GitHub didn’t return it. It may be private, deleted or rate limited."
       />
     );
   return (
@@ -338,6 +343,7 @@ function EmbedView({ block, editor }: { block: any; editor: any }) {
   const [live, setLive] = useState<{ width: number; height: number } | null>(null);
   const [captioning, setCaptioning] = useState(false);
   const [editing, setEditing] = useState(false);
+  const { toast } = useToast();
 
   const detected = (provider || providerOf(url) || "") as string;
   const native = detected === "gist";
@@ -410,7 +416,7 @@ function EmbedView({ block, editor }: { block: any; editor: any }) {
       <EmbedNotice
         url={url}
         icon={<Link2 size={16} />}
-        title="This link can't be embedded"
+        title="This link can’t be embedded"
         detail={sameOrigin ? "Pages from this workspace can be linked or mentioned instead" : url}
       />
     );
@@ -419,17 +425,17 @@ function EmbedView({ block, editor }: { block: any; editor: any }) {
       <EmbedNotice
         url={url}
         icon={<ShieldAlert size={16} />}
-        title={`${host} doesn't allow embedding`}
-        detail="The site blocks being shown inside other pages"
+        title={`${host} doesn’t allow embedding`}
+        detail="The site blocks being shown inside other pages. Open it, or keep it as a bookmark."
         actions={
           editable ? (
             <Button
               size="sm"
               variant="outline"
-              className="h-7 shrink-0 text-[13px]"
+              className="shrink-0"
               onClick={() => editor.updateBlock(block, { type: "bookmark", props: { url } } as any)}
             >
-              <Bookmark size={13} />
+              <Bookmark size={14} />
               Bookmark
             </Button>
           ) : null
@@ -500,7 +506,7 @@ function EmbedView({ block, editor }: { block: any; editor: any }) {
               ) : null}
               {editable ? (
                 <BarButton
-                  label="Caption"
+                  label={caption ? "Edit caption" : "Add caption"}
                   active={!!caption || captioning}
                   onClick={() => setCaptioning(true)}
                 >
@@ -509,7 +515,7 @@ function EmbedView({ block, editor }: { block: any; editor: any }) {
               ) : null}
               <BarButton
                 label="View original"
-                onClick={() => window.open(url, "_blank", "noopener")}
+                onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
               >
                 <ExternalLink size={14} />
               </BarButton>
@@ -526,7 +532,12 @@ function EmbedView({ block, editor }: { block: any; editor: any }) {
                     </MenuItem>
                     <MenuItem
                       icon={<Copy size={15} />}
-                      onSelect={() => void navigator.clipboard.writeText(url).catch(() => {})}
+                      onSelect={() =>
+                        void navigator.clipboard
+                          .writeText(url)
+                          .then(() => toast("Link copied"))
+                          .catch(() => toast("Couldn’t copy the link", { tone: "error" }))
+                      }
                     >
                       Copy link
                     </MenuItem>

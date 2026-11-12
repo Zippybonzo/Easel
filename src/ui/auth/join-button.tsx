@@ -23,7 +23,8 @@ export function JoinButton({ token, workspaceName }: { token: string; workspaceN
       <button
         type="button"
         disabled={busy}
-        className={`${AUTH_SUBMIT_CLASS} flex items-center justify-center gap-2 disabled:opacity-70`}
+        aria-busy={busy || undefined}
+        className={AUTH_SUBMIT_CLASS}
         onClick={async () => {
           setBusy(true);
           setError(null);
@@ -34,16 +35,20 @@ export function JoinButton({ token, workspaceName }: { token: string; workspaceN
             const reason = e instanceof ApiError ? (e.details as any)?.reason : null;
             setError(
               (reason && FAILURES[reason]) ||
-                (e instanceof ApiError ? e.message : "Could not join. Try again."),
+                (e instanceof ApiError ? e.message : "Couldn’t join the workspace. Try again."),
             );
             setBusy(false);
           }
         }}
       >
-        {busy ? <Loader2 size={16} className="animate-spin" /> : null}
-        Join {workspaceName}
+        {busy ? <Loader2 size={16} className="easel-spin shrink-0" aria-hidden /> : null}
+        <span className="min-w-0 truncate">Join {workspaceName}</span>
       </button>
-      {error ? <p className="text-[13px] text-[var(--color-text-red)]">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-[13px] leading-[18px] text-[var(--danger)]">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

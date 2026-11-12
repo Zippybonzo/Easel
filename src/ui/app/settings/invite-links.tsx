@@ -3,12 +3,20 @@
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
 import { Check, Copy, Link2, Trash2 } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { EntriesContextMenu } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
-import { SettingsEmpty, SettingsSection } from "./primitives";
+import {
+  SettingsEmpty,
+  SettingsSection,
+  SettingsSkeleton,
+  SettingsTable,
+  rowDangerActionClass,
+} from "./primitives";
 
 type JoinLink = {
   id: string;
@@ -48,11 +56,12 @@ function describe(link: JoinLink): string {
     link.expiresAt ? `expires ${relativeTime(link.expiresAt)}` : "never expires",
   ];
   if (link.createdBy) parts.push(`created by ${link.createdBy.name}`);
-  return parts.join(", ");
+  return parts.join(" · ");
 }
 
 export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [links, setLinks] = useState<JoinLink[] | null>(null);
   const [expiry, setExpiry] = useState("7");
   const [uses, setUses] = useState("unlimited");
@@ -70,8 +79,10 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
       await navigator.clipboard.writeText(linkUrl(link.path));
       setCopied(link.id);
       window.setTimeout(() => setCopied((id) => (id === link.id ? null : id)), 1600);
+      return true;
     } catch {
       toast("Could not copy the link", { tone: "error" });
+      return false;
     }
   };
 
@@ -83,8 +94,7 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
         maxUses: uses === "unlimited" ? null : Number(uses),
       });
       setLinks((prev) => [res.link, ...(prev ?? [])]);
-      await copy(res.link);
-      toast("Invite link created and copied");
+      if (await copy(res.link)) toast("Invite link created and copied");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Could not create an invite link", {
         tone: "error",
@@ -95,9 +105,16 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
   };
 
   const revoke = async (link: JoinLink) => {
+    const ok = await confirm({
+      title: "Turn off this invite link?",
+      description: "Nobody can join with it any more. People who already joined keep their access.",
+      confirmLabel: "Turn off link",
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/workspace/join-links/${link.id}`);
       setLinks((prev) => (prev ?? []).filter((l) => l.id !== link.id));
+      toast("Invite link turned off");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Could not turn off that link", { tone: "error" });
     }
@@ -106,10 +123,15 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
   return (
     <SettingsSection
       title="Invite links"
-      description={`Anyone with a link can join as a member, with Discord or a username and password.${discordLinked ? " They don't need to be in the Discord server." : ""}`}
+      description={`Anyone with a link can join as a member, with Discord or a username and password.${discordLinked ? " They don’t need to be in the Discord server." : ""}`}
     >
-      <div className="flex flex-wrap items-center gap-1 py-2" data-settings-row>
-        <Select value={expiry} onValueChange={setExpiry} options={EXPIRY_OPTIONS} />
+      <div className="flex flex-wrap items-center gap-1 py-2.5" data-settings-row>
+        <Select
+          className="-ml-2"
+          value={expiry}
+          onValueChange={setExpiry}
+          options={EXPIRY_OPTIONS}
+        />
         <Select value={uses} onValueChange={setUses} options={USE_OPTIONS} />
         <Button size="sm" variant="primary" className="ml-auto" loading={creating} onClick={create}>
           {creating ? null : <Link2 size={14} />}
@@ -118,9 +140,9 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
       </div>
 
       {links === null ? (
-        <div className="easel-skeleton my-2 h-10 w-full" />
+        <SettingsSkeleton rows={1} table />
       ) : links.length ? (
-        <ul className="flex flex-col">
+        <SettingsTable>
           {links.map((link) => (
             <EntriesContextMenu
               key={link.id}
@@ -129,7 +151,7 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
                   type: "item",
                   label: "Copy link",
                   icon: <Copy size={15} />,
-                  onSelect: () => void copy(link),
+                  onSelect: () => void copy(link).then((ok) => ok && toast("Link copied")),
                 },
                 { type: "separator" },
                 {
@@ -141,33 +163,44 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
                 },
               ]}
             >
-              <li className="flex min-h-[48px] items-center gap-3 border-b border-[var(--border)] py-1.5 last:border-b-0">
+              <div data-tr className="group gap-3 py-1.5">
                 <Link2 size={16} className="shrink-0 text-[var(--text-tertiary)]" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono text-[12px]">{linkUrl(link.path)}</p>
-                  <p className="truncate text-[12px] text-[var(--text-secondary)]">
+                  <p className="truncate font-mono text-[12px] leading-5">{linkUrl(link.path)}</p>
+                  <p className="truncate text-[12px] leading-4 tabular-nums text-[var(--text-secondary)]">
                     {describe(link)}
                   </p>
                 </div>
-                <Button size="sm" variant="subtle" onClick={() => copy(link)}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="min-w-[78px]"
+                  onClick={() => void copy(link)}
+                >
                   {copied === link.id ? <Check size={14} /> : <Copy size={14} />}
                   {copied === link.id ? "Copied" : "Copy"}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="subtle"
-                  aria-label="Turn off link"
-                  title="Turn off link"
-                  onClick={() => revoke(link)}
-                >
-                  <Trash2 size={14} />
-                </Button>
-              </li>
+                <Tooltip label="Turn off link">
+                  <button
+                    type="button"
+                    aria-label="Turn off link"
+                    className={rowDangerActionClass}
+                    onClick={() => void revoke(link)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </Tooltip>
+              </div>
             </EntriesContextMenu>
           ))}
-        </ul>
+        </SettingsTable>
       ) : (
-        <SettingsEmpty>No active invite links.</SettingsEmpty>
+        <SettingsEmpty
+          icon={<Link2 size={16} />}
+          description="Create a link and send it to the people you want to invite."
+        >
+          No active invite links
+        </SettingsEmpty>
       )}
     </SettingsSection>
   );

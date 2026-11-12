@@ -130,7 +130,7 @@ export function WidgetSettings({
     <div className="flex flex-col">
       <TitleField widget={widget} placeholder={widgetDisplayTitle(widget, schema)} />
       <ChoiceRow
-        icon={presetMeta[preset].icon(16)}
+        icon={presetMeta[preset].icon(15)}
         label="Type"
         value={preset}
         disabled={readOnly}
@@ -138,21 +138,21 @@ export function WidgetSettings({
           group.presets.map((p) => ({
             value: p,
             label: presetMeta[p].label,
-            icon: presetMeta[p].icon(14),
+            icon: presetMeta[p].icon(15),
           })),
         )}
         onChange={(next: WidgetPreset) => change((w) => convertWidget(w, next, schema))}
       />
       {accessible.length > 1 || !source?.accessible ? (
         <ChoiceRow
-          icon={<Database size={16} />}
+          icon={<Database size={15} />}
           label="Data source"
           value={widget.sourceId}
           disabled={readOnly}
           options={accessible.map((s) => ({
             value: s.id,
             label: sourceTitle(s),
-            icon: <PageIcon icon={s.icon} size={14} kind="database" />,
+            icon: <PageIcon icon={s.icon} size={15} kind="database" />,
           }))}
           onChange={(id) => {
             if (id === widget.sourceId) return;
@@ -161,7 +161,7 @@ export function WidgetSettings({
         />
       ) : null}
       <SettingRow
-        icon={<Filter size={16} />}
+        icon={<Filter size={15} />}
         label="Filter"
         value={filterCount ? `${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : "None"}
         disabled={readOnly || !properties.length}
@@ -169,7 +169,7 @@ export function WidgetSettings({
       />
       {widget.kind === "view" ? (
         <SettingRow
-          icon={<ArrowDownUp size={16} />}
+          icon={<ArrowDownUp size={15} />}
           label="Sort"
           value={sortCount ? `${sortCount} ${sortCount === 1 ? "sort" : "sorts"}` : "None"}
           disabled={readOnly || !properties.length}
@@ -200,7 +200,7 @@ export function WidgetSettings({
         <>
           <Divider />
           <SettingRow
-            icon={<Copy size={16} />}
+            icon={<Copy size={15} />}
             label="Duplicate widget"
             chevron={false}
             onClick={() => {
@@ -209,7 +209,7 @@ export function WidgetSettings({
             }}
           />
           <SettingRow
-            icon={<Trash2 size={16} />}
+            icon={<Trash2 size={15} />}
             label="Delete widget"
             chevron={false}
             destructive
@@ -284,7 +284,7 @@ function NumberSettings({ widget, database }: { widget: DashboardWidget; databas
           ...candidates.map((p) => ({
             value: p.id,
             label: p.name,
-            icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+            icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />,
           })),
         ]}
         onChange={(id) => {
@@ -335,7 +335,7 @@ function ViewSettings({ widget, database }: { widget: DashboardWidget; database:
     .map((p) => ({
       value: p.id,
       label: p.name,
-      icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+      icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />,
     }));
   const dateChoices = database.properties
     .filter((p) => ["date", "created_time", "last_edited_time"].includes(p.type))
@@ -354,7 +354,7 @@ function ViewSettings({ widget, database }: { widget: DashboardWidget; database:
         />
       ) : (
         <ChoiceRow
-          icon={<Layers size={16} />}
+          icon={<Layers size={15} />}
           label="Group"
           value={widget.group?.propertyId ?? NONE}
           disabled={api.readOnly}

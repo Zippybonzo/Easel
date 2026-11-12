@@ -3,12 +3,14 @@
 import { type PickedDatabase, SourcePicker } from "@/database/ui/source-picker";
 import { CHART_TYPES } from "@/database/views/chart/chart-types";
 import { apiPatch, apiPost } from "@/lib/fetcher";
+import { iconButtonSmClass } from "@/ui/button";
 import { BarChart3, ChevronLeft, Loader2 } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { SkeletonChain } from "@/ui/reveal";
 import { DatabaseViewSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import dynamic from "next/dynamic";
@@ -65,7 +67,7 @@ function ChartPicker({ block, editor }: { block: any; editor: any }) {
       setOpen(false);
       editor.updateBlock(block.id, { props: { databaseId: db.id, viewId: view.id } });
     } catch (e) {
-      toast((e as Error).message || "Could not create the chart", { tone: "error" });
+      toast((e as Error).message || "Couldn’t create the chart", { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -78,9 +80,14 @@ function ChartPicker({ block, editor }: { block: any; editor: any }) {
           type="button"
           contentEditable={false}
           disabled={!editor.isEditable || busy}
-          className="easel-hover flex w-full items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] disabled:cursor-default"
+          aria-busy={busy || undefined}
+          className="easel-block-placeholder disabled:cursor-default"
         >
-          {busy ? <Loader2 size={16} className="animate-spin" /> : <BarChart3 size={16} />}
+          {busy ? (
+            <Loader2 size={16} className="easel-spin shrink-0 text-[var(--text-tertiary)]" />
+          ) : (
+            <BarChart3 size={16} className="shrink-0 text-[var(--text-tertiary)]" />
+          )}
           {busy ? "Creating chart…" : "Choose a database to chart"}
         </button>
       </PopoverTrigger>
@@ -91,21 +98,23 @@ function ChartPicker({ block, editor }: { block: any; editor: any }) {
       >
         {picked ? (
           <div className="flex flex-col p-1.5">
-            <div className="flex h-[34px] items-center gap-1 px-0.5">
-              <button
-                type="button"
-                aria-label="Choose another database"
-                onClick={() => setPicked(null)}
-                className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-              >
-                <ChevronLeft size={16} />
-              </button>
+            <div className="flex h-[34px] items-center gap-1.5 px-0.5">
+              <Tooltip label="Choose another database">
+                <button
+                  type="button"
+                  aria-label="Choose another database"
+                  onClick={() => setPicked(null)}
+                  className={iconButtonSmClass}
+                >
+                  <ChevronLeft size={16} />
+                </button>
+              </Tooltip>
               <PageIcon icon={picked.icon} size={16} kind="database" />
               <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
                 {picked.title}
               </span>
               {busy ? (
-                <Loader2 size={13} className="animate-spin text-[var(--text-tertiary)]" />
+                <Loader2 size={14} className="easel-spin shrink-0 text-[var(--text-tertiary)]" />
               ) : null}
             </div>
             <div className="px-1.5 pb-1 pt-0.5 text-[12px] font-medium text-[var(--text-tertiary)]">
@@ -120,9 +129,9 @@ function ChartPicker({ block, editor }: { block: any; editor: any }) {
                   aria-selected={false}
                   disabled={busy}
                   onClick={() => void create(picked, type)}
-                  className="easel-hover flex h-[64px] flex-col items-center justify-center gap-1.5 rounded-[8px] text-[12px] font-medium text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                  className="easel-hover flex h-[64px] flex-col items-center justify-center gap-1.5 rounded-[8px] text-[12px] font-medium text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] disabled:opacity-40"
                 >
-                  <Icon size={18} />
+                  <Icon size={16} />
                   {label}
                 </button>
               ))}

@@ -118,7 +118,7 @@ export function TeamspaceHome({
       ) : (
         <div className="h-12 sm:h-20" aria-hidden />
       )}
-      <div className="mx-auto w-full max-w-[900px] px-6 sm:px-12">
+      <div className="mx-auto w-full max-w-[960px] px-4 sm:px-12">
         <div className={banner ? "-mt-9" : ""}>
           <div className="inline-flex rounded-[14px] bg-[var(--bg-primary)] p-1">
             <TeamspaceTile
@@ -129,7 +129,7 @@ export function TeamspaceHome({
             />
           </div>
         </div>
-        <h1 className="mt-3 text-[32px] font-bold leading-tight [text-wrap:balance]">
+        <h1 className="mt-3 text-[32px] font-bold leading-tight tracking-[-0.01em] [text-wrap:balance]">
           {teamspace.name}
         </h1>
         {teamspace.description ? (
@@ -189,13 +189,13 @@ export function TeamspaceHome({
 
         {pinnedPages.length ? (
           <section className="mt-10">
-            <Heading icon={<Pin size={13} />}>Pinned</Heading>
+            <Heading icon={<Pin size={14} />}>Pinned</Heading>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {pinnedPages.map((p) => (
                 <PageLink
                   key={p.id}
                   intent={intent(p)}
-                  className="easel-hover flex h-[84px] flex-col justify-between rounded-[14px] bg-[var(--bg-primary)] p-3 transition-shadow hover:shadow-[var(--shadow-card-hover)]"
+                  className="easel-hover flex h-[84px] flex-col justify-between rounded-[12px] bg-[var(--bg-primary)] p-3 transition-shadow hover:shadow-[var(--shadow-card-hover)]"
                   style={{ boxShadow: "var(--shadow-card)" }}
                 >
                   <PageIcon icon={p.icon} size={22} kind={p.kind} />
@@ -208,7 +208,7 @@ export function TeamspaceHome({
 
         <div className="mt-10 grid gap-10 md:grid-cols-2">
           <section>
-            <Heading icon={<FileText size={13} />}>Pages</Heading>
+            <Heading icon={<FileText size={14} />}>Pages</Heading>
             {otherPages.length ? (
               <ul className="-mx-2 flex flex-col">
                 {otherPages.map((p) => (
@@ -243,7 +243,7 @@ export function TeamspaceHome({
             ) : null}
           </section>
           <section>
-            <Heading icon={<Clock size={13} />}>Recently edited</Heading>
+            <Heading icon={<Clock size={14} />}>Recently edited</Heading>
             {recent.length ? (
               <ul className="-mx-2 flex flex-col">
                 {recent.map((p) => (

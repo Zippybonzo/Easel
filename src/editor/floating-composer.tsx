@@ -46,7 +46,8 @@ export function createFloatingComposer(user: ComposerUser) {
               toast(
                 error instanceof Error && error.message
                   ? error.message
-                  : "Could not add the comment",
+                  : "Couldn’t add the comment. Try again.",
+                { tone: "error" },
               );
               throw error;
             }

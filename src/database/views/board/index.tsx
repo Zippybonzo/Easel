@@ -8,13 +8,18 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import type { MenuInput } from "@/lib/menu-entries";
 import { dragDropAnimation } from "@/lib/motion";
 import { fileSrc } from "@/lib/upload";
-import { iconButtonSmClass } from "@/ui/button";
-import { Chip, Dot } from "@/ui/chip";
+import { Button, iconButtonSmClass } from "@/ui/button";
+import { Dot } from "@/ui/chip";
+import { useConfirm } from "@/ui/confirm";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
+import { EmptyState } from "@/ui/empty-state";
 import { FadeImage } from "@/ui/fade-image";
+import { Icon } from "@/ui/icon";
 import {
   Calculator,
+  ChevronDown,
   ChevronRight,
+  Columns3,
   Eye,
   EyeOff,
   MoreHorizontal,
@@ -28,6 +33,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { ContextMenuEntries, EntriesContextMenu, MenuEntries } from "@/ui/menu-entries";
 import { PageIcon } from "@/ui/page-icon";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import {
   DndContext,
   type DragEndEvent,
@@ -48,13 +54,15 @@ import { boardGroupableTypes } from "../../groups";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
 import type { AggregationId, GroupResult, PropertyDTO, RowDTO } from "../../types";
-import { PropertyCell, hasCardValue } from "../../ui/cells";
+import { hasCardValue } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
+import { propertyIcons } from "../../ui/layout-meta";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import type { RowAction } from "../../ui/row-operations";
 import { useScrollEdges } from "../../ui/use-scroll-edges";
 import { useViewSelection } from "../../ui/use-view-selection";
+import { CardProperty, GroupCount, GroupLabel, newRowClass } from "../shared";
 
 type CardSelection = {
   selected: ReadonlySet<string>;
@@ -62,6 +70,10 @@ type CardSelection = {
   getSelection: () => string[];
   onRowsChanged: (ids: string[], action: RowAction) => void;
 };
+
+// Column controls show on hover, on keyboard focus, while their menu is open and always on touch.
+const columnReveal =
+  "opacity-0 group-hover/column:opacity-100 group-focus-within/column:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
 
 export function BoardView({ store }: { store: DatabaseStore }) {
   const { database, view, groups, rows, updateView, refresh, hiddenGroups } = store;
@@ -118,33 +130,48 @@ export function BoardView({ store }: { store: DatabaseStore }) {
 
   if (!database || !view) return null;
 
-  if (!groupProperty)
+  if (!groupProperty) {
+    const groupable = database.properties.filter((p) => boardGroupableTypes.includes(p.type));
     return (
-      <div className="flex flex-col items-center gap-2 py-16 text-center">
-        <p className="text-[14px] text-[var(--text-secondary)]">
-          Choose a property to group this board by.
-        </p>
-        <Menu>
-          <MenuTrigger asChild>
-            <button
-              type="button"
-              className="rounded-[4px] border border-[var(--border-strong)] px-3 py-1.5 text-[14px] hover:bg-[var(--bg-hover)]"
-            >
-              Group by…
-            </button>
-          </MenuTrigger>
-          <MenuContent>
-            {database.properties
-              .filter((p) => boardGroupableTypes.includes(p.type))
-              .map((p) => (
-                <MenuItem key={p.id} onSelect={() => updateView({ group: { propertyId: p.id } })}>
-                  {p.name}
-                </MenuItem>
-              ))}
-          </MenuContent>
-        </Menu>
-      </div>
+      <EmptyState
+        compact
+        icon={<Columns3 size={16} />}
+        title="Choose how to group this board"
+        description={
+          groupable.length
+            ? "Each value of the property you pick becomes a column of cards."
+            : "Add a select, status, person or checkbox property to make columns from."
+        }
+        action={
+          groupable.length && !readOnly ? (
+            <Menu>
+              <MenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="data-[state=open]:bg-[var(--bg-hover)]"
+                >
+                  Group by
+                  <ChevronDown size={14} className="text-[var(--text-tertiary)]" aria-hidden />
+                </Button>
+              </MenuTrigger>
+              <MenuContent>
+                {groupable.map((p) => (
+                  <MenuItem
+                    key={p.id}
+                    icon={<Icon name={propertyIcons[p.type] ?? "Square"} size={15} />}
+                    onSelect={() => updateView({ group: { propertyId: p.id } })}
+                  >
+                    {p.name}
+                  </MenuItem>
+                ))}
+              </MenuContent>
+            </Menu>
+          ) : undefined
+        }
+      />
     );
+  }
 
   const columns = (groups ?? []).filter(
     (g) => !(view.options.hideEmptyGroups || view.group?.hideEmpty) || g.count > 0,
@@ -301,6 +328,7 @@ function BoardColumn({
   const renameInput = useRef<HTMLInputElement>(null);
   const renameCancelled = useRef(false);
   const { toast } = useToast();
+  const confirm = useConfirm();
   const hideGroup = () =>
     updateView({
       group: {
@@ -324,7 +352,18 @@ function BoardColumn({
   const deleteGroup = async () => {
     try {
       const usage = await apiGet<{ count: number }>(`${optionUrl}/usage`);
-      if (usage.count > 0 && !confirm(`This group has ${usage.count} cards. Delete it?`)) return;
+      if (
+        usage.count > 0 &&
+        !(await confirm({
+          title: `Delete “${column.label}”?`,
+          description:
+            usage.count === 1
+              ? "1 card is in this group. The card itself is not deleted."
+              : `${usage.count.toLocaleString("en-GB")} cards are in this group. The cards themselves are not deleted.`,
+          confirmLabel: "Delete group",
+        }))
+      )
+        return;
       await apiDelete(optionUrl);
       store.refresh();
     } catch (e) {
@@ -366,7 +405,7 @@ function BoardColumn({
     { type: "separator" },
     {
       type: "item",
-      label: collapsed ? "Expand" : "Collapse",
+      label: collapsed ? "Expand group" : "Collapse group",
       icon: <ChevronRight size={15} />,
       onSelect: () => setCollapsed(!collapsed),
     },
@@ -399,6 +438,7 @@ function BoardColumn({
             (p): MenuInput => ({
               type: "sub",
               label: p.name,
+              icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />,
               entries: propertyType(p.type)
                 .aggregations.filter((a) => a !== "none" && a !== "percent_per_group")
                 .map(
@@ -444,17 +484,22 @@ function BoardColumn({
   if (collapsed)
     return (
       <EntriesContextMenu entries={entries}>
-        <div className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[10px] bg-[var(--bg-sidebar)] py-2">
-          <button
-            type="button"
-            onClick={() => setCollapsed(false)}
-            aria-label="Expand column"
-            className={iconButtonSmClass}
-          >
-            <ChevronRight size={14} />
-          </button>
-          <span className="text-[13px] font-medium [writing-mode:vertical-rl]">{column.label}</span>
-          <span className="text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
+        <div className="flex w-10 shrink-0 flex-col items-center gap-2 rounded-[12px] bg-[var(--bg-sidebar)] py-2">
+          <Tooltip label="Expand group" side="right">
+            <button
+              type="button"
+              onClick={() => setCollapsed(false)}
+              aria-label={`Expand ${column.label}`}
+              aria-expanded={false}
+              className={cn(iconButtonSmClass, "text-[var(--text-tertiary)]")}
+            >
+              <ChevronRight size={14} />
+            </button>
+          </Tooltip>
+          <span className="max-h-[240px] truncate text-[13px] font-medium [writing-mode:vertical-rl]">
+            {column.label}
+          </span>
+          <GroupCount count={column.count} />
         </div>
       </EntriesContextMenu>
     );
@@ -463,7 +508,7 @@ function BoardColumn({
     <div className="group/column flex w-[260px] shrink-0 flex-col">
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <div className="sticky top-0 z-10 mb-2 flex items-center gap-1.5 bg-[var(--bg-primary)] px-1 py-1">
+          <div className="sticky top-0 z-10 mb-2 flex h-8 items-center gap-1.5 bg-[var(--bg-primary)] px-1">
             {renaming ? (
               <Input
                 ref={renameInput}
@@ -480,25 +525,18 @@ function BoardColumn({
                   }
                 }}
               />
-            ) : groupProperty.type === "status" ? (
-              <Chip color={column.color ?? "default"} variant="status" className="min-w-0">
-                {column.label}
-              </Chip>
             ) : (
-              <span
-                className="truncate rounded-[3px] px-1.5 py-0.5 text-[13px] font-medium"
-                style={{
-                  background: column.color ? `var(--chip-${column.color})` : "var(--bg-hover)",
-                }}
-              >
-                {column.label}
-              </span>
+              <GroupLabel
+                label={column.label}
+                color={column.color}
+                status={groupProperty.type === "status"}
+              />
             )}
-            <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">{column.count}</span>
+            <GroupCount count={column.count} />
             {calculation && calculation.aggregation !== "count_all" ? (
-              <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+              <span className="min-w-0 truncate text-[12px] text-[var(--text-tertiary)]">
                 {aggregationShortLabel[calculation.aggregation] ?? calculation.aggregation}{" "}
-                <span className="font-medium text-[var(--text-secondary)]">
+                <span className="font-medium tabular-nums text-[var(--text-secondary)]">
                   {calculation.property
                     ? formatAggregation(calculation.aggregation, calculated, calculation.property)
                     : String(calculated ?? "")}
@@ -506,33 +544,32 @@ function BoardColumn({
               </span>
             ) : null}
             <Menu>
-              <MenuTrigger asChild>
-                <button
-                  type="button"
-                  className={cn(
-                    iconButtonSmClass,
-                    "ml-auto opacity-0 group-hover/column:opacity-100",
-                  )}
-                  aria-label="Column options"
-                >
-                  <MoreHorizontal size={14} />
-                </button>
-              </MenuTrigger>
+              <Tooltip label="Group options" side="top">
+                <MenuTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(iconButtonSmClass, columnReveal, "ml-auto")}
+                    aria-label={`Options for ${column.label}`}
+                  >
+                    <MoreHorizontal size={14} />
+                  </button>
+                </MenuTrigger>
+              </Tooltip>
               <MenuContent onCloseAutoFocus={focusRename}>
                 <MenuEntries entries={entries} />
               </MenuContent>
             </Menu>
             {!readOnly ? (
-              <button
-                type="button"
-                className={cn(iconButtonSmClass, "opacity-0 group-hover/column:opacity-100")}
-                onClick={() =>
-                  createRow({ [groupProperty.id]: valueForKey(groupProperty, column.key) })
-                }
-                aria-label="Add a card"
-              >
-                <Plus size={14} />
-              </button>
+              <Tooltip label="New card" side="top">
+                <button
+                  type="button"
+                  className={cn(iconButtonSmClass, columnReveal)}
+                  onClick={newCard}
+                  aria-label={`New card in ${column.label}`}
+                >
+                  <Plus size={14} />
+                </button>
+              </Tooltip>
             ) : null}
           </div>
         </ContextMenuTrigger>
@@ -544,7 +581,7 @@ function BoardColumn({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex min-h-[40px] flex-col gap-2 rounded-[10px] p-1 transition-colors",
+          "flex min-h-[40px] flex-col gap-2 rounded-[12px] p-1 transition-colors",
           targeted ? "bg-[var(--accent-bg)]" : "bg-[var(--bg-sidebar)]",
         )}
         style={
@@ -577,14 +614,8 @@ function BoardColumn({
           />
         ) : null}
         {!readOnly ? (
-          <button
-            type="button"
-            className="easel-hover flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-            onClick={() =>
-              createRow({ [groupProperty.id]: valueForKey(groupProperty, column.key) })
-            }
-          >
-            <Plus size={14} /> New
+          <button type="button" className={cn(newRowClass, "h-8")} onClick={newCard}>
+            <Plus size={14} aria-hidden /> New
           </button>
         ) : null}
       </div>
@@ -610,12 +641,16 @@ function AddGroup({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
       >
         <Input
           autoFocus
+          aria-label="Group name"
           placeholder="Group name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => {
             setName("");
             setAdding(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") e.currentTarget.blur();
           }}
         />
       </form>
@@ -624,10 +659,10 @@ function AddGroup({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
   return (
     <button
       type="button"
-      className="easel-hover flex h-9 w-[260px] shrink-0 items-center gap-1.5 rounded-[10px] px-2 text-left text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+      className={cn(newRowClass, "h-8 w-[260px] shrink-0 text-left")}
       onClick={() => setAdding(true)}
     >
-      <Plus size={15} /> Add a group
+      <Plus size={14} aria-hidden /> Add a group
     </button>
   );
 }
@@ -658,8 +693,8 @@ function HiddenGroups({
   onShow: (key: string) => void;
 }) {
   return (
-    <div className="flex w-[220px] shrink-0 flex-col gap-1">
-      <div className="px-1 py-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+    <div className="flex w-[220px] shrink-0 flex-col gap-0.5">
+      <div className="flex h-8 items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
         Hidden groups
       </div>
       {hidden.map((g) => (
@@ -674,27 +709,18 @@ function HiddenGroups({
             },
           ]}
         >
-          <div className="flex h-8 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)]">
-            {status ? (
-              <Chip color={g.color ?? "default"} variant="status" className="min-w-0">
-                {g.label}
-              </Chip>
-            ) : (
-              <span
-                className="truncate rounded-[3px] px-1.5 text-[13px]"
-                style={{ background: g.color ? `var(--chip-${g.color})` : "var(--bg-hover)" }}
-              >
-                {g.label}
-              </span>
-            )}
-            <span className="text-[12px] text-[var(--text-tertiary)]">{g.count}</span>
-            <button
-              type="button"
-              className="ml-auto text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+          <div className="easel-hover flex h-8 items-center gap-1.5 rounded-[8px] pl-2 pr-1 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
+            <GroupLabel label={g.label} color={g.color} status={status} />
+            <GroupCount count={g.count} />
+            <Button
+              variant="subtle"
+              size="xs"
+              className="ml-auto shrink-0"
+              aria-label={`Show ${g.label}`}
               onClick={() => onShow(g.key)}
             >
               Show
-            </button>
+            </Button>
           </div>
         </EntriesContextMenu>
       ))}
@@ -783,10 +809,12 @@ const Card = memo(function Card({
       data-peer-row={row.id}
       className={cn(
         "cursor-pointer overflow-hidden rounded-[8px] bg-[var(--bg-primary)] transition-shadow",
-        dragging ? "easel-lift" : "hover:shadow-[var(--shadow-card-hover)]",
+        // As classes, not an inline style, so the hover shadow can take over.
+        dragging
+          ? "easel-lift"
+          : "shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)]",
       )}
       style={{
-        boxShadow: dragging ? undefined : "var(--shadow-card)",
         backgroundImage: selected
           ? "linear-gradient(var(--accent-bg), var(--accent-bg))"
           : undefined,
@@ -801,26 +829,29 @@ const Card = memo(function Card({
           style={{ height: large ? 180 : 120 }}
         />
       ) : null}
-      <div className="p-2.5">
+      <div className="px-2.5 py-2">
         <div className="flex items-start gap-1.5">
-          {icons ? <PageIcon icon={row.icon} size={16} fallback={false} /> : null}
-          <span className="min-w-0 flex-1 break-words text-[14px] font-medium">
+          {icons ? (
+            <PageIcon icon={row.icon} size={16} fallback={false} className="mt-0.5" />
+          ) : null}
+          <span
+            className={cn(
+              "min-w-0 flex-1 break-words text-[14px] font-medium leading-[20px]",
+              !row.title && "text-[var(--text-tertiary)]",
+            )}
+          >
             {row.title || "Untitled"}
           </span>
         </div>
         {shownProps.length ? (
           <div className="mt-1.5 flex flex-col gap-1">
             {shownProps.map((property) => (
-              <div key={property.id} className="text-[12px] text-[var(--text-secondary)]">
-                <PropertyCell
-                  property={property}
-                  row={row}
-                  value={row.values[property.id]}
-                  readOnly
-                  variant="card"
-                  onChange={(value) => updateValue(row.id, property.id, value)}
-                />
-              </div>
+              <CardProperty
+                key={property.id}
+                property={property}
+                row={row}
+                onChange={(value) => updateValue(row.id, property.id, value)}
+              />
             ))}
           </div>
         ) : null}

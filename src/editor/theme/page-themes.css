@@ -359,10 +359,6 @@
   width: 100%;
 }
 
-.easel-editor .easel-callout-body > .bn-inline-content {
-  padding-top: 1px;
-}
-
 /* Nested blocks line up with the callout text, inside the box. */
 .easel-editor
   .bn-block:has(> .react-renderer > .bn-block-content[data-content-type="callout"])
@@ -949,7 +945,7 @@
   :is(.easel-editor .bn-editor a, .pt-sample-link) {
   color: inherit;
   text-decoration: underline;
-  text-decoration-color: var(--text-quaternary);
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
 }
 [data-link-style="color"]:is(.easel-page, .easel-theme-sample)
   :is(.easel-editor .bn-editor a, .pt-sample-link) {
@@ -1047,8 +1043,9 @@
 
 .easel-theme-sample .pt-sample-link {
   text-decoration: underline;
-  text-decoration-color: var(--text-quaternary);
-  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-thickness: max(1px, 0.06em);
+  text-underline-offset: 0.14em;
 }
 
 .easel-theme-sample .pt-sample-row {

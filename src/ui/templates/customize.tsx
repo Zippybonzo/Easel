@@ -7,9 +7,9 @@ import {
   templateFeatures,
   toggleFeature,
 } from "@/templates/databases";
-import { ArrowLeft, Loader2 } from "@/ui/icons";
+import { ArrowLeft } from "@/ui/icons";
 import { useRef, useState } from "react";
-import { Button } from "../button";
+import { Button, iconButtonClass } from "../button";
 import { Icon } from "../icon";
 import { Tooltip } from "../tooltip";
 import { TemplatePreview } from "./template-preview";
@@ -34,8 +34,7 @@ function FeatureChip({
         aria-pressed={on}
         onClick={onToggle}
         className={cn(
-          "inline-flex h-8 select-none items-center gap-1.5 rounded-full px-3 text-[14px] font-medium outline-none",
-          "transition-[color,background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100",
+          "easel-press inline-flex h-8 select-none items-center gap-1.5 rounded-full px-3 text-[14px] font-medium outline-none",
           "focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-primary)]",
           on
             ? "text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)] hover:bg-[var(--accent-bg)]"
@@ -47,7 +46,7 @@ function FeatureChip({
           glyph="line"
           size={15}
           className={cn(
-            "shrink-0 transition-colors duration-150",
+            "shrink-0 transition-colors",
             on ? "text-[var(--accent)]" : "text-[var(--text-tertiary)]",
           )}
         />
@@ -100,11 +99,10 @@ export function TemplateCustomizer({
       variant="primary"
       size="lg"
       className="w-full"
-      disabled={busy}
+      loading={busy}
       onClick={() => onContinue(features)}
     >
-      {busy ? <Loader2 size={15} className="animate-spin" /> : null}
-      {busy ? "Creating…" : "Continue"}
+      {busy ? "Creating…" : "Create database"}
     </Button>
   );
 
@@ -112,19 +110,21 @@ export function TemplateCustomizer({
     <div className="flex min-h-0 flex-1 flex-col md:flex-row" data-testid="template-customizer">
       <aside className="flex max-h-[46%] shrink-0 flex-col border-b border-[var(--border)] md:max-h-none md:w-[340px] md:border-b-0 md:border-r">
         <div className="shrink-0 px-4 pt-3 sm:px-6 sm:pt-4">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Back to templates"
-            className="easel-hover -ml-1.5 flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          >
-            <ArrowLeft size={18} />
-          </button>
-          <h2 className="mt-3 text-[22px] font-semibold leading-[28px] tracking-[-0.01em] sm:mt-5">
+          <Tooltip label="Back to templates" side="bottom" align="start">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to templates"
+              className={cn(iconButtonClass, "-ml-1.5 text-[var(--text-secondary)]")}
+            >
+              <ArrowLeft size={16} />
+            </button>
+          </Tooltip>
+          <h2 className="mt-3 text-[22px] font-semibold leading-[28px] tracking-[-0.01em] [text-wrap:balance] sm:mt-5">
             Customize {template.name}
           </h2>
           <p className="mt-1 text-[14px] leading-[20px] text-[var(--text-secondary)]">
-            Select features to turn on or off
+            Choose what this database starts with.
           </p>
         </div>
         <div className="easel-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 pt-4 sm:px-6 sm:pt-5">

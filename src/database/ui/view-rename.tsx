@@ -49,14 +49,14 @@ export function ViewRenameContent({
     >
       <div className="flex items-center gap-1.5">
         <Popover open={picking} onOpenChange={setPicking}>
-          <Tooltip label="Change icon">
+          <Tooltip label="Change icon" disabled={picking}>
             <PopoverTrigger asChild>
               <button
                 type="button"
                 aria-label="Change icon"
-                className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
               >
-                <ViewIcon view={view} size={18} />
+                <ViewIcon view={view} size={16} />
               </button>
             </PopoverTrigger>
           </Tooltip>
@@ -84,6 +84,7 @@ export function ViewRenameContent({
         <Input
           ref={inputRef}
           aria-label="View name"
+          placeholder="View name"
           value={name}
           maxLength={120}
           onChange={(e) => setName(e.target.value)}

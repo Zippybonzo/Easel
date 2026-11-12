@@ -37,12 +37,12 @@ export function Tooltip({
           align={align}
           sideOffset={6}
           collisionPadding={8}
-          className="easel-tooltip z-[60] max-w-[260px] rounded-[10px] bg-[var(--bg-tooltip)] px-2 py-1.5 text-[12px] leading-[16px] text-white/90"
+          className="easel-tooltip z-[60] max-w-[260px] rounded-[8px] bg-[var(--bg-tooltip)] px-2 py-[5px] text-[12px] leading-[16px] text-white/90 [text-wrap:pretty]"
           style={{ boxShadow: "var(--shadow-popover)" }}
         >
           <span className="font-medium">{label}</span>
           {shortcut ? (
-            <span className="ml-1.5 rounded-[3px] bg-white/15 px-1 py-0.5 text-[11px] font-medium text-white/70">
+            <span className="ml-1.5 text-[11px] font-medium text-white/55">
               {formatCombo(shortcut)}
             </span>
           ) : null}

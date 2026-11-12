@@ -1,36 +1,54 @@
 import type { ReactNode } from "react";
 
 export const AUTH_INPUT_CLASS =
-  "h-9 rounded-[8px] bg-[var(--bg-input)] px-2.5 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none focus:shadow-[var(--shadow-focus)]";
+  "h-9 w-full rounded-[8px] bg-[var(--bg-input)] px-2.5 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]";
 
-export const AUTH_SUBMIT_CLASS =
-  "mt-1 h-10 rounded-[8px] bg-[var(--accent)] text-[14px] font-medium text-white transition-colors hover:bg-[var(--accent-hover)] active:brightness-95 disabled:pointer-events-none disabled:opacity-60";
+/** Every full-width action on the sign-in pages shares this box: 40px tall, 8px corners. */
+export const AUTH_ACTION_CLASS =
+  "easel-press flex h-10 w-full items-center justify-center gap-2 rounded-[8px] px-3 text-[14px] font-medium";
+
+export const AUTH_SUBMIT_CLASS = `${AUTH_ACTION_CLASS} bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] active:brightness-95 disabled:pointer-events-none disabled:opacity-70 aria-disabled:pointer-events-none aria-disabled:opacity-70`;
+
+export const AUTH_LINK_CLASS =
+  "rounded-[4px] font-medium text-[var(--accent)] underline-offset-2 hover:underline";
 
 export function AuthField({
   label,
+  htmlFor,
   hint,
   children,
 }: {
   label: string;
+  /** The id of the input inside; a hint is exposed as `${htmlFor}-hint` for aria-describedby. */
+  htmlFor: string;
   hint?: string;
   children: ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1 text-[13px] text-[var(--text-secondary)]">
-      {label}
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={htmlFor} className="text-[13px] font-medium text-[var(--text-secondary)]">
+        {label}
+      </label>
       {children}
-      {hint ? <span className="text-[12px] text-[var(--text-tertiary)]">{hint}</span> : null}
-    </label>
+      {hint ? (
+        <p id={`${htmlFor}-hint`} className="text-[12px] text-[var(--text-secondary)]">
+          {hint}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
 export function WorkspaceBadge({ name }: { name: string }) {
   return (
-    <div className="mb-8 flex items-center gap-2">
-      <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[var(--accent)] text-[15px] font-bold text-white">
+    <div className="mb-8 flex min-w-0 items-center gap-2">
+      <span
+        aria-hidden
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--accent)] text-[15px] font-bold text-white"
+      >
         {name.slice(0, 1).toUpperCase()}
       </span>
-      <span className="text-[20px] font-semibold">{name}</span>
+      <span className="min-w-0 truncate text-[20px] font-semibold">{name}</span>
     </div>
   );
 }
@@ -49,19 +67,46 @@ export function AuthNotice({
       role="alert"
       className="mb-5 rounded-[8px] border border-[var(--border)] bg-[var(--color-bg-red)] p-3"
     >
-      <p className="text-[14px] font-medium">{title}</p>
-      <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{message}</p>
+      <p className="text-[14px] font-medium leading-[20px]">{title}</p>
+      <p className="mt-0.5 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
+        {message}
+      </p>
       {children}
     </div>
+  );
+}
+
+/** A problem with a link or invitation: what happened, then what to do about it. */
+export function AuthProblem({
+  title,
+  message,
+  children,
+}: {
+  title: string;
+  message: string;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <h1 className="text-balance text-[26px] font-bold leading-[1.2]">{title}</h1>
+      <p className="mt-2 text-[15px] leading-[22px] text-[var(--text-secondary)] [text-wrap:pretty]">
+        {message}
+      </p>
+      {children ? (
+        <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px]">
+          {children}
+        </div>
+      ) : null}
+    </>
   );
 }
 
 export function AuthDivider() {
   return (
     <div className="my-5 flex items-center gap-3 text-[12px] text-[var(--text-tertiary)]">
-      <span className="h-px flex-1 bg-[var(--border)]" />
+      <span aria-hidden className="h-px flex-1 bg-[var(--border)]" />
       or
-      <span className="h-px flex-1 bg-[var(--border)]" />
+      <span aria-hidden className="h-px flex-1 bg-[var(--border)]" />
     </div>
   );
 }

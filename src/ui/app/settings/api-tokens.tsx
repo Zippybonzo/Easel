@@ -2,14 +2,23 @@
 
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
-import { Button, iconButtonClass } from "@/ui/button";
-import { Copy, Plus, Trash2 } from "@/ui/icons";
+import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
+import { Code2, Plus, Trash2 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
 import { EntriesContextMenu } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
-import { SettingsEmpty, SettingsSection, SettingsSkeleton, SettingsTable } from "./primitives";
+import {
+  SettingsEmpty,
+  SettingsSecret,
+  SettingsSection,
+  SettingsSkeleton,
+  SettingsTable,
+  rowDangerActionClass,
+} from "./primitives";
 
 type Token = {
   id: string;
@@ -24,6 +33,7 @@ const scopesOf = (t: Token) =>
 
 export function ApiTokens() {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const { workspace, user } = useWorkspace();
   const [tokens, setTokens] = useState<Token[] | null>(null);
   const [name, setName] = useState("");
@@ -40,12 +50,19 @@ export function ApiTokens() {
   }, []);
 
   const revoke = async (token: Token) => {
-    if (!confirm(`Revoke "${token.name}"? Anything using it stops working right away.`)) return;
+    const ok = await confirm({
+      title: `Revoke the token “${token.name}”?`,
+      description: "Anything using it stops working right away.",
+      confirmLabel: "Revoke token",
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/tokens/${token.id}`);
+      setTokens((prev) => (prev ?? []).filter((t) => t.id !== token.id));
+      toast("Token revoked");
       void load();
-    } catch {
-      toast("Could not revoke the token", { tone: "error" });
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Could not revoke the token", { tone: "error" });
     }
   };
 
@@ -56,7 +73,7 @@ export function ApiTokens() {
     >
       {user.role !== "guest" ? (
         <form
-          className="flex flex-wrap items-center gap-2 py-3"
+          className="flex flex-wrap items-center gap-2 py-2.5"
           data-settings-row
           onSubmit={async (e) => {
             e.preventDefault();
@@ -108,38 +125,23 @@ export function ApiTokens() {
       ) : null}
 
       {created ? (
-        <div className="easel-fade mb-2 rounded-[10px] bg-[var(--color-bg-green)] px-3 py-2.5">
-          <div className="mb-1.5 text-[12px] text-[var(--text-secondary)]">
-            Copy your new token now. It will not be shown again.
-          </div>
-          <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate font-mono text-[12px]">{created}</code>
-            <Button
-              size="sm"
-              variant="subtle"
-              onClick={() => {
-                void navigator.clipboard.writeText(created).catch(() => {});
-                toast("Token copied");
-              }}
-            >
-              <Copy size={14} /> Copy
-            </Button>
-            <Button size="sm" variant="subtle" onClick={() => setCreated(null)}>
-              Done
-            </Button>
-          </div>
-        </div>
+        <SettingsSecret
+          title="Your new token"
+          hint="Copy it now. Easel will not show it again."
+          value={created}
+          onDone={() => setCreated(null)}
+        />
       ) : null}
 
       {tokens === null ? (
-        <SettingsSkeleton />
+        <SettingsSkeleton rows={2} table />
       ) : tokens.length ? (
         <SettingsTable>
           <div data-head className="gap-3">
             <span className="min-w-0 flex-1">Name</span>
-            <span className="hidden w-[110px] sm:block">Access</span>
-            <span className="w-[110px]">Last used</span>
-            <span className="w-7" />
+            <span className="hidden w-[120px] sm:block">Access</span>
+            <span className="w-[120px]">Last used</span>
+            <span className="w-7 shrink-0" />
           </div>
           {tokens.map((t) => (
             <EntriesContextMenu
@@ -154,33 +156,44 @@ export function ApiTokens() {
                 },
               ]}
             >
-              <div data-tr className="gap-3">
+              <div data-tr className="group gap-3">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate">{t.name}</span>
-                  <span className="block text-[12px] text-[var(--text-secondary)]">
+                  <span className="block truncate text-[14px] font-medium">{t.name}</span>
+                  <span className="block truncate text-[12px] tabular-nums text-[var(--text-secondary)]">
                     Created {relativeTime(t.created_at)}
                   </span>
                 </span>
-                <span className="hidden w-[110px] text-[13px] text-[var(--text-secondary)] sm:block">
+                <span className="hidden w-[120px] truncate text-[13px] text-[var(--text-secondary)] sm:block">
                   {scopesOf(t).includes("write") ? "Read and write" : "Read only"}
                 </span>
-                <span className="w-[110px] text-[13px] text-[var(--text-secondary)]">
+                <span className="w-[120px] truncate text-[13px] tabular-nums text-[var(--text-secondary)]">
                   {t.last_used_at ? relativeTime(t.last_used_at) : "Never"}
                 </span>
-                <button
-                  type="button"
-                  className={iconButtonClass}
-                  aria-label={`Revoke ${t.name}`}
-                  onClick={() => void revoke(t)}
-                >
-                  <Trash2 size={15} />
-                </button>
+                <Tooltip label="Revoke token">
+                  <button
+                    type="button"
+                    className={rowDangerActionClass}
+                    aria-label={`Revoke ${t.name}`}
+                    onClick={() => void revoke(t)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </Tooltip>
               </div>
             </EntriesContextMenu>
           ))}
         </SettingsTable>
       ) : (
-        <SettingsEmpty>You have no API tokens.</SettingsEmpty>
+        <SettingsEmpty
+          icon={<Code2 size={16} />}
+          description={
+            user.role === "guest"
+              ? undefined
+              : "Name one above to create it. You can revoke a token at any time."
+          }
+        >
+          No API tokens yet
+        </SettingsEmpty>
       )}
     </SettingsSection>
   );

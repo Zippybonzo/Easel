@@ -4,6 +4,7 @@ import { debounce } from "@/lib/debounce";
 import { apiPatch } from "@/lib/fetcher";
 import { ArrowUpRight } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
+import { useToast } from "@/ui/toast";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
@@ -20,31 +21,33 @@ export function DatabaseTitle({
   linked?: boolean;
   readOnly?: boolean;
 }) {
+  const { toast } = useToast();
   const [value, setValue] = useState(title);
   useEffect(() => setValue(title), [title]);
 
   const save = useMemo(
     () =>
       debounce((next: string) => {
-        void apiPatch(`/api/pages/${databaseId}`, { title: next }).then(() =>
-          window.dispatchEvent(
-            new CustomEvent("easel:page-title", { detail: { id: databaseId, title: next } }),
-          ),
+        apiPatch(`/api/pages/${databaseId}`, { title: next }).then(
+          () =>
+            window.dispatchEvent(
+              new CustomEvent("easel:page-title", { detail: { id: databaseId, title: next } }),
+            ),
+          (e) => toast((e as Error).message || "Could not rename the database", { tone: "error" }),
         );
       }, 400),
-    [databaseId],
+    [databaseId, toast],
   );
 
   if (linked)
     return (
       <Link
         href={`/${databaseId}`}
-        className="easel-hover group/title mb-1 inline-flex max-w-full items-center gap-1.5 rounded-[6px] px-0.5 text-[20px] font-bold leading-[30px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+        className="easel-hover group/title mb-1 inline-flex max-w-full items-center gap-1.5 rounded-[8px] px-1 text-[20px] font-bold leading-[30px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
       >
         {icon ? <PageIcon icon={icon} size={20} kind="database" /> : null}
         <ArrowUpRight
-          size={18}
-          strokeWidth={2.5}
+          size={16}
           className="shrink-0 text-[var(--text-tertiary)] group-hover/title:text-[var(--text-secondary)]"
         />
         <span className="truncate">{title || "Untitled"}</span>

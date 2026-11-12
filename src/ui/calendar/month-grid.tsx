@@ -16,6 +16,20 @@ const LANE_HEIGHT = 24;
 const HEADER_HEIGHT = 28;
 const MAX_LANES = 4;
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_LABELS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
 export const DRAG_TYPE = "text/easel-calendar";
 
 export function startDrag(
@@ -67,14 +81,14 @@ export function MonthGrid({
   return (
     <div className="easel-scroll easel-touch-scroll -mx-1 overflow-x-auto px-1">
       <div
-        className="overflow-hidden rounded-[10px] border-l border-t border-[var(--border)]"
+        className="overflow-hidden rounded-[12px] border-l border-t border-[var(--border)]"
         style={{ minWidth: 7 * 96 }}
       >
         <div className="grid grid-cols-7">
           {labels.map((label) => (
             <div
               key={label}
-              className="border-b border-r border-[var(--border)] bg-[var(--bg-sidebar)] px-2 py-1.5 text-[12px] font-medium text-[var(--text-tertiary)]"
+              className="border-b border-r border-[var(--border)] bg-[var(--bg-sidebar)] px-2 py-1.5 text-[12px] font-medium leading-[16px] text-[var(--text-secondary)]"
             >
               {label}
             </div>
@@ -95,13 +109,13 @@ export function MonthGrid({
                       column < b.colStart + b.colSpan,
                   ).length;
                   const isToday = day === today;
+                  const dayNumber = Number(day.slice(8));
                   return (
                     <div
                       key={day}
                       className={cn(
-                        "border-b border-r border-[var(--border)] p-1 transition-colors",
+                        "border-b border-r border-[var(--border)] p-1",
                         day.slice(0, 7) !== month && "bg-[var(--bg-sidebar)]",
-                        isToday && "bg-[var(--accent-bg)]",
                       )}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => {
@@ -113,22 +127,26 @@ export function MonthGrid({
                       <div className="flex items-center px-1">
                         <span
                           className={cn(
-                            "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[12px]",
+                            "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[12px] tabular-nums",
                             isToday
                               ? "bg-[var(--accent)] font-semibold text-white"
                               : day.slice(0, 7) === month
                                 ? "text-[var(--text-secondary)]"
                                 : "text-[var(--text-tertiary)]",
                           )}
+                          aria-current={isToday ? "date" : undefined}
                         >
-                          {Number(day.slice(8))}
+                          {dayNumber === 1
+                            ? `${MONTH_LABELS[Number(day.slice(5, 7)) - 1]} 1`
+                            : dayNumber}
                         </span>
                       </div>
                       {hidden > 0 ? (
                         <button
                           type="button"
                           onClick={() => onShowDay(day)}
-                          className="easel-hover absolute rounded-[4px] px-1.5 py-0.5 text-left text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                          title="Show this week"
+                          className="easel-hover absolute flex h-5 items-center rounded-[4px] px-1.5 text-left text-[12px] font-medium tabular-nums text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
                           style={{
                             top: HEADER_HEIGHT + MAX_LANES * LANE_HEIGHT,
                             left: `calc(${(column / 7) * 100}% + 4px)`,

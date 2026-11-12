@@ -4,7 +4,7 @@
   --bn-colors-menu-text: var(--text-primary);
   --bn-colors-menu-background: var(--bg-primary);
   --bn-colors-tooltip-text: #ffffff;
-  --bn-colors-tooltip-background: #2f3437;
+  --bn-colors-tooltip-background: var(--bg-tooltip);
   --bn-colors-hovered-text: var(--text-primary);
   --bn-colors-hovered-background: var(--bg-hover);
   --bn-colors-selected-text: var(--text-primary);
@@ -69,26 +69,40 @@
 .easel-editor [data-content-type="heading"] {
   --level: 30px;
   line-height: 1.3;
+  letter-spacing: -0.01em;
   margin-top: 32px;
   margin-bottom: 4px;
 }
 
 .easel-editor [data-content-type="heading"][data-level="2"] {
   --level: 24px;
+  letter-spacing: -0.008em;
   margin-top: 22px;
   margin-bottom: 2px;
 }
 
 .easel-editor [data-content-type="heading"][data-level="3"] {
   --level: 20px;
+  letter-spacing: -0.005em;
   margin-top: 16px;
   margin-bottom: 1px;
 }
 
 .easel-editor [data-content-type="heading"][data-level="4"] {
   --level: 16px;
+  letter-spacing: 0;
   margin-top: 12px;
   margin-bottom: 1px;
+}
+
+/* A heading that opens the document sits under the page title, which already has its own gap. */
+.easel-editor
+  .bn-editor
+  > .bn-block-group
+  > .bn-block-outer:first-child
+  > .bn-block
+  > .bn-block-content[data-content-type="heading"] {
+  margin-top: 4px;
 }
 
 .easel-editor .bn-block-outer .bn-block > .bn-block-content[data-content-type="heading"]:is(div) {
@@ -141,6 +155,29 @@
 }
 
 /*
+ * BlockNote centres the handles in a box sized per block type, which assumes its own heading
+ * sizes and no top margin. BlockSideMenu measures the block's first line instead and moves
+ * this wrapper beside it, so the box is always one row tall.
+ */
+.easel-editor .easel-side-menu > .bn-side-menu[data-block-type] {
+  height: 24px;
+}
+
+/*
+ * Nested blocks are indented, not ruled: BlockNote draws a guide beside every nested group.
+ * Its own rule carries six class-level selectors and loads after this file, so this one names
+ * the editor root as well to outrank it.
+ */
+.easel-editor
+  .bn-editor
+  .bn-block-group
+  .bn-block
+  .bn-block-group
+  > .bn-block-outer[data-node-type="blockOuter"]::before {
+  border-left: none;
+}
+
+/*
  * BlockNote mounts the side menu as a floating element (outside the block) only
  * while a block is hovered, and fades it in itself, so the buttons stay visible.
  */
@@ -155,7 +192,7 @@
   background: transparent;
   color: var(--text-tertiary);
   box-shadow: none;
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-side-menu button.bn-button[draggable="true"] {
@@ -223,20 +260,20 @@
   border-radius: 8px;
   background: var(--bg-sidebar);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 0.85em;
   line-height: 1.5;
 }
 
 .easel-code-bar {
   position: absolute;
-  inset: 6px 8px auto 8px;
+  inset: 4px 6px auto 6px;
   z-index: 2;
   display: flex;
   align-items: center;
   gap: 2px;
   font-family: var(--font-sans);
   opacity: 0;
-  transition: opacity var(--dur-hover) ease-in;
+  transition: opacity var(--dur-hover) var(--ease-out);
 }
 
 .easel-code:hover .easel-code-bar,
@@ -250,11 +287,11 @@
   align-items: center;
   gap: 2px;
   height: 22px;
-  padding: 0 6px;
-  border-radius: 6px;
+  padding: 0 4px 0 6px;
+  border-radius: 8px;
   font-size: 12px;
   color: var(--text-secondary);
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 button.easel-code-lang:hover,
@@ -269,7 +306,7 @@ button.easel-code-lang:hover,
 
 .easel-code-pre {
   margin: 0;
-  padding: 34px 20px 20px;
+  padding: 30px 20px 26px;
   overflow-x: auto;
   white-space: pre;
   tab-size: 2;
@@ -306,7 +343,7 @@ button.easel-code-lang:hover,
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 36px 20px 20px;
+  padding: 32px 20px 20px;
   overflow-x: auto;
   font-family: var(--font-sans);
 }
@@ -336,7 +373,7 @@ button.easel-code-lang:hover,
   align-self: stretch;
   margin: 0;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--danger) 8%, transparent);
   color: var(--danger);
   font-family: var(--font-mono);
@@ -350,17 +387,18 @@ button.easel-code-lang:hover,
   height: 22px;
   margin-right: 4px;
   padding: 2px;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg-hover);
 }
 
 .easel-segmented > button {
   height: 18px;
   padding: 0 8px;
-  border-radius: 4px;
+  border-radius: 6px;
   font-size: 12px;
   color: var(--text-secondary);
-  transition: background-color var(--dur-hover) ease-in, color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
 }
 
 .easel-segmented > button[data-active] {
@@ -389,10 +427,11 @@ button.easel-code-lang:hover,
   min-width: 22px;
   height: 22px;
   padding: 0 4px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 12px;
   color: var(--text-secondary);
-  transition: background-color var(--dur-hover) ease-in, color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
 }
 
 .easel-bar-button:hover,
@@ -401,8 +440,18 @@ button.easel-code-lang:hover,
   color: var(--text-primary);
 }
 
+.easel-bar-button:active {
+  background: var(--bg-active);
+}
+
 .easel-bar-button[data-active] {
   color: var(--accent);
+}
+
+.easel-bar-button:focus-visible,
+.easel-code-lang:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .easel-bar-button:disabled {
@@ -453,7 +502,7 @@ button.easel-code-lang:hover,
   font-size: 14px;
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .easel-block-placeholder:hover {
@@ -493,6 +542,17 @@ button.easel-code-lang:hover,
   min-width: 120px;
   vertical-align: top;
   background: var(--bg-primary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/*
+ * BlockNote pads the table by half a row handle so the handle is not clipped. Pull the block
+ * left by the same amount so the table's edge, not the padding, lines up with the text column.
+ */
+.easel-editor .bn-editor .bn-block-content[data-content-type="table"] {
+  margin-left: -9px;
+  max-width: calc(100% + 9px);
 }
 
 .easel-editor .bn-editor [data-content-type="table"] th,
@@ -502,35 +562,35 @@ button.easel-code-lang:hover,
   text-align: left;
 }
 
-.easel-editor .easel-callout {
-  display: flex;
-  gap: 8px;
-  padding: 16px;
-  border-radius: 8px;
-  align-items: flex-start;
-}
-
-/* "default" has no tint, so give it an outline or it reads as a plain block. */
-.easel-editor .easel-callout[data-color="default"] {
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-
+/* The icon box is as tall as one line of the callout's text, so the two share a centre line. */
 .easel-editor .easel-callout-icon {
-  font-size: 22px;
-  line-height: 1;
   width: 24px;
   height: 24px;
+  height: 1lh;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: 4px;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+
+.easel-editor .easel-callout-icon:enabled:hover,
+.easel-editor .easel-callout-icon[data-state="open"] {
+  background: var(--bg-hover);
+}
+
+.easel-editor .easel-callout-emoji {
+  font-size: 1.25em;
+  line-height: 1;
+  color: var(--emoji-ink);
 }
 
 .easel-editor .easel-callout-color {
   flex-shrink: 0;
   width: 24px;
   height: 24px;
-  margin: -2px -4px 0 0;
+  margin: 0 -4px 0 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -538,13 +598,10 @@ button.easel-code-lang:hover,
   color: var(--text-secondary);
 }
 
-.easel-editor .easel-callout-color:hover {
+.easel-editor .easel-callout-color:hover,
+.easel-editor .easel-callout-color[data-state="open"] {
   background: var(--bg-hover);
   color: var(--text-primary);
-}
-
-.easel-editor .easel-toggle-chevron {
-  transition: transform 200ms ease-out;
 }
 
 .easel-editor .easel-toggle-chevron[data-open="true"] {
@@ -555,16 +612,16 @@ button.easel-code-lang:hover,
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   border-radius: 12px;
-  height: 32px;
-  padding: 0 2px;
+  height: 36px;
+  padding: 0 4px;
   display: flex;
   align-items: center;
   gap: 1px;
 }
 
 .easel-editor .bn-formatting-toolbar button {
-  height: 24px;
-  min-width: 24px;
+  height: 28px;
+  min-width: 28px;
   border-radius: 8px;
 }
 
@@ -623,7 +680,7 @@ button.easel-code-lang:hover,
   border-radius: 3px 3px 3px 0;
   white-space: nowrap;
   opacity: 0;
-  transition: opacity 100ms ease-out;
+  transition: opacity var(--dur-hover) var(--ease-out);
   user-select: none;
 }
 
@@ -638,26 +695,27 @@ button.easel-code-lang:hover,
 
 .easel-editor a {
   text-decoration: underline;
-  text-decoration-color: var(--text-quaternary);
-  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-thickness: max(1px, 0.06em);
+  text-underline-offset: 0.14em;
 }
 
 .easel-editor a:hover {
-  text-decoration-color: var(--text-secondary);
+  text-decoration-color: color-mix(in srgb, currentColor 70%, transparent);
 }
 
 .easel-editor :not(pre) > code,
 .easel-editor [data-inline-code] {
   font-family: var(--font-mono);
   font-size: 0.85em;
-  background: rgba(135, 131, 120, 0.15);
-  color: #eb5757;
+  background: var(--code-inline-bg);
+  color: var(--code-inline-text);
   padding: 0.2em 0.4em;
   border-radius: 4px;
 }
 
 .easel-editor figure figcaption {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: 14px;
   margin-top: 6px;
 }
@@ -672,7 +730,7 @@ button.easel-code-lang:hover,
   background: rgba(15, 15, 15, 0.6);
   border: 1px solid #fff;
   opacity: 0;
-  transition: opacity 100ms ease-out;
+  transition: opacity var(--dur-hover) var(--ease-out);
   cursor: col-resize;
 }
 
@@ -684,15 +742,16 @@ button.easel-code-lang:hover,
 .easel-editor .bn-shadcn .bn-editor a {
   color: inherit;
   text-decoration: underline;
-  text-decoration-color: var(--text-quaternary);
-  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-thickness: max(1px, 0.06em);
+  text-underline-offset: 0.14em;
   border-radius: 2px;
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-editor a:hover,
 .easel-editor .bn-shadcn .bn-editor a:hover {
-  text-decoration-color: var(--text-secondary);
+  text-decoration-color: color-mix(in srgb, currentColor 70%, transparent);
   background: var(--bg-hover);
 }
 
@@ -702,7 +761,7 @@ button.easel-code-lang:hover,
   display: flex;
   align-items: center;
   gap: 1px;
-  height: 33px;
+  height: 36px;
   padding: 0 4px;
   border: none;
   border-radius: 12px;
@@ -718,9 +777,9 @@ button.easel-code-lang:hover,
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 26px;
-  height: 25px;
-  padding: 0 5px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -728,13 +787,18 @@ button.easel-code-lang:hover,
   font-size: 14px;
   font-weight: 500;
   box-shadow: none;
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-toolbar .bn-button:hover,
 .easel-editor .bn-formatting-toolbar .bn-button:hover,
-.easel-editor .bn-link-toolbar .bn-button:hover {
+.easel-editor .bn-link-toolbar .bn-button:hover,
+.easel-editor .bn-toolbar .bn-button[data-state="open"] {
   background: var(--bg-hover);
+}
+
+.easel-editor .bn-toolbar .bn-button:active {
+  background: var(--bg-active);
 }
 
 .easel-editor .bn-toolbar .bn-button[data-selected="true"],
@@ -752,7 +816,7 @@ button.easel-code-lang:hover,
 
 .easel-editor .bn-toolbar .bn-select,
 .easel-editor .bn-toolbar button[role="combobox"] {
-  height: 25px;
+  height: 28px;
   min-width: 0;
   padding: 0 4px 0 6px;
   border: none;
@@ -761,7 +825,7 @@ button.easel-code-lang:hover,
   box-shadow: none;
   color: var(--text-primary);
   font-size: 14px;
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-toolbar .bn-select:hover,
@@ -781,18 +845,19 @@ button.easel-code-lang:hover,
 }
 
 .easel-editor .bn-menu-dropdown [role="menuitem"],
+.easel-editor .bn-menu-dropdown [role="menuitemcheckbox"],
 .easel-editor .bn-menu-dropdown [role="option"] {
   border-radius: 8px;
-  min-height: 28px;
+  min-height: 30px;
   font-size: 14px;
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-editor [data-file-block] .bn-add-file-button {
   background: var(--bg-hover);
   color: var(--text-secondary);
   border-radius: 8px;
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-editor [data-file-block] .bn-add-file-button:hover,
@@ -806,7 +871,7 @@ button.easel-code-lang:hover,
   border-radius: 3px;
   background: var(--bg-hover);
   color: var(--text-tertiary);
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-table-handle:hover,
@@ -854,6 +919,11 @@ button.easel-code-lang:hover,
   .easel-editor .bn-side-menu {
     display: none;
   }
+
+  /* No hover on touch: the code block's language and copy controls stay visible. */
+  .easel-editor .easel-code-bar {
+    opacity: 1;
+  }
 }
 
 /* Wide block content must scroll inside itself, never widen the page. */
@@ -887,15 +957,11 @@ button.easel-code-lang:hover,
   }
 
   .easel-editor .easel-code-pre {
-    padding: 32px 12px 12px;
+    padding: 30px 12px 16px;
   }
 
   .easel-editor .easel-code-bar {
     opacity: 1;
-  }
-
-  .easel-editor .easel-callout {
-    padding: 12px;
   }
 
   /* Narrower cells so a small table needs less scrolling. */
@@ -975,7 +1041,7 @@ button.easel-code-lang:hover,
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 28px;
+  min-height: 30px;
   padding: 2px 8px;
   border-radius: 8px;
   font-size: 14px;
@@ -984,10 +1050,24 @@ button.easel-code-lang:hover,
   outline: none;
 }
 
+.bn-menu-dropdown [role="menuitem"] > svg,
+.bn-menu-dropdown [role="menuitemcheckbox"] > svg {
+  color: var(--text-secondary);
+}
+
+/* shadcn parks the tick in a left gutter our padding removes; put it at the row's end instead. */
+.bn-menu-dropdown [role="menuitemcheckbox"] > span:first-child {
+  position: static;
+  order: 1;
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+
 .bn-menu-item:hover,
 .bn-menu-item[data-highlighted],
 .bn-menu-dropdown [role="menuitem"]:hover,
 .bn-menu-dropdown [role="menuitem"][data-highlighted],
+.bn-menu-dropdown [role="menuitemcheckbox"][data-highlighted],
 .bn-suggestion-menu-item:hover,
 .bn-suggestion-menu-item[data-selected="true"] {
   background: var(--bg-hover);
@@ -1015,15 +1095,18 @@ button.easel-code-lang:hover,
   min-width: 260px;
 }
 
-.bn-drag-handle-menu .bn-menu-label {
-  padding: 6px 8px 2px;
+.bn-menu-dropdown .bn-menu-label {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
   font-size: 12px;
   font-weight: 500;
   color: var(--text-tertiary);
 }
 
-.bn-drag-handle-menu .easel-menu-danger:hover,
-.bn-drag-handle-menu .easel-menu-danger:focus {
+.bn-menu-dropdown .easel-menu-danger,
+.bn-menu-dropdown .easel-menu-danger > svg {
   color: var(--danger);
 }
 
@@ -1142,12 +1225,12 @@ button.easel-code-lang:hover,
   z-index: 4;
   height: 28px;
   padding: 0 3px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur-hover) ease-in;
+  transition: opacity var(--dur-hover) var(--ease-out);
 }
 
 .easel-embed-box:hover .easel-embed-bar,
@@ -1175,7 +1258,7 @@ button.easel-code-lang:hover,
   opacity: 0;
   cursor: col-resize;
   touch-action: none;
-  transition: opacity var(--dur-hover) ease-in;
+  transition: opacity var(--dur-hover) var(--ease-out);
 }
 
 .easel-resize-x[data-side="left"] {
@@ -1206,7 +1289,7 @@ button.easel-code-lang:hover,
   background: rgba(15, 15, 15, 0.6);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
   opacity: 0;
-  transition: opacity var(--dur-hover) ease-in;
+  transition: opacity var(--dur-hover) var(--ease-out);
 }
 
 .easel-embed-box:hover .easel-resize-x,
@@ -1306,7 +1389,7 @@ html[data-easel-resizing] * {
   box-shadow: inset 0 0 0 1px var(--border-strong);
   color: inherit;
   text-decoration: none !important;
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .easel-bookmark:hover {
@@ -1400,7 +1483,7 @@ html[data-easel-resizing] * {
   z-index: 1;
   width: 228px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   font-size: 13px;
@@ -1455,7 +1538,7 @@ html[data-easel-resizing] * {
 .easel-editor .bn-block:has(> .bn-block-content[data-content-type="syncedBlock"]) {
   position: relative;
   border-radius: 8px;
-  transition: box-shadow var(--dur-hover) ease-in;
+  transition: box-shadow var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-block:has(> .bn-block-content[data-content-type="syncedBlock"]):hover,
@@ -1490,12 +1573,12 @@ html[data-easel-resizing] * {
   gap: 2px;
   height: 28px;
   padding: 0 2px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--bg-primary);
   box-shadow: var(--shadow-popover);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur-hover) ease-in;
+  transition: opacity var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor
@@ -1503,7 +1586,8 @@ html[data-easel-resizing] * {
   .easel-synced-bar,
 .easel-editor
   .bn-block:has(> .bn-block-content[data-content-type="syncedBlock"]):focus-within
-  .easel-synced-bar {
+  .easel-synced-bar,
+.easel-editor .easel-synced-bar:has([data-state="open"]) {
   opacity: 1;
   pointer-events: auto;
 }
@@ -1538,7 +1622,8 @@ html[data-easel-resizing] * {
   box-sizing: border-box;
   width: 16px;
   height: 16px;
-  margin: calc((1.5em - 16px) / 2) 8px 0 4px;
+  margin: calc((1.5em - 16px) / 2) 6px 0 2px;
+  margin-top: calc((1lh - 16px) / 2);
   padding: 0;
   border: 1.5px solid currentColor;
   border-radius: 3px;
@@ -1546,7 +1631,7 @@ html[data-easel-resizing] * {
   color: inherit;
   font-size: inherit;
   cursor: pointer;
-  transition: background-color var(--dur-hover) ease-in;
+  transition: background-color var(--dur-hover) var(--ease-out);
 }
 
 .easel-editor .bn-block-content[data-content-type="checkListItem"] > input[type="checkbox"]:hover {
@@ -1571,8 +1656,8 @@ html[data-easel-resizing] * {
 .easel-editor
   .bn-block-content[data-content-type="checkListItem"][data-checked="true"]
   .bn-inline-content {
-  color: var(--text-tertiary);
-  text-decoration-color: var(--text-quaternary);
+  color: var(--text-secondary);
+  text-decoration-color: var(--text-tertiary);
 }
 
 /* ---------------------------------------------------------------- *
@@ -1642,6 +1727,32 @@ html[data-easel-marquee] .bn-side-menu {
   display: none;
 }
 
+/* Toggles get the same 24px marker box as bullets and to-dos, on the first line of their text. */
+.easel-editor .bn-editor .bn-toggle-button {
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  height: 1lh;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.easel-editor .bn-editor .bn-toggle-button > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.easel-editor .bn-editor .bn-toggle-wrapper {
+  align-items: flex-start;
+}
+
+.easel-editor .bn-editor .bn-toggle-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* ==== Motion: toggle blocks (motion agent) ====
  * Toggle and toggle-heading children ease open and shut: height and opacity
  * transition and BlockNote's `display: none` is held back until the exit has
@@ -1654,7 +1765,6 @@ html[data-easel-marquee] .bn-side-menu {
   transition: transform var(--dur-collapse) var(--ease-out), background-color var(--dur-hover)
     var(--ease-out);
 }
-
 .easel-editor .easel-toggle-chevron {
   transition: transform var(--dur-collapse) var(--ease-out);
 }

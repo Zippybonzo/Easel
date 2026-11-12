@@ -2,8 +2,10 @@
 
 import { cn } from "@/lib/cn";
 import { apiPatch, apiPost } from "@/lib/fetcher";
+import { dragDropAnimation } from "@/lib/motion";
 import { Button } from "@/ui/button";
 import { Dialog, DialogContent } from "@/ui/dialog";
+import { EmptyState } from "@/ui/empty-state";
 import { LayoutDashboard, Plus, X } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useToast } from "@/ui/toast";
@@ -43,6 +45,7 @@ import { sourceDatabase, sourceTitle } from "../../sources";
 import type { DatabaseStore } from "../../store";
 import type { DashboardOptions, DashboardRow, ViewDTO } from "../../types";
 import { useDatabase } from "../../ui/context";
+import { newRowClass } from "../shared";
 import {
   DASHBOARD_UNITS,
   MAX_WIDGETS_PER_ROW,
@@ -447,15 +450,18 @@ function DashboardGrid({
             <AddWidget target={{ newRowAt: config.rows.length }}>
               <button
                 type="button"
-                className="easel-hover flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-40"
+                className={cn(
+                  newRowClass,
+                  "h-8 data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40",
+                )}
               >
-                <Plus size={16} /> Add widget
+                <Plus size={14} aria-hidden /> Add a widget
               </button>
             </AddWidget>
           </div>
         )}
       </div>
-      <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }}>
+      <DragOverlay dropAnimation={dragDropAnimation()}>
         {active ? <WidgetGhost widget={active} /> : null}
       </DragOverlay>
     </DndContext>
@@ -491,15 +497,15 @@ function RowGap({
         )}
       />
       {canAdd ? (
-        <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center opacity-0 transition-opacity duration-[var(--dur-hover)] focus-within:opacity-100 group-hover/gap:opacity-100">
+        <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/gap:opacity-100 has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100">
           <div className="absolute inset-x-0 top-1/2 h-px bg-[var(--border-strong)]" />
           <AddWidget target={{ newRowAt: index }} align="center">
             <button
               type="button"
               aria-label="Add a widget here"
-              className="easel-hover relative flex h-5 items-center gap-1 rounded-full bg-[var(--bg-primary)] px-2 text-[12px] text-[var(--text-tertiary)] shadow-[0_0_0_1px_var(--border-strong)] hover:text-[var(--text-primary)]"
+              className="easel-hover relative flex h-5 items-center gap-0.5 rounded-full bg-[var(--bg-primary)] pl-1 pr-2 text-[12px] text-[var(--text-secondary)] shadow-[0_0_0_1px_var(--border-strong)] hover:text-[var(--text-primary)] data-[state=open]:text-[var(--text-primary)]"
             >
-              <Plus size={12} /> Add widget
+              <Plus size={14} aria-hidden /> Add a widget
             </button>
           </AddWidget>
         </div>
@@ -558,7 +564,7 @@ function RowView({
           {row.widgets.length === 0 ? (
             <div
               className={cn(
-                "flex h-[96px] flex-1 items-center justify-center rounded-[12px] border border-dashed text-[13px] text-[var(--text-tertiary)]",
+                "flex h-[96px] flex-1 items-center justify-center rounded-[12px] border border-dashed text-[13px] text-[var(--text-secondary)] transition-colors",
                 isOver
                   ? "border-[var(--accent)] bg-[var(--accent-bg)]"
                   : "border-[var(--border-strong)]",
@@ -570,7 +576,7 @@ function RowView({
         </div>
       </SortableContext>
       {room && row.widgets.length && !narrow ? (
-        <div className="absolute -right-8 top-0 flex h-full items-center opacity-0 transition-opacity duration-[var(--dur-hover)] focus-within:opacity-100 group-hover/row:opacity-100">
+        <div className="absolute -right-8 top-0 flex h-full items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100">
           <AddWidget
             target={{ rowId: row.id, index: row.widgets.length }}
             align="start"
@@ -579,9 +585,9 @@ function RowView({
             <button
               type="button"
               aria-label="Add a widget to this row"
-              className="easel-hover flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
             >
-              <Plus size={15} />
+              <Plus size={14} />
             </button>
           </AddWidget>
         </div>
@@ -669,7 +675,8 @@ function ResizeHandle({
     >
       <span
         className={cn(
-          "my-3 w-[3px] rounded-full bg-[var(--accent)] opacity-0 transition-opacity duration-[var(--dur-hover)] group-hover/handle:opacity-60 group-focus-visible/handle:opacity-100",
+          // Touch screens have no hover, so the handle stays faintly visible there.
+          "my-3 w-[3px] rounded-full bg-[var(--accent)] opacity-0 transition-opacity group-hover/handle:opacity-60 group-focus-visible/handle:opacity-100 [@media(pointer:coarse)]:opacity-30",
           active && "opacity-100",
         )}
       />
@@ -694,24 +701,25 @@ function DashboardEmpty({
 
   if (api.readOnly)
     return (
-      <div className="flex flex-col items-center gap-2 rounded-[12px] border border-dashed border-[var(--border-strong)] px-6 py-12 text-center">
-        <LayoutDashboard size={20} className="text-[var(--text-tertiary)]" />
-        <p className="text-[14px] text-[var(--text-secondary)]">
-          This dashboard has no widgets yet.
-        </p>
-      </div>
+      <EmptyState
+        compact
+        icon={<LayoutDashboard size={16} />}
+        title="This dashboard has no widgets yet"
+        description="Charts, key numbers and compact views show up here once someone adds them."
+        className="rounded-[12px] border border-dashed border-[var(--border-strong)]"
+      />
     );
 
   return (
     <div className="w-full">
-      <div className="flex flex-col items-center rounded-[14px] border border-dashed border-[var(--border-strong)] px-5 py-10 text-center sm:px-8">
-        <span className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
-          <LayoutDashboard size={21} />
+      <div className="flex flex-col items-center rounded-[12px] border border-dashed border-[var(--border-strong)] px-5 py-10 text-center sm:px-8">
+        <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
+          <LayoutDashboard size={18} />
         </span>
-        <h3 className="mt-3 text-[16px] font-semibold text-[var(--text-primary)]">
+        <h3 className="mt-3 text-[16px] font-semibold text-[var(--text-primary)] [text-wrap:balance]">
           Build your dashboard
         </h3>
-        <p className="mt-1 max-w-[440px] text-[14px] leading-[20px] text-[var(--text-secondary)]">
+        <p className="mt-1 max-w-[440px] text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
           Put charts, key numbers and compact views of {schema.title || "this database"} side by
           side. Start from a suggestion, or add your own widgets.
         </p>
@@ -723,16 +731,16 @@ function DashboardEmpty({
                 type="button"
                 data-suggestion={s.key}
                 onClick={() => onStart(insertWidget({ rows: [] }, s.widget, { newRowAt: 0 }))}
-                className="easel-hover flex min-w-0 items-start gap-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--bg-primary)] px-3 py-2.5 text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)]"
+                className="easel-hover flex min-w-0 items-start gap-2.5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)] px-3 py-2.5 text-left hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
               >
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
                   {presetMeta[presetOf(s.widget)].icon(15)}
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-[14px] font-medium leading-[20px]">
                     {widgetDisplayTitle(s.widget, schema)}
                   </span>
-                  <span className="block truncate text-[12px] leading-[16px] text-[var(--text-tertiary)]">
+                  <span className="block truncate text-[12px] leading-[16px] text-[var(--text-secondary)]">
                     {s.description}
                   </span>
                 </span>
@@ -748,7 +756,7 @@ function DashboardEmpty({
           ) : null}
           <AddWidget target={{ newRowAt: 0 }} align="center">
             <Button size="sm" variant="outline">
-              <Plus size={14} /> Add a widget
+              <Plus size={14} aria-hidden /> Add a widget
             </Button>
           </AddWidget>
         </div>
@@ -814,15 +822,15 @@ function ExpandedWidget({
         className="flex h-[85vh] flex-col"
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] py-2.5 pl-5 pr-3">
-          <span className="text-[var(--text-secondary)]">
+          <span className="shrink-0 text-[var(--text-secondary)]">
             {presetMeta[presetOf(widget)].icon(16)}
           </span>
           <DialogPrimitive.Title className="min-w-0 truncate text-[16px] font-semibold">
             {title}
           </DialogPrimitive.Title>
           {source ? (
-            <span className="flex min-w-0 items-center gap-1 text-[13px] text-[var(--text-tertiary)]">
-              <PageIcon icon={source.icon} size={13} kind="database" />
+            <span className="flex min-w-0 items-center gap-1 text-[13px] text-[var(--text-secondary)]">
+              <PageIcon icon={source.icon} size={14} kind="database" />
               <span className="truncate">{sourceTitle(source)}</span>
             </span>
           ) : null}
@@ -833,8 +841,8 @@ function ExpandedWidget({
             <Button
               size="sm"
               variant="subtle"
-              className="ml-auto"
-              disabled={saving}
+              className="ml-auto shrink-0"
+              loading={saving}
               onClick={() => void saveAsView()}
             >
               Save as a view
@@ -843,7 +851,7 @@ function ExpandedWidget({
           <DialogPrimitive.Close
             aria-label="Close"
             className={cn(
-              "easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
+              "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]",
               api.readOnly && "ml-auto",
             )}
           >

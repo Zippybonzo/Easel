@@ -3,23 +3,36 @@
 import { cn } from "@/lib/cn";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
 import { Icon } from "@/ui/icon";
 import {
-  Check,
   ChevronDown,
   ChevronsRight,
+  EyeOff,
   GripVertical,
+  Layers,
   MessageSquare,
   MoreHorizontal,
+  Pencil,
   Plus,
   Search,
-  X,
+  Trash2,
 } from "@/ui/icons";
 import { Switch } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import {
   type CollisionDetection,
   DndContext,
@@ -116,6 +129,10 @@ function placeProperty(
   return withList(next, container, list);
 }
 
+const EMPTY_PREVIEW = "__empty";
+
+const settingsLabelClass = "text-[12px] font-medium text-[var(--text-tertiary)]";
+
 const newGroupId = () => `group-${Math.random().toString(36).slice(2, 8)}`;
 
 // ---------------------------------------------------------------------------------------------
@@ -132,6 +149,7 @@ export function RowLayoutDialog({
   onClose: () => void;
 }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const database = store.database!;
   const properties = useMemo(
     () => database.properties.filter((p) => p.type !== "title"),
@@ -252,6 +270,15 @@ export function RowLayoutDialog({
   };
 
   const save = async (reset: boolean) => {
+    if (
+      reset &&
+      !(await confirm({
+        title: "Reset to the default layout?",
+        description: "Every page in this database goes back to the standard arrangement.",
+        confirmLabel: "Reset layout",
+      }))
+    )
+      return;
     setSaving(true);
     try {
       await apiPatch(`/api/databases/${database.pageId}/settings`, {
@@ -346,14 +373,14 @@ export function RowLayoutDialog({
   const propertyRow = (property: PropertyDTO, container: string) => (
     <SortableProperty key={property.id} id={property.id}>
       {(handle) => (
-        <div className="group/prop flex min-h-[34px] items-center gap-1 rounded-[6px] pr-1 hover:bg-[var(--bg-hover)]">
+        <div className="group/prop easel-hover flex min-h-[34px] items-center gap-1 rounded-[8px] pr-1 hover:bg-[var(--bg-hover)]">
           <button
             type="button"
             aria-label={`Drag ${property.name}`}
-            className="flex h-6 w-4 shrink-0 cursor-grab items-center justify-center text-[var(--text-quaternary)] opacity-0 group-hover/prop:opacity-100 focus-visible:opacity-100 active:cursor-grabbing"
+            className="flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 focus-visible:opacity-100 active:cursor-grabbing group-hover/prop:opacity-100 group-focus-within/prop:opacity-100 [@media(pointer:coarse)]:opacity-100"
             {...handle}
           >
-            <GripVertical size={12} />
+            <GripVertical size={14} />
           </button>
           <span
             className={cn(
@@ -362,7 +389,11 @@ export function RowLayoutDialog({
             )}
           >
             {layout.options.propertyIcons ? (
-              <Icon name={propertyIcons[property.type] ?? "Square"} size={15} />
+              <Icon
+                name={propertyIcons[property.type] ?? "Square"}
+                size={15}
+                className="shrink-0"
+              />
             ) : null}
             <span className="truncate">{property.name}</span>
           </span>
@@ -374,7 +405,7 @@ export function RowLayoutDialog({
               <button
                 type="button"
                 aria-label={`${property.name} options`}
-                className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] group-hover/prop:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+                className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/prop:opacity-100 group-focus-within/prop:opacity-100 data-[state=open]:bg-[var(--bg-active)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               >
                 <MoreHorizontal size={14} />
               </button>
@@ -397,7 +428,10 @@ export function RowLayoutDialog({
                 </MenuItem>
               ) : null}
               <MenuSeparator />
-              <MenuItem onSelect={() => setLayout((l) => placeProperty(l, property.id, null))}>
+              <MenuItem
+                icon={<EyeOff size={15} />}
+                onSelect={() => setLayout((l) => placeProperty(l, property.id, null))}
+              >
                 Hide on all pages
               </MenuItem>
             </MenuContent>
@@ -451,7 +485,7 @@ export function RowLayoutDialog({
           section.id,
           <button
             type="button"
-            className="easel-hover mt-1 flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover mt-1 flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)]"
           >
             <Plus size={15} /> Add property
           </button>,
@@ -467,18 +501,18 @@ export function RowLayoutDialog({
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
+        <DialogPrimitive.Overlay className="easel-overlay fixed inset-0 z-50 bg-[var(--bg-overlay)]" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[var(--bg-secondary)] outline-none sm:inset-3 sm:rounded-[16px] sm:border sm:border-[var(--border)]"
+          className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[var(--bg-secondary)] outline-none sm:inset-3 sm:rounded-[14px] sm:border sm:border-[var(--border)]"
           style={{ boxShadow: "var(--shadow-popover)" }}
           onPointerDownOutside={(e) => e.preventDefault()}
         >
           {/* Top bar */}
-          <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 px-4">
-            <div />
-            <div className="flex min-w-0 flex-col items-center">
-              <DialogPrimitive.Title className="flex items-center gap-1.5 text-[15px] font-semibold">
+          <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:px-3">
+            <div className="max-sm:hidden" />
+            <div className="flex min-w-0 flex-col items-center max-sm:items-start">
+              <DialogPrimitive.Title className="flex max-w-full items-center gap-1.5 text-[14px] font-semibold">
                 <PageIcon icon={database.icon} size={16} kind="database" />
                 <span className="truncate">{database.title || "Untitled database"}</span>
               </DialogPrimitive.Title>
@@ -486,54 +520,38 @@ export function RowLayoutDialog({
                 <MenuTrigger asChild>
                   <button
                     type="button"
-                    className="easel-hover flex items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+                    className="easel-hover flex h-6 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] max-sm:-ml-1.5"
                   >
-                    Preview: <span className="max-w-[200px] truncate">{previewTitle}</span>
-                    <ChevronDown size={12} />
+                    <span className="shrink-0">Preview:</span>
+                    <span className="max-w-[200px] truncate">{previewTitle}</span>
+                    <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
                   </button>
                 </MenuTrigger>
                 <MenuContent align="center" className="w-[240px]">
                   <MenuLabel>Preview with</MenuLabel>
-                  {templates.map((t) => (
-                    <MenuItem
-                      key={t.id}
-                      icon={
-                        t.id === previewId ? <Check size={14} /> : <span className="w-[14px]" />
-                      }
-                      onSelect={() => setPreviewId(t.id)}
-                    >
-                      {t.title || "Untitled template"}
-                    </MenuItem>
-                  ))}
-                  {previewRowId && !templates.some((t) => t.id === previewRowId) ? (
-                    <MenuItem
-                      icon={
-                        previewId === previewRowId ? (
-                          <Check size={14} />
-                        ) : (
-                          <span className="w-[14px]" />
-                        )
-                      }
-                      onSelect={() => setPreviewId(previewRowId)}
-                    >
-                      This page
-                    </MenuItem>
-                  ) : null}
-                  <MenuItem
-                    icon={previewId === null ? <Check size={14} /> : <span className="w-[14px]" />}
-                    onSelect={() => setPreviewId(null)}
+                  <MenuRadioGroup
+                    value={previewId ?? EMPTY_PREVIEW}
+                    onValueChange={(id) => setPreviewId(id === EMPTY_PREVIEW ? null : id)}
                   >
-                    Empty page
-                  </MenuItem>
+                    {templates.map((t) => (
+                      <MenuRadioItem key={t.id} value={t.id}>
+                        {t.title || "Untitled template"}
+                      </MenuRadioItem>
+                    ))}
+                    {previewRowId && !templates.some((t) => t.id === previewRowId) ? (
+                      <MenuRadioItem value={previewRowId}>This page</MenuRadioItem>
+                    ) : null}
+                    <MenuRadioItem value={EMPTY_PREVIEW}>Empty page</MenuRadioItem>
+                  </MenuRadioGroup>
                 </MenuContent>
               </Menu>
             </div>
             <div className="flex items-center justify-end gap-2">
               <Button variant="subtle" size="sm" onClick={onClose} disabled={saving}>
-                <X size={14} /> Cancel
+                Cancel
               </Button>
               <Button variant="primary" size="sm" loading={saving} onClick={() => void save(false)}>
-                {saving ? null : <Check size={14} />} Apply to all pages
+                Apply<span className="max-sm:hidden"> to all pages</span>
               </Button>
             </div>
           </header>
@@ -548,7 +566,7 @@ export function RowLayoutDialog({
           >
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 lg:flex-row lg:overflow-hidden">
               {/* Canvas + panel */}
-              <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[14px] border-2 border-[var(--accent)] bg-[var(--bg-primary)]">
+              <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[12px] border-2 border-[var(--accent)] bg-[var(--bg-primary)]">
                 <div className="easel-scroll min-w-0 flex-1 overflow-y-auto px-4 py-6 sm:px-10">
                   <div className="mx-auto max-w-[760px]">
                     <LayoutCard label="Heading">
@@ -561,15 +579,15 @@ export function RowLayoutDialog({
                     </LayoutCard>
 
                     {layout.structure === "tabbed" ? (
-                      <div className="mt-3 flex flex-wrap gap-1.5 px-1">
+                      <div className="mt-3 flex flex-wrap gap-0.5 px-1">
                         {layout.sections.map((s, i) => (
                           <span
                             key={s.id}
                             className={cn(
-                              "flex h-7 items-center rounded-full px-3 text-[13px] font-medium",
+                              "flex h-7 items-center rounded-[8px] px-2 text-[14px] font-medium",
                               i === 0
-                                ? "bg-[var(--accent-bg)] text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]"
-                                : "text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)]",
+                                ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
+                                : "text-[var(--text-secondary)]",
                             )}
                           >
                             {sectionLabel(s, groupIndex(s))}
@@ -635,15 +653,17 @@ export function RowLayoutDialog({
                   )}
                 >
                   <div className="flex h-11 shrink-0 items-center px-2">
-                    <button
-                      type="button"
-                      aria-label={panelOpen ? "Collapse side panel" : "Expand side panel"}
-                      aria-expanded={panelOpen}
-                      onClick={() => setPanelOpen((v) => !v)}
-                      className="easel-hover flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-                    >
-                      <ChevronsRight size={15} className={panelOpen ? undefined : "rotate-180"} />
-                    </button>
+                    <Tooltip label={panelOpen ? "Collapse side panel" : "Expand side panel"}>
+                      <button
+                        type="button"
+                        aria-label={panelOpen ? "Collapse side panel" : "Expand side panel"}
+                        aria-expanded={panelOpen}
+                        onClick={() => setPanelOpen((v) => !v)}
+                        className="easel-hover easel-press flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+                      >
+                        <ChevronsRight size={16} className={panelOpen ? undefined : "rotate-180"} />
+                      </button>
+                    </Tooltip>
                   </div>
                   {panelOpen ? (
                     <div className="easel-scroll flex-1 overflow-y-auto px-3 pb-4">
@@ -652,7 +672,7 @@ export function RowLayoutDialog({
                           PANEL,
                           <button
                             type="button"
-                            className="easel-hover flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent-bg)] px-4 text-[14px] font-medium text-[var(--accent)] shadow-[inset_0_0_0_1.5px_var(--accent)] hover:brightness-110"
+                            className="easel-hover easel-press flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent-bg)] px-3 text-[14px] font-medium text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)]"
                           >
                             <Plus size={15} /> Add to panel
                           </button>,
@@ -667,7 +687,7 @@ export function RowLayoutDialog({
                         ) : (
                           <div
                             className={cn(
-                              "flex h-40 items-center justify-center rounded-[12px] border border-[var(--border-strong)] px-4 text-center text-[13px] text-[var(--text-tertiary)]",
+                              "flex h-40 items-center justify-center rounded-[12px] border border-dashed border-[var(--border-strong)] px-4 text-center text-[13px] text-[var(--text-tertiary)] [text-wrap:balance]",
                               dragging?.startsWith("p:") &&
                                 "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent)]",
                             )}
@@ -683,10 +703,8 @@ export function RowLayoutDialog({
 
               {/* Page settings */}
               <aside className="easel-scroll shrink-0 overflow-y-auto px-2 lg:w-[300px]">
-                <h2 className="mb-5 mt-1 text-[17px] font-semibold">Page settings</h2>
-                <p className="mb-2 text-[13px] font-medium text-[var(--text-secondary)]">
-                  Structure
-                </p>
+                <h2 className="mb-4 mt-1 text-[16px] font-semibold">Page settings</h2>
+                <p className={cn(settingsLabelClass, "mb-2")}>Structure</p>
                 <div className="mb-6 grid grid-cols-2 gap-2">
                   {(["simple", "tabbed"] as RowLayoutStructure[]).map((structure) => (
                     <button
@@ -704,8 +722,8 @@ export function RowLayoutDialog({
                         className={cn(
                           "text-[13px]",
                           layout.structure === structure
-                            ? "font-semibold text-[var(--text-primary)]"
-                            : "text-[var(--text-tertiary)]",
+                            ? "font-medium text-[var(--text-primary)]"
+                            : "text-[var(--text-secondary)]",
                         )}
                       >
                         {structure === "simple" ? "Simple" : "Tabbed"}
@@ -714,7 +732,7 @@ export function RowLayoutDialog({
                   ))}
                 </div>
 
-                <p className="mb-1 text-[13px] font-medium text-[var(--text-secondary)]">Options</p>
+                <p className={cn(settingsLabelClass, "mb-1")}>Options</p>
                 <OptionRow
                   label="Page discussions"
                   checked={hasDiscussion}
@@ -736,22 +754,25 @@ export function RowLayoutDialog({
                   }
                 />
 
-                <p className="mb-1 mt-6 text-[13px] font-medium text-[var(--text-secondary)]">
-                  Hidden properties
-                </p>
+                <p className={cn(settingsLabelClass, "mb-1 mt-6")}>Hidden properties</p>
                 {properties.some((p) => !placed.has(p.id)) ? (
                   properties
                     .filter((p) => !placed.has(p.id))
                     .map((p) => (
                       <div
                         key={p.id}
-                        className="flex h-8 items-center gap-2 rounded-[6px] px-1.5 text-[14px] text-[var(--text-secondary)]"
+                        className="flex min-h-[30px] items-center gap-2 text-[14px] text-[var(--text-secondary)]"
                       >
-                        <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />
+                        <Icon
+                          name={propertyIcons[p.type] ?? "Square"}
+                          size={15}
+                          className="shrink-0"
+                        />
                         <span className="min-w-0 flex-1 truncate">{p.name}</span>
                         <button
                           type="button"
-                          className="easel-hover rounded-[4px] px-1.5 text-[12px] text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+                          aria-label={`Show ${p.name}`}
+                          className="easel-hover flex h-6 shrink-0 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)]"
                           onClick={() =>
                             setLayout((l) =>
                               placeProperty(
@@ -767,14 +788,16 @@ export function RowLayoutDialog({
                       </div>
                     ))
                 ) : (
-                  <p className="px-1.5 text-[13px] text-[var(--text-quaternary)]">None</p>
+                  <p className="text-[13px] text-[var(--text-tertiary)]">
+                    Every property is on the page.
+                  </p>
                 )}
 
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => void save(true)}
-                  className="easel-hover mt-6 rounded-[6px] px-1.5 py-1 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                  className="easel-hover -ml-1.5 mt-6 flex h-7 items-center rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:pointer-events-none disabled:opacity-40"
                 >
                   Reset to the default layout
                 </button>
@@ -829,7 +852,7 @@ function SortableProperty({
       className={cn(
         "relative",
         isDragging &&
-          "z-10 rounded-[6px] bg-[var(--bg-primary)] opacity-90 shadow-[var(--shadow-popover)]",
+          "z-10 rounded-[8px] bg-[var(--bg-primary)] opacity-90 shadow-[var(--shadow-popover)]",
       )}
     >
       {children({ ...attributes, ...listeners })}
@@ -887,7 +910,7 @@ function LayoutCard({
           <button
             type="button"
             aria-label={`Drag ${label}`}
-            className="flex h-7 w-5 cursor-grab items-center justify-center rounded-[4px] hover:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] active:cursor-grabbing"
+            className="easel-hover flex h-7 w-5 shrink-0 cursor-grab items-center justify-center rounded-[4px] hover:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] active:cursor-grabbing"
             {...handle}
           >
             <GripVertical size={14} />
@@ -902,7 +925,8 @@ function LayoutCard({
             placeholder="Property group"
             maxLength={80}
             aria-label="Group name"
-            className="h-7 min-w-0 flex-1 rounded-[4px] bg-[var(--bg-primary)] px-1.5 text-[14px] text-[var(--text-primary)] outline-none ring-1 ring-[var(--accent)]"
+            data-bare
+            className="h-7 min-w-0 flex-1 rounded-[8px] bg-[var(--bg-primary)] px-1.5 text-[14px] font-normal text-[var(--text-primary)] outline-none ring-1 ring-[var(--accent)]"
             onBlur={(e) => {
               onRename(e.target.value.trim());
               setRenaming(false);
@@ -912,14 +936,17 @@ function LayoutCard({
               if (e.key === "Escape") setRenaming(false);
             }}
           />
-        ) : (
+        ) : onRename ? (
           <button
             type="button"
+            title="Rename"
             className="min-w-0 flex-1 truncate text-left"
-            onDoubleClick={() => onRename && setRenaming(true)}
+            onClick={() => setRenaming(true)}
           >
             {label}
           </button>
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{label}</span>
         )}
         {onRename || onRemove ? (
           <Menu>
@@ -927,14 +954,23 @@ function LayoutCard({
               <button
                 type="button"
                 aria-label={`${label} options`}
-                className="flex h-7 w-7 items-center justify-center rounded-[4px] opacity-0 hover:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] group-hover/card:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+                className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] opacity-0 hover:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] focus-visible:opacity-100 group-hover/card:opacity-100 group-focus-within/card:opacity-100 data-[state=open]:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               >
-                <MoreHorizontal size={15} />
+                <MoreHorizontal size={16} />
               </button>
             </MenuTrigger>
-            <MenuContent align="end" className="w-[180px]">
-              {onRename ? <MenuItem onSelect={() => setRenaming(true)}>Rename</MenuItem> : null}
-              {onRemove ? <MenuItem onSelect={onRemove}>Remove from layout</MenuItem> : null}
+            <MenuContent align="end" className="w-[200px]">
+              {onRename ? (
+                <MenuItem icon={<Pencil size={15} />} onSelect={() => setRenaming(true)}>
+                  Rename
+                </MenuItem>
+              ) : null}
+              {onRename && onRemove ? <MenuSeparator /> : null}
+              {onRemove ? (
+                <MenuItem icon={<Trash2 size={15} />} destructive onSelect={onRemove}>
+                  Remove from layout
+                </MenuItem>
+              ) : null}
             </MenuContent>
           </Menu>
         ) : null}
@@ -961,13 +997,15 @@ function AddBetween({
           <button
             type="button"
             aria-label="Add a section here"
-            className="easel-hover flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-bg)] text-[var(--accent)] opacity-0 shadow-[inset_0_0_0_1.5px_var(--accent)] transition-opacity group-hover/add:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+            className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--accent-bg)] text-[var(--accent)] opacity-0 shadow-[inset_0_0_0_1px_var(--accent)] transition-opacity focus-visible:opacity-100 group-hover/add:opacity-100 group-focus-within/add:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
           >
             <Plus size={16} />
           </button>
         </MenuTrigger>
         <MenuContent align="center" className="w-[220px]">
-          <MenuItem onSelect={() => onAdd("properties")}>Property group</MenuItem>
+          <MenuItem icon={<Layers size={15} />} onSelect={() => onAdd("properties")}>
+            Property group
+          </MenuItem>
           {canAddDiscussion ? (
             <MenuItem icon={<MessageSquare size={15} />} onSelect={() => onAdd("discussion")}>
               Page discussions
@@ -1011,24 +1049,34 @@ function AddPropertyPicker({
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="w-[300px] p-0">
         <div className="p-2">
-          <p className="mb-2 px-1 pt-1 text-[13px] font-medium text-[var(--text-secondary)]">
+          <p className="mb-1.5 px-1 pt-0.5 text-[12px] font-medium text-[var(--text-tertiary)]">
             {title}
           </p>
-          <label className="flex h-8 items-center gap-1.5 rounded-[6px] px-2 shadow-[inset_0_0_0_1px_var(--border-strong)] focus-within:shadow-[inset_0_0_0_2px_var(--accent)]">
-            <Search size={14} className="text-[var(--text-tertiary)]" />
+          <label className="flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+            <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
             <input
               autoFocus
+              data-bare
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search…"
-              className="min-w-0 flex-1 bg-transparent text-[14px] outline-none"
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                const first = existing[0];
+                const type = types[0];
+                if (first) pick(() => onPick(first));
+                else if (type) pick(() => onCreate(type.id, type.label));
+              }}
+              aria-label="Search properties"
+              placeholder="Search or create a property…"
+              className="min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
             />
           </label>
         </div>
-        <div className="easel-scroll max-h-[360px] overflow-y-auto px-1.5 pb-2">
+        <div className="easel-scroll max-h-[360px] overflow-y-auto px-1 pb-1">
           {existing.length ? (
             <>
-              <p className="px-2 pb-1 pt-1 text-[12px] text-[var(--text-tertiary)]">
+              <p className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
                 Use an existing property
               </p>
               {existing.map((p) => (
@@ -1036,14 +1084,14 @@ function AddPropertyPicker({
                   key={p.id}
                   type="button"
                   onClick={() => pick(() => onPick(p))}
-                  className="easel-hover flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex w-full items-center gap-2.5 rounded-[8px] px-2 py-1 text-left hover:bg-[var(--bg-hover)]"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
                     <Icon name={propertyIcons[p.type] ?? "Square"} size={16} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px]">{p.name}</span>
-                    <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                    <span className="block truncate text-[14px] leading-[20px]">{p.name}</span>
+                    <span className="block truncate text-[12px] leading-[16px] text-[var(--text-tertiary)]">
                       {whereIs(p)}
                     </span>
                   </span>
@@ -1053,17 +1101,17 @@ function AddPropertyPicker({
           ) : null}
           {types.length ? (
             <>
-              <p className="px-2 pb-1 pt-2 text-[12px] text-[var(--text-tertiary)]">
-                Create new property
+              <p className="mt-1 flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+                Create a new property
               </p>
               {types.map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => pick(() => onCreate(t.id, t.label))}
-                  className="easel-hover flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex w-full items-center gap-2.5 rounded-[8px] px-2 py-1 text-left hover:bg-[var(--bg-hover)]"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
                     <Icon name={propertyIcons[t.id] ?? "Square"} size={16} />
                   </span>
                   <span className="text-[14px]">{t.label}</span>
@@ -1072,7 +1120,9 @@ function AddPropertyPicker({
             </>
           ) : null}
           {!existing.length && !types.length ? (
-            <p className="px-2 py-3 text-[13px] text-[var(--text-tertiary)]">No matches</p>
+            <p className="px-2 py-2 text-[13px] text-[var(--text-secondary)]">
+              No properties match “{query.trim()}”.
+            </p>
           ) : null}
         </div>
       </PopoverContent>
@@ -1090,7 +1140,7 @@ function StructureThumb({
   return (
     <span
       className={cn(
-        "flex h-[92px] w-full flex-col gap-1.5 rounded-[10px] border-2 bg-[var(--bg-primary)] p-3 transition-colors",
+        "flex h-[92px] w-full flex-col gap-1.5 rounded-[12px] border-2 bg-[var(--bg-primary)] p-3 transition-colors",
         selected
           ? "border-[var(--accent)]"
           : "border-[var(--border)] group-hover/structure:border-[var(--border-strong)]",
@@ -1121,11 +1171,13 @@ function OptionRow({
   onChange: (next: boolean) => void;
 }) {
   return (
-    <label className="flex min-h-9 cursor-pointer items-center gap-3 rounded-[6px] px-1.5 text-[14px]">
+    <label className="flex min-h-9 cursor-pointer items-center gap-3 py-1 text-[14px]">
       <span className="min-w-0 flex-1">
         {label}
         {hint ? (
-          <span className="block text-[12px] text-[var(--text-tertiary)]">{hint}</span>
+          <span className="block text-[12px] leading-[16px] text-[var(--text-secondary)] [text-wrap:pretty]">
+            {hint}
+          </span>
         ) : null}
       </span>
       <Switch checked={checked} onCheckedChange={onChange} />

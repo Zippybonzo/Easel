@@ -1,7 +1,8 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiDelete, apiPatch } from "@/lib/fetcher";
+import { apiDelete } from "@/lib/fetcher";
+import { useConfirm } from "@/ui/confirm";
 import { Icon } from "@/ui/icon";
 import {
   ArrowDown,
@@ -18,6 +19,7 @@ import { Checkbox } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useRef, useState } from "react";
 import type { BaseField, ViewConfig } from "../../types";
 import { useBase } from "../context";
@@ -131,9 +133,12 @@ export function GridHeader(props: HeaderProps) {
           role="separator"
           aria-label={`Resize ${field.name}`}
           onPointerDown={(e) => startResize(e, i)}
-          className="absolute -right-[3px] top-0 z-[4] h-full w-[6px] cursor-col-resize opacity-0 hover:opacity-100"
+          className={cn(
+            "absolute -right-[4px] top-0 z-[4] h-full w-[8px] cursor-col-resize transition-opacity duration-[var(--dur-fade)]",
+            resize?.col === i ? "opacity-100" : "opacity-0 hover:opacity-60",
+          )}
         >
-          <div className="mx-auto h-full w-[2px] bg-[var(--accent)]" />
+          <div className="mx-auto h-full w-[3px] rounded-full bg-[var(--accent)]" />
         </div>
       </div>
     );
@@ -156,11 +161,15 @@ export function GridHeader(props: HeaderProps) {
         className="sticky left-0 z-[4] flex h-full shrink-0 items-center gap-2 border-b border-r border-[var(--border)] bg-[var(--bg-primary)] pl-3"
         style={{ width: GUTTER }}
       >
-        <Checkbox
-          checked={props.allSelected}
-          onCheckedChange={props.onSelectAll}
-          className={cn(!props.allSelected && !props.someSelected && "opacity-60")}
-        />
+        <Tooltip label={props.allSelected ? "Deselect all" : "Select all"} side="right">
+          <span className="flex">
+            <Checkbox
+              checked={props.allSelected}
+              onCheckedChange={props.onSelectAll}
+              className={cn(!props.allSelected && !props.someSelected && "opacity-60")}
+            />
+          </span>
+        </Tooltip>
       </div>
       {cells}
       <div
@@ -178,9 +187,12 @@ export function GridHeader(props: HeaderProps) {
             <PopoverAnchor asChild>
               <button
                 type="button"
-                aria-label="Add field"
+                aria-label="Add a field"
+                title="Add a field"
+                aria-haspopup="dialog"
+                aria-expanded={adding}
                 onClick={() => setAdding(true)}
-                className="easel-hover flex h-full items-center justify-center text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                className="easel-hover flex h-full items-center justify-center text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] aria-expanded:bg-[var(--bg-hover)] aria-expanded:text-[var(--text-secondary)]"
                 style={{ width: ADD_COL_W }}
               >
                 <Plus size={16} />
@@ -194,7 +206,8 @@ export function GridHeader(props: HeaderProps) {
       </div>
       {drag ? (
         <div
-          className="pointer-events-none absolute top-0 z-[9] h-[200vh] w-[2px] bg-[var(--accent)]"
+          aria-hidden
+          className="pointer-events-none absolute top-0 z-[9] h-[200vh] w-[2px] rounded-full bg-[var(--accent)]"
           style={{ left: lefts[drag.to]! + (drag.to > drag.from ? widths[drag.to]! : 0) - 1 }}
         />
       ) : null}
@@ -221,17 +234,25 @@ function HeaderMenu({
 }) {
   const { baseId, setSchema, bumpData } = useBase();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [editing, setEditing] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const sortable = field.type !== "button";
   const meta = FIELD_META[field.type];
   const remove = async () => {
+    if (
+      !(await confirm({
+        title: `Delete “${field.name}”?`,
+        description: "Its values are removed from every record in this table.",
+        confirmLabel: "Delete field",
+      }))
+    )
+      return;
     try {
       const res = await apiDelete<{ schema: never }>(`/api/bases/${baseId}/fields/${field.id}`);
       setSchema(res.schema);
       bumpData();
     } catch (e) {
-      toast((e as Error).message, { tone: "error" });
+      toast((e as Error).message || "Could not delete the field", { tone: "error" });
     }
   };
   return (
@@ -249,13 +270,14 @@ function HeaderMenu({
                     onSelectColumn();
                   }
                 }}
-                className="easel-hover flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
               >
                 <Icon name={meta.icon} size={14} className="shrink-0 text-[var(--text-tertiary)]" />
                 <span className="truncate">{field.name}</span>
                 <ChevronDown
-                  size={12}
-                  className="ml-auto shrink-0 opacity-0 group-hover/head:opacity-60"
+                  size={14}
+                  aria-hidden
+                  className="ml-auto shrink-0 text-[var(--text-tertiary)] opacity-0 transition-opacity group-hover/head:opacity-100 group-focus-within/head:opacity-100 [[data-state=open]>&]:opacity-100 [@media(pointer:coarse)]:opacity-100"
                 />
               </button>
             </MenuTrigger>
@@ -327,16 +349,9 @@ function HeaderMenu({
                     <MenuItem
                       destructive
                       icon={<Trash2 size={15} />}
-                      onSelect={(e) => {
-                        if (!confirming) {
-                          e.preventDefault();
-                          setConfirming(true);
-                          return;
-                        }
-                        void remove();
-                      }}
+                      onSelect={() => void remove()}
                     >
-                      {confirming ? "Click again to delete" : "Delete field"}
+                      Delete field
                     </MenuItem>
                   ) : null}
                 </>
@@ -381,5 +396,3 @@ export function defaultOperator(field: BaseField): string {
       return "contains";
   }
 }
-
-void apiPatch;

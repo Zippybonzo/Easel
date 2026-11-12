@@ -3,12 +3,21 @@
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { uploadFile } from "@/lib/upload";
-import { Button, iconButtonClass } from "@/ui/button";
-import { Search, Trash2, Upload } from "@/ui/icons";
+import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
+import { Search, Smile, Trash2, Upload } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../providers";
-import { SettingsEmpty, SettingsSection, SettingsSkeleton, SettingsTable } from "./primitives";
+import {
+  SettingsEmpty,
+  SettingsSearch,
+  SettingsSection,
+  SettingsSkeleton,
+  SettingsTable,
+  rowDangerActionClass,
+} from "./primitives";
 
 export type CustomEmoji = {
   id: string;
@@ -30,6 +39,7 @@ const suggestName = (fileName: string) =>
 
 export function EmojiSettings() {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const { user } = useWorkspace();
   const isAdmin = user.role === "owner" || user.role === "admin";
   const [emoji, setEmoji] = useState<CustomEmoji[] | null>(null);
@@ -80,10 +90,17 @@ export function EmojiSettings() {
   };
 
   const remove = async (e: CustomEmoji) => {
+    const ok = await confirm({
+      title: `Remove :${e.name}:?`,
+      description: "It disappears from the emoji picker for everyone in the workspace.",
+      confirmLabel: "Remove emoji",
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/workspace/emoji/${e.id}`);
       setEmoji((prev) => (prev ?? []).filter((x) => x.id !== e.id));
       window.dispatchEvent(new Event("easel:custom-emoji-changed"));
+      toast(`:${e.name}: removed`);
     } catch (err) {
       toast(err instanceof ApiError ? err.message : "Could not remove the emoji", {
         tone: "error",
@@ -105,13 +122,13 @@ export function EmojiSettings() {
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="easel-hover flex h-14 w-14 shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-hover)] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)]"
+              className="easel-hover flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
               aria-label={pending ? "Choose a different image" : "Choose an image"}
             >
               {pending ? (
                 <img src={pending.preview} alt="" className="h-8 w-8 object-contain" />
               ) : (
-                <Upload size={18} />
+                <Upload size={16} />
               )}
             </button>
             <input
@@ -132,8 +149,10 @@ export function EmojiSettings() {
                   void save();
                 }}
               >
-                <div className="flex h-8 min-w-[180px] flex-1 items-center rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border-strong)] focus-within:shadow-[var(--shadow-focus)]">
-                  <span className="text-[var(--text-tertiary)]">:</span>
+                <div className="flex h-8 min-w-[180px] flex-1 items-center rounded-[8px] bg-[var(--bg-input)] px-2 font-mono text-[13px] shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]">
+                  <span className="text-[var(--text-tertiary)]" aria-hidden>
+                    :
+                  </span>
                   <input
                     data-bare
                     autoFocus
@@ -145,9 +164,16 @@ export function EmojiSettings() {
                     }
                     className="min-w-0 flex-1 bg-transparent outline-none"
                   />
-                  <span className="text-[var(--text-tertiary)]">:</span>
+                  <span className="text-[var(--text-tertiary)]" aria-hidden>
+                    :
+                  </span>
                 </div>
-                <Button size="sm" variant="subtle" onClick={() => setPending(null)}>
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  disabled={saving}
+                  onClick={() => setPending(null)}
+                >
                   Cancel
                 </Button>
                 <Button
@@ -172,64 +198,73 @@ export function EmojiSettings() {
       ) : null}
 
       <SettingsSection
-        title={emoji?.length ? `Custom emoji (${emoji.length})` : "Custom emoji"}
+        title={
+          <>
+            Custom emoji
+            {emoji?.length ? (
+              <span className="ml-1.5 text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
+                {emoji.length}
+              </span>
+            ) : null}
+          </>
+        }
         actions={
           emoji && emoji.length > 8 ? (
-            <label className="flex h-7 w-[180px] items-center gap-1.5 rounded-[8px] px-2 text-[14px] shadow-[inset_0_0_0_1px_var(--border-strong)] focus-within:shadow-[var(--shadow-focus)]">
-              <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
-              <input
-                data-bare
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search emoji"
-                aria-label="Search emoji"
-                className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--text-tertiary)]"
-              />
-            </label>
+            <SettingsSearch value={query} onChange={setQuery} placeholder="Search emoji" />
           ) : null
         }
       >
         {emoji === null ? (
-          <SettingsSkeleton />
+          <SettingsSkeleton table />
         ) : shown.length ? (
           <SettingsTable>
             <div data-head className="gap-3">
-              <span className="w-8" />
+              <span className="w-7 shrink-0" />
               <span className="min-w-0 flex-1">Name</span>
-              <span className="hidden w-[180px] sm:block">Added by</span>
-              <span className="w-7" />
+              <span className="hidden w-[200px] sm:block">Added by</span>
+              <span className="w-7 shrink-0" />
             </div>
             {shown.map((e) => (
-              <div key={e.id} data-tr className="gap-3">
-                <span className="flex w-8 items-center justify-center">
+              <div key={e.id} data-tr data-compact className="group gap-3">
+                <span className="flex w-7 shrink-0 items-center justify-center">
                   <img
                     src={`/api/files/${e.fileId}?v=thumb`}
-                    alt={`:${e.name}:`}
+                    alt=""
+                    loading="lazy"
                     className="h-6 w-6 object-contain"
                   />
                 </span>
                 <span className="min-w-0 flex-1 truncate font-mono text-[13px]">:{e.name}:</span>
-                <span className="hidden w-[180px] truncate text-[13px] text-[var(--text-secondary)] sm:block">
-                  {e.createdBy?.name ?? "Someone"}, {relativeTime(e.createdAt)}
+                <span className="hidden w-[200px] truncate text-[13px] tabular-nums text-[var(--text-secondary)] sm:block">
+                  {e.createdBy?.name ?? "Someone"} · {relativeTime(e.createdAt)}
                 </span>
-                <span className="w-7">
+                <span className="w-7 shrink-0">
                   {isAdmin || e.createdBy?.id === user.id ? (
-                    <button
-                      type="button"
-                      className={iconButtonClass}
-                      aria-label={`Remove :${e.name}:`}
-                      onClick={() => void remove(e)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    <Tooltip label="Remove emoji">
+                      <button
+                        type="button"
+                        className={rowDangerActionClass}
+                        aria-label={`Remove :${e.name}:`}
+                        onClick={() => void remove(e)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </Tooltip>
                   ) : null}
                 </span>
               </div>
             ))}
           </SettingsTable>
         ) : (
-          <SettingsEmpty>
-            {q ? `No emoji match "${query.trim()}".` : "No custom emoji yet."}
+          <SettingsEmpty
+            icon={q ? <Search size={16} /> : <Smile size={16} />}
+            description={
+              q || user.role === "guest"
+                ? undefined
+                : "Upload an image above and everyone can use it in the emoji picker."
+            }
+          >
+            {q ? `No emoji match “${query.trim()}”` : "No custom emoji yet"}
           </SettingsEmpty>
         )}
       </SettingsSection>

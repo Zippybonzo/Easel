@@ -1,10 +1,11 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { Button } from "@/ui/button";
+import { Button, iconButtonSmClass } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Plus, Trash2 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
 import { propertyType } from "../properties/registry";
 import {
@@ -17,6 +18,11 @@ import type { DatabaseStore } from "../store";
 import type { FilterCondition, FilterGroup, PropertyDTO } from "../types";
 import { useDatabase } from "./context";
 import { propertyIcons } from "./layout-meta";
+
+const removeButtonClass = cn(
+  iconButtonSmClass,
+  "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]",
+);
 
 const RELATIVE_DATES = [
   "today",
@@ -121,8 +127,8 @@ export function FilterEditor({ store }: { store: DatabaseStore }) {
         </Button>
         <Button
           size="sm"
-          variant="subtle"
-          className="ml-auto text-[var(--danger)]"
+          variant="danger"
+          className="ml-auto"
           onClick={() => setFilter({ op: "and", conditions: [] })}
         >
           Delete all
@@ -159,7 +165,6 @@ function PropertyPicker({
           value={query}
           placeholder="Filter by…"
           aria-label="Filter by property"
-          className="h-7"
           onChange={(e) => {
             setQuery(e.target.value);
             setActive(0);
@@ -195,21 +200,19 @@ function PropertyPicker({
               onMouseMove={() => setActive(i)}
               onClick={() => onPick(p)}
               className={cn(
-                "easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+                "easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none",
                 i === current && "bg-[var(--bg-hover)]",
               )}
             >
-              <Icon
-                name={propertyIcons[p.type] ?? "Square"}
-                size={16}
-                className="shrink-0 text-[var(--text-secondary)]"
-              />
+              <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
+                <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />
+              </span>
               <span className="truncate">{p.name}</span>
             </button>
           ))
         ) : (
-          <p className="px-2 py-3 text-[13px] text-[var(--text-tertiary)]">
-            No matching properties
+          <p className="px-2 py-3 text-[13px] text-[var(--text-secondary)]">
+            No properties match “{query.trim()}”.
           </p>
         )}
       </div>
@@ -220,7 +223,10 @@ function PropertyPicker({
             onClick={onAdvanced}
             className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
-            <Plus size={16} className="shrink-0" /> Add advanced filter
+            <span className="flex w-4 shrink-0 items-center justify-center">
+              <Plus size={15} />
+            </span>
+            Add advanced filter
           </button>
         </div>
       ) : null}
@@ -251,7 +257,7 @@ export function ConditionRow({
 }) {
   const prefix =
     index === 0 ? (
-      <span className="w-[68px] shrink-0 px-1 text-[13px] text-[var(--text-tertiary)]">Where</span>
+      <span className="w-[68px] shrink-0 px-2 text-[14px] text-[var(--text-secondary)]">Where</span>
     ) : index === 1 ? (
       <Select
         className="w-[68px] shrink-0"
@@ -263,7 +269,7 @@ export function ConditionRow({
         ]}
       />
     ) : (
-      <span className="w-[68px] shrink-0 px-1 text-[13px] text-[var(--text-tertiary)] capitalize">
+      <span className="w-[68px] shrink-0 px-2 text-[14px] capitalize text-[var(--text-secondary)]">
         {conjunction}
       </span>
     );
@@ -273,7 +279,7 @@ export function ConditionRow({
     return (
       <div className="mb-1 flex items-start gap-1">
         {prefix}
-        <div className="flex-1 rounded-[4px] border border-[var(--border)] p-1.5">
+        <div className="min-w-0 flex-1 rounded-[8px] border border-[var(--border)] p-1.5">
           {group.conditions.map((child, i) => (
             <ConditionRow
               key={i}
@@ -314,17 +320,19 @@ export function ConditionRow({
               });
             }}
           >
-            <Plus size={12} /> Add filter
+            <Plus size={14} /> Add filter
           </Button>
         </div>
-        <button
-          type="button"
-          className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-          onClick={onRemove}
-          aria-label="Remove filter group"
-        >
-          <Trash2 size={13} />
-        </button>
+        <Tooltip label="Remove filter group">
+          <button
+            type="button"
+            className={cn(removeButtonClass, "mt-1")}
+            onClick={onRemove}
+            aria-label="Remove filter group"
+          >
+            <Trash2 size={14} />
+          </button>
+        </Tooltip>
       </div>
     );
   }
@@ -371,14 +379,16 @@ export function ConditionRow({
       ) : (
         <span className="flex-1" />
       )}
-      <button
-        type="button"
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-        onClick={onRemove}
-        aria-label="Remove filter"
-      >
-        <Trash2 size={13} />
-      </button>
+      <Tooltip label="Remove filter">
+        <button
+          type="button"
+          className={removeButtonClass}
+          onClick={onRemove}
+          aria-label="Remove filter"
+        >
+          <Trash2 size={14} />
+        </button>
+      </Tooltip>
     </div>
   );
 }
@@ -454,7 +464,8 @@ export function OperandInput({
           <Input
             type="date"
             data-bare
-            className="h-7 w-[130px]"
+            aria-label="Date"
+            className="h-7 w-[130px] shrink-0"
             value={typeof value === "string" ? value.slice(0, 10) : ""}
             onChange={(e) => onChange(e.target.value)}
           />
@@ -470,6 +481,7 @@ export function OperandInput({
         className="h-7 min-w-0 flex-1"
         type="number"
         autoFocus={autoFocus}
+        aria-label="Value"
         placeholder="Value"
         value={String(value ?? "")}
         onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
@@ -481,6 +493,7 @@ export function OperandInput({
       data-bare
       className="h-7 min-w-0 flex-1"
       placeholder="Value"
+      aria-label="Value"
       autoFocus={autoFocus}
       value={String(value ?? "")}
       onChange={(e) => onChange(e.target.value)}

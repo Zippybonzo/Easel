@@ -4,14 +4,14 @@ import { describeActivity } from "@/lib/activity-labels";
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
-import { relativeTime } from "@/lib/time";
-import { Clock, Loader2, Plus, RotateCcw, X } from "@/ui/icons";
+import { Clock, Plus, RotateCcw, X } from "@/ui/icons";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button, iconButtonClass } from "../button";
 import { CommentsPanel } from "../comments/comments-panel";
+import { Timestamp } from "../comments/timestamp";
 import { EmptyState } from "../empty-state";
 import { ErrorBoundary } from "../error-boundary";
 import {
@@ -90,19 +90,21 @@ export function RightPanel({
       style={
         mobile ? { paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" } : undefined
       }
-      aria-label={kind}
+      aria-label={PANEL_TITLES[kind]}
       {...(mobile ? { role: "dialog", "aria-modal": true } : {})}
     >
-      <div className="flex h-[var(--topbar-height)] shrink-0 items-center justify-between border-b border-[var(--border)] px-4 md:w-[calc(var(--panel-width)-1px)]">
-        <h2 className="text-[14px] font-semibold">{PANEL_TITLES[kind]}</h2>
-        <button
-          type="button"
-          className={cn(iconButtonClass, "easel-tap-target")}
-          onClick={onClose}
-          aria-label="Close panel"
-        >
-          <X size={16} />
-        </button>
+      <div className="flex h-[var(--topbar-height)] shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] pl-4 pr-2.5 md:w-[calc(var(--panel-width)-1px)]">
+        <h2 className="min-w-0 truncate text-[14px] font-semibold">{PANEL_TITLES[kind]}</h2>
+        <Tooltip label="Close" shortcut={mobile ? "Escape" : undefined}>
+          <button
+            type="button"
+            className={cn(iconButtonClass, "easel-tap-target")}
+            onClick={onClose}
+            aria-label="Close panel"
+          >
+            <X size={16} />
+          </button>
+        </Tooltip>
       </div>
       <div className="easel-touch-scroll flex-1 overflow-y-auto easel-scroll md:w-[calc(var(--panel-width)-1px)]">
         <ErrorBoundary
@@ -163,15 +165,20 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
 
   return (
     <div className="flex flex-col p-2">
-      <Tooltip label="Keep how the page looks right now as a version" side="bottom" align="start">
+      <Tooltip
+        label="Save a version"
+        description="Keeps how the page looks right now."
+        side="bottom"
+        align="start"
+      >
         <Button
           size="sm"
           variant="subtle"
-          className="self-start"
-          disabled={saving}
+          className="mb-1 self-start"
+          loading={saving}
           onClick={() => void save()}
         >
-          {saving ? <Loader2 size={14} className="easel-spin" /> : <Plus size={15} />}
+          {saving ? null : <Plus size={14} aria-hidden />}
           Save a version now
         </Button>
       </Tooltip>
@@ -192,7 +199,7 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
           {!entries.length ? (
             <EmptyState
               compact
-              icon={<RotateCcw size={18} />}
+              icon={<RotateCcw size={16} />}
               title="No earlier versions yet"
               description="Easel keeps a version at the end of each editing session, so you can always come back."
             />
@@ -204,14 +211,13 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
           size="sm"
           variant="subtle"
           className="mt-1"
-          disabled={list.loadingMore}
+          loading={list.loadingMore}
           onClick={() =>
             void loadMoreVersions(pageId).catch(() =>
               toast("Could not load more versions", { tone: "error" }),
             )
           }
         >
-          {list.loadingMore ? <Loader2 size={14} className="easel-spin" /> : null}
           Load older versions
         </Button>
       ) : null}
@@ -253,19 +259,16 @@ export function UpdatesPanel({ pageId }: { pageId: string }) {
     return (
       <EmptyState
         compact
-        icon={<Clock size={18} />}
+        icon={<Clock size={16} />}
         title="No updates yet"
         description="Edits, comments and property changes show up here."
       />
     );
 
   return (
-    <div className="flex flex-col p-2">
+    <ul className="flex flex-col px-4 py-2">
       {items.map((item) => (
-        <div
-          key={item.id}
-          className="easel-hover flex gap-2 rounded-[10px] px-2 py-2 hover:bg-[var(--bg-hover)]"
-        >
+        <li key={item.id} className="flex gap-2.5 py-2">
           <Avatar
             name={item.global_name || item.username || "System"}
             src={item.avatar_url}
@@ -273,19 +276,20 @@ export function UpdatesPanel({ pageId }: { pageId: string }) {
             size={22}
           />
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] leading-[18px] text-[var(--text-secondary)]">
+            <p className="break-words text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]">
               <span className="font-medium text-[var(--text-primary)]">
                 {item.global_name || item.username || "Someone"}
               </span>{" "}
               {describe(item)}
             </p>
-            <span className="text-[11px] text-[var(--text-tertiary)]">
-              {relativeTime(item.created_at)}
-            </span>
+            <Timestamp
+              iso={item.created_at}
+              className="text-[12px] leading-[18px] text-[var(--text-tertiary)]"
+            />
           </div>
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 

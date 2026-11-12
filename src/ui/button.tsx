@@ -30,7 +30,7 @@ const button = cva(
         sm: "h-7 px-2 text-[14px] rounded-[8px]",
         md: "h-8 px-2.5 text-[14px] rounded-[8px]",
         lg: "h-9 px-3 text-[14px] rounded-[10px]",
-        icon: "h-7 w-7 rounded-[10px]",
+        icon: "h-7 w-7 rounded-[8px]",
         iconSm: "h-6 w-6 rounded-[8px]",
       },
     },
@@ -75,7 +75,7 @@ Button.displayName = "Button";
 export { button as buttonVariants };
 
 export const iconButtonClass =
-  "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40";
+  "easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40";
 
 export const iconButtonSmClass =
   "easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-quaternary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-40";

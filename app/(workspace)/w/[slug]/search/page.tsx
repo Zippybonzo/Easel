@@ -4,6 +4,7 @@ import { listMembers } from "@/server/db/queries/workspace";
 import { visibleTeamspaceIds } from "@/server/permissions";
 import { searchPages } from "@/server/search";
 import { requireShellContext } from "@/server/tenancy/shell";
+import { Screen } from "@/ui/app/screen";
 import { SearchResults } from "@/ui/app/search-results";
 import { PageChrome } from "@/ui/app/shell";
 
@@ -39,14 +40,14 @@ export default async function SearchPage({
         ]}
         meta={null}
       />
-      <div className="mx-auto w-full max-w-[760px] px-4 py-8 sm:px-12 sm:py-12">
+      <Screen>
         <SearchResults
           initialQuery={q}
           initialHits={result.hits}
           members={members.map((m: any) => ({ id: m.id, name: m.global_name || m.username }))}
           teamspaces={teamspaces.map((t) => ({ id: t.id, name: t.name }))}
         />
-      </div>
+      </Screen>
     </>
   );
 }

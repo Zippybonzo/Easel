@@ -43,7 +43,7 @@ export function DatabaseSearch({ store, iconClass }: { store: DatabaseStore; ico
         aria-hidden={!expanded}
         tabIndex={expanded ? 0 : -1}
         value={query}
-        placeholder="Type to search…"
+        placeholder="Search…"
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Escape") return;
@@ -71,7 +71,7 @@ export function DatabaseSearch({ store, iconClass }: { store: DatabaseStore; ico
           }}
           className="easel-hover mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
         >
-          <X size={12} />
+          <X size={14} />
         </button>
       ) : null}
     </div>

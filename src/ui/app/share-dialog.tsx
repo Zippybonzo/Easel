@@ -148,25 +148,36 @@ export function ShareDialog({
 
   return (
     <ShareShell open={open} onOpenChange={onOpenChange} anchor={mobile ? undefined : anchor}>
-      <div className="flex items-center gap-1 border-b border-[var(--border)] px-4 pt-3">
+      <div
+        role="tablist"
+        aria-label="Sharing"
+        className="flex items-center gap-1 border-b border-[var(--border)] px-2.5 pt-1"
+      >
         {(["share", "publish"] as const).map((t) => (
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === t}
             key={t}
-            className={`easel-hover relative h-8 rounded-[10px] px-2.5 text-[14px] font-medium capitalize ${
-              tab === t ? "text-[var(--text-primary)]" : "text-[var(--text-secondary)]"
+            className={`easel-hover relative flex h-9 items-center px-1.5 text-[14px] font-medium capitalize ${
+              tab === t
+                ? "text-[var(--text-primary)]"
+                : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
             }`}
             onClick={() => setTab(t)}
           >
             {t}
             {tab === t ? (
-              <span className="absolute inset-x-1 -bottom-[13px] h-0.5 rounded-full bg-[var(--text-primary)]" />
+              <span
+                aria-hidden
+                className="absolute inset-x-1.5 -bottom-px h-0.5 rounded-full bg-[var(--text-primary)]"
+              />
             ) : null}
           </button>
         ))}
         <button
           type="button"
-          className="easel-hover mb-1 ml-auto flex h-7 items-center gap-1.5 rounded-[10px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           onClick={() => {
             navigator.clipboard.writeText(`${location.origin}/${pageId}`);
             toast("Link copied");
@@ -210,14 +221,14 @@ export function ShareDialog({
               />
               {query && filtered.length ? (
                 <div
-                  className="easel-scroll easel-fade absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1.5"
+                  className="easel-scroll easel-fade absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1"
                   style={{ boxShadow: "var(--shadow-popover)" }}
                 >
                   {filtered.slice(0, 20).map((c) => (
                     <button
                       type="button"
                       key={c.id}
-                      className="easel-hover flex h-8 w-full items-center gap-2 rounded-[10px] px-2 text-left hover:bg-[var(--bg-hover)]"
+                      className="easel-hover flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left hover:bg-[var(--bg-hover)]"
                       onClick={async () => {
                         await setRole({ subjectType: c.kind, subjectId: c.id }, "edit");
                         setQuery("");
@@ -225,8 +236,8 @@ export function ShareDialog({
                     >
                       <Avatar name={c.name} src={c.avatarUrl} userId={c.id} size={20} />
                       <span className="truncate text-[14px]">{c.name}</span>
-                      <span className="ml-auto text-[12px] text-[var(--text-tertiary)]">
-                        {c.kind}
+                      <span className="ml-auto text-[12px] capitalize text-[var(--text-tertiary)]">
+                        {c.kind === "user" ? "Person" : c.kind}
                       </span>
                     </button>
                   ))}
@@ -296,7 +307,7 @@ export function ShareDialog({
                       },
                   ]}
                 >
-                  <div className="easel-hover -mx-1 flex items-center gap-2 rounded-[10px] px-1 py-1.5 hover:bg-[var(--bg-hover)]">
+                  <div className="easel-hover -mx-1 flex items-center gap-2 rounded-[8px] px-1 py-1.5 hover:bg-[var(--bg-hover)]">
                     <Avatar
                       name={s.name ?? "Unknown"}
                       src={s.avatarUrl}

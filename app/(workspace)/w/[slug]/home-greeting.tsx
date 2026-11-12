@@ -21,7 +21,9 @@ export function HomeGreeting({ name }: { name: string }) {
     () => null,
   );
   return (
-    <h1 className={`mb-10 text-center text-[28px] font-bold${hour === null ? " invisible" : ""}`}>
+    <h1
+      className={`mb-8 text-center text-[28px] font-bold leading-[1.2] tracking-[-0.01em] [text-wrap:balance]${hour === null ? " invisible" : ""}`}
+    >
       {greetingFor(hour ?? 12)}, {name}
     </h1>
   );

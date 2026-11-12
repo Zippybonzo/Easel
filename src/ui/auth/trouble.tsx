@@ -13,9 +13,9 @@ export function Disclosure({ label, children }: { label: string; children: React
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((v) => !v)}
-        className="easel-hover -ml-1.5 flex select-none items-center gap-1 rounded-[8px] px-1.5 py-1 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+        className="easel-hover -ml-1.5 flex h-7 select-none items-center gap-1 rounded-[8px] px-1.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
       >
-        <ChevronRight size={14} className="easel-chevron" data-open={open} aria-hidden />
+        <ChevronRight size={14} className="easel-chevron shrink-0" data-open={open} aria-hidden />
         {label}
       </button>
       <div
@@ -26,7 +26,7 @@ export function Disclosure({ label, children }: { label: string; children: React
         }`}
       >
         <div className="overflow-hidden">
-          <div className="pt-2">{children}</div>
+          <div className="pt-2 leading-[19px] [text-wrap:pretty]">{children}</div>
         </div>
       </div>
     </div>

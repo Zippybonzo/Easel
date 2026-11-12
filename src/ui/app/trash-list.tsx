@@ -5,14 +5,17 @@ import { relativeTime } from "@/lib/time";
 import { RotateCcw, Search, Trash2 } from "@/ui/icons";
 import { useState } from "react";
 import { Button } from "../button";
+import { useConfirm } from "../confirm";
 import { EmptyState } from "../empty-state";
 import { Input } from "../inputs";
 import { EntriesContextMenu } from "../menu-entries";
 import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
+import { Tooltip } from "../tooltip";
 
 export function TrashList({ pages }: { pages: any[] }) {
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [items, setItems] = useState(pages);
   const [query, setQuery] = useState("");
 
@@ -31,7 +34,12 @@ export function TrashList({ pages }: { pages: any[] }) {
   };
 
   const purge = async (page: any) => {
-    if (!confirm("Delete this page permanently? This cannot be undone.")) return;
+    const ok = await confirm({
+      title: `Delete “${page.title || "Untitled"}” permanently?`,
+      description: "This cannot be undone.",
+      confirmLabel: "Delete permanently",
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/trash/${page.id}`);
     } catch {
@@ -44,18 +52,22 @@ export function TrashList({ pages }: { pages: any[] }) {
 
   return (
     <div className="flex flex-col">
-      <div className="relative mb-3">
-        <Search
-          size={14}
-          className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
-        />
-        <Input
-          className="pl-7"
-          placeholder="Search pages in Trash"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
+      {items.length ? (
+        <div className="relative mb-3">
+          <Search
+            size={14}
+            aria-hidden
+            className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
+          />
+          <Input
+            className="pl-7"
+            placeholder="Search pages in Trash"
+            aria-label="Search pages in Trash"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+      ) : null}
 
       {filtered.length ? (
         filtered.map((page) => (
@@ -78,7 +90,7 @@ export function TrashList({ pages }: { pages: any[] }) {
               },
             ]}
           >
-            <div className="easel-hover group flex items-center gap-2.5 rounded-[10px] px-2 py-2 hover:bg-[var(--bg-hover)]">
+            <div className="easel-hover group flex min-h-9 items-center gap-2.5 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
               <PageIcon
                 icon={page.icon_json ? JSON.parse(page.icon_json) : null}
                 size={18}
@@ -87,36 +99,47 @@ export function TrashList({ pages }: { pages: any[] }) {
               <span className="min-w-0 flex-1 truncate text-[14px]">
                 {page.title || "Untitled"}
               </span>
-              <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-                {page.archived_at ? relativeTime(page.archived_at) : ""}
-              </span>
-              <Button
-                size="iconSm"
-                variant="subtle"
-                className="opacity-0 group-hover:opacity-100"
-                aria-label="Restore"
-                onClick={() => void restore(page)}
-              >
-                <RotateCcw size={14} />
-              </Button>
-              <Button
-                size="iconSm"
-                variant="subtle"
-                className="opacity-0 group-hover:opacity-100"
-                aria-label="Delete permanently"
-                onClick={() => void purge(page)}
-              >
-                <Trash2 size={14} className="text-[var(--danger)]" />
-              </Button>
+              {page.archived_at ? (
+                <span
+                  className="shrink-0 text-[12px] text-[var(--text-tertiary)]"
+                  suppressHydrationWarning
+                >
+                  Deleted {relativeTime(page.archived_at)}
+                </span>
+              ) : null}
+              <Tooltip label="Restore">
+                <Button
+                  size="iconSm"
+                  variant="subtle"
+                  className="easel-hover-reveal"
+                  aria-label={`Restore ${page.title || "Untitled"}`}
+                  onClick={() => void restore(page)}
+                >
+                  <RotateCcw size={14} />
+                </Button>
+              </Tooltip>
+              <Tooltip label="Delete permanently">
+                <Button
+                  size="iconSm"
+                  variant="danger"
+                  className="easel-hover-reveal"
+                  aria-label={`Delete ${page.title || "Untitled"} permanently`}
+                  onClick={() => void purge(page)}
+                >
+                  <Trash2 size={14} />
+                </Button>
+              </Tooltip>
             </div>
           </EntriesContextMenu>
         ))
       ) : (
         <EmptyState
-          icon={<Trash2 size={18} />}
+          icon={<Trash2 size={16} />}
           title={query.trim() ? `Nothing in Trash matches “${query}”` : "Trash is empty"}
           description={
-            query.trim() ? undefined : "Pages you move to Trash stay here until you delete them."
+            query.trim()
+              ? undefined
+              : "When you delete a page it waits here, in case you change your mind."
           }
         />
       )}

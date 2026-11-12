@@ -40,18 +40,25 @@ export function EventBar({
         onClick={() => onOpen(event)}
         title={event.title}
         className={cn(
-          "easel-hover flex h-[22px] items-center gap-1 px-1.5 text-left text-[12px] text-[var(--text-primary)] hover:brightness-95",
+          "easel-hover flex h-[22px] min-w-0 items-center gap-1 px-1.5 text-left text-[12px] text-[var(--text-primary)] hover:brightness-95 active:brightness-90",
           event.canEdit && "cursor-grab active:cursor-grabbing",
           continuesBefore ? "rounded-l-none" : "rounded-l-[4px]",
           continuesAfter ? "rounded-r-none" : "rounded-r-[4px]",
         )}
-        style={{ ...chipStyle(event.databaseId), ...style }}
+        style={{
+          ...chipStyle(event.databaseId),
+          // The stripe marks where an event starts, so a bar carried over from last week has none.
+          ...(continuesBefore ? { borderLeftColor: "transparent" } : null),
+          ...style,
+        }}
       >
         <PageIcon icon={event.icon as never} size={12} fallback={false} />
         {showTime && !event.allDay ? (
-          <span className="shrink-0 text-[var(--text-secondary)]">{formatTime(event.start)}</span>
+          <span className="shrink-0 tabular-nums text-[var(--text-secondary)]">
+            {formatTime(event.start)}
+          </span>
         ) : null}
-        <span className="truncate">{event.title}</span>
+        <span className="truncate">{event.title || "Untitled"}</span>
       </button>
     </PageContextMenu>
   );

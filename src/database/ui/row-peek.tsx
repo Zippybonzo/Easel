@@ -11,6 +11,7 @@ import { ChevronDown, ChevronUp, LayoutTemplate, Maximize2, X } from "@/ui/icons
 import { PageIcon } from "@/ui/page-icon";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -170,35 +171,45 @@ export function RowPeek({
   const body = (
     <div className="flex h-full flex-col">
       <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-1 border-b border-[var(--border)] px-2 sm:px-3">
-        <Button size="icon" variant="subtle" onClick={onClose} aria-label="Close">
-          <X size={16} />
-        </Button>
-        <Button
-          size="icon"
-          variant="subtle"
-          disabled={index <= 0}
-          onClick={() => {
-            const previous = rows[index - 1];
-            if (previous) onNavigate(previous.id);
-          }}
-          aria-label="Previous row"
-        >
-          <ChevronUp size={16} />
-        </Button>
-        <Button
-          size="icon"
-          variant="subtle"
-          disabled={index < 0 || index >= rows.length - 1}
-          onClick={() => {
-            const next = rows[index + 1];
-            if (next) onNavigate(next.id);
-          }}
-          aria-label="Next row"
-        >
-          <ChevronDown size={16} />
-        </Button>
+        <Tooltip label="Close" shortcut={mode === "side" && !isMobile ? "Escape" : undefined}>
+          <Button size="icon" variant="subtle" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </Button>
+        </Tooltip>
+        {index >= 0 && rows.length > 1 ? (
+          <>
+            <Tooltip label="Previous page">
+              <Button
+                size="icon"
+                variant="subtle"
+                disabled={index <= 0}
+                onClick={() => {
+                  const previous = rows[index - 1];
+                  if (previous) onNavigate(previous.id);
+                }}
+                aria-label="Previous page"
+              >
+                <ChevronUp size={16} />
+              </Button>
+            </Tooltip>
+            <Tooltip label="Next page">
+              <Button
+                size="icon"
+                variant="subtle"
+                disabled={index >= rows.length - 1}
+                onClick={() => {
+                  const next = rows[index + 1];
+                  if (next) onNavigate(next.id);
+                }}
+                aria-label="Next page"
+              >
+                <ChevronDown size={16} />
+              </Button>
+            </Tooltip>
+          </>
+        ) : null}
         {isTemplate ? (
-          <span className="ml-2 rounded-[4px] bg-[var(--bg-hover)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+          <span className="ml-2 shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1.5 py-0.5 text-[11px] font-medium leading-[16px] text-[var(--text-secondary)]">
             Template
           </span>
         ) : null}
@@ -288,6 +299,8 @@ export function RowPeek({
           className={isMobile ? undefined : "h-[85vh]"}
           fullScreenOnMobile
           hideClose
+          aria-label={title || "Untitled"}
+          aria-describedby={undefined}
         >
           {body}
           {layoutDialog}
@@ -302,6 +315,7 @@ export function RowPeek({
     <aside
       ref={asideRef}
       data-state={closing ? "closed" : "open"}
+      aria-label={title || "Untitled"}
       className="easel-peek fixed right-0 top-0 z-40 h-dvh w-[min(720px,50vw)] border-l border-[var(--border)] bg-[var(--bg-primary)]"
       style={{ boxShadow: "var(--shadow-popover)" }}
       // React events still bubble along the component tree into the host editor's handlers.

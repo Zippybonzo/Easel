@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ConfirmProvider } from "../confirm";
 import { ToastProvider } from "../toast";
 import { TooltipProvider } from "../tooltip";
 
@@ -306,7 +307,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider>
       <TooltipProvider>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <ConfirmProvider>{children}</ConfirmProvider>
+        </ToastProvider>
       </TooltipProvider>
     </ThemeProvider>
   );

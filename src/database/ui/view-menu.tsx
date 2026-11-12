@@ -40,7 +40,7 @@ function Labelled({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
     <span className="flex min-w-0 items-center justify-between gap-3">
       <span className="shrink-0">{label}</span>
-      <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-[var(--text-tertiary)]">
+      <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
         {value}
       </span>
     </span>
@@ -149,18 +149,18 @@ export function ViewMenuContent({
     >
       {canEdit ? (
         <>
-          <MenuItem icon={<Pencil size={16} />} onSelect={onRename}>
+          <MenuItem icon={<Pencil size={15} />} onSelect={onRename}>
             Rename
           </MenuItem>
           <MenuSub>
-            <MenuSubTrigger icon={<Icon name={layoutIcons[view.layout] ?? "Table2"} size={16} />}>
+            <MenuSubTrigger icon={<Icon name={layoutIcons[view.layout] ?? "Table2"} size={15} />}>
               Display as
             </MenuSubTrigger>
             <MenuSubContent className="w-[220px]">
               {layoutOrder.map((layout) => (
                 <MenuItem
                   key={layout}
-                  icon={<Icon name={layoutIcons[layout]} size={16} />}
+                  icon={<Icon name={layoutIcons[layout]} size={15} />}
                   onSelect={() => setLayout(layout)}
                 >
                   {checked(view.layout === layout, layoutLabels[layout])}
@@ -170,12 +170,12 @@ export function ViewMenuContent({
           </MenuSub>
         </>
       ) : null}
-      <MenuItem icon={<SlidersHorizontal size={16} />} onSelect={onEdit}>
+      <MenuItem icon={<SlidersHorizontal size={15} />} onSelect={onEdit}>
         Edit view
       </MenuItem>
       {canEdit && view.layout !== "form" && choices.length ? (
         <MenuSub>
-          <MenuSubTrigger icon={<Database size={16} />}>
+          <MenuSubTrigger icon={<Database size={15} />}>
             <Labelled
               label="Source"
               value={
@@ -192,7 +192,7 @@ export function ViewMenuContent({
             {choices.map((s) => (
               <MenuItem
                 key={s.id}
-                icon={<PageIcon icon={s.icon} size={16} kind="database" />}
+                icon={<PageIcon icon={s.icon} size={15} kind="database" />}
                 onSelect={() => void setSource(s.id)}
               >
                 {checked(s.id === view.databaseId, sourceTitle(s))}
@@ -201,7 +201,7 @@ export function ViewMenuContent({
             {blockOwned ? (
               <>
                 <MenuSeparator />
-                <MenuItem icon={<Search size={16} />} onSelect={onPickSource}>
+                <MenuItem icon={<Search size={15} />} onSelect={onPickSource}>
                   Another data source…
                 </MenuItem>
               </>
@@ -210,30 +210,27 @@ export function ViewMenuContent({
         </MenuSub>
       ) : null}
       <MenuSeparator />
-      <MenuItem icon={<Link2 size={16} />} onSelect={() => void copyLink()}>
+      <MenuItem icon={<Link2 size={15} />} onSelect={() => void copyLink()}>
         Copy link to view
       </MenuItem>
       {canEdit && !blockOwned ? (
-        <MenuItem icon={<PanelLeft size={16} />} onSelect={() => void togglePin()}>
-          {pinned ? "Remove from sidebar" : "Add view to sidebar"}
+        <MenuItem icon={<PanelLeft size={15} />} onSelect={() => void togglePin()}>
+          {pinned ? "Remove from sidebar" : "Add to sidebar"}
+        </MenuItem>
+      ) : null}
+      {view.layout === "calendar" ? (
+        <MenuItem icon={<CalendarDays size={15} />} onSelect={onManageCalendar}>
+          Manage in Calendar
         </MenuItem>
       ) : null}
       {canEdit ? (
         <>
           <MenuSeparator />
-          <MenuItem icon={<Copy size={16} />} onSelect={() => void duplicate()}>
+          <MenuItem icon={<Copy size={15} />} onSelect={() => void duplicate()}>
             Duplicate view
           </MenuItem>
-          <MenuItem icon={<Trash2 size={16} />} destructive disabled={isLast} onSelect={onDelete}>
+          <MenuItem icon={<Trash2 size={15} />} destructive disabled={isLast} onSelect={onDelete}>
             Delete view
-          </MenuItem>
-        </>
-      ) : null}
-      {view.layout === "calendar" ? (
-        <>
-          <MenuSeparator />
-          <MenuItem icon={<CalendarDays size={16} />} onSelect={onManageCalendar}>
-            Manage in Calendar
           </MenuItem>
         </>
       ) : null}

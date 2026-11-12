@@ -129,31 +129,34 @@ export default async function PublishedPage({
         />
       </PublicPageModules>
       {children.length && !subpagesOn ? (
-        <nav className="mt-10 border-t border-[var(--border)] pt-4">
+        <nav
+          aria-label="Sub-pages"
+          className="mt-10 flex flex-col border-t border-[var(--border)] pt-3"
+        >
           {children.map((child) => {
             const icon = child.icon_json ? JSON.parse(child.icon_json) : null;
             return child.slug ? (
               <Link
                 key={child.id}
                 href={`/p/${workspace.slug}/${child.slug}`}
-                className="flex items-center gap-2 rounded-[4px] px-1.5 py-1.5 text-[15px] hover:bg-[var(--bg-hover)]"
+                className="easel-hover -mx-1.5 flex min-h-[34px] min-w-0 items-center gap-2 rounded-[8px] px-1.5 text-[15px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
               >
                 <PageIcon icon={icon} size={18} />
-                {child.title || "Untitled"}
+                <span className="min-w-0 truncate">{child.title || "Untitled"}</span>
               </Link>
             ) : (
               <span
                 key={child.id}
-                className="flex items-center gap-2 px-1.5 py-1.5 text-[15px] text-[var(--text-secondary)]"
+                className="-mx-1.5 flex min-h-[34px] min-w-0 items-center gap-2 px-1.5 text-[15px] text-[var(--text-secondary)]"
               >
                 <PageIcon icon={icon} size={18} />
-                {child.title || "Untitled"}
+                <span className="min-w-0 truncate">{child.title || "Untitled"}</span>
               </span>
             );
           })}
         </nav>
       ) : null}
-      <footer className="mt-16 text-[12px] text-[var(--text-tertiary)]">
+      <footer className="mt-16 border-t border-[var(--border)] pt-4 text-[12px] leading-[16px] text-[var(--text-tertiary)]">
         Published with Easel
       </footer>
     </PageFrame>

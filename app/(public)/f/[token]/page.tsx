@@ -1,6 +1,8 @@
 import { getAuth } from "@/server/auth/current-user";
 import { resolvePublicForm } from "@/server/db/queries/forms";
 import { FormPage } from "@/ui/app/form-page";
+import { Button } from "@/ui/button";
+import { StatusScreen } from "@/ui/status-screen";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -18,18 +20,7 @@ export async function generateMetadata({
   const { token } = await params;
   const { access } = await loadAccess(token);
   if (access.state === "missing") return { title: "Not found", robots: { index: false } };
-  return { title: access.form.settings.title ?? "Form", robots: { index: false } };
-}
-
-function Notice({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <main className="flex min-h-screen items-center justify-center px-6">
-      <div className="text-center">
-        <h1 className="mb-2 text-[24px] font-bold">{title}</h1>
-        {children}
-      </div>
-    </main>
-  );
+  return { title: access.form.settings.title || "Untitled form", robots: { index: false } };
 }
 
 export default async function PublicFormPage({
@@ -44,40 +35,42 @@ export default async function PublicFormPage({
   const { auth, access } = await loadAccess(token);
   if (access.state === "missing") notFound();
   const { form, workspaceName } = access;
+  const title = form.settings.title || "Untitled form";
 
   if (access.state === "signin")
     return (
-      <Notice title={form.settings.title ?? "Form"}>
-        <p className="mb-4 text-[15px] text-[var(--text-secondary)]">
-          You need to sign in to respond to this form.
-        </p>
-        <a
-          href={`/login?redirect=${encodeURIComponent(`/f/${token}`)}`}
-          className="easel-hover easel-press inline-flex h-10 items-center rounded-[8px] bg-[var(--accent)] px-4 text-[15px] font-medium text-white hover:bg-[var(--accent-hover)]"
-        >
-          Sign in with Discord
-        </a>
-      </Notice>
+      <StatusScreen
+        brand={false}
+        title={title}
+        description="You need to sign in to respond to this form."
+        actions={
+          <Button asChild variant="primary">
+            <a href={`/login?redirect=${encodeURIComponent(`/f/${token}`)}`}>Sign in</a>
+          </Button>
+        }
+      />
     );
 
   if (access.state === "members_only")
     return (
-      <Notice title={form.settings.title ?? "Form"}>
-        <p className="text-[15px] text-[var(--text-secondary)]">
-          Only members of {workspaceName} can respond to this form.
-        </p>
-      </Notice>
+      <StatusScreen
+        brand={false}
+        title={title}
+        description={`Only members of ${workspaceName} can respond to this form. Ask a workspace admin for access.`}
+      />
     );
 
   if (access.state === "closed")
     return (
-      <Notice title={form.settings.title ?? "Form"}>
-        <p className="text-[15px] text-[var(--text-secondary)]">
-          {access.reason === "limit"
-            ? "This form has reached its response limit."
-            : "This form is no longer accepting responses."}
-        </p>
-      </Notice>
+      <StatusScreen
+        brand={false}
+        title={title}
+        description={
+          access.reason === "limit"
+            ? "This form has reached its response limit, so it isn’t taking new responses."
+            : "This form is no longer accepting responses."
+        }
+      />
     );
 
   return (

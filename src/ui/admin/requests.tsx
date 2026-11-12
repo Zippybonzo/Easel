@@ -7,10 +7,10 @@ import { ArrowUpRight, Check, Inbox, X } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Badge, When } from "./common";
-import { ConfirmDialog, useAdminAction } from "./confirm";
-import { Table, Td, Th, Tr, linkClass } from "./table";
+import { useId, useState } from "react";
+import { Badge, FilterTabs, When } from "./common";
+import { ConfirmDialog, adminLabelClass, useAdminAction } from "./confirm";
+import { Table, Td, Th, Tr, smallLinkClass } from "./table";
 
 export type RequestRow = {
   id: string;
@@ -28,24 +28,31 @@ export type RequestRow = {
   global_name: string | null;
 };
 
-const STATUSES = ["pending", "approved", "rejected", "withdrawn"];
+const STATUSES = [
+  { value: "pending", label: "Pending" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+  { value: "withdrawn", label: "Withdrawn" },
+];
+
+const EMPTY_COPY: Record<string, string> = {
+  pending: "New workspace requests wait here until someone approves or rejects them.",
+  approved: "Requests you approve are listed here with a link to their workspace.",
+  rejected: "Requests you reject are listed here with the note you left.",
+  withdrawn: "Requests the requester took back are listed here.",
+};
 
 export function RequestTabs({ status }: { status: string }) {
   return (
-    <div className="mb-3 flex gap-1 border-b border-[var(--border)]">
-      {STATUSES.map((s) => (
-        <Link
-          key={s}
-          href={`/admin/requests?status=${s}`}
-          className={`-mb-px h-8 border-b-2 px-2.5 text-[14px] capitalize leading-8 ${
-            s === status
-              ? "border-[var(--text-primary)] font-medium"
-              : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          }`}
-        >
-          {s}
-        </Link>
-      ))}
+    <div className="mb-4">
+      <FilterTabs
+        label="Request status"
+        tabs={STATUSES.map((s) => ({
+          label: s.label,
+          href: `/admin/requests?status=${s.value}`,
+          active: s.value === status,
+        }))}
+      />
     </div>
   );
 }
@@ -57,9 +64,23 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
   const [slug, setSlug] = useState("");
   const act = useAdminAction();
   const router = useRouter();
+  const id = useId();
+
+  const approve = (r: RequestRow) => {
+    setName(r.requested_name);
+    setSlug(r.requested_slug);
+    setApproving(r);
+  };
 
   if (!requests.length)
-    return <EmptyState compact icon={<Inbox size={18} />} title={`No ${status} requests`} />;
+    return (
+      <EmptyState
+        compact
+        icon={<Inbox size={16} />}
+        title={`No ${status} requests`}
+        description={EMPTY_COPY[status]}
+      />
+    );
 
   return (
     <>
@@ -72,7 +93,9 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
             <Th>Address</Th>
             <Th>Submitted</Th>
             <Th>Status</Th>
-            <Th />
+            <Th>
+              <span className="sr-only">Actions</span>
+            </Th>
           </tr>
         </thead>
         <tbody>
@@ -86,11 +109,7 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
                         type: "item",
                         label: "Approve",
                         icon: <Check size={15} />,
-                        onSelect: () => {
-                          setName(r.requested_name);
-                          setSlug(r.requested_slug);
-                          setApproving(r);
-                        },
+                        onSelect: () => approve(r),
                       },
                       { type: "separator" },
                       {
@@ -115,13 +134,13 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
             >
               <Td className="max-w-[200px] truncate">
                 {r.discord_guild_id ? (
-                  r.guild_name
+                  <span title={r.guild_name ?? undefined}>{r.guild_name}</span>
                 ) : (
                   <span className="text-[var(--text-tertiary)]">No Discord server</span>
                 )}
               </Td>
               <Td className="whitespace-nowrap">
-                {r.global_name ?? r.username ?? "Unknown"}
+                {r.global_name ?? r.username ?? "Unknown user"}
                 {r.requester_relation ? (
                   <span className="ml-1 text-[12px] text-[var(--text-tertiary)]">
                     {r.requester_relation}
@@ -129,7 +148,9 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
                 ) : null}
               </Td>
               <Td className="max-w-[260px]">
-                {r.requested_name}
+                <span className="block truncate" title={r.requested_name}>
+                  {r.requested_name}
+                </span>
                 {r.message ? (
                   <span
                     className="block truncate text-[12px] text-[var(--text-tertiary)]"
@@ -139,7 +160,7 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
                   </span>
                 ) : null}
               </Td>
-              <Td className="font-mono text-[13px]">{r.requested_slug}</Td>
+              <Td className="whitespace-nowrap font-mono text-[13px]">{r.requested_slug}</Td>
               <Td className="whitespace-nowrap text-[var(--text-secondary)]">
                 <When at={r.created_at} />
               </Td>
@@ -148,31 +169,27 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
               </Td>
               <Td className="whitespace-nowrap text-right">
                 {r.status === "pending" ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => {
-                        setName(r.requested_name);
-                        setSlug(r.requested_slug);
-                        setApproving(r);
-                      }}
-                    >
-                      Approve
-                    </Button>{" "}
+                  <div className="flex items-center justify-end gap-1.5">
                     <Button size="sm" variant="outline" onClick={() => setRejecting(r)}>
                       Reject
                     </Button>
-                  </>
+                    <Button size="sm" variant="primary" onClick={() => approve(r)}>
+                      Approve
+                    </Button>
+                  </div>
                 ) : r.workspace_id ? (
-                  <Link href={`/admin/workspaces/${r.workspace_id}`} className={linkClass}>
+                  <Link href={`/admin/workspaces/${r.workspace_id}`} className={smallLinkClass}>
                     Open workspace
+                    <ArrowUpRight size={14} aria-hidden />
                   </Link>
-                ) : (
-                  <span className="text-[12px] text-[var(--text-tertiary)]">
-                    {r.review_note ?? ""}
+                ) : r.review_note ? (
+                  <span
+                    className="ml-auto block max-w-[220px] truncate text-[12px] text-[var(--text-secondary)]"
+                    title={r.review_note}
+                  >
+                    {r.review_note}
                   </span>
-                )}
+                ) : null}
               </Td>
             </Tr>
           ))}
@@ -182,15 +199,16 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
       <ConfirmDialog
         open={!!approving}
         onOpenChange={(open) => !open && setApproving(null)}
-        title="Approve workspace request"
+        title="Approve this request?"
         description={
           approving
             ? approving.discord_guild_id
               ? `Creates a workspace for ${approving.guild_name}. The bot must be in the server.`
-              : "Creates a workspace that isn't linked to Discord, with the requester as owner. People join it with invite links."
+              : "Creates a workspace that isn’t linked to Discord, with the requester as owner. People join it with invite links."
             : undefined
         }
-        confirmLabel="Approve"
+        confirmLabel="Create workspace"
+        confirmDisabled={!name.trim() || !slug.trim()}
         onConfirm={async () => {
           if (!approving) return;
           await act(
@@ -206,30 +224,38 @@ export function RequestsTable({ requests, status }: { requests: RequestRow[]; st
           );
         }}
       >
-        <div className="mb-3 space-y-2">
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium">Name</span>
-            <Input value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium">Address</span>
+        <div className="space-y-3">
+          <div>
+            <label htmlFor={`${id}-name`} className={adminLabelClass}>
+              Name
+            </label>
+            <Input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor={`${id}-slug`} className={adminLabelClass}>
+              Address
+            </label>
             <Input
+              id={`${id}-slug`}
               value={slug}
               onChange={(e) => setSlug(e.target.value.toLowerCase())}
+              spellCheck={false}
+              autoCapitalize="off"
               className="font-mono"
             />
-          </label>
+          </div>
         </div>
       </ConfirmDialog>
 
       <ConfirmDialog
         open={!!rejecting}
         onOpenChange={(open) => !open && setRejecting(null)}
-        title="Reject workspace request"
-        description="The requester can see this note."
-        confirmLabel="Reject"
+        title="Reject this request?"
+        description="The requester can see the note you leave."
+        confirmLabel="Reject request"
         destructive
-        reasonLabel="Note"
+        reasonLabel="Note to the requester"
+        reasonPlaceholder="Why it can’t be approved"
         onConfirm={async (note) => {
           if (!rejecting) return;
           await act(

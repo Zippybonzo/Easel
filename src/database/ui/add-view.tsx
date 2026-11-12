@@ -1,12 +1,15 @@
 "use client";
 
 import { SearchList } from "@/editor/blocks/search-list";
+import { cn } from "@/lib/cn";
+import { Button } from "@/ui/button";
 import { Check, ChevronDown, CopyPlus, Database, Link2, Loader2, Plus } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useState } from "react";
 import { sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
@@ -49,11 +52,13 @@ export function AddViewButton({
         if (!next) setStep("pick");
       }}
     >
-      <PopoverTrigger asChild>
-        <button type="button" className={className} aria-label="Add a view">
-          <Plus size={16} />
-        </button>
-      </PopoverTrigger>
+      <Tooltip label="Add a view" disabled={open}>
+        <PopoverTrigger asChild>
+          <button type="button" className={className} aria-label="Add a view">
+            <Plus size={16} />
+          </button>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent
         align="start"
         className={step === "other-source" ? "w-[380px] p-0" : "w-[380px] p-1.5"}
@@ -136,17 +141,20 @@ function PickLayout({
     <div className="flex flex-col">
       <div className="flex h-[30px] items-center justify-between gap-2 px-2">
         <span className="text-[12px] font-medium text-[var(--text-tertiary)]">Add a new view</span>
-        {busy ? <Loader2 size={13} className="animate-spin text-[var(--text-tertiary)]" /> : null}
+        {busy ? <Loader2 size={14} className="easel-spin text-[var(--text-tertiary)]" /> : null}
       </div>
       {choices.length > 1 ? (
         <Menu modal={false}>
           <MenuTrigger asChild>
-            <button type="button" className={`${rowClass} mb-1`}>
-              <span className="text-[13px] text-[var(--text-tertiary)]">Source</span>
-              <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-[13px]">
+            <button
+              type="button"
+              className={cn(rowClass, "mb-1 data-[state=open]:bg-[var(--bg-hover)]")}
+            >
+              <span className="shrink-0 text-[var(--text-secondary)]">Source</span>
+              <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
                 <PageIcon icon={chosen?.icon} size={14} kind="database" />
                 <span className="truncate">{chosen ? sourceTitle(chosen) : ""}</span>
-                <ChevronDown size={13} className="shrink-0 text-[var(--text-tertiary)]" />
+                <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
               </span>
             </button>
           </MenuTrigger>
@@ -173,7 +181,7 @@ function PickLayout({
         <>
           <Divider />
           <button type="button" className={rowClass} onClick={() => onStep("other-source")}>
-            <Database size={16} className="shrink-0 text-[var(--text-secondary)]" />
+            <Database size={15} className="shrink-0 text-[var(--text-secondary)]" />
             View of another data source
           </button>
         </>
@@ -182,11 +190,11 @@ function PickLayout({
         <>
           <Divider />
           <button type="button" className={rowClass} onClick={() => onStep("new-source")}>
-            <CopyPlus size={16} className="shrink-0 text-[var(--text-secondary)]" />
+            <CopyPlus size={15} className="shrink-0 text-[var(--text-secondary)]" />
             New data source
           </button>
           <button type="button" className={rowClass} onClick={() => onStep("link-source")}>
-            <Link2 size={16} className="shrink-0 text-[var(--text-secondary)]" />
+            <Link2 size={15} className="shrink-0 text-[var(--text-secondary)]" />
             Link existing data source
           </button>
         </>
@@ -232,6 +240,7 @@ export function NewSource({
       <div className="px-2 pb-2">
         <Input
           autoFocus
+          aria-label="Data source name"
           placeholder="Untitled data source"
           value={title}
           maxLength={2000}
@@ -247,15 +256,9 @@ export function NewSource({
       <SectionLabel>Start with</SectionLabel>
       <LayoutGrid value={layout} onSelect={setLayout} />
       <div className="flex justify-end px-1 pb-0.5 pt-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void submit()}
-          className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] bg-[var(--accent)] px-3 text-[14px] font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-60"
-        >
-          {busy ? <Loader2 size={13} className="animate-spin" /> : null}
-          Create
-        </button>
+        <Button variant="primary" size="sm" loading={busy} onClick={() => void submit()}>
+          Create data source
+        </Button>
       </div>
     </div>
   );
@@ -282,8 +285,8 @@ export function LinkSource({
         permissions.
       </p>
       {busy ? (
-        <div className="flex items-center gap-2 px-2 py-3 text-[13px] text-[var(--text-tertiary)]">
-          <Loader2 size={13} className="animate-spin" /> Linking…
+        <div className="flex items-center gap-2 px-2 py-3 text-[13px] text-[var(--text-secondary)]">
+          <Loader2 size={14} className="easel-spin" /> Linking…
         </div>
       ) : (
         <div className="-mx-1.5 -mb-1.5 border-t border-[var(--border)]">

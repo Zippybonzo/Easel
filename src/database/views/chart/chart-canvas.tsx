@@ -41,7 +41,8 @@ export type ChartDisplay = Pick<
 
 export const CHART_HEIGHTS = { small: 220, medium: 320, large: 460 };
 
-const axisTick = { fontSize: 12, fill: "var(--text-tertiary)" } as const;
+// Tick labels are the category names and values, so they take the readable secondary colour.
+const axisTick = { fontSize: 12, fill: "var(--text-secondary)" } as const;
 const axisLine = { stroke: "var(--border)" } as const;
 
 /** Charts show measured values, so keep fractions but never trailing noise. */
@@ -111,7 +112,8 @@ export function ChartCanvas({
           value,
           position: vertical ? ("insideLeft" as const) : ("insideBottom" as const),
           angle: vertical ? -90 : 0,
-          offset: vertical ? 10 : -4,
+          // Kept inside the axis band: a negative offset pushed the x title under the SVG's edge.
+          offset: vertical ? 10 : 4,
           style: { fontSize: 12, fill: "var(--text-tertiary)", textAnchor: "middle" as const },
         }
       : undefined;
@@ -134,6 +136,8 @@ export function ChartCanvas({
     ? { top: 6, right: 8, bottom: 0, left: 0 }
     : { top: 8, right: 12, bottom: 0, left: 0 };
   const showXTitle = !!xLabel && !compact;
+  // Counts and other whole-number measures get whole-number ticks (0, 1, 2, not 0.75, 1.5).
+  const wholeNumbers = data.series.every((s) => s.points.every((p) => Number.isInteger(p.y)));
 
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -156,6 +160,7 @@ export function ChartCanvas({
             axisLine={false}
             tickLine={false}
             tickFormatter={formatTick}
+            allowDecimals={!wholeNumbers}
             width={valueAxisWidth}
             label={axisTitle(measureLabel, true)}
           />
@@ -225,6 +230,7 @@ export function ChartCanvas({
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={formatTick}
+                  allowDecimals={!wholeNumbers}
                   height={compact ? 28 : 44}
                   label={axisTitle(measureLabel, false)}
                 />,
@@ -256,6 +262,7 @@ export function ChartCanvas({
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={formatTick}
+                  allowDecimals={!wholeNumbers}
                   width={valueAxisWidth}
                   label={axisTitle(measureLabel, true)}
                 />,
@@ -287,7 +294,7 @@ export function ChartCanvas({
                   dataKey={series.key}
                   position={horizontal ? "right" : "top"}
                   fontSize={11}
-                  fill="var(--text-tertiary)"
+                  fill="var(--text-secondary)"
                   formatter={(value: any) =>
                     typeof value === "number" && value !== 0 ? formatValue(value) : ""
                   }
@@ -335,12 +342,16 @@ function ChartLegend({ payload }: any) {
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-3">
       {payload.map((entry: any, i: number) => (
-        <span key={`${entry.value}-${i}`} className="flex items-center gap-1.5 text-[12px]">
+        <span
+          key={`${entry.value}-${i}`}
+          className="flex min-w-0 items-center gap-1.5 text-[12px] leading-[16px]"
+        >
           <span
+            aria-hidden
             className="h-2 w-2 shrink-0 rounded-full"
             style={{ background: entry.color ?? entry.payload?.fill }}
           />
-          <span className="text-[var(--text-secondary)]">{entry.value}</span>
+          <span className="truncate text-[var(--text-secondary)]">{entry.value || "Empty"}</span>
         </span>
       ))}
     </div>
@@ -427,7 +438,7 @@ function TooltipRow({
 }) {
   return (
     <div className="flex items-center gap-1.5">
-      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
+      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
       <span className="truncate text-white/60">{name}</span>
       <span className="ml-auto shrink-0 font-medium tabular-nums">
         {value}

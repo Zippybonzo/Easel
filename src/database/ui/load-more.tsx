@@ -53,15 +53,15 @@ export function LoadMore({
   return (
     <div ref={sentinel} className={cn("flex min-h-[32px] items-center", className)}>
       {blocked ? (
-        <span className="flex h-7 items-center gap-1 px-2 text-[13px] text-[var(--text-tertiary)]">
-          Couldn’t load more ·
+        <span className="flex h-7 items-center gap-1 px-2 text-[13px] text-[var(--text-secondary)]">
+          Could not load more ·
           <button
             type="button"
             disabled={loading}
             onClick={run}
-            className="easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-60"
           >
-            {loading ? <Loader2 size={13} className="animate-spin" /> : null}
+            {loading ? <Loader2 size={14} className="easel-spin" /> : null}
             Retry
           </button>
         </span>
@@ -70,9 +70,9 @@ export function LoadMore({
           type="button"
           disabled={loading}
           onClick={run}
-          className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:pointer-events-none"
         >
-          {loading ? <Loader2 size={13} className="animate-spin" /> : null}
+          {loading ? <Loader2 size={14} className="easel-spin" /> : null}
           {label}
         </button>
       )}

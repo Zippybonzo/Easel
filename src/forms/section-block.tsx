@@ -1,12 +1,17 @@
 "use client";
 
-import { Button } from "@/ui/button";
+import { cn } from "@/lib/cn";
+import { Button, iconButtonSmClass } from "@/ui/button";
 import { CornerDownRight, Plus, Settings2, SplitSquareVertical, Trash2 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Tooltip } from "@/ui/tooltip";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import {
+  PANEL_LABEL_CLASS,
+  PANEL_SELECT_BOX,
+  PANEL_SELECT_CLASS,
   RULE_OPERATORS,
   RuleValueInput,
   operatorLabel,
@@ -53,33 +58,38 @@ export const SectionBlock = createReactBlockSpec(
       const targets = sections.filter((s) => s.id !== block.id);
 
       return (
-        <div className="my-4 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-secondary)] p-3">
-          <div className="mb-1 flex items-center gap-2">
-            <span
-              contentEditable={false}
-              className="flex items-center gap-1.5 text-[12px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]"
-            >
-              <SplitSquareVertical size={13} />
+        <div className="my-4 rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-secondary)] px-4 py-3">
+          <div className="mb-1 flex min-h-6 items-center gap-2" contentEditable={false}>
+            <span className="flex items-center gap-1.5 text-[12px] font-medium tabular-nums text-[var(--text-tertiary)]">
+              <SplitSquareVertical size={14} className="shrink-0" aria-hidden />
               Section {position} of {sections.length}
             </span>
             <Popover>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  contentEditable={false}
-                  className="ml-auto flex h-6 items-center gap-1 rounded-[4px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                  aria-label="Section settings"
-                >
-                  <Settings2 size={14} />
-                  {routing.rules.length
-                    ? `${routing.rules.length} rule${routing.rules.length === 1 ? "" : "s"}`
-                    : null}
-                </button>
-              </PopoverTrigger>
-              <PopoverContent className="w-[320px] p-3">
+              <Tooltip label="Section settings">
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="easel-hover ml-auto flex h-6 min-w-6 items-center justify-center gap-1 rounded-[8px] px-1 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
+                    aria-label={
+                      routing.rules.length
+                        ? `Section settings, ${routing.rules.length} rule${routing.rules.length === 1 ? "" : "s"}`
+                        : "Section settings"
+                    }
+                  >
+                    <Settings2 size={14} aria-hidden />
+                    {routing.rules.length ? (
+                      <span className="pr-0.5 tabular-nums">
+                        {routing.rules.length} rule{routing.rules.length === 1 ? "" : "s"}
+                      </span>
+                    ) : null}
+                  </button>
+                </PopoverTrigger>
+              </Tooltip>
+              <PopoverContent align="end" className="w-[320px] p-3">
                 <div className="flex flex-col gap-2">
                   <Input
                     placeholder="Description"
+                    aria-label="Section description"
                     defaultValue={block.props.description}
                     onBlur={(e) =>
                       editor.updateBlock(block, {
@@ -97,9 +107,12 @@ export const SectionBlock = createReactBlockSpec(
               </PopoverContent>
             </Popover>
           </div>
-          <div ref={contentRef} className="text-[18px] font-semibold" />
+          <div ref={contentRef} className="text-[18px] font-semibold leading-[24px]" />
           {block.props.description ? (
-            <p contentEditable={false} className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
+            <p
+              contentEditable={false}
+              className="mt-1 whitespace-pre-wrap text-[14px] leading-[20px] text-[var(--text-secondary)] [overflow-wrap:anywhere]"
+            >
               {block.props.description}
             </p>
           ) : null}
@@ -142,7 +155,7 @@ function RoutingSummary({
   return (
     <div
       contentEditable={false}
-      className="mt-2 flex flex-col gap-0.5 border-t border-[var(--border)] pt-2 text-[12px] text-[var(--text-secondary)]"
+      className="mt-3 flex flex-col gap-1 border-t border-[var(--border)] pt-2 text-[12px] leading-[16px] text-[var(--text-secondary)]"
     >
       {routing.rules.map((rule, i) => (
         <RuleSummary
@@ -152,9 +165,11 @@ function RoutingSummary({
           sections={sections}
         />
       ))}
-      <span className="flex items-center gap-1">
-        <CornerDownRight size={12} className="shrink-0 text-[var(--text-tertiary)]" />
-        Otherwise {targetLabel(routing.fallback, sections)}
+      <span className="flex items-start gap-1.5">
+        <CornerDownRight size={14} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          Otherwise {targetLabel(routing.fallback, sections)}
+        </span>
       </span>
     </div>
   );
@@ -172,11 +187,13 @@ function RuleSummary({
   const property = usePropertyForQuestion(rule.questionId);
   const label = questions.find((q) => q.id === rule.questionId)?.label ?? "a deleted question";
   return (
-    <span className="flex items-center gap-1">
-      <CornerDownRight size={12} className="shrink-0 text-[var(--text-tertiary)]" />
-      If “{label}” {operatorLabel(rule.operator)}
-      {operatorNeedsValue(rule.operator) ? ` “${ruleValueLabel(rule.value, property)}”` : ""},{" "}
-      {targetLabel(rule.target, sections)}
+    <span className="flex items-start gap-1.5">
+      <CornerDownRight size={14} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        If “{label}” {operatorLabel(rule.operator)}
+        {operatorNeedsValue(rule.operator) ? ` “${ruleValueLabel(rule.value, property)}”` : ""},{" "}
+        {targetLabel(rule.target, sections)}
+      </span>
     </span>
   );
 }
@@ -208,35 +225,42 @@ function RoutingEditor({
     });
 
   return (
-    <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-2">
-      <div className="text-[12px] font-medium">After this section</div>
+    <div className="mt-1 flex flex-col gap-2 border-t border-[var(--border)] pt-3">
+      <div className={PANEL_LABEL_CLASS}>After this section</div>
 
       {routing.rules.map((rule, i) => (
         <div
           key={`${rule.questionId}-${i}`}
-          className="flex flex-col gap-1 rounded-[4px] bg-[var(--bg-secondary)] p-1.5"
+          className="flex flex-col gap-1.5 rounded-[8px] bg-[var(--bg-secondary)] p-2"
         >
-          <div className="flex items-center gap-1">
-            <span className="text-[12px] text-[var(--text-secondary)]">If</span>
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">If</span>
             <Select
+              className={`${PANEL_SELECT_BOX} min-w-0 flex-1`}
               value={rule.questionId}
               onValueChange={(questionId) => setRule(i, { questionId })}
               placeholder="Question"
               options={questions.map((q) => ({ value: q.id, label: q.label }))}
             />
-            <button
-              type="button"
-              aria-label="Remove rule"
-              className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-              onClick={() =>
-                onChange({ ...routing, rules: routing.rules.filter((_, index) => index !== i) })
-              }
-            >
-              <Trash2 size={13} />
-            </button>
+            <Tooltip label="Remove rule">
+              <button
+                type="button"
+                aria-label="Remove rule"
+                className={cn(
+                  iconButtonSmClass,
+                  "text-[var(--text-tertiary)] hover:text-[var(--danger)]",
+                )}
+                onClick={() =>
+                  onChange({ ...routing, rules: routing.rules.filter((_, index) => index !== i) })
+                }
+              >
+                <Trash2 size={14} aria-hidden />
+              </button>
+            </Tooltip>
           </div>
-          <div className="flex gap-1">
+          <div className="flex gap-2">
             <Select
+              className={`${PANEL_SELECT_BOX} shrink-0`}
               value={rule.operator}
               onValueChange={(operator) => setRule(i, { operator })}
               options={RULE_OPERATORS}
@@ -250,6 +274,7 @@ function RoutingEditor({
             ) : null}
           </div>
           <Select
+            className={PANEL_SELECT_CLASS}
             value={rule.target}
             onValueChange={(target) => setRule(i, { target })}
             options={targetOptions}
@@ -276,13 +301,13 @@ function RoutingEditor({
           })
         }
       >
-        <Plus size={13} /> Add a rule
+        <Plus size={14} aria-hidden /> Add a rule
       </Button>
 
-      <label className="text-[12px] text-[var(--text-secondary)]">
+      <label className={`${PANEL_LABEL_CLASS} flex flex-col gap-1.5`}>
         Otherwise
         <Select
-          className="mt-1"
+          className={`${PANEL_SELECT_CLASS} font-normal text-[var(--text-primary)]`}
           value={routing.fallback}
           onValueChange={(fallback) => onChange({ ...routing, fallback })}
           options={targetOptions}

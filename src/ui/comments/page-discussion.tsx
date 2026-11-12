@@ -5,6 +5,7 @@ import type { CommentDTO } from "@/server/db/queries/comments";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../app/providers";
 import { Avatar } from "../avatar";
+import { useConfirm } from "../confirm";
 import { useToast } from "../toast";
 import { CommentRow } from "./comment-item";
 import { Composer, type Member } from "./composer";
@@ -17,6 +18,7 @@ import { groupThreads } from "./draft";
 export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?: boolean }) {
   const { user } = useWorkspace();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [comments, setComments] = useState<CommentDTO[] | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const moderator = user.role === "owner" || user.role === "admin";
@@ -52,13 +54,20 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
   );
 
   const attempt = async (fn: () => Promise<unknown>, failure: string) => {
+    let ok = true;
     try {
       await fn();
     } catch (error) {
+      ok = false;
       toast(error instanceof Error && error.message ? error.message : failure, { tone: "error" });
     }
     await load();
     window.dispatchEvent(new Event("easel:comments-changed"));
+    return ok;
+  };
+  // The composer keeps its draft when this throws, so a failed send loses nothing typed.
+  const send = async (fn: () => Promise<unknown>, failure: string) => {
+    if (!(await attempt(fn, failure))) throw new Error(failure);
   };
   const post = (body: any[], threadId?: string) =>
     apiPost(`/api/pages/${pageId}/comments`, { body, ...(threadId ? { threadId } : {}) });
@@ -71,7 +80,7 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
       {threads.map((thread) => {
         const root = thread[0]!;
         return (
-          <div key={root.threadId} className="mb-2 rounded-[10px] px-1 py-1">
+          <div key={root.threadId} className="mb-2 p-1">
             {thread.map((c) => (
               <CommentRow
                 key={c.id}
@@ -87,12 +96,27 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
                     "Could not react",
                   )
                 }
-                onEdit={(body) =>
-                  attempt(() => apiPatch(`/api/comments/${c.id}`, { body }), "Could not save")
-                }
-                onDelete={() =>
-                  attempt(() => apiDelete(`/api/comments/${c.id}`), "Could not delete")
-                }
+                onEdit={async (body) => {
+                  await send(
+                    () => apiPatch(`/api/comments/${c.id}`, { body }),
+                    "Could not save the comment",
+                  );
+                }}
+                onDelete={async () => {
+                  const isRoot = c.id === root.id;
+                  const ok = await confirm({
+                    title: isRoot ? "Delete this thread?" : "Delete this comment?",
+                    description: isRoot
+                      ? "The first comment and all of its replies will be deleted."
+                      : undefined,
+                    confirmLabel: isRoot ? "Delete thread" : "Delete comment",
+                  });
+                  if (!ok) return;
+                  await attempt(
+                    () => apiDelete(`/api/comments/${c.id}`),
+                    isRoot ? "Could not delete the thread" : "Could not delete the comment",
+                  );
+                }}
                 onCopyLink={async () => {
                   try {
                     await navigator.clipboard.writeText(
@@ -100,7 +124,7 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
                     );
                     toast("Link copied");
                   } catch {
-                    toast("Could not copy the link");
+                    toast("Could not copy the link", { tone: "error" });
                   }
                 }}
                 onToggleResolved={
@@ -112,7 +136,7 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
                               pageId,
                               resolved: true,
                             }),
-                          "Could not resolve",
+                          "Could not resolve the thread",
                         )
                     : undefined
                 }
@@ -123,7 +147,7 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
                 <Composer
                   members={members}
                   placeholder="Reply…"
-                  onSubmit={(body) => attempt(() => post(body, root.threadId), "Could not reply")}
+                  onSubmit={(body) => send(() => post(body, root.threadId), "Could not reply")}
                 />
               </div>
             )}
@@ -132,11 +156,17 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
       })}
       {readOnly ? null : (
         <div className="flex items-start gap-2 border-b border-[var(--border)] px-1.5 pb-3">
-          <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={24} />
+          <Avatar
+            name={user.name}
+            src={user.avatarUrl}
+            userId={user.id}
+            size={24}
+            className="mt-1"
+          />
           <Composer
-            className="flex-1"
+            className="min-w-0 flex-1"
             members={members}
-            onSubmit={(body) => attempt(() => post(body), "Could not add the comment")}
+            onSubmit={(body) => send(() => post(body), "Could not add the comment")}
           />
         </div>
       )}

@@ -2,9 +2,19 @@
 
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
 import type { MenuInput } from "@/lib/menu-entries";
+import { useConfirm } from "@/ui/confirm";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { Icon } from "@/ui/icon";
-import { ArrowLeftRight, Copy, EyeOff, Pencil, Trash2, Wand2 } from "@/ui/icons";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Copy,
+  CopyPlus,
+  EyeOff,
+  Pencil,
+  Settings2,
+  Trash2,
+} from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import {
   Menu,
@@ -49,8 +59,31 @@ const DUPLICABLE_WITH_VALUES = new Set([
 export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) {
   const { refresh, view, updateView, database } = store;
   const { toast } = useToast();
+  const confirm = useConfirm();
   const title = property.type === "title";
   const visibleIds = () => view?.visibleProperties ?? database?.properties.map((p) => p.id) ?? [];
+  const position = visibleIds().indexOf(property.id);
+  const fail = (fallback: string) => (e: unknown) =>
+    toast((e as Error).message || fallback, { tone: "error" });
+
+  const move = (step: -1 | 1) => {
+    const visible = visibleIds();
+    const index = visible.indexOf(property.id);
+    const target = index + step;
+    if (index < 0 || target < 0 || target >= visible.length) return;
+    const next = [...visible];
+    next.splice(target, 0, ...next.splice(index, 1));
+    updateView({ visibleProperties: next });
+  };
+
+  const duplicate = async (withValues: boolean) => {
+    try {
+      await apiPost(`/api/properties/${property.id}/duplicate`, { withValues });
+      refresh();
+    } catch (e) {
+      fail("Could not duplicate the property")(e);
+    }
+  };
 
   const type: MenuInput = {
     type: "sub",
@@ -64,12 +97,20 @@ export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) 
         onSelect: async () => {
           if (
             isDestructive(property.type, next) &&
-            !confirm("This conversion may lose data. Continue?")
+            !(await confirm({
+              title: `Change “${property.name}” to ${propertyRegistry[next].label}?`,
+              description: "Values that do not fit the new type are lost.",
+              confirmLabel: "Change type",
+            }))
           )
             return;
-          await apiPost(`/api/properties/${property.id}/convert`, { type: next });
-          refresh();
-          toast(`Changed to ${propertyRegistry[next].label}`);
+          try {
+            await apiPost(`/api/properties/${property.id}/convert`, { type: next });
+            refresh();
+            toast(`Changed to ${propertyRegistry[next].label}`);
+          } catch (e) {
+            fail("Could not change the property type")(e);
+          }
         },
       }),
     ),
@@ -86,37 +127,34 @@ export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) 
     },
     {
       type: "item",
+      label: "Move left",
+      icon: <ArrowLeft size={15} />,
+      disabled: position <= 0,
+      onSelect: () => move(-1),
+    },
+    {
+      type: "item",
+      label: "Move right",
+      icon: <ArrowRight size={15} />,
+      disabled: position < 0 || position >= visibleIds().length - 1,
+      onSelect: () => move(1),
+    },
+    { type: "separator" },
+    {
+      type: "item",
       label: "Duplicate property",
       icon: <Copy size={15} />,
       disabled: title,
-      onSelect: async () => {
-        await apiPost(`/api/properties/${property.id}/duplicate`, { withValues: false });
-        refresh();
-      },
+      onSelect: () => void duplicate(false),
     },
     DUPLICABLE_WITH_VALUES.has(property.type) && {
       type: "item",
       label: "Duplicate with values",
-      icon: <Copy size={15} />,
-      onSelect: async () => {
-        await apiPost(`/api/properties/${property.id}/duplicate`, { withValues: true });
-        refresh();
-      },
+      icon: <CopyPlus size={15} />,
+      onSelect: () => void duplicate(true),
     },
+    { type: "separator" },
     ...dataOpsEntries(property),
-    {
-      type: "item",
-      label: "Move left",
-      icon: <ArrowLeftRight size={15} />,
-      onSelect: () => {
-        const visible = visibleIds();
-        const index = visible.indexOf(property.id);
-        if (index <= 0) return;
-        const next = [...visible];
-        next.splice(index - 1, 0, ...next.splice(index, 1));
-        updateView({ visibleProperties: next });
-      },
-    },
   ];
 
   const remove: MenuInput = {
@@ -126,17 +164,25 @@ export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) 
     danger: true,
     disabled: title,
     onSelect: async () => {
-      await apiDelete(`/api/properties/${property.id}`);
-      refresh();
-      toast("Property deleted — it can be restored for 30 days", {
-        action: {
-          label: "Undo",
-          onClick: async () => {
-            await apiPost(`/api/properties/${property.id}/restore`);
-            refresh();
+      try {
+        await apiDelete(`/api/properties/${property.id}`);
+        refresh();
+        toast("Property deleted. It can be restored for 30 days.", {
+          action: {
+            label: "Undo",
+            onClick: async () => {
+              try {
+                await apiPost(`/api/properties/${property.id}/restore`);
+                refresh();
+              } catch (e) {
+                fail("Could not restore the property")(e);
+              }
+            },
           },
-        },
-      });
+        });
+      } catch (e) {
+        fail("Could not delete the property")(e);
+      }
     },
   };
 
@@ -163,6 +209,7 @@ export function PropertyMenu({
   contextMenu?: boolean;
 }) {
   const { refresh } = store;
+  const { toast } = useToast();
   const [name, setName] = useState(property.name);
   const [innerOpen, setInnerOpen] = useState(false);
   const editRequested = useRef(false);
@@ -174,9 +221,17 @@ export function PropertyMenu({
   };
 
   const rename = async () => {
-    if (name.trim() && name !== property.name) {
-      await apiPatch(`/api/properties/${property.id}`, { name: name.trim() });
+    const next = name.trim();
+    if (!next || next === property.name) {
+      setName(property.name);
+      return;
+    }
+    try {
+      await apiPatch(`/api/properties/${property.id}`, { name: next });
       refresh();
+    } catch (e) {
+      setName(property.name);
+      toast((e as Error).message || "Could not rename the property", { tone: "error" });
     }
   };
 
@@ -218,17 +273,23 @@ export function PropertyMenu({
         <MenuTrigger asChild>{children}</MenuTrigger>
       )}
       <MenuContent className="w-[260px]">
-        <div className="px-1 pb-2">
+        <div className="px-1 pb-1.5 pt-1">
           <Input
+            aria-label="Property name"
+            placeholder="Property name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onBlur={rename}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              // Typed characters would otherwise run the menu's type-ahead and pull focus away.
+              if (e.key.length === 1) e.stopPropagation();
+            }}
           />
         </div>
         <MenuEntries entries={[entries.type]} />
         <MenuSub>
-          <MenuSubTrigger icon={<Wand2 size={15} />}>Configure</MenuSubTrigger>
+          <MenuSubTrigger icon={<Settings2 size={15} />}>Configure</MenuSubTrigger>
           <MenuSubContent>
             <PropertyConfigEditor property={property} store={store} />
           </MenuSubContent>

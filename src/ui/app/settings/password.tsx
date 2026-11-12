@@ -6,7 +6,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
-import { SettingsRow } from "./primitives";
+import { SettingsRow, SettingsSkeleton } from "./primitives";
 
 type Credential = { login: string; lastLoginAt: string | null } | null;
 
@@ -18,7 +18,7 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [current, setCurrent] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"save" | "remove" | null>(null);
 
   useEffect(() => {
     apiGet<{ credential: Credential }>("/api/me/password")
@@ -38,10 +38,10 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
 
   const save = async () => {
     if (password !== confirm) {
-      toast("The passwords don't match");
+      toast("The two new passwords don’t match", { tone: "error" });
       return;
     }
-    setBusy(true);
+    setBusy("save");
     try {
       const r = await apiPut<{ credential: Credential }>("/api/me/password", {
         login,
@@ -52,28 +52,31 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
       reset();
       toast(credential ? "Password changed" : "Password sign-in turned on");
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Couldn't save the password");
+      toast(error instanceof Error ? error.message : "Could not save the password", {
+        tone: "error",
+      });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   const remove = async () => {
-    setBusy(true);
+    setBusy("remove");
     try {
       await api("/api/me/password", { method: "DELETE", json: { currentPassword: current } });
       setCredential(null);
       reset();
       toast("Password sign-in turned off");
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Couldn't turn off password sign-in");
+      toast(error instanceof Error ? error.message : "Could not turn off password sign-in", {
+        tone: "error",
+      });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
-  if (credential === undefined)
-    return <SettingsRow label="Password sign-in" description="Loading…" />;
+  if (credential === undefined) return <SettingsSkeleton rows={1} />;
 
   return (
     <>
@@ -102,6 +105,7 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
       {editing ? (
         <form
           className="easel-fade flex max-w-[360px] flex-col gap-2 pb-4"
+          aria-label={credential ? "Change password" : "Set a password"}
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -131,7 +135,7 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="New password (12+ characters)"
+            placeholder="New password, 12 characters or more"
             autoComplete="new-password"
             aria-label="New password"
             minLength={12}
@@ -148,8 +152,14 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
             required
           />
           <div className="mt-1 flex items-center gap-2">
-            <Button size="sm" variant="primary" type="submit" loading={busy}>
-              Save
+            <Button
+              size="sm"
+              variant="primary"
+              type="submit"
+              loading={busy === "save"}
+              disabled={busy !== null}
+            >
+              {credential ? "Change password" : "Set password"}
             </Button>
             <Button size="sm" variant="subtle" type="button" onClick={reset}>
               Cancel
@@ -160,7 +170,8 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
                 variant="danger"
                 type="button"
                 className="ml-auto"
-                disabled={busy || !current}
+                loading={busy === "remove"}
+                disabled={busy !== null || !current}
                 onClick={() => void remove()}
               >
                 Turn off

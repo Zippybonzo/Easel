@@ -19,7 +19,8 @@ export function BaseBadge({
   if (base.icon)
     return (
       <span
-        className="flex shrink-0 items-center justify-center"
+        aria-hidden
+        className="flex shrink-0 items-center justify-center text-[var(--emoji-ink)]"
         style={{ width: size, height: size, fontSize: size * 0.8, lineHeight: 1 }}
       >
         {base.icon}
@@ -27,15 +28,18 @@ export function BaseBadge({
     );
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-[6px]"
+      aria-hidden
+      className="flex shrink-0 items-center justify-center"
       style={{
         width: size,
         height: size,
+        // On the radius scale: a tile the size of a button rounds like one, a small one like a chip.
+        borderRadius: size >= 24 ? 8 : 4,
         background: `var(--color-bg-${color})`,
         color: `var(--color-text-${color})`,
       }}
     >
-      <Table2 size={Math.round(size * 0.62)} />
+      <Table2 size={size >= 24 ? 16 : 14} />
     </span>
   );
 }
