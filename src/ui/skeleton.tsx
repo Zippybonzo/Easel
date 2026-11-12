@@ -334,3 +334,20 @@ export function SidebarSkeleton() {
     </div>
   );
 }
+
+/** Avatar circle plus two text lines per row, for comment, update and activity lists. */
+export function PersonRowsSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="flex flex-col gap-1 p-2" aria-hidden>
+      {Array.from({ length: rows }).map((_, row) => (
+        <div key={row} className="flex gap-2 px-2 py-2">
+          <Skeleton className="h-[22px] w-[22px] shrink-0" radius={9999} />
+          <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
+            <Skeleton className="h-[11px]" style={{ width: cellWidth(row, 0) }} />
+            <Skeleton className="h-[11px]" style={{ width: `calc(${cellWidth(row, 2)} * 0.7)` }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

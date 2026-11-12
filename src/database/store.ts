@@ -77,6 +77,49 @@ const NO_AGGREGATIONS: Record<string, unknown> = {};
 const queryKeyOf = (group: GroupSpec | null | undefined) =>
   group ? { ...group, collapsed: undefined } : null;
 
+const CACHE_LIMIT = 40;
+const PREFETCH_LIMIT = 8;
+const PREFETCH_DELAY_MS = 600;
+
+/** What a view's result looks like: a cached result can stand in for a view of the same shape. */
+export const resultShapeOf = (
+  view: Pick<ViewDTO, "layout" | "databaseId" | "group" | "subGroup">,
+) =>
+  JSON.stringify([view.layout, view.databaseId, queryKeyOf(view.group), queryKeyOf(view.subGroup)]);
+
+type CachedResult = { shape: string; result: QueryResult | null };
+
+/*
+ * The last result each view showed, and each database's schema, kept for the session so a
+ * view switch or a revisit paints at once and then revalidates, as Notion does.
+ */
+const resultCache = new Map<string, CachedResult>();
+const schemaCache = new Map<string, DatabaseDTO>();
+
+function remember<T>(cache: Map<string, T>, key: string, value: T) {
+  cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+}
+
+function patchCachedRows(pageId: string, values: Record<string, unknown>) {
+  for (const [key, entry] of resultCache)
+    if (entry.result)
+      resultCache.set(key, {
+        ...entry,
+        result: mapRows(entry.result, pageId, (r) => ({
+          ...r,
+          values: { ...r.values, ...values },
+        })),
+      });
+}
+
+export function cachedResultFor(view: ViewDTO | null | undefined): QueryResult | null | undefined {
+  if (!view) return undefined;
+  const hit = resultCache.get(view.id);
+  return hit && hit.shape === resultShapeOf(view) ? hit.result : undefined;
+}
+
 const patchRow = (row: RowDTO, id: string, next: (row: RowDTO) => RowDTO) =>
   row.id === id ? next(row) : row;
 
@@ -163,12 +206,35 @@ export const markReload = (log: MoveLog): ReloadMark => ({ busy: log.active > 0,
 export const reloadIsStale = (log: MoveLog, mark: ReloadMark): boolean =>
   mark.busy || log.active > 0 || log.seq !== mark.seq;
 
+function initialState(databaseId: string, options: DatabaseDataOptions) {
+  const schemaKey = `${databaseId}:${options.ownerBlockId ?? ""}`;
+  const container = options.virtual?.container ?? schemaCache.get(schemaKey) ?? null;
+  const known = (id: string | undefined) => !!id && !!container?.views.some((v) => v.id === id);
+  const viewId = known(options.initialViewId)
+    ? options.initialViewId
+    : options.virtual
+      ? options.initialViewId
+      : (container?.views.find((v) => v.isDefault)?.id ?? container?.views[0]?.id);
+  const view = container?.views.find((v) => v.id === viewId) ?? container?.views[0] ?? null;
+  const cached =
+    options.virtual || options.queryRows === false || !view ? undefined : cachedResultFor(view);
+  return {
+    schemaKey,
+    container,
+    viewId: viewId ?? options.initialViewId,
+    result: cached ?? null,
+    resultViewId: cached !== undefined && view ? view.id : null,
+  };
+}
+
 export function useDatabaseData(databaseId: string, options: DatabaseDataOptions = {}) {
   const virtual = options.virtual;
-  const [container, setDatabase] = useState<DatabaseDTO | null>(virtual?.container ?? null);
-  const [viewId, setViewId] = useState<string | undefined>(options.initialViewId);
-  const [result, setResult] = useState<QueryResult | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [initial] = useState(() => initialState(databaseId, options));
+  const [container, setDatabase] = useState<DatabaseDTO | null>(initial.container);
+  const [viewId, setViewIdState] = useState<string | undefined>(initial.viewId);
+  const [result, setResult] = useState<QueryResult | null>(initial.result);
+  const [resultViewId, setResultViewId] = useState<string | null>(initial.resultViewId);
+  const [loading, setLoading] = useState(!initial.resultViewId);
   const [loadingMore, setLoadingMore] = useState(false);
   const [failure, setFailure] = useState<{ message: string; access: boolean } | null>(null);
   const [queryError, setQueryError] = useState<string | null>(null);
@@ -194,6 +260,9 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   const loadMoreBusy = useRef(false);
   const lastError = useRef({ message: "", at: 0 });
   const previousViewId = useRef<string | undefined>(undefined);
+  const resultOwner = useRef(initial.resultViewId);
+  resultOwner.current = resultViewId;
+  const prefetched = useRef(new Set<string>());
 
   const view = useMemo(
     () => container?.views.find((v) => v.id === viewId) ?? container?.views[0] ?? null,
@@ -254,7 +323,12 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       `/api/databases/${databaseId}${options.ownerBlockId ? `?ownerBlockId=${options.ownerBlockId}` : ""}`,
     );
     setDatabase(res);
-    setViewId((current) => current ?? res.views.find((v) => v.isDefault)?.id ?? res.views[0]?.id);
+    setViewIdState(
+      (current) =>
+        (current && res.views.some((v) => v.id === current) ? current : undefined) ??
+        res.views.find((v) => v.isDefault)?.id ??
+        res.views[0]?.id,
+    );
     return res;
   }, [databaseId, options.ownerBlockId]);
 
@@ -334,6 +408,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
         ++requestId.current;
         resultQuery.current = null;
         setResult(null);
+        setResultViewId(targetView.id);
         setQueryError(null);
         setLoading(false);
         return;
@@ -361,6 +436,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
         if (current && current.id !== targetView.id) return;
         resultQuery.current = body;
         setResult(res);
+        setResultViewId(targetView.id);
         setFailure(null);
         setQueryError(null);
         setLoadMoreError(null);
@@ -408,9 +484,80 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       clearTimeout(quietTimer.current);
       quietTimer.current = null;
     }
-    const timer = setTimeout(() => void loadRows(view), switched ? 0 : QUERY_DEBOUNCE_MS);
+    // A view that is already showing its (cached) rows revalidates without dimming them.
+    const warm = switched && resultOwner.current === view.id;
+    const timer = setTimeout(
+      () => void loadRows(view, {}, warm ? "quiet" : "replace"),
+      switched ? 0 : QUERY_DEBOUNCE_MS,
+    );
     return () => clearTimeout(timer);
   }, [querySignature]);
+
+  useEffect(() => {
+    if (!virtual && container) remember(schemaCache, initial.schemaKey, container);
+  }, [container]);
+
+  useEffect(() => {
+    if (virtual || !resultViewId) return;
+    const owner = live.current.container?.views.find((v) => v.id === resultViewId);
+    if (owner) remember(resultCache, owner.id, { shape: resultShapeOf(owner), result });
+  }, [result, resultViewId]);
+
+  const prefetchView = useCallback(
+    async (id: string) => {
+      const { container: schema, virtual: hosted, queryRows } = live.current;
+      const target = schema?.views.find((v) => v.id === id);
+      if (!target || hosted || !queryRows || prefetched.current.has(id)) return;
+      if (cachedResultFor(target) !== undefined || WINDOWED_LAYOUTS.has(target.layout)) return;
+      if (
+        UNQUERIED_LAYOUTS.has(target.layout) ||
+        sourceById(schema, target.databaseId)?.accessible === false
+      )
+        return;
+      prefetched.current.add(id);
+      try {
+        const res = await apiPost<QueryResult>(
+          `/api/databases/${target.databaseId}/query`,
+          queryBody(target, {}),
+        );
+        const latest = live.current.container?.views.find((v) => v.id === id);
+        if (latest && cachedResultFor(latest) === undefined)
+          remember(resultCache, id, { shape: resultShapeOf(latest), result: res });
+      } catch {
+        prefetched.current.delete(id);
+      }
+    },
+    [queryBody],
+  );
+
+  // Once the first view has painted, quietly warm its siblings so switching tabs is instant.
+  const warmed = !!container && !!resultViewId;
+  useEffect(() => {
+    if (!warmed || virtual) return;
+    const timer = setTimeout(() => {
+      const siblings = (live.current.container?.views ?? [])
+        .filter((v) => v.id !== live.current.view?.id)
+        .slice(0, PREFETCH_LIMIT);
+      siblings.reduce<Promise<void>>(
+        (chain, v) => chain.then(() => prefetchView(v.id)),
+        Promise.resolve(),
+      );
+    }, PREFETCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [warmed, prefetchView]);
+
+  const setViewId = useCallback((id: string | undefined) => {
+    const target = id ? live.current.container?.views.find((v) => v.id === id) : undefined;
+    const cached = live.current.virtual ? undefined : cachedResultFor(target);
+    if (target && cached !== undefined && resultOwner.current !== target.id) {
+      ++requestId.current;
+      setResult(cached);
+      setResultViewId(target.id);
+      setQueryError(null);
+      setLoading(false);
+    }
+    setViewIdState(id);
+  }, []);
 
   const refresh = useCallback(async () => {
     await flushViewSave();
@@ -518,6 +665,7 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
   const updateValues = useCallback(
     async (pageId: string, values: Record<string, unknown>) => {
       const edit = beginEdit(edits.current, resultRef.current, new Map([[pageId, values]]));
+      patchCachedRows(pageId, values);
       setResult((prev) =>
         prev ? mapRows(prev, pageId, (r) => ({ ...r, values: { ...r.values, ...values } })) : prev,
       );
@@ -884,7 +1032,9 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
     view,
     viewId: view?.id,
     setViewId,
+    prefetchView,
     result,
+    resultViewId,
     rows: result?.rows ?? NO_ROWS,
     groups: result?.groups ?? null,
     hiddenGroups: result?.hiddenGroups ?? NO_GROUPS,

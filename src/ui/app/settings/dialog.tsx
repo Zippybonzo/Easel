@@ -596,7 +596,9 @@ export function SettingsDialog({
             if (isMobile) return;
             e.preventDefault();
             navRef.current
-              ?.querySelector<HTMLButtonElement>("[data-settings-nav][aria-current=page]")
+              ?.querySelector<HTMLButtonElement>(
+                `[data-settings-nav][data-tab-id="${resolveSettingsTab(initialTab, user.role)}"]`,
+              )
               ?.focus();
           }}
         >
@@ -681,6 +683,7 @@ export function SettingsDialog({
                         key={`${hit.tab.group}-${hit.tab.id}`}
                         type="button"
                         data-settings-nav
+                        data-tab-id={hit.tab.id}
                         aria-current={selected ? "page" : undefined}
                         onClick={() => select(hit)}
                         className={navRowClass(selected)}

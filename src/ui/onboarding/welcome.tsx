@@ -127,6 +127,7 @@ export function Welcome({
 
   return (
     <div>
+      <img src="/logo.svg" alt="" width={36} height={36} className="mb-6 rounded-[9px]" />
       <h1 className="text-[32px] font-bold leading-tight">Welcome, {name}</h1>
       <p className="mt-1 text-[15px] text-[var(--text-secondary)]">
         Pick a workspace to open, or create a new one.
@@ -152,7 +153,7 @@ export function Welcome({
 
       {!enabled ? (
         <p className="mt-10 border-t border-[var(--border)] pt-5 text-[14px] text-[var(--text-secondary)]">
-          New workspaces aren't open yet. Check back soon.
+          New workspaces aren’t open yet. Check back soon.
         </p>
       ) : (
         <section className="mt-10 border-t border-[var(--border)] pt-6">

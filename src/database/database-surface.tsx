@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
 import { EmptyState } from "@/ui/empty-state";
@@ -8,11 +9,10 @@ import { AlertTriangle, Loader2, Lock, Search } from "@/ui/icons";
 import { RevealOnReady, SkeletonChain } from "@/ui/reveal";
 import { DatabaseSkeleton, DatabaseViewSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type DatabaseStore, useDatabaseData } from "./store";
-import type { QueryResult, RowDTO, ViewDTO } from "./types";
+import type { RowDTO, ViewDTO } from "./types";
 import {
   DatabaseContext,
   type DatabaseContextValue,
@@ -23,89 +23,86 @@ import { DatabaseTitle } from "./ui/database-title";
 import { RowPeek } from "./ui/row-peek";
 import { SearchHighlightStyle, useSearchHighlight } from "./ui/search-highlight";
 import { DatabaseToolbar } from "./ui/toolbar";
+import { urlWithView, viewIdFromLocation } from "./view-url";
 import { TableView } from "./views/table";
 
 /** Mirrors the table view's row heights so its wireframe lines up with the rows it covers. */
 const TABLE_ROW_HEIGHTS = { small: 33, medium: 44, large: 60 } as const;
 
-// Normally hidden under the view's RevealOnReady wireframe; shaped the same in case it is not.
-const viewSkeleton = (layout: string) => () => <DatabaseViewSkeleton layout={layout} rows={4} />;
+type LayoutProps = { view: ViewDTO; store: DatabaseStore; inline?: boolean };
+type LayoutComponent = (props: LayoutProps) => React.ReactNode;
 
-const BoardView = dynamic(() => import("./views/board").then((m) => m.BoardView), {
-  ssr: false,
-  loading: viewSkeleton("board"),
-});
-const GalleryView = dynamic(() => import("./views/gallery").then((m) => m.GalleryView), {
-  ssr: false,
-  loading: viewSkeleton("gallery"),
-});
-const ListView = dynamic(() => import("./views/list").then((m) => m.ListView), {
-  ssr: false,
-  loading: viewSkeleton("list"),
-});
-const CalendarView = dynamic(() => import("./views/calendar").then((m) => m.CalendarView), {
-  ssr: false,
-  loading: viewSkeleton("calendar"),
-});
-const TimelineView = dynamic(() => import("./views/timeline").then((m) => m.TimelineView), {
-  ssr: false,
-  loading: viewSkeleton("timeline"),
-});
-const ChartView = dynamic(() => import("./views/chart").then((m) => m.ChartView), {
-  ssr: false,
-  loading: viewSkeleton("chart"),
-});
-const MapView = dynamic(() => import("./views/map").then((m) => m.MapView), {
-  ssr: false,
-  loading: viewSkeleton("map"),
-});
-const FeedView = dynamic(() => import("./views/feed").then((m) => m.FeedView), {
-  ssr: false,
-  loading: viewSkeleton("feed"),
-});
-const FormBuilder = dynamic(() => import("@/forms/builder").then((m) => m.FormBuilder), {
-  ssr: false,
-  loading: viewSkeleton("form"),
-});
-const DashboardView = dynamic(() => import("./views/dashboard").then((m) => m.DashboardView), {
-  ssr: false,
-  loading: viewSkeleton("dashboard"),
-});
+/*
+ * Each layout's code loads on demand. Once loaded it renders synchronously, so a view switch
+ * can wait for both the rows and the code with the previous view still on screen, instead of
+ * flashing a suspense fallback.
+ */
+const layoutLoaders: Record<string, () => Promise<LayoutComponent>> = {
+  board: () =>
+    import("./views/board").then((m) => ({ store }: LayoutProps) => <m.BoardView store={store} />),
+  gallery: () =>
+    import("./views/gallery").then((m) => ({ store }: LayoutProps) => (
+      <m.GalleryView store={store} />
+    )),
+  list: () =>
+    import("./views/list").then((m) => ({ store }: LayoutProps) => <m.ListView store={store} />),
+  calendar: () =>
+    import("./views/calendar").then((m) => ({ store }: LayoutProps) => (
+      <m.CalendarView store={store} />
+    )),
+  timeline: () =>
+    import("./views/timeline").then((m) => ({ store }: LayoutProps) => (
+      <m.TimelineView store={store} />
+    )),
+  chart: () =>
+    import("./views/chart").then((m) => ({ store }: LayoutProps) => <m.ChartView store={store} />),
+  map: () =>
+    import("./views/map").then((m) => ({ store }: LayoutProps) => <m.MapView store={store} />),
+  feed: () =>
+    import("./views/feed").then((m) => ({ store }: LayoutProps) => <m.FeedView store={store} />),
+  form: () =>
+    import("@/forms/builder").then((m) => ({ view, store }: LayoutProps) => (
+      <m.FormBuilder viewId={view.id} store={store} />
+    )),
+  dashboard: () =>
+    import("./views/dashboard").then((m) => ({ store, inline }: LayoutProps) => (
+      <m.DashboardView store={store} inline={inline} />
+    )),
+};
 
-function LayoutView({
-  view,
-  store,
-  inline,
-}: {
-  view: ViewDTO;
-  store: DatabaseStore;
-  inline?: boolean;
-}) {
-  switch (view.layout) {
-    case "table":
-      return <TableView store={store} hang={!inline} />;
-    case "board":
-      return <BoardView store={store} />;
-    case "gallery":
-      return <GalleryView store={store} />;
-    case "list":
-      return <ListView store={store} />;
-    case "calendar":
-      return <CalendarView store={store} />;
-    case "timeline":
-      return <TimelineView store={store} />;
-    case "chart":
-      return <ChartView store={store} />;
-    case "map":
-      return <MapView store={store} />;
-    case "feed":
-      return <FeedView store={store} />;
-    case "form":
-      return <FormBuilder viewId={view.id} store={store} />;
-    case "dashboard":
-      return <DashboardView store={store} inline={inline} />;
+const loadedLayouts = new Map<string, LayoutComponent>([
+  ["table", ({ store, inline }) => <TableView store={store} hang={!inline} />],
+]);
+const loadingLayouts = new Map<string, Promise<void>>();
+
+function loadLayout(layout: string): Promise<void> {
+  if (loadedLayouts.has(layout)) return Promise.resolve();
+  const loader = layoutLoaders[layout];
+  if (!loader) return Promise.resolve();
+  let pending = loadingLayouts.get(layout);
+  if (!pending) {
+    pending = loader().then(
+      (component) => {
+        loadedLayouts.set(layout, component);
+      },
+      () => {
+        loadingLayouts.delete(layout);
+      },
+    );
+    loadingLayouts.set(layout, pending);
   }
-  return null;
+  return pending;
+}
+
+const layoutReady = (layout: string) => loadedLayouts.has(layout) || !layoutLoaders[layout];
+
+function LayoutView({ view, store, inline }: LayoutProps) {
+  const Layout = loadedLayouts.get(view.layout);
+  if (!Layout)
+    return layoutLoaders[view.layout] ? (
+      <DatabaseViewSkeleton layout={view.layout} rows={4} />
+    ) : null;
+  return <Layout view={view} store={store} inline={inline} />;
 }
 
 export function DatabaseSurface({
@@ -134,9 +131,13 @@ export function DatabaseSurface({
   const { toast } = useToast();
   const toastRef = useRef(toast);
   toastRef.current = toast;
+  // A full-page database keeps its open view in the address bar (`?v=`); inline and linked
+  // databases leave the host page's URL alone.
+  const syncUrl = !inline && !linked && !chartOnly && !ownerBlockId;
+  const [urlViewId] = useState(() => (syncUrl ? viewIdFromLocation() : null));
   const store = useDatabaseData(databaseId, {
     ownerBlockId,
-    initialViewId,
+    initialViewId: urlViewId ?? initialViewId,
     readOnly: !!forcedReadOnly,
     onError: (message) => toastRef.current(message, { tone: "error" }),
   });
@@ -182,6 +183,39 @@ export function DatabaseSurface({
     if (view?.id) viewChanged.current?.(view.id);
   }, [view?.id]);
 
+  const fromHistory = useRef(false);
+  const shownInUrl = useRef(urlViewId);
+  useEffect(() => {
+    if (!syncUrl || !view) return;
+    const current = viewIdFromLocation();
+    if (fromHistory.current || current === view.id) {
+      fromHistory.current = false;
+      shownInUrl.current = view.id;
+      return;
+    }
+    // The default view on a plain database link stays off the URL until the user picks one.
+    if (!current && shownInUrl.current === null) {
+      shownInUrl.current = view.id;
+      return;
+    }
+    shownInUrl.current = view.id;
+    history.pushState(history.state, "", urlWithView(location.href, view.id));
+  }, [syncUrl, view?.id]);
+
+  const setViewId = store.setViewId;
+  const views = store.container?.views;
+  useEffect(() => {
+    if (!syncUrl) return;
+    const onPop = () => {
+      const id = viewIdFromLocation();
+      const target = id && views?.some((v) => v.id === id) ? id : undefined;
+      fromHistory.current = true;
+      setViewId(target ?? views?.find((v) => v.isDefault)?.id ?? views?.[0]?.id);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [syncUrl, views, setViewId]);
+
   // The timer starts once the closing state has rendered, so a busy frame cannot cut the exit short.
   const peekClosing = !!peek?.closing;
   useEffect(() => {
@@ -190,19 +224,36 @@ export function DatabaseSurface({
     return () => clearTimeout(timer);
   }, [peekClosing]);
 
-  // Which view the current result belongs to. Until a view's first result arrives (on first
-  // load or after switching views) its rows sit under a wireframe shaped like the view.
-  const [rowsFor, setRowsFor] = useState<{ result: QueryResult | null; viewId: string | null }>({
-    result: null,
-    viewId: null,
-  });
-  if (store.result !== rowsFor.result)
-    setRowsFor({ result: store.result, viewId: view?.id ?? null });
+  // Until a view's rows arrive it is not shown. A switch between views keeps the previous view
+  // on screen meanwhile; only a cold first load shows a wireframe (after the skeleton grace).
+  const [, setLayoutsLoaded] = useState(0);
+  const layouts = [...new Set((store.container?.views ?? []).map((v) => v.layout))].join();
+  useEffect(() => {
+    const current = view?.layout;
+    if (current && !layoutReady(current))
+      void loadLayout(current).then(() => setLayoutsLoaded((n) => n + 1));
+    // The other layouts load once the browser is idle, so their tabs open at once.
+    const timer = setTimeout(() => {
+      for (const layout of layouts.split(","))
+        if (layout && !layoutReady(layout))
+          void loadLayout(layout).then(() => setLayoutsLoaded((n) => n + 1));
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [layouts, view?.layout]);
   const awaitingRows =
     !!view &&
     !store.queryError &&
     store.sourceAccessible &&
-    (store.result ? rowsFor.viewId !== view.id : loading);
+    (store.resultViewId !== view.id || !layoutReady(view.layout));
+  const lastShown = useRef<{ view: ViewDTO; store: DatabaseStore } | null>(null);
+  if (view && !awaitingRows) lastShown.current = { view, store };
+  const previous =
+    awaitingRows &&
+    lastShown.current &&
+    lastShown.current.view.id !== view?.id &&
+    lastShown.current.view.databaseId === view?.databaseId
+      ? lastShown.current
+      : null;
 
   // Rows added once a view has settled fade in; the first paint of a view does not.
   useEffect(() => {
@@ -412,6 +463,41 @@ export function DatabaseSurface({
     </div>
   ) : null;
 
+  const body = !store.sourceAccessible ? (
+    <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
+      <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
+      <span className="min-w-0 flex-1">
+        You do not have access to this view’s data source. Ask someone with access to share it with
+        you.
+      </span>
+    </div>
+  ) : store.queryError && !store.result ? null : searchQuery &&
+    store.result &&
+    store.total === 0 &&
+    view.layout !== "form" ? (
+    <div data-search-ignore>
+      <EmptyState
+        compact
+        icon={<Search size={18} />}
+        title={`No results for “${searchQuery}”`}
+        description="Nothing in this view matches. Try another word, or clear the search to see everything."
+        action={
+          <button
+            type="button"
+            onClick={() => store.setLocalState((s) => ({ ...s, search: "" }))}
+            className="easel-hover rounded-[8px] px-2.5 py-1 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
+          >
+            Clear search
+          </button>
+        }
+      />
+    </div>
+  ) : (
+    <ErrorBoundary resetKey={`${view.id}:${view.layout}:${view.databaseId}`} label="This view">
+      <LayoutView view={view} store={store} inline={inline} />
+    </ErrorBoundary>
+  );
+
   return (
     <DatabaseContext.Provider value={contextValue}>
       <div className="easel-db-surface flex w-full flex-col" data-database-surface="">
@@ -437,76 +523,58 @@ export function DatabaseSurface({
 
         <div
           ref={contentRef}
-          key={view.id}
           data-settled={settledView === view.id}
-          className="easel-view-enter relative mt-2 min-h-[80px] transition-opacity"
-          style={{
-            opacity: loading && !awaitingRows ? 0.55 : 1,
-            transitionDuration: "var(--dur-fade)",
-            transitionDelay: loading ? "150ms" : "0ms",
-          }}
+          className="easel-db-stack relative mt-2 min-h-[80px]"
         >
           {searchQuery ? <SearchHighlightStyle /> : null}
           {loading && !awaitingRows ? (
-            <div className="absolute right-2 top-0 z-10">
+            <div className="easel-db-busy absolute right-2 top-0 z-10">
               <Loader2 size={14} className="animate-spin text-[var(--text-tertiary)]" />
             </div>
           ) : null}
-          {queryNotice}
-          <RevealOnReady
-            ready={!awaitingRows}
-            maxCoverMs={4000}
-            skeleton={
-              <DatabaseViewSkeleton
-                layout={view.layout}
-                rows={inline ? 4 : 8}
-                rowHeight={TABLE_ROW_HEIGHTS[view.options.rowHeight ?? "small"]}
-              />
-            }
-          >
-            {!store.sourceAccessible ? (
-              <div className="flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-4 text-[14px] text-[var(--text-secondary)]">
-                <Lock size={15} className="shrink-0 text-[var(--text-tertiary)]" />
-                <span className="min-w-0 flex-1">
-                  You do not have access to this view’s data source. Ask someone with access to
-                  share it with you.
-                </span>
-              </div>
-            ) : store.queryError && !store.result ? null : searchQuery &&
-              store.result &&
-              store.total === 0 &&
-              view.layout !== "form" ? (
-              <div data-search-ignore>
-                <EmptyState
-                  compact
-                  icon={<Search size={18} />}
-                  title={`No results for “${searchQuery}”`}
-                  description="Nothing in this view matches. Try another word, or clear the search to see everything."
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => store.setLocalState((s) => ({ ...s, search: "" }))}
-                      className="easel-hover rounded-[8px] px-2.5 py-1 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent-bg)]"
-                    >
-                      Clear search
-                    </button>
-                  }
-                />
-              </div>
-            ) : (
-              <ErrorBoundary
-                resetKey={`${view.id}:${view.layout}:${view.databaseId}`}
-                label="This view"
-              >
-                <LayoutView view={view} store={store} inline={inline} />
+          {previous ? (
+            <div
+              key={previous.view.id}
+              className="easel-db-leaving pointer-events-none"
+              aria-hidden
+              inert
+            >
+              <ErrorBoundary resetKey={previous.view.id} label="This view">
+                <LayoutView view={previous.view} store={previous.store} inline={inline} />
               </ErrorBoundary>
+            </div>
+          ) : null}
+          <div
+            key={view.id}
+            className={cn(
+              previous ? "easel-db-pending" : "easel-db-view",
+              loading && !awaitingRows && "easel-db-stale",
             )}
-          </RevealOnReady>
+            aria-hidden={previous ? true : undefined}
+          >
+            {queryNotice}
+            <RevealOnReady
+              ready={!awaitingRows || !!previous}
+              maxCoverMs={4000}
+              skeleton={
+                <DatabaseViewSkeleton
+                  layout={view.layout}
+                  rows={inline ? 4 : 8}
+                  rowHeight={TABLE_ROW_HEIGHTS[view.options.rowHeight ?? "small"]}
+                />
+              }
+            >
+              {body}
+            </RevealOnReady>
+          </div>
         </div>
 
         {!inline && view.layout === "table" ? (
-          <div className="mt-2 px-1 text-[12px] text-[var(--text-tertiary)]">
-            {store.total.toLocaleString("en-GB")} {store.total === 1 ? "row" : "rows"}
+          <div
+            className="mt-2 px-1 text-[12px] text-[var(--text-tertiary)]"
+            style={{ visibility: awaitingRows ? "hidden" : undefined }}
+          >
+            {store.total.toLocaleString()} {store.total === 1 ? "row" : "rows"}
           </div>
         ) : null}
       </div>

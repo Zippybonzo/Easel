@@ -1,0 +1,34 @@
+"use client";
+
+import { ChevronRight } from "@/ui/icons";
+import { type ReactNode, useId, useState } from "react";
+
+export function Disclosure({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="mt-5 text-[13px] text-[var(--text-secondary)]">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((v) => !v)}
+        className="easel-hover -ml-1.5 flex select-none items-center gap-1 rounded-[8px] px-1.5 py-1 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+      >
+        <ChevronRight size={14} className="easel-chevron" data-open={open} aria-hidden />
+        {label}
+      </button>
+      <div
+        id={id}
+        inert={!open}
+        className={`grid transition-[grid-template-rows] duration-[var(--dur-collapse)] ease-[var(--ease-out)] [&>*]:transition-opacity [&>*]:duration-[var(--dur-fade)] ${
+          open ? "grid-rows-[1fr] [&>*]:opacity-100" : "grid-rows-[0fr] [&>*]:opacity-0"
+        }`}
+      >
+        <div className="overflow-hidden">
+          <div className="pt-2">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import { AUTH_INPUT_CLASS, AuthDivider, AuthField, AuthNotice } from "@/ui/auth/
 import { AuthForm, AuthSubmit, DiscordButton, PasswordInput } from "@/ui/auth/form";
 import { LoginIdentity } from "@/ui/auth/last-workspace";
 import { AuthShell } from "@/ui/auth/shell";
+import { Disclosure } from "@/ui/auth/trouble";
 import { redirect } from "next/navigation";
 
 const ERRORS: Record<string, { title: string; message: string }> = {
@@ -114,11 +115,8 @@ export default async function LoginPage({
         <AuthSubmit pendingLabel="Signing in…">Sign in with password</AuthSubmit>
       </AuthForm>
 
-      <details className="mt-5 text-[13px] text-[var(--text-secondary)]">
-        <summary className="cursor-pointer select-none hover:text-[var(--text-primary)]">
-          Trouble signing in?
-        </summary>
-        <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-4">
+      <Disclosure label="Trouble signing in?">
+        <ul className="flex list-disc flex-col gap-1.5 pl-4">
           <li>
             <strong className="font-medium text-[var(--text-primary)]">New here?</strong> Open the
             invite link you were sent to create your account.
@@ -135,7 +133,7 @@ export default async function LoginPage({
             need to be in the workspace's Discord server with a role that grants access.
           </li>
         </ul>
-      </details>
+      </Disclosure>
 
       <p className="mt-6 border-t border-[var(--border)] pt-4 text-[12px] text-[var(--text-tertiary)]">
         By signing in you agree to the workspace rules. When you use Discord, Easel stores your

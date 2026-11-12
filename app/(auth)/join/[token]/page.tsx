@@ -87,6 +87,7 @@ export default async function JoinPage({
     const problem = LINK_PROBLEMS[found.reason];
     return (
       <AuthShell>
+        <WorkspaceBadge name="Easel" />
         <h1 className="text-balance text-[26px] font-bold leading-[1.2]">{problem.title}</h1>
         <p className="mt-2 text-[15px] text-[var(--text-secondary)]">{problem.message}</p>
         <Link

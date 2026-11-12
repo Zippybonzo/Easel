@@ -1,5 +1,7 @@
 import { getAuth } from "@/server/auth/current-user";
 import { type InviteFailure, acceptInvite } from "@/server/tenancy/invites";
+import { WorkspaceBadge } from "@/ui/auth/fields";
+import { AuthShell } from "@/ui/auth/shell";
 import { SwitchAccount } from "@/ui/onboarding/switch-account";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -52,19 +54,18 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
 
   const problem = PROBLEMS[result.reason];
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-[420px]">
-        <h1 className="text-[24px] font-bold leading-tight">{problem.title}</h1>
-        <p className="mt-2 text-[15px] text-[var(--text-secondary)]">{problem.message}</p>
-        <div className="mt-6 flex items-center gap-4 text-[14px]">
-          <Link href="/welcome" className="font-medium text-[var(--accent)]">
-            Go to your workspaces
-          </Link>
-          {result.reason === "wrong_account" ? (
-            <SwitchAccount redirectTo={`/invite/${token}`} />
-          ) : null}
-        </div>
+    <AuthShell>
+      <WorkspaceBadge name="Easel" />
+      <h1 className="text-balance text-[26px] font-bold leading-[1.2]">{problem.title}</h1>
+      <p className="mt-2 text-[15px] text-[var(--text-secondary)]">{problem.message}</p>
+      <div className="mt-6 flex items-center gap-4 text-[14px]">
+        <Link href="/welcome" className="font-medium text-[var(--accent)]">
+          Go to your workspaces
+        </Link>
+        {result.reason === "wrong_account" ? (
+          <SwitchAccount redirectTo={`/invite/${token}`} />
+        ) : null}
       </div>
-    </main>
+    </AuthShell>
   );
 }

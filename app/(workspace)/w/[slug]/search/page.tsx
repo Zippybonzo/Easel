@@ -39,7 +39,7 @@ export default async function SearchPage({
         ]}
         meta={null}
       />
-      <div className="mx-auto w-full max-w-[760px] px-12 py-12">
+      <div className="mx-auto w-full max-w-[760px] px-4 py-8 sm:px-12 sm:py-12">
         <SearchResults
           initialQuery={q}
           initialHits={result.hits}

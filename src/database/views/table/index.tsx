@@ -43,7 +43,15 @@ import {
   stickyStyle,
 } from "./cell";
 import { clipboardMatrix, serialiseHTML, serialiseTSV } from "./clipboard";
-import { inPopper, isTextField, isWindow, scrollHostBy, scrollParentOf, viewportOf } from "./dom";
+import {
+  inPopper,
+  isTextField,
+  isWindow,
+  onTitleText,
+  scrollHostBy,
+  scrollParentOf,
+  viewportOf,
+} from "./dom";
 import {
   type CellPos,
   type GridRange,
@@ -97,6 +105,17 @@ const TYPE_TO_EDIT = new Set([
   "relation",
 ]);
 const CLICK_TOGGLES = new Set(["checkbox", "button"]);
+// Like Notion, these open their picker on the first click instead of selecting first.
+const OPEN_ON_CLICK = new Set([
+  "select",
+  "multi_select",
+  "status",
+  "person",
+  "date",
+  "relation",
+  "files",
+  "place",
+]);
 // Presses here keep their own meaning; anywhere else in the table starts a rectangle.
 const NO_MARQUEE = [
   "[data-cell]",
@@ -145,6 +164,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   const cancelEdit = useRef(false);
   const drag = useRef<{ section: string } | null>(null);
   const pendingEdit = useRef(false);
+  const caretX = useRef<number | null>(null);
   const [collapsedLocal, setCollapsedLocal] = useState<Set<string> | null>(null);
   const collapsed = useMemo(
     () => collapsedLocal ?? new Set(view?.group?.collapsed ?? []),
@@ -671,6 +691,11 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       selection: () => latest.current.selection(),
       rowsChanged: (ids, action) => latest.current.rowsChanged(ids, action),
       measure: anyWrap ? measure : undefined,
+      takeCaretX: () => {
+        const x = caretX.current;
+        caretX.current = null;
+        return x;
+      },
     }),
     [readOnly, anyWrap, measure],
   );
@@ -951,7 +976,13 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       isSingleCell(resolved.range) &&
       resolved.anchor.r === hit.pos.r &&
       resolved.anchor.c === hit.pos.c;
-    pendingEdit.current = same && !!property && !CLICK_TOGGLES.has(property.type);
+    const firstClick =
+      !e.shiftKey &&
+      !!property &&
+      (OPEN_ON_CLICK.has(property.type) ||
+        (property.type === "title" && onTitleText(e.target, e.clientX)));
+    pendingEdit.current = (same || firstClick) && !!property && !CLICK_TOGGLES.has(property.type);
+    caretX.current = property?.type === "title" ? e.clientX : null;
     if (e.shiftKey && resolved && resolved.section === hit.section)
       select(hit.section, resolved.anchor, hit.pos);
     else select(hit.section, hit.pos);

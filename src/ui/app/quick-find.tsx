@@ -33,6 +33,7 @@ import { crumbFor } from "../search/crumbs";
 import { Highlight, matchParts } from "../search/highlight";
 import { blockHash, flashBlock } from "../search/jump";
 import { type PreviewCache, PreviewPane, type PreviewSeed } from "../search/preview-pane";
+import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { type NavIntent, announceNavigation } from "./nav-intent";
 import { PageContextMenu } from "./page-actions";
@@ -476,20 +477,15 @@ export function QuickFind({
         </div>
 
         <div className="flex min-h-0 flex-1">
-          <Command.List className="easel-scroll min-w-0 flex-1 overflow-y-auto p-1.5">
+          <Command.List
+            className="easel-scroll min-w-0 flex-1 overflow-y-auto p-1.5 transition-opacity duration-[var(--dur-hover)] ease-[var(--ease-out)]"
+            style={{ opacity: searching && loading && hits.length ? 0.5 : 1 }}
+          >
             <Command.Empty className="flex flex-col items-center gap-2 px-3 py-10 text-center text-[13px] text-[var(--text-tertiary)]">
               {searchFailed ? (
                 <ErrorNotice compact title="Search failed" onRetry={retrySearch} />
               ) : (
-                <>
-                  <span
-                    className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--bg-hover)]"
-                    aria-hidden
-                  >
-                    <Search size={16} />
-                  </span>
-                  {searching ? "No results found" : "Start typing to search"}
-                </>
+                <ResultsEmpty state={searching ? (loading ? "loading" : "none") : "idle"} />
               )}
             </Command.Empty>
 
@@ -673,6 +669,31 @@ const itemClass =
 
 const groupClass =
   "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-tertiary)]";
+
+function ResultsEmpty({ state }: { state: "idle" | "loading" | "none" }) {
+  if (state === "loading")
+    return (
+      <div className="flex w-full flex-col gap-1 px-1 py-1" aria-hidden>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-2.5 px-2 py-2">
+            <Skeleton className="h-5 w-5 rounded-[6px]" />
+            <Skeleton className="h-3.5 flex-1" style={{ maxWidth: `${70 - i * 15}%` }} />
+          </div>
+        ))}
+      </div>
+    );
+  return (
+    <>
+      <span
+        className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--bg-hover)]"
+        aria-hidden
+      >
+        <Search size={16} />
+      </span>
+      {state === "none" ? "No results found" : "Start typing to search"}
+    </>
+  );
+}
 
 function ResultRow({
   id,

@@ -73,7 +73,7 @@ export function viewLinkPath(
   ownerPageId?: string | null,
 ): string {
   if (view.ownerBlockId && ownerPageId) return `/${ownerPageId}#block-${view.ownerBlockId}`;
-  return `/${containerId}/v/${view.id}`;
+  return `/${containerId}?v=${view.id}`;
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

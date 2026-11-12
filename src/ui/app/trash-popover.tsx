@@ -77,10 +77,14 @@ export function TrashPopover({
           {pages ? (
             <TrashList pages={pages} />
           ) : (
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
+            <div className="flex flex-col" aria-hidden>
+              <Skeleton className="mb-3 h-8 w-full" radius={8} />
+              {[0, 1, 2].map((row) => (
+                <div key={row} className="flex h-[38px] items-center gap-2.5 px-2">
+                  <Skeleton className="h-[18px] w-[18px] shrink-0" />
+                  <Skeleton className="h-[13px]" style={{ width: `${62 - row * 14}%` }} />
+                </div>
+              ))}
             </div>
           )}
         </div>

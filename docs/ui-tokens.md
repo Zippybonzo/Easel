@@ -113,6 +113,10 @@ utilities default to `--dur-hover` / `--ease-out`, so a bare `transition-colors`
 | Side peek, comments and history panels | the peek slides in from the right edge in 200ms and out in 80ms; the panel slot animates its width so the page beside it eases over. The centre peek is a dialog. |
 | Databases | switching view fades the new view in (150ms) and dims the old rows after 150ms of loading; rows and cards added after a view has settled fade in (`.easel-row-in` inside `[data-settled]`); a picked-up board card lifts (rotate 2deg, scale 1.02, popover shadow, 120ms) and drops with a 160ms settle; checkbox fills ease and the tick wipes in left to right (140ms); row hover background eases over `--dur-hover`. |
 | Page load | skeletons stay invisible for 120ms so fast loads never flash one, then fade in with a faint shimmer; the editor, the arriving page (`app/(workspace)/template.tsx`), covers and card images fade in once loaded (`FadeImage`, `useImageReady`). |
+| Quick find results | while a search is in flight the previous rows dim to .5 over `--dur-hover` (no empty state, three skeleton rows when there is nothing to dim); "No results found" only shows once a response with zero hits has arrived. |
+| Disclosures (login "Trouble signing in?") | the chevron turns over `--dur-collapse` (`.easel-chevron`); the content opens with a `grid-template-rows` 0fr to 1fr height and a `--dur-fade` fade, same as the sidebar tree. |
+| Share dialog | skeleton rows shaped like the final content reserve its height; the loaded body fades in (`easel-fade`) so nothing jumps. The panel slot is `contain: layout paint` with `will-change: width` so the page beside it reflows once per frame at most. |
+| Not-found and error screens (`StatusScreen`) | fade in with `easel-fade`; the brand mark, a short message and a neutral outline button. |
 | Buttons | hover background over `--dur-hover`; pressed buttons dip to scale .97 and darken (`.easel-press`). |
 
 Hover states never move layout; space is always reserved. The one deliberate exception to the

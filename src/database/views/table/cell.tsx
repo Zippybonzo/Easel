@@ -17,7 +17,14 @@ import { PropertyCell } from "../../ui/cells";
 import { type DatabaseMember, useDatabase } from "../../ui/context";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import type { RowAction } from "../../ui/row-operations";
-import { activateCell, focusWithin, inPopper, isTextField, setFieldValue } from "./dom";
+import {
+  activateCell,
+  focusWithin,
+  inPopper,
+  isTextField,
+  placeCaretAt,
+  setFieldValue,
+} from "./dom";
 import { ADD_COLUMN_WIDTH, GUTTER_WIDTH } from "./layout";
 import type { ColumnWindow } from "./virtual";
 
@@ -45,6 +52,8 @@ export type GridHandlers = {
   /** Rows were duplicated or deleted from a context menu. */
   rowsChanged: (ids: string[], action: RowAction) => void;
   measure?: (rowId: string, node: HTMLElement | null) => void;
+  /** Where the click that opened a title for editing landed, so the caret goes there. */
+  takeCaretX?: () => number | null;
 };
 
 export type RowState = {
@@ -257,8 +266,10 @@ function GridCell({
     if (!editing || !cell) return;
     activateCell(cell);
     const focused = document.activeElement;
+    const clickX = handlers.takeCaretX?.() ?? null;
     if (isTextField(focused) && cell.contains(focused)) {
       if (initial !== null) setFieldValue(focused, initial);
+      else if (clickX !== null) placeCaretAt(focused, clickX);
       return;
     }
     let observer: MutationObserver | null = null;
@@ -315,6 +326,7 @@ function GridCell({
           "flex min-w-0 flex-1 items-center",
           !interactive && "pointer-events-none",
           wrap && "whitespace-normal break-words",
+          !icons && "[&_[data-title-icon]]:hidden",
         )}
       >
         {editing ? (
@@ -386,7 +398,7 @@ function CellDisplay({
       return (
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           {icons ? <PageIcon icon={row.icon} size={16} className="shrink-0" /> : null}
-          <span className={cn("min-w-0 font-medium", textClass(wrap))}>
+          <span data-title-text="" className={cn("min-w-0 font-medium", textClass(wrap))}>
             {inlineToPlain(value) || row.title}
           </span>
         </span>

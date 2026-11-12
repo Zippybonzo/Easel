@@ -7,11 +7,15 @@ import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
   BarChart3,
+  CalendarDays,
   Clock,
+  Clock3,
   Copy,
   CornerUpRight,
   Download,
   History,
+  Home,
+  Inbox,
   LayoutTemplate,
   Link2,
   Lock,
@@ -20,6 +24,7 @@ import {
   MoreHorizontal,
   PanelLeft,
   PanelRight,
+  Search,
   Share2,
   Star,
   Trash2,
@@ -77,6 +82,16 @@ function countWords(): number | null {
   const text = (root as HTMLElement).innerText.trim();
   return text ? text.split(/\s+/).length : 0;
 }
+
+const SCREEN_GLYPHS: Record<string, ReactElement> = {
+  home: <Home size={15} />,
+  search: <Search size={15} />,
+  inbox: <Inbox size={15} />,
+  calendar: <CalendarDays size={15} />,
+  updates: <Clock3 size={15} />,
+  templates: <LayoutTemplate size={15} />,
+  trash: <Trash2 size={15} />,
+};
 
 export type BreadcrumbEntry = {
   id: string;
@@ -225,7 +240,7 @@ function TopbarImpl({
       data-over-cover={overCover}
       style={{ paddingTop: "var(--safe-top)" }}
       className={cn(
-        "sticky top-0 z-20 flex h-[var(--topbar-height)] shrink-0 items-center gap-1 px-2 transition-colors duration-200 sm:px-3",
+        "sticky top-0 z-20 flex h-[var(--topbar-height)] shrink-0 items-center gap-1 px-2 transition-colors duration-[var(--dur-fade)] sm:px-3",
         overCover
           ? "text-white [--tb-hover:rgba(255,255,255,0.18)] [--tb-text:rgba(255,255,255,0.92)]"
           : "bg-[var(--bg-primary)] [--tb-hover:var(--bg-hover)] [--tb-text:var(--text-secondary)]",
@@ -320,7 +335,13 @@ function TopbarImpl({
                     onNavigate={() => openCrumb(entry)}
                     className="easel-hover flex min-w-0 items-center gap-1 rounded-[8px] px-1.5 py-1 text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
                   >
-                    <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
+                    {entry.href && !entry.icon && SCREEN_GLYPHS[entry.id] ? (
+                      <span className="shrink-0 text-[var(--tb-text)] opacity-70">
+                        {SCREEN_GLYPHS[entry.id]}
+                      </span>
+                    ) : (
+                      <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
+                    )}
                     <span className="max-w-[140px] truncate sm:max-w-[220px]">
                       {entry.title || "Untitled"}
                     </span>
@@ -334,7 +355,10 @@ function TopbarImpl({
         <div className="flex shrink-0 items-center gap-0.5">
           {page?.lastEditedAt ? (
             <Tooltip label={`Last edited ${relativeTime(page.lastEditedAt)}`}>
-              <span className="mr-1 hidden px-1 text-[12px] text-[var(--tb-text)] opacity-70 lg:inline">
+              <span
+                className="mr-1 hidden px-1 text-[12px] text-[var(--tb-text)] opacity-70 lg:inline"
+                suppressHydrationWarning
+              >
                 Edited {relativeTime(page.lastEditedAt)}
               </span>
             </Tooltip>

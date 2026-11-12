@@ -22,6 +22,7 @@ import { Dialog, DialogBody, DialogContent } from "../dialog";
 import { Input, Select, Switch } from "../inputs";
 import { EntriesContextMenu } from "../menu-entries";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
+import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { useWorkspace } from "./providers";
 
@@ -176,11 +177,25 @@ export function ShareDialog({
       </div>
 
       {loading ? (
-        <div className="flex h-40 items-center justify-center">
-          <Loader2 size={18} className="easel-spin text-[var(--text-tertiary)]" />
+        <div className="flex min-h-[260px] flex-col gap-3 px-4 py-3" aria-hidden>
+          <Skeleton className="h-8 w-full" radius={8} />
+          <Skeleton className="h-[11px] w-24" />
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-7 w-7" radius={9999} />
+            <Skeleton className="h-[13px] w-40" />
+            <Skeleton className="ml-auto h-7 w-20" radius={8} />
+          </div>
+          <Skeleton className="mt-1 h-[11px] w-28" />
+          {[0, 1].map((row) => (
+            <div key={row} className="flex items-center gap-2">
+              <Skeleton className="h-6 w-6" radius={9999} />
+              <Skeleton className="h-[13px]" style={{ width: row ? 96 : 128 }} />
+              <Skeleton className="ml-auto h-[13px] w-14" />
+            </div>
+          ))}
         </div>
       ) : tab === "share" ? (
-        <DialogBody className="px-4 py-3">
+        <DialogBody className="easel-fade px-4 py-3">
           {canShare ? (
             <div className="relative mb-3">
               <Search
