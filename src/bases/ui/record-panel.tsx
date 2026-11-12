@@ -7,16 +7,17 @@ import { relativeTime } from "@/lib/time";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { Icon } from "@/ui/icon";
-import { ChevronDown, ChevronUp, Trash2, X } from "@/ui/icons";
+import { ChevronDown, ChevronUp, Link2, Trash2, X } from "@/ui/icons";
 import { Checkbox, Input, Textarea } from "@/ui/inputs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { RevealOnReady } from "@/ui/reveal";
 import { Skeleton } from "@/ui/skeleton";
+import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
 import type { Attachment, BaseField, LinkRef, RecordDTO } from "../types";
 import { COMPUTED_TYPES } from "../types";
-import { parseNumberText } from "../values";
+import { formatNumberValue, parseNumberText } from "../values";
 import { CellView, Stars } from "./cell-view";
 import { useBase } from "./context";
 import { FIELD_META } from "./meta";
@@ -35,11 +36,15 @@ function FieldControl({
   readOnly,
 }: { field: BaseField; value: unknown; onChange: (v: unknown) => void; readOnly: boolean }) {
   const [draft, setDraft] = useState<string>("");
+  const [focused, setFocused] = useState(false);
+  const numeric = field.type === "number" || field.type === "currency" || field.type === "percent";
   useEffect(() => {
+    // The record now follows live changes; one arriving mid-typing must not wipe the draft.
+    if (focused) return;
     if (field.type === "percent" && typeof value === "number")
       setDraft(String(Math.round(value * 1e8) / 1e6));
     else setDraft(value === null || value === undefined ? "" : String(value));
-  }, [value, field.type]);
+  }, [value, field.type, focused]);
   if (readOnly || COMPUTED_TYPES.has(field.type)) {
     return (
       <div className={cn(control, "flex items-center hover:bg-transparent")}>
@@ -78,7 +83,11 @@ function FieldControl({
           value={draft}
           rows={4}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={commitText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            commitText();
+          }}
           placeholder="Empty"
         />
       );
@@ -91,13 +100,26 @@ function FieldControl({
     case "percent":
       return (
         <Input
-          value={draft}
+          // At rest a number reads as the grid shows it (£39,039, 72%); focused, it is the
+          // plain figure being typed.
+          value={
+            numeric && !focused && typeof value === "number"
+              ? formatNumberValue(field, value)
+              : draft
+          }
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={commitText}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            commitText();
+          }}
           onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
           placeholder="Empty"
-          inputMode={["number", "currency", "percent"].includes(field.type) ? "decimal" : undefined}
-          className="shadow-none hover:bg-[var(--bg-hover)] focus:shadow-[var(--shadow-focus)]"
+          inputMode={numeric ? "decimal" : undefined}
+          className={cn(
+            "shadow-none hover:bg-[var(--bg-hover)] focus:shadow-[var(--shadow-focus)]",
+            numeric && "tabular-nums",
+          )}
         />
       );
     case "checkbox":
@@ -166,16 +188,27 @@ export function RecordPanel({
   onWrite,
   onDelete,
   onStep,
+  loaded,
+  link,
 }: {
   tableId: string;
   recordId: number;
+  /** The record as the view already holds it: shown at once, and kept in step with edits. */
+  loaded?: RecordDTO;
+  /** Where this record lives, for "Copy link". */
+  link?: string;
   onClose: () => void;
   onWrite: (id: number, cells: Record<string, unknown>) => Promise<void>;
   onDelete: (record: RecordDTO) => Promise<void>;
   onStep?: (dir: 1 | -1) => void;
 }) {
   const { baseId, fieldsOf, table, canEdit, memberById, dataVersion } = useBase();
-  const [record, setRecord] = useState<RecordDTO | null>(null);
+  const { toast } = useToast();
+  const [record, setRecord] = useState<RecordDTO | null>(loaded ?? null);
+  // Edits made in the grid, or by someone else, reach the view's copy first.
+  useEffect(() => {
+    if (loaded) setRecord(loaded);
+  }, [loaded]);
   const [missing, setMissing] = useState(false);
   const fields = fieldsOf(tableId);
   const primary = table(tableId)?.primaryFieldId;
@@ -252,6 +285,25 @@ export function RecordPanel({
           {table(tableId)?.name}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
+          {link ? (
+            <Tooltip label="Copy link to record">
+              <Button
+                size="icon"
+                variant="subtle"
+                aria-label="Copy link to record"
+                onClick={() => {
+                  navigator.clipboard
+                    .writeText(new URL(link, window.location.origin).toString())
+                    .then(
+                      () => toast("Link copied"),
+                      () => toast("Could not copy the link", { tone: "error" }),
+                    );
+                }}
+              >
+                <Link2 size={16} />
+              </Button>
+            </Tooltip>
+          ) : null}
           {canEdit && record ? (
             <Tooltip label="Delete record">
               <Button

@@ -286,6 +286,8 @@ export function normaliseConfig(
 ): FieldConfig {
   const c = raw ?? {};
   const clampInt = (v: unknown, lo: number, hi: number, d?: number) => {
+    // "No value" is the default, not zero: `Number(null)` and `Number("")` are both 0.
+    if (v === null || v === undefined || v === "") return d;
     const n = Number(v);
     return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : d;
   };
@@ -340,14 +342,23 @@ export function normaliseConfig(
       if (target.id === fieldId) throw badRequest("A field cannot look itself up");
       if (type === "lookup") return { linkFieldId: link.id, fieldId: target.id };
       const fn = ROLLUP_FNS.includes(c.fn as never) ? c.fn : "sum";
-      return { linkFieldId: link.id, fieldId: target.id, fn };
+      return {
+        linkFieldId: link.id,
+        fieldId: target.id,
+        fn,
+        precision: clampInt(c.precision, 0, 8),
+      };
     }
     case "formula": {
       const expression = String(c.expression ?? "").slice(0, 5000);
       const fields = fieldsOf(open.schema, tableId).filter((f) => f.id !== fieldId);
       const compiled = compileFormula(expression, formulaTypes(fields));
       if (!compiled.ok) throw badRequest(`Formula error: ${compiled.error.message}`);
-      return { expression, resultKind: formulaKind(compiled.compiled.resultType) };
+      return {
+        expression,
+        resultKind: formulaKind(compiled.compiled.resultType),
+        precision: clampInt(c.precision, 0, 8),
+      };
     }
     case "button":
       return {

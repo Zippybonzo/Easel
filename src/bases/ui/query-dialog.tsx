@@ -319,6 +319,7 @@ export function QueryDialog({
   }, [leftFields, left]);
   const rightPrimary = rightFields.find((f) => f.id === right?.primaryFieldId);
   const userName = (id: string) => memberById.get(id)?.name ?? id;
+  const fieldById = (id: string) => bundle.fields.find((f) => f.id === id);
 
   const [exporting, setExporting] = useState(false);
   const download = async () => {
@@ -340,8 +341,8 @@ export function QueryDialog({
       ];
       const lines = all.map((row) =>
         [
-          ...columns.map((f) => valueToText(f, row.cells[f.id], { userName })),
-          ...shownRight.map((f) => valueToText(f, row.match?.cells[f.id], { userName })),
+          ...columns.map((f) => valueToText(f, row.cells[f.id], { userName, fieldById })),
+          ...shownRight.map((f) => valueToText(f, row.match?.cells[f.id], { userName, fieldById })),
         ]
           .map(csvCell)
           .join(","),

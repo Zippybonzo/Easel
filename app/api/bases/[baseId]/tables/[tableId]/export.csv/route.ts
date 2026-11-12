@@ -39,6 +39,8 @@ export const GET = route(async (request, { params }) => {
     (await workspaceMembers(open.base.workspaceId)).map((m) => [m.id, m.name]),
   );
   const userName = (id: string) => members.get(id) ?? id;
+  const byId = new Map(open.schema.fields.map((f) => [f.id, f]));
+  const fieldById = (id: string) => byId.get(id);
   const sorts = view?.config.sorts ?? [];
   const filter = view?.config.filter ?? null;
   const encoder = new TextEncoder();
@@ -62,7 +64,9 @@ export const GET = route(async (request, { params }) => {
           });
           if (!page.records.length) break;
           const lines = page.records.map((r) =>
-            fields.map((f) => csvCell(valueToText(f, r.cells[f.id], { userName }))).join(","),
+            fields
+              .map((f) => csvCell(valueToText(f, r.cells[f.id], { userName, fieldById })))
+              .join(","),
           );
           controller.enqueue(encoder.encode(`${lines.join("\r\n")}\r\n`));
           sent += page.records.length;

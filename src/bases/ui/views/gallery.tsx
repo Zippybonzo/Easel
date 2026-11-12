@@ -2,11 +2,12 @@
 
 import { EmptyState } from "@/ui/empty-state";
 import { Plus } from "@/ui/icons";
-import { Select } from "@/ui/inputs";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { BaseField, BaseTable, RecordDTO, ViewConfig } from "../../types";
 import { useBase } from "../context";
+import { cardFieldState } from "../grid/layout";
 import type { RecordActions } from "../mutations";
+import { recordColor } from "../record-color";
 import { PAGE_SIZE, type RecordWindow } from "../records";
 import { RecordCard } from "./card";
 
@@ -14,7 +15,6 @@ export function GalleryView({
   table,
   fields,
   config,
-  onConfig,
   win,
   actions,
   onOpenRecord,
@@ -22,7 +22,6 @@ export function GalleryView({
   table: BaseTable;
   fields: BaseField[];
   config: ViewConfig;
-  onConfig: (p: Partial<ViewConfig>) => void;
   win: RecordWindow;
   actions: RecordActions;
   onOpenRecord: (id: number) => void;
@@ -34,12 +33,8 @@ export function GalleryView({
   const total = win.total ?? 0;
   const primary = fields.find((f) => f.id === table.primaryFieldId);
   const cover = fields.find((f) => f.id === config.coverFieldId && f.type === "attachment") ?? null;
-  const attachments = fields.filter((f) => f.type === "attachment");
-  const visible = fields
-    .filter(
-      (f) => f.id !== primary?.id && f.id !== cover?.id && !(config.hidden ?? []).includes(f.id),
-    )
-    .slice(0, 5);
+  const { shown: visible } = cardFieldState(fields, table, config, "gallery");
+  const fieldMap = useMemo(() => new Map(fields.map((f) => [f.id, f])), [fields]);
 
   useEffect(() => win.ensure(0, Math.min(shown, total || shown)), [shown, total, win]);
   useEffect(() => {
@@ -60,21 +55,6 @@ export function GalleryView({
   }
   return (
     <div className="easel-scroll min-h-0 flex-1 overflow-y-auto" data-settled="true">
-      {/* Only an attachment field can be a cover, so without one there is nothing to choose. */}
-      {attachments.length ? (
-        <div className="flex h-7 items-center gap-1 px-4 pt-3 text-[13px] text-[var(--text-secondary)]">
-          <span id="gallery-cover-label">Cover</span>
-          <Select
-            value={cover?.id ?? "none"}
-            onValueChange={(v) => onConfig({ coverFieldId: v === "none" ? null : v })}
-            options={[
-              { value: "none", label: "No cover" },
-              ...attachments.map((f) => ({ value: f.id, label: f.name })),
-            ]}
-            className="h-7 text-[13px]"
-          />
-        </div>
-      ) : null}
       {win.loaded() && total === 0 && !canEdit ? (
         <EmptyState
           compact
@@ -92,7 +72,8 @@ export function GalleryView({
             record={r}
             primary={primary}
             fields={visible}
-            cover={cover ?? (attachments.length ? null : undefined)}
+            cover={cover}
+            color={recordColor(config, fieldMap, r)}
             onOpen={() => onOpenRecord(r.id)}
           />
         ))}

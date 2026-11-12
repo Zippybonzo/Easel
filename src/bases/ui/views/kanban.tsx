@@ -8,7 +8,7 @@ import { EmptyState } from "@/ui/empty-state";
 import { Plus } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   BaseField,
   BaseTable,
@@ -18,7 +18,9 @@ import type {
   ViewConfig,
 } from "../../types";
 import { useBase } from "../context";
+import { cardFieldState } from "../grid/layout";
 import type { RecordActions } from "../mutations";
+import { recordColor } from "../record-color";
 import type { RecordWindow } from "../records";
 import { RecordCard } from "./card";
 
@@ -49,11 +51,8 @@ export function KanbanView({
   const stack =
     fields.find((f) => f.id === config.stackFieldId && f.type === "single_select") ?? null;
   const primary = fields.find((f) => f.id === table.primaryFieldId);
-  const shown = fields
-    .filter(
-      (f) => f.id !== primary?.id && f.id !== stack?.id && !(config.hidden ?? []).includes(f.id),
-    )
-    .slice(0, 4);
+  const { shown } = cardFieldState(fields, table, config, "kanban");
+  const fieldMap = useMemo(() => new Map(fields.map((f) => [f.id, f])), [fields]);
   const [columns, setColumns] = useState<Column[]>([]);
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<string | null | undefined>(undefined);
@@ -201,10 +200,17 @@ export function KanbanView({
                   primary={primary}
                   fields={shown}
                   compact
+                  color={recordColor(config, fieldMap, r)}
                   draggable={canEdit}
+                  dragging={dragging === r.id}
                   onDragStart={(e) => {
                     e.dataTransfer.effectAllowed = "move";
-                    setDragging(r.id);
+                    // A frame later, so the drag image is the card as it was, not dimmed.
+                    requestAnimationFrame(() => setDragging(r.id));
+                  }}
+                  onDragEnd={() => {
+                    setDragging(null);
+                    setOver(undefined);
                   }}
                   onOpen={() => onOpenRecord(r.id)}
                 />

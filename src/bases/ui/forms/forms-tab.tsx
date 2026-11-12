@@ -10,6 +10,8 @@ import { Icon } from "@/ui/icon";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Copy,
   ExternalLink,
@@ -64,6 +66,7 @@ export function FormsTab({
   }, [baseId, dataVersion, toast]);
   const current =
     forms?.find((f) => f.id === selected) ?? (forms && !selected ? forms[0] : undefined);
+  const listOnPhone = !selected && !!forms?.length;
   const create = async (tableId: string) => {
     try {
       const res = await basePost<{ form: FormDTO }>(`/api/bases/${baseId}/forms`, { tableId });
@@ -76,7 +79,12 @@ export function FormsTab({
   return (
     <div className="flex min-h-0 flex-1">
       <nav
-        className="flex w-[240px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)]"
+        // On a phone the list and the open item take turns: the list until something is
+        // chosen, then the item with a way back.
+        className={cn(
+          "flex w-full shrink-0 flex-col border-[var(--border)] bg-[var(--bg-sidebar)] md:w-[240px] md:border-r",
+          !listOnPhone && "max-md:hidden",
+        )}
         aria-label="Forms"
       >
         <div className="flex h-11 shrink-0 items-center justify-between pl-4 pr-2">
@@ -143,7 +151,16 @@ export function FormsTab({
               ))}
         </div>
       </nav>
-      <div className="min-h-0 min-w-0 flex-1">
+      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", listOnPhone && "max-md:hidden")}>
+        {selected ? (
+          <button
+            type="button"
+            onClick={() => onSelect(null)}
+            className="easel-hover flex h-10 w-full shrink-0 items-center gap-1 border-b border-[var(--border)] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] md:hidden"
+          >
+            <ChevronLeft size={16} aria-hidden /> Forms
+          </button>
+        ) : null}
         <RevealOnReady
           ready={forms !== null}
           skeleton={
@@ -154,7 +171,7 @@ export function FormsTab({
           }
           // The reveal wrapper's grid row would otherwise grow with the builder, leaving its
           // two panes nothing to scroll within.
-          className="h-full min-h-0 grid-rows-[minmax(0,1fr)] [&>.easel-reveal-content]:h-full [&>.easel-reveal-content]:min-h-0"
+          className="min-h-0 flex-1 grid-rows-[minmax(0,1fr)] [&>.easel-reveal-content]:h-full [&>.easel-reveal-content]:min-h-0"
         >
           {current ? (
             <FormBuilder
@@ -178,7 +195,7 @@ export function FormsTab({
                     size="sm"
                     onClick={() => void create(bundle.tables[0]!.id)}
                   >
-                    <Plus size={14} aria-hidden /> Create a form
+                    <Plus size={14} aria-hidden /> New form
                   </Button>
                 ) : null
               }
@@ -202,6 +219,8 @@ function FormBuilder({
   const confirm = useConfirm();
   const [config, setConfig] = useState<FormConfig>(form.config);
   const [name, setName] = useState(form.name);
+  /** The question whose settings are open; the rest show as one-line rows. */
+  const [openQ, setOpenQ] = useState<string | null>(null);
   const fields = fieldsOf(form.tableId);
   const eligible = fields.filter((f) => FORM_FIELD_TYPES.has(f.type));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -383,27 +402,45 @@ function FormBuilder({
               .slice(0, i)
               .map((x) => fields.find((f) => f.id === x.fieldId))
               .filter((f): f is NonNullable<typeof f> => !!f);
+            const open = openQ === q.fieldId;
             return (
-              <div key={q.fieldId} className="rounded-[8px] border border-[var(--border)] p-2">
-                <div className="flex items-center gap-1">
-                  <span
-                    className="flex h-7 w-5 shrink-0 items-center justify-center"
-                    title={FIELD_META[field.type].label}
+              <div key={q.fieldId} className="rounded-[8px] border border-[var(--border)]">
+                {/* Closed, a question is one row: a long form stays a list you can scan and
+                    reorder, and the one being worked on opens in place. */}
+                <div className="flex items-center gap-0.5 p-1">
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpenQ(open ? null : q.fieldId)}
+                    className="easel-hover flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[8px] px-1.5 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
                   >
-                    <Icon
-                      name={FIELD_META[field.type].icon}
+                    <ChevronRight
                       size={14}
-                      className="text-[var(--text-tertiary)]"
+                      aria-hidden
+                      data-open={open}
+                      className="easel-chevron shrink-0 text-[var(--text-tertiary)]"
                     />
-                  </span>
-                  <Input
-                    value={q.label ?? ""}
-                    placeholder={field.name}
-                    disabled={!canManage}
-                    onChange={(e) => setQ(i, { label: e.target.value })}
-                    className="mr-0.5 h-7 min-w-0 flex-1"
-                    aria-label="Question label"
-                  />
+                    <span className="flex shrink-0" title={FIELD_META[field.type].label}>
+                      <Icon
+                        name={FIELD_META[field.type].icon}
+                        size={14}
+                        className="text-[var(--text-tertiary)]"
+                      />
+                    </span>
+                    <span className="min-w-0 truncate">{q.label || field.name}</span>
+                    {q.required ? (
+                      <span className="shrink-0 text-[var(--danger)]" title="Required">
+                        *<span className="sr-only"> required</span>
+                      </span>
+                    ) : null}
+                    {q.showIf ? (
+                      <Filter
+                        size={14}
+                        aria-label="Shown conditionally"
+                        className="shrink-0 text-[var(--accent)]"
+                      />
+                    ) : null}
+                  </button>
                   <Button
                     size="iconSm"
                     variant="subtle"
@@ -437,57 +474,69 @@ function FormBuilder({
                     <X size={14} />
                   </Button>
                 </div>
-                <Input
-                  value={q.help ?? ""}
-                  placeholder="Help text (optional)"
-                  aria-label="Help text"
-                  disabled={!canManage}
-                  onChange={(e) => setQ(i, { help: e.target.value })}
-                  className="mt-1.5 h-7 text-[13px]"
-                />
-                <DefaultValueInput
-                  field={field}
-                  value={q.defaultValue}
-                  disabled={!canManage}
-                  onChange={(defaultValue) => setQ(i, { defaultValue })}
-                />
-                <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
-                  <label className={checkRow}>
-                    <Checkbox
-                      checked={!!q.required}
+                {open ? (
+                  <div className="border-t border-[var(--border)] p-2">
+                    <Input
+                      value={q.label ?? ""}
+                      placeholder={field.name}
                       disabled={!canManage}
-                      onCheckedChange={(v) => setQ(i, { required: v })}
+                      onChange={(e) => setQ(i, { label: e.target.value })}
+                      className="h-7"
+                      aria-label="Question label"
                     />
-                    Required
-                  </label>
-                  {earlier.length ? (
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
+                    <Input
+                      value={q.help ?? ""}
+                      placeholder="Help text (optional)"
+                      aria-label="Help text"
+                      disabled={!canManage}
+                      onChange={(e) => setQ(i, { help: e.target.value })}
+                      className="mt-1.5 h-7 text-[13px]"
+                    />
+                    <DefaultValueInput
+                      field={field}
+                      value={q.defaultValue}
+                      disabled={!canManage}
+                      onChange={(defaultValue) => setQ(i, { defaultValue })}
+                    />
+                    <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+                      <label className={checkRow}>
+                        <Checkbox
+                          checked={!!q.required}
                           disabled={!canManage}
-                          className={cn(
-                            "easel-hover flex h-6 items-center gap-1.5 rounded-[8px] px-1.5 hover:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-[var(--bg-hover)]",
-                            q.showIf ? "text-[var(--accent)]" : "text-[var(--text-secondary)]",
-                          )}
-                        >
-                          <Filter size={14} aria-hidden className="shrink-0" />
-                          {q.showIf
-                            ? `Shown when ${countConditions(q.showIf)} condition${countConditions(q.showIf) === 1 ? "" : "s"} match`
-                            : "Always shown"}
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent className="p-0">
-                        <FilterEditor
-                          fields={earlier}
-                          value={q.showIf ?? null}
-                          empty="Show this question only when earlier answers match"
-                          onChange={(f) => setQ(i, { showIf: f })}
+                          onCheckedChange={(v) => setQ(i, { required: v })}
                         />
-                      </PopoverContent>
-                    </Popover>
-                  ) : null}
-                </div>
+                        Required
+                      </label>
+                      {earlier.length ? (
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              disabled={!canManage}
+                              className={cn(
+                                "easel-hover flex h-6 items-center gap-1.5 rounded-[8px] px-1.5 hover:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-[var(--bg-hover)]",
+                                q.showIf ? "text-[var(--accent)]" : "text-[var(--text-secondary)]",
+                              )}
+                            >
+                              <Filter size={14} aria-hidden className="shrink-0" />
+                              {q.showIf
+                                ? `Shown when ${countConditions(q.showIf)} condition${countConditions(q.showIf) === 1 ? "" : "s"} match`
+                                : "Always shown"}
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent className="p-0">
+                            <FilterEditor
+                              fields={earlier}
+                              value={q.showIf ?? null}
+                              empty="Show this question only when earlier answers match"
+                              onChange={(f) => setQ(i, { showIf: f })}
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             );
           })}
@@ -510,12 +559,13 @@ function FormBuilder({
                   <MenuItem
                     key={f.id}
                     icon={<Icon name={FIELD_META[f.type].icon} size={15} />}
-                    onSelect={() =>
+                    onSelect={() => {
                       update({
                         ...config,
                         fields: [...config.fields, { fieldId: f.id, required: false }],
-                      })
-                    }
+                      });
+                      setOpenQ(f.id);
+                    }}
                   >
                     {f.name}
                   </MenuItem>

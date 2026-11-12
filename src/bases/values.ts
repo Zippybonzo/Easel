@@ -347,9 +347,44 @@ export function splitList(text: string): string[] {
 
 export type DisplayContext = {
   userName?: (id: string) => string;
+  /** Resolves a lookup's target field, so its values read as names rather than stored ids. */
+  fieldById?: (id: string) => BaseField | undefined;
 };
 
-export function formatNumberValue(field: BaseField, n: number | null): string {
+/** One looked-up value as text, read the way the field it comes from would show it. */
+export function lookupItemText(
+  target: BaseField | undefined,
+  value: unknown,
+  ctx: DisplayContext = {},
+): string {
+  if (value === null || value === undefined) return "";
+  if (!target) return typeof value === "object" ? "" : String(value);
+  switch (target.type) {
+    case "single_select":
+    case "multi_select":
+      return optionById(target, value)?.name ?? "";
+    case "user":
+    case "created_by":
+    case "modified_by":
+      return ctx.userName?.(String(value)) ?? String(value);
+    case "checkbox":
+      return value === true || value === 1 ? "checked" : "unchecked";
+    case "attachment":
+      return String((value as Attachment).name ?? "");
+    case "link": {
+      const link = value as LinkRef;
+      return link.label || `#${link.id}`;
+    }
+    default:
+      return typeof value === "object" ? JSON.stringify(value) : String(value);
+  }
+}
+
+/**
+ * A number as its field shows it. `autoDigits` caps the decimals of a field with no precision
+ * of its own: ten for numbers people typed, fewer for results the system computed.
+ */
+export function formatNumberValue(field: BaseField, n: number | null, autoDigits = 10): string {
   if (n === null || n === undefined || Number.isNaN(n)) return "";
   const precision = field.config.precision ?? (field.type === "currency" ? 2 : undefined);
   const opts: Intl.NumberFormatOptions = {
@@ -358,12 +393,15 @@ export function formatNumberValue(field: BaseField, n: number | null): string {
   if (precision !== undefined) {
     opts.minimumFractionDigits = precision;
     opts.maximumFractionDigits = precision;
-  } else opts.maximumFractionDigits = 10;
+  } else opts.maximumFractionDigits = autoDigits;
   if (field.type === "percent") return `${(n * 100).toLocaleString("en-US", opts)}%`;
   const body = Math.abs(n).toLocaleString("en-US", opts);
   if (field.type === "currency") return `${n < 0 ? "-" : ""}${field.config.symbol ?? "$"}${body}`;
   return `${n < 0 ? "-" : ""}${body}`;
 }
+
+/** Decimals shown for a computed number (formula, rollup, average) with no precision set. */
+export const COMPUTED_DIGITS = 4;
 
 export function formatDateValue(field: BaseField | null, value: string | null): string {
   if (!value) return "";
@@ -416,8 +454,13 @@ export function valueToText(field: BaseField, value: unknown, ctx: DisplayContex
       return (value as Attachment[]).map((a) => a.name).join(", ");
     case "link":
       return (value as LinkRef[]).map((l) => l.label || `#${l.id}`).join(", ");
-    case "lookup":
-      return (value as unknown[]).map((v) => (v === null ? "" : String(v))).join(", ");
+    case "lookup": {
+      const target = ctx.fieldById?.(field.config.fieldId ?? "");
+      return (value as unknown[])
+        .map((v) => lookupItemText(target, v, ctx))
+        .filter(Boolean)
+        .join(", ");
+    }
     case "button":
       return "";
     default:

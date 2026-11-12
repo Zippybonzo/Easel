@@ -68,7 +68,8 @@ never approaches D1's 100-parameter limit.
 Links are a junction table `l_<fieldId>(a, b)` with an index on `(b, a)`, shared by the field and
 its inverse in the other table. Lookups, rollups and counts are correlated subqueries over the
 junction, so they filter and sort in SQL too. Formulas run in the existing formula engine
-(`src/server/formulas`) when records are read; they cannot be filtered or sorted on.
+(`src/server/formulas`) when records are read, and keep their last result in a column so they
+filter, sort, group and total like any other field (see "Formula results in SQL").
 
 Indexes: sorting or grouping a view by a field creates an index on its column.
 
@@ -101,6 +102,15 @@ count unique, join), count, formula, and button (runs an automation for that rec
 
 Changing a field's type converts values in place: numbers, dates and checkboxes are parsed from
 text, and text becomes select options by distinct value.
+
+A lookup holds the linked records' stored values (option ids, member ids, attachment and link
+objects). Everything that shows one reads it through the field it comes from: grid cells and
+cards draw chips, avatars and formatted numbers and dates (`CellView`), and copy, CSV export and
+the query dialog's download use names (`valueToText` with `fieldById`, `lookupItemText`).
+
+Formulas and rollups that produce a number take an optional **Decimal places**
+(`config.precision`). Without one, a computed number shows at most four decimals
+(`COMPUTED_DIGITS`) and a summary-row average two, where a number someone typed keeps up to ten.
 
 ## Imports and connectors
 
@@ -326,6 +336,33 @@ says which operators apply. `src/server/bases/formula-store.ts` keeps the column
 
 Only changed results are written. Storage version 3 added these columns; a base at an earlier
 version gets them, and a backfill, the first time it is opened.
+
+## The base screen
+
+- **URL.** The tab, table and view are kept in `?at=`: `t/<table>/v/<view>`, with `/r/<record>`
+  while a record's panel is open. Opening a record adds a history entry, stepping to the next or
+  previous one replaces it, so Back closes the panel; **Copy link to record** in the panel copies
+  that URL. Switching table or tab closes the panel.
+- **Views other than the grid** have their own tools in the toolbar: a board's **Stacked by**, a
+  gallery's **Cover** and a calendar's date field, plus **Card fields** for boards and galleries.
+  A card view nobody has configured shows its first four fields (`DEFAULT_CARD_FIELDS`); from the
+  first change on, `config.hidden` says exactly which (`cardFieldState` in `grid/layout.ts`).
+- **Colour** (by a select field, or by rules) applies to every layout through `recordColor`: a
+  bar on a grid row and on a card's leading edge, the tint of a calendar entry. A rule with no
+  conditions colours nothing.
+- **Changing a filter, sort or search** keeps the rows already on screen, dimmed after 150ms,
+  until the new window's first page arrives, so the view never blinks empty mid-typing.
+- **Selecting rows** raises a floating bar over the grid rather than a strip above it, so rows do
+  not move under the pointer. **Set field** lists the checkbox and single select fields, each
+  with its values in a sub-menu.
+- **Calendar.** A day shows as many records as fit; the rest are behind "+N more" on the date
+  line, which opens the whole day.
+- **Narrow screens.** The frozen first column is capped at 44% of the grid's width below 560px.
+  Automations, Interfaces and Forms show their list or the open item, not both, with a way back.
+- **Search this view** answers to Ctrl/⌘F on the base screen (not in an embedded view), and
+  **Keyboard shortcuts** in the base's menu lists what the grid answers to
+  (`shortcuts-dialog.tsx`; keep it in step with the key handling in `grid/grid.tsx`).
+- Whether the list of views is showing is remembered per browser (`easel-base-views-sidebar`).
 
 ## Not done yet
 

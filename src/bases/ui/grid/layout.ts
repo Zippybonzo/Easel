@@ -8,7 +8,7 @@ export const ADD_ROW_H = 34;
 export const ADD_COL_W = 44;
 
 const DEFAULT_WIDTH: Partial<Record<BaseField["type"], number>> = {
-  checkbox: 90,
+  checkbox: 100,
   number: 120,
   currency: 130,
   percent: 110,
@@ -48,6 +48,30 @@ export function visibleFields(
     .filter((f) => f.id !== primary?.id && !hidden.has(f.id))
     .sort((a, b) => rank(a) - rank(b));
   return primary ? [primary, ...rest] : rest;
+}
+
+/** How many fields a card shows under its title until someone chooses for themselves. */
+export const DEFAULT_CARD_FIELDS = 4;
+
+/**
+ * The fields a board or gallery card can show, and which are switched off. A view nobody has
+ * configured shows the first few; from the first change on, `config.hidden` says exactly.
+ */
+export function cardFieldState(
+  fields: BaseField[],
+  table: BaseTable | undefined,
+  config: ViewConfig,
+  type: "kanban" | "gallery",
+): { candidates: BaseField[]; hidden: Set<string>; shown: BaseField[] } {
+  // The field a board stacks by, or a gallery's cover, is already drawn by the view itself.
+  const taken = type === "kanban" ? config.stackFieldId : config.coverFieldId;
+  const candidates = fields.filter(
+    (f) => f.id !== table?.primaryFieldId && f.id !== taken && f.type !== "button",
+  );
+  const hidden = config.hidden
+    ? new Set(config.hidden)
+    : new Set(candidates.slice(DEFAULT_CARD_FIELDS).map((f) => f.id));
+  return { candidates, hidden, shown: candidates.filter((f) => !hidden.has(f.id)) };
 }
 
 export type Item =

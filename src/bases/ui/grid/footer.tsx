@@ -13,7 +13,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { operatorKind } from "../../operators";
 import type { AggregateFn, BaseField, ViewConfig } from "../../types";
-import { formatDateValue, formatNumberValue } from "../../values";
+import { COMPUTED_DIGITS, formatDateValue, formatNumberValue } from "../../values";
 import { useBase } from "../context";
 import type { QuerySpec } from "../records";
 import { FOOTER_H, GUTTER } from "./layout";
@@ -67,6 +67,8 @@ export function formatAggregate(
     return formatNumberValue(
       field.type === "rating" || field.type === "count" ? { ...field, type: "number" } : field,
       Number(value),
+      // An average of whole numbers is rarely whole; two decimals read better than ten.
+      fn === "avg" ? 2 : COMPUTED_DIGITS,
     );
   return Number(value).toLocaleString();
 }

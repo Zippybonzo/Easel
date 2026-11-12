@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { notionColors } from "@/lib/colors";
+import { chipVar, notionColors } from "@/lib/colors";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
@@ -31,6 +31,8 @@ const label = "mb-1 block text-[12px] font-medium text-[var(--text-secondary)]";
 const fieldSelect =
   "h-8 w-full min-w-0 justify-between shadow-[inset_0_0_0_1px_var(--border)] [&>span:first-child]:truncate";
 const switchRow = "flex min-h-8 cursor-pointer items-center justify-between gap-3 text-[14px]";
+const optionAction =
+  "easel-hover easel-hover-reveal flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]";
 const ROLLUP_LABELS: Record<string, string> = {
   sum: "Sum",
   avg: "Average",
@@ -120,25 +122,21 @@ function OptionsEditor({
         {options.map((o, i) => (
           <div
             key={o.id}
-            className="easel-hover group flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] px-1 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)]"
+            className="easel-hover group flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-1 hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)]"
           >
-            <button
-              type="button"
-              aria-label={`Move ${o.name} up`}
-              disabled={i === 0}
-              className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] disabled:pointer-events-none disabled:opacity-30"
-              onClick={() => move(i, i - 1)}
-            >
-              <ChevronUp size={14} />
-            </button>
+            {/* A swatch, not a chip: the name is already in the input beside it. */}
             <Menu modal={false}>
               <MenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label={`Colour of ${o.name}`}
-                  className="flex max-w-[45%] shrink-0 rounded-[3px]"
+                  aria-label={`Colour of ${o.name || "option"}`}
+                  title="Change colour"
+                  className="easel-press flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] hover:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-active)]"
                 >
-                  <Chip color={o.color}>{o.name || "Option"}</Chip>
+                  <span
+                    className="h-3.5 w-3.5 rounded-[4px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)]"
+                    style={{ background: chipVar(o.color) }}
+                  />
                 </button>
               </MenuTrigger>
               <MenuContent>
@@ -168,8 +166,26 @@ function OptionsEditor({
             />
             <button
               type="button"
+              aria-label={`Move ${o.name} up`}
+              disabled={i === 0}
+              className={cn(optionAction, "disabled:pointer-events-none disabled:!opacity-0")}
+              onClick={() => move(i, i - 1)}
+            >
+              <ChevronUp size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label={`Move ${o.name} down`}
+              disabled={i === options.length - 1}
+              className={cn(optionAction, "disabled:pointer-events-none disabled:!opacity-0")}
+              onClick={() => move(i, i + 1)}
+            >
+              <ChevronDown size={14} />
+            </button>
+            <button
+              type="button"
               aria-label={`Remove ${o.name}`}
-              className="easel-hover-reveal flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+              className={optionAction}
               onClick={() => onChange(options.filter((x) => x.id !== o.id))}
             >
               <X size={14} />
@@ -205,6 +221,32 @@ function OptionsEditor({
   );
 }
 
+function PrecisionSelect({
+  config,
+  setConfig,
+  fallback = "auto",
+}: { config: FieldConfig; setConfig: (c: FieldConfig) => void; fallback?: string | number }) {
+  return (
+    <label className="min-w-0 flex-1">
+      <span className={label}>Decimal places</span>
+      <Select
+        value={String(config.precision ?? fallback)}
+        onValueChange={(v) =>
+          setConfig({ ...config, precision: v === "auto" ? undefined : Number(v) })
+        }
+        options={[
+          { value: "auto", label: "Automatic" },
+          ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+            value: String(n),
+            label: n ? `1.${"0".repeat(n)}` : "1",
+          })),
+        ]}
+        className={fieldSelect}
+      />
+    </label>
+  );
+}
+
 function ConfigFields({
   tableId,
   type,
@@ -237,23 +279,11 @@ function ConfigFields({
     case "percent":
       return (
         <div className="flex gap-2">
-          <label className="min-w-0 flex-1">
-            <span className={label}>Decimal places</span>
-            <Select
-              value={String(config.precision ?? (type === "currency" ? 2 : "auto"))}
-              onValueChange={(v) =>
-                setConfig({ ...config, precision: v === "auto" ? undefined : Number(v) })
-              }
-              options={[
-                { value: "auto", label: "Automatic" },
-                ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
-                  value: String(n),
-                  label: n ? `1.${"0".repeat(n)}` : "1",
-                })),
-              ]}
-              className={fieldSelect}
-            />
-          </label>
+          <PrecisionSelect
+            config={config}
+            setConfig={setConfig}
+            fallback={type === "currency" ? 2 : "auto"}
+          />
           {type === "currency" ? (
             <label className="w-24">
               <span className={label}>Symbol</span>
@@ -408,6 +438,9 @@ function ConfigFields({
               />
             </label>
           ) : null}
+          {type === "rollup" && (config.fn ?? "sum") !== "concat" ? (
+            <PrecisionSelect config={config} setConfig={setConfig} />
+          ) : null}
         </div>
       );
     case "formula": {
@@ -442,10 +475,13 @@ function ConfigFields({
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
-            Uses Easel’s formula language. Formulas are computed when records are read, so they
-            cannot be sorted or filtered on.
+          <p className="mb-2 mt-1.5 text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
+            Uses Easel’s formula language. Click a field above to insert it. Results can be
+            filtered, sorted, grouped and summarised like any other field.
           </p>
+          {config.resultKind === undefined || config.resultKind === "number" ? (
+            <PrecisionSelect config={config} setConfig={setConfig} />
+          ) : null}
         </div>
       );
     }
@@ -527,7 +563,11 @@ export function FieldEditor({
       const payload = {
         name: name.trim() || FIELD_META[type].label,
         type,
-        config: { ...config, description: description || undefined },
+        // An edit is merged over the stored config, so a setting being cleared has to be sent
+        // as empty rather than left out, or the old value would survive the save.
+        config: field
+          ? { ...config, precision: config.precision ?? null, description }
+          : { ...config, description: description || undefined },
       };
       const res = field
         ? await apiPatch<{ field: BaseField; schema: never }>(

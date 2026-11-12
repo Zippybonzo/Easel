@@ -8,7 +8,7 @@ import { Screen, ScreenHeader } from "@/ui/app/screen";
 import { Button } from "@/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/ui/dialog";
 import { EmptyState } from "@/ui/empty-state";
-import { Check, Plus, Table2 } from "@/ui/icons";
+import { Check, Plus, Search, Table2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { RevealOnReady } from "@/ui/reveal";
@@ -59,6 +59,13 @@ export function BasesIndex({ canCreate }: { canCreate: boolean }) {
   const [starter, setStarter] = useState<(typeof STARTERS)[number]["id"]>("blank");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState("");
+  // Worth a filter only once the list is long enough to lose a base in.
+  const searchable = (bases?.length ?? 0) > 6;
+  const needle = query.trim().toLowerCase();
+  const shown = needle
+    ? (bases ?? []).filter((b) => (b.name || "Untitled base").toLowerCase().includes(needle))
+    : (bases ?? []);
   const load = useCallback(() => {
     setFailed(false);
     apiGet<{ bases: Row[] }>("/api/bases")
@@ -98,19 +105,52 @@ export function BasesIndex({ canCreate }: { canCreate: boolean }) {
           description="Every base in this workspace you can open. New bases start in Private; move them anywhere in the sidebar like any page."
           // With nothing here yet the empty state carries the one call to action.
           actions={
-            canCreate && bases?.length ? (
-              <Button variant="primary" onClick={() => setCreating(true)}>
-                <Plus size={14} aria-hidden /> New base
-              </Button>
+            bases?.length ? (
+              <>
+                {searchable ? (
+                  <div className="flex h-8 w-[200px] items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)] max-sm:w-[140px]">
+                    <Search
+                      size={14}
+                      aria-hidden
+                      className="shrink-0 text-[var(--text-tertiary)]"
+                    />
+                    <input
+                      data-bare
+                      value={query}
+                      aria-label="Filter bases"
+                      placeholder="Filter bases"
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+                      className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
+                    />
+                  </div>
+                ) : null}
+                {canCreate ? (
+                  <Button variant="primary" onClick={() => setCreating(true)}>
+                    <Plus size={14} aria-hidden /> New base
+                  </Button>
+                ) : null}
+              </>
             ) : undefined
           }
         />
-        {bases?.length ? (
+        {bases?.length && !shown.length ? (
+          <EmptyState
+            compact
+            icon={<Search size={16} />}
+            title={`No bases match “${query.trim()}”`}
+            action={
+              <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+                Clear filter
+              </Button>
+            }
+          />
+        ) : bases?.length ? (
           <div
             className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3"
             data-settled="true"
           >
-            {bases.map((b) => (
+            {shown.map((b) => (
               <Link
                 key={b.id}
                 href={`/${b.id}`}

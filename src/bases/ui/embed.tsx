@@ -158,7 +158,7 @@ function Inner({
         search={search}
         onSearch={setSearch}
         canEdit={canEdit}
-        showGridTools={false}
+        viewType="basic"
         exportHref={`/api/bases/${baseId}/tables/${tableId}/export.csv?viewId=${view.id}`}
         onImport={null}
       />

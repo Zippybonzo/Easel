@@ -7,6 +7,7 @@ import { Icon } from "@/ui/icon";
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   ChevronDown,
   EyeOff,
   Filter,
@@ -14,6 +15,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  X,
 } from "@/ui/icons";
 import { Checkbox } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
@@ -238,6 +240,7 @@ function HeaderMenu({
   const [editing, setEditing] = useState(false);
   const sortable = field.type !== "button";
   const meta = FIELD_META[field.type];
+  const sort = config.sorts?.find((x) => x.fieldId === field.id);
   const remove = async () => {
     if (
       !(await confirm({
@@ -270,14 +273,27 @@ function HeaderMenu({
                     onSelectColumn();
                   }
                 }}
-                className="easel-hover flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                className="easel-hover relative flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
               >
                 <Icon name={meta.icon} size={14} className="shrink-0 text-[var(--text-tertiary)]" />
-                <span className="truncate">{field.name}</span>
+                {/* The label takes the whole cell: the chevron is laid over its far end on
+                    hover (the text fades out under it) rather than reserving room that would
+                    truncate names which fit. */}
+                <span className="min-w-0 flex-1 truncate group-hover/head:[mask-image:linear-gradient(to_left,transparent_16px,black_34px)] group-focus-within/head:[mask-image:linear-gradient(to_left,transparent_16px,black_34px)] group-has-[[data-state=open]]/head:[mask-image:linear-gradient(to_left,transparent_16px,black_34px)] [@media(pointer:coarse)]:[mask-image:linear-gradient(to_left,transparent_16px,black_34px)]">
+                  {field.name}
+                </span>
+                {sort ? (
+                  <span
+                    className="flex shrink-0 items-center text-[var(--accent)] group-hover/head:invisible group-focus-within/head:invisible group-has-[[data-state=open]]/head:invisible [@media(pointer:coarse)]:!visible [@media(pointer:coarse)]:mr-5"
+                    title={`Sorted ${sort.dir === "asc" ? "ascending" : "descending"}`}
+                  >
+                    {sort.dir === "asc" ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+                  </span>
+                ) : null}
                 <ChevronDown
                   size={14}
                   aria-hidden
-                  className="ml-auto shrink-0 text-[var(--text-tertiary)] opacity-0 transition-opacity group-hover/head:opacity-100 group-focus-within/head:opacity-100 [[data-state=open]>&]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] opacity-0 transition-opacity group-hover/head:opacity-100 group-focus-within/head:opacity-100 [[data-state=open]>&]:opacity-100 [@media(pointer:coarse)]:opacity-100"
                 />
               </button>
             </MenuTrigger>
@@ -300,14 +316,30 @@ function HeaderMenu({
                     icon={<ArrowUp size={15} />}
                     onSelect={() => onConfig({ sorts: [{ fieldId: field.id, dir: "asc" }] })}
                   >
-                    Sort ascending
+                    <span className="flex items-center justify-between">
+                      Sort ascending {sort?.dir === "asc" ? <ActiveTick /> : null}
+                    </span>
                   </MenuItem>
                   <MenuItem
                     icon={<ArrowDown size={15} />}
                     onSelect={() => onConfig({ sorts: [{ fieldId: field.id, dir: "desc" }] })}
                   >
-                    Sort descending
+                    <span className="flex items-center justify-between">
+                      Sort descending {sort?.dir === "desc" ? <ActiveTick /> : null}
+                    </span>
                   </MenuItem>
+                  {sort ? (
+                    <MenuItem
+                      icon={<X size={15} />}
+                      onSelect={() =>
+                        onConfig({
+                          sorts: (config.sorts ?? []).filter((x) => x.fieldId !== field.id),
+                        })
+                      }
+                    >
+                      Remove sort
+                    </MenuItem>
+                  ) : null}
                   <MenuItem
                     icon={<Filter size={15} />}
                     onSelect={() =>
@@ -366,6 +398,10 @@ function HeaderMenu({
     </Popover>
   );
 }
+
+const ActiveTick = () => (
+  <Check size={14} aria-label="Active" className="ml-2 shrink-0 text-[var(--text-secondary)]" />
+);
 
 export function defaultOperator(field: BaseField): string {
   switch (field.type) {

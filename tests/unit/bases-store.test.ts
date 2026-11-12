@@ -125,6 +125,29 @@ describe("bases storage (shared driver)", () => {
     expect(chart.map((c) => c.key)).toEqual(["lead", "won"]);
   });
 
+  it("lets a field's precision and description be cleared again", async () => {
+    const price = await createField(open, tableId, {
+      name: "Price",
+      type: "number",
+      config: { precision: 2, description: "Net of tax" },
+    });
+    expect(price.config.precision).toBe(2);
+    // An edit is merged over the stored config, so "Automatic" arrives as an explicit null.
+    const cleared = await updateField(open, price.id, {
+      config: { precision: null as never, description: "" },
+    });
+    expect(cleared.config.precision).toBeUndefined();
+    expect(cleared.config.description).toBeUndefined();
+    // A real zero is still a precision, and currency falls back to two places.
+    const whole = await updateField(open, price.id, { config: { precision: 0 } });
+    expect(whole.config.precision).toBe(0);
+    const money = await updateField(open, price.id, {
+      type: "currency",
+      config: { precision: null as never },
+    });
+    expect(money.config.precision).toBe(2);
+  });
+
   it("filters with nested OR groups and bulk-updates by filter", async () => {
     const amount = await createField(open, tableId, { name: "Amount", type: "number" });
     const done = await createField(open, tableId, { name: "Done", type: "checkbox" });

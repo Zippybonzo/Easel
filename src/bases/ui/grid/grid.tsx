@@ -7,6 +7,7 @@ import { chipVar } from "@/lib/colors";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { useConfirm } from "@/ui/confirm";
+import { Icon } from "@/ui/icon";
 import {
   ArrowDown,
   ChevronDown,
@@ -21,7 +22,17 @@ import {
   X,
 } from "@/ui/icons";
 import { Checkbox } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@/ui/menu";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -37,14 +48,15 @@ import {
 } from "react";
 import type { BaseCursor, Room } from "../../collab";
 import { parseTsv, toTsv } from "../../csv";
-import { evaluateFilter } from "../../filter-eval";
 import type { BaseField, BaseTable, RecordDTO, ViewConfig } from "../../types";
 import { COMPUTED_TYPES, ROW_HEIGHTS } from "../../types";
 import { formatDateValue } from "../../values";
 import { basePatch } from "../api";
 import { CellView } from "../cell-view";
 import { useBase } from "../context";
+import { FIELD_META } from "../meta";
 import type { RecordActions } from "../mutations";
+import { recordColor } from "../record-color";
 import type { RecordWindow } from "../records";
 import { CellEditor, type EditorExit, INLINE_TYPES, POPOVER_TYPES } from "./cell-editor";
 import { emptyValue, missingOptions, pastedValue, rangeToRows, writable } from "./clipboard";
@@ -95,7 +107,7 @@ export type GridProps = {
 
 export function Grid(props: GridProps) {
   const { fields, config, win, actions, selection, onSelection, tableId } = props;
-  const { canEdit, canManage, members, memberById, baseId, setSchema } = useBase();
+  const { canEdit, canManage, members, memberById, baseId, setSchema, bundle } = useBase();
   const { toast } = useToast();
   useSyncExternalStore(win.subscribe, win.getVersion, win.getVersion);
   win.groupAggregates = config.aggregates;
@@ -116,7 +128,16 @@ export function Grid(props: GridProps) {
   const [scrollLeft, setScrollLeft] = useState(0);
   const [viewportW, setViewportW] = useState(1200);
 
-  const widths = useMemo(() => fields.map((f, i) => widthOf(f, config, i === 0)), [fields, config]);
+  const widths = useMemo(
+    () =>
+      fields.map((f, i) => {
+        const w = widthOf(f, config, i === 0);
+        // The first column stays put while the rest scroll, so on a narrow screen it is kept
+        // to under half of it; otherwise there is no room left to see another column.
+        return i === 0 && viewportW < 560 ? Math.min(w, Math.max(120, viewportW * 0.44)) : w;
+      }),
+    [fields, config, viewportW],
+  );
   const lefts = useMemo(() => columnLefts(widths), [widths]);
   const contentWidth =
     (lefts[fields.length - 1] ?? GUTTER) + (widths[fields.length - 1] ?? 0) + ADD_COL_W;
@@ -317,11 +338,15 @@ export function Grid(props: GridProps) {
   const copy = useCallback(async () => {
     if (!range) return;
     const records = await rangeRecords();
-    const text = toTsv(rangeToRows(records, fields.slice(range.c0, range.c1 + 1), memberById));
+    const text = toTsv(
+      rangeToRows(records, fields.slice(range.c0, range.c1 + 1), memberById, (id) =>
+        bundle.fields.find((f) => f.id === id),
+      ),
+    );
     await navigator.clipboard.writeText(text).catch(() => {});
     const copied = records.length * (range.c1 - range.c0 + 1);
     toast(`Copied ${copied.toLocaleString()} cell${copied === 1 ? "" : "s"}`);
-  }, [range, rangeRecords, fields, memberById, toast]);
+  }, [range, rangeRecords, fields, memberById, bundle.fields, toast]);
 
   const clearRange = useCallback(async () => {
     if (!range || !canEdit) return;
@@ -829,16 +854,7 @@ export function Grid(props: GridProps) {
   const selectedCount = selection.all ? total - selection.except.size : selection.ids.size;
   const fieldMap = useMemo(() => new Map(props.allFields.map((f) => [f.id, f])), [props.allFields]);
   const colorFor = useCallback(
-    (record: RecordDTO): string | null => {
-      if (config.colorBySelect) {
-        const f = fieldMap.get(config.colorBySelect);
-        const option = f?.config.options?.find((o) => o.id === record.cells[f.id]);
-        return option?.color ?? null;
-      }
-      for (const rule of config.colorRules ?? [])
-        if (evaluateFilter(rule.filter, record.cells, fieldMap)) return rule.color;
-      return null;
-    },
+    (record: RecordDTO) => recordColor(config, fieldMap, record),
     [config.colorBySelect, config.colorRules, fieldMap],
   );
 
@@ -1516,49 +1532,61 @@ function SelectionBar({
   const [deleting, setDeleting] = useState(false);
   const settable = fields.filter((f) => f.type === "checkbox" || f.type === "single_select");
   return (
-    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-[var(--border)] bg-[var(--accent-bg)] px-3 text-[14px]">
+    // Floats over the grid: selecting a row must not push every row down under the pointer.
+    <div
+      role="toolbar"
+      aria-label="Selected records"
+      className="easel-fade-up absolute bottom-[46px] left-1/2 z-[20] flex h-10 max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-1 rounded-[12px] bg-[var(--bg-primary)] pl-3 pr-1.5 text-[14px] shadow-[var(--shadow-popover)]"
+    >
       <span className="whitespace-nowrap font-medium tabular-nums text-[var(--accent)]">
-        {count.toLocaleString()} record{count === 1 ? "" : "s"} selected
+        {count.toLocaleString()} selected
       </span>
       {canEdit ? (
         <>
+          <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-[var(--border)]" />
           {settable.length ? (
             <Menu modal={false}>
               <MenuTrigger asChild>
                 <Button
                   size="sm"
                   variant="subtle"
-                  className="ml-2 data-[state=open]:bg-[var(--bg-hover)]"
+                  className="data-[state=open]:bg-[var(--bg-hover)]"
                 >
                   Set field
                   <ChevronDown size={14} aria-hidden className="text-[var(--text-tertiary)]" />
                 </Button>
               </MenuTrigger>
-              <MenuContent className="w-[240px]">
-                {settable.map((f) =>
-                  f.type === "checkbox" ? (
-                    <div key={f.id}>
-                      <MenuItem onSelect={() => void onSetField(f, true)}>
-                        Check “{f.name}”
-                      </MenuItem>
-                      <MenuItem onSelect={() => void onSetField(f, false)}>
-                        Uncheck “{f.name}”
-                      </MenuItem>
-                    </div>
-                  ) : (
-                    <div key={f.id}>
-                      <MenuSeparator />
-                      {(f.config.options ?? []).slice(0, 12).map((o) => (
-                        <MenuItem key={o.id} onSelect={() => void onSetField(f, o.id)}>
-                          {f.name}: <Chip color={o.color}>{o.name}</Chip>
-                        </MenuItem>
-                      ))}
-                      <MenuItem onSelect={() => void onSetField(f, null)}>
-                        Clear “{f.name}”
-                      </MenuItem>
-                    </div>
-                  ),
-                )}
+              <MenuContent side="top" className="w-[220px]">
+                <MenuLabel>
+                  Set on {count.toLocaleString()} record{count === 1 ? "" : "s"}
+                </MenuLabel>
+                {settable.map((f) => (
+                  <MenuSub key={f.id}>
+                    <MenuSubTrigger icon={<Icon name={FIELD_META[f.type].icon} size={15} />}>
+                      {f.name}
+                    </MenuSubTrigger>
+                    <MenuSubContent className="max-h-[320px] w-[220px]">
+                      {f.type === "checkbox" ? (
+                        <>
+                          <MenuItem onSelect={() => void onSetField(f, true)}>Checked</MenuItem>
+                          <MenuItem onSelect={() => void onSetField(f, false)}>Unchecked</MenuItem>
+                        </>
+                      ) : (
+                        <>
+                          {(f.config.options ?? []).map((o) => (
+                            <MenuItem key={o.id} onSelect={() => void onSetField(f, o.id)}>
+                              <Chip color={o.color}>{o.name}</Chip>
+                            </MenuItem>
+                          ))}
+                          <MenuSeparator />
+                          <MenuItem onSelect={() => void onSetField(f, null)}>
+                            <span className="text-[var(--text-secondary)]">Clear</span>
+                          </MenuItem>
+                        </>
+                      )}
+                    </MenuSubContent>
+                  </MenuSub>
+                ))}
               </MenuContent>
             </Menu>
           ) : null}
@@ -1566,7 +1594,6 @@ function SelectionBar({
             size="sm"
             variant="danger"
             loading={deleting}
-            className={settable.length ? undefined : "ml-2"}
             onClick={async () => {
               const records = `${count.toLocaleString()} record${count === 1 ? "" : "s"}`;
               if (
@@ -1585,14 +1612,9 @@ function SelectionBar({
           </Button>
         </>
       ) : null}
+      <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--border)]" />
       <Tooltip label="Clear selection" shortcut="Escape">
-        <Button
-          size="iconSm"
-          variant="subtle"
-          className="ml-auto"
-          aria-label="Clear selection"
-          onClick={onClear}
-        >
+        <Button size="iconSm" variant="subtle" aria-label="Clear selection" onClick={onClear}>
           <X size={14} />
         </Button>
       </Tooltip>
@@ -1620,7 +1642,7 @@ function RowMenu(props: {
       <MenuTrigger asChild>
         <span className="fixed h-px w-px" style={{ left: props.x, top: props.y }} />
       </MenuTrigger>
-      <MenuContent className="w-[220px]">
+      <MenuContent className="w-[250px]">
         {record ? (
           <MenuItem
             icon={<Maximize2 size={15} />}

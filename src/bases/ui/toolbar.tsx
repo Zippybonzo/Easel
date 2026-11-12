@@ -2,15 +2,20 @@
 
 import { cn } from "@/lib/cn";
 import { notionColors } from "@/lib/colors";
+import { matches } from "@/lib/keyboard";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Icon } from "@/ui/icon";
 import {
   ArrowDownUp,
+  CalendarDays,
+  Columns3,
   Combine,
   Download,
+  Eye,
   EyeOff,
   Filter,
+  Image,
   Layers,
   Palette,
   Plus,
@@ -31,10 +36,11 @@ import {
 } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { countConditions } from "../filter-eval";
-import type { BaseField, BaseTable, ColorRule, ViewConfig } from "../types";
+import type { BaseField, BaseTable, ColorRule, ViewConfig, ViewType } from "../types";
 import { FilterEditor, boxedSelectClass } from "./filter-editor";
+import { cardFieldState } from "./grid/layout";
 import { FIELD_META } from "./meta";
 
 const tool = (on: boolean) =>
@@ -59,7 +65,7 @@ export function Toolbar({
   search,
   onSearch,
   canEdit,
-  showGridTools,
+  viewType,
   exportHref,
   onImport,
   onQuery,
@@ -72,7 +78,11 @@ export function Toolbar({
   search: string;
   onSearch: (s: string) => void;
   canEdit: boolean;
-  showGridTools: boolean;
+  /**
+   * Which tools apply: a grid has columns to hide and group, cards have fields to choose, and
+   * "basic" (a view embedded in a page) keeps to filter, sort and search.
+   */
+  viewType: ViewType | "basic";
   exportHref: string;
   onImport: (() => void) | null;
   /** Opens the query dialog: find records across tables, or fill fields from a match. */
@@ -80,15 +90,47 @@ export function Toolbar({
   /** Drawn before the tools, in the same row: the view switcher on the base screen. */
   leading?: ReactNode;
 }) {
-  const hidden = new Set(config.hidden ?? []);
+  const showGridTools = viewType === "grid";
+  const cards = viewType === "kanban" || viewType === "gallery";
+  const card = cards ? cardFieldState(fields, table, config, viewType) : null;
+  const primaryField = fields.find((f) => f.id === table.primaryFieldId);
+  // What the field list offers: every column of a grid, or what a card can show.
+  const listed = card ? [...(primaryField ? [primaryField] : []), ...card.candidates] : fields;
+  const hidden = card ? card.hidden : new Set(config.hidden ?? []);
   const filters = countConditions(config.filter);
   const sorts = config.sorts ?? [];
   const sortable = fields.filter((f) => f.type !== "button");
-  const hideable = fields.filter((f) => f.id !== table.primaryFieldId);
+  const hideable = listed.filter((f) => f.id !== table.primaryFieldId);
+  const selects = fields.filter((f) => f.type === "single_select");
+  const attachments = fields.filter((f) => f.type === "attachment");
+  const dates = fields.filter((f) => ["date", "created_time", "modified_time"].includes(f.type));
+  const stack = selects.find((f) => f.id === config.stackFieldId);
+  const cover = attachments.find((f) => f.id === config.coverFieldId);
+  const dateField = dates.find((f) => f.id === config.dateFieldId);
   const nextSort = sortable.find((f) => !sorts.some((s) => s.fieldId === f.id));
   const colorOn = !!config.colorBySelect || !!config.colorRules?.length;
   const [searchOpen, setSearchOpen] = useState(!!search);
   const [draft, setDraft] = useState(search);
+  const searchInput = useRef<HTMLInputElement>(null);
+  // Find-in-page cannot see rows a virtualised grid has not drawn, so on the base screen the
+  // shortcut searches the view instead. A view embedded in a page leaves it to the browser.
+  useEffect(() => {
+    if (viewType === "basic") return;
+    const onKey = (e: KeyboardEvent) => {
+      // ⌘F on a Mac, Ctrl+F elsewhere: on a Mac, Ctrl+F is "forward one character" in a
+      // text field and has to stay that.
+      if (e.defaultPrevented || !matches(e, "mod+f")) return;
+      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+      e.preventDefault();
+      setSearchOpen(true);
+      requestAnimationFrame(() => {
+        searchInput.current?.focus();
+        searchInput.current?.select();
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [viewType]);
   useEffect(() => {
     const t = setTimeout(() => onSearch(draft), 250);
     return () => clearTimeout(t);
@@ -97,19 +139,54 @@ export function Toolbar({
   return (
     <div className="flex h-11 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--border)] px-3 [scrollbar-width:none]">
       {leading}
-      {showGridTools ? (
+      {viewType === "kanban" && selects.length ? (
+        <FieldChoice
+          icon={<Columns3 size={14} aria-hidden />}
+          label={stack ? `Stacked by ${stack.name}` : "Stack by"}
+          heading="Stack cards by"
+          value={stack?.id ?? ""}
+          fields={selects}
+          onChange={(id) => onConfig({ stackFieldId: id })}
+        />
+      ) : null}
+      {viewType === "gallery" ? (
+        <FieldChoice
+          icon={<Image size={14} aria-hidden />}
+          label={cover ? `Cover: ${cover.name}` : "Cover"}
+          heading="Card cover"
+          value={cover?.id ?? ""}
+          fields={attachments}
+          none="No cover"
+          empty="Add an attachment field to give cards a cover image."
+          onChange={(id) => onConfig({ coverFieldId: id || null })}
+        />
+      ) : null}
+      {viewType === "calendar" && dates.length ? (
+        <FieldChoice
+          icon={<CalendarDays size={14} aria-hidden />}
+          label={dateField ? `By ${dateField.name}` : "Date field"}
+          heading="Place records by"
+          value={dateField?.id ?? ""}
+          fields={dates}
+          onChange={(id) => onConfig({ dateFieldId: id })}
+        />
+      ) : null}
+      {showGridTools || cards ? (
         <Popover>
           <PopoverTrigger asChild>
-            <button type="button" className={tool(hidden.size > 0)}>
-              <EyeOff size={14} aria-hidden />
-              {hidden.size
-                ? `${hidden.size} hidden field${hidden.size === 1 ? "" : "s"}`
-                : "Hide fields"}
+            <button type="button" className={tool(showGridTools && hidden.size > 0)}>
+              {cards ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />}
+              {cards
+                ? "Card fields"
+                : hidden.size
+                  ? `${hidden.size} hidden field${hidden.size === 1 ? "" : "s"}`
+                  : "Hide fields"}
             </button>
           </PopoverTrigger>
           <PopoverContent className="w-[280px] p-1">
+            {cards ? <p className={sectionLabelClass}>Shown on each card</p> : null}
             <div className="easel-scroll max-h-[340px] overflow-y-auto">
-              {fields.map((f) => (
+              {listed.map((f) => (
                 <label
                   key={f.id}
                   className={cn(
@@ -151,7 +228,7 @@ export function Toolbar({
                 size="sm"
                 variant="subtle"
                 className="flex-1"
-                disabled={hidden.size === 0}
+                disabled={!hideable.some((f) => hidden.has(f.id))}
                 onClick={() => onConfig({ hidden: [] })}
               >
                 Show all
@@ -314,9 +391,11 @@ export function Toolbar({
           ) : null}
         </PopoverContent>
       </Popover>
+      {viewType !== "basic" ? (
+        <ColorPopover fields={fields} config={config} onConfig={onConfig} on={colorOn} />
+      ) : null}
       {showGridTools ? (
         <>
-          <ColorPopover fields={fields} config={config} onConfig={onConfig} on={colorOn} />
           <Menu modal={false}>
             <Tooltip label="Row height">
               <MenuTrigger asChild>
@@ -345,6 +424,7 @@ export function Toolbar({
           <div className="flex h-7 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] pl-2 pr-1 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
             <Search size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
             <input
+              ref={searchInput}
               autoFocus
               data-bare
               value={draft}
@@ -375,7 +455,7 @@ export function Toolbar({
             </button>
           </div>
         ) : (
-          <Tooltip label="Search this view">
+          <Tooltip label="Search this view" shortcut={viewType === "basic" ? undefined : "Mod+F"}>
             <button
               type="button"
               className={iconTool}
@@ -409,6 +489,62 @@ export function Toolbar({
   );
 }
 
+/** A tool that picks one field for the view: what a board stacks by, a gallery's cover. */
+function FieldChoice({
+  icon,
+  label,
+  heading,
+  value,
+  fields,
+  none,
+  empty,
+  onChange,
+}: {
+  icon: ReactNode;
+  label: string;
+  heading: string;
+  value: string;
+  fields: BaseField[];
+  /** The label of a "nothing chosen" option, where the view allows one. */
+  none?: string;
+  /** Said in place of the list when the table has no field of the right type. */
+  empty?: string;
+  onChange: (fieldId: string) => void;
+}) {
+  return (
+    <Menu modal={false}>
+      <MenuTrigger asChild>
+        <button type="button" className={tool(false)}>
+          {icon}
+          <span className="max-w-[200px] truncate">{label}</span>
+        </button>
+      </MenuTrigger>
+      <MenuContent className="w-[240px]">
+        <MenuLabel>{heading}</MenuLabel>
+        {fields.length || none ? (
+          <MenuRadioGroup value={value} onValueChange={onChange}>
+            {none ? <MenuRadioItem value="">{none}</MenuRadioItem> : null}
+            {fields.map((f) => (
+              <MenuRadioItem
+                key={f.id}
+                value={f.id}
+                icon={<Icon name={FIELD_META[f.type].icon} size={15} />}
+              >
+                {f.name}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        ) : null}
+        {!fields.length && empty ? (
+          <p className="px-2 pb-1.5 pt-0.5 text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
+            {empty}
+          </p>
+        ) : null}
+      </MenuContent>
+    </Menu>
+  );
+}
+
 function ColorPopover({
   fields,
   config,
@@ -431,7 +567,13 @@ function ColorPopover({
           <Palette size={14} aria-hidden /> Colour
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[min(680px,calc(100vw-32px))] p-3">
+      {/* Rules hold a filter editor and need the room; the other two modes do not. */}
+      <PopoverContent
+        className={cn(
+          "p-3",
+          mode === "rules" ? "w-[min(680px,calc(100vw-32px))]" : "w-[min(360px,calc(100vw-32px))]",
+        )}
+      >
         <div className="mb-3 flex flex-wrap gap-1">
           {(["none", "select", "rules"] as const).map((m) => (
             <Button
