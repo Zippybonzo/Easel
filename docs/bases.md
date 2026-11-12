@@ -43,7 +43,7 @@ forms and connector settings live in the base's own database, behind a small dri
 
 The base header shows which one a base uses. A base created as shared stays shared.
 
-Only what must be found without opening a base stays in the main database (`drizzle/0016_bases.sql`):
+Only what must be found without opening a base stays in the main database (`drizzle/0019_bases.sql`):
 
 | Table | Holds |
 |---|---|
@@ -256,7 +256,7 @@ worked out, or the token lacks D1 permission, creating a base fails and says why
 
 No new bindings. Before production: create an API token scoped to the account with
 `Account › D1 › Edit`, set it with `npx wrangler secret put CLOUDFLARE_D1_API_TOKEN`, and apply
-migration `0016_bases`. Bases created before the token is set stay on shared storage.
+migration `0019_bases`. Bases created before the token is set stay on shared storage.
 
 ## API
 
