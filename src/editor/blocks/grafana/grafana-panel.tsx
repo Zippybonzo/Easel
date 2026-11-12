@@ -51,7 +51,12 @@ export function PanelBody({
           </p>
         </div>
       ) : (
-        <GrafanaChart config={config} series={state.data.series} width={width} />
+        <GrafanaChart
+          config={config}
+          series={state.data.series}
+          width={width}
+          window={state.data.window}
+        />
       )}
       {state.loading ? (
         <Loader2

@@ -1,5 +1,7 @@
 import {
   DEFAULT_CONFIG,
+  VERBOSE_LEGEND,
+  autoNames,
   colorForValue,
   exploreUrl,
   formatLegend,
@@ -136,6 +138,54 @@ describe("series helpers", () => {
     const panes = JSON.parse(url.searchParams.get("panes")!);
     expect(panes.a.datasource).toBe("prom");
     expect(panes.a.queries[0].expr).toBe("up");
+    // Older blocks stored "24h"; it reads as the same relative range.
     expect(panes.a.range).toEqual({ from: "now-24h", to: "now" });
+  });
+
+  it("names series by the labels that tell them apart, like Grafana's Auto legend", () => {
+    expect(
+      autoNames(
+        [
+          { __name__: "up", job: "api", instance: "a:9090" },
+          { __name__: "up", job: "api", instance: "b:9090" },
+        ],
+        "A",
+      ),
+    ).toEqual(["a:9090", "b:9090"]);
+    expect(
+      autoNames(
+        [
+          { job: "api", code: "200" },
+          { job: "web", code: "500" },
+        ],
+        "A",
+      ),
+    ).toEqual(["job=api, code=200", "job=web, code=500"]);
+    expect(autoNames([{}], "A")).toEqual(["A"]);
+    expect(autoNames([{ job: "api" }], "A")).toEqual(['{job="api"}']);
+  });
+
+  it("keeps each query's type, min step and legend mode", () => {
+    const config = parseConfig(
+      JSON.stringify({
+        queries: [
+          {
+            refId: "A",
+            mode: "code",
+            expr: "up",
+            type: "instant",
+            minStep: "5m",
+            legend: VERBOSE_LEGEND,
+          },
+          { refId: "B", mode: "code", expr: "up", type: "weird", minStep: "5 minutes" },
+        ],
+      }),
+    );
+    expect(config.queries[0]).toMatchObject({
+      type: "instant",
+      minStep: "5m",
+      legend: VERBOSE_LEGEND,
+    });
+    expect(config.queries[1]).toMatchObject({ type: "range", minStep: "" });
   });
 });

@@ -1342,12 +1342,34 @@ button.easel-code-lang:hover,
   font-weight: 600;
 }
 
+/* The chart's time range, always on show and a button for the time picker. On hover it
+   slides left to make room for the toolbar rather than hiding. */
 .easel-grafana-range {
+  display: inline-flex;
   flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
   margin-left: auto;
+  padding: 0 6px;
+  border-radius: 6px;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
   white-space: nowrap;
+  transition: margin-right var(--dur-hover) var(--ease-out), background-color var(--dur-hover)
+    var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+
+.easel-grafana-range:hover,
+.easel-grafana-range[data-state="open"] {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.easel-grafana:hover .easel-grafana-range,
+.easel-grafana:focus-within .easel-grafana-range {
+  margin-right: var(--easel-grafana-bar, 76px);
 }
 
 /* Floats over the header's right end, so while hidden it takes no room from the title. */
@@ -1360,6 +1382,7 @@ button.easel-code-lang:hover,
   border-radius: 8px;
   background: var(--bg-primary);
   opacity: 0;
+  pointer-events: none;
   transition: opacity var(--dur-hover) var(--ease-out);
 }
 
@@ -1367,12 +1390,7 @@ button.easel-code-lang:hover,
 .easel-grafana:focus-within .easel-grafana-bar,
 .easel-grafana-bar:has([data-state="open"]) {
   opacity: 1;
-}
-
-/* On hover the bar takes the range label's place, so a narrow column keeps its title. */
-.easel-grafana:hover .easel-grafana-range,
-.easel-grafana:focus-within .easel-grafana-range {
-  display: none;
+  pointer-events: auto;
 }
 
 .easel-grafana-body {
@@ -1401,10 +1419,11 @@ button.easel-code-lang:hover,
 @media (pointer: coarse) {
   .easel-grafana-bar {
     opacity: 1;
+    pointer-events: auto;
   }
 
   .easel-grafana-range {
-    display: none;
+    margin-right: var(--easel-grafana-bar, 76px);
   }
 }
 

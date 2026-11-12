@@ -1,7 +1,8 @@
 "use client";
 
 import { ApiError, apiGet, apiPost, workspaceHeaders } from "@/lib/fetcher";
-import { type GrafanaConfig, type Series, rangeMs, runnableQueries } from "@/lib/grafana/config";
+import { type GrafanaConfig, type Series, runnableQueries } from "@/lib/grafana/config";
+import { resolveRange } from "@/lib/grafana/time";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type GrafanaStatus =
@@ -147,6 +148,8 @@ type QueryResult = {
   series: Series[];
   errors: { refId: string; message: string }[];
   truncated: boolean;
+  /** The window Grafana was asked for, snapped to the step. */
+  window: { from: number; to: number };
 };
 
 export type QueryState = {
@@ -154,6 +157,8 @@ export type QueryState = {
   loading: boolean;
   error: string | null;
   fetchedAt: number | null;
+  /** How long the last query took, round trip, in milliseconds. */
+  tookMs: number | null;
 };
 
 const resultCache = new Map<string, { at: number; value: QueryResult }>();
@@ -176,17 +181,29 @@ export function useGrafanaQuery(
     refId: q.refId,
     expr: q.expr,
     legend: q.legend,
+    ...(q.type === "instant" ? { instant: true } : {}),
+    ...(q.minStep ? { minStep: q.minStep } : {}),
   }));
-  const maxDataPoints = Math.max(50, Math.min(1500, Math.round(options.width || 600)));
+  // Points follow the width in steps of 200px, so resizing a column doesn't refetch on every
+  // pixel, and nothing runs until the block has been measured.
+  const measured = options.width > 0;
+  const maxDataPoints = Math.max(100, Math.min(1600, Math.ceil(options.width / 200) * 200));
   const key = JSON.stringify([
     config.datasourceUid,
-    config.range,
+    config.range.from,
+    config.range.to,
     queries,
-    Math.round(maxDataPoints / 100),
+    maxDataPoints,
   ]);
   const [state, setState] = useState<QueryState>(() => {
     const hit = resultCache.get(key);
-    return { data: hit?.value ?? null, loading: false, error: null, fetchedAt: hit?.at ?? null };
+    return {
+      data: hit?.value ?? null,
+      loading: false,
+      error: null,
+      fetchedAt: hit?.at ?? null,
+      tookMs: null,
+    };
   });
   const [visible, setVisible] = useState(false);
   const [tick, setTick] = useState(0);
@@ -208,39 +225,52 @@ export function useGrafanaQuery(
   }, [key]);
 
   useEffect(() => {
-    if (!options.enabled || !visible) return;
+    if (!options.enabled || !visible || !measured) return;
     if (!queries.length) {
-      setState({ data: null, loading: false, error: null, fetchedAt: null });
+      setState({ data: null, loading: false, error: null, fetchedAt: null, tookMs: null });
       return;
     }
     const hit = resultCache.get(key);
     if (hit && Date.now() - hit.at < 15_000) {
-      setState({ data: hit.value, loading: false, error: null, fetchedAt: hit.at });
+      setState((s) => ({ ...s, data: hit.value, loading: false, error: null, fetchedAt: hit.at }));
       return;
     }
     const id = ++seq.current;
     const timer = setTimeout(async () => {
+      // Relative ranges ("now-6h") are worked out at the moment they run, in the viewer's
+      // time zone, so "Today" means the viewer's today.
+      const window = resolveRange(config.range);
+      if (!window) {
+        setState((s) => ({ ...s, loading: false, error: "This time range isn’t valid" }));
+        return;
+      }
       setState((s) => ({ ...s, loading: true }));
-      const to = Date.now();
+      const started = performance.now();
       try {
         const value = await apiPost<QueryResult>("/api/grafana/query", {
           datasourceUid: config.datasourceUid,
           queries,
-          from: to - rangeMs(config.range),
-          to,
+          from: window.from,
+          to: window.to,
           maxDataPoints,
         });
         if (id !== seq.current) return;
         resultCache.set(key, { at: Date.now(), value });
         if (resultCache.size > 100) resultCache.delete(resultCache.keys().next().value!);
-        setState({ data: value, loading: false, error: null, fetchedAt: Date.now() });
+        setState({
+          data: value,
+          loading: false,
+          error: null,
+          fetchedAt: Date.now(),
+          tookMs: Math.round(performance.now() - started),
+        });
       } catch (e) {
         if (id !== seq.current) return;
         setState((s) => ({ ...s, loading: false, error: (e as Error).message || "Query failed" }));
       }
     }, options.debounceMs ?? 0);
     return () => clearTimeout(timer);
-  }, [key, options.enabled, visible, tick]);
+  }, [key, options.enabled, visible, measured, tick]);
 
   // Auto-refresh while on screen and the tab is in front.
   useEffect(() => {

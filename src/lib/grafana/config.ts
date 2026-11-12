@@ -6,6 +6,7 @@ import {
   opDef,
   renderPromQL,
 } from "./promql";
+import { DEFAULT_RANGE, type TimeRange, normaliseRange } from "./time";
 
 export type GrafanaViz = "timeseries" | "bars" | "stat" | "gauge" | "bargauge" | "table";
 export type LineStyle = "line" | "area" | "stacked";
@@ -17,10 +18,22 @@ export type GrafanaQuery = BuilderQuery & {
   mode: "builder" | "code";
   /** The PromQL that runs. In builder mode it is rendered from the builder on every change. */
   expr: string;
-  /** Grafana's legend format, such as {{instance}}. Empty names series by their labels. */
+  /**
+   * Grafana's legend format. "" (Auto) names series by the labels that tell them apart,
+   * VERBOSE_LEGEND by every label, and anything else is a template such as {{instance}}.
+   */
   legend: string;
   hide: boolean;
+  /** Range draws the query over time; Instant asks for one value at the end of the range. */
+  type: "range" | "instant";
+  /** The smallest step between points, such as 1m. Empty lets Grafana choose from the width. */
+  minStep: string;
 };
+
+export const VERBOSE_LEGEND = "__verbose";
+
+/** A Prometheus duration or one of Grafana's interval variables. */
+export const STEP_PATTERN = /^(\d+(ms|[smhdwy]))+$|^\$__\w+$/;
 
 export type Threshold = { value: number; color: ThresholdColor };
 
@@ -38,10 +51,12 @@ export const thresholdHex: Record<ThresholdColor, string> = {
 
 export type GrafanaConfig = {
   title: string;
+  /** Shown beside the title as a hint, like a Grafana panel description. */
+  description: string;
   /** "" uses the workspace's default data source. */
   datasourceUid: string;
   queries: GrafanaQuery[];
-  range: RangeKey;
+  range: TimeRange;
   viz: GrafanaViz;
   lineStyle: LineStyle;
   unit: UnitId;
@@ -60,32 +75,15 @@ export type GrafanaConfig = {
 
 export const MAX_QUERIES = 6;
 
-export const RANGES = [
-  { key: "5m", label: "Last 5 minutes", ms: 5 * 60_000 },
-  { key: "15m", label: "Last 15 minutes", ms: 15 * 60_000 },
-  { key: "30m", label: "Last 30 minutes", ms: 30 * 60_000 },
-  { key: "1h", label: "Last 1 hour", ms: 3_600_000 },
-  { key: "3h", label: "Last 3 hours", ms: 3 * 3_600_000 },
-  { key: "6h", label: "Last 6 hours", ms: 6 * 3_600_000 },
-  { key: "12h", label: "Last 12 hours", ms: 12 * 3_600_000 },
-  { key: "24h", label: "Last 24 hours", ms: 24 * 3_600_000 },
-  { key: "2d", label: "Last 2 days", ms: 2 * 86_400_000 },
-  { key: "7d", label: "Last 7 days", ms: 7 * 86_400_000 },
-  { key: "30d", label: "Last 30 days", ms: 30 * 86_400_000 },
-  { key: "90d", label: "Last 90 days", ms: 90 * 86_400_000 },
-] as const;
-export type RangeKey = (typeof RANGES)[number]["key"];
-
-export const rangeMs = (key: string): number => RANGES.find((r) => r.key === key)?.ms ?? 3_600_000;
-export const rangeLabel = (key: string): string =>
-  RANGES.find((r) => r.key === key)?.label ?? "Last 1 hour";
-
 export const REFRESH_OPTIONS = [
   { value: 0, label: "Off" },
+  { value: 10, label: "10s" },
   { value: 30, label: "30s" },
   { value: 60, label: "1m" },
   { value: 300, label: "5m" },
   { value: 900, label: "15m" },
+  { value: 1800, label: "30m" },
+  { value: 3600, label: "1h" },
 ] as const;
 
 export const VIZ_LABELS: Record<GrafanaViz, string> = {
@@ -253,6 +251,27 @@ export function formatLegend(template: string, labels: Record<string, string>, f
   );
 }
 
+/** What Grafana should be sent as legendFormat: nothing for Auto and Verbose. */
+export const legendFormatFor = (legend: string): string | undefined =>
+  legend && legend !== VERBOSE_LEGEND ? legend : undefined;
+
+/**
+ * Grafana's Auto legend: name each series by the labels that differ between the series of
+ * one query, so "{instance="a", job="api"}" and "{instance="b", job="api"}" read "a" and "b".
+ */
+export function autoNames(labelSets: Record<string, string>[], fallback: string): string[] {
+  if (labelSets.length <= 1)
+    return labelSets.map((l) => (Object.keys(l).length ? seriesName(l) : fallback));
+  const keys = new Set(labelSets.flatMap((l) => Object.keys(l)));
+  const varying = [...keys].filter((k) => new Set(labelSets.map((l) => l[k] ?? "")).size > 1);
+  if (!varying.length) return labelSets.map((l) => seriesName(l));
+  return labelSets.map((l) =>
+    varying.length === 1
+      ? (l[varying[0]!] ?? "")
+      : varying.map((k) => `${k}=${l[k] ?? ""}`).join(", "),
+  );
+}
+
 export function seriesName(labels: Record<string, string>): string {
   const { __name__: metric, ...rest } = labels;
   const pairs = Object.entries(rest).map(([k, v]) => `${k}="${v}"`);
@@ -276,14 +295,17 @@ export function newQuery(index: number, expr = ""): GrafanaQuery {
     expr,
     legend: "",
     hide: false,
+    type: "range",
+    minStep: "",
   };
 }
 
 export const DEFAULT_CONFIG: GrafanaConfig = {
   title: "",
+  description: "",
   datasourceUid: "",
   queries: [newQuery(0)],
-  range: "6h",
+  range: DEFAULT_RANGE,
   viz: "timeseries",
   lineStyle: "line",
   unit: "short",
@@ -345,6 +367,8 @@ export function normaliseQuery(raw: unknown, index: number): GrafanaQuery {
     expr: str(q.expr, 8000),
     legend: str(q.legend, 200),
     hide: q.hide === true,
+    type: q.type === "instant" ? "instant" : "range",
+    minStep: typeof q.minStep === "string" && STEP_PATTERN.test(q.minStep) ? q.minStep : "",
   };
   if (query.mode === "builder") query.expr = renderPromQL(query);
   return query;
@@ -373,13 +397,10 @@ export function parseConfig(raw: unknown): GrafanaConfig {
     : DEFAULT_CONFIG.thresholds;
   return {
     title: str(c.title, 200),
+    description: str(c.description, 1000),
     datasourceUid: str(c.datasourceUid, 100),
     queries: queries.length ? queries : [newQuery(0)],
-    range: oneOf(
-      c.range,
-      RANGES.map((r) => r.key),
-      DEFAULT_CONFIG.range,
-    ),
+    range: normaliseRange(c.range),
     viz: oneOf(c.viz, Object.keys(VIZ_LABELS) as GrafanaViz[], "timeseries"),
     lineStyle: oneOf(c.lineStyle, ["line", "area", "stacked"] as const, "line"),
     unit: oneOf(
@@ -413,13 +434,15 @@ export function exploreUrl(base: string, datasourceUid: string, config: GrafanaC
   const queries = runnableQueries(config).map((q) => ({
     refId: q.refId,
     expr: q.expr,
-    legendFormat: q.legend || undefined,
+    legendFormat: legendFormatFor(q.legend),
     datasource: { uid: datasourceUid },
+    ...(q.type === "instant" ? { instant: true, range: false } : {}),
+    ...(q.minStep ? { interval: q.minStep } : {}),
   }));
   const pane = {
     datasource: datasourceUid,
     queries,
-    range: { from: `now-${config.range}`, to: "now" },
+    range: { from: config.range.from, to: config.range.to },
   };
   return `${base}/explore?schemaVersion=1&panes=${encodeURIComponent(JSON.stringify({ a: pane }))}`;
 }

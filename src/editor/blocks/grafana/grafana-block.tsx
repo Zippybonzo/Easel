@@ -2,16 +2,15 @@
 
 import {
   type GrafanaConfig,
-  RANGES,
   exploreUrl,
   parseConfig,
-  rangeLabel,
   runnableQueries,
   serializeConfig,
 } from "@/lib/grafana/config";
+import { describeRange, shortRange } from "@/lib/grafana/time";
 import { useOptionalWorkspace } from "@/ui/app/providers";
-import { Activity, Clock, ExternalLink, Pencil, RefreshCw } from "@/ui/icons";
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/ui/menu";
+import { Activity, Clock, ExternalLink, Info, Pencil, RefreshCw } from "@/ui/icons";
+import { Tooltip } from "@/ui/tooltip";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import dynamic from "next/dynamic";
@@ -19,6 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BarButton, BlockBar, startDrag, useBlockWidth } from "../block-chrome";
 import { clearFreshBlock, isFreshBlock } from "../editor-context";
 import { PanelBody } from "./grafana-panel";
+import { TimePicker } from "./time-picker";
 import { type GrafanaStatus, useGrafanaQuery, useGrafanaStatus } from "./use-grafana";
 
 export const GRAFANA_MIN_HEIGHT = 140;
@@ -105,7 +105,10 @@ function GrafanaChartView({
   const [live, setLive] = useState<number | null>(null);
   // People who can't edit the page can still look at another range; it just isn't saved.
   const [viewRange, setViewRange] = useState<GrafanaConfig["range"] | null>(null);
-  const config = viewRange && !editable ? { ...saved, range: viewRange } : saved;
+  const config = useMemo(
+    () => (viewRange && !editable ? { ...saved, range: viewRange } : saved),
+    [saved, viewRange, editable],
+  );
   const shown = live ?? height;
   // Bars need room to be bars: fewer, wider buckets than a line over the same width.
   const query = useGrafanaQuery(config, {
@@ -136,6 +139,7 @@ function GrafanaChartView({
       }}
       className="easel-grafana"
       data-resizing={live !== null || undefined}
+      style={{ "--easel-grafana-bar": editable ? "76px" : "52px" } as React.CSSProperties}
       contentEditable={false}
     >
       <figcaption className="easel-grafana-head">
@@ -149,36 +153,32 @@ function GrafanaChartView({
         >
           {title}
         </span>
-        <span className="easel-grafana-range">{rangeLabel(config.range).replace("Last ", "")}</span>
+        {config.description ? (
+          <Tooltip label={config.description}>
+            <span className="inline-flex shrink-0 cursor-help text-[var(--text-tertiary)]">
+              <Info size={13} />
+            </span>
+          </Tooltip>
+        ) : null}
+        <TimePicker
+          value={config.range}
+          onChange={(range) => (editable ? onRange(range) : setViewRange(range))}
+        >
+          <button
+            type="button"
+            className="easel-grafana-range"
+            title={`${describeRange(config.range)}${editable ? "" : " (only for you)"}`}
+          >
+            <Clock size={12} />
+            {shortRange(config.range)}
+          </button>
+        </TimePicker>
         <BlockBar className="easel-grafana-bar">
           {editable ? (
             <BarButton label="Edit chart" onClick={onEdit}>
               <Pencil size={14} />
             </BarButton>
           ) : null}
-          <Menu modal={false}>
-            <MenuTrigger asChild>
-              <BarButton label="Time range">
-                <Clock size={14} />
-              </BarButton>
-            </MenuTrigger>
-            <MenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-              <MenuRadioGroup
-                value={config.range}
-                onValueChange={(v) =>
-                  editable
-                    ? onRange(v as GrafanaConfig["range"])
-                    : setViewRange(v as GrafanaConfig["range"])
-                }
-              >
-                {RANGES.map((r) => (
-                  <MenuRadioItem key={r.key} value={r.key}>
-                    {r.label}
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
-            </MenuContent>
-          </Menu>
           <BarButton label="Refresh" onClick={query.refetch}>
             <RefreshCw size={14} className={query.loading ? "easel-spin" : undefined} />
           </BarButton>

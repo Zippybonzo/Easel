@@ -13,6 +13,7 @@ export function PopoverContent({
   align = "start",
   sideOffset = 4,
   children,
+  style,
   ...props
 }: PopoverPrimitive.PopoverContentProps) {
   return (
@@ -32,6 +33,8 @@ export function PopoverContent({
           // them so nothing overflows a narrow viewport. max-width wins over
           // width, so this needs no change at those call sites.
           maxWidth: "calc(100vw - 16px)",
+          // Merged rather than replaced, so a caller's width keeps the shadow and the clamps.
+          ...style,
         }}
         {...props}
       >

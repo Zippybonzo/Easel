@@ -223,6 +223,59 @@ describe("Grafana queries", () => {
     });
   });
 
+  it("forwards instant queries and min step, and shares answers for a few seconds", async () => {
+    await connect();
+    signIn("alice");
+    const now = Date.now();
+    const body = {
+      queries: [{ refId: "A", expr: "up", legend: "", instant: true, minStep: "5m" }],
+      from: now - 3_600_000,
+      to: now,
+      maxDataPoints: 400,
+    };
+    const first = await call(queryRoute.POST, { body });
+    expect(first.status).toBe(200);
+    const queriesSent = () => mocked!.seen.filter((s) => s.url.endsWith("/api/ds/query"));
+    const sent = JSON.parse(String(queriesSent()[0]!.init?.body));
+    expect(sent.queries[0]).toMatchObject({ instant: true, range: false, interval: "5m" });
+    // Both ends snap to the step, so the window lines up between refreshes.
+    expect(Number(sent.to) % 10_000).toBe(0);
+    expect(first.body.window).toEqual({ from: Number(sent.from), to: Number(sent.to) });
+
+    // The same chart a moment later is answered from the cache.
+    const second = await call(queryRoute.POST, {
+      body: { ...body, to: now + 1, from: now - 3_600_000 + 1 },
+    });
+    expect(second.body.series).toEqual(first.body.series);
+    expect(queriesSent()).toHaveLength(1);
+
+    const badStep = await call(queryRoute.POST, {
+      body: { ...body, queries: [{ refId: "A", expr: "up", minStep: "five minutes" }] },
+    });
+    expect(badStep.status).toBe(400);
+  });
+
+  it("names series Auto, Verbose or from a template", async () => {
+    await connect();
+    const frame = (job: string) => ({
+      schema: {
+        fields: [
+          { name: "Time", type: "time" },
+          { name: "Value", type: "number", labels: { __name__: "up", job, instance: "x:1" } },
+        ],
+      },
+      data: { values: [[1000], [1]] },
+    });
+    const names = (legend: string) =>
+      grafana.framesToSeries("A", [frame("api"), frame("web")], legend).map((s) => s.name);
+    expect(names("")).toEqual(["api", "web"]);
+    expect(names("__verbose")).toEqual([
+      'up{job="api", instance="x:1"}',
+      'up{job="web", instance="x:1"}',
+    ]);
+    expect(names("{{job}} on {{instance}}")).toEqual(["api on x:1", "web on x:1"]);
+  });
+
   it("keeps guests and signed-out visitors away from Grafana", async () => {
     await connect();
     const body = { queries: [{ refId: "A", expr: "up" }], from: 0, to: Date.now() };

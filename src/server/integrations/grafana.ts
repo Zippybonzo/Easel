@@ -1,6 +1,6 @@
 import { AppError, badRequest } from "@/lib/errors";
 import type { Series } from "@/lib/grafana/config";
-import { formatLegend, seriesName } from "@/lib/grafana/config";
+import { autoNames, formatLegend, legendFormatFor, seriesName } from "@/lib/grafana/config";
 import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { localCached, localDelete, localGet, localSet } from "../cache/local";
@@ -320,7 +320,13 @@ export async function promResource(
 // ---------------------------------------------------------------------------------------------
 // Queries
 
-export type QueryInput = { refId: string; expr: string; legend: string };
+export type QueryInput = {
+  refId: string;
+  expr: string;
+  legend: string;
+  instant?: boolean;
+  minStep?: string;
+};
 
 type Frame = {
   schema?: {
@@ -342,9 +348,13 @@ type DsQueryResponse = {
 
 const MAX_SERIES = 120;
 
-/** Flattens Grafana data frames into one series per number field. */
+/**
+ * Flattens Grafana data frames into one series per number field, named the way the query's
+ * legend asks: Auto (the labels that tell its series apart), Verbose (every label), or a
+ * custom {{label}} template.
+ */
 export function framesToSeries(refId: string, frames: Frame[], legend: string): Series[] {
-  const out: Series[] = [];
+  const out: (Series & { fallback: string; fromDs: string | undefined })[] = [];
   for (const frame of frames) {
     const fields = frame.schema?.fields ?? [];
     const values = frame.data?.values ?? [];
@@ -355,16 +365,12 @@ export function framesToSeries(refId: string, frames: Frame[], legend: string): 
       if (index === timeIndex || field.type !== "number") return;
       const column = (values[index] ?? []) as (number | null)[];
       const labels = { ...(field.labels ?? {}) };
-      const fallback =
-        field.config?.displayNameFromDS ||
-        field.config?.displayName ||
-        (Object.keys(labels).length
-          ? seriesName(labels)
-          : frame.schema?.name || field.name || refId);
       out.push({
         refId,
-        name: formatLegend(legend, labels, fallback) || fallback,
+        name: "",
         labels,
+        fallback: frame.schema?.name || field.name || refId,
+        fromDs: field.config?.displayNameFromDS || field.config?.displayName,
         points: times.map((t, i) => {
           const v = column[i];
           return [Number(t), typeof v === "number" && Number.isFinite(v) ? v : null];
@@ -372,7 +378,20 @@ export function framesToSeries(refId: string, frames: Frame[], legend: string): 
       });
     });
   }
-  return out;
+  const template = legendFormatFor(legend);
+  const auto = !legend
+    ? autoNames(
+        out.map((s) => s.labels),
+        out[0]?.fallback ?? refId,
+      )
+    : null;
+  return out.map(({ fallback, fromDs, ...series }, i) => {
+    let name: string;
+    if (template) name = fromDs || formatLegend(template, series.labels, fallback);
+    else if (auto) name = auto[i] || fallback;
+    else name = Object.keys(series.labels).length ? seriesName(series.labels) : fallback;
+    return { ...series, name: name || fallback };
+  });
 }
 
 export async function runQueries(
@@ -390,11 +409,13 @@ export async function runQueries(
       refId: q.refId,
       datasource: { uid: datasource.uid, type: datasource.type },
       expr: q.expr,
-      legendFormat: q.legend || undefined,
-      range: true,
-      instant: false,
+      legendFormat: legendFormatFor(q.legend),
+      range: !q.instant,
+      instant: !!q.instant,
       format: "time_series",
       intervalMs,
+      // Grafana's "Min step": the step never drops below it however wide the chart is.
+      ...(q.minStep ? { interval: q.minStep } : {}),
       maxDataPoints: window.maxDataPoints,
     })),
   };

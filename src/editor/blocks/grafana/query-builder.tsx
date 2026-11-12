@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import type { GrafanaQuery } from "@/lib/grafana/config";
+import { type GrafanaQuery, STEP_PATTERN, VERBOSE_LEGEND } from "@/lib/grafana/config";
 import {
   DEFAULT_RANGE,
   LABEL_OPS,
@@ -20,34 +20,38 @@ import { useConfirm } from "@/ui/confirm";
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
   Code2,
   Copy,
+  CopyPlus,
   Database,
   Eye,
   EyeOff,
+  Info,
   Plus,
   Trash2,
   X,
 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
-import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "@/ui/menu";
+import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
+import dynamic from "next/dynamic";
+import { type ReactNode, useState } from "react";
 import { type ComboItem, Combobox } from "./combobox";
-import { PromQLEditor } from "./promql-editor";
 import {
   fetchLabelNames,
   fetchLabelValues,
   fetchMetricMetadata,
   fetchMetricNames,
 } from "./use-grafana";
+
+// CodeMirror and the PromQL grammar only load once someone switches a query to code.
+const PromQLEditor = dynamic(() => import("./promql-editor").then((m) => m.PromQLEditor), {
+  ssr: false,
+  loading: () => <div className="easel-skeleton h-[34px] w-full rounded-[8px]" />,
+});
 
 const RANGE_SUGGESTIONS = ["$__rate_interval", "$__interval", "1m", "5m", "15m", "1h", "6h", "1d"];
 
@@ -57,6 +61,30 @@ const withBuilder = (query: GrafanaQuery, patch: Partial<GrafanaQuery>): Grafana
 };
 
 const regexEscape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A field label in Grafana's style, with an optional ⓘ that explains it. */
+export function FieldLabel({
+  children,
+  hint,
+  htmlFor,
+}: {
+  children: ReactNode;
+  hint?: string;
+  htmlFor?: string;
+}) {
+  return (
+    <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--text-secondary)]">
+      {htmlFor ? <label htmlFor={htmlFor}>{children}</label> : children}
+      {hint ? (
+        <Tooltip label={hint}>
+          <span className="inline-flex cursor-help text-[var(--text-tertiary)]" aria-label={hint}>
+            <Info size={12} />
+          </span>
+        </Tooltip>
+      ) : null}
+    </span>
+  );
+}
 
 function MetricPicker({
   query,
@@ -71,12 +99,13 @@ function MetricPicker({
     <Combobox
       value={query.metric}
       placeholder="Select a metric"
-      searchPlaceholder="Search metrics…"
+      searchPlaceholder="Search metrics by name or description…"
       triggerLabel="Metric"
       icon={<Database size={14} className="shrink-0 text-[var(--text-tertiary)]" />}
-      className="w-full sm:w-[300px]"
-      width={440}
+      className="w-full"
+      width={480}
       allowCustom
+      countNoun="metrics"
       empty="No metrics match"
       load={async () => {
         const [names, metadata] = await Promise.all([
@@ -128,9 +157,10 @@ function LabelRow({
         placeholder="Label"
         searchPlaceholder="Search labels…"
         triggerLabel="Label name"
-        className="w-[38%] min-w-[90px] max-w-[180px]"
+        className="w-[38%] min-w-[96px] max-w-[190px]"
         width={280}
         allowCustom
+        countNoun="labels"
         load={async () =>
           (await fetchLabelNames(datasourceUid, others))
             .filter((l) => l !== "__name__")
@@ -145,7 +175,7 @@ function LabelRow({
           value: op,
           label: <span className="font-mono">{op}</span>,
         }))}
-        className="h-8 shrink-0 px-1.5"
+        className="h-8 shrink-0 rounded-[8px] bg-[var(--bg-input)] px-1.5 shadow-[inset_0_0_0_1px_var(--border)]"
       />
       <Combobox
         value={filter.value}
@@ -155,6 +185,7 @@ function LabelRow({
         className="min-w-0 flex-1"
         width={320}
         allowCustom
+        countNoun="values"
         disabled={!filter.label}
         load={async () =>
           (await fetchLabelValues(datasourceUid, filter.label, others)).map((value) => ({ value }))
@@ -213,11 +244,14 @@ function OperationCard({
   const selector = renderSelector(query.metric, query.labels);
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-1.5 rounded-[8px] bg-[var(--bg-secondary)] p-2 sm:w-[236px]">
-      <div className="flex min-w-0 items-center gap-1">
+    <div className="group/op flex w-full min-w-0 flex-col overflow-hidden rounded-[10px] bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border)] @min-[520px]:w-[232px]">
+      <div className="flex min-w-0 items-center gap-0.5 border-b border-[var(--border)] bg-[var(--bg-secondary)] py-1 pl-2.5 pr-1">
+        <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium">
+          {def.label}
+        </span>
         <Tooltip label={def.description}>
-          <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium">
-            {def.label}
+          <span className="flex h-6 w-6 cursor-help items-center justify-center text-[var(--text-tertiary)]">
+            <Info size={13} />
           </span>
         </Tooltip>
         <button
@@ -247,116 +281,169 @@ function OperationCard({
           <X size={13} />
         </button>
       </div>
-      {def.kind === "range" ? (
-        <label className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-          <span className="w-[52px] shrink-0">Range</span>
-          <Input
-            value={op.range ?? DEFAULT_RANGE}
-            list="grafana-range-suggestions"
-            onChange={(e) => set({ range: e.target.value })}
-            onKeyDown={(e) => e.stopPropagation()}
-            className="h-7 font-mono text-[12px]"
-          />
-        </label>
-      ) : null}
-      {def.param !== undefined && def.kind !== "agg" ? (
-        <label className="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-          <span className="w-[52px] shrink-0">{def.paramLabel ?? "Value"}</span>
-          <Input
-            type="number"
-            step="any"
-            value={op.param ?? def.param}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              if (e.target.value !== "" && Number.isFinite(n)) set({ param: n });
-            }}
-            onKeyDown={(e) => e.stopPropagation()}
-            className="h-7 tabular-nums text-[12px]"
-          />
-        </label>
-      ) : null}
-      {grouped ? (
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
-            <Select
-              value={op.without ? "without" : "by"}
-              onValueChange={(v) => set({ without: v === "without" || undefined })}
-              options={[
-                { value: "by", label: "By" },
-                { value: "without", label: "Without" },
-              ]}
-              className="h-6 px-1 text-[12px]"
+      <div className="flex flex-col gap-2 p-2.5">
+        {def.kind === "range" ? (
+          <label className="flex flex-col gap-1">
+            <FieldLabel hint="How far back each point looks. $__rate_interval lets Grafana pick a safe window for rate().">
+              Range
+            </FieldLabel>
+            <Input
+              value={op.range ?? DEFAULT_RANGE}
+              list="grafana-range-suggestions"
+              onChange={(e) => set({ range: e.target.value })}
+              onKeyDown={(e) => e.stopPropagation()}
+              className="h-7 font-mono text-[12px]"
             />
-            <span className="text-[var(--text-tertiary)]">labels</span>
-          </div>
-          <div className="flex flex-wrap gap-1">
-            {(op.by ?? []).map((label) => (
-              <span
-                key={label}
-                className="inline-flex h-6 items-center gap-0.5 rounded-[6px] bg-[var(--bg-primary)] pl-1.5 font-mono text-[12px] shadow-[inset_0_0_0_1px_var(--border)]"
-              >
-                {label}
-                <button
-                  type="button"
-                  aria-label={`Remove ${label}`}
-                  className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-                  onClick={() => set({ by: (op.by ?? []).filter((l) => l !== label) })}
+          </label>
+        ) : null}
+        {def.param !== undefined && def.kind !== "agg" ? (
+          <label className="flex flex-col gap-1">
+            <FieldLabel>{def.paramLabel ?? "Value"}</FieldLabel>
+            <Input
+              type="number"
+              step="any"
+              value={op.param ?? def.param}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                if (e.target.value !== "" && Number.isFinite(n)) set({ param: n });
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+              className="h-7 tabular-nums text-[12px]"
+            />
+          </label>
+        ) : null}
+        {grouped ? (
+          <div className="flex flex-col gap-1">
+            <div
+              role="radiogroup"
+              aria-label="Grouping"
+              className="easel-segmented flex w-fit rounded-[7px] bg-[var(--bg-secondary)] p-0.5"
+            >
+              {(["by", "without"] as const).map((mode) => {
+                const on = (mode === "without") === !!op.without;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    data-active={on || undefined}
+                    onClick={() => set({ without: mode === "without" || undefined })}
+                    className="h-5 rounded-[5px] px-2 text-[11px] font-medium text-[var(--text-secondary)]"
+                  >
+                    {mode === "by" ? "By" : "Without"}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {(op.by ?? []).map((label) => (
+                <span
+                  key={label}
+                  className="inline-flex h-6 items-center gap-0.5 rounded-[6px] bg-[var(--bg-secondary)] pl-1.5 font-mono text-[12px]"
                 >
-                  <X size={11} />
-                </button>
-              </span>
-            ))}
-            <Combobox
-              value=""
-              placeholder="Add label"
-              searchPlaceholder="Search labels…"
-              triggerLabel="Add a label"
-              className="h-6 w-[104px] text-[12px]"
-              width={260}
-              allowCustom
-              load={async () =>
-                (await fetchLabelNames(datasourceUid, selector))
-                  .filter((l) => l !== "__name__" && !(op.by ?? []).includes(l))
-                  .map((value) => ({ value }))
-              }
-              onChange={(label) => set({ by: [...(op.by ?? []), label] })}
-            />
+                  {label}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${label}`}
+                    className="flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+                    onClick={() => set({ by: (op.by ?? []).filter((l) => l !== label) })}
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+              <Combobox
+                value=""
+                placeholder="Add label"
+                searchPlaceholder="Search labels…"
+                triggerLabel="Add a label"
+                className="h-6 w-[104px] text-[12px]"
+                width={260}
+                allowCustom
+                load={async () =>
+                  (await fetchLabelNames(datasourceUid, selector))
+                    .filter((l) => l !== "__name__" && !(op.by ?? []).includes(l))
+                    .map((value) => ({ value }))
+                }
+                onChange={(label) => set({ by: [...(op.by ?? []), label] })}
+              />
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+        {def.kind === "fn" ? (
+          <p className="text-[12px] leading-4 text-[var(--text-tertiary)]">{def.description}</p>
+        ) : null}
+      </div>
     </div>
   );
 }
 
-const GROUP_ORDER = ["Range functions", "Aggregations", "Functions", "Binary operations"] as const;
-
+/** Grafana's "+ Operations": every operation, grouped, searchable by name and description. */
 function AddOperation({ onAdd }: { onAdd: (id: string) => void }) {
   return (
-    <Menu>
-      <MenuTrigger asChild>
+    <Combobox
+      value=""
+      placeholder="Operations"
+      searchPlaceholder="Search operations…"
+      width={340}
+      empty="No operations match"
+      onChange={onAdd}
+      load={() =>
+        OPERATIONS.map((op) => ({
+          value: op.id,
+          label: op.label,
+          description: op.description,
+          group: op.group,
+        }))
+      }
+      trigger={
         <button
           type="button"
-          className="easel-hover flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="easel-hover flex h-8 items-center gap-1.5 self-center rounded-[8px] px-2.5 text-[13px] font-medium text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
         >
           <Plus size={14} />
-          Operation
+          Operations
         </button>
-      </MenuTrigger>
-      <MenuContent className="w-[220px]">
-        {GROUP_ORDER.map((group) => (
-          <MenuSub key={group}>
-            <MenuSubTrigger>{group}</MenuSubTrigger>
-            <MenuSubContent className="w-[280px]">
-              {OPERATIONS.filter((op) => op.group === group).map((op) => (
-                <MenuItem key={op.id} description={op.description} onSelect={() => onAdd(op.id)}>
-                  <span className="font-mono text-[13px]">{op.label}</span>
-                </MenuItem>
-              ))}
-            </MenuSubContent>
-          </MenuSub>
-        ))}
-      </MenuContent>
-    </Menu>
+      }
+    />
+  );
+}
+
+function PromQLPreview({ expr }: { expr: string }) {
+  const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex min-w-0 items-start gap-1 rounded-[8px] bg-[var(--bg-secondary)] py-1.5 pl-2.5 pr-1">
+      <code
+        className={cn(
+          "min-w-0 flex-1 break-all py-0.5 font-mono text-[12px] leading-5",
+          expr ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]",
+        )}
+      >
+        {expr || "Pick a metric to start a query"}
+      </code>
+      {expr ? (
+        <Tooltip label={copied ? "Copied" : "Copy PromQL"}>
+          <button
+            type="button"
+            aria-label="Copy PromQL"
+            className={iconButtonSmClass}
+            onClick={() =>
+              void navigator.clipboard.writeText(expr).then(
+                () => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1200);
+                },
+                () => toast("Couldn’t copy the query", { tone: "error" }),
+              )
+            }
+          >
+            {copied ? <Check size={13} /> : <Copy size={13} />}
+          </button>
+        </Tooltip>
+      ) : null}
+    </div>
   );
 }
 
@@ -370,16 +457,18 @@ function Builder({
   onChange: (next: GrafanaQuery) => void;
 }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid gap-3 md:grid-cols-[auto_minmax(0,1fr)]">
+    <div className="flex flex-col gap-3.5">
+      <div className="grid gap-3 @min-[620px]:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-[12px] font-medium text-[var(--text-secondary)]">Metric</span>
+          <FieldLabel hint="The series to read. Search by name, or by the help text Prometheus has for it.">
+            Metric
+          </FieldLabel>
           <MetricPicker query={query} datasourceUid={datasourceUid} onChange={onChange} />
         </div>
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-[12px] font-medium text-[var(--text-secondary)]">
+          <FieldLabel hint="Keep only the series whose labels match. =~ and !~ take a regular expression.">
             Label filters
-          </span>
+          </FieldLabel>
           {query.labels.map((filter, index) => (
             <LabelRow
               key={index}
@@ -407,20 +496,31 @@ function Builder({
         </div>
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[12px] font-medium text-[var(--text-secondary)]">Operations</span>
-        <div className="flex flex-wrap items-start gap-2">
+        <FieldLabel hint="Applied left to right, each wrapping the result before it.">
+          Operations
+        </FieldLabel>
+        <div className="flex flex-wrap items-stretch gap-1.5">
           {query.ops.map((op, index) => {
             const def = opDef(op.id);
             return def ? (
-              <OperationCard
+              <div
                 key={`${op.id}-${index}`}
-                op={op}
-                def={def}
-                index={index}
-                query={query}
-                datasourceUid={datasourceUid}
-                onChange={onChange}
-              />
+                className="flex w-full items-stretch gap-1.5 @min-[520px]:w-auto"
+              >
+                <OperationCard
+                  op={op}
+                  def={def}
+                  index={index}
+                  query={query}
+                  datasourceUid={datasourceUid}
+                  onChange={onChange}
+                />
+                <ArrowRight
+                  size={14}
+                  aria-hidden
+                  className="hidden shrink-0 self-center text-[var(--text-quaternary)] @min-[520px]:block"
+                />
+              </div>
             ) : null;
           })}
           <AddOperation
@@ -433,21 +533,140 @@ function Builder({
           <option key={r} value={r} />
         ))}
       </datalist>
-      <div className="min-w-0 rounded-[8px] bg-[var(--bg-secondary)] px-2.5 py-1.5">
-        <code className="block break-all font-mono text-[12px] leading-5 text-[var(--text-secondary)]">
-          {query.expr || "Pick a metric to start a query"}
-        </code>
-      </div>
+      <PromQLPreview expr={query.expr} />
     </div>
   );
 }
 
-/** One query: the builder or a PromQL editor, its legend format, and its controls. */
+type LegendMode = "auto" | "verbose" | "custom";
+const legendMode = (legend: string): LegendMode =>
+  !legend ? "auto" : legend === VERBOSE_LEGEND ? "verbose" : "custom";
+
+/** Grafana's per-query "Options": legend, min step and query type, collapsed to a summary. */
+function QueryOptions({
+  query,
+  onChange,
+}: {
+  query: GrafanaQuery;
+  onChange: (next: GrafanaQuery) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState(query.minStep);
+  const mode = legendMode(query.legend);
+  const stepInvalid = !!step && !STEP_PATTERN.test(step);
+  const summary = [
+    `Legend: ${mode === "custom" ? query.legend : mode === "auto" ? "Auto" : "Verbose"}`,
+    `Min step: ${query.minStep || "auto"}`,
+    `Type: ${query.type === "instant" ? "Instant" : "Range"}`,
+  ].join(" · ");
+
+  return (
+    <div className="rounded-[8px] bg-[var(--bg-secondary)]">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full min-w-0 items-center gap-1.5 rounded-[8px] px-2 py-1.5 text-left text-[13px] font-medium hover:bg-[var(--bg-hover)]"
+      >
+        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        Options
+        {!open ? (
+          <span className="min-w-0 truncate pl-1 font-normal text-[12px] text-[var(--text-tertiary)]">
+            {summary}
+          </span>
+        ) : null}
+      </button>
+      {open ? (
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3 px-3 pb-3 pt-1">
+          <div className="flex flex-col gap-1">
+            <FieldLabel hint="Auto names series by the labels that tell them apart. Verbose shows every label. Custom takes a template such as {{instance}}.">
+              Legend
+            </FieldLabel>
+            <div className="flex items-center gap-1.5">
+              <Select
+                value={mode}
+                onValueChange={(v) =>
+                  onChange({
+                    ...query,
+                    legend: v === "auto" ? "" : v === "verbose" ? VERBOSE_LEGEND : "{{instance}}",
+                  })
+                }
+                options={[
+                  { value: "auto", label: "Auto" },
+                  { value: "verbose", label: "Verbose" },
+                  { value: "custom", label: "Custom" },
+                ]}
+                className="h-8 w-[110px] rounded-[8px] bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)]"
+              />
+              {mode === "custom" ? (
+                <Input
+                  value={query.legend}
+                  aria-label="Legend template"
+                  placeholder="{{instance}}"
+                  onChange={(e) => onChange({ ...query, legend: e.target.value || "{{instance}}" })}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  className="w-[180px] font-mono text-[12px]"
+                />
+              ) : null}
+            </div>
+          </div>
+          <label className="flex flex-col gap-1">
+            <FieldLabel hint="The smallest gap between points, such as 1m or 5m. Leave empty to fit the chart’s width.">
+              Min step
+            </FieldLabel>
+            <Input
+              value={step}
+              placeholder="auto"
+              aria-invalid={stepInvalid || undefined}
+              onChange={(e) => {
+                setStep(e.target.value.trim());
+                const next = e.target.value.trim();
+                if (!next || STEP_PATTERN.test(next)) onChange({ ...query, minStep: next });
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+              className={cn(
+                "w-[96px] font-mono text-[12px]",
+                stepInvalid && "shadow-[inset_0_0_0_1px_var(--danger)]",
+              )}
+            />
+          </label>
+          <div className="flex flex-col gap-1">
+            <FieldLabel hint="Range draws the query over time. Instant reads one value at the end of the range, which is quicker for stats, gauges and tables.">
+              Type
+            </FieldLabel>
+            <div
+              role="radiogroup"
+              aria-label="Query type"
+              className="easel-segmented flex h-8 rounded-[8px] bg-[var(--bg-primary)] p-0.5 shadow-[inset_0_0_0_1px_var(--border)]"
+            >
+              {(["range", "instant"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="radio"
+                  aria-checked={query.type === t}
+                  data-active={query.type === t || undefined}
+                  onClick={() => onChange({ ...query, type: t })}
+                  className="rounded-[6px] px-3 text-[12px] font-medium text-[var(--text-secondary)]"
+                >
+                  {t === "range" ? "Range" : "Instant"}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** One query: the builder or a PromQL editor, its options, and its controls. */
 export function QueryRow({
   query,
   datasourceUid,
   error,
   canRemove,
+  canDuplicate,
   onChange,
   onRemove,
   onDuplicate,
@@ -457,12 +676,14 @@ export function QueryRow({
   datasourceUid: string;
   error?: string;
   canRemove: boolean;
+  canDuplicate: boolean;
   onChange: (next: GrafanaQuery) => void;
   onRemove: () => void;
   onDuplicate: () => void;
   onRun: () => void;
 }) {
   const confirm = useConfirm();
+  const [collapsed, setCollapsed] = useState(false);
 
   const setMode = async (mode: "builder" | "code") => {
     if (mode === query.mode) return;
@@ -481,19 +702,40 @@ export function QueryRow({
   return (
     <section
       className={cn(
-        "flex flex-col gap-3 rounded-[10px] p-3 shadow-[inset_0_0_0_1px_var(--border)]",
-        query.hide && "opacity-60",
+        "flex flex-col rounded-[12px] bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border)]",
+        error && "shadow-[inset_0_0_0_1px_var(--color-text-red)]",
       )}
       aria-label={`Query ${query.refId}`}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="flex h-6 min-w-6 items-center justify-center rounded-[6px] bg-[var(--accent-bg)] px-1.5 font-mono text-[12px] font-semibold text-[var(--accent)]">
+      <header className="flex min-w-0 flex-wrap items-center gap-2 rounded-t-[12px] border-b border-[var(--border)] px-2 py-1.5">
+        <button
+          type="button"
+          aria-label={collapsed ? `Expand query ${query.refId}` : `Collapse query ${query.refId}`}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((c) => !c)}
+          className={iconButtonSmClass}
+        >
+          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+        </button>
+        <span
+          className={cn(
+            "flex h-6 min-w-6 items-center justify-center rounded-[6px] bg-[var(--accent-bg)] px-1.5 font-mono text-[12px] font-semibold text-[var(--accent)]",
+            query.hide && "bg-[var(--bg-active)] text-[var(--text-tertiary)]",
+          )}
+        >
           {query.refId}
         </span>
+        {collapsed || query.hide ? (
+          <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-[var(--text-secondary)]">
+            {query.expr || "Empty query"}
+          </code>
+        ) : (
+          <span className="flex-1" />
+        )}
         <div
           role="radiogroup"
           aria-label="Query mode"
-          className="flex rounded-[8px] bg-[var(--bg-secondary)] p-0.5"
+          className="easel-segmented flex rounded-[8px] bg-[var(--bg-secondary)] p-0.5"
         >
           {(["builder", "code"] as const).map((mode) => (
             <button
@@ -501,29 +743,15 @@ export function QueryRow({
               type="button"
               role="radio"
               aria-checked={query.mode === mode}
+              data-active={query.mode === mode || undefined}
               onClick={() => void setMode(mode)}
-              className={cn(
-                "flex h-6 items-center gap-1 rounded-[6px] px-2 text-[12px] font-medium",
-                query.mode === mode
-                  ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
-              )}
+              className="flex h-6 items-center gap-1 rounded-[6px] px-2.5 text-[12px] font-medium text-[var(--text-secondary)]"
             >
               {mode === "code" ? <Code2 size={12} /> : null}
               {mode === "builder" ? "Builder" : "Code"}
             </button>
           ))}
         </div>
-        <label className="ml-auto flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-          <span className="shrink-0">Legend</span>
-          <Input
-            value={query.legend}
-            placeholder="Auto, or {{instance}}"
-            onChange={(e) => onChange({ ...query, legend: e.target.value })}
-            onKeyDown={(e) => e.stopPropagation()}
-            className="h-7 w-[150px] font-mono text-[12px]"
-          />
-        </label>
         <div className="flex items-center">
           <Tooltip label={query.hide ? "Show query" : "Hide query"}>
             <button
@@ -540,10 +768,11 @@ export function QueryRow({
             <button
               type="button"
               aria-label="Duplicate query"
+              disabled={!canDuplicate}
               onClick={onDuplicate}
               className={iconButtonSmClass}
             >
-              <Copy size={14} />
+              <CopyPlus size={14} />
             </button>
           </Tooltip>
           {canRemove ? (
@@ -559,29 +788,34 @@ export function QueryRow({
             </Tooltip>
           ) : null}
         </div>
-      </div>
-      {query.mode === "builder" ? (
-        <Builder query={query} datasourceUid={datasourceUid} onChange={onChange} />
-      ) : (
-        <div className="flex flex-col gap-1">
-          <PromQLEditor
-            value={query.expr}
-            datasourceUid={datasourceUid}
-            onChange={(expr) => onChange({ ...query, expr })}
-            onRun={onRun}
-          />
-          <span className="text-[12px] text-[var(--text-tertiary)]">
-            Autocomplete suggests functions, metrics and labels. Ctrl or ⌘ + Enter runs it.
-          </span>
+      </header>
+      {!collapsed ? (
+        <div className={cn("@container flex flex-col gap-3 p-3", query.hide && "opacity-60")}>
+          {query.mode === "builder" ? (
+            <Builder query={query} datasourceUid={datasourceUid} onChange={onChange} />
+          ) : (
+            <div className="flex flex-col gap-1">
+              <PromQLEditor
+                value={query.expr}
+                datasourceUid={datasourceUid}
+                onChange={(expr) => onChange({ ...query, expr })}
+                onRun={onRun}
+              />
+              <span className="text-[12px] text-[var(--text-tertiary)]">
+                Autocomplete suggests functions, metrics and labels. Ctrl or ⌘ + Enter runs it.
+              </span>
+            </div>
+          )}
+          <QueryOptions query={query} onChange={onChange} />
+          {error ? (
+            <p
+              role="alert"
+              className="break-words rounded-[8px] bg-[var(--color-bg-red)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--color-text-red)]"
+            >
+              {error}
+            </p>
+          ) : null}
         </div>
-      )}
-      {error ? (
-        <p
-          role="alert"
-          className="break-words rounded-[8px] bg-[var(--color-bg-red)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--color-text-red)]"
-        >
-          {error}
-        </p>
       ) : null}
     </section>
   );

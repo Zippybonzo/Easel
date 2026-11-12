@@ -7,11 +7,10 @@ import {
   type Series,
   colorForValue,
   formatValue,
-  rangeMs,
   reduceSeries,
   thresholdHex,
 } from "@/lib/grafana/config";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -199,10 +198,12 @@ function TimeChart({
   config,
   items,
   width,
+  window,
 }: {
   config: GrafanaConfig;
   items: Prepared[];
   width: number;
+  window: { from: number; to: number };
 }) {
   const [hidden, toggle] = useLegendToggle(items.map((i) => i.key));
   const rows = useMemo(() => toRows(items), [items]);
@@ -210,9 +211,8 @@ function TimeChart({
     () => new Map(items.map((i) => [i.key, reduceSeries(i.series.points, "last")])),
     [items],
   );
-  const span = rangeMs(config.range);
+  const span = window.to - window.from;
   const formatTime = useMemo(() => timeFormatter(span), [span]);
-  const now = Date.now();
   const narrow = width < 360;
   const legend =
     config.legend === "hidden" || items.length === 0
@@ -245,7 +245,7 @@ function TimeChart({
       dataKey="t"
       type="number"
       scale="time"
-      domain={[now - span, now]}
+      domain={[window.from, window.to]}
       tickFormatter={formatTime}
       tick={tick}
       axisLine={{ stroke: "var(--border)" }}
@@ -665,15 +665,20 @@ function TablePanel({
   );
 }
 
-/** Loaded on demand, so recharts only downloads for pages with a Grafana block. */
-export default function GrafanaChart({
+/**
+ * Loaded on demand, so recharts only downloads for pages with a Grafana block. Memoised:
+ * recharts redraws every point on render, so nothing outside the data should trigger one.
+ */
+function GrafanaChart({
   config,
   series,
   width,
+  window,
 }: {
   config: GrafanaConfig;
   series: Series[];
   width: number;
+  window: { from: number; to: number };
 }) {
   const items = useMemo(() => prepare(series), [series]);
   if (!items.length || items.every((i) => !i.series.points.length))
@@ -688,6 +693,8 @@ export default function GrafanaChart({
     case "table":
       return <TablePanel config={config} items={items} width={width} />;
     default:
-      return <TimeChart config={config} items={items} width={width} />;
+      return <TimeChart config={config} items={items} width={width} window={window} />;
   }
 }
+
+export default memo(GrafanaChart);
