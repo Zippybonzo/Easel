@@ -108,6 +108,9 @@ export class GrafanaError extends AppError {
 
 const grafanaError = (status: number, message: string) => new GrafanaError(status, message);
 
+/** Names Easel in Grafana's logs and keeps proxies in front of Grafana from rejecting it. */
+export const GRAFANA_USER_AGENT = "Easel-Grafana/1.0";
+
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
 async function readCapped(res: Response): Promise<string> {
@@ -174,6 +177,9 @@ export async function grafanaRequest(
       headers: {
         authorization: `Bearer ${conn.token}`,
         accept: "application/json",
+        // Workers send no User-Agent of their own, and Cloudflare's Browser Integrity Check
+        // blocks requests without one when Grafana sits behind Cloudflare.
+        "user-agent": GRAFANA_USER_AGENT,
         ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
       },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,

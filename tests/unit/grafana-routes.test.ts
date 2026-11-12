@@ -96,8 +96,10 @@ describe("Grafana settings", () => {
     expect(JSON.stringify(res.body)).not.toContain(TOKEN);
     // Only PromQL data sources are offered.
     expect(res.body.datasources.map((d: { uid: string }) => d.uid)).toEqual(["prom"]);
-    const auth = new Headers(mocked!.seen[0]!.init?.headers).get("authorization");
-    expect(auth).toBe(`Bearer ${TOKEN}`);
+    const sent = new Headers(mocked!.seen[0]!.init?.headers);
+    expect(sent.get("authorization")).toBe(`Bearer ${TOKEN}`);
+    // Without one, Cloudflare's Browser Integrity Check blocks the request in front of Grafana.
+    expect(sent.get("user-agent")).toBe("Easel-Grafana/1.0");
 
     const read = await call(settingsRoute.GET);
     expect(read.body).toMatchObject({ configured: true, url: GRAFANA, tokenHint: "…abcd" });
