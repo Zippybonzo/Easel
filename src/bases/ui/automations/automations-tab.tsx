@@ -6,13 +6,16 @@ import { relativeTime } from "@/lib/time";
 import { useWorkspace } from "@/ui/app/providers";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
+import { useConfirm } from "@/ui/confirm";
 import { EmptyState } from "@/ui/empty-state";
+import { ArrowDown, ArrowUp } from "@/ui/icons";
 import { Input, Select, Switch, Textarea } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { RevealOnReady } from "@/ui/reveal";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type AutomationDTO,
@@ -56,6 +59,15 @@ import { type Token, tokensFor } from "./tokens";
 
 const label = "mb-1 block text-[12px] font-medium text-[var(--text-secondary)]";
 const selectBox = "h-8 w-full shadow-[inset_0_0_0_1px_var(--border)]";
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 
 let stepCounter = 0;
 const newStepId = (type: string) =>
@@ -155,20 +167,22 @@ function TemplateInput({
       )}
       {!disabled ? (
         <Popover>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label="Insert a value"
-              className="easel-hover absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)]"
-            >
-              <Braces size={14} />
-            </button>
-          </PopoverTrigger>
+          <Tooltip label="Insert a value">
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label="Insert a value"
+                className="easel-hover absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--accent)]"
+              >
+                <Braces size={14} aria-hidden />
+              </button>
+            </PopoverTrigger>
+          </Tooltip>
           <PopoverContent align="end" className="w-[280px] p-1">
             <div className="easel-scroll max-h-[320px] overflow-y-auto">
               {groups.map((g) => (
                 <div key={g}>
-                  <div className="px-2 pb-0.5 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">
+                  <div className="px-2 pb-0.5 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
                     {g}
                   </div>
                   {tokens
@@ -178,10 +192,10 @@ function TemplateInput({
                         key={t.path}
                         type="button"
                         onClick={() => insert(t.path)}
-                        className="easel-hover flex h-[28px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[13px] hover:bg-[var(--bg-hover)]"
+                        className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
                       >
-                        <span className="truncate">{t.label}</span>
-                        <code className="ml-auto max-w-[110px] truncate text-[11px] text-[var(--text-tertiary)]">
+                        <span className="min-w-0 truncate">{t.label}</span>
+                        <code className="ml-auto max-w-[110px] shrink-0 truncate text-[11px] text-[var(--text-tertiary)]">
                           {t.path}
                         </code>
                       </button>
@@ -245,16 +259,18 @@ function ConditionEditor({
             ) : (
               <span />
             )}
-            <Button
-              size="iconSm"
-              variant="subtle"
-              aria-label="Remove condition"
-              onClick={() =>
-                onChange({ ...group, conditions: group.conditions.filter((_, j) => j !== i) })
-              }
-            >
-              <X size={13} />
-            </Button>
+            <Tooltip label="Remove condition">
+              <Button
+                size="iconSm"
+                variant="subtle"
+                aria-label="Remove condition"
+                onClick={() =>
+                  onChange({ ...group, conditions: group.conditions.filter((_, j) => j !== i) })
+                }
+              >
+                <X size={14} aria-hidden />
+              </Button>
+            </Tooltip>
           </div>
         );
       })}
@@ -269,17 +285,17 @@ function ConditionEditor({
           })
         }
       >
-        <Plus size={14} /> Condition
+        <Plus size={14} aria-hidden /> Add condition
       </Button>
     </div>
   );
 }
 
 const STEP_ICON: Partial<Record<Step["type"], React.ReactNode>> = {
-  branch: <GitBranch size={14} />,
-  repeat: <Repeat2 size={14} />,
-  delay: <Clock size={14} />,
-  set_vars: <Braces size={14} />,
+  branch: <GitBranch size={15} />,
+  repeat: <Repeat2 size={15} />,
+  delay: <Clock size={15} />,
+  set_vars: <Braces size={15} />,
 };
 
 function StepList({
@@ -301,6 +317,7 @@ function StepList({
           key={s.id}
           step={s}
           index={i}
+          total={steps.length}
           ctx={ctx}
           inRepeat={nested === "repeat" || ctx.inRepeat}
           onChange={(next) => onChange(steps.map((x, j) => (j === i ? next : x)))}
@@ -316,8 +333,12 @@ function StepList({
       ))}
       <Menu modal={false}>
         <MenuTrigger asChild>
-          <Button size="sm" variant="subtle" className="self-start">
-            <Plus size={14} /> Add {nested ? "step" : "action"}
+          <Button
+            size="sm"
+            variant="subtle"
+            className="self-start data-[state=open]:bg-[var(--bg-hover)]"
+          >
+            <Plus size={14} aria-hidden /> Add {nested ? "step" : "action"}
           </Button>
         </MenuTrigger>
         <MenuContent className="w-[230px]">
@@ -362,6 +383,7 @@ type EditorCtx = {
 function StepCard({
   step,
   index,
+  total,
   ctx,
   inRepeat,
   onChange,
@@ -370,6 +392,7 @@ function StepCard({
 }: {
   step: Step;
   index: number;
+  total: number;
   ctx: EditorCtx;
   inRepeat: boolean;
   onChange: (s: Step) => void;
@@ -424,7 +447,9 @@ function StepCard({
         {Object.entries(values).map(([fieldId, tpl]) => (
           <div key={fieldId} className="grid grid-cols-[150px_1fr_28px] items-center gap-1.5">
             <span className="truncate text-[13px]">
-              {fields.find((f) => f.id === fieldId)?.name ?? "Deleted field"}
+              {fields.find((f) => f.id === fieldId)?.name ?? (
+                <span className="text-[var(--text-tertiary)]">Deleted field</span>
+              )}
             </span>
             <TemplateInput
               value={tpl}
@@ -432,35 +457,43 @@ function StepCard({
               tokens={tokens}
               placeholder="Text, or {{ a value }}"
             />
-            <Button
-              size="iconSm"
-              variant="subtle"
-              aria-label="Remove"
-              onClick={() => {
-                const { [fieldId]: _, ...rest } = values;
-                set(rest);
-              }}
-            >
-              <X size={13} />
-            </Button>
+            <Tooltip label="Remove field">
+              <Button
+                size="iconSm"
+                variant="subtle"
+                aria-label="Remove field"
+                onClick={() => {
+                  const { [fieldId]: _, ...rest } = values;
+                  set(rest);
+                }}
+              >
+                <X size={14} aria-hidden />
+              </Button>
+            </Tooltip>
           </div>
         ))}
-        <Menu modal={false}>
-          <MenuTrigger asChild>
-            <Button size="sm" variant="subtle" className="self-start">
-              <Plus size={14} /> Field
-            </Button>
-          </MenuTrigger>
-          <MenuContent>
-            {fields
-              .filter((f) => !(f.id in values))
-              .map((f) => (
-                <MenuItem key={f.id} onSelect={() => set({ ...values, [f.id]: "" })}>
-                  {f.name}
-                </MenuItem>
-              ))}
-          </MenuContent>
-        </Menu>
+        {fields.some((f) => !(f.id in values)) ? (
+          <Menu modal={false}>
+            <MenuTrigger asChild>
+              <Button
+                size="sm"
+                variant="subtle"
+                className="self-start data-[state=open]:bg-[var(--bg-hover)]"
+              >
+                <Plus size={14} aria-hidden /> Add field
+              </Button>
+            </MenuTrigger>
+            <MenuContent>
+              {fields
+                .filter((f) => !(f.id in values))
+                .map((f) => (
+                  <MenuItem key={f.id} onSelect={() => set({ ...values, [f.id]: "" })}>
+                    {f.name}
+                  </MenuItem>
+                ))}
+            </MenuContent>
+          </Menu>
+        ) : null}
       </div>
     );
   };
@@ -542,7 +575,7 @@ function StepCard({
           </div>
           <div>
             <span className={label}>Conditions (values may use {"{{tokens}}"})</span>
-            <div className="rounded-[10px] border border-[var(--border)]">
+            <div className="rounded-[8px] border border-[var(--border)]">
               <FilterEditor
                 fields={fieldsOf(step.tableId)}
                 value={step.filter}
@@ -563,7 +596,7 @@ function StepCard({
               value={step.target}
               onValueChange={(v) => onChange({ ...step, target: v as "workspace" | "custom" })}
               options={[
-                { value: "workspace", label: "The workspace's Discord channel" },
+                { value: "workspace", label: "The workspace’s Discord channel" },
                 { value: "custom", label: "Another webhook URL" },
               ]}
               className={selectBox}
@@ -637,16 +670,18 @@ function StepCard({
                   }
                   tokens={tokens}
                 />
-                <Button
-                  size="iconSm"
-                  variant="subtle"
-                  aria-label="Remove header"
-                  onClick={() =>
-                    onChange({ ...step, headers: step.headers.filter((_, j) => j !== i) })
-                  }
-                >
-                  <X size={13} />
-                </Button>
+                <Tooltip label="Remove header">
+                  <Button
+                    size="iconSm"
+                    variant="subtle"
+                    aria-label="Remove header"
+                    onClick={() =>
+                      onChange({ ...step, headers: step.headers.filter((_, j) => j !== i) })
+                    }
+                  >
+                    <X size={14} aria-hidden />
+                  </Button>
+                </Tooltip>
               </div>
             ))}
             <Button
@@ -657,7 +692,7 @@ function StepCard({
                 onChange({ ...step, headers: [...step.headers, { name: "", value: "" }] })
               }
             >
-              <Plus size={14} /> Header
+              <Plus size={14} aria-hidden /> Add header
             </Button>
           </div>
           {step.method !== "GET" ? (
@@ -683,23 +718,25 @@ function StepCard({
       body = (
         <div className="flex flex-col gap-3">
           {step.branches.map((b, bi) => (
-            <div key={bi} className="rounded-[10px] border border-[var(--border)] p-2.5">
-              <div className="mb-2 flex items-center">
+            <div key={bi} className="rounded-[8px] border border-[var(--border)] p-2.5">
+              <div className="mb-2 flex h-6 items-center">
                 <span className="text-[12px] font-medium text-[var(--text-secondary)]">
                   {bi === 0 ? "If" : "Otherwise, if"}
                 </span>
                 {step.branches.length > 1 ? (
-                  <Button
-                    size="iconSm"
-                    variant="subtle"
-                    className="ml-auto"
-                    aria-label="Remove branch"
-                    onClick={() =>
-                      onChange({ ...step, branches: step.branches.filter((_, j) => j !== bi) })
-                    }
-                  >
-                    <X size={13} />
-                  </Button>
+                  <Tooltip label="Remove branch">
+                    <Button
+                      size="iconSm"
+                      variant="subtle"
+                      className="ml-auto"
+                      aria-label="Remove branch"
+                      onClick={() =>
+                        onChange({ ...step, branches: step.branches.filter((_, j) => j !== bi) })
+                      }
+                    >
+                      <X size={14} aria-hidden />
+                    </Button>
+                  </Tooltip>
                 ) : null}
               </div>
               <ConditionEditor
@@ -748,10 +785,10 @@ function StepCard({
                 })
               }
             >
-              <Plus size={14} /> Otherwise if
+              <Plus size={14} aria-hidden /> Otherwise if
             </Button>
           ) : null}
-          <div className="rounded-[10px] border border-dashed border-[var(--border)] p-2.5">
+          <div className="rounded-[8px] border border-dashed border-[var(--border)] p-2.5">
             <span className="mb-2 block text-[12px] font-medium text-[var(--text-secondary)]">
               Otherwise
             </span>
@@ -859,14 +896,16 @@ function StepCard({
                 tokens={tokens}
                 placeholder="{{trigger.record.Price}} * 1.2"
               />
-              <Button
-                size="iconSm"
-                variant="subtle"
-                aria-label="Remove variable"
-                onClick={() => onChange({ ...step, vars: step.vars.filter((_, j) => j !== i) })}
-              >
-                <X size={13} />
-              </Button>
+              <Tooltip label="Remove variable">
+                <Button
+                  size="iconSm"
+                  variant="subtle"
+                  aria-label="Remove variable"
+                  onClick={() => onChange({ ...step, vars: step.vars.filter((_, j) => j !== i) })}
+                >
+                  <X size={14} aria-hidden />
+                </Button>
+              </Tooltip>
             </div>
           ))}
           <Button
@@ -880,10 +919,10 @@ function StepCard({
               })
             }
           >
-            <Plus size={14} /> Variable
+            <Plus size={14} aria-hidden /> Add variable
           </Button>
           <p className="text-[12px] text-[var(--text-tertiary)]">
-            Expressions use Easel's formula language, e.g. {"round({{vars.total}} / 3, 2)"}. Use
+            Expressions use Easel’s formula language, e.g. {"round({{vars.total}} / 3, 2)"}. Use
             them later as {"{{vars.name}}"}.
           </p>
         </div>
@@ -902,29 +941,57 @@ function StepCard({
         <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--bg-hover)] px-1 text-[11px] tabular-nums text-[var(--text-secondary)]">
           {index + 1}
         </span>
-        <span className="text-[14px] font-medium">{STEP_LABELS[step.type]}</span>
-        <code className="text-[11px] text-[var(--text-tertiary)]">{step.id}</code>
+        <span className="min-w-0 truncate text-[14px] font-medium">{STEP_LABELS[step.type]}</span>
+        <code className="shrink-0 text-[11px] text-[var(--text-tertiary)]">{step.id}</code>
         {result ? (
           <span
             className={cn(
-              "flex items-center gap-1 text-[12px]",
-              result.status === "ok" ? "text-[var(--color-text-green)]" : "text-[var(--danger)]",
+              "flex shrink-0 items-center gap-1 text-[12px] tabular-nums",
+              result.status === "ok"
+                ? "text-[var(--color-text-green)]"
+                : result.status === "error"
+                  ? "text-[var(--danger)]"
+                  : "text-[var(--text-tertiary)]",
             )}
           >
-            {result.status === "ok" ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
+            {result.status === "ok" ? (
+              <CheckCircle2 size={14} aria-label="Succeeded" />
+            ) : result.status === "error" ? (
+              <AlertCircle size={14} aria-label="Failed" />
+            ) : (
+              <Clock size={14} aria-label="Skipped" />
+            )}
             {result.ms} ms
           </span>
         ) : null}
-        <div className="ml-auto flex items-center">
-          <Button size="iconSm" variant="subtle" aria-label="Move up" onClick={() => onMove(-1)}>
-            ↑
-          </Button>
-          <Button size="iconSm" variant="subtle" aria-label="Move down" onClick={() => onMove(1)}>
-            ↓
-          </Button>
-          <Button size="iconSm" variant="subtle" aria-label="Remove step" onClick={onRemove}>
-            <Trash2 size={13} />
-          </Button>
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          <Tooltip label="Move up">
+            <Button
+              size="iconSm"
+              variant="subtle"
+              aria-label="Move up"
+              disabled={index === 0}
+              onClick={() => onMove(-1)}
+            >
+              <ArrowUp size={14} aria-hidden />
+            </Button>
+          </Tooltip>
+          <Tooltip label="Move down">
+            <Button
+              size="iconSm"
+              variant="subtle"
+              aria-label="Move down"
+              disabled={index === total - 1}
+              onClick={() => onMove(1)}
+            >
+              <ArrowDown size={14} aria-hidden />
+            </Button>
+          </Tooltip>
+          <Tooltip label="Remove step">
+            <Button size="iconSm" variant="subtle" aria-label="Remove step" onClick={onRemove}>
+              <Trash2 size={14} aria-hidden />
+            </Button>
+          </Tooltip>
         </div>
       </header>
       <div className="flex flex-col gap-3 p-3">{body}</div>
@@ -960,8 +1027,8 @@ function NotifyEditor({
           ))}
           <Popover>
             <PopoverTrigger asChild>
-              <Button size="sm" variant="subtle">
-                <Plus size={14} /> Choose
+              <Button size="sm" variant="subtle" className="data-[state=open]:bg-[var(--bg-hover)]">
+                <Plus size={14} aria-hidden /> Choose people
               </Button>
             </PopoverTrigger>
             <PopoverContent className="p-0">
@@ -999,7 +1066,14 @@ function NotifyEditor({
 function StepResult({ entry }: { entry: RunDTO["log"][number] }) {
   return (
     <details className="border-t border-[var(--border)] px-3 py-2 text-[12px]">
-      <summary className="cursor-pointer select-none text-[var(--text-secondary)]">
+      <summary
+        className={cn(
+          "cursor-pointer select-none [overflow-wrap:anywhere]",
+          entry.status === "error"
+            ? "text-[var(--danger)]"
+            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+        )}
+      >
         {entry.status === "error" ? entry.error : "Input and output"}
       </summary>
       <div className="mt-2 grid gap-2 md:grid-cols-2">
@@ -1059,7 +1133,7 @@ function TriggerEditor({
   return (
     <section className="rounded-[12px] border border-[var(--accent)]/40 bg-[var(--accent-bg)] p-3">
       <div className="mb-2 flex items-center gap-2 text-[13px] font-medium text-[var(--accent)]">
-        <Zap size={14} /> Trigger
+        <Zap size={14} aria-hidden /> Trigger
       </div>
       <div className="flex flex-col gap-3">
         <Select
@@ -1101,6 +1175,7 @@ function TriggerEditor({
                   <button
                     key={f.id}
                     type="button"
+                    aria-pressed={!!on}
                     onClick={() =>
                       onChange({
                         ...trigger,
@@ -1110,10 +1185,10 @@ function TriggerEditor({
                       })
                     }
                     className={cn(
-                      "rounded-[6px] px-2 py-0.5 text-[12px]",
+                      "easel-hover block h-5 max-w-[200px] truncate rounded-[4px] px-2 text-[12px] leading-5",
                       on
-                        ? "bg-[var(--accent)] text-white"
-                        : "bg-[var(--bg-primary)] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)]",
+                        ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
+                        : "bg-[var(--bg-primary)] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
                     )}
                   >
                     {f.name}
@@ -1124,7 +1199,7 @@ function TriggerEditor({
           </div>
         ) : null}
         {trigger.type === "record_matches" ? (
-          <div className="rounded-[10px] bg-[var(--bg-primary)]">
+          <div className="rounded-[8px] bg-[var(--bg-primary)]">
             <FilterEditor
               fields={fieldsOf(trigger.tableId)}
               value={trigger.filter.conditions.length ? trigger.filter : null}
@@ -1205,6 +1280,8 @@ function TriggerEditor({
                     <button
                       key={i}
                       type="button"
+                      aria-pressed={on}
+                      aria-label={WEEKDAY_NAMES[i]}
                       onClick={() =>
                         setSchedule({
                           ...s,
@@ -1216,10 +1293,10 @@ function TriggerEditor({
                         })
                       }
                       className={cn(
-                        "h-7 w-7 rounded-full text-[12px]",
+                        "easel-hover h-7 w-7 rounded-full text-[12px] font-medium",
                         on
-                          ? "bg-[var(--accent)] text-white"
-                          : "bg-[var(--bg-primary)] shadow-[inset_0_0_0_1px_var(--border)]",
+                          ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
+                          : "bg-[var(--bg-primary)] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
                       )}
                     >
                       {d}
@@ -1256,6 +1333,7 @@ function TriggerEditor({
                     expr: e.target.value,
                   })
                 }
+                aria-label="Cron expression"
                 className="h-8 w-[160px] font-mono"
               />
             ) : null}
@@ -1267,39 +1345,51 @@ function TriggerEditor({
         ) : null}
         {trigger.type === "webhook" ? (
           webhookUrl ? (
-            <div className="flex gap-1">
+            <div className="flex items-center gap-1">
               <Input
                 readOnly
                 value={webhookUrl}
-                className="h-8 bg-[var(--bg-primary)] font-mono text-[12px]"
+                aria-label="Webhook URL"
+                className="h-8 min-w-0 bg-[var(--bg-primary)] font-mono text-[12px]"
                 onFocus={(e) => e.currentTarget.select()}
               />
-              <Button
-                size="iconSm"
-                variant="subtle"
-                aria-label="Copy webhook URL"
-                onClick={() => {
-                  void navigator.clipboard.writeText(webhookUrl);
-                  toast("Webhook URL copied");
-                }}
-              >
-                <Copy size={14} />
-              </Button>
-              {onRegenerateWebhook ? (
+              <Tooltip label="Copy webhook URL">
                 <Button
-                  size="iconSm"
+                  size="icon"
                   variant="subtle"
-                  aria-label="Regenerate webhook URL"
-                  title="Regenerate: the current URL stops working"
-                  onClick={onRegenerateWebhook}
+                  aria-label="Copy webhook URL"
+                  onClick={() =>
+                    navigator.clipboard.writeText(webhookUrl).then(
+                      () => toast("Webhook URL copied"),
+                      () =>
+                        toast("Couldn’t copy the URL. Select it and copy it instead.", {
+                          tone: "error",
+                        }),
+                    )
+                  }
                 >
-                  <RefreshCw size={14} />
+                  <Copy size={14} aria-hidden />
                 </Button>
+              </Tooltip>
+              {onRegenerateWebhook ? (
+                <Tooltip
+                  label="Regenerate webhook URL"
+                  description="The current URL stops working."
+                >
+                  <Button
+                    size="icon"
+                    variant="subtle"
+                    aria-label="Regenerate webhook URL"
+                    onClick={onRegenerateWebhook}
+                  >
+                    <RefreshCw size={14} aria-hidden />
+                  </Button>
+                </Tooltip>
               ) : null}
             </div>
           ) : (
             <p className="text-[13px] text-[var(--text-secondary)]">
-              Save to get this automation's private webhook URL. POST JSON to it; the body is
+              Save to get this automation’s private webhook URL. POST JSON to it; the body is
               available as {"{{trigger.body}}"}.
             </p>
           )
@@ -1359,11 +1449,18 @@ export function AutomationsTab({
           <span className="text-[12px] font-medium text-[var(--text-tertiary)]">Automations</span>
           {canManage && firstTable ? (
             <Menu modal={false}>
-              <MenuTrigger asChild>
-                <Button size="iconSm" variant="subtle" aria-label="New automation">
-                  <Plus size={15} />
-                </Button>
-              </MenuTrigger>
+              <Tooltip label="New automation">
+                <MenuTrigger asChild>
+                  <Button
+                    size="iconSm"
+                    variant="subtle"
+                    aria-label="New automation"
+                    className="data-[state=open]:bg-[var(--bg-hover)]"
+                  >
+                    <Plus size={15} aria-hidden />
+                  </Button>
+                </MenuTrigger>
+              </Tooltip>
               <MenuContent className="w-[300px]">
                 <MenuItem
                   icon={<Plus size={15} />}
@@ -1408,13 +1505,15 @@ export function AutomationsTab({
                   key={a.id}
                   type="button"
                   onClick={() => onSelect(a.id)}
+                  aria-current={current?.id === a.id ? "true" : undefined}
                   className={cn(
-                    "easel-hover mb-0.5 flex w-full flex-col gap-0.5 rounded-[8px] px-2 py-1.5 text-left",
+                    "easel-hover mb-0.5 flex w-full min-w-0 flex-col gap-0.5 rounded-[8px] px-2 py-1.5 text-left",
                     current?.id === a.id ? "bg-[var(--bg-active)]" : "hover:bg-[var(--bg-hover)]",
                   )}
                 >
-                  <span className="flex w-full items-center gap-2 text-[14px]">
+                  <span className="flex w-full min-w-0 items-center gap-2 text-[14px]">
                     <span
+                      aria-hidden
                       className={cn(
                         "h-2 w-2 shrink-0 rounded-full",
                         a.enabled
@@ -1424,7 +1523,10 @@ export function AutomationsTab({
                           : "bg-[var(--text-quaternary)]",
                       )}
                     />
-                    <span className="truncate">{a.name}</span>
+                    <span className="min-w-0 truncate">{a.name}</span>
+                    <span className="sr-only">
+                      {a.enabled ? (a.failureStreak ? ", failing" : ", on") : ", off"}
+                    </span>
                   </span>
                   <span className="truncate pl-4 text-[12px] text-[var(--text-tertiary)]">
                     {TRIGGER_LABELS[a.trigger.type]}
@@ -1457,9 +1559,26 @@ export function AutomationsTab({
             />
           ) : list ? (
             <EmptyState
-              icon={<Workflow size={18} />}
-              title="No automations yet"
+              icon={<Workflow size={16} />}
+              title={list.length ? "Choose an automation" : "No automations yet"}
               description="Automations run steps for you when records change, forms are submitted, on a schedule, or when a webhook arrives."
+              action={
+                canManage && firstTable && !list.length ? (
+                  <Button
+                    size="sm"
+                    variant="softPrimary"
+                    onClick={() =>
+                      void create({
+                        name: "Untitled automation",
+                        trigger: { type: "record_created", tableId: firstTable.id },
+                        steps: [],
+                      })
+                    }
+                  >
+                    <Plus size={14} aria-hidden /> New automation
+                  </Button>
+                ) : null
+              }
             />
           ) : (
             <div className="h-[400px]" />
@@ -1483,6 +1602,7 @@ function AutomationEditor({
 }) {
   const { baseId, canManage, table } = useBase();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [draft, setDraft] = useState<AutomationInput>({
     name: automation.name,
     enabled: automation.enabled,
@@ -1495,6 +1615,7 @@ function AutomationEditor({
   const [lastRun, setLastRun] = useState<RunDTO | null>(null);
   const [runs, setRuns] = useState<RunDTO[] | null>(null);
   const [showRuns, setShowRuns] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const dirty =
     JSON.stringify(draft) !==
     JSON.stringify({
@@ -1565,6 +1686,24 @@ function AutomationEditor({
       .then((r) => setRuns(r.runs))
       .catch(() => setRuns([]));
   const triggerTable = "tableId" in draft.trigger ? table(draft.trigger.tableId) : null;
+  const remove = async () => {
+    if (
+      !(await confirm({
+        title: `Delete “${draft.name || "Untitled automation"}”?`,
+        description: "Its steps and run history are deleted with it.",
+        confirmLabel: "Delete automation",
+      }))
+    )
+      return;
+    setDeleting(true);
+    try {
+      await baseDelete(`/api/bases/${baseId}/automations/${automation.id}`);
+      onDeleted();
+    } catch (e) {
+      toast((e as Error).message, { tone: "error" });
+      setDeleting(false);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-[780px] px-6 py-6">
@@ -1577,7 +1716,7 @@ function AutomationEditor({
           aria-label="Automation name"
         />
         <label className="flex shrink-0 items-center gap-2 text-[13px] text-[var(--text-secondary)]">
-          {draft.enabled ? "On" : "Off"}
+          <span className="min-w-[22px] text-right">{draft.enabled ? "On" : "Off"}</span>
           <Switch
             checked={!!draft.enabled}
             disabled={!canManage || saving}
@@ -1586,9 +1725,13 @@ function AutomationEditor({
         </label>
       </div>
       {automation.failureStreak > 0 || automation.lastError ? (
-        <div className="mb-4 flex items-start gap-2 rounded-[10px] bg-[var(--color-bg-orange)] px-3 py-2 text-[13px]">
-          <AlertCircle size={15} className="mt-0.5 shrink-0 text-[var(--color-text-orange)]" />
-          <span>
+        <div className="mb-4 flex items-start gap-2 rounded-[8px] bg-[var(--color-bg-orange)] px-3 py-2 text-[13px]">
+          <AlertCircle
+            size={15}
+            aria-hidden
+            className="mt-0.5 shrink-0 text-[var(--color-text-orange)]"
+          />
+          <span className="min-w-0 [overflow-wrap:anywhere] [text-wrap:pretty]">
             {automation.lastError ?? "The last run failed."}
             {!automation.enabled && automation.failureStreak >= 5
               ? " It was turned off after repeated failures."
@@ -1597,19 +1740,23 @@ function AutomationEditor({
         </div>
       ) : null}
       <div className="mb-2 flex items-center gap-3 text-[12px] text-[var(--text-tertiary)]">
-        <span>
+        <span className="tabular-nums">
           {automation.runCount} run{automation.runCount === 1 ? "" : "s"}
         </span>
         {automation.lastRunAt ? <span>last {relativeTime(automation.lastRunAt)}</span> : null}
         <button
           type="button"
-          className="flex items-center gap-1 hover:text-[var(--text-secondary)]"
+          aria-expanded={showRuns}
+          className={cn(
+            "easel-hover -mx-1 flex h-6 items-center gap-1 rounded-[8px] px-1 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
+            showRuns && "text-[var(--text-secondary)]",
+          )}
           onClick={() => {
+            if (!showRuns) void loadRuns();
             setShowRuns((s) => !s);
-            void loadRuns();
           }}
         >
-          <History size={13} /> Run history
+          <History size={14} aria-hidden /> Run history
         </button>
       </div>
       {showRuns ? (
@@ -1634,7 +1781,13 @@ function AutomationEditor({
           onChange={(trigger) => setDraft({ ...draft, trigger })}
           onRegenerateWebhook={async () => {
             // Anything still posting to the old URL starts failing, so this is never silent.
-            if (!window.confirm("Regenerate this webhook URL? The current URL will stop working."))
+            if (
+              !(await confirm({
+                title: "Regenerate this webhook URL?",
+                description: "Anything still sending to the current URL stops working.",
+                confirmLabel: "Regenerate URL",
+              }))
+            )
               return;
             if (await save({ regenerateWebhook: true } as Partial<AutomationInput>))
               toast("New webhook URL generated");
@@ -1681,21 +1834,17 @@ function AutomationEditor({
             <Button variant="outline" loading={testing} onClick={() => void test()}>
               Test run
             </Button>
-            <Button
-              size="iconSm"
-              variant="subtle"
-              aria-label="Delete automation"
-              onClick={async () => {
-                try {
-                  await baseDelete(`/api/bases/${baseId}/automations/${automation.id}`);
-                  onDeleted();
-                } catch (e) {
-                  toast((e as Error).message, { tone: "error" });
-                }
-              }}
-            >
-              <Trash2 size={14} />
-            </Button>
+            <Tooltip label="Delete automation">
+              <Button
+                size="icon"
+                variant="subtle"
+                aria-label="Delete automation"
+                disabled={deleting}
+                onClick={() => void remove()}
+              >
+                <Trash2 size={15} aria-hidden />
+              </Button>
+            </Tooltip>
           </div>
         </div>
       ) : null}
@@ -1703,8 +1852,12 @@ function AutomationEditor({
         <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
           Showing {lastRun.test ? "test " : ""}run from {relativeTime(lastRun.startedAt)} ·{" "}
           {lastRun.status} · {lastRun.durationMs ?? 0} ms ·{" "}
-          <button type="button" className="underline" onClick={() => setLastRun(null)}>
-            hide
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-[var(--text-secondary)]"
+            onClick={() => setLastRun(null)}
+          >
+            Hide
           </button>
         </p>
       ) : null}
@@ -1721,14 +1874,20 @@ function RunHistory({
     <div className="mb-4 rounded-[12px] border border-[var(--border)]">
       <div className="flex h-9 items-center border-b border-[var(--border)] px-3 text-[13px] font-medium">
         Recent runs
-        <Button size="sm" variant="subtle" className="ml-auto" onClick={onRefresh}>
-          Refresh
+        <Button size="xs" variant="subtle" className="ml-auto" onClick={onRefresh}>
+          <RefreshCw size={14} aria-hidden /> Refresh
         </Button>
       </div>
       <div className="easel-scroll max-h-[260px] overflow-y-auto">
         {runs === null ? <Skeleton className="m-3 h-[60px]" /> : null}
         {runs?.length === 0 ? (
-          <p className="p-3 text-[13px] text-[var(--text-tertiary)]">No runs yet.</p>
+          <EmptyState
+            compact
+            className="py-6"
+            icon={<History size={16} />}
+            title="No runs yet"
+            description="Runs appear here once the trigger fires or you start a test run."
+          />
         ) : null}
         {runs?.map((r) => (
           <button
@@ -1738,20 +1897,39 @@ function RunHistory({
             className="easel-hover flex h-9 w-full items-center gap-2 border-b border-[var(--border)] px-3 text-left text-[13px] last:border-0 hover:bg-[var(--bg-hover)]"
           >
             {r.status === "ok" ? (
-              <CheckCircle2 size={14} className="text-[var(--color-text-green)]" />
+              <CheckCircle2
+                size={14}
+                aria-label="Succeeded"
+                className="shrink-0 text-[var(--color-text-green)]"
+              />
             ) : r.status === "error" ? (
-              <AlertCircle size={14} className="text-[var(--danger)]" />
+              <AlertCircle
+                size={14}
+                aria-label="Failed"
+                className="shrink-0 text-[var(--danger)]"
+              />
             ) : (
-              <Clock size={14} className="text-[var(--text-tertiary)]" />
+              <Clock
+                size={14}
+                aria-label={r.status === "waiting" ? "Waiting" : "Running"}
+                className="shrink-0 text-[var(--text-tertiary)]"
+              />
             )}
-            <span>{relativeTime(r.startedAt)}</span>
+            <span className="shrink-0">{relativeTime(r.startedAt)}</span>
             {r.test ? (
-              <span className="rounded-[4px] bg-[var(--bg-hover)] px-1 text-[11px]">test</span>
+              <span className="shrink-0 rounded-[4px] bg-[var(--bg-active)] px-1 text-[11px] text-[var(--text-secondary)]">
+                Test
+              </span>
             ) : null}
-            <span className="truncate text-[var(--text-tertiary)]">
-              {r.error ?? `${r.log.length} steps`}
+            <span
+              className={cn(
+                "min-w-0 truncate",
+                r.error ? "text-[var(--danger)]" : "text-[var(--text-secondary)]",
+              )}
+            >
+              {r.error ?? `${r.log.length} step${r.log.length === 1 ? "" : "s"}`}
             </span>
-            <span className="ml-auto tabular-nums text-[var(--text-tertiary)]">
+            <span className="ml-auto shrink-0 tabular-nums text-[var(--text-tertiary)]">
               {r.durationMs ?? "…"} ms
             </span>
           </button>

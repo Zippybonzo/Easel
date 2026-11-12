@@ -114,7 +114,7 @@ export function ListView({ store }: { store: DatabaseStore }) {
     return (
       <EmptyState
         compact
-        icon={<List size={18} />}
+        icon={<List size={16} />}
         title="No pages yet"
         description="Pages added to this database show up here, one per line."
       />

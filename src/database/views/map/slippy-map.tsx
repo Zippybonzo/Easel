@@ -208,7 +208,7 @@ export function SlippyMap({
         );
       }}
       className={cn(
-        "relative select-none overflow-hidden rounded-[10px] bg-[var(--bg-secondary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]",
+        "relative select-none overflow-hidden rounded-[12px] bg-[var(--bg-secondary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]",
         dragging ? "cursor-grabbing" : "cursor-grab",
         className,
       )}
@@ -248,7 +248,7 @@ export function SlippyMap({
           type="button"
           aria-label="Zoom in"
           onClick={() => zoomBy(1)}
-          className="easel-hover flex h-8 w-8 items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-8 w-8 items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
         >
           <Plus size={15} />
         </button>
@@ -256,7 +256,7 @@ export function SlippyMap({
           type="button"
           aria-label="Zoom out"
           onClick={() => zoomBy(-1)}
-          className="easel-hover flex h-8 w-8 items-center justify-center border-t border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-8 w-8 items-center justify-center border-t border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
         >
           <Minus size={15} />
         </button>
@@ -266,7 +266,7 @@ export function SlippyMap({
         href="https://www.openstreetmap.org/copyright"
         target="_blank"
         rel="noreferrer"
-        className="absolute bottom-0 right-0 rounded-tl-[8px] bg-[var(--bg-primary)] px-1.5 py-0.5 text-[11px] text-[var(--text-tertiary)] opacity-90 hover:text-[var(--text-secondary)]"
+        className="absolute bottom-0 right-0 rounded-tl-[8px] bg-[var(--bg-primary)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)] opacity-90 hover:text-[var(--text-primary)]"
       >
         © OpenStreetMap contributors
       </a>

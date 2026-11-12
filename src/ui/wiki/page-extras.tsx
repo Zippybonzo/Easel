@@ -55,7 +55,9 @@ export function PageExtras({
       toast("Turned into a wiki");
       router.refresh();
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not turn this page into a wiki");
+      toast(error instanceof Error ? error.message : "Couldn’t turn this page into a wiki", {
+        tone: "error",
+      });
     } finally {
       setConverting(false);
     }
@@ -66,8 +68,8 @@ export function PageExtras({
       {badges && (extras.wiki || extras.verification) ? (
         <div className="mb-2 flex min-w-0 flex-wrap items-center gap-2">
           {extras.wiki ? (
-            <span className="inline-flex h-[24px] items-center gap-1 rounded-full bg-[var(--bg-hover)] px-2 text-[12px] font-medium text-[var(--text-secondary)]">
-              <BookMarked size={13} />
+            <span className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--bg-hover)] px-2 text-[12px] font-medium text-[var(--text-secondary)]">
+              <BookMarked size={14} aria-hidden className="shrink-0" />
               Wiki
             </span>
           ) : null}
@@ -90,7 +92,9 @@ export function PageExtras({
             await verifyPage(pageId, "custom", date);
             toast("Page verified");
           } catch (error) {
-            toast(error instanceof Error ? error.message : "Something went wrong");
+            toast(error instanceof Error ? error.message : "Couldn’t verify the page", {
+              tone: "error",
+            });
           }
         }}
       />
@@ -110,7 +114,7 @@ export function PageExtras({
             <Button variant="subtle" onClick={() => setWikiOpen(false)}>
               Cancel
             </Button>
-            <Button variant="primary" disabled={converting} onClick={convert}>
+            <Button variant="primary" loading={converting} onClick={convert}>
               Turn into wiki
             </Button>
           </DialogFooter>

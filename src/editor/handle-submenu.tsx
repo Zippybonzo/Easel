@@ -36,7 +36,9 @@ export function HandleSubMenu({
         )}
       >
         {icon ? (
-          <span className="flex w-4 shrink-0 items-center justify-center">{icon}</span>
+          <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
+            {icon}
+          </span>
         ) : null}
         <span className="min-w-0 flex-1 truncate">{label}</span>
         <ChevronRight size={14} className="ml-2 shrink-0 text-[var(--text-tertiary)]" />
@@ -75,9 +77,19 @@ export function HandleSubItem({
       className={cn(menuItemClass, "text-[var(--text-primary)]")}
       onSelect={onSelect}
     >
-      {icon ? <span className="flex w-4 shrink-0 items-center justify-center">{icon}</span> : null}
+      {icon ? (
+        <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
+          {icon}
+        </span>
+      ) : null}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {checked ? <Check size={14} className="ml-2 shrink-0 text-[var(--text-secondary)]" /> : null}
+      {checked ? (
+        <Check
+          size={14}
+          className="ml-2 shrink-0 text-[var(--text-secondary)]"
+          aria-label="Current"
+        />
+      ) : null}
     </DropdownMenu.Item>
   );
 }

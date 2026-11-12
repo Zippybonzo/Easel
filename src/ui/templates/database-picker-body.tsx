@@ -33,6 +33,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useLinkActions } from "../app/page-actions";
 import { useWorkspace } from "../app/providers";
+import { Button } from "../button";
+import { EmptyState } from "../empty-state";
 import { Icon } from "../icon";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "../menu";
 import { EntriesContextMenu } from "../menu-entries";
@@ -171,7 +173,7 @@ export default function DatabasePicker({
       <DialogPrimitive.Title className="sr-only">New database</DialogPrimitive.Title>
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-3 sm:flex-nowrap sm:px-4">
         <DialogPrimitive.Close
-          className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          className="easel-hover easel-tap-target flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
           aria-label="Close"
         >
           <X size={16} />
@@ -188,45 +190,46 @@ export default function DatabasePicker({
         <div className="order-last flex w-full justify-center sm:order-none sm:flex-1">
           <label className="relative block w-full max-w-[440px]">
             <Search
-              size={15}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
+              size={14}
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
+              aria-hidden
             />
             <input
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search templates and data sources"
-              className="h-9 w-full rounded-[10px] bg-[var(--bg-input)] pl-9 pr-3 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
+              aria-label="Search templates and data sources"
+              className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] pl-8 pr-3 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
             />
           </label>
         </div>
-        <button
-          type="button"
-          disabled={!!busy}
+        <Button
+          variant="outline"
+          className="ml-auto shrink-0 sm:ml-0"
+          disabled={!!busy && busy !== "empty"}
+          loading={busy === "empty"}
           onClick={() => void choose({ layout: "table" }, "empty")}
-          className="easel-hover ml-auto flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-60 sm:ml-0"
         >
-          {busy === "empty" ? (
-            <Loader2 size={15} className="animate-spin" />
-          ) : (
-            <Table2 size={15} className="text-[var(--text-secondary)]" />
+          {busy === "empty" ? null : (
+            <Table2 size={14} className="text-[var(--text-secondary)]" aria-hidden />
           )}
           Empty database
-        </button>
+        </Button>
       </div>
 
       <div className="easel-scroll min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[920px] flex-col gap-8 px-4 pb-10 pt-4 sm:px-8">
           {sources.length || existing === null ? (
             <section>
-              <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-semibold text-[var(--text-secondary)]">
-                <ArrowUpRight size={17} strokeWidth={2.25} />
+              <h2 className="mb-3 flex items-center gap-1.5 text-[14px] font-semibold text-[var(--text-secondary)]">
+                <ArrowUpRight size={16} aria-hidden />
                 Existing data sources
               </h2>
               {existing === null ? (
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Skeleton className="h-[168px] rounded-[14px]" />
-                  <Skeleton className="h-[168px] rounded-[14px]" />
+                  <Skeleton className="h-[188px]" radius={12} />
+                  <Skeleton className="h-[188px]" radius={12} />
                 </div>
               ) : (
                 <>
@@ -244,9 +247,10 @@ export default function DatabasePicker({
                     <button
                       type="button"
                       onClick={() => setShowAllExisting((v) => !v)}
-                      className="easel-hover mt-3 rounded-[8px] px-2 py-1 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                      aria-expanded={showAllExisting}
+                      className="easel-hover -ml-2 mt-2 flex h-7 items-center rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)]"
                     >
-                      {showAllExisting ? "Show less" : "Show more"}
+                      {showAllExisting ? "Show fewer" : `Show all ${sources.length} data sources`}
                     </button>
                   ) : null}
                 </>
@@ -256,7 +260,7 @@ export default function DatabasePicker({
 
           <section>
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h2 className="text-[15px] font-semibold text-[var(--text-secondary)]">Templates</h2>
+              <h2 className="text-[14px] font-semibold text-[var(--text-secondary)]">Templates</h2>
               {needle ? null : (
                 <div
                   role="group"
@@ -270,9 +274,9 @@ export default function DatabasePicker({
                       aria-pressed={category === c.id}
                       onClick={() => setCategory(c.id)}
                       className={cn(
-                        "easel-hover h-7 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium",
+                        "easel-hover h-7 shrink-0 whitespace-nowrap rounded-[8px] px-2 text-[14px]",
                         category === c.id
-                          ? "bg-[var(--bg-active)] text-[var(--text-primary)]"
+                          ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                           : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
                       )}
                     >
@@ -315,9 +319,12 @@ export default function DatabasePicker({
                 ))}
               </div>
             ) : (
-              <p className="rounded-[12px] bg-[var(--bg-hover)] px-4 py-6 text-center text-[14px] text-[var(--text-tertiary)]">
-                Nothing matches “{query.trim()}”. Start from an empty database instead.
-              </p>
+              <EmptyState
+                compact
+                icon={<Search size={16} />}
+                title={`No templates match “${query.trim()}”`}
+                description="Try a different word, or start from an empty database."
+              />
             )}
           </section>
         </div>
@@ -384,7 +391,7 @@ function Destination({
       <MenuTrigger asChild>
         <button
           type="button"
-          className="easel-hover flex min-w-0 items-center gap-1 rounded-[6px] px-1.5 py-0.5 font-medium hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-7 min-w-0 items-center gap-1 rounded-[8px] px-1.5 font-medium hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
         >
           {icon}
           <span className="max-w-[180px] truncate">{label}</span>
@@ -441,23 +448,23 @@ function CardShell({
         onClick={onPick}
         disabled={busy}
         className={cn(
-          "easel-hover group relative flex h-[188px] flex-col overflow-hidden rounded-[14px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow",
-          "hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)] focus-visible:shadow-[var(--shadow-focus)]",
+          "group relative flex h-[188px] flex-col overflow-hidden rounded-[12px] text-left shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow disabled:pointer-events-none disabled:opacity-60",
+          "hover:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:shadow-[inset_0_0_0_1px_var(--border-strong),var(--shadow-card-hover)]",
         )}
         style={{ background: tint ? bgColorVar(tint) : "var(--bg-secondary)" }}
       >
         <div className="px-5 pb-3 pt-4">
-          <div className="flex items-center gap-2 text-[16px] font-semibold leading-[22px]">
+          <div className="flex items-center gap-2 text-[14px] font-semibold leading-[20px]">
             <span className="truncate">{title}</span>
-            {busy ? <Loader2 size={14} className="shrink-0 animate-spin" /> : null}
+            {busy ? <Loader2 size={14} className="easel-spin shrink-0" aria-hidden /> : null}
           </div>
           {subtitle ? (
-            <div className="mt-0.5 truncate text-[14px] leading-[20px] text-[var(--text-secondary)]">
+            <div className="mt-0.5 truncate text-[13px] leading-[18px] text-[var(--text-secondary)]">
               {subtitle}
             </div>
           ) : null}
         </div>
-        <div className="relative ml-5 flex-1 overflow-hidden rounded-tl-[10px] bg-[var(--bg-primary)] px-4 pt-3 opacity-95 shadow-[inset_0_0_0_1px_var(--border)] transition-transform duration-200 group-hover:-translate-y-0.5">
+        <div className="relative ml-5 flex-1 overflow-hidden rounded-tl-[8px] bg-[var(--bg-primary)] px-4 pt-3 shadow-[inset_0_0_0_1px_var(--border)] transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-0.5 motion-reduce:transition-none">
           {children}
         </div>
       </button>
@@ -586,7 +593,7 @@ function ExistingCard({
         icon={
           <span className="flex items-center text-[var(--text-secondary)]">
             <PageIcon icon={source.icon ?? schema?.icon} size={15} kind="database" />
-            <ArrowUpRight size={11} strokeWidth={2.5} className="-ml-0.5 self-end" />
+            <ArrowUpRight size={11} strokeWidth={2.5} className="-ml-0.5 self-end" aria-hidden />
           </span>
         }
         title={source.title || "Untitled"}

@@ -17,18 +17,20 @@ import {
   defaultFeatures,
   templateMatches,
 } from "@/templates/databases";
-import { ArrowLeft, ExternalLink, Eye, FilePlus, Link2, Loader2, Search } from "@/ui/icons";
+import { ArrowLeft, ExternalLink, Eye, FilePlus, Link2, Search, X } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useLinkActions } from "../app/page-actions";
 import { useWorkspace } from "../app/providers";
-import { Button } from "../button";
+import { Button, iconButtonClass } from "../button";
+import { EmptyState } from "../empty-state";
 import { Icon } from "../icon";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
+import { Tooltip } from "../tooltip";
 import { TemplateCustomizer } from "./customize-lazy";
 import { DatabaseThumbnail, PageThumbnail, TemplateCard } from "./thumbnail";
 
@@ -114,7 +116,7 @@ function BuiltInPreview({ template }: { template: BuiltInTemplate }) {
   return (
     <div className="px-2 pt-8">
       <div className="mb-4 px-[54px] text-[36px] leading-[1.2] font-bold tracking-[-0.01em]">
-        <span className="mr-2">{template.emoji}</span>
+        <span className="mr-2 text-[var(--emoji-ink)]">{template.emoji}</span>
         {template.title}
       </div>
       <ReadOnlyEditor key={template.id} content={content} />
@@ -143,7 +145,9 @@ function WorkspacePreview({ template }: { template: WorkspaceTemplate }) {
       {blocks ? (
         <ReadOnlyEditor key={template.id} content={blocks} />
       ) : (
-        <Skeleton className="mx-[54px] h-32" />
+        <div className="px-[54px]">
+          <Skeleton className="h-32 w-full" />
+        </div>
       )}
     </div>
   );
@@ -153,7 +157,7 @@ function WorkspaceThumbnail({ template }: { template: WorkspaceTemplate }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-bold">
-        <PageIcon icon={template.icon} size={15} />
+        <PageIcon icon={template.icon} size={14} />
         <span className="truncate">{template.title || "Untitled"}</span>
       </div>
       {[82, 64, 74, 48, 58].map((width, i) => (
@@ -250,21 +254,24 @@ function PageDetail({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <DialogPrimitive.Title className="sr-only">{name}</DialogPrimitive.Title>
-      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-[var(--border)] py-3 pl-3 pr-12 sm:pl-4">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to templates"
-          className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-        >
-          <ArrowLeft size={18} />
-        </button>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border)] py-3 pl-3 pr-12 sm:pl-4">
+        <Tooltip label="Back to templates">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to templates"
+            className={cn(iconButtonClass, "text-[var(--text-secondary)]")}
+          >
+            <ArrowLeft size={16} />
+          </button>
+        </Tooltip>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[15px] font-semibold">{name}</div>
-          <div className="truncate text-[13px] text-[var(--text-secondary)]">{description}</div>
+          <div className="truncate text-[14px] font-semibold leading-[20px]">{name}</div>
+          <div className="truncate text-[13px] leading-[18px] text-[var(--text-secondary)]">
+            {description}
+          </div>
         </div>
-        <Button variant="primary" disabled={busy} onClick={onUse}>
-          {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+        <Button variant="primary" loading={busy} onClick={onUse}>
           {busy ? "Adding…" : "Use template"}
         </Button>
       </div>
@@ -285,10 +292,13 @@ export function TemplateGallery({
   target,
   onDone,
   className,
+  hideTitle = false,
 }: {
   target: TemplateTarget;
   onDone?: () => void;
   className?: string;
+  /** Drop the "Templates" heading when the screen around the gallery already carries it. */
+  hideTitle?: boolean;
 }) {
   const { user } = useWorkspace();
   const { toast } = useToast();
@@ -427,14 +437,23 @@ export function TemplateGallery({
 
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
-      <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] py-3 pl-4 pr-12 sm:pl-5">
-        <DialogPrimitive.Title className="shrink-0 text-[16px] font-semibold">
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-3 border-b border-[var(--border)] py-3",
+          // The dialog's close button sits over the right end of this bar.
+          hideTitle ? "px-2" : "pl-4 pr-12 sm:pl-5",
+        )}
+      >
+        <DialogPrimitive.Title
+          className={hideTitle ? "sr-only" : "shrink-0 text-[16px] font-semibold"}
+        >
           Templates
         </DialogPrimitive.Title>
-        <label className="relative mx-auto block w-full max-w-[420px]">
+        <div className={cn("relative w-full max-w-[420px]", !hideTitle && "mx-auto")}>
           <Search
-            size={15}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
+            size={14}
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
+            aria-hidden
           />
           <input
             autoFocus
@@ -442,9 +461,19 @@ export function TemplateGallery({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search templates"
             aria-label="Search templates"
-            className="h-9 w-full rounded-[10px] bg-[var(--bg-input)] pl-9 pr-3 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
+            className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] pl-8 pr-8 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
           />
-        </label>
+          {query ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+              className="easel-hover absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            >
+              <X size={14} />
+            </button>
+          ) : null}
+        </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav
@@ -463,7 +492,7 @@ export function TemplateGallery({
                 }}
                 aria-current={active ? "true" : undefined}
                 className={cn(
-                  "easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[6px] px-2 text-left text-[14px] whitespace-nowrap",
+                  "easel-hover flex h-[30px] shrink-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] whitespace-nowrap active:bg-[var(--bg-active)]",
                   active
                     ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
@@ -473,7 +502,10 @@ export function TemplateGallery({
                   name={CATEGORY_ICONS[c.id] ?? "LayoutTemplate"}
                   glyph="line"
                   size={15}
-                  className={active ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"}
+                  className={cn(
+                    "shrink-0",
+                    active ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]",
+                  )}
                 />
                 {c.label}
               </button>
@@ -482,13 +514,16 @@ export function TemplateGallery({
         </nav>
         <div className="easel-scroll min-h-0 flex-1 overflow-y-auto">
           <div className="px-4 pb-10 pt-4 sm:px-6 sm:pt-5">
-            <h2 className="mb-3 text-[14px] font-semibold text-[var(--text-secondary)]">
+            <h2
+              className="mb-3 text-[14px] font-semibold tabular-nums text-[var(--text-secondary)]"
+              aria-live="polite"
+            >
               {heading}
             </h2>
             {category === WORKSPACE && !needle && workspaceTemplates === null ? (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <Skeleton className="h-[222px] rounded-[12px]" />
-                <Skeleton className="h-[222px] rounded-[12px]" />
+                <Skeleton className="h-[222px]" radius={12} />
+                <Skeleton className="h-[222px]" radius={12} />
               </div>
             ) : shown.length ? (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -506,13 +541,24 @@ export function TemplateGallery({
                 ))}
               </div>
             ) : (
-              <p className="rounded-[12px] bg-[var(--bg-hover)] px-4 py-8 text-center text-[14px] leading-[1.5] text-[var(--text-tertiary)]">
-                {needle
-                  ? `Nothing matches “${query.trim()}”.`
-                  : category === WORKSPACE
-                    ? "No workspace templates yet. Open a page’s menu and choose Use as template."
-                    : "No templates in this category yet."}
-              </p>
+              <EmptyState
+                compact
+                icon={<Search size={16} />}
+                title={
+                  needle
+                    ? `No templates match “${query.trim()}”`
+                    : category === WORKSPACE
+                      ? "No workspace templates yet"
+                      : "No templates in this category yet"
+                }
+                description={
+                  needle
+                    ? "Try a different word, or pick a category."
+                    : category === WORKSPACE
+                      ? "Open a page’s menu and choose Use as template."
+                      : undefined
+                }
+              />
             )}
           </div>
         </div>

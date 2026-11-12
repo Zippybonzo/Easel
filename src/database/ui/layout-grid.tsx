@@ -70,8 +70,8 @@ export function LayoutGrid<T extends string = LayoutId>({
               e.preventDefault();
             }}
             className={cn(
-              "easel-hover flex h-[62px] min-w-0 flex-col items-center justify-center gap-[5px] rounded-[10px] px-0.5 text-[13px] outline-none",
-              "hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-40",
+              "easel-hover flex h-[62px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[8px] px-0.5 text-[13px] outline-none",
+              "hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40",
               selected
                 ? "bg-[var(--accent-bg)] text-[var(--accent)] shadow-[inset_0_0_0_1.5px_var(--accent)] hover:bg-[var(--accent-bg)]"
                 : "text-[var(--text-primary)]",
@@ -84,7 +84,7 @@ export function LayoutGrid<T extends string = LayoutId>({
             ) : (
               <Icon
                 name={layoutIcons[layout as LayoutId]}
-                size={20}
+                size={16}
                 className={selected ? "text-[var(--accent)]" : "text-[var(--text-secondary)]"}
               />
             )}

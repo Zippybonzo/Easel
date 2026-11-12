@@ -17,7 +17,10 @@ export type ListEntry = {
 };
 
 const rowClass =
-  "easel-hover flex w-full items-center gap-2.5 rounded-[8px] px-2 py-[7px] text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[selected=true]:bg-[var(--bg-active)]";
+  "easel-hover flex min-h-[48px] w-full items-center gap-2.5 rounded-[8px] px-2 py-[7px] text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[selected=true]:bg-[var(--bg-active)]";
+
+const fullDate = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
 
 function secondary(entry: ListEntry): string {
   const reason = reasonLabel(entry.reason);
@@ -36,6 +39,7 @@ function Row({
   primary,
   secondaryText,
   aside,
+  title,
 }: {
   id: string;
   selected: boolean;
@@ -47,6 +51,8 @@ function Row({
   primary: string;
   secondaryText: string;
   aside?: string;
+  /** The full date and time, shown on hover. */
+  title?: string;
 }) {
   const modal = variant === "modal";
   return (
@@ -55,7 +61,10 @@ function Row({
       type="button"
       role={modal ? "option" : undefined}
       aria-selected={modal ? selected : undefined}
+      aria-current={!modal && selected ? "true" : undefined}
       data-selected={selected}
+      title={title}
+      suppressHydrationWarning
       data-version-id={id}
       tabIndex={modal ? (selected ? 0 : -1) : undefined}
       onClick={() => onSelect(id)}
@@ -65,15 +74,24 @@ function Row({
     >
       {avatar}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-medium leading-[18px] text-[var(--text-primary)]">
+        <span
+          className="block truncate text-[14px] font-medium leading-[18px] tabular-nums text-[var(--text-primary)]"
+          suppressHydrationWarning
+        >
           {primary}
         </span>
-        <span className="block truncate text-[12px] leading-[16px] text-[var(--text-secondary)]">
+        <span
+          className="block truncate text-[12px] leading-[16px] text-[var(--text-secondary)]"
+          suppressHydrationWarning
+        >
           {secondaryText}
         </span>
       </span>
       {aside ? (
-        <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]">
+        <span
+          className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]"
+          suppressHydrationWarning
+        >
           {aside}
         </span>
       ) : null}
@@ -129,12 +147,22 @@ export function VersionList({
                 ? `Last edited ${relativeTime(current.lastEditedAt)}`
                 : "Live page"
             }
+            title={current.lastEditedAt ? fullDate(current.lastEditedAt) : undefined}
           />
         </div>
       ) : null}
       {groups.map((group) => (
-        <div key={group.key} className="pb-1.5" role={variant === "modal" ? "group" : undefined}>
-          <div className="sticky top-0 z-[1] bg-[var(--bg-primary)] px-2 pb-1 pt-2.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+        <div
+          key={group.key}
+          className="pb-1.5"
+          role={variant === "modal" ? "group" : undefined}
+          aria-label={variant === "modal" ? group.label : undefined}
+          suppressHydrationWarning
+        >
+          <div
+            className="sticky top-0 z-[1] bg-[var(--bg-primary)] px-2 pb-1 pt-2.5 text-[12px] font-medium text-[var(--text-tertiary)]"
+            suppressHydrationWarning
+          >
             {group.label}
           </div>
           {group.items.map((entry) => (
@@ -157,6 +185,7 @@ export function VersionList({
               primary={timeLabel(entry.createdAt)}
               secondaryText={secondary(entry)}
               aside={variant === "panel" ? relativeTime(entry.createdAt) : undefined}
+              title={fullDate(entry.createdAt)}
             />
           ))}
         </div>

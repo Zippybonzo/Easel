@@ -28,7 +28,7 @@ export function AdminNav({ pending }: { pending: number }) {
   return (
     <nav
       aria-label="Admin"
-      className="easel-scroll flex gap-0.5 overflow-x-auto p-2 md:flex-col md:overflow-visible"
+      className="easel-scroll flex gap-0.5 overflow-x-auto px-2 pb-2 md:flex-col md:overflow-visible"
     >
       {ITEMS.map((item) => {
         const active = item.exact
@@ -41,15 +41,18 @@ export function AdminNav({ pending }: { pending: number }) {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "easel-hover flex h-7 shrink-0 items-center gap-2 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)]",
-              active ? "bg-[var(--bg-active)] font-medium" : "text-[var(--text-secondary)]",
+              "easel-hover flex min-h-[30px] shrink-0 items-center gap-2 rounded-[8px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+              active
+                ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
             )}
           >
-            <Icon size={16} className="shrink-0" />
+            <Icon size={15} aria-hidden className="shrink-0" />
             <span className="whitespace-nowrap">{item.label}</span>
             {item.badge && pending > 0 ? (
-              <span className="ml-auto rounded-full bg-[var(--accent-bg)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--accent)]">
+              <span className="ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-bg)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--accent)]">
                 {pending}
+                <span className="sr-only"> pending</span>
               </span>
             ) : null}
           </Link>

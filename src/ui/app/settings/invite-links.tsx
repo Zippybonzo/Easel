@@ -134,7 +134,7 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
         />
         <Select value={uses} onValueChange={setUses} options={USE_OPTIONS} />
         <Button size="sm" variant="primary" className="ml-auto" loading={creating} onClick={create}>
-          {creating ? null : <Link2 size={14} aria-hidden />}
+          {creating ? null : <Link2 size={14} />}
           Create link
         </Button>
       </div>
@@ -164,7 +164,7 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
               ]}
             >
               <div data-tr className="group gap-3 py-1.5">
-                <Link2 size={16} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
+                <Link2 size={16} className="shrink-0 text-[var(--text-tertiary)]" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-mono text-[12px] leading-5">{linkUrl(link.path)}</p>
                   <p className="truncate text-[12px] leading-4 tabular-nums text-[var(--text-secondary)]">
@@ -177,11 +177,7 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
                   className="min-w-[78px]"
                   onClick={() => void copy(link)}
                 >
-                  {copied === link.id ? (
-                    <Check size={14} aria-hidden />
-                  ) : (
-                    <Copy size={14} aria-hidden />
-                  )}
+                  {copied === link.id ? <Check size={14} /> : <Copy size={14} />}
                   {copied === link.id ? "Copied" : "Copy"}
                 </Button>
                 <Tooltip label="Turn off link">
@@ -191,7 +187,7 @@ export function InviteLinks({ discordLinked }: { discordLinked: boolean }) {
                     className={rowDangerActionClass}
                     onClick={() => void revoke(link)}
                   >
-                    <Trash2 size={15} aria-hidden />
+                    <Trash2 size={15} />
                   </button>
                 </Tooltip>
               </div>

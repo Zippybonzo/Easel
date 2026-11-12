@@ -179,7 +179,7 @@ export function GuestsSettings({
                       className={rowDangerActionClass}
                       onClick={() => void remove(g)}
                     >
-                      <UserMinus size={15} aria-hidden />
+                      <UserMinus size={15} />
                     </button>
                   </Tooltip>
                 </div>

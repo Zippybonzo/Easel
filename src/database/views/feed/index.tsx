@@ -3,17 +3,26 @@
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import { Avatar } from "@/ui/avatar";
+import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ArrowDownWideNarrow, ChevronDown, Newspaper, Plus } from "@/ui/icons";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
+import { useToast } from "@/ui/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
-import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
+import { CardProperty, newRowClass, toolbarButtonClass } from "../shared";
 import { relativeTime } from "./preview";
 
 const PREVIEW_BATCH = 60;
@@ -27,6 +36,7 @@ const FEED_PROPERTY_LIMIT = 4;
 export function FeedView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, createRow } = store;
   const { openRow, readOnly, members, updateValue } = useDatabase();
+  const { toast } = useToast();
   const [previews, setPreviews] = useState<Map<string, string[]>>(new Map());
   const requested = useRef(new Set<string>());
   const generation = useRef(0);
@@ -81,16 +91,20 @@ export function FeedView({ store }: { store: DatabaseStore }) {
   const hasSort = view.sorts.length > 0;
 
   const sortNewest = async () => {
-    let property = database.properties.find((p) => p.type === timeType);
-    if (!property) {
-      const res = await apiPost<{ property: PropertyDTO }>(
-        `/api/databases/${database.pageId}/properties`,
-        { name: time === "edited" ? "Last edited time" : "Created time", type: timeType },
-      );
-      property = res.property;
+    try {
+      let property = database.properties.find((p) => p.type === timeType);
+      if (!property) {
+        const res = await apiPost<{ property: PropertyDTO }>(
+          `/api/databases/${database.pageId}/properties`,
+          { name: time === "edited" ? "Last edited time" : "Created time", type: timeType },
+        );
+        property = res.property;
+      }
+      await store.updateView({ sorts: [{ property: property.id, direction: "desc" }] });
+      await store.refresh();
+    } catch (e) {
+      toast((e as Error).message || "Couldn’t sort this feed", { tone: "error" });
     }
-    await store.updateView({ sorts: [{ property: property.id, direction: "desc" }] });
-    await store.refresh();
   };
 
   const authorOf = (row: RowDTO) => {
@@ -102,17 +116,14 @@ export function FeedView({ store }: { store: DatabaseStore }) {
     return (
       <EmptyState
         compact
-        icon={<Newspaper size={18} />}
+        icon={<Newspaper size={16} />}
         title="Nothing in this feed yet"
+        description="Pages added to this database show up here, with the start of what they say."
         action={
           !readOnly ? (
-            <button
-              type="button"
-              onClick={() => createRow()}
-              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] bg-[var(--bg-hover)] px-2.5 text-[13px] hover:bg-[var(--bg-active)]"
-            >
-              <Plus size={14} /> New
-            </button>
+            <Button variant="outline" size="sm" onClick={() => createRow()}>
+              <Plus size={14} aria-hidden /> New
+            </Button>
           ) : undefined
         }
       />
@@ -120,28 +131,35 @@ export function FeedView({ store }: { store: DatabaseStore }) {
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-1 text-[13px] text-[var(--text-secondary)]">
+      <div className="flex flex-wrap items-center gap-0.5">
         <Menu>
           <MenuTrigger asChild disabled={readOnly}>
             <button
               type="button"
-              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)] disabled:cursor-default disabled:opacity-60"
+              className={cn(toolbarButtonClass, "disabled:cursor-default disabled:opacity-100")}
             >
               <span className="text-[var(--text-tertiary)]">Time</span>
               <span className="text-[var(--text-primary)]">
                 {time === "edited" ? "Last edited" : "Created"}
               </span>
-              {!readOnly ? <ChevronDown size={12} className="text-[var(--text-tertiary)]" /> : null}
+              {!readOnly ? (
+                <ChevronDown size={14} className="text-[var(--text-tertiary)]" aria-hidden />
+              ) : null}
             </button>
           </MenuTrigger>
           <MenuContent align="start" className="w-[200px]">
             <MenuLabel>Show time</MenuLabel>
-            <MenuItem onSelect={() => store.updateView({ options: { feedTime: "created" } })}>
-              Created{time === "created" ? " ✓" : ""}
-            </MenuItem>
-            <MenuItem onSelect={() => store.updateView({ options: { feedTime: "edited" } })}>
-              Last edited{time === "edited" ? " ✓" : ""}
-            </MenuItem>
+            <MenuRadioGroup
+              value={time}
+              onValueChange={(next) =>
+                store.updateView({
+                  options: { feedTime: next === "edited" ? "edited" : "created" },
+                })
+              }
+            >
+              <MenuRadioItem value="created">Created</MenuRadioItem>
+              <MenuRadioItem value="edited">Last edited</MenuRadioItem>
+            </MenuRadioGroup>
           </MenuContent>
         </Menu>
         <button
@@ -150,8 +168,8 @@ export function FeedView({ store }: { store: DatabaseStore }) {
           disabled={readOnly}
           onClick={() => store.updateView({ options: { showPageContent: !full } })}
           className={cn(
-            "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)] disabled:cursor-default disabled:opacity-60",
-            full && "bg-[var(--bg-hover)]",
+            toolbarButtonClass,
+            full && "bg-[var(--bg-hover)] text-[var(--text-primary)]",
           )}
         >
           Show page content
@@ -160,9 +178,9 @@ export function FeedView({ store }: { store: DatabaseStore }) {
           <button
             type="button"
             onClick={() => void sortNewest()}
-            className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className={cn(toolbarButtonClass, "ml-auto")}
           >
-            <ArrowDownWideNarrow size={14} /> Sort newest first
+            <ArrowDownWideNarrow size={14} aria-hidden /> Sort newest first
           </button>
         ) : null}
       </div>
@@ -179,48 +197,49 @@ export function FeedView({ store }: { store: DatabaseStore }) {
             <button
               type="button"
               onClick={() => openRow(row.id)}
-              className="block w-full rounded-[10px] bg-[var(--bg-primary)] p-4 text-left outline-none transition-shadow duration-[var(--dur-fade)] hover:shadow-[var(--shadow-card-hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
-              style={{ boxShadow: "var(--shadow-card)" }}
+              // The shadow is a class, not an inline style, so hover and the focus ring can add to it.
+              className="block w-full rounded-[12px] bg-[var(--bg-primary)] p-4 text-left shadow-[var(--shadow-card)] outline-none transition-shadow hover:shadow-[var(--shadow-card-hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]"
             >
-              <div className="flex items-center gap-2 text-[13px] text-[var(--text-tertiary)]">
+              <div className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
                 <Avatar
                   name={author?.name ?? "Unknown"}
                   src={author?.avatarUrl}
                   userId={author?.id}
                   size={22}
                 />
-                <span className="truncate text-[var(--text-secondary)]">
-                  {author?.name ?? "Unknown"}
+                <span className="truncate font-medium">{author?.name ?? "Unknown"}</span>
+                <span aria-hidden="true" className="text-[var(--text-tertiary)]">
+                  ·
                 </span>
-                <span aria-hidden="true">·</span>
-                <time dateTime={at} title={new Date(at).toLocaleString("en-GB")}>
+                <time
+                  dateTime={at}
+                  title={new Date(at).toLocaleString("en-GB")}
+                  className="shrink-0 tabular-nums"
+                >
                   {relativeTime(at)}
                 </time>
               </div>
               <div className="mt-2 flex items-start gap-2">
                 <PageIcon icon={row.icon} size={22} fallback={false} className="mt-0.5" />
-                <div className="min-w-0 break-words text-[20px] font-semibold leading-[1.3]">
+                <div className="min-w-0 break-words text-[20px] font-semibold leading-[1.3] [text-wrap:balance]">
                   {row.title || "Untitled"}
                 </div>
               </div>
               {shown.length ? (
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-secondary)]">
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                   {shown.map((property) => (
-                    <span key={property.id} className="max-w-[240px]">
-                      <PropertyCell
-                        property={property}
-                        row={row}
-                        value={row.values[property.id]}
-                        readOnly
-                        variant="card"
-                        onChange={(value) => updateValue(row.id, property.id, value)}
-                      />
-                    </span>
+                    <CardProperty
+                      key={property.id}
+                      property={property}
+                      row={row}
+                      className="max-w-[240px]"
+                      onChange={(value) => updateValue(row.id, property.id, value)}
+                    />
                   ))}
                 </div>
               ) : null}
               {blocks.length ? (
-                <div className="mt-3 flex flex-col gap-1.5 text-[14px] leading-[1.5] text-[var(--text-primary)]">
+                <div className="mt-3 flex flex-col gap-1.5 text-[14px] leading-[1.5] text-[var(--text-primary)] [text-wrap:pretty]">
                   {blocks.map((text, index) => (
                     <div
                       key={`${row.id}:${index}`}
@@ -242,12 +261,8 @@ export function FeedView({ store }: { store: DatabaseStore }) {
       {store.hasMore ? <LoadMore onLoad={store.loadMore} loading={store.loadingMore} /> : null}
 
       {!readOnly ? (
-        <button
-          type="button"
-          className="easel-hover flex h-9 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-          onClick={() => createRow()}
-        >
-          <Plus size={15} /> New
+        <button type="button" className={cn(newRowClass, "h-8")} onClick={() => createRow()}>
+          <Plus size={14} aria-hidden /> New
         </button>
       ) : null}
     </div>

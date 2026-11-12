@@ -119,7 +119,7 @@ export function ApiTokens() {
             loading={creating}
             disabled={!name.trim()}
           >
-            {creating ? null : <Plus size={14} aria-hidden />} Create token
+            {creating ? null : <Plus size={14} />} Create token
           </Button>
         </form>
       ) : null}
@@ -176,7 +176,7 @@ export function ApiTokens() {
                     aria-label={`Revoke ${t.name}`}
                     onClick={() => void revoke(t)}
                   >
-                    <Trash2 size={15} aria-hidden />
+                    <Trash2 size={15} />
                   </button>
                 </Tooltip>
               </div>

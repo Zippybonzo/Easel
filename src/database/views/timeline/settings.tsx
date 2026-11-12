@@ -137,7 +137,9 @@ export function TimelineSettings({
           <MenuSubTrigger>
             <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
               <span>Zoom</span>
-              <span className="text-[12px] text-[var(--text-tertiary)]">{ZOOMS[zoom].label}</span>
+              <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                {ZOOMS[zoom].label}
+              </span>
             </span>
           </MenuSubTrigger>
           <MenuSubContent className="w-[180px]">
@@ -198,8 +200,11 @@ export function TimelineSettings({
                 ))}
               </MenuRadioGroup>
             ) : (
-              <MenuItem disabled description="Add a relation from this database to itself first.">
-                No self-relation
+              <MenuItem
+                disabled
+                description="Add a relation from this database to itself, then pick it here."
+              >
+                No relation to this database
               </MenuItem>
             )}
           </MenuSubContent>

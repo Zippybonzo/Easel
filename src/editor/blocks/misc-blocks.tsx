@@ -81,12 +81,12 @@ export const Equation = createReactBlockSpec(
               className="font-mono text-[13px]"
             />
             <div
-              className="my-2 rounded-[4px] bg-[var(--bg-hover)] p-3 text-center"
+              className="my-2 min-h-[48px] overflow-x-auto rounded-[8px] bg-[var(--bg-hover)] p-3 text-center"
               dangerouslySetInnerHTML={{ __html: renderKatex(draft, true) }}
             />
             <div className="flex items-center justify-between">
               <span className="text-[12px] text-[var(--text-tertiary)]">
-                Shift+Enter for a new line
+                Enter to save · Shift+Enter for a new line
               </span>
               <Button
                 size="sm"

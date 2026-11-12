@@ -19,6 +19,7 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
 import { useToast } from "../toast";
+import { Tooltip } from "../tooltip";
 import { openDatabaseTemplates } from "./database-picker";
 import { OPEN_TEMPLATES_EVENT } from "./host";
 
@@ -32,7 +33,7 @@ const LAYOUTS: { layout: DatabaseLayout; label: string; icon: React.ReactNode }[
 ];
 
 const chipClass =
-  "easel-hover flex h-9 shrink-0 items-center gap-2 rounded-full bg-[var(--bg-hover)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-60";
+  "easel-hover easel-press flex h-9 shrink-0 items-center gap-2 rounded-full bg-[var(--bg-hover)] px-3.5 text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-60 data-[state=open]:bg-[var(--bg-active)]";
 
 function useDock(anchor: React.RefObject<HTMLDivElement | null>) {
   const [box, setBox] = useState<{ left: number; width: number } | null>(null);
@@ -86,19 +87,19 @@ export function EmptyPageStarter({ pageId }: { pageId: string }) {
     <div ref={anchor} data-testid="empty-page-starter" className="h-0">
       <div
         className={cn(
-          "fixed bottom-[calc(28px+var(--safe-bottom,0px))] z-20 flex flex-col gap-2.5",
+          "fixed bottom-[calc(28px+var(--safe-bottom,0px))] z-20 flex flex-col gap-2 transition-opacity",
           box ? "opacity-100" : "opacity-0",
         )}
         style={box ? { left: box.left, width: box.width } : undefined}
       >
-        <p className="px-1 text-[14px] font-medium text-[var(--text-tertiary)]">Get started with</p>
+        <p className="px-1 text-[12px] font-medium text-[var(--text-tertiary)]">Get started with</p>
         <div className="easel-scroll easel-touch-scroll -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1">
           <button
             type="button"
             className={chipClass}
             onClick={() => openDatabaseTemplates({ pageId })}
           >
-            <Table2 size={16} className="text-[var(--text-secondary)]" />
+            <Table2 size={16} className="text-[var(--text-secondary)]" aria-hidden />
             Database
           </button>
           <button
@@ -108,9 +109,9 @@ export function EmptyPageStarter({ pageId }: { pageId: string }) {
             onClick={() => void convert("form")}
           >
             {busy === "form" ? (
-              <Loader2 size={16} className="animate-spin" />
+              <Loader2 size={16} className="easel-spin" aria-hidden />
             ) : (
-              <ClipboardList size={16} className="text-[var(--text-secondary)]" />
+              <ClipboardList size={16} className="text-[var(--text-secondary)]" aria-hidden />
             )}
             Form
           </button>
@@ -121,23 +122,25 @@ export function EmptyPageStarter({ pageId }: { pageId: string }) {
               window.dispatchEvent(new CustomEvent(OPEN_TEMPLATES_EVENT, { detail: { pageId } }))
             }
           >
-            <LayoutTemplate size={16} className="text-[var(--text-secondary)]" />
+            <LayoutTemplate size={16} className="text-[var(--text-secondary)]" aria-hidden />
             Templates
           </button>
           <Menu>
-            <MenuTrigger asChild>
-              <button
-                type="button"
-                aria-label="More ways to start"
-                className={cn(chipClass, "w-9 justify-center px-0")}
-              >
-                {busy && busy !== "form" ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <MoreHorizontal size={16} />
-                )}
-              </button>
-            </MenuTrigger>
+            <Tooltip label="More ways to start" side="top">
+              <MenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="More ways to start"
+                  className={cn(chipClass, "w-9 justify-center px-0")}
+                >
+                  {busy && busy !== "form" ? (
+                    <Loader2 size={16} className="easel-spin" />
+                  ) : (
+                    <MoreHorizontal size={16} />
+                  )}
+                </button>
+              </MenuTrigger>
+            </Tooltip>
             <MenuContent align="start" side="top" className="w-[220px]">
               <MenuLabel>Turn into a database</MenuLabel>
               {LAYOUTS.map((item) => (

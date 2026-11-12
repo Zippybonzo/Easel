@@ -226,7 +226,7 @@ export function WebhooksManager() {
       actions={
         creating ? null : (
           <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
-            <Plus size={14} aria-hidden /> New webhook
+            <Plus size={14} /> New webhook
           </Button>
         )
       }
@@ -324,7 +324,7 @@ export function WebhooksManager() {
                       className={cn(iconButtonClass, "data-[state=open]:bg-[var(--bg-hover)]")}
                       aria-label={`More actions for ${hook.name}`}
                     >
-                      <MoreHorizontal size={16} aria-hidden />
+                      <MoreHorizontal size={16} />
                     </button>
                   </MenuTrigger>
                   <MenuContent align="end">

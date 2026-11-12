@@ -3,14 +3,21 @@
 import { cn } from "@/lib/cn";
 import { EmptyState } from "@/ui/empty-state";
 import { ChevronDown, Loader2, MapPin, MapPinOff, Maximize, X } from "@/ui/icons";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
-import { PropertyCell } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
 import { RowContextMenu } from "../../ui/row-context-menu";
+import { CardProperty, toolbarButtonClass } from "../shared";
 import { type Cluster, type MapPoint, clusterPoints, pinColor } from "./cluster";
 import {
   MAX_ZOOM,
@@ -25,6 +32,7 @@ import { SlippyMap } from "./slippy-map";
 export const PIN_CAP = 2000;
 const SAVE_DEBOUNCE_MS = 700;
 const CARD_WIDTH = 264;
+const NONE = "__none";
 
 type PlaceValue = { name: string; lat: number; lng: number; address?: string };
 
@@ -166,7 +174,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
     return (
       <EmptyState
         compact
-        icon={<MapPin size={18} />}
+        icon={<MapPin size={16} />}
         title="No place property"
         description="Add a Place property to this database to see its rows on a map."
       />
@@ -215,7 +223,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1 text-[13px] text-[var(--text-secondary)]">
+      <div className="flex flex-wrap items-center gap-0.5">
         <PropertyPicker
           label="Location"
           value={placeProperty}
@@ -237,35 +245,42 @@ export function MapView({ store }: { store: DatabaseStore }) {
         />
         <span className="flex-1" />
         {loadingMore ? (
-          <Loader2 size={13} className="animate-spin text-[var(--text-tertiary)]" />
+          <Loader2
+            size={14}
+            className="easel-spin mx-1.5 text-[var(--text-tertiary)]"
+            aria-label="Loading rows"
+          />
         ) : loadFailed ? (
           <button
             type="button"
             onClick={() => void store.loadMore()}
-            className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className={toolbarButtonClass}
           >
-            Couldn’t load every row · Retry
+            Couldn’t load every row · Try again
           </button>
         ) : null}
         <button
           type="button"
           onClick={fitAll}
           disabled={!visiblePoints.length}
-          className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)] disabled:opacity-40"
+          className={toolbarButtonClass}
         >
-          <Maximize size={14} /> Fit all
+          <Maximize size={14} aria-hidden /> Fit all
         </button>
         <button
           type="button"
           aria-pressed={showUnlocated}
           onClick={() => setShowUnlocated((v) => !v)}
           className={cn(
-            "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)]",
-            showUnlocated && "bg-[var(--bg-hover)]",
+            toolbarButtonClass,
+            showUnlocated && "bg-[var(--bg-hover)] text-[var(--text-primary)]",
           )}
         >
-          <MapPinOff size={14} /> No location ({unlocated.length}
-          {hasMore ? "+" : ""})
+          <MapPinOff size={14} aria-hidden /> No location
+          <span className="tabular-nums text-[var(--text-tertiary)]">
+            {unlocated.length.toLocaleString("en-GB")}
+            {hasMore ? "+" : ""}
+          </span>
         </button>
       </div>
 
@@ -277,7 +292,12 @@ export function MapView({ store }: { store: DatabaseStore }) {
       ) : null}
 
       {empty ? (
-        <EmptyState compact icon={<MapPin size={18} />} title="No rows yet" />
+        <EmptyState
+          compact
+          icon={<MapPin size={16} />}
+          title="No rows yet"
+          description="Rows with a location show up here as pins."
+        />
       ) : (
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
@@ -305,7 +325,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
                         data-map-control
                         aria-label={`${cluster.count} rows, zoom in`}
                         onClick={() => onClusterClick(cluster)}
-                        className="easel-hover absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--accent)] text-[13px] font-medium text-white outline-none ring-4 ring-[var(--accent-bg)] focus-visible:ring-[var(--accent-ring)]"
+                        className="easel-hover absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--accent)] text-[13px] font-medium tabular-nums text-white outline-none ring-4 ring-[var(--accent-bg)] focus-visible:ring-[var(--accent-ring)]"
                         style={{ left: at.x, top: at.y }}
                       >
                         {cluster.count}
@@ -341,7 +361,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
               {viewport && !visiblePoints.length && !loadingMore ? (
                 <div className="pointer-events-none absolute inset-x-0 top-4 flex justify-center">
                   <span
-                    className="rounded-[10px] bg-[var(--bg-primary)] px-3 py-1.5 text-[13px] text-[var(--text-secondary)]"
+                    className="rounded-[8px] bg-[var(--bg-primary)] px-3 py-1.5 text-[13px] text-[var(--text-secondary)]"
                     style={{ boxShadow: "var(--shadow-card)" }}
                   >
                     No rows have a location yet
@@ -353,28 +373,29 @@ export function MapView({ store }: { store: DatabaseStore }) {
           {showUnlocated ? (
             <aside
               aria-label="Rows with no location"
-              className="flex max-h-[min(70vh,600px)] min-h-[320px] w-[240px] shrink-0 flex-col overflow-hidden rounded-[10px] bg-[var(--bg-primary)]"
+              className="flex max-h-[min(70vh,600px)] min-h-[320px] w-[240px] shrink-0 flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)]"
               style={{ boxShadow: "var(--shadow-card)" }}
             >
-              <div className="flex h-9 items-center justify-between px-3 text-[13px] font-medium text-[var(--text-secondary)]">
-                No location ({unlocated.length})
+              <div className="flex h-9 shrink-0 items-center gap-1.5 pl-3 pr-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+                No location
+                <span className="tabular-nums">{unlocated.length.toLocaleString("en-GB")}</span>
                 <button
                   type="button"
                   aria-label="Close list"
                   onClick={() => setShowUnlocated(false)}
-                  className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+                  className="easel-hover ml-auto flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
                 >
                   <X size={14} />
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto px-1 pb-1">
+              <div className="easel-scroll flex-1 overflow-y-auto px-1 pb-1">
                 {unlocated.length ? (
                   unlocated.map((row) => (
                     <RowContextMenu key={row.id} rowId={row.id}>
                       <button
                         type="button"
                         onClick={() => openRow(row.id)}
-                        className="easel-hover flex min-h-[32px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                        className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
                       >
                         <PageIcon icon={row.icon} size={16} />
                         <span className="min-w-0 flex-1 truncate">{row.title || "Untitled"}</span>
@@ -382,7 +403,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
                     </RowContextMenu>
                   ))
                 ) : (
-                  <div className="px-2 py-3 text-[13px] text-[var(--text-tertiary)]">
+                  <div className="px-2 py-3 text-[13px] text-[var(--text-secondary)]">
                     Every row has a location.
                   </div>
                 )}
@@ -415,26 +436,30 @@ function PropertyPicker({
       <MenuTrigger asChild disabled={disabled}>
         <button
           type="button"
-          className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 hover:bg-[var(--bg-hover)] disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+          className={cn(toolbarButtonClass, "disabled:cursor-default disabled:opacity-100")}
         >
           <span className="text-[var(--text-tertiary)]">{label}</span>
           <span className="max-w-[140px] truncate text-[var(--text-primary)]">
             {value?.name ?? "None"}
           </span>
-          {!disabled ? <ChevronDown size={12} className="text-[var(--text-tertiary)]" /> : null}
+          {!disabled ? (
+            <ChevronDown size={14} className="text-[var(--text-tertiary)]" aria-hidden />
+          ) : null}
         </button>
       </MenuTrigger>
       <MenuContent align="start" className="w-[220px]">
         <MenuLabel>{label}</MenuLabel>
-        {allowNone ? (
-          <MenuItem onSelect={() => onPick(null)}>None{!value ? " ✓" : ""}</MenuItem>
-        ) : null}
-        {options.map((option) => (
-          <MenuItem key={option.id} onSelect={() => onPick(option.id)}>
-            {option.name}
-            {value?.id === option.id ? " ✓" : ""}
-          </MenuItem>
-        ))}
+        <MenuRadioGroup
+          value={value?.id ?? NONE}
+          onValueChange={(id) => onPick(id === NONE ? null : id)}
+        >
+          {allowNone ? <MenuRadioItem value={NONE}>None</MenuRadioItem> : null}
+          {options.map((option) => (
+            <MenuRadioItem key={option.id} value={option.id}>
+              {option.name}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
       </MenuContent>
     </Menu>
   );
@@ -529,7 +554,7 @@ function PinCard({
       aria-label="Row details"
       data-map-control
       data-map-scroll
-      className="absolute z-20 max-h-[300px] cursor-default overflow-y-auto rounded-[10px] bg-[var(--bg-primary)] p-1"
+      className="easel-scroll absolute z-20 max-h-[300px] cursor-default overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1"
       style={{
         width: CARD_WIDTH,
         left,
@@ -542,7 +567,7 @@ function PinCard({
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
         >
           <X size={14} />
         </button>
@@ -554,38 +579,34 @@ function PinCard({
           <RowContextMenu key={row.id} rowId={row.id}>
             <div className="rounded-[8px] px-2 pb-2 data-[state=open]:bg-[var(--bg-hover)]">
               <div className="flex items-start gap-1.5">
-                <PageIcon icon={row.icon} size={16} fallback={false} />
-                <span className="min-w-0 break-words text-[14px] font-medium">
+                <PageIcon icon={row.icon} size={16} fallback={false} className="mt-0.5" />
+                <span className="min-w-0 break-words text-[14px] font-medium leading-[20px]">
                   {row.title || "Untitled"}
                 </span>
               </div>
               {place?.address || place?.name ? (
-                <div className="mt-1 line-clamp-2 text-[12px] text-[var(--text-tertiary)]">
+                <div className="mt-1 line-clamp-2 text-[12px] leading-[16px] text-[var(--text-secondary)]">
                   {place.address ?? place.name}
                 </div>
               ) : null}
               {shown.length ? (
-                <div className="mt-2 flex flex-col gap-1">
+                <div className="mt-1.5 flex flex-col gap-1">
                   {shown.map((property) => (
-                    <div key={property.id} className="text-[12px] text-[var(--text-secondary)]">
-                      <PropertyCell
-                        property={property}
-                        row={row}
-                        value={row.values[property.id]}
-                        readOnly
-                        variant="card"
-                        onChange={(value) => onChange(row.id, property.id, value)}
-                      />
-                    </div>
+                    <CardProperty
+                      key={property.id}
+                      property={property}
+                      row={row}
+                      onChange={(value) => onChange(row.id, property.id, value)}
+                    />
                   ))}
                 </div>
               ) : null}
               <button
                 type="button"
                 onClick={() => onOpen(row.id)}
-                className="easel-hover mt-2 flex h-7 w-full items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)]"
+                className="easel-hover easel-press mt-2 flex h-7 w-full items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)]"
               >
-                Open
+                Open page
               </button>
             </div>
           </RowContextMenu>

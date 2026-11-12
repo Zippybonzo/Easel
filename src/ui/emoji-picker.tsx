@@ -393,7 +393,7 @@ export function IconPicker({
                 ) : (
                   <EmptyState
                     compact
-                    icon={<Search size={18} />}
+                    icon={<Search size={16} />}
                     title={
                       iconNames.length ? `No icons match “${query.trim()}”` : "Icons couldn't load"
                     }

@@ -179,7 +179,7 @@ export function IdentitySettings({
                 }
               }}
             >
-              {syncing ? null : <RefreshCw size={14} aria-hidden />}
+              {syncing ? null : <RefreshCw size={14} />}
               Resync roles
             </Button>
           ) : null
@@ -297,7 +297,7 @@ export function IdentitySettings({
                         aria-label={`Remove mapping for ${roleName(mapping)}`}
                         onClick={() => void removeMapping(mapping)}
                       >
-                        <Trash2 size={15} aria-hidden />
+                        <Trash2 size={15} />
                       </button>
                     </Tooltip>
                   </div>

@@ -6,7 +6,7 @@ import {
   verificationStatus,
 } from "@/database/properties/verification";
 import { cn } from "@/lib/cn";
-import { BadgeCheck, ShieldAlert } from "@/ui/icons";
+import { BadgeCheck, ShieldAlert, Trash2 } from "@/ui/icons";
 import { useState } from "react";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "../popover";
 import { useToast } from "../toast";
@@ -15,6 +15,7 @@ import {
   ExpiryList,
   formatVerificationDate,
   unverifyPage,
+  verificationRowClass,
   verifyPage,
 } from "./verification";
 
@@ -37,29 +38,34 @@ export function VerificationCell({
       await verifyPage(pageId, option, date);
       onChanged();
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Something went wrong");
+      toast(error instanceof Error ? error.message : "Couldn’t verify the page", { tone: "error" });
     }
   };
 
   const display =
     status === "unverified" ? (
-      <span className="text-[var(--text-quaternary)]">Unverified</span>
+      <span className="text-[14px] text-[var(--text-tertiary)]">Unverified</span>
     ) : (
       <span
         className={cn(
-          "inline-flex h-[20px] items-center gap-1 rounded-full px-1.5 text-[12px]",
+          "inline-flex h-5 min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full px-1.5 text-[12px] font-medium",
           status === "expired"
             ? "bg-[var(--color-bg-orange)] text-[var(--color-text-orange)]"
-            : "bg-[var(--accent-bg)] text-[var(--accent)]",
+            : "bg-[var(--color-bg-blue)] text-[var(--color-text-blue)]",
         )}
       >
-        {status === "expired" ? <ShieldAlert size={12} /> : <BadgeCheck size={12} />}
-        {status === "expired" ? "Expired" : "Verified"}
-        {value?.expiresAt && status === "verified" ? (
-          <span className="text-[var(--text-secondary)]">
-            · {formatVerificationDate(value.expiresAt)}
-          </span>
-        ) : null}
+        {status === "expired" ? (
+          <ShieldAlert size={14} aria-hidden className="shrink-0" />
+        ) : (
+          <BadgeCheck size={14} aria-hidden className="shrink-0" />
+        )}
+        <span className="truncate">
+          {status === "expired"
+            ? "Expired"
+            : value?.expiresAt
+              ? `Verified until ${formatVerificationDate(value.expiresAt)}`
+              : "Verified"}
+        </span>
       </span>
     );
 
@@ -69,28 +75,35 @@ export function VerificationCell({
     <>
       <Popover>
         <PopoverTrigger asChild>
-          <button type="button" className="flex min-h-[24px] w-full items-center text-left">
+          <button
+            type="button"
+            className="flex min-h-[24px] w-full min-w-0 items-center rounded-[4px] text-left"
+          >
             {display}
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-[200px] p-1.5">
+        <PopoverContent className="w-[220px] p-1">
           <ExpiryList onChoose={(option) => verify(option)} onCustom={() => setCustomOpen(true)} />
           {status !== "unverified" ? (
             <>
-              <div className="my-1 h-px bg-[var(--border)]" />
+              <div className="-mx-1 my-1 h-px bg-[var(--border)]" />
               <PopoverClose asChild>
                 <button
                   type="button"
-                  className="easel-hover flex h-[30px] w-full items-center rounded-[8px] px-2 text-left text-[14px] text-[var(--danger)] hover:bg-[var(--bg-hover)]"
+                  className={cn(verificationRowClass, "text-[var(--danger)]")}
                   onClick={async () => {
                     try {
                       await unverifyPage(pageId);
                       onChanged();
                     } catch (error) {
-                      toast(error instanceof Error ? error.message : "Something went wrong");
+                      toast(
+                        error instanceof Error ? error.message : "Couldn’t remove the verification",
+                        { tone: "error" },
+                      );
                     }
                   }}
                 >
+                  <Trash2 size={15} aria-hidden className="shrink-0" />
                   Remove verification
                 </button>
               </PopoverClose>

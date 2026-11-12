@@ -324,7 +324,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
         ) : (
           <EmptyState
             compact
-            icon={<MessageSquare size={18} />}
+            icon={<MessageSquare size={16} />}
             title={empty}
             description={
               filter === "resolved"

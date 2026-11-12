@@ -31,6 +31,9 @@
   --selection: rgba(35, 131, 226, 0.28);
   --search-highlight: rgba(255, 196, 0, 0.42);
   --danger: rgb(235, 87, 87);
+  /* Inline code: the editor, page previews and anything else that sets code within a line. */
+  --code-inline-text: #eb5757;
+  --code-inline-bg: rgba(135, 131, 120, 0.15);
   --bg-tooltip: rgb(15, 15, 15);
   --bg-input: rgba(242, 241, 238, 0.6);
   --accent-ring: rgba(35, 131, 226, 0.35);
@@ -183,6 +186,7 @@
   --selection: rgba(35, 131, 226, 0.35);
   --search-highlight: rgba(255, 196, 0, 0.3);
   --danger: rgb(255, 115, 105);
+  --code-inline-text: #ff7369;
   --bg-tooltip: rgb(47, 47, 47);
   --bg-input: rgba(255, 255, 255, 0.055);
   --accent-ring: rgba(35, 131, 226, 0.45);

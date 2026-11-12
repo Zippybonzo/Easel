@@ -215,24 +215,25 @@ function TabMenuContent({
           e.preventDefault();
       }}
     >
-      <MenuItem icon={<Pencil size={16} />} shortcut="F2" onSelect={actions.rename}>
+      <MenuItem icon={<Pencil size={15} />} shortcut="F2" onSelect={actions.rename}>
         Rename
       </MenuItem>
-      <MenuItem icon={<Smile size={16} />} onSelect={actions.icon}>
+      <MenuItem icon={<Smile size={15} />} onSelect={actions.icon}>
         Change icon
       </MenuItem>
-      <MenuItem icon={<Copy size={16} />} onSelect={actions.duplicate}>
+      <MenuItem icon={<Copy size={15} />} onSelect={actions.duplicate}>
         Duplicate
       </MenuItem>
-      <MenuItem icon={<ArrowLeft size={16} />} disabled={first} onSelect={() => actions.move(-1)}>
+      <MenuSeparator />
+      <MenuItem icon={<ArrowLeft size={15} />} disabled={first} onSelect={() => actions.move(-1)}>
         Move left
       </MenuItem>
-      <MenuItem icon={<ArrowRight size={16} />} disabled={last} onSelect={() => actions.move(1)}>
+      <MenuItem icon={<ArrowRight size={15} />} disabled={last} onSelect={() => actions.move(1)}>
         Move right
       </MenuItem>
       <MenuSeparator />
-      <MenuItem icon={<Trash2 size={16} />} destructive onSelect={actions.remove}>
-        Delete
+      <MenuItem icon={<Trash2 size={15} />} destructive onSelect={actions.remove}>
+        Delete tab
       </MenuItem>
     </MenuContent>
   );
@@ -661,7 +662,7 @@ function TabsStrip({
           </SortableContext>
         </DndContext>
         {editable ? (
-          <Tooltip label="Add a tab">
+          <Tooltip label="Add tab">
             <button
               ref={addRef}
               type="button"
@@ -702,7 +703,7 @@ function MoreTabs({ tabs, onSelect }: { tabs: TabInfo[]; onSelect: (id: string) 
       <MenuTrigger asChild>
         <button
           type="button"
-          aria-label={`${tabs.length} more tabs`}
+          aria-label={`${tabs.length} more ${tabs.length === 1 ? "tab" : "tabs"}`}
           className="easel-tab easel-tabs-more"
         >
           {tabs.length} more
@@ -713,10 +714,10 @@ function MoreTabs({ tabs, onSelect }: { tabs: TabInfo[]; onSelect: (id: string) 
         {tabs.map((tab) => (
           <MenuItem
             key={tab.id}
-            icon={tab.icon ? <TabIcon icon={tab.icon} /> : undefined}
+            icon={tab.icon ? <TabIcon icon={tab.icon} size={15} /> : undefined}
             onSelect={() => onSelect(tab.id)}
           >
-            {tab.title || "Untitled"}
+            <span className="min-w-0 truncate">{tab.title || "Untitled"}</span>
           </MenuItem>
         ))}
       </MenuContent>

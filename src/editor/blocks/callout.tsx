@@ -68,13 +68,18 @@ export const Callout = createReactBlockSpec(
             <PopoverTrigger asChild disabled={!editable}>
               <button
                 type="button"
-                className="easel-callout-icon rounded-[4px] enabled:hover:bg-[var(--bg-hover)]"
+                className="easel-callout-icon"
                 style={iconStyle}
-                aria-label="Change icon"
+                aria-label={editable ? "Change icon" : undefined}
+                aria-hidden={editable ? undefined : true}
                 disabled={!editable}
                 contentEditable={false}
               >
-                {iconName ? <Icon name={iconName} size={20} /> : icon}
+                {iconName ? (
+                  <Icon name={iconName} size={20} />
+                ) : (
+                  <span className="easel-callout-emoji">{icon}</span>
+                )}
               </button>
             </PopoverTrigger>
             <PopoverContent className="w-[400px]">
@@ -105,12 +110,12 @@ export const Callout = createReactBlockSpec(
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  className="easel-callout-color opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+                  className="easel-callout-color easel-hover-reveal"
                   aria-label="Change background color"
                   title="Background color"
                   contentEditable={false}
                 >
-                  <Palette size={14} />
+                  <Palette size={14} aria-hidden />
                 </button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-[176px]">

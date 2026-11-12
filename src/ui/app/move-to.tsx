@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { Lock, Search } from "@/ui/icons";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent } from "../dialog";
 import { PageIcon } from "../page-icon";
@@ -35,7 +36,14 @@ export function MoveToDialog({
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
+
+  useEffect(() => {
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   useEffect(() => {
     if (!open) return;
@@ -116,7 +124,14 @@ export function MoveToDialog({
       onOpenChange(false);
     } catch (error) {
       if (moved.length) window.dispatchEvent(new Event("easel:sidebar-refresh"));
-      toast(error instanceof Error && error.message ? error.message : "Couldn't move the page");
+      toast(
+        error instanceof Error && error.message
+          ? error.message
+          : ids.length > 1
+            ? "Couldn't move the pages"
+            : "Couldn't move the page",
+        { tone: "error" },
+      );
     } finally {
       if (moved.length) onMoved?.(moved);
       setBusy(false);
@@ -135,8 +150,11 @@ export function MoveToDialog({
           inputRef.current?.focus();
         }}
       >
-        <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2.5">
-          <Search size={15} className="shrink-0 text-[var(--text-tertiary)]" />
+        <DialogPrimitive.Title className="sr-only">
+          {ids.length > 1 ? `Move ${ids.length} pages` : "Move page"}
+        </DialogPrimitive.Title>
+        <div className="flex h-11 items-center gap-2 border-b border-[var(--border)] px-3">
+          <Search size={16} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
           <input
             ref={inputRef}
             data-bare
@@ -158,43 +176,53 @@ export function MoveToDialog({
               }
             }}
             placeholder={ids.length > 1 ? `Move ${ids.length} pages to…` : "Move page to…"}
-            aria-label="Move page to"
-            className="w-full bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
+            aria-label={ids.length > 1 ? `Move ${ids.length} pages to` : "Move page to"}
+            className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
           />
         </div>
-        <div className="easel-scroll max-h-[320px] overflow-y-auto p-1">
-          <div className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+        <div
+          ref={listRef}
+          aria-busy={busy || undefined}
+          className={cn(
+            "easel-scroll max-h-[320px] overflow-y-auto p-1 transition-opacity",
+            busy && "opacity-60",
+          )}
+        >
+          <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
             {query.trim() ? "Pages" : "Suggested"}
           </div>
           {options.map((option, index) => (
             <button
               key={`${option.kind}:${option.id ?? "private"}`}
               type="button"
+              data-index={index}
               disabled={busy}
               onMouseEnter={() => setActive(index)}
               onClick={() => void move(option)}
               className={cn(
-                "flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+                "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] active:bg-[var(--bg-active)]",
                 index === active && "bg-[var(--bg-hover)]",
               )}
             >
               <span className="flex h-5 w-5 shrink-0 items-center justify-center">
                 {option.kind === "private" ? (
-                  <Lock size={15} className="text-[var(--text-secondary)]" />
+                  <Lock size={15} className="text-[var(--text-secondary)]" aria-hidden />
                 ) : (
                   <PageIcon icon={option.icon} size={16} />
                 )}
               </span>
-              <span className="truncate">{option.title}</span>
+              <span className="min-w-0 truncate">{option.title}</span>
               {option.kind === "page" && option.path ? (
-                <span className="ml-auto truncate pl-3 text-[12px] text-[var(--text-tertiary)]">
+                <span className="ml-auto max-w-[50%] shrink-0 truncate pl-3 text-[12px] text-[var(--text-tertiary)]">
                   {option.path}
                 </span>
               ) : null}
             </button>
           ))}
           {query.trim() && !options.length ? (
-            <div className="px-2 py-3 text-[13px] text-[var(--text-tertiary)]">No pages found</div>
+            <div className="px-2 py-3 text-[13px] text-[var(--text-secondary)]">
+              No pages match “{query.trim()}”
+            </div>
           ) : null}
         </div>
       </DialogContent>

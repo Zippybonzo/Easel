@@ -7,6 +7,7 @@ import { Chip } from "@/ui/chip";
 import { GripVertical, Maximize2, Plus } from "@/ui/icons";
 import { Checkbox } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
+import { Tooltip } from "@/ui/tooltip";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type CSSProperties, memo, useLayoutEffect, useRef } from "react";
@@ -186,33 +187,37 @@ export const TableRow = memo(function TableRow({
           data-gutter
         >
           {handlers.addBelow && !readOnly ? (
-            <button
-              type="button"
-              tabIndex={-1}
-              className={cn(
-                rowReveal,
-                "flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
-              )}
-              aria-label={`Add a row below ${row.title || "Untitled"}`}
-              onClick={() => handlers.addBelow?.(row, section)}
-            >
-              <Plus size={14} />
-            </button>
+            <Tooltip label="Add a row below">
+              <button
+                type="button"
+                tabIndex={-1}
+                className={cn(
+                  rowReveal,
+                  "flex h-6 w-5 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]",
+                )}
+                aria-label={`Add a row below ${row.title || "Untitled"}`}
+                onClick={() => handlers.addBelow?.(row, section)}
+              >
+                <Plus size={14} />
+              </button>
+            </Tooltip>
           ) : null}
           {sortable ? (
-            <button
-              type="button"
-              className={cn(
-                rowReveal,
-                "flex h-6 w-[18px] cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:cursor-grabbing",
-                isDragging && "opacity-100",
-              )}
-              aria-label={`Reorder ${row.title || "Untitled"}`}
-              {...attributes}
-              {...listeners}
-            >
-              <GripVertical size={14} />
-            </button>
+            <Tooltip label="Drag to move">
+              <button
+                type="button"
+                className={cn(
+                  rowReveal,
+                  "flex h-6 w-[18px] cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:cursor-grabbing",
+                  isDragging && "opacity-100",
+                )}
+                aria-label={`Reorder ${row.title || "Untitled"}`}
+                {...attributes}
+                {...listeners}
+              >
+                <GripVertical size={14} />
+              </button>
+            </Tooltip>
           ) : null}
           <span
             className={cn(
@@ -226,7 +231,7 @@ export const TableRow = memo(function TableRow({
             }}
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <Checkbox checked={selected} onCheckedChange={() => {}} />
+            <Checkbox checked={selected} onCheckedChange={() => {}} aria-label="Select row" />
           </span>
         </div>
         {cells}
@@ -368,9 +373,12 @@ function GridCell({
           tabIndex={-1}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={() => handlers.openRow(row.id)}
+          aria-label={`Open ${row.title || "Untitled"}`}
           className={cn(
             rowReveal,
-            "absolute right-1.5 top-[5px] flex h-[22px] items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] shadow-[var(--shadow-card)] hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)]",
+            "absolute right-1.5 z-[2] flex h-[22px] items-center gap-1 rounded-[8px] bg-[var(--bg-primary)] px-1.5 text-[12px] font-medium text-[var(--text-secondary)] shadow-[var(--shadow-card)] hover:bg-[var(--bg-sidebar)] hover:text-[var(--text-primary)] active:bg-[var(--bg-hover)]",
+            // Centred on the title in tall rows; with wrapping, level with its first line.
+            wrap ? "top-[5px]" : "top-1/2 -translate-y-1/2",
           )}
         >
           <Maximize2 size={14} aria-hidden /> Open

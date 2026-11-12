@@ -128,7 +128,7 @@ export function EmojiSettings() {
               {pending ? (
                 <img src={pending.preview} alt="" className="h-8 w-8 object-contain" />
               ) : (
-                <Upload size={16} aria-hidden />
+                <Upload size={16} />
               )}
             </button>
             <input
@@ -247,7 +247,7 @@ export function EmojiSettings() {
                         aria-label={`Remove :${e.name}:`}
                         onClick={() => void remove(e)}
                       >
-                        <Trash2 size={15} aria-hidden />
+                        <Trash2 size={15} />
                       </button>
                     </Tooltip>
                   ) : null}

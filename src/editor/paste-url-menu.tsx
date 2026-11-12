@@ -214,6 +214,7 @@ export function PasteUrlMenu({
     <div
       ref={ref}
       role="menu"
+      aria-label="Paste as"
       className="easel-popper fixed z-50 w-[220px] rounded-[12px] bg-[var(--bg-primary)] p-1 text-[14px]"
       style={{
         left: Math.max(8, Math.min(pasted.left, window.innerWidth - 228)),
@@ -221,7 +222,10 @@ export function PasteUrlMenu({
         boxShadow: "var(--shadow-popover)",
       }}
     >
-      <div className="px-2 pb-1 pt-1 text-[11px] font-medium text-[var(--text-tertiary)]">
+      <div
+        className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]"
+        aria-hidden
+      >
         Paste as
       </div>
       {choices.map((choice, index) => (
@@ -233,14 +237,14 @@ export function PasteUrlMenu({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => choose(choice.id)}
           className={cn(
-            "flex h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[var(--text-primary)]",
+            "flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[var(--text-primary)]",
             index === active && "bg-[var(--bg-hover)]",
           )}
         >
-          <span className="flex w-4 justify-center text-[var(--text-secondary)]">
+          <span className="flex w-4 shrink-0 justify-center text-[var(--text-secondary)]">
             {choice.icon}
           </span>
-          {choice.label}
+          <span className="min-w-0 flex-1 truncate">{choice.label}</span>
         </button>
       ))}
     </div>,

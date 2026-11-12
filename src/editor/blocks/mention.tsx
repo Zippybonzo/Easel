@@ -39,7 +39,7 @@ function PageMention({ id, label }: { id: string; label: string }) {
         announcePageRef(page);
         router.push(`/${id}`);
       }}
-      className="easel-mention-page inline-flex items-baseline gap-1 rounded-[4px] px-0.5 font-medium underline decoration-[var(--text-quaternary)] underline-offset-2 hover:bg-[var(--bg-hover)]"
+      className="easel-mention-page inline-flex items-baseline gap-1 rounded-[4px] px-0.5 font-medium underline decoration-[var(--text-quaternary)] underline-offset-2 transition-colors hover:bg-[var(--bg-hover)]"
     >
       <span className="relative top-[2px] inline-flex">
         <PageIcon icon={page?.icon} size={16} kind={page?.kind ?? "page"} />
@@ -59,12 +59,12 @@ function LinkMention({ url, label }: { url: string; label: string }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="easel-mention-link inline-flex items-baseline gap-1 rounded-[4px] px-0.5 underline decoration-[var(--text-quaternary)] underline-offset-2 hover:bg-[var(--bg-hover)]"
+      className="easel-mention-link inline-flex items-baseline gap-1 rounded-[4px] px-0.5 underline decoration-[var(--text-quaternary)] underline-offset-2 transition-colors hover:bg-[var(--bg-hover)]"
     >
       <span className="relative top-[2px] inline-flex">
         <Favicon url={url} size={14} />
       </span>
-      <span className="text-[var(--text-tertiary)]">{host}</span>
+      <span className="text-[var(--text-secondary)]">{host}</span>
       {label && label !== url ? <span className="font-medium">{label}</span> : null}
     </a>
   );
@@ -88,13 +88,17 @@ function DateMention({
   const text = `@${date ? formatMentionDate(date) : "date"}${reminder ? ` ${formatReminderTime(reminder)}` : ""}`;
   const chip = (
     <span
-      className="easel-mention-date inline-flex items-baseline gap-1 rounded-[4px] px-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+      className="easel-mention-date inline-flex items-baseline gap-1 whitespace-nowrap rounded-[4px] px-0.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)]"
       title={parsed ? formatLongDate(parsed) : undefined}
     >
       {text}
       {reminder ? (
-        <span className="relative top-[2px] inline-flex text-[var(--accent)]">
-          <AlarmClock size={14} />
+        <span
+          className="relative top-[2px] inline-flex text-[var(--accent)]"
+          role="img"
+          aria-label="Reminder set"
+        >
+          <AlarmClock size={14} aria-hidden />
         </span>
       ) : null}
     </span>
@@ -108,7 +112,7 @@ function DateMention({
         </span>
       </PopoverTrigger>
       <PopoverContent className="w-[264px] p-2" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div className="px-1 pb-2 text-[13px] font-medium">
+        <div className="px-1 pb-2 text-[14px] font-medium text-[var(--text-primary)]">
           {parsed ? formatLongDate(parsed) : "Pick a date"}
         </div>
         <Calendar
@@ -124,9 +128,9 @@ function DateMention({
             });
           }}
         />
-        <label className="mt-2 flex h-8 items-center justify-between rounded-[8px] px-1 text-[13px]">
-          <span className="flex items-center gap-2">
-            <AlarmClock size={14} className="text-[var(--text-tertiary)]" />
+        <label className="mt-2 flex min-h-[30px] items-center justify-between gap-2 rounded-[8px] px-1 text-[14px] text-[var(--text-primary)]">
+          <span className="flex min-w-0 items-center gap-2">
+            <AlarmClock size={15} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
             Remind me{reminder ? ` at ${formatReminderTime(reminder)}` : ""}
           </span>
           <Switch
@@ -184,8 +188,10 @@ export const Mention = createReactInlineContentSpec(
       if (kind === "page") return <PageMention id={id} label={label} />;
       if (kind === "link") return <LinkMention url={url} label={label} />;
       return (
-        <span className="easel-mention-user rounded-[4px] px-0.5 font-medium text-[var(--text-secondary)]">
-          <span className="text-[var(--text-tertiary)]">@</span>
+        <span className="easel-mention-user whitespace-nowrap rounded-[4px] px-0.5 font-medium text-[var(--text-secondary)]">
+          <span className="text-[var(--text-tertiary)]" aria-hidden>
+            @
+          </span>
           {label || "someone"}
         </span>
       );

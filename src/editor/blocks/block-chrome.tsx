@@ -81,6 +81,7 @@ export const BarButton = forwardRef<
     type="button"
     aria-label={label}
     title={label}
+    aria-pressed={active}
     data-active={active || undefined}
     className={cn("easel-bar-button", className)}
     onMouseDown={(e) => e.preventDefault()}

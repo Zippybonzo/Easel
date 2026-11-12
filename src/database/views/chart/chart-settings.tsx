@@ -52,7 +52,7 @@ const bucketChoices: { value: GroupBucket; label: string }[] = [
 const propertyChoice = (p: PropertyDTO) => ({
   value: p.id,
   label: p.name,
-  icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+  icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />,
 });
 
 /**

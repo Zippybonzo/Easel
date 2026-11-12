@@ -58,7 +58,8 @@ export function PropertiesStrip({
               <span className="truncate">{property.name}</span>
             </button>
           </PropertyMenu>
-          <div className="easel-hover min-h-[28px] min-w-0 flex-1 rounded-[8px] px-1.5 py-1 hover:bg-[var(--bg-hover)]">
+          {/* 2px above and below a 24px cell: the same 28px as the label beside it. */}
+          <div className="easel-hover flex min-h-[28px] min-w-0 flex-1 items-center rounded-[8px] px-1.5 py-0.5 text-[14px] hover:bg-[var(--bg-hover)]">
             <PropertyCell
               property={property}
               row={row}
@@ -76,16 +77,16 @@ export function PropertiesStrip({
           <NewPropertyMenu store={store}>
             <button
               type="button"
-              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
             >
-              <Plus size={15} /> Add a property
+              <Plus size={15} className="shrink-0" /> Add a property
             </button>
           </NewPropertyMenu>
           {hiddenCount > 0 || showHidden ? (
             <button
               type="button"
               aria-expanded={showHidden}
-              className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[13px] tabular-nums text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[14px] tabular-nums text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
               onClick={() => setShowHidden((v) => !v)}
             >
               {showHidden ? <ChevronDown size={14} /> : <ChevronRight size={14} />}

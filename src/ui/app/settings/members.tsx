@@ -250,7 +250,7 @@ export function MembersSettings({
                 }
               }}
             >
-              {syncing ? null : <RefreshCw size={14} aria-hidden />}
+              {syncing ? null : <RefreshCw size={14} />}
               Resync Discord roles
             </Button>
           ) : null
@@ -349,7 +349,7 @@ export function MembersSettings({
                           aria-label={`Actions for ${m.name}`}
                           className={rowActionClass}
                         >
-                          <MoreHorizontal size={16} aria-hidden />
+                          <MoreHorizontal size={16} />
                         </button>
                       </MenuTrigger>
                       <MenuContent align="end">

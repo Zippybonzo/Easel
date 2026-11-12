@@ -134,7 +134,7 @@ export function TrashList({ pages }: { pages: any[] }) {
         ))
       ) : (
         <EmptyState
-          icon={<Trash2 size={18} />}
+          icon={<Trash2 size={16} />}
           title={query.trim() ? `Nothing in Trash matches “${query}”` : "Trash is empty"}
           description={
             query.trim()

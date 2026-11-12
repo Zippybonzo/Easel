@@ -3,7 +3,7 @@
 import { ApiError, apiGet } from "@/lib/fetcher";
 import { isDiscordWebhookUrl } from "@/server/automations/logic";
 import { Button } from "@/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/ui/dialog";
 import { Icon } from "@/ui/icon";
 import {
   Bell,
@@ -40,7 +40,14 @@ import { ValuesEditor, triggerProperties } from "./value-spec-editor";
 
 const VARIABLES = ["Page", "Author", "Database", "Link"];
 
-const label = "text-[12px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]";
+const label = "text-[12px] font-medium text-[var(--text-tertiary)]";
+
+// A full-width select in a stacked form takes the Input's surface so the two line up.
+const fieldSelectClass =
+  "h-8 w-full justify-between overflow-hidden bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)]";
+
+const addRowClass =
+  "easel-hover flex h-7 items-center gap-1.5 self-start rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]";
 
 function Section({
   title,
@@ -51,7 +58,11 @@ function Section({
     <section className="flex flex-col gap-2">
       <div>
         <h3 className={label}>{title}</h3>
-        {hint ? <p className="mt-0.5 text-[12px] text-[var(--text-tertiary)]">{hint}</p> : null}
+        {hint ? (
+          <p className="mt-0.5 text-[12px] leading-[16px] text-[var(--text-secondary)] [text-wrap:pretty]">
+            {hint}
+          </p>
+        ) : null}
       </div>
       {children}
     </section>
@@ -63,6 +74,7 @@ function RemoveButton({ onClick, name }: { onClick: () => void; name: string }) 
     <button
       type="button"
       aria-label={name}
+      title={name}
       onClick={onClick}
       className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
     >
@@ -73,11 +85,7 @@ function RemoveButton({ onClick, name }: { onClick: () => void; name: string }) 
 
 function AddRow({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="easel-hover flex h-8 items-center gap-1.5 self-start rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-    >
+    <button type="button" onClick={onClick} className={addRowClass}>
       <Plus size={14} />
       {children}
     </button>
@@ -154,7 +162,7 @@ function TriggerRow({
                   options={WEEKDAYS.map((name, i) => ({ value: String(i), label: name }))}
                 />
               ) : null}
-              <span className="text-[13px] text-[var(--text-tertiary)]">at</span>
+              <span className="text-[14px] text-[var(--text-secondary)]">at</span>
               <Select
                 className="w-[110px]"
                 value={String(trigger.hour)}
@@ -286,8 +294,8 @@ function ActionCard({
   return (
     <div className="rounded-[12px] p-3 shadow-[inset_0_0_0_1px_var(--border)]">
       <div className="mb-2 flex items-center gap-2 text-[14px] font-medium">
-        <span className="text-[var(--text-tertiary)]">{icon}</span>
-        <span className="flex-1">{title}</span>
+        <span className="flex shrink-0 text-[var(--text-secondary)]">{icon}</span>
+        <span className="min-w-0 flex-1 truncate">{title}</span>
         <RemoveButton name="Remove action" onClick={onRemove} />
       </div>
       <div className="flex flex-col gap-2">{children}</div>
@@ -328,6 +336,7 @@ function TemplateField({
         ref={ref}
         rows={rows}
         value={value}
+        aria-label="Message"
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -337,8 +346,9 @@ function TemplateField({
           <button
             key={name}
             type="button"
+            title={`Insert {{${name}}}`}
             onClick={() => insert(name)}
-            className="easel-hover h-5 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]"
+            className="easel-hover h-5 max-w-[160px] truncate rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
           >
             {name}
           </button>
@@ -358,7 +368,7 @@ function AddPageAction({
   variables: string[];
 }) {
   const outer = useDatabase();
-  const [databases, setDatabases] = useState<{ id: string; title: string }[]>([]);
+  const [databases, setDatabases] = useState<{ id: string; title: string }[] | null>(null);
   const [target, setTarget] = useState<DatabaseDTO | null>(null);
 
   useEffect(() => {
@@ -385,11 +395,13 @@ function AddPageAction({
       <Select
         value={action.databaseId}
         onValueChange={(databaseId) => onChange({ ...action, databaseId, values: {} })}
-        options={databases.map((d) => ({ value: d.id, label: d.title || "Untitled" }))}
-        placeholder="Choose a database"
-        className="w-full"
+        options={(databases ?? []).map((d) => ({ value: d.id, label: d.title || "Untitled" }))}
+        placeholder={databases ? "Choose a database" : "Loading…"}
+        disabled={!databases}
+        className={fieldSelectClass}
       />
       <Input
+        aria-label="Page title"
         placeholder="Page title (optional)"
         value={action.title ?? ""}
         onChange={(e) => onChange({ ...action, title: e.target.value })}
@@ -404,9 +416,9 @@ function AddPageAction({
           />
         </DatabaseContext.Provider>
       ) : action.databaseId ? (
-        <p className="text-[13px] text-[var(--text-tertiary)]">Loading properties…</p>
+        <p className="text-[13px] text-[var(--text-secondary)]">Loading properties…</p>
       ) : null}
-      <p className="text-[12px] text-[var(--text-tertiary)]">
+      <p className="text-[12px] leading-[16px] text-[var(--text-secondary)] [text-wrap:pretty]">
         The title can use {variables.map((v) => `{{${v}}}`).join(", ")} and property names.
       </p>
     </>
@@ -433,7 +445,7 @@ function NotifyAction({
       <div className="flex flex-col gap-1">
         <span className={label}>People</span>
         {people.map((p) => (
-          <label key={p.id} className="flex items-center gap-2 text-[14px]">
+          <label key={p.id} className="flex min-h-7 cursor-pointer items-center gap-2 text-[14px]">
             <Checkbox
               checked={action.propertyIds.includes(p.id)}
               onCheckedChange={() =>
@@ -443,7 +455,7 @@ function NotifyAction({
             People in {p.name}
           </label>
         ))}
-        <label className="flex items-center gap-2 text-[14px]">
+        <label className="flex min-h-7 cursor-pointer items-center gap-2 text-[14px]">
           <Checkbox
             checked={action.author === true}
             onCheckedChange={(v) => onChange({ ...action, author: v === true })}
@@ -454,30 +466,34 @@ function NotifyAction({
       <div className="flex flex-col gap-1">
         <span className={label}>Specific members</span>
         <div className="flex flex-wrap items-center gap-1">
-          {action.userIds.map((id) => (
-            <span
-              key={id}
-              className="inline-flex h-6 items-center gap-1 rounded-[8px] bg-[var(--bg-hover)] pl-2 pr-1 text-[13px]"
-            >
-              {members.find((m) => m.id === id)?.name ?? "Former member"}
-              <button
-                type="button"
-                aria-label="Remove"
-                onClick={() =>
-                  onChange({ ...action, userIds: action.userIds.filter((x) => x !== id) })
-                }
+          {action.userIds.map((id) => {
+            const name = members.find((m) => m.id === id)?.name ?? "Former member";
+            return (
+              <span
+                key={id}
+                className="inline-flex h-6 max-w-full items-center gap-0.5 rounded-[8px] bg-[var(--bg-hover)] pl-2 pr-0.5 text-[13px]"
               >
-                <X size={12} />
-              </button>
-            </span>
-          ))}
+                <span className="truncate">{name}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${name}`}
+                  className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+                  onClick={() =>
+                    onChange({ ...action, userIds: action.userIds.filter((x) => x !== id) })
+                  }
+                >
+                  <X size={14} />
+                </button>
+              </span>
+            );
+          })}
           <Menu>
             <MenuTrigger asChild>
               <button
                 type="button"
-                className="easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
               >
-                <Plus size={12} /> Add
+                <Plus size={14} /> Add
               </button>
             </MenuTrigger>
             <MenuContent className="max-h-[260px] w-[220px] overflow-y-auto">
@@ -491,6 +507,11 @@ function NotifyAction({
                     {m.name}
                   </MenuItem>
                 ))}
+              {members.every((m) => action.userIds.includes(m.id)) ? (
+                <p className="px-2 py-1.5 text-[13px] text-[var(--text-secondary)]">
+                  Everyone is already added.
+                </p>
+              ) : null}
             </MenuContent>
           </Menu>
         </div>
@@ -523,7 +544,7 @@ function DiscordAction({
   return (
     <>
       <Select
-        className="w-full"
+        className={fieldSelectClass}
         value={action.target}
         onValueChange={(target) =>
           onChange({
@@ -538,7 +559,7 @@ function DiscordAction({
         ]}
       />
       {action.target === "workspace" && !workspaceWebhook ? (
-        <p className="text-[12px] text-[var(--danger)]">
+        <p className="text-[12px] leading-[16px] text-[var(--danger)] [text-wrap:pretty]">
           This workspace has no Discord webhook yet. Add one in workspace settings, or use a
           different webhook URL.
         </p>
@@ -546,7 +567,7 @@ function DiscordAction({
       {action.target === "custom" ? (
         kept ? (
           <div className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
-            <span className="truncate">{action.urlHint ?? "Webhook saved"}</span>
+            <span className="min-w-0 truncate">{action.urlHint ?? "Webhook saved"}</span>
             <Button
               size="xs"
               variant="subtle"
@@ -558,12 +579,14 @@ function DiscordAction({
         ) : (
           <div className="flex flex-col gap-1">
             <Input
+              aria-label="Webhook URL"
+              aria-invalid={invalid || undefined}
               placeholder="https://discord.com/api/webhooks/…"
               value={action.url ?? ""}
               onChange={(e) => onChange({ ...action, url: e.target.value, keepUrl: false })}
             />
             {invalid ? (
-              <p className="text-[12px] text-[var(--danger)]">
+              <p className="text-[12px] leading-[16px] text-[var(--danger)]">
                 Use a webhook URL from discord.com or discordapp.com.
               </p>
             ) : null}
@@ -648,9 +671,10 @@ export function AutomationEditor({
       <DialogContent maxWidth={680}>
         <DialogHeader title={automationId ? "Edit automation" : "New automation"} />
         <DialogBody>
-          <div className="flex flex-col gap-5 pb-2">
+          <div className="flex flex-col gap-5">
             <Input
               autoFocus={!automationId}
+              aria-label="Automation name"
               placeholder="Untitled automation"
               className="h-9 text-[16px] font-medium"
               value={draft.name}
@@ -792,10 +816,7 @@ export function AutomationEditor({
               {draft.actions.length < 10 ? (
                 <Menu>
                   <MenuTrigger asChild>
-                    <button
-                      type="button"
-                      className="easel-hover flex h-8 items-center gap-1.5 self-start rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                    >
+                    <button type="button" className={addRowClass}>
                       <Plus size={14} /> Add action
                     </button>
                   </MenuTrigger>
@@ -859,17 +880,16 @@ export function AutomationEditor({
                 </Menu>
               ) : null}
             </Section>
-
-            <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-3">
-              <Button variant="subtle" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button variant="primary" disabled={saving} onClick={save}>
-                {saving ? "Saving…" : "Save"}
-              </Button>
-            </div>
           </div>
         </DialogBody>
+        <DialogFooter>
+          <Button variant="subtle" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button variant="primary" loading={saving} onClick={save}>
+            {automationId ? "Save changes" : "Create automation"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

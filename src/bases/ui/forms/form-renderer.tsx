@@ -5,7 +5,7 @@ import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Check } from "@/ui/icons";
 import { Checkbox, Input, Textarea } from "@/ui/inputs";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { type PublicForm, type PublicFormField, visibleQuestions } from "../../forms";
 import type { BaseField } from "../../types";
 import { normaliseDate, parseNumberText } from "../../values";
@@ -26,11 +26,18 @@ function Question({
   error,
 }: { q: PublicFormField; value: unknown; onChange: (v: unknown) => void; error?: string }) {
   const options = q.config.options ?? [];
+  const id = useId();
+  const labelId = `${id}-label`;
+  const errorId = `${id}-error`;
+  const described = error ? errorId : undefined;
   let control: React.ReactNode;
   switch (q.type) {
     case "long_text":
       control = (
         <Textarea
+          id={id}
+          aria-describedby={described}
+          aria-invalid={error ? true : undefined}
           rows={4}
           value={(value as string) ?? ""}
           onChange={(e) => onChange(e.target.value)}
@@ -39,26 +46,34 @@ function Question({
       break;
     case "checkbox":
       control = (
-        <label className="flex items-center gap-2 text-[14px]">
-          <Checkbox checked={value === true} onCheckedChange={(v) => onChange(v)} /> Yes
+        <label className="flex min-h-7 w-fit cursor-pointer items-center gap-2 text-[14px]">
+          <Checkbox id={id} checked={value === true} onCheckedChange={(v) => onChange(v)} />
+          Yes
         </label>
       );
       break;
     case "single_select":
       control = (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1" role="group" aria-labelledby={labelId}>
           {options.map((o) => (
             <button
               key={o.id}
               type="button"
+              aria-pressed={value === o.id}
               onClick={() => onChange(value === o.id ? null : o.id)}
               className={cn(
-                "easel-hover flex h-9 items-center gap-2 rounded-[8px] px-2.5 text-left shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
-                value === o.id && "shadow-[inset_0_0_0_2px_var(--accent)]",
+                "easel-hover flex h-9 items-center gap-2 rounded-[8px] px-2.5 text-left hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]",
+                value === o.id
+                  ? "shadow-[inset_0_0_0_2px_var(--accent)]"
+                  : "shadow-[inset_0_0_0_1px_var(--border-strong)]",
               )}
             >
-              <Chip color={o.color}>{o.name}</Chip>
-              {value === o.id ? <Check size={14} className="ml-auto text-[var(--accent)]" /> : null}
+              <span className="flex min-w-0 flex-1">
+                <Chip color={o.color}>{o.name}</Chip>
+              </span>
+              {value === o.id ? (
+                <Check size={14} aria-hidden className="shrink-0 text-[var(--accent)]" />
+              ) : null}
             </button>
           ))}
         </div>
@@ -67,7 +82,7 @@ function Question({
     case "multi_select": {
       const list = (value as string[]) ?? [];
       control = (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={labelId}>
           {options.map((o) => {
             const on = list.includes(o.id);
             return (
@@ -77,7 +92,7 @@ function Question({
                 aria-pressed={on}
                 onClick={() => onChange(on ? list.filter((x) => x !== o.id) : [...list, o.id])}
                 className={cn(
-                  "rounded-[6px] p-0.5",
+                  "flex max-w-full rounded-[4px] p-0.5 transition-opacity",
                   on ? "ring-2 ring-[var(--accent)]" : "opacity-70 hover:opacity-100",
                 )}
               >
@@ -92,15 +107,16 @@ function Question({
     case "rating": {
       const max = q.config.max ?? 5;
       control = (
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1" role="group" aria-labelledby={labelId}>
           {Array.from({ length: max }, (_, i) => (
             <button
               key={i}
               type="button"
               aria-label={`${i + 1} of ${max}`}
+              aria-pressed={value === i + 1}
               onClick={() => onChange(value === i + 1 ? null : i + 1)}
               className={cn(
-                "text-[22px] leading-none",
+                "easel-hover easel-press rounded-[4px] text-[22px] leading-none",
                 Number(value ?? 0) > i
                   ? "text-[var(--color-text-yellow)]"
                   : "text-[var(--text-quaternary)]",
@@ -116,6 +132,9 @@ function Question({
     case "date":
       control = (
         <Input
+          id={id}
+          aria-describedby={described}
+          aria-invalid={error ? true : undefined}
           type={q.config.includeTime ? "datetime-local" : "date"}
           value={
             typeof value === "string"
@@ -127,7 +146,7 @@ function Question({
           onChange={(e) =>
             onChange(e.target.value ? normaliseDate(e.target.value, !!q.config.includeTime) : null)
           }
-          className="h-9 w-[220px]"
+          className="h-9 w-[220px] max-w-full"
         />
       );
       break;
@@ -136,6 +155,9 @@ function Question({
     case "percent":
       control = (
         <Input
+          id={id}
+          aria-describedby={described}
+          aria-invalid={error ? true : undefined}
           inputMode="decimal"
           value={
             value === null || value === undefined
@@ -154,7 +176,7 @@ function Question({
                     : n,
             );
           }}
-          className="h-9 w-[220px]"
+          className="h-9 w-[220px] max-w-full tabular-nums"
           placeholder={
             q.type === "currency"
               ? (q.config.symbol ?? "$")
@@ -168,6 +190,9 @@ function Question({
     default:
       control = (
         <Input
+          id={id}
+          aria-describedby={described}
+          aria-invalid={error ? true : undefined}
           type={
             q.type === "email"
               ? "email"
@@ -185,13 +210,32 @@ function Question({
   }
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-[15px] font-medium">
+      <label
+        id={labelId}
+        htmlFor={id}
+        className="text-[15px] font-medium leading-[22px] [overflow-wrap:anywhere]"
+      >
         {q.label}
-        {q.required ? <span className="ml-0.5 text-[var(--danger)]">*</span> : null}
+        {q.required ? (
+          <>
+            <span aria-hidden className="ml-0.5 text-[var(--danger)]">
+              *
+            </span>
+            <span className="sr-only"> (required)</span>
+          </>
+        ) : null}
       </label>
-      {q.help ? <p className="-mt-1 text-[13px] text-[var(--text-secondary)]">{q.help}</p> : null}
+      {q.help ? (
+        <p className="-mt-1 whitespace-pre-wrap text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
+          {q.help}
+        </p>
+      ) : null}
       {control}
-      {error ? <p className="text-[13px] text-[var(--danger)]">{error}</p> : null}
+      {error ? (
+        <p id={errorId} role="alert" className="text-[13px] leading-[18px] text-[var(--danger)]">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -234,10 +278,12 @@ export function FormRenderer({
   if (done !== null)
     return (
       <div className="mx-auto w-full max-w-[640px] px-6 py-16 text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-bg-green)] text-[var(--color-text-green)]">
-          <Check size={22} />
+        <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-bg-green)] text-[var(--color-text-green)]">
+          <Check size={16} aria-hidden />
         </div>
-        <p className="whitespace-pre-wrap text-[16px]">{done}</p>
+        <p role="status" className="whitespace-pre-wrap text-[16px] leading-6 [text-wrap:balance]">
+          {done}
+        </p>
         <Button
           className="mt-6"
           variant="subtle"
@@ -269,14 +315,17 @@ export function FormRenderer({
     >
       {cover ? (
         <div
-          className="h-[120px] rounded-b-[14px] sm:rounded-[14px]"
+          aria-hidden
+          className="h-[120px] rounded-b-[12px] sm:rounded-[12px]"
           style={{ background: `var(--color-bg-${cover})` }}
         />
       ) : null}
       <div className="px-6 pt-8">
-        <h1 className="text-[30px] font-bold leading-tight">{form.title || "Untitled form"}</h1>
+        <h1 className="text-[28px] font-bold leading-[1.2] [overflow-wrap:anywhere] [text-wrap:balance]">
+          {form.title || "Untitled form"}
+        </h1>
         {form.description ? (
-          <p className="mt-2 whitespace-pre-wrap text-[15px] text-[var(--text-secondary)]">
+          <p className="mt-2 whitespace-pre-wrap text-[15px] leading-[22px] text-[var(--text-secondary)]">
             {form.description}
           </p>
         ) : null}
@@ -292,14 +341,16 @@ export function FormRenderer({
             </div>
           ))}
           {!visible.length ? (
-            <p className="text-[14px] text-[var(--text-tertiary)]">
+            <p className="text-[14px] text-[var(--text-secondary)]">
               This form has no questions yet.
             </p>
           ) : null}
         </div>
         {footer}
         {errors._form ? (
-          <p className="mt-6 text-[14px] text-[var(--danger)]">{errors._form}</p>
+          <p role="alert" className="mt-6 text-[14px] text-[var(--danger)]">
+            {errors._form}
+          </p>
         ) : null}
         <Button
           type="submit"

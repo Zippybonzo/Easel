@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { Check, ChevronDown, Copy, MessageSquareText, MoreHorizontal, WrapText } from "@/ui/icons";
 import { Menu, MenuCheckboxItem, MenuContent, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { useToast } from "@/ui/toast";
 import { codeBlockOptions } from "@blocknote/code-block";
 import { createCodeBlockSpec } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
@@ -93,17 +94,20 @@ function LanguagePicker({
           type="button"
           className="easel-code-lang"
           data-open={open || undefined}
+          aria-label={`Language: ${label}`}
+          title="Change language"
           onMouseDown={(e) => e.preventDefault()}
         >
           {label}
-          <ChevronDown size={12} />
+          <ChevronDown size={14} aria-hidden className="text-[var(--text-tertiary)]" />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-[220px] p-1" onCloseAutoFocus={(e) => e.preventDefault()}>
         <input
           autoFocus
           value={query}
-          placeholder="Search for a language…"
+          placeholder="Search languages…"
+          aria-label="Search languages"
           className="easel-popover-search"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -128,7 +132,7 @@ function LanguagePicker({
                 type="button"
                 data-index={index}
                 className={cn(
-                  "flex h-[28px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
+                  "flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)]",
                   index === active && "bg-[var(--bg-hover)]",
                 )}
                 onMouseEnter={() => setActive(index)}
@@ -136,12 +140,14 @@ function LanguagePicker({
               >
                 <span className="min-w-0 flex-1 truncate">{lang.name}</span>
                 {lang.id === (value || "text") ? (
-                  <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
+                  <Check size={14} aria-hidden className="shrink-0 text-[var(--text-secondary)]" />
                 ) : null}
               </button>
             ))
           ) : (
-            <div className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">No languages</div>
+            <div className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">
+              No matching languages
+            </div>
           )}
         </div>
       </PopoverContent>
@@ -174,16 +180,21 @@ function CodeBlockView({
   const mermaid = isMermaid(language);
   const [copied, setCopied] = useState(false);
   const [captioning, setCaptioning] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const { toast } = useToast();
   const update = (props: Record<string, unknown>) => editor.updateBlock(block, { props } as any);
+
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
   const copy = () => {
     void navigator.clipboard
       .writeText(code)
       .then(() => {
         setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
+        clearTimeout(copiedTimer.current);
+        copiedTimer.current = setTimeout(() => setCopied(false), 1500);
       })
-      .catch(() => {});
+      .catch(() => toast("Couldn’t copy the code to the clipboard", { tone: "error" }));
   };
 
   const shownView: MermaidView = mermaid ? view : "code";
@@ -222,22 +233,22 @@ function CodeBlockView({
             </div>
           ) : null}
           <BarButton label={copied ? "Copied" : "Copy code"} onClick={copy}>
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-            <span>{copied ? "Copied" : "Copy"}</span>
+            {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+            <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
           </BarButton>
           {editable ? (
             <>
               <BarButton
-                label="Caption"
+                label={caption ? "Edit caption" : "Add caption"}
                 onClick={() => setCaptioning(true)}
                 active={!!caption || captioning}
               >
-                <MessageSquareText size={14} />
+                <MessageSquareText size={14} aria-hidden />
               </BarButton>
               <Menu modal={false}>
                 <MenuTrigger asChild>
                   <BarButton label="More options">
-                    <MoreHorizontal size={14} />
+                    <MoreHorizontal size={14} aria-hidden />
                   </BarButton>
                 </MenuTrigger>
                 <MenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>

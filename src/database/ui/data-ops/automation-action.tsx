@@ -28,7 +28,7 @@ export function RunOperationAction({
         No saved operations yet.{" "}
         <button
           type="button"
-          className="text-[var(--accent)] hover:underline"
+          className="rounded-[4px] text-[var(--accent)] hover:underline"
           onClick={() => openDataOps({ databaseId, mode: "link" })}
         >
           Build one
@@ -40,13 +40,13 @@ export function RunOperationAction({
   return (
     <div className="flex flex-col gap-1.5">
       <Select
-        className="min-w-0"
+        className="h-8 w-full min-w-0 justify-between overflow-hidden bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)]"
         value={action.operationId}
         placeholder={operations ? "Choose a saved operation" : "Loading…"}
         onValueChange={(operationId) => onChange({ ...action, operationId })}
         options={(operations ?? []).map((o) => ({ value: o.id, label: o.name }))}
       />
-      <p className="text-[12px] text-[var(--text-tertiary)]">
+      <p className="text-[12px] leading-[16px] text-[var(--text-secondary)]">
         Runs on the page that started the automation, with your access.
       </p>
     </div>

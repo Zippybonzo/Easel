@@ -140,8 +140,8 @@ export function Segmented<T extends string>({
   disabled?: (value: T) => boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 px-2 py-1">
-      <span className="shrink-0 text-[13px] text-[var(--text-secondary)]">{label}</span>
+    <div className="flex min-h-[30px] items-center justify-between gap-3 px-2">
+      <span className="shrink-0 text-[14px] text-[var(--text-primary)]">{label}</span>
       <div
         role="radiogroup"
         aria-label={label}

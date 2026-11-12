@@ -43,6 +43,7 @@ export default async function TemplatesPage() {
           {/* The gallery's headings are Radix dialog titles, which throw outside a dialog. */}
           <TemplateGallery
             target={{ parentType: "workspace_private", parentId: null }}
+            hideTitle
             className="mb-10 h-[min(680px,80vh)] overflow-hidden rounded-[12px] border border-[var(--border)]"
           />
         </Dialog>
@@ -77,7 +78,7 @@ export default async function TemplatesPage() {
           ) : (
             <EmptyState
               compact
-              icon={<LayoutTemplate size={18} />}
+              icon={<LayoutTemplate size={16} />}
               title="No database templates yet"
               description="Open a database, choose the arrow next to New, then New template."
             />

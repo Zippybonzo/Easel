@@ -278,7 +278,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
           <div className="mk-hero-copy">
             <p className="mk-pill mk-rise">Open source · Self-hosted · No AI</p>
             <h1 id="mk-hero-title" className="mk-h1 mk-rise" style={{ "--d": 1 } as CSSProperties}>
-              Where your team's work takes shape.
+              Where your team’s work takes shape.
             </h1>
             <p className="mk-lede mk-rise" style={{ "--d": 2 } as CSSProperties}>
               Pages, databases and forms in one calm workspace that you run yourself.
@@ -289,7 +289,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
                 <ArrowRight size={16} aria-hidden />
               </a>
               <a href="#pages" className="mk-btn mk-btn-lg mk-btn-quiet">
-                See what's inside
+                See what’s inside
               </a>
             </div>
           </div>
@@ -306,7 +306,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
 
         <section className="mk-extras" aria-labelledby="mk-extras-title">
           <h2 id="mk-extras-title" className="mk-h2 mk-center" data-reveal>
-            And the details you'd expect.
+            And the details you’d expect.
           </h2>
           <ul className="mk-grid">
             {EXTRAS.map((x, i) => {

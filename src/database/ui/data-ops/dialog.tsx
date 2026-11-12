@@ -4,19 +4,21 @@ import { ApiError } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { operationToQuery } from "@/server/data-ops/query-text";
 import { Button } from "@/ui/button";
+import { Chip } from "@/ui/chip";
 import { useConfirm } from "@/ui/confirm";
 import { Dialog, DialogBody, DialogContent } from "@/ui/dialog";
 import {
-  ArrowUpRight,
-  Check,
   ChevronDown,
   Code2,
   Copy,
   Database,
   History,
   PlayCircle,
+  RotateCcw,
   SquarePen,
   Trash2,
+  Workflow,
+  Zap,
 } from "@/ui/icons";
 import { Checkbox, Input, Select } from "@/ui/inputs";
 import {
@@ -91,9 +93,9 @@ import {
 import { PreviewPanel } from "./preview";
 
 const MODES: { id: DataOpsMode; label: string; icon: React.ReactNode }[] = [
-  { id: "fill", label: "Fill from a database", icon: <Database size={14} /> },
-  { id: "link", label: "Auto-link", icon: <ArrowUpRight size={14} /> },
-  { id: "update", label: "Bulk edit", icon: <SquarePen size={14} /> },
+  { id: "fill", label: "Fill from a database", icon: <Database size={14} aria-hidden /> },
+  { id: "link", label: "Auto-link", icon: <Workflow size={14} aria-hidden /> },
+  { id: "update", label: "Bulk edit", icon: <SquarePen size={14} aria-hidden /> },
 ];
 
 const TITLES: Record<DataOpsMode, { title: string; description: string }> = {
@@ -622,7 +624,7 @@ export function DataOpsDialog({
                 aria-expanded={showQuery}
                 onClick={() => setShowQuery((v) => !v)}
               >
-                <Code2 size={14} />
+                <Code2 size={14} aria-hidden />
                 {showQuery ? "Hide query" : "Show as query"}
               </button>
             </div>
@@ -641,7 +643,7 @@ export function DataOpsDialog({
                       );
                     }}
                   >
-                    <Copy size={14} />
+                    <Copy size={14} aria-hidden />
                   </button>
                 </Tooltip>
               </div>
@@ -660,7 +662,7 @@ export function DataOpsDialog({
 
         <div className="dops-foot">
           {running ? (
-            <div className="dops-progress-wrap" aria-live="polite">
+            <div className="dops-progress-wrap" role="status" aria-live="polite">
               <div className="dops-progress" aria-hidden>
                 <span style={{ width: `${Math.max(4, progress * 100)}%` }} />
               </div>
@@ -685,7 +687,7 @@ export function DataOpsDialog({
           )}
           <div className="ml-auto flex items-center gap-2">
             <Button variant="subtle" onClick={onClose}>
-              {running ? "Run in background" : "Cancel"}
+              {running ? "Continue in background" : "Cancel"}
             </Button>
             <Button
               variant="primary"
@@ -1153,7 +1155,7 @@ function AssignmentRow({
           ]}
         />
       ) : null}
-      {onRemove ? <RemoveButton label="Remove" onClick={onRemove} /> : null}
+      {onRemove ? <RemoveButton label="Remove this property" onClick={onRemove} /> : null}
     </div>
   );
 }
@@ -1230,14 +1232,18 @@ function SaveButton({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="subtle" disabled={disabled}>
+        <Button
+          variant="subtle"
+          disabled={disabled}
+          className="data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
+        >
           {editing ? "Save changes" : "Save"}
-          <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
+          <ChevronDown size={14} className="text-[var(--text-tertiary)]" aria-hidden />
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" className="w-[320px] p-3">
+      <PopoverContent side="top" className="w-[320px] max-w-[calc(100vw-24px)] p-3">
         <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+          <label className="flex flex-col gap-1.5 text-[14px] font-medium text-[var(--text-primary)]">
             Name
             <Input
               autoFocus
@@ -1245,16 +1251,18 @@ function SaveButton({
               maxLength={80}
               placeholder={TITLES[mode].title}
               onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void save()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && !busy) void save();
+              }}
             />
           </label>
           <label className="dops-check items-start">
             <Checkbox checked={auto} onCheckedChange={setAuto} className="mt-0.5" />
-            <span>
-              <span className="block text-[14px] text-[var(--text-primary)]">
+            <span className="min-w-0">
+              <span className="block text-[14px] font-medium leading-[20px] text-[var(--text-primary)]">
                 Run automatically
               </span>
-              <span className="block text-[12px] leading-[16px] text-[var(--text-secondary)] [text-wrap:pretty]">
+              <span className="mt-0.5 block text-[12px] leading-[16px] text-[var(--text-secondary)] [text-wrap:pretty]">
                 Whenever a row is added, or a property it matches on changes. Uses an automation.
               </span>
             </span>
@@ -1288,10 +1296,10 @@ function SavedMenu({
     <Menu>
       <MenuTrigger asChild>
         <button type="button" className="dops-saved">
-          <History size={14} />
+          <History size={14} aria-hidden />
           Saved
           {ops.length ? <span className="dops-tab-count">{ops.length}</span> : null}
-          <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
+          <ChevronDown size={14} className="text-[var(--text-tertiary)]" aria-hidden />
         </button>
       </MenuTrigger>
       <MenuContent align="end" className="w-[300px]">
@@ -1299,9 +1307,7 @@ function SavedMenu({
         {ops.length ? (
           ops.map((op) => (
             <MenuSub key={op.id}>
-              <MenuSubTrigger
-                icon={op.automationId ? <Check size={15} /> : <PlayCircle size={15} />}
-              >
+              <MenuSubTrigger icon={op.automationId ? <Zap size={15} /> : <PlayCircle size={15} />}>
                 {op.name}
               </MenuSubTrigger>
               <MenuSubContent className="w-[220px]">
@@ -1329,7 +1335,7 @@ function SavedMenu({
           ))
         ) : (
           <p className="px-2 pb-1.5 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
-            Nothing saved yet. Build an operation, then choose Save to reuse it.
+            Nothing saved yet. Build an operation, then choose Save to run it again later.
           </p>
         )}
         {runs.length ? (
@@ -1339,9 +1345,14 @@ function SavedMenu({
             {runs.slice(0, 5).map((r) => (
               <MenuItem
                 key={r.id}
-                icon={<History size={15} />}
+                icon={r.status === "done" ? <RotateCcw size={15} /> : <History size={15} />}
                 disabled={r.status !== "done" || !saved?.canEdit}
-                description={`${relativeTime(r.createdAt)}${r.status === "done" ? " · Select to undo" : r.status === "failed" ? " · Failed" : ""}`}
+                description={
+                  <span className="tabular-nums">
+                    {relativeTime(r.createdAt)}
+                    {r.status === "done" && saved?.canEdit ? " · Select to undo" : ""}
+                  </span>
+                }
                 onSelect={async () => {
                   if (
                     await confirm({
@@ -1354,7 +1365,18 @@ function SavedMenu({
                     onUndo(r);
                 }}
               >
-                {r.summary}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="min-w-0 truncate">{r.summary}</span>
+                  {r.status === "failed" ? (
+                    <Chip size="sm" color="red" className="shrink-0">
+                      Failed
+                    </Chip>
+                  ) : r.status === "reverted" ? (
+                    <Chip size="sm" color="gray" className="shrink-0">
+                      Undone
+                    </Chip>
+                  ) : null}
+                </span>
               </MenuItem>
             ))}
           </>

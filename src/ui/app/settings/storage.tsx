@@ -107,7 +107,7 @@ export function StorageSettings({ stats }: { stats: any }) {
                     aria-label={`Delete ${f.name}`}
                     onClick={() => void remove(f)}
                   >
-                    <Trash2 size={15} aria-hidden />
+                    <Trash2 size={15} />
                   </button>
                 </Tooltip>
               </div>

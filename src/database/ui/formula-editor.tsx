@@ -110,14 +110,17 @@ export function FormulaEditor({
   }, [database, property.id]);
 
   return (
-    <div className="w-[420px] p-2">
+    <div className="w-[420px] max-w-[calc(100vw-24px)] p-2">
       <div
         ref={host}
         className="overflow-hidden rounded-[8px] bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]"
         style={!compiled.ok ? { boxShadow: "inset 0 0 0 1px var(--danger)" } : undefined}
       />
       {!compiled.ok ? (
-        <p className="mt-1.5 flex items-start gap-1.5 text-[12px] leading-[16px] text-[var(--danger)]">
+        <p
+          className="mt-1.5 flex items-start gap-1.5 text-[12px] leading-[16px] text-[var(--danger)] [text-wrap:pretty]"
+          aria-live="polite"
+        >
           <AlertCircle size={14} className="mt-px shrink-0" />
           <span>
             {compiled.error.message}
@@ -126,7 +129,7 @@ export function FormulaEditor({
         </p>
       ) : (
         <>
-          <p className="mt-1.5 text-[12px] leading-[16px] text-[var(--text-secondary)]">
+          <p className="mt-1.5 text-[12px] leading-[16px] text-[var(--text-secondary)] [text-wrap:pretty]">
             Returns {resultTypeName(compiled.compiled.resultType)}
             {compiled.compiled.dependencies.length
               ? ` · uses ${compiled.compiled.dependencies.join(", ")}`
@@ -134,7 +137,7 @@ export function FormulaEditor({
           </p>
           {preview !== null ? (
             <p className="mt-1.5 truncate rounded-[8px] bg-[var(--bg-hover)] px-2 py-1 text-[12px] leading-[16px] text-[var(--text-secondary)]">
-              Preview: {preview}
+              First row: <span className="text-[var(--text-primary)]">{preview}</span>
             </p>
           ) : null}
         </>

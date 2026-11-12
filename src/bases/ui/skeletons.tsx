@@ -16,7 +16,7 @@ export function GridSkeleton({ rowHeight = 33, rows = 14 }: { rowHeight?: number
             className="flex shrink-0 items-center gap-1.5 border-r border-[var(--border)] px-2"
             style={{ width: w }}
           >
-            <Skeleton className="h-[13px] w-[13px]" />
+            <Skeleton className="h-[14px] w-[14px]" />
             <Skeleton className="h-[11px]" style={{ width: i ? "48%" : "36%" }} />
           </div>
         ))}
@@ -57,10 +57,12 @@ export function BoardSkeleton() {
   return (
     <div className="flex h-full gap-3 overflow-hidden p-4" aria-hidden>
       {[3, 2, 4, 1].map((n, i) => (
-        <div key={i} className="flex w-[264px] shrink-0 flex-col gap-2">
-          <Skeleton className="h-[20px] w-[90px]" />
+        <div key={i} className="flex w-[272px] shrink-0 flex-col gap-2 p-1.5">
+          <div className="flex h-8 items-center px-1.5">
+            <Skeleton className="h-[20px] w-[90px]" />
+          </div>
           {Array.from({ length: n }).map((_, j) => (
-            <Skeleton key={j} className="h-[92px] w-full" radius={10} />
+            <Skeleton key={j} className="h-[92px] w-full" radius={8} />
           ))}
         </div>
       ))}
@@ -95,31 +97,39 @@ export function CalendarGridSkeleton() {
 export function BaseSkeleton({ name }: { name?: string | null }) {
   return (
     <div className="flex h-full flex-col" aria-hidden>
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-[var(--border)] px-4">
-        <Skeleton className="h-[22px] w-[22px]" radius={6} />
+      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-[var(--border)] px-3 sm:px-4">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center">
+          <Skeleton className="h-[20px] w-[20px]" radius={4} />
+        </span>
         {name ? (
-          <span className="text-[15px] font-semibold">{name}</span>
+          <span className="max-w-[120px] truncate px-1.5 text-[14px] font-semibold sm:max-w-[260px]">
+            {name}
+          </span>
         ) : (
-          <Skeleton className="h-[16px] w-[140px]" />
+          <Skeleton className="mx-1.5 h-[14px] w-[140px]" />
         )}
-        <div className="ml-6 flex gap-4">
+        <div className="ml-[18px] flex gap-[22px] sm:ml-[26px]">
           {[44, 84, 72, 48].map((w, i) => (
             <Skeleton key={i} className="h-[13px]" style={{ width: w }} />
           ))}
         </div>
       </div>
-      <div className="flex h-10 shrink-0 items-center gap-4 border-b border-[var(--border)] px-4">
+      <div className="flex h-10 shrink-0 items-center gap-6 border-b border-[var(--border)] px-6">
         {[80, 64, 96].map((w, i) => (
           <Skeleton key={i} className="h-[13px]" style={{ width: w }} />
         ))}
       </div>
       <div className="flex min-h-0 flex-1">
-        <div className="hidden w-[220px] shrink-0 flex-col gap-2 border-r border-[var(--border)] p-3 md:flex">
-          <Skeleton className="h-[26px] w-full" radius={8} />
-          <Skeleton className="h-[14px] w-[70%]" />
+        <div className="hidden w-[220px] shrink-0 flex-col border-r border-[var(--border)] md:flex">
+          <div className="flex h-11 items-center pl-4">
+            <Skeleton className="h-[11px] w-[36px]" />
+          </div>
+          <div className="px-2">
+            <Skeleton className="h-[30px] w-full" radius={8} />
+          </div>
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-11 shrink-0 items-center gap-3 border-b border-[var(--border)] px-4">
+          <div className="flex h-11 shrink-0 items-center gap-5 border-b border-[var(--border)] px-5">
             {[86, 54, 52, 44, 56].map((w, i) => (
               <Skeleton key={i} className="h-[13px]" style={{ width: w }} />
             ))}

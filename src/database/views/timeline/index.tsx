@@ -686,7 +686,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
     return (
       <EmptyState
         compact
-        icon={<GanttChart size={18} />}
+        icon={<GanttChart size={16} />}
         title="No date property"
         description="Add a date property to this database to lay its pages out on a timeline."
       />
@@ -744,12 +744,18 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
           </PopoverContent>
         </Popover>
         <Menu>
-          <MenuTrigger asChild>
-            <button type="button" className={cn(toolbarButtonClass, "gap-1")} aria-label="Zoom">
-              {zoom.label}
-              <ChevronDown size={14} className="text-[var(--text-tertiary)]" aria-hidden />
-            </button>
-          </MenuTrigger>
+          <Tooltip label="Zoom">
+            <MenuTrigger asChild>
+              <button
+                type="button"
+                className={cn(toolbarButtonClass, "gap-1")}
+                aria-label={`Zoom: ${zoom.label}`}
+              >
+                {zoom.label}
+                <ChevronDown size={14} className="text-[var(--text-tertiary)]" aria-hidden />
+              </button>
+            </MenuTrigger>
+          </Tooltip>
           <MenuContent align="end" className="w-[180px]">
             <MenuRadioGroup value={zoomKey} onValueChange={(z) => changeZoom(z as ZoomKey)}>
               {ZOOM_ORDER.map((key) => (
@@ -770,9 +776,11 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
             <ChevronLeft size={16} />
           </button>
         </Tooltip>
-        <button type="button" className={toolbarButtonClass} onClick={() => scrollToDay(today)}>
-          Today
-        </button>
+        <Tooltip label="Scroll to today">
+          <button type="button" className={toolbarButtonClass} onClick={() => scrollToDay(today)}>
+            Today
+          </button>
+        </Tooltip>
         <Tooltip label="Later">
           <button
             type="button"
@@ -817,7 +825,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                 {[{ id: TITLE_COLUMN, name: "Name" }, ...tableProps].map((column) => (
                   <div
                     key={column.id}
-                    className="relative flex items-end truncate px-2 pb-[7px] text-[13px] text-[var(--text-secondary)]"
+                    className="relative flex items-end truncate px-2 pb-1 text-[12px] font-medium leading-[20px] text-[var(--text-secondary)]"
                     style={{ width: widths[column.id] }}
                   >
                     <span className="truncate">{column.name}</span>
@@ -1269,7 +1277,7 @@ const Bar = memo(function Bar({
         <div
           // The shadow is a class, not an inline style, so the selection ring can sit on top of it.
           className={cn(
-            "flex h-full items-center rounded-[8px] text-[13px] transition-shadow",
+            "flex h-full items-center rounded-[8px] text-[13px] font-medium transition-shadow",
             readOnly ? "cursor-pointer" : dragging ? "cursor-grabbing" : "cursor-grab",
             dragging
               ? "shadow-[var(--shadow-card-hover)]"
@@ -1297,7 +1305,7 @@ const Bar = memo(function Bar({
         {!inside ? (
           <span
             className="pointer-events-none absolute top-0 flex h-full items-center gap-1.5 whitespace-nowrap text-[13px] text-[var(--text-secondary)]"
-            style={{ left: width + (linkable ? 18 : 6) }}
+            style={{ left: width + (linkable ? 18 : 8) }}
           >
             {icon ? <PageIcon icon={icon as any} size={14} fallback={false} /> : null}
             {title}
@@ -1313,7 +1321,7 @@ const Bar = memo(function Bar({
         {startLabel ? (
           <span
             className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[12px] tabular-nums text-[var(--text-secondary)]"
-            style={{ right: width + 6 }}
+            style={{ right: width + 8 }}
           >
             {startLabel}
           </span>
@@ -1321,7 +1329,7 @@ const Bar = memo(function Bar({
         {endLabel && inside ? (
           <span
             className="pointer-events-none absolute top-0 flex h-full items-center whitespace-nowrap text-[12px] tabular-nums text-[var(--text-secondary)]"
-            style={{ left: width + (linkable ? 18 : 6) }}
+            style={{ left: width + (linkable ? 18 : 8) }}
           >
             {endLabel}
           </span>
@@ -1364,13 +1372,13 @@ const PanelRow = memo(function PanelRow({
         <button
           type="button"
           onClick={() => onOpen(row.id)}
-          className="easel-hover flex h-full shrink-0 items-center gap-1.5 px-2 text-left hover:bg-[var(--bg-hover)]"
+          className="easel-hover flex h-full shrink-0 items-center gap-1.5 px-2 text-left hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)]"
           style={{ width: widths[TITLE_COLUMN] }}
         >
-          <PageIcon icon={row.icon} size={14} fallback={false} />
+          <PageIcon icon={row.icon} size={16} fallback={false} className="shrink-0" />
           <span
             className={cn(
-              "min-w-0 flex-1 truncate text-[14px]",
+              "min-w-0 flex-1 truncate text-[14px] font-medium",
               !row.title && "text-[var(--text-tertiary)]",
             )}
           >
@@ -1420,7 +1428,7 @@ function SectionHeader({
         onClick={onToggle}
         aria-expanded={!collapsed}
         aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`}
-        className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+        className="easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
       >
         <span className="easel-chevron flex" data-open={!collapsed}>
           <ChevronRight size={14} />

@@ -5,6 +5,7 @@ import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import type { PagePreview } from "@/server/db/queries/preview";
 import { ArrowUpRight, Link2 } from "@/ui/icons";
+import { Tooltip } from "@/ui/tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { BlockPreview, blockText, isEmptyDocument, toggleAncestors } from "./block-preview";
@@ -44,22 +45,23 @@ function IconButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-    >
-      {children}
-    </button>
+    <Tooltip label={label}>
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onClick}
+        aria-label={label}
+        className="easel-hover easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 
 function BodySkeleton() {
   return (
-    <div className="mt-5 flex flex-col gap-2.5" aria-hidden>
+    <div className="mt-4 flex flex-col gap-2.5" aria-hidden>
       <div className="easel-skeleton h-3 w-full" />
       <div className="easel-skeleton h-3 w-5/6" />
       <div className="easel-skeleton h-3 w-4/6" />
@@ -95,7 +97,7 @@ function PreviewBody({
           expandedIds={reveal}
         />
       ) : data.properties.length ? null : (
-        <p className="mt-4 text-[12px] text-[var(--text-tertiary)]">This page is empty</p>
+        <p className="mt-4 text-[13px] text-[var(--text-tertiary)]">This page is empty</p>
       )}
     </>
   );
@@ -268,23 +270,26 @@ export function PreviewPane({
       )}
     >
       {!seed ? (
-        <div className="flex flex-1 items-center justify-center px-6 text-center text-[12px] text-[var(--text-tertiary)]">
+        <div className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-[var(--text-tertiary)] [text-wrap:balance]">
           Select a result to preview it
         </div>
       ) : (
         <>
-          <div className="flex h-9 shrink-0 items-center gap-1 border-b border-[var(--border)] pl-4 pr-2">
-            <span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--text-tertiary)]">
+          <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-[var(--border)] pl-4 pr-1">
+            <span
+              className="min-w-0 flex-1 truncate text-[12px] text-[var(--text-secondary)]"
+              title={data ? crumbs.join(" / ") : seed.crumb}
+            >
               {data ? crumbs.join(" / ") : seed.crumb}
             </span>
             <IconButton label="Copy link" onClick={() => onCopyLink(seed.id, blockId)}>
-              <Link2 size={13} />
+              <Link2 size={15} aria-hidden />
             </IconButton>
             <IconButton
               label={seed.kind === "database" ? "Open database" : "Open page"}
               onClick={() => openAt(blockId)}
             >
-              <ArrowUpRight size={13} />
+              <ArrowUpRight size={15} aria-hidden />
             </IconButton>
           </div>
 
@@ -308,17 +313,23 @@ export function PreviewPane({
                 size={32}
                 kind={data?.kind ?? seed.kind}
               />
-              <h3 className="mt-2 line-clamp-3 break-words text-[20px] font-bold leading-[1.25] text-[var(--text-primary)]">
+              <h3 className="mt-2 line-clamp-3 break-words text-[20px] font-bold leading-[1.25] text-[var(--text-primary)] [text-wrap:balance]">
                 {(data?.title ?? seed.title) || "Untitled"}
               </h3>
-              <p className="mt-1 h-[17px] text-[11.5px] leading-[17px] text-[var(--text-tertiary)]">
+              <p
+                className="mt-1 h-4 truncate text-[12px] leading-4 text-[var(--text-tertiary)]"
+                title={
+                  data?.lastEditedAt ? new Date(data.lastEditedAt).toLocaleString() : undefined
+                }
+                suppressHydrationWarning
+              >
                 {data?.lastEditedAt ? `Edited ${relativeTime(data.lastEditedAt)}` : null}
               </p>
               {data ? (
                 <PreviewBody data={data} blockId={blockId} reveal={reveal} onSelect={pick} />
               ) : failed ? (
-                <p className="mt-5 text-[12px] text-[var(--text-tertiary)]">
-                  Couldn’t load preview ·{" "}
+                <p role="alert" className="mt-4 text-[13px] text-[var(--text-secondary)]">
+                  Couldn’t load the preview ·{" "}
                   <button
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
@@ -326,7 +337,7 @@ export function PreviewPane({
                       setResult(null);
                       setAttempt((n) => n + 1);
                     }}
-                    className="easel-hover rounded-[4px] font-medium text-[var(--text-secondary)] underline decoration-[var(--text-quaternary)] underline-offset-2 hover:text-[var(--text-primary)]"
+                    className="easel-hover rounded-[4px] font-medium text-[var(--text-primary)] underline decoration-[var(--text-quaternary)] underline-offset-2 hover:decoration-[var(--text-tertiary)]"
                   >
                     Try again
                   </button>

@@ -135,7 +135,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
     return (
       <EmptyState
         compact
-        icon={<Columns3 size={18} />}
+        icon={<Columns3 size={16} />}
         title="Choose how to group this board"
         description={
           groupable.length

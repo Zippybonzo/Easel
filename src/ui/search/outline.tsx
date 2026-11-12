@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import type { PreviewHeading } from "@/server/db/queries/preview";
 import { ChevronRight, X } from "@/ui/icons";
 import { useState } from "react";
+import { Tooltip } from "../tooltip";
 
 /** The headings of the previewed page. Arrow keys move through it, Enter opens the page there. */
 export function PreviewOutline({
@@ -32,7 +33,7 @@ export function PreviewOutline({
 
   return (
     <div className="shrink-0 border-b border-[var(--border)] px-2 py-1.5">
-      <div className="flex min-h-[22px] items-center gap-1 px-1">
+      <div className="flex min-h-6 items-center gap-1 px-1">
         {showList ? (
           <button
             type="button"
@@ -40,28 +41,26 @@ export function PreviewOutline({
             aria-controls="quick-find-outline"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setOpen((v) => !v)}
-            className="easel-hover -ml-1 flex items-center gap-0.5 rounded-[4px] px-1 py-0.5 text-[11px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className="easel-hover -ml-1 flex h-6 items-center gap-0.5 rounded-[8px] pl-0.5 pr-1.5 text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
           >
-            <ChevronRight
-              size={10}
-              strokeWidth={2.5}
-              className={cn("transition-transform duration-150", open && "rotate-90")}
-            />
+            <ChevronRight size={14} aria-hidden className="easel-chevron" data-open={open} />
             Outline
           </button>
         ) : null}
         {selectedId ? (
-          <span className="ml-auto flex min-w-0 items-center gap-1 rounded-full bg-[var(--accent-bg)] py-0.5 pl-2 pr-0.5 text-[11px] text-[var(--accent)]">
+          <span className="ml-auto flex h-6 min-w-0 items-center gap-0.5 rounded-full bg-[var(--accent-bg)] pl-2.5 pr-0.5 text-[12px] text-[var(--accent)]">
             <span className="min-w-0 truncate">Opens at “{label}”</span>
-            <button
-              type="button"
-              aria-label="Open the page from the top instead"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={onClear}
-              className="easel-hover flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-[var(--accent-bg)]"
-            >
-              <X size={9} />
-            </button>
+            <Tooltip label="Open from the top">
+              <button
+                type="button"
+                aria-label="Open the page from the top instead"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onClear}
+                className="easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-full hover:bg-[color-mix(in_srgb,var(--accent)_16%,transparent)]"
+              >
+                <X size={14} aria-hidden />
+              </button>
+            </Tooltip>
           </span>
         ) : null}
       </div>
@@ -85,7 +84,7 @@ export function PreviewOutline({
                     onClick={() => onSelect(h.id)}
                     style={{ paddingLeft: 8 + (h.level - minLevel) * 12 }}
                     className={cn(
-                      "easel-hover block w-full truncate rounded-[4px] py-[3px] pr-2 text-left text-[12px] leading-[16px] hover:bg-[var(--bg-hover)]",
+                      "easel-hover block w-full truncate rounded-[8px] py-[3px] pr-2 text-left text-[12px] leading-[18px] hover:bg-[var(--bg-hover)]",
                       h.level === minLevel
                         ? "font-medium text-[var(--text-primary)]"
                         : "text-[var(--text-secondary)]",

@@ -84,7 +84,12 @@ export function PublicBaseForm({
                 ok: false,
                 errors: (e.details as { errors: Record<string, string> }).errors,
               };
-            return { ok: false, errors: { _form: (e as Error).message } };
+            return {
+              ok: false,
+              errors: {
+                _form: (e as Error).message || "Your response could not be sent. Try again.",
+              },
+            };
           }
         }}
         footer={
@@ -103,8 +108,8 @@ export function PublicBaseForm({
           </>
         }
       />
-      <p className="pb-8 text-center text-[12px] text-[var(--text-tertiary)]">
-        A form from {workspaceName} · made with Easel
+      <p className="px-6 pb-8 text-center text-[12px] text-[var(--text-tertiary)]">
+        A form from {workspaceName} · Made with Easel
       </p>
     </main>
   );

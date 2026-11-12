@@ -143,7 +143,7 @@ export default async function UpdatesPage() {
           ))
         ) : (
           <EmptyState
-            icon={<Clock size={18} />}
+            icon={<Clock size={16} />}
             title="No updates yet"
             description="Edits, new pages and changes to teamspaces show up here as they happen."
           />

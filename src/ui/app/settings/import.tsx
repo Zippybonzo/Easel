@@ -98,11 +98,7 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
         )}
       >
         <span className="mb-0.5 flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--bg-hover)] text-[var(--text-tertiary)]">
-          {uploading ? (
-            <Loader2 size={16} className="easel-spin" aria-hidden />
-          ) : (
-            <Upload size={16} aria-hidden />
-          )}
+          {uploading ? <Loader2 size={16} className="easel-spin" /> : <Upload size={16} />}
         </span>
         <span className="text-[14px] font-medium text-[var(--text-secondary)]">
           {uploading ? "Uploading…" : "Choose a file to import"}

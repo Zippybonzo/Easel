@@ -27,9 +27,9 @@ function WhiteboardPlaceholder() {
       aria-busy="true"
       aria-label="Loading whiteboard"
     >
-      <div className="absolute left-1/2 top-2 flex -translate-x-1/2 gap-1 rounded-[10px] p-1 shadow-[var(--shadow-popover)]">
+      <div className="absolute left-1/2 top-2 flex -translate-x-1/2 gap-0.5 rounded-[12px] p-1 shadow-[var(--shadow-popover)]">
         {Array.from({ length: 9 }, (_, i) => (
-          <span key={i} className="easel-skeleton h-7 w-7 rounded-[6px]" />
+          <span key={i} className="easel-skeleton h-7 w-7 rounded-[8px]" />
         ))}
       </div>
       <div className="absolute inset-0 flex items-center justify-center text-[13px] text-[var(--text-tertiary)]">

@@ -612,7 +612,7 @@ export function SettingsDialog({
           >
             <div className={cn("px-2 pt-2", isMobile && "px-3 pr-12")}>
               <div className="easel-settings-search">
-                <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
+                <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
                 <input
                   ref={searchRef}
                   data-bare
@@ -647,7 +647,7 @@ export function SettingsDialog({
                     }}
                     className="easel-hover -mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
                   >
-                    <X size={14} aria-hidden />
+                    <X size={14} />
                   </button>
                 ) : null}
               </div>
@@ -708,7 +708,6 @@ export function SettingsDialog({
                           <ChevronRight
                             size={16}
                             className="shrink-0 text-[var(--text-tertiary)]"
-                            aria-hidden
                           />
                         ) : null}
                       </button>
@@ -743,7 +742,7 @@ export function SettingsDialog({
                     onClick={() => setShowNav(true)}
                     className="easel-hover -ml-1.5 flex h-9 items-center gap-1 rounded-[8px] px-1.5 text-[14px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
                   >
-                    <ChevronLeft size={16} aria-hidden />
+                    <ChevronLeft size={16} />
                     Settings
                   </button>
                 </div>
@@ -762,7 +761,7 @@ export function SettingsDialog({
             style={{ top: isMobile ? "calc(var(--safe-top) + 12px)" : "12px" }}
             aria-label="Close settings"
           >
-            <X size={16} aria-hidden />
+            <X size={16} />
           </DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

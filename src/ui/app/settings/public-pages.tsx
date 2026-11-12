@@ -241,7 +241,7 @@ export function PublicPagesSettings() {
                         className={rowActionClass}
                         aria-label={`Actions for ${p.title || "Untitled"}`}
                       >
-                        <MoreHorizontal size={16} aria-hidden />
+                        <MoreHorizontal size={16} />
                       </button>
                     </MenuTrigger>
                     <MenuContent align="end">

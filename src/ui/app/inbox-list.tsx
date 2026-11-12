@@ -283,7 +283,7 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
         ))
       ) : (
         <EmptyState
-          icon={<Inbox size={18} />}
+          icon={<Inbox size={16} />}
           title={tab === "unread" ? "You're all caught up" : "No notifications yet"}
           description={
             tab === "unread" && items.length

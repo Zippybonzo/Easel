@@ -199,7 +199,7 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
           {!entries.length ? (
             <EmptyState
               compact
-              icon={<RotateCcw size={18} />}
+              icon={<RotateCcw size={16} />}
               title="No earlier versions yet"
               description="Easel keeps a version at the end of each editing session, so you can always come back."
             />
@@ -259,7 +259,7 @@ export function UpdatesPanel({ pageId }: { pageId: string }) {
     return (
       <EmptyState
         compact
-        icon={<Clock size={18} />}
+        icon={<Clock size={16} />}
         title="No updates yet"
         description="Edits, comments and property changes show up here."
       />

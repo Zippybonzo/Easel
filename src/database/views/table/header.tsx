@@ -103,7 +103,11 @@ export const TableHeader = forwardRef<
                 someSelected ? "opacity-100" : "opacity-0",
               )}
             >
-              <Checkbox checked={allSelected} onCheckedChange={onSelectAll} />
+              <Checkbox
+                checked={allSelected}
+                onCheckedChange={onSelectAll}
+                aria-label="Select all rows"
+              />
             </span>
           </div>
           {columns}

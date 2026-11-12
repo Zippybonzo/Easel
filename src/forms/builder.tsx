@@ -13,7 +13,7 @@ import { uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
 import { ErrorNotice } from "@/ui/error-boundary";
 import { Icon } from "@/ui/icon";
-import { AlignLeft, Copy, Plus, Settings2, SplitSquareVertical } from "@/ui/icons";
+import { Copy, Plus, Settings2, SplitSquareVertical } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
@@ -24,7 +24,7 @@ import {
   useCreateBlockNote,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { QuestionBlock, newQuestionBlock, prefersLongAnswer } from "./question-block";
 import { FormResponses } from "./responses";
 import { FormRuntime } from "./runtime";
@@ -33,6 +33,12 @@ import { SectionBlock, ensureOpeningSection, newSectionBlock } from "./section-b
 import { splitSections } from "./sections";
 import { FormHeaderEditor, FormSettingsPanel } from "./settings-panel";
 import { QUESTION_PROPERTY_TYPES, buildFormSlashItems } from "./slash-menu";
+
+const TAB_CLASS =
+  "easel-hover h-7 rounded-[8px] px-2 text-[14px] font-medium capitalize hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+const MENU_ROW_CLASS =
+  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
+const MENU_LABEL_CLASS = "px-2 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]";
 
 type NewQuestionKind = {
   key: string;
@@ -125,13 +131,31 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
     };
   }, [viewId, attempt]);
 
+  // Saves are debounced, so a failure is reported once and the next edit simply tries again.
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const save = useMemo(
     () =>
       debounce(async (document: any[]) => {
-        await apiPatch(`/api/forms/${viewId}`, { document });
+        try {
+          await apiPatch(`/api/forms/${viewId}`, { document });
+        } catch {
+          toastRef.current("Couldn’t save the form. Check your connection, then edit again.", {
+            tone: "error",
+          });
+        }
       }, 800),
     [viewId],
   );
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${location.origin}/f/${form?.publicToken}`);
+      toast("Form link copied");
+    } catch {
+      toast("Couldn’t copy the link", { tone: "error" });
+    }
+  };
 
   const onDocumentChange = (document: any[]) => {
     setDoc(document);
@@ -143,7 +167,7 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
       const next = await apiPatch<FormDTO>(`/api/forms/${viewId}`, { settings });
       setForm(next);
     } catch (e) {
-      toast((e as Error).message || "Could not save the form settings", { tone: "error" });
+      toast((e as Error).message || "Couldn’t save the form settings", { tone: "error" });
     }
   };
 
@@ -171,39 +195,31 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
 
   return (
     <div className="flex flex-col">
-      <div className="mb-3 flex items-center gap-1">
+      <div className="mb-3 flex flex-wrap items-center gap-1">
         {(["build", "preview", "responses"] as const).map((t) => (
           <button
             type="button"
             key={t}
+            aria-pressed={tab === t}
             onClick={() => setTab(t)}
-            className={`h-7 rounded-[4px] px-2 text-[14px] capitalize transition-colors ${
-              tab === t
-                ? "bg-[var(--bg-hover)] font-medium"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className={`${TAB_CLASS} ${
+              tab === t ? "bg-[var(--bg-hover)]" : "text-[var(--text-secondary)]"
             }`}
           >
             {t}
           </button>
         ))}
         <div className="ml-auto flex items-center gap-1">
-          <Button
-            size="sm"
-            variant="subtle"
-            onClick={() => {
-              navigator.clipboard.writeText(`${location.origin}/f/${form.publicToken}`);
-              toast("Form link copied");
-            }}
-          >
-            <Copy size={14} /> Share
+          <Button size="sm" variant="subtle" onClick={copyLink}>
+            <Copy size={14} aria-hidden /> Copy link
           </Button>
           <Popover>
             <PopoverTrigger asChild>
-              <Button size="sm" variant="subtle">
-                <Settings2 size={14} /> Settings
+              <Button size="sm" variant="subtle" className="data-[state=open]:bg-[var(--bg-hover)]">
+                <Settings2 size={14} aria-hidden /> Settings
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[340px] p-3">
+            <PopoverContent align="end" className="w-[340px] p-3">
               <FormSettingsPanel
                 settings={form.settings ?? {}}
                 properties={form.properties}
@@ -221,7 +237,7 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
       {tab === "build" ? (
         <BuilderCanvas form={form} doc={doc} store={store} onDocumentChange={onDocumentChange} />
       ) : tab === "preview" ? (
-        <div className="rounded-[10px] border border-[var(--border)] p-6">
+        <div className="rounded-[12px] border border-[var(--border)] p-4 sm:p-6">
           <FormRuntime form={{ ...form, document: doc }} preview />
         </div>
       ) : (
@@ -243,6 +259,7 @@ function BuilderCanvas({
   onDocumentChange: (doc: any[]) => void;
 }) {
   const { toast } = useToast();
+  const [adding, setAdding] = useState(false);
   const editor = useCreateBlockNote(
     {
       schema: builderSchema,
@@ -358,7 +375,7 @@ function BuilderCanvas({
 
   return (
     <FormSchemaProvider value={{ properties, questions, sections: sectionRefs }}>
-      <div className="easel-editor rounded-[10px] border border-[var(--border)] p-4">
+      <div className="easel-editor rounded-[12px] border border-[var(--border)] p-4">
         <BlockNoteView
           editor={editor}
           onChange={() => onDocumentChange(editor.document as any[])}
@@ -378,53 +395,67 @@ function BuilderCanvas({
             }}
           />
         </BlockNoteView>
-        <div className="mt-3 flex items-center gap-2">
-          <Popover>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Popover open={adding} onOpenChange={setAdding}>
             <PopoverTrigger asChild>
-              <Button size="sm" variant="outline">
-                <Plus size={14} /> Add a question
+              <Button
+                size="sm"
+                variant="outline"
+                className="data-[state=open]:bg-[var(--bg-hover)]"
+              >
+                <Plus size={14} aria-hidden /> Add a question
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="max-h-[360px] w-[260px] overflow-y-auto p-1.5">
+            <PopoverContent className="w-[260px] p-1">
               {unaskedProperties.length ? (
                 <>
-                  <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
-                    From an existing property
-                  </div>
+                  <div className={MENU_LABEL_CLASS}>From an existing property</div>
                   {unaskedProperties.map((p) => (
                     <button
                       type="button"
                       key={p.id}
-                      className="flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
-                      onClick={() => addQuestion(p)}
+                      className={MENU_ROW_CLASS}
+                      onClick={() => {
+                        setAdding(false);
+                        void addQuestion(p);
+                      }}
                     >
-                      <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />
-                      <span className="truncate">{p.name}</span>
+                      <Icon
+                        name={propertyIcons[p.type] ?? "Square"}
+                        size={15}
+                        className="shrink-0 text-[var(--text-secondary)]"
+                      />
+                      <span className="min-w-0 truncate">{p.name}</span>
                     </button>
                   ))}
                 </>
               ) : null}
-              <div className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
-                New property
-              </div>
+              <div className={MENU_LABEL_CLASS}>New property</div>
               {NEW_QUESTION_KINDS.map((kind) => (
                 <button
                   type="button"
                   key={kind.key}
-                  className="flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]"
-                  onClick={() => addQuestion(undefined, kind)}
+                  className={MENU_ROW_CLASS}
+                  onClick={() => {
+                    setAdding(false);
+                    void addQuestion(undefined, kind);
+                  }}
                 >
-                  <Icon name={propertyIcons[kind.type] ?? "Square"} size={14} />
-                  {kind.label}
+                  <Icon
+                    name={propertyIcons[kind.type] ?? "Square"}
+                    size={15}
+                    className="shrink-0 text-[var(--text-secondary)]"
+                  />
+                  <span className="min-w-0 truncate">{kind.label}</span>
                 </button>
               ))}
             </PopoverContent>
           </Popover>
           <Button size="sm" variant="outline" onClick={addSection}>
-            <SplitSquareVertical size={14} /> Add a section
+            <SplitSquareVertical size={14} aria-hidden /> Add a section
           </Button>
           {sections.length > 1 ? (
-            <span className="text-[12px] text-[var(--text-tertiary)]">
+            <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
               {sections.length} sections — respondents answer one at a time
             </span>
           ) : null}

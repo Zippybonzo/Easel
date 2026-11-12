@@ -197,7 +197,7 @@ export function SettingsSearch({
         className,
       )}
     >
-      <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
+      <Search size={14} className="shrink-0 text-[var(--text-tertiary)]" />
       <input
         data-bare
         value={value}
@@ -221,7 +221,7 @@ export function SettingsSearch({
           onClick={() => onChange("")}
           className="easel-hover -mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
         >
-          <X size={14} aria-hidden />
+          <X size={14} />
         </button>
       ) : null}
     </label>
@@ -336,7 +336,7 @@ export function SettingsSecret({
             }
           }}
         >
-          {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+          {copied ? <Check size={14} /> : <Copy size={14} />}
           {copied ? "Copied" : "Copy"}
         </Button>
         <Button size="sm" variant="subtle" onClick={onDone}>

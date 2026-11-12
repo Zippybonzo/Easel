@@ -134,13 +134,18 @@
   background: var(--bg-hover);
 }
 
+.easel-tab:active,
+.easel-tabs-add:active {
+  background: var(--bg-active);
+}
+
 .easel-tab[aria-selected="true"] {
   color: var(--text-primary);
 }
 
 .easel-tab:focus-visible,
 .easel-tabs-add:focus-visible {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: var(--shadow-focus);
 }
 
 .easel-tabs-strip[data-style="pills"] .easel-tab[aria-selected="true"] {
@@ -212,6 +217,7 @@
 .easel-tabs-more {
   flex-shrink: 0;
   gap: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .easel-tabs-add {
@@ -231,6 +237,17 @@
 .easel-tabs-add:hover {
   color: var(--text-secondary);
   background: var(--bg-hover);
+}
+
+@media (pointer: coarse) {
+  .easel-tab,
+  .easel-tabs-add {
+    min-height: 32px;
+  }
+
+  .easel-tabs-add {
+    width: 32px;
+  }
 }
 
 .easel-tabs-measure {

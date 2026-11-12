@@ -21,28 +21,24 @@ export const ToggleHeading = createReactBlockSpec(
     render: ({ block, editor, contentRef }) => {
       const [open, setOpen] = useState(!block.props.collapsed);
       return (
-        <div className="flex items-start gap-1">
+        <div
+          className="flex items-start"
+          style={{ fontSize: SIZES[String(block.props.level)], lineHeight: 1.3 }}
+        >
           <button
             type="button"
             contentEditable={false}
             aria-label={open ? "Collapse" : "Expand"}
             aria-expanded={open}
-            className="mt-1.5 flex h-6 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-[1.3em] w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
             onClick={() => {
               setOpen((v) => !v);
               editor.updateBlock(block, { props: { collapsed: open } } as any);
             }}
           >
-            <ChevronRight size={16} className="easel-toggle-chevron" data-open={open} />
+            <ChevronRight size={16} className="easel-toggle-chevron" data-open={open} aria-hidden />
           </button>
-          <div
-            ref={contentRef}
-            className="min-w-0 flex-1 font-semibold"
-            style={{
-              fontSize: SIZES[String(block.props.level)],
-              lineHeight: 1.3,
-            }}
-          />
+          <div ref={contentRef} className="min-w-0 flex-1 font-semibold" />
         </div>
       );
     },

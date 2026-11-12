@@ -7,6 +7,7 @@ import { ChevronDown, Database, ListFilter, Plus, Sigma, X } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Tooltip } from "@/ui/tooltip";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { countConditions } from "../../filters";
@@ -44,7 +45,7 @@ export function DbChip({ title, icon }: { title: string; icon?: unknown }) {
       {icon ? (
         <PageIcon icon={icon as never} size={14} kind="database" />
       ) : (
-        <Database size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+        <Database size={14} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
       )}
       <span className="truncate">{title || "Untitled"}</span>
     </span>
@@ -57,7 +58,7 @@ const propertyOption = (p: PropertyDTO) => ({
   icon: (
     <Icon
       name={propertyIcons[p.type] ?? "Square"}
-      size={14}
+      size={15}
       className="shrink-0 text-[var(--text-tertiary)]"
     />
   ),
@@ -121,7 +122,7 @@ export function KeySelect({
           {
             value: FORMULA,
             label: "Formula…",
-            icon: <Sigma size={14} className="shrink-0 text-[var(--text-tertiary)]" />,
+            icon: <Sigma size={15} className="shrink-0 text-[var(--text-tertiary)]" />,
           },
         ]}
       />
@@ -222,12 +223,14 @@ export function FilterButton({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" className={cn("dops-pill", count > 0 && "dops-pill-active")}>
-          <ListFilter size={14} className="shrink-0" />
-          {count ? `${count} ${count === 1 ? "condition" : "conditions"}` : everything}
-          <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+          <ListFilter size={14} className="shrink-0" aria-hidden />
+          <span className="truncate tabular-nums">
+            {count ? `${count} ${count === 1 ? "condition" : "conditions"}` : everything}
+          </span>
+          <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[520px] p-0">
+      <PopoverContent className="w-[520px] max-w-[calc(100vw-24px)] p-0">
         <div className="max-h-[320px] overflow-y-auto easel-scroll p-2">
           {group.conditions.length ? (
             group.conditions.map((condition, index) => (
@@ -251,18 +254,18 @@ export function FilterButton({
               />
             ))
           ) : (
-            <p className="px-2 py-4 text-center text-[13px] text-[var(--text-secondary)]">
-              Every row is included.
+            <p className="px-2 py-4 text-center text-[13px] text-[var(--text-secondary)] [text-wrap:pretty]">
+              Every row is included. Add a condition to narrow it down.
             </p>
           )}
         </div>
         <div className="flex items-center gap-1 border-t border-[var(--border)] p-2">
-          <Button size="sm" variant="subtle" onClick={add}>
-            <Plus size={14} /> Add condition
+          <Button size="sm" variant="subtle" disabled={!usable.length} onClick={add}>
+            <Plus size={14} aria-hidden /> Add condition
           </Button>
           {count ? (
             <Button size="sm" variant="subtle" className="ml-auto" onClick={() => onChange(null)}>
-              Clear
+              Clear all
             </Button>
           ) : null}
         </div>
@@ -285,22 +288,18 @@ export function DatabaseButton({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" className={cn("dops-pill", !value && "dops-pill-empty")}>
-          {value ? (
-            value.icon ? (
-              <PageIcon icon={value.icon as never} size={14} kind="database" />
-            ) : (
-              <Database size={14} />
-            )
+          {value?.icon ? (
+            <PageIcon icon={value.icon as never} size={14} kind="database" />
           ) : (
-            <Database size={14} />
+            <Database size={14} className="shrink-0" aria-hidden />
           )}
           <span className="truncate">
             {value ? value.title || "Untitled" : "Choose a database"}
           </span>
-          <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+          <ChevronDown size={14} className="shrink-0 text-[var(--text-tertiary)]" aria-hidden />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[340px] p-0">
+      <PopoverContent className="w-[340px] max-w-[calc(100vw-24px)] p-0">
         <SourcePicker
           title="Match against"
           placeholder="Search for a database…"
@@ -317,22 +316,18 @@ export function DatabaseButton({
 
 export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className="dops-remove"
-      onClick={onClick}
-    >
-      <X size={14} />
-    </button>
+    <Tooltip label={label}>
+      <button type="button" aria-label={label} className="dops-remove" onClick={onClick}>
+        <X size={14} aria-hidden />
+      </button>
+    </Tooltip>
   );
 }
 
 export function AddButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
     <button type="button" className="dops-add" onClick={onClick}>
-      <Plus size={14} />
+      <Plus size={14} aria-hidden />
       {children}
     </button>
   );

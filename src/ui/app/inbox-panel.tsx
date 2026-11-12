@@ -251,7 +251,7 @@ function InboxEmpty({ filter, hasRead }: { filter: InboxFilter; hasRead: boolean
     <EmptyState
       compact
       className="flex-1 pb-[var(--topbar-height)]"
-      icon={<Inbox size={18} />}
+      icon={<Inbox size={16} />}
       title={filter === "unread" ? "You're all caught up" : "No notifications yet"}
       description={
         filter === "unread" && hasRead

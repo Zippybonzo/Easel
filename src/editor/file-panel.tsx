@@ -9,13 +9,18 @@ import { useBlockNoteEditor } from "@blocknote/react";
 import { type FC, useCallback, useRef, useState } from "react";
 import { embedHeight, embedSource, providerOf } from "./embed-url";
 
-const TAB_LABEL: Record<string, string> = {
-  image: "image",
-  video: "video",
-  audio: "audio",
-  file: "file",
-  pdf: "PDF",
+const NOUN: Record<string, { bare: string; one: string }> = {
+  image: { bare: "image", one: "an image" },
+  video: { bare: "video", one: "a video" },
+  audio: { bare: "audio", one: "an audio file" },
+  file: { bare: "file", one: "a file" },
+  pdf: { bare: "PDF", one: "a PDF" },
 };
+
+const TABS = [
+  { id: "upload", label: "Upload" },
+  { id: "embed", label: "Embed link" },
+] as const;
 
 function asEmbed(blockType: string, url: string) {
   if (blockType !== "video" && blockType !== "audio") return null;
@@ -49,7 +54,7 @@ export function createFilePanel(options: { teamspaceId?: string | null }): FC<Fi
     const [error, setError] = useState<string | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
-    const noun = TAB_LABEL[block.type] ?? "file";
+    const noun = NOUN[block.type] ?? NOUN.file!;
 
     const submit = useCallback(
       async (file: File) => {
@@ -75,20 +80,26 @@ export function createFilePanel(options: { teamspaceId?: string | null }): FC<Fi
     const pct = progress?.total ? Math.round((progress.loaded / progress.total) * 100) : 0;
 
     return (
-      <div className="w-[420px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-primary)] shadow-[var(--shadow-popover)]">
-        <div className="flex items-center gap-1 border-[var(--border)] border-b px-2 py-1.5">
-          {(["upload", "embed"] as const).map((t) => (
+      <div className="w-[420px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] shadow-[var(--shadow-popover)]">
+        <div
+          className="flex items-center gap-1 border-[var(--border)] border-b p-1"
+          role="tablist"
+          aria-label={`Add ${noun.one}`}
+        >
+          {TABS.map((t) => (
             <button
-              key={t}
+              key={t.id}
               type="button"
-              onClick={() => setTab(t)}
-              className={`h-6 rounded-[var(--radius-sm)] px-2 text-[13px] capitalize transition-colors ${
-                tab === t
-                  ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`h-7 rounded-[8px] px-2 text-[14px] transition-colors ${
+                tab === t.id
+                  ? "bg-[var(--bg-hover)] font-medium text-[var(--text-primary)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {t}
+              {t.label}
             </button>
           ))}
         </div>
@@ -110,15 +121,16 @@ export function createFilePanel(options: { teamspaceId?: string | null }): FC<Fi
                 if (file) void submit(file);
               }}
               disabled={!!progress}
-              className={`flex w-full flex-col items-center gap-1.5 rounded-[var(--radius-md)] border border-dashed px-4 py-7 text-[13px] transition-colors ${
+              aria-busy={!!progress || undefined}
+              className={`flex w-full flex-col items-center gap-1.5 rounded-[8px] border border-dashed px-4 py-7 text-[14px] transition-colors [&>*]:pointer-events-none ${
                 dragging
                   ? "border-[var(--accent)] bg-[var(--accent-bg)]"
                   : "border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
               } ${progress ? "cursor-default opacity-70" : "cursor-pointer"}`}
             >
-              <Upload size={18} className="text-[var(--text-tertiary)]" />
-              <span className="text-[var(--text-primary)]">
-                {progress ? progress.name : `Drop a ${noun} here, or click to browse`}
+              <Upload size={16} className="text-[var(--text-tertiary)]" />
+              <span className="max-w-full truncate text-[var(--text-primary)]">
+                {progress ? progress.name : `Drop ${noun.one} here, or click to browse`}
               </span>
               {progress ? (
                 <span className="text-[12px] text-[var(--text-tertiary)] tabular-nums">
@@ -174,21 +186,26 @@ export function createFilePanel(options: { teamspaceId?: string | null }): FC<Fi
           >
             <Input
               autoFocus
+              inputMode="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder={`Paste a ${noun} link…`}
+              placeholder={`Paste a link to ${noun.one}`}
+              aria-label={`Link to ${noun.one}`}
             />
             <Button type="submit" variant="primary" size="sm" disabled={!url.trim()}>
               <Link2 size={14} />
-              Embed {noun}
+              Embed {noun.bare}
             </Button>
           </form>
         )}
 
         {error ? (
-          <div className="flex items-start gap-1.5 border-[var(--border)] border-t px-3 py-2 text-[12px] text-[var(--danger)]">
-            <AlertCircle size={13} className="mt-[1px] shrink-0" />
-            {error}
+          <div
+            className="flex items-start gap-2 border-[var(--border)] border-t px-3 py-2 text-[13px] text-[var(--danger)]"
+            role="alert"
+          >
+            <AlertCircle size={14} className="mt-[2px] shrink-0" />
+            <span className="min-w-0 [text-wrap:pretty]">{error}</span>
           </div>
         ) : null}
       </div>

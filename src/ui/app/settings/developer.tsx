@@ -41,7 +41,7 @@ function CodeBlock({ code, label }: { code: string; label: string }) {
             }
           }}
         >
-          {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+          {copied ? <Check size={14} /> : <Copy size={14} />}
         </button>
       </Tooltip>
     </div>

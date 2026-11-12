@@ -1,7 +1,8 @@
 import { adminOrNotFound } from "@/server/admin/guard";
 import { searchUsers } from "@/server/admin/users";
 import { Badge, PageHeader, When, userLabel } from "@/ui/admin/common";
-import { Table, Td, Th, Tr, ghostLinkClass, linkClass, outlineLinkClass } from "@/ui/admin/table";
+import { Table, Td, Th, Tr, ghostLinkClass, linkClass } from "@/ui/admin/table";
+import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { Users } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
@@ -18,19 +19,23 @@ export default async function UsersPage({
   return (
     <>
       <PageHeader title="Users" description="Search by username or Discord id." />
-      <form method="get" className="mb-3 flex items-center gap-2">
+      <form method="get" role="search" className="mb-4 flex flex-wrap items-center gap-2">
         <Input
+          type="search"
           name="q"
           defaultValue={q}
           placeholder="Username or Discord id"
-          className="w-[280px]"
+          aria-label="Search users by username or Discord id"
+          className="w-full sm:w-[280px]"
         />
-        <button type="submit" className={outlineLinkClass}>
+        <Button type="submit" variant="outline">
           Search
-        </button>
-        <Link href="/admin/users" className={ghostLinkClass}>
-          Clear
-        </Link>
+        </Button>
+        {q ? (
+          <Link href="/admin/users" className={ghostLinkClass}>
+            Clear
+          </Link>
+        ) : null}
       </form>
       {users.length ? (
         <Table>
@@ -47,11 +52,11 @@ export default async function UsersPage({
             {users.map((u) => (
               <Tr key={u.id}>
                 <Td className="max-w-[260px] truncate">
-                  <Link href={`/admin/users/${u.id}`} className={linkClass}>
+                  <Link href={`/admin/users/${u.id}`} className={linkClass} title={userLabel(u)}>
                     {userLabel(u)}
                   </Link>
                 </Td>
-                <Td className="font-mono text-[13px] text-[var(--text-secondary)]">
+                <Td className="whitespace-nowrap font-mono text-[13px] text-[var(--text-secondary)]">
                   {u.discord_id}
                 </Td>
                 <Td>
@@ -72,7 +77,14 @@ export default async function UsersPage({
           </tbody>
         </Table>
       ) : (
-        <EmptyState compact icon={<Users size={18} />} title="No users match" />
+        <EmptyState
+          compact
+          icon={<Users size={16} />}
+          title={q ? `No users match “${q}”` : "No users yet"}
+          description={
+            q ? "Try a username or a full Discord id." : "People appear here once they sign in."
+          }
+        />
       )}
     </>
   );

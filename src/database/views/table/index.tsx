@@ -13,6 +13,7 @@ import {
   MenuTrigger,
 } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import {
   DndContext,
   type DragEndEvent,
@@ -1283,7 +1284,7 @@ function GroupHeader({
         <span className="flex h-[36px] items-center lg:group-data-[hang]/table:mb-px">
           <button
             type="button"
-            className="easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)]"
             onClick={onToggle}
             aria-expanded={!collapsed}
             aria-label={collapsed ? `Expand ${group.label}` : `Collapse ${group.label}`}
@@ -1299,14 +1300,16 @@ function GroupHeader({
         <GroupLabel label={group.label} color={group.color} status={status} />
         <GroupCount count={group.count} />
         {!readOnly ? (
-          <button
-            type="button"
-            className="flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 transition-[opacity,color,background-color] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/grp:opacity-100 group-focus-within/grp:opacity-100 [@media(pointer:coarse)]:opacity-100"
-            onClick={onCreate}
-            aria-label={`New row in ${group.label}`}
-          >
-            <Plus size={14} />
-          </button>
+          <Tooltip label="New row in this group">
+            <button
+              type="button"
+              className="flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] opacity-0 transition-[opacity,color,background-color] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 active:bg-[var(--bg-active)] group-hover/grp:opacity-100 group-focus-within/grp:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              onClick={onCreate}
+              aria-label={`New row in ${group.label}`}
+            >
+              <Plus size={14} />
+            </button>
+          </Tooltip>
         ) : null}
       </div>
     </div>
@@ -1355,7 +1358,7 @@ function FooterRow({
           <MenuTrigger asChild>
             <button
               type="button"
-              className="flex h-[26px] min-w-0 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-[12px] text-[var(--text-tertiary)] opacity-0 transition-[opacity,color,background-color] hover:bg-[var(--bg-hover)] focus-visible:opacity-100 group-hover/calc:opacity-100 group-focus-within/calc:opacity-100 data-[has-value=true]:opacity-100 data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              className="flex h-6 min-w-0 max-w-full items-center gap-1 rounded-[8px] px-1.5 text-[12px] text-[var(--text-tertiary)] opacity-0 transition-[opacity,color,background-color] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover/calc:opacity-100 group-focus-within/calc:opacity-100 data-[has-value=true]:opacity-100 data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               data-has-value={agg !== "none"}
             >
               {agg === "none" ? (
@@ -1364,7 +1367,9 @@ function FooterRow({
                 </>
               ) : (
                 <>
-                  <span className="shrink-0">{aggregationShortLabel[agg] ?? agg}</span>
+                  <span className="shrink-0 text-[var(--text-secondary)]">
+                    {aggregationShortLabel[agg] ?? agg}
+                  </span>
                   <span className="truncate font-medium tabular-nums text-[var(--text-primary)]">
                     {formatAggregation(agg, values.get(property.id), property)}
                   </span>

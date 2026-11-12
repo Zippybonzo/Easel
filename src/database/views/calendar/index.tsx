@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { useWorkspace } from "@/ui/app/providers";
-import { Button, iconButtonClass, iconButtonSmClass } from "@/ui/button";
+import { iconButtonClass, iconButtonSmClass } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import {
   CalendarDays,
@@ -12,14 +12,25 @@ import {
   ChevronRight,
   Plus,
 } from "@/ui/icons";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/ui/menu";
 import { EntriesContextMenu } from "@/ui/menu-entries";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useMemo, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import { useDatabase } from "../../ui/context";
 import { RowContextMenu } from "../../ui/row-context-menu";
+import { toolbarButtonClass } from "../shared";
 import { dayNumber, eventSpan, layoutWeek, shiftedDate } from "./spans";
 
 const DAY_MS = 86400000;
@@ -28,6 +39,7 @@ const LANE_HEIGHT = 24;
 const HEADER_HEIGHT = 28;
 const MAX_LANES = 3;
 const MIN_MONTH_LANES = 2;
+const NO_END = "__none";
 
 const startOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
@@ -93,7 +105,8 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
   if (!dateProperty)
     return (
       <EmptyState
-        icon={<CalendarDays size={18} />}
+        compact
+        icon={<CalendarDays size={16} />}
         title="No date property"
         description="Add a date property to this database to lay its pages out on a calendar."
       />
@@ -140,88 +153,107 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
   return (
     <div className="flex flex-col">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="text-[16px] font-semibold">
+        <span className="min-w-0 truncate text-[16px] font-semibold">
           {cursor.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}
         </span>
         <div className="ml-auto flex items-center gap-0.5">
-          <Button
-            size="icon"
-            variant="subtle"
-            className={iconButtonClass}
-            aria-label="Previous"
-            onClick={() =>
-              setCursor((c) =>
-                mode === "month"
-                  ? new Date(Date.UTC(c.getUTCFullYear(), c.getUTCMonth() - 1, 1))
-                  : addDays(c, -7),
-              )
-            }
-          >
-            <ChevronLeft size={16} />
-          </Button>
+          <Tooltip label={mode === "month" ? "Previous month" : "Previous week"}>
+            <button
+              type="button"
+              className={iconButtonClass}
+              aria-label={mode === "month" ? "Previous month" : "Previous week"}
+              onClick={() =>
+                setCursor((c) =>
+                  mode === "month"
+                    ? new Date(Date.UTC(c.getUTCFullYear(), c.getUTCMonth() - 1, 1))
+                    : addDays(c, -7),
+                )
+              }
+            >
+              <ChevronLeft size={16} />
+            </button>
+          </Tooltip>
           <button
             type="button"
-            className="easel-hover h-7 rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className={toolbarButtonClass}
             onClick={() => setCursor(new Date())}
           >
             Today
           </button>
-          <Button
-            size="icon"
-            variant="subtle"
-            className={iconButtonClass}
-            aria-label="Next"
-            onClick={() =>
-              setCursor((c) =>
-                mode === "month"
-                  ? new Date(Date.UTC(c.getUTCFullYear(), c.getUTCMonth() + 1, 1))
-                  : addDays(c, 7),
-              )
-            }
-          >
-            <ChevronRight size={16} />
-          </Button>
+          <Tooltip label={mode === "month" ? "Next month" : "Next week"}>
+            <button
+              type="button"
+              className={iconButtonClass}
+              aria-label={mode === "month" ? "Next month" : "Next week"}
+              onClick={() =>
+                setCursor((c) =>
+                  mode === "month"
+                    ? new Date(Date.UTC(c.getUTCFullYear(), c.getUTCMonth() + 1, 1))
+                    : addDays(c, 7),
+                )
+              }
+            >
+              <ChevronRight size={16} />
+            </button>
+          </Tooltip>
           <Menu>
             <MenuTrigger asChild>
               <button
                 type="button"
-                className="easel-hover ml-1 flex h-7 items-center gap-1 rounded-[8px] px-2 text-[14px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                className={cn(toolbarButtonClass, "ml-1 gap-1")}
+                aria-label="Calendar options"
               >
                 {mode === "month" ? "Month" : "Week"}
-                <ChevronDown size={13} />
+                <ChevronDown size={14} className="text-[var(--text-tertiary)]" aria-hidden />
               </button>
             </MenuTrigger>
-            <MenuContent align="end">
-              <MenuItem onSelect={() => updateView({ options: { mode: "month" } })}>Month</MenuItem>
-              <MenuItem onSelect={() => updateView({ options: { mode: "week" } })}>Week</MenuItem>
-              <MenuItem onSelect={() => updateView({ options: { showWeekends: !showWeekends } })}>
-                {showWeekends ? "Hide weekends" : "Show weekends"}
-              </MenuItem>
+            <MenuContent align="end" className="w-[220px]">
+              <MenuRadioGroup
+                value={mode}
+                onValueChange={(next) =>
+                  updateView({ options: { mode: next === "week" ? "week" : "month" } })
+                }
+              >
+                <MenuRadioItem value="month">Month</MenuRadioItem>
+                <MenuRadioItem value="week">Week</MenuRadioItem>
+              </MenuRadioGroup>
+              <MenuSeparator />
+              <MenuCheckboxItem
+                checked={showWeekends}
+                onCheckedChange={(on) => updateView({ options: { showWeekends: on } })}
+              >
+                Show weekends
+              </MenuCheckboxItem>
+              <MenuSeparator />
               <MenuLabel>Date property</MenuLabel>
-              {database.properties
-                .filter((p) => ["date", "created_time", "last_edited_time"].includes(p.type))
-                .map((p) => (
-                  <MenuItem
-                    key={p.id}
-                    onSelect={() => updateView({ options: { dateProperty: p.id } })}
-                  >
-                    {p.name}
-                  </MenuItem>
-                ))}
+              <MenuRadioGroup
+                value={dateProperty.id}
+                onValueChange={(id) => updateView({ options: { dateProperty: id } })}
+              >
+                {database.properties
+                  .filter((p) => ["date", "created_time", "last_edited_time"].includes(p.type))
+                  .map((p) => (
+                    <MenuRadioItem key={p.id} value={p.id}>
+                      {p.name}
+                    </MenuRadioItem>
+                  ))}
+              </MenuRadioGroup>
               <MenuLabel>End date property</MenuLabel>
-              <MenuItem onSelect={() => updateView({ options: { endDateProperty: null } })}>
-                None
-              </MenuItem>
-              {database.properties
-                .filter((p) => p.type === "date" && p.id !== dateProperty.id)
-                .map((p) => (
-                  <MenuItem
-                    key={p.id}
-                    onSelect={() => updateView({ options: { endDateProperty: p.id } })}
-                  >
-                    {p.name}
-                  </MenuItem>
-                ))}
+              <MenuRadioGroup
+                value={endProperty?.id ?? NO_END}
+                onValueChange={(id) =>
+                  updateView({ options: { endDateProperty: id === NO_END ? null : id } })
+                }
+              >
+                <MenuRadioItem value={NO_END}>None</MenuRadioItem>
+                {database.properties
+                  .filter((p) => p.type === "date" && p.id !== dateProperty.id)
+                  .map((p) => (
+                    <MenuRadioItem key={p.id} value={p.id}>
+                      {p.name}
+                    </MenuRadioItem>
+                  ))}
+              </MenuRadioGroup>
             </MenuContent>
           </Menu>
         </div>
@@ -324,21 +356,21 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                                 type="button"
                                 className={cn(
                                   iconButtonSmClass,
-                                  "opacity-0 group-hover:opacity-100",
+                                  "easel-hover-reveal text-[var(--text-tertiary)]",
                                 )}
                                 onClick={() =>
                                   createRow({
                                     [dateProperty.id]: { start: `${key}T00:00:00.000Z` },
                                   })
                                 }
-                                aria-label="Add on this day"
+                                aria-label={`New page on ${dayLabel}`}
                               >
-                                <Plus size={13} />
+                                <Plus size={14} />
                               </button>
                             ) : null}
                             <span
                               className={cn(
-                                "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full text-[13px]",
+                                "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full text-[13px] tabular-nums",
                                 key === today
                                   ? "bg-[var(--danger)] px-1 font-medium text-white"
                                   : inMonth
@@ -357,7 +389,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                               <PopoverTrigger asChild>
                                 <button
                                   type="button"
-                                  className="easel-hover absolute rounded-[4px] px-1.5 py-0.5 text-left text-[12px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+                                  className="easel-hover absolute rounded-[4px] px-1.5 py-0.5 text-left text-[12px] font-medium tabular-nums text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
                                   style={{
                                     top: HEADER_HEIGHT + MAX_LANES * LANE_HEIGHT,
                                     left: `calc(${(columnIndex / columns) * 100}% + 4px)`,
@@ -366,13 +398,16 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                                   +{hiddenCount} more
                                 </button>
                               </PopoverTrigger>
-                              <PopoverContent className="w-[240px] p-2">
+                              <PopoverContent className="w-[240px] p-1">
+                                <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+                                  {dayLabel}
+                                </div>
                                 {dayEvents.map((row) => (
                                   <RowContextMenu key={row.id} rowId={row.id}>
                                     <button
                                       type="button"
                                       onClick={() => openRow(row.id)}
-                                      className="easel-hover flex h-7 w-full items-center gap-1.5 rounded-[4px] px-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                                      className="easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
                                     >
                                       <PageIcon icon={row.icon} size={14} fallback={false} />
                                       <span className="truncate">{row.title || "Untitled"}</span>
@@ -407,7 +442,8 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                           }}
                           onClick={() => openRow(s.row.id)}
                           className={cn(
-                            "pointer-events-auto absolute flex h-[22px] cursor-grab items-center gap-1 bg-[var(--bg-primary)] px-1.5 text-left text-[13px] text-[var(--text-primary)] shadow-[var(--shadow-card)] transition-shadow duration-[var(--dur-fade)] hover:shadow-[var(--shadow-card-hover)] active:cursor-grabbing data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]",
+                            "pointer-events-auto absolute flex h-[22px] items-center gap-1 bg-[var(--bg-primary)] px-1.5 text-left text-[13px] text-[var(--text-primary)] shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]",
+                            readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
                             s.continuesBefore ? "rounded-l-none" : "rounded-l-[4px]",
                             s.continuesAfter ? "rounded-r-none" : "rounded-r-[4px]",
                           )}
@@ -419,7 +455,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                             }px)`,
                           }}
                         >
-                          <PageIcon icon={s.row.icon} size={12} fallback={false} />
+                          <PageIcon icon={s.row.icon} size={14} fallback={false} />
                           <span className="truncate">{s.row.title || "Untitled"}</span>
                         </button>
                       </RowContextMenu>

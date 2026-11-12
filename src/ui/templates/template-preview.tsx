@@ -234,7 +234,9 @@ function PreviewTable({
               <div className="flex h-[42px] items-center gap-1.5 border-b border-[var(--border)] px-1 pt-2">
                 <ChevronDown size={14} className="text-[var(--text-tertiary)]" />
                 <GroupLabel group={group} property={groupProperty} />
-                <span className="text-[13px] text-[var(--text-tertiary)]">{group.count}</span>
+                <span className="text-[13px] tabular-nums text-[var(--text-tertiary)]">
+                  {group.count}
+                </span>
               </div>
               <TableRows rows={group.rows ?? []} columns={columns} fresh={fresh} />
             </div>
@@ -340,10 +342,12 @@ function PreviewBoard({
         <div key={group.key || "none"} className="flex w-[240px] shrink-0 flex-col">
           <div className="mb-2 flex items-center gap-1.5 px-1 py-1">
             <GroupLabel group={group} property={groupProperty} />
-            <span className="text-[12px] text-[var(--text-tertiary)]">{group.count}</span>
+            <span className="text-[12px] tabular-nums text-[var(--text-tertiary)]">
+              {group.count}
+            </span>
           </div>
           <div
-            className="flex flex-col gap-2 rounded-[10px] p-1"
+            className="flex flex-col gap-2 rounded-[12px] p-1"
             style={{
               background:
                 view.options.colorColumns && group.color
@@ -383,7 +387,7 @@ function PreviewGallery({
       {rows.map((row) => (
         <div key={row.id} className={cn(cardClass, "ring-1 ring-[var(--border)]")}>
           {view.options.cardPreview !== "none" ? (
-            <div className="flex h-[96px] items-center justify-center bg-[var(--bg-secondary)] text-[36px]">
+            <div className="flex h-[96px] items-center justify-center bg-[var(--bg-secondary)] text-[36px] text-[var(--emoji-ink)]">
               {row.icon?.emoji ?? ""}
             </div>
           ) : null}
@@ -501,7 +505,7 @@ function PreviewCalendar({
             >
               <span
                 className={cn(
-                  "flex h-5 w-5 items-center justify-center self-end rounded-full text-[12px]",
+                  "flex h-5 min-w-5 items-center justify-center self-end rounded-full px-1 text-[12px] tabular-nums",
                   key === todayKey
                     ? "bg-[var(--accent)] font-semibold text-white"
                     : inMonth
@@ -793,7 +797,9 @@ export function TemplatePreview({
   return (
     <div className="flex min-w-0 flex-col px-6 pb-8 pt-7 sm:px-10 sm:pt-9">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="text-[30px] leading-none">{template.emoji}</span>
+        <span className="shrink-0 text-[30px] leading-none text-[var(--emoji-ink)]">
+          {template.emoji}
+        </span>
         <h3 className="truncate text-[28px] font-bold leading-[36px] tracking-[-0.01em]">
           {template.name}
         </h3>
@@ -816,10 +822,15 @@ export function TemplatePreview({
                 "easel-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] font-medium",
                 active
                   ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
-                  : "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
               )}
             >
-              <Icon name={v.icon ?? layoutIcons[v.layout]} glyph="solid" size={15} />
+              <Icon
+                name={v.icon ?? layoutIcons[v.layout]}
+                glyph="solid"
+                size={16}
+                className="shrink-0"
+              />
               {v.name}
             </button>
           );
@@ -830,7 +841,7 @@ export function TemplatePreview({
           {rows.length || view.layout === "calendar" ? (
             body
           ) : (
-            <p className="py-10 text-center text-[14px] text-[var(--text-tertiary)]">
+            <p className="py-10 text-center text-[14px] text-[var(--text-secondary)]">
               Nothing matches this view’s filter yet.
             </p>
           )}

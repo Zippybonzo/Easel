@@ -151,7 +151,7 @@ export function CalendarScreen() {
   if (!databases.length)
     return (
       <EmptyState
-        icon={<CalendarDays size={18} />}
+        icon={<CalendarDays size={16} />}
         title="No calendars yet"
         description="Add a date property to a database and its pages will show up here."
       />

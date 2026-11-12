@@ -271,7 +271,7 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
             onClick={mobile ? () => setListOpen(false) : close}
             aria-label={mobile ? "Back to version" : "Close page history"}
           >
-            <X size={16} />
+            <X size={16} aria-hidden />
           </button>
         </Tooltip>
       </div>
@@ -280,10 +280,10 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
         className="easel-scroll easel-touch-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3"
       >
         {list.status === "loading" && !list.versions.length ? (
-          <div className="flex flex-col gap-1.5 pt-2">
-            <Skeleton className="h-11 w-full" />
-            <Skeleton className="h-11 w-full" />
-            <Skeleton className="h-11 w-[80%]" />
+          <div className="flex flex-col gap-1 pt-2" aria-busy="true">
+            <Skeleton className="h-12 w-full" radius={8} />
+            <Skeleton className="h-12 w-full" radius={8} />
+            <Skeleton className="h-12 w-[80%]" radius={8} />
           </div>
         ) : (
           <VersionList
@@ -297,6 +297,11 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
             }}
           />
         )}
+        {list.status === "ready" && !saved.length && !list.nextCursor ? (
+          <p className="px-2 pt-3 text-[13px] text-[var(--text-tertiary)] [text-wrap:pretty]">
+            No earlier versions yet. Easel keeps one at the end of each editing session.
+          </p>
+        ) : null}
         {list.status === "error" ? (
           <p className="px-2 pt-3 text-[13px] text-[var(--text-secondary)] [text-wrap:pretty]">
             Some versions could not be loaded. Close page history and open it again to retry.
@@ -362,6 +367,7 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
                 <Loader2
                   size={14}
                   className="easel-spin shrink-0 text-[var(--text-tertiary)]"
+                  role="status"
                   aria-label="Loading version"
                 />
               ) : null}
@@ -395,7 +401,7 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
                 {failed && !shown ? (
                   <div className="pt-24">
                     <EmptyState
-                      icon={<History size={18} />}
+                      icon={<History size={16} aria-hidden />}
                       title="This version is not available"
                       description={failed}
                     />
@@ -421,14 +427,14 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
           </section>
           {listPane}
         </div>
-        <footer className="flex shrink-0 items-center gap-2 border-t border-[var(--border)] px-3 py-2.5 sm:px-4">
+        <footer className="flex min-h-12 shrink-0 items-center gap-2 border-t border-[var(--border)] px-3 py-2 sm:px-4">
           <div className="mr-auto flex min-w-0 items-center gap-3 text-[13px] text-[var(--text-secondary)]">
             {view?.highlighted ? (
               <>
                 <span className="truncate tabular-nums">{summary}</span>
                 <span className="hidden shrink-0 items-center gap-2 md:flex" aria-hidden>
-                  <ins className="easel-diff-ins rounded-[3px] px-1">Added</ins>
-                  <del className="easel-diff-del rounded-[3px] px-1">Removed</del>
+                  <ins className="easel-diff-ins px-1">Added</ins>
+                  <del className="easel-diff-del px-1">Removed</del>
                 </span>
               </>
             ) : (

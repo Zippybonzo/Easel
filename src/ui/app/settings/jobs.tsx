@@ -77,9 +77,9 @@ export function JobsSettings({ failures }: { failures?: any[] }) {
                   onClick={() => void retry(f.id)}
                 >
                   {retrying === f.id ? (
-                    <Loader2 size={15} className="easel-spin" aria-hidden />
+                    <Loader2 size={15} className="easel-spin" />
                   ) : (
-                    <RotateCcw size={15} aria-hidden />
+                    <RotateCcw size={15} />
                   )}
                 </button>
               </Tooltip>

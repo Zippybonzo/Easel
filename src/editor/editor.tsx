@@ -4,6 +4,7 @@ import {
   ArrowLeftToLine,
   ArrowRightToLine,
   Copy,
+  CopyPlus,
   Lock,
   Scissors,
   SquareSlash,
@@ -37,6 +38,7 @@ import { inlineToPlain } from "@/lib/rich-text";
 import { uploadFile } from "@/lib/upload";
 import { useTheme } from "@/ui/app/providers";
 import { useShell } from "@/ui/app/shell";
+import { Button } from "@/ui/button";
 import { requestComment } from "@/ui/comments/compose-request";
 import {
   ContextMenu,
@@ -48,6 +50,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/ui/context-menu";
+import { useToast } from "@/ui/toast";
 import { blockMarqueeExtension, marqueeBlocks } from "./block-marquee";
 import { BlockMarqueeLayer } from "./block-marquee-layer";
 import { BlockHandleMenu, blockLink } from "./block-menu";
@@ -250,10 +253,16 @@ function PageEditorSession(props: PageEditorProps) {
             className="mb-3 flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
             role="status"
           >
-            {status === "disconnected" ? <WifiOff size={14} /> : <Lock size={14} />}
-            {status === "disconnected"
-              ? "Reconnecting — showing the last saved version"
-              : readOnlyReason}
+            {status === "disconnected" ? (
+              <WifiOff size={14} className="shrink-0" />
+            ) : (
+              <Lock size={14} className="shrink-0" />
+            )}
+            <span className="min-w-0 [text-wrap:pretty]">
+              {status === "disconnected"
+                ? "Reconnecting… This is the last saved version. You can edit again once the connection is back."
+                : readOnlyReason}
+            </span>
           </div>
           <ReadOnlyEditor content={initialContent ?? []} font={font} smallText={smallText} />
         </div>
@@ -292,6 +301,7 @@ function CollaborativeEditor({
 }) {
   const { openPanel } = useShell();
   const { theme } = useTheme();
+  const { toast } = useToast();
   const [pastedUrl, setPastedUrl] = useState<PastedUrl | null>(null);
   const closePasteMenu = useCallback(() => setPastedUrl(null), []);
   const editorContext = useMemo(
@@ -431,8 +441,15 @@ function CollaborativeEditor({
   }, [editor]);
 
   const slashItems = useMemo(
-    () => (editor ? buildSlashItems(editor, { pageId, teamspaceId }) : []),
-    [editor, pageId, teamspaceId],
+    () =>
+      editor
+        ? buildSlashItems(editor, {
+            pageId,
+            teamspaceId,
+            onError: (message) => toast(message, { tone: "error" }),
+          })
+        : [],
+    [editor, pageId, teamspaceId, toast],
   );
 
   const FilePanel = useMemo(() => createFilePanel({ teamspaceId }), [teamspaceId]);
@@ -576,13 +593,17 @@ function CollaborativeEditor({
               className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[var(--bg-tooltip)] px-3 py-1.5 text-[13px] text-white/90 easel-fade-up"
               role="status"
             >
-              <WifiOff size={14} />
-              Offline — changes will sync when reconnected
+              <WifiOff size={14} className="shrink-0" />
+              Offline. Your changes will sync when you reconnect.
             </div>
           ) : null}
           {readOnlyReason && status === "readonly" ? (
-            <div className="mb-3 rounded-[4px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]">
-              {readOnlyReason}
+            <div
+              className="mb-3 flex items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[13px] text-[var(--text-secondary)]"
+              role="status"
+            >
+              <Lock size={14} className="shrink-0" />
+              <span className="min-w-0 [text-wrap:pretty]">{readOnlyReason}</span>
             </div>
           ) : null}
 
@@ -676,20 +697,30 @@ function CollaborativeEditor({
               </div>
             </ContextMenuTrigger>
             <ContextMenuContent>
-              <ContextMenuItem icon={<Copy size={15} />} onSelect={() => void doCopyBlocks(false)}>
+              <ContextMenuItem
+                icon={<Copy size={15} />}
+                shortcut="Mod+C"
+                onSelect={() => void doCopyBlocks(false)}
+              >
                 Copy
               </ContextMenuItem>
               {!readOnly ? (
                 <>
                   <ContextMenuItem
                     icon={<Scissors size={15} />}
+                    shortcut="Mod+X"
                     onSelect={() => void doCopyBlocks(true)}
                   >
                     Cut
                   </ContextMenuItem>
-                  <ContextMenuItem icon={<Copy size={15} />} onSelect={() => doDuplicateBlocks()}>
+                  <ContextMenuItem
+                    icon={<CopyPlus size={15} />}
+                    shortcut="Mod+D"
+                    onSelect={() => doDuplicateBlocks()}
+                  >
                     Duplicate
                   </ContextMenuItem>
+                  <ContextMenuSeparator />
                   <ContextMenuSub>
                     <ContextMenuSubTrigger icon={<SquareSlash size={15} />}>
                       Turn into
@@ -780,16 +811,19 @@ class EditorBoundary extends Component<
     if (!this.state.crashed) return this.props.children;
     if (this.props.fallback !== undefined) return this.props.fallback;
     return (
-      <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-hover)] p-4 text-[13px] text-[var(--text-secondary)]">
-        <div className="mb-2 font-medium text-[var(--text-primary)]">Editor failed to load</div>
-        <div className="mb-3">This can happen after a fast navigation. Your content is safe.</div>
-        <button
-          type="button"
-          className="rounded-[4px] bg-[var(--bg-primary)] px-2.5 py-1.5 text-[13px] font-medium shadow-sm ring-1 ring-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
-          onClick={() => this.setState({ crashed: false })}
-        >
-          Retry
-        </button>
+      <div
+        className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-secondary)] p-4 text-[13px] text-[var(--text-secondary)]"
+        role="alert"
+      >
+        <div className="mb-1 text-[14px] font-medium text-[var(--text-primary)]">
+          The editor didn’t load
+        </div>
+        <div className="mb-3 [text-wrap:pretty]">
+          This can happen after moving between pages quickly. Your content is safe.
+        </div>
+        <Button variant="outline" size="sm" onClick={() => this.setState({ crashed: false })}>
+          Try again
+        </Button>
       </div>
     );
   }

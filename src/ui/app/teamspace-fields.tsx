@@ -68,25 +68,31 @@ export function AccessPicker({
           key={option.value}
           value={option.value}
           className={cn(
-            "easel-hover flex w-full items-center gap-3 rounded-[10px] px-3 py-2.5 text-left outline-none focus-visible:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-60",
+            "easel-hover flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-left outline-none focus-visible:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-60",
             "shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
             "data-[state=checked]:bg-[var(--accent-bg)] data-[state=checked]:shadow-[inset_0_0_0_1px_var(--accent)]",
           )}
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
+          <span
+            aria-hidden
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+          >
             {option.icon}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[14px] font-medium text-[var(--text-primary)]">
               {option.label}
             </span>
-            <span className="block text-[12px] text-[var(--text-secondary)]">
+            <span className="block text-[12px] text-[var(--text-secondary)] [text-wrap:pretty]">
               {option.description}
             </span>
           </span>
-          <RadioGroupPrimitive.Indicator className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-white">
-            <Check size={12} />
-          </RadioGroupPrimitive.Indicator>
+          {/* The slot is always there so the text does not reflow when the tick moves. */}
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+            <RadioGroupPrimitive.Indicator className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-white">
+              <Check size={14} />
+            </RadioGroupPrimitive.Indicator>
+          </span>
         </RadioGroupPrimitive.Item>
       ))}
     </RadioGroupPrimitive.Root>
@@ -113,7 +119,7 @@ export function ColorSwatches({
           aria-pressed={selected}
           onClick={() => onChange(color)}
           className={cn(
-            "easel-hover flex h-6 w-6 items-center justify-center rounded-full outline-none focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-50",
+            "easel-hover flex h-6 w-6 items-center justify-center rounded-full outline-none focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-50",
             selected
               ? "shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--accent)]"
               : "hover:shadow-[0_0_0_2px_var(--bg-primary),0_0_0_4px_var(--border-strong)]",
@@ -123,7 +129,10 @@ export function ColorSwatches({
           }}
         >
           {color === null ? (
-            <span className="h-[2px] w-3 rotate-45 rounded bg-[var(--text-tertiary)]" />
+            <span
+              aria-hidden
+              className="h-[2px] w-3 rotate-45 rounded-full bg-[var(--text-tertiary)]"
+            />
           ) : null}
         </button>
       </Tooltip>
@@ -158,7 +167,7 @@ export function TeamspaceIconButton({
         <button
           type="button"
           aria-label="Change icon"
-          className="easel-hover flex shrink-0 items-center justify-center rounded-[10px] p-1 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none"
+          className="easel-hover flex shrink-0 items-center justify-center rounded-[8px] p-1 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)] disabled:pointer-events-none data-[state=open]:bg-[var(--bg-hover)]"
         >
           <TeamspaceTile name={name || "?"} icon={icon} color={color} size={size} />
         </button>

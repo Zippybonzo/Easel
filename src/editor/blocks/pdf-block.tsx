@@ -53,10 +53,7 @@ export const Pdf = createReactBlockSpec(
       return undefined;
     },
     render: (props) => (
-      <ResizableFileBlockWrapper
-        {...(props as any)}
-        buttonIcon={<FileText size={22} strokeWidth={1.5} />}
-      >
+      <ResizableFileBlockWrapper {...(props as any)} buttonIcon={<FileText size={22} />}>
         <PdfPreview block={props.block} editor={props.editor} />
       </ResizableFileBlockWrapper>
     ),

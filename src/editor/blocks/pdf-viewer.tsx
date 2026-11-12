@@ -180,7 +180,10 @@ export function PdfViewer({
         <FileText size={14} className="shrink-0 text-[var(--text-tertiary)]" />
         <span className="min-w-0 flex-1 truncate">{name || "PDF"}</span>
         {doc ? (
-          <span className="shrink-0 tabular-nums text-[var(--text-tertiary)]">
+          <span
+            className="shrink-0 text-[12px] tabular-nums text-[var(--text-secondary)]"
+            aria-label={`Page ${current} of ${doc.numPages}`}
+          >
             {current} / {doc.numPages}
           </span>
         ) : null}
@@ -194,7 +197,7 @@ export function PdfViewer({
         >
           <ZoomOut size={14} />
         </button>
-        <span className="w-9 shrink-0 text-center tabular-nums text-[var(--text-tertiary)]">
+        <span className="w-9 shrink-0 text-center text-[12px] tabular-nums text-[var(--text-secondary)]">
           {Math.round(zoom * 100)}%
         </span>
         <button
@@ -221,23 +224,28 @@ export function PdfViewer({
           className="easel-bar-button"
           href={url}
           download={name || true}
-          aria-label="Download"
-          title="Download"
+          aria-label="Download PDF"
+          title="Download PDF"
         >
           <Download size={14} />
         </a>
       </div>
       <div ref={scroller} className="easel-pdf-scroll easel-scroll" onScroll={onScroll}>
         {error ? (
-          <div className="easel-pdf-message">
-            This PDF can't be previewed here.{" "}
-            <a href={url} target="_blank" rel="noopener noreferrer">
+          <div className="easel-pdf-message flex-wrap justify-center px-4 text-center [text-wrap:pretty]">
+            Couldn’t preview this PDF. The file may be damaged or its host may block previews.
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-[var(--text-primary)] underline decoration-[var(--text-quaternary)] underline-offset-2"
+            >
               Open it in a new tab
             </a>
           </div>
         ) : !doc ? (
           <div className="easel-pdf-message">
-            <Loader2 size={16} className="animate-spin" />
+            <Loader2 size={16} className="easel-spin text-[var(--text-tertiary)]" />
             Loading PDF…
           </div>
         ) : (

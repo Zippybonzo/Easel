@@ -56,7 +56,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useState } from "react";
-import { Button } from "../../button";
+import { Button, iconButtonClass } from "../../button";
 import { Input, Select, Switch } from "../../inputs";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../../menu";
 import { Tooltip } from "../../tooltip";
@@ -156,7 +156,7 @@ export function SidebarSettings() {
                 onClick={() => setSelectedId(p.id)}
                 aria-pressed={p.id === selected.id}
                 className={cn(
-                  "easel-hover flex h-8 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+                  "easel-hover flex h-[30px] items-center gap-2 rounded-[8px] px-2 text-left text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
                   p.id === selected.id
                     ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
@@ -171,7 +171,11 @@ export function SidebarSettings() {
                     Default
                   </span>
                 ) : p.id === prefs.activePresetId ? (
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
+                  <span
+                    role="img"
+                    aria-label="In use"
+                    className="mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+                  />
                 ) : null}
               </button>
             ))}
@@ -179,9 +183,9 @@ export function SidebarSettings() {
               <button
                 type="button"
                 onClick={addPreset}
-                className="easel-hover flex h-8 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+                className="easel-hover flex h-[30px] items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] active:bg-[var(--bg-active)]"
               >
-                <span className="flex h-5 w-5 items-center justify-center">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
                   <Plus size={15} />
                 </span>
                 New tab
@@ -284,7 +288,7 @@ export function SidebarSettings() {
                 aria-pressed={on}
                 onClick={() => toggleCollapsed(id, !on)}
                 className={cn(
-                  "easel-hover flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+                  "easel-hover easel-press flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium outline-none focus-visible:shadow-[var(--shadow-focus)]",
                   on
                     ? "bg-[var(--accent-bg)] text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]"
                     : "text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-[var(--bg-hover)]",
@@ -342,7 +346,7 @@ function PresetEditor({
             <button
               type="button"
               aria-label="Tab icon"
-              className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]"
+              className="easel-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--bg-hover)]"
             >
               <PresetIcon icon={preset.icon} name={preset.name} size={16} />
             </button>
@@ -382,7 +386,7 @@ function PresetEditor({
         />
         <span className="flex-1" />
         {active ? (
-          <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">In use</span>
+          <span className="shrink-0 px-1 text-[12px] text-[var(--text-secondary)]">In use</span>
         ) : (
           <Button size="sm" variant="outline" onClick={onActivate}>
             Use this tab
@@ -393,9 +397,9 @@ function PresetEditor({
             <button
               type="button"
               aria-label="Tab options"
-              className="easel-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className={cn(iconButtonClass, "data-[state=open]:bg-[var(--bg-hover)]")}
             >
-              <MoreHorizontal size={15} />
+              <MoreHorizontal size={16} />
             </button>
           </MenuTrigger>
           <MenuContent align="end" className="w-[200px]">
@@ -465,7 +469,7 @@ function SortableItem({
       style={{ transform: CSS.Translate.toString(transform), transition }}
       data-dragging={isDragging || undefined}
       data-hidden={!item.visible || undefined}
-      className="easel-sbs-item group relative flex h-[34px] items-center gap-2 rounded-[8px] pl-1 pr-1.5 hover:bg-[var(--sidebar-hover)]"
+      className="easel-sbs-item group relative flex h-8 items-center gap-2 rounded-[8px] pl-1 pr-0.5 hover:bg-[var(--sidebar-hover)]"
     >
       <button
         type="button"
@@ -491,7 +495,7 @@ function SortableItem({
         ) : null}
       </span>
       {hint ? (
-        <span className="hidden shrink-0 truncate text-[12px] text-[var(--text-tertiary)] sm:group-hover:block">
+        <span className="hidden shrink-0 truncate text-[12px] text-[var(--text-tertiary)] sm:group-focus-within:block sm:group-hover:block">
           {hint}
         </span>
       ) : null}
@@ -536,9 +540,9 @@ function HiddenTeamspaces({ hidden }: { hidden: string[] }) {
         <SettingsRow
           key={ts.id}
           label={
-            <span className="flex items-center gap-2">
+            <span className="flex min-w-0 items-center gap-2">
               <TeamspaceTile name={ts.name} icon={ts.icon} color={ts.settings?.color} size={20} />
-              {ts.name}
+              <span className="truncate">{ts.name}</span>
             </span>
           }
           control={
@@ -551,7 +555,7 @@ function HiddenTeamspaces({ hidden }: { hidden: string[] }) {
                 }))
               }
             >
-              Show
+              Show in sidebar
             </Button>
           }
         />

@@ -27,12 +27,15 @@ const tooltipStyle = {
   contentStyle: {
     background: "var(--bg-tooltip)",
     border: "none",
-    borderRadius: 10,
-    color: "#fff",
+    borderRadius: 8,
+    boxShadow: "var(--shadow-popover)",
+    padding: "5px 8px",
+    color: "rgba(255,255,255,0.9)",
     fontSize: 12,
+    lineHeight: "16px",
   },
-  itemStyle: { color: "#fff" },
-  labelStyle: { color: "rgba(255,255,255,0.7)" },
+  itemStyle: { color: "rgba(255,255,255,0.9)", padding: 0 },
+  labelStyle: { color: "rgba(255,255,255,0.6)" },
 } as const;
 
 /** Loaded on demand so recharts stays out of the base screen's first bundle. */
@@ -44,6 +47,12 @@ export default function InterfaceChart({
     Math.abs(v) >= 10000
       ? compactNumber(v)
       : v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (!points.length)
+    return (
+      <div className="flex h-full items-center justify-center text-[13px] text-[var(--text-tertiary)]">
+        No data to chart yet
+      </div>
+    );
   if (kind === "pie" || kind === "donut")
     return (
       <ResponsiveContainer width="100%" height="100%">
@@ -85,7 +94,7 @@ export default function InterfaceChart({
       key="tip"
       {...tooltipStyle}
       formatter={(v: number) => fmt(v)}
-      cursor={{ fill: "var(--bg-hover)" }}
+      cursor={kind === "bar" ? { fill: "var(--bg-hover)" } : { stroke: "var(--border-strong)" }}
     />,
   ];
   return (

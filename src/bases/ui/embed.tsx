@@ -47,7 +47,10 @@ export function EmbeddedBaseView(props: {
   }, [props.baseId]);
   if (error)
     return (
-      <div className="rounded-[10px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-tertiary)]">
+      <div
+        role="alert"
+        className="rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
+      >
         {error}
       </div>
     );
@@ -119,8 +122,8 @@ function Inner({
   );
   if (!table || !view)
     return (
-      <div className="rounded-[10px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-tertiary)]">
-        This table or view was deleted.
+      <div className="rounded-[8px] bg-[var(--bg-hover)] px-3 py-3 text-[14px] text-[var(--text-secondary)]">
+        The table or view this block showed was deleted.
       </div>
     );
   const onConfig = (patch: Partial<ViewConfig>) => {
@@ -136,12 +139,15 @@ function Inner({
         <PageIcon icon={bundle.base.pageIcon as never} kind="base" size={16} />
         <Link
           href={`/${baseId}?at=t/${tableId}/v/${view.id}`}
-          className="flex min-w-0 items-center gap-1.5 text-[14px] font-medium hover:underline"
+          title="Open in the base"
+          className="group flex min-w-0 items-center gap-1.5 rounded-[4px] text-[14px] font-medium"
         >
-          <span className="truncate">{bundle.base.name}</span>
-          <span className="text-[var(--text-tertiary)]">/</span>
-          <span className="truncate">{table.name}</span>
-          <ExternalLink size={12} className="shrink-0 text-[var(--text-tertiary)]" />
+          <span className="min-w-0 truncate group-hover:underline">{bundle.base.name}</span>
+          <span aria-hidden className="shrink-0 text-[var(--text-tertiary)]">
+            /
+          </span>
+          <span className="min-w-0 truncate group-hover:underline">{table.name}</span>
+          <ExternalLink size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
         </Link>
       </div>
       <Toolbar
@@ -188,7 +194,7 @@ function Inner({
               toast(`Ran “${field.name}”`);
               await win.refetchLoaded();
             } catch (e) {
-              toast((e as Error).message, { tone: "error" });
+              toast((e as Error).message || `Could not run “${field.name}”`, { tone: "error" });
             }
           }}
           room={room}
@@ -212,6 +218,9 @@ function Inner({
                     await actions.remove({ ids: [record.id] }, [record]);
                     setOpenRecord(null);
                     await win.reload();
+                    toast("Deleted 1 record", {
+                      action: { label: "Undo", onClick: () => void actions.undoLast() },
+                    });
                   }}
                 />
               </BaseProvider>

@@ -6,6 +6,7 @@ import { Button } from "@/ui/button";
 import { Bookmark as BookmarkIcon, Globe, Loader2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
+import { Skeleton } from "@/ui/skeleton";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useEffect, useState } from "react";
@@ -29,7 +30,7 @@ function BookmarkPlaceholder({ block, editor }: { block: any; editor: any }) {
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setOpen(true)}
         >
-          <BookmarkIcon size={18} className="shrink-0" />
+          <BookmarkIcon size={16} className="shrink-0 text-[var(--text-tertiary)]" />
           Add a web bookmark
         </button>
       </PopoverAnchor>
@@ -40,13 +41,18 @@ function BookmarkPlaceholder({ block, editor }: { block: any; editor: any }) {
             e.preventDefault();
             const value = draft.trim();
             const url = httpUrl(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`);
-            if (!url) return setError("Enter a valid link");
+            if (!url)
+              return setError(
+                "That isn’t a valid link. Paste a full address that starts with https://",
+              );
             setOpen(false);
             editor.updateBlock(block, { props: { url } } as any);
           }}
         >
           <Input
             autoFocus
+            aria-label="Link"
+            aria-invalid={!!error || undefined}
             placeholder="Paste in https://…"
             value={draft}
             onChange={(e) => {
@@ -58,9 +64,11 @@ function BookmarkPlaceholder({ block, editor }: { block: any; editor: any }) {
           <Button size="sm" variant="primary" type="submit" disabled={!draft.trim()}>
             Create bookmark
           </Button>
-          <div className="text-center text-[12px] text-[var(--text-tertiary)]">
+          <div className="text-center text-[12px] leading-[16px] text-[var(--text-tertiary)] [text-wrap:pretty]">
             {error ? (
-              <span className="text-[var(--danger)]">{error}</span>
+              <span role="alert" className="text-[var(--danger)]">
+                {error}
+              </span>
             ) : (
               "Create a visual bookmark from a link"
             )}
@@ -109,11 +117,18 @@ export const Bookmark = createReactBlockSpec(
           target="_blank"
           rel="noopener noreferrer"
           className="easel-bookmark"
+          aria-busy={loading || undefined}
         >
           <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-3">
-            <div className="truncate text-[14px] leading-[20px] text-[var(--text-primary)]">
-              {loading ? "Loading…" : block.props.title || block.props.url}
-            </div>
+            {loading ? (
+              <div className="flex h-5 items-center">
+                <Skeleton className="h-3 w-[45%]" />
+              </div>
+            ) : (
+              <div className="truncate text-[14px] leading-[20px] text-[var(--text-primary)]">
+                {block.props.title || block.props.url}
+              </div>
+            )}
             {block.props.description ? (
               <div className="line-clamp-2 text-[12px] leading-[16px] text-[var(--text-secondary)]">
                 {block.props.description}
@@ -124,13 +139,13 @@ export const Bookmark = createReactBlockSpec(
                 <img
                   src={block.props.favicon}
                   alt=""
-                  className="h-4 w-4 shrink-0 rounded-[2px]"
+                  className="h-4 w-4 shrink-0 rounded-[3px]"
                   onError={() => setFaviconFailed(true)}
                 />
               ) : (
                 <Globe size={14} className="shrink-0 text-[var(--text-tertiary)]" />
               )}
-              <span className="truncate">{block.props.url}</span>
+              <span className="min-w-0 truncate">{block.props.url}</span>
             </div>
           </div>
           {block.props.imageUrl ? (
@@ -140,7 +155,7 @@ export const Bookmark = createReactBlockSpec(
           ) : null}
           {loading ? (
             <span className="flex w-10 items-center justify-center">
-              <Loader2 size={14} className="animate-spin text-[var(--text-tertiary)]" />
+              <Loader2 size={14} className="easel-spin text-[var(--text-tertiary)]" />
             </span>
           ) : null}
         </a>

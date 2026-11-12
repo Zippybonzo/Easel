@@ -1,11 +1,13 @@
 "use client";
 
 import { ApiError, apiGet } from "@/lib/fetcher";
+import { useConfirm } from "@/ui/confirm";
 import { ErrorNotice } from "@/ui/error-boundary";
 import { ArrowUpRight, ChevronDown, Copy, Lock, RefreshCw, Unlink } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import dynamic from "next/dynamic";
@@ -78,8 +80,8 @@ function Bar({
 }) {
   return (
     <div contentEditable={false} className="easel-synced-bar" data-synced-bar="">
-      <span className="flex items-center gap-1 px-1.5 text-[12px] font-medium text-[var(--color-text-orange)]">
-        <RefreshCw size={12} />
+      <span className="flex items-center gap-1 whitespace-nowrap px-1.5 text-[12px] font-medium text-[var(--color-text-orange)]">
+        <RefreshCw size={14} aria-hidden />
         {label}
       </span>
       {children}
@@ -88,12 +90,32 @@ function Bar({
 }
 
 function barButton(extra = "") {
-  return `easel-hover flex h-6 items-center gap-1 rounded-[8px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] ${extra}`;
+  return `easel-hover flex h-6 items-center gap-1 whitespace-nowrap rounded-[8px] px-1.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] ${extra}`;
+}
+
+function MoreMenu({ onUnsync }: { onUnsync: () => void }) {
+  return (
+    <Menu>
+      <Tooltip label="More options">
+        <MenuTrigger asChild>
+          <button type="button" className={barButton()} aria-label="More synced block options">
+            <ChevronDown size={14} aria-hidden />
+          </button>
+        </MenuTrigger>
+      </Tooltip>
+      <MenuContent align="end">
+        <MenuItem icon={<Unlink size={15} />} onSelect={onUnsync}>
+          Unsync
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  );
 }
 
 function SyncedOriginal({ block, editor }: { block: any; editor: any }) {
   const { pageId } = useEaselEditorContext();
   const { toast } = useToast();
+  const confirm = useConfirm();
   const [places, setPlaces] = useState(1);
 
   const load = useCallback(() => {
@@ -106,7 +128,17 @@ function SyncedOriginal({ block, editor }: { block: any; editor: any }) {
   useEffect(load, [load]);
   useRefetchOnFocus(load);
 
-  const unsync = () => {
+  const unsync = async () => {
+    if (
+      places > 1 &&
+      !(await confirm({
+        title: "Unsync this block?",
+        description:
+          "The content stays here as normal blocks. Synced copies on other pages will show that the original was deleted.",
+        confirmLabel: "Unsync",
+      }))
+    )
+      return;
     const current = editor.getBlock(block.id);
     if (!current) return;
     const children = current.children?.length ? current.children : [{ type: "paragraph" }];
@@ -122,27 +154,14 @@ function SyncedOriginal({ block, editor }: { block: any; editor: any }) {
           onClick={() =>
             copyAndSync(pageId, block.id)
               .then(() => toast("Copied. Paste anywhere to add a synced copy"))
-              .catch(() => toast("Could not copy the synced block", { tone: "error" }))
+              .catch(() => toast("Couldn’t copy the synced block", { tone: "error" }))
           }
         >
-          <Copy size={12} />
+          <Copy size={14} aria-hidden />
           Copy and sync
         </button>
       ) : null}
-      {editor.isEditable ? (
-        <Menu>
-          <MenuTrigger asChild>
-            <button type="button" className={barButton()} aria-label="More synced block options">
-              <ChevronDown size={12} />
-            </button>
-          </MenuTrigger>
-          <MenuContent align="end">
-            <MenuItem icon={<Unlink size={15} />} onSelect={unsync}>
-              Unsync
-            </MenuItem>
-          </MenuContent>
-        </Menu>
-      ) : null}
+      {editor.isEditable ? <MoreMenu onUnsync={() => void unsync()} /> : null}
     </Bar>
   );
 }
@@ -202,23 +221,10 @@ function SyncedCopy({ block, editor }: { block: any; editor: any }) {
           className={barButton()}
           onClick={() => router.push(`/${sourcePageId}#block-${sourceBlockId}`)}
         >
-          <ArrowUpRight size={12} />
+          <ArrowUpRight size={14} aria-hidden />
           Edit original
         </button>
-        {editor.isEditable ? (
-          <Menu>
-            <MenuTrigger asChild>
-              <button type="button" className={barButton()} aria-label="More synced block options">
-                <ChevronDown size={12} />
-              </button>
-            </MenuTrigger>
-            <MenuContent align="end">
-              <MenuItem icon={<Unlink size={15} />} onSelect={unsync}>
-                Unsync
-              </MenuItem>
-            </MenuContent>
-          </Menu>
-        ) : null}
+        {editor.isEditable ? <MoreMenu onUnsync={unsync} /> : null}
       </Bar>
       {state.status === "loading" ? (
         <Skeleton className="h-6 w-full" />
@@ -229,23 +235,31 @@ function SyncedCopy({ block, editor }: { block: any; editor: any }) {
               <ReadOnlyEditor key={state.version} content={state.blocks} />
             </div>
           ) : (
-            <p className="px-1 py-1 text-[var(--text-tertiary)]">This synced block is empty</p>
+            <p className="px-1 py-1 text-[14px] text-[var(--text-tertiary)]">
+              This synced block is empty
+            </p>
           )}
           {state.stale ? (
             <ErrorNotice
               compact
-              title="Couldn't refresh the original synced block"
+              title="Couldn’t refresh the original synced block"
+              detail="Showing the last version. Check your connection and try again."
               onRetry={load}
             />
           ) : null}
         </>
       ) : state.status === "error" ? (
-        <ErrorNotice compact title="Couldn't load the original synced block" onRetry={load} />
+        <ErrorNotice
+          compact
+          title="Couldn’t load the original synced block"
+          detail="Check your connection and try again."
+          onRetry={load}
+        />
       ) : (
         <p className="flex items-center gap-2 px-1 py-1 text-[14px] text-[var(--text-tertiary)]">
-          <Lock size={14} />
+          <Lock size={14} aria-hidden className="shrink-0" />
           {state.status === "denied"
-            ? "You don't have access to the original of this synced block"
+            ? "You don’t have access to the original of this synced block"
             : "The original synced block was deleted"}
         </p>
       )}

@@ -5,8 +5,15 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@
 import { Textarea } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 
+/** Field label used in the admin console's dialogs and forms. */
+export const adminLabelClass = "mb-1 block text-[13px] font-medium";
+
+/**
+ * The console's own confirmation: like `useConfirm()`, but it can ask for a reason, which is
+ * recorded in the audit log, and it stays open with the error when the request fails.
+ */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -15,7 +22,9 @@ export function ConfirmDialog({
   confirmLabel,
   destructive,
   reasonLabel,
+  reasonPlaceholder,
   minReason = 3,
+  confirmDisabled,
   onConfirm,
   children,
 }: {
@@ -26,56 +35,88 @@ export function ConfirmDialog({
   confirmLabel: string;
   destructive?: boolean;
   reasonLabel?: string;
+  reasonPlaceholder?: string;
   minReason?: number;
+  /** Holds the confirming button back while fields passed as children are incomplete. */
+  confirmDisabled?: boolean;
   onConfirm: (reason: string) => Promise<void>;
   children?: ReactNode;
 }) {
+  const id = useId();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = !reasonLabel || reason.trim().length >= minReason;
+  const valid = (!reasonLabel || reason.trim().length >= minReason) && !confirmDisabled;
+
+  const changeOpen = (next: boolean) => {
+    if (!next) {
+      setReason("");
+      setError(null);
+    }
+    onOpenChange(next);
+  };
 
   const submit = async () => {
+    if (busy || !valid) return;
     setBusy(true);
     setError(null);
     try {
       await onConfirm(reason.trim());
-      setReason("");
-      onOpenChange(false);
+      changeOpen(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent maxWidth={440}>
         <DialogHeader title={title} description={description} />
         <DialogBody>
           {children}
           {reasonLabel ? (
-            <label className="block">
-              <span className="mb-1 block text-[13px] font-medium">{reasonLabel}</span>
+            <div>
+              <label htmlFor={`${id}-reason`} className={adminLabelClass}>
+                {reasonLabel}
+              </label>
               <Textarea
+                id={`${id}-reason`}
                 rows={3}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder={`At least ${minReason} characters`}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    void submit();
+                  }
+                }}
+                placeholder={reasonPlaceholder ?? "Why are you doing this?"}
+                aria-describedby={minReason > 0 ? `${id}-hint` : undefined}
               />
-            </label>
+              {minReason > 0 ? (
+                <p id={`${id}-hint`} className="mt-1 text-[12px] text-[var(--text-tertiary)]">
+                  Recorded in the audit log. At least {minReason} characters.
+                </p>
+              ) : null}
+            </div>
           ) : null}
-          {error ? <p className="mt-2 text-[13px] text-[var(--danger)]">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="mt-2 text-[12px] text-[var(--danger)]">
+              {error}
+            </p>
+          ) : null}
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="outline" onClick={() => changeOpen(false)} disabled={busy}>
             Cancel
           </Button>
           <Button
             variant={destructive ? "dangerFill" : "primary"}
             onClick={submit}
-            disabled={busy || !valid}
+            loading={busy}
+            disabled={!valid}
           >
             {confirmLabel}
           </Button>
@@ -98,7 +139,7 @@ export function useAdminAction() {
       toast(success, { tone: "success" });
       if (options.refresh !== false) router.refresh();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Something went wrong", { tone: "error" });
+      toast(e instanceof Error ? e.message : "Something went wrong. Try again.", { tone: "error" });
       throw e;
     }
   };

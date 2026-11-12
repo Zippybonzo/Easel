@@ -43,6 +43,7 @@ import {
 } from "@/lib/whiteboard/model";
 import { STICKY_PAD, type SvgNode, TEXT_PAD, shapeNodes } from "@/lib/whiteboard/render";
 import { type Board, applyBoardOp, boardsOf, getBoard, readBoard } from "@/lib/whiteboard/ydoc";
+import { Button } from "@/ui/button";
 import {
   ArrowUpRight,
   Maximize,
@@ -408,6 +409,7 @@ const CURSORS: Record<Tool, string> = {
 function ToolButton({
   label,
   active,
+  expanded,
   disabled,
   onClick,
   children,
@@ -415,6 +417,7 @@ function ToolButton({
 }: {
   label: string;
   active?: boolean;
+  expanded?: boolean;
   disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
@@ -425,11 +428,13 @@ function ToolButton({
       type="button"
       aria-label={label}
       title={label}
-      aria-pressed={active}
+      aria-pressed={expanded === undefined ? active : undefined}
+      aria-expanded={expanded}
+      aria-haspopup={expanded === undefined ? undefined : "dialog"}
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex h-7 min-w-7 items-center justify-center rounded-[6px] px-1 text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-40 motion-safe:transition-colors",
+        "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-[8px] px-1 text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-40 motion-safe:transition-colors",
         active &&
           "bg-[var(--accent-bg)] text-[var(--accent)] hover:bg-[var(--accent-bg)] hover:text-[var(--accent)]",
         className,
@@ -443,7 +448,7 @@ function ToolButton({
 const Divider = () => <span className="mx-0.5 h-5 w-px shrink-0 bg-[var(--border)]" aria-hidden />;
 
 const panelClass =
-  "rounded-[10px] bg-[var(--bg-primary)] shadow-[var(--shadow-popover)] text-[var(--text-primary)]";
+  "rounded-[12px] bg-[var(--bg-primary)] shadow-[var(--shadow-popover)] text-[var(--text-primary)]";
 
 /* --------------------------------------------------------------- component ---- */
 
@@ -1200,7 +1205,7 @@ export function WhiteboardCanvas({
       ) : null}
       {empty && !canEdit ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[13px] text-[var(--text-tertiary)]">
-          {sharedDoc ? "Empty whiteboard" : "The whiteboard can't be shown in this view"}
+          {sharedDoc ? "This whiteboard is empty" : "The whiteboard can’t be shown in this view"}
         </div>
       ) : null}
 
@@ -1231,6 +1236,7 @@ export function WhiteboardCanvas({
             <div className="relative" data-wb-menu>
               <ToolButton
                 label="Colour and stroke"
+                expanded={menu === "style"}
                 active={menu === "style"}
                 onClick={() => setMenu(menu === "style" ? null : "style")}
               >
@@ -1254,6 +1260,7 @@ export function WhiteboardCanvas({
               <ToolButton
                 label="Clear board"
                 disabled={!shapes.length}
+                expanded={menu === "clear"}
                 active={menu === "clear"}
                 onClick={() => setMenu(menu === "clear" ? null : "clear")}
               >
@@ -1271,24 +1278,23 @@ export function WhiteboardCanvas({
               aria-label="Clear board"
               className={cn(
                 panelClass,
-                "absolute right-0 top-[calc(100%+6px)] w-[220px] p-3 text-[13px]",
+                "absolute right-0 top-[calc(100%+6px)] w-[240px] p-3 text-[13px]",
               )}
             >
-              <p className="mb-2.5 text-[var(--text-secondary)]">
-                Remove everything on this board for everyone? You can undo this.
+              <p className="mb-1 text-[14px] font-medium text-[var(--text-primary)]">
+                Clear this board?
+              </p>
+              <p className="mb-3 text-[var(--text-secondary)] [text-wrap:pretty]">
+                Everything on it is removed for everyone. You can undo this.
               </p>
               <div className="flex justify-end gap-1.5">
-                <button
-                  type="button"
-                  className="h-7 rounded-[6px] px-2.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                  onClick={() => setMenu(null)}
-                >
+                <Button size="sm" variant="outline" onClick={() => setMenu(null)}>
                   Cancel
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  size="sm"
+                  variant="dangerFill"
                   autoFocus
-                  className="h-7 rounded-[6px] bg-[var(--danger)] px-2.5 font-medium text-white hover:opacity-90"
                   onClick={() => {
                     commit({ type: "clear" });
                     setSelection(new Set());
@@ -1297,7 +1303,7 @@ export function WhiteboardCanvas({
                   }}
                 >
                   Clear board
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
@@ -1316,7 +1322,7 @@ export function WhiteboardCanvas({
         <ToolButton
           label="Reset zoom to 100%"
           onClick={resetZoom}
-          className="w-11 text-[12px] tabular-nums"
+          className="w-11 text-[12px] font-medium tabular-nums"
         >
           {Math.round(view.zoom * 100)}%
         </ToolButton>
@@ -1329,8 +1335,8 @@ export function WhiteboardCanvas({
       </div>
 
       {!sharedDoc && canEdit ? (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-[3] rounded-[6px] bg-[var(--bg-hover)] px-2 py-1 text-[11px] text-[var(--text-secondary)]">
-          Not synced — drawings here are not saved
+        <div className="pointer-events-none absolute bottom-3 left-3 z-[3] rounded-[8px] bg-[var(--bg-hover)] px-2 py-1 text-[12px] text-[var(--text-secondary)]">
+          Not synced. Drawings here aren’t saved.
         </div>
       ) : null}
     </div>
@@ -1356,7 +1362,7 @@ function StylePanel({
         "absolute left-1/2 top-[calc(100%+6px)] w-[228px] -translate-x-1/2 p-2.5",
       )}
     >
-      <div className="mb-1.5 text-[11px] font-medium text-[var(--text-tertiary)]">
+      <div className="mb-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
         {hasSelection ? "Selection colour" : "Colour"}
       </div>
       <div className="mb-2.5 grid grid-cols-9 gap-1">
@@ -1364,19 +1370,21 @@ function StylePanel({
           <button
             key={color}
             type="button"
-            aria-label={color === "default" ? "Default ink" : color}
+            aria-label={
+              color === "default" ? "Default ink" : color[0]!.toUpperCase() + color.slice(1)
+            }
             title={color === "default" ? "Default" : color[0]!.toUpperCase() + color.slice(1)}
             aria-pressed={style.color === color}
             onClick={() => onChange({ color })}
             className={cn(
-              "h-[20px] w-[20px] rounded-full outline-none ring-offset-2 ring-offset-[var(--bg-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]",
+              "h-[20px] w-[20px] rounded-full shadow-[inset_0_0_0_1px_var(--border)] outline-none ring-offset-2 ring-offset-[var(--bg-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]",
               style.color === color && "ring-2 ring-[var(--accent)]",
             )}
             style={{ background: inkVar(color) }}
           />
         ))}
       </div>
-      <div className="mb-1.5 text-[11px] font-medium text-[var(--text-tertiary)]">Stroke</div>
+      <div className="mb-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">Stroke</div>
       <div className="flex items-center gap-1">
         {WB_SIZES.map((size, i) => (
           <ToolButton

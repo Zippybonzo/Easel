@@ -35,7 +35,7 @@ import { type SettingsPanel, WidgetSettings, panelWidth } from "./widget-setting
 export const WIDGET_CHART_HEIGHTS = { small: 168, medium: 232, large: 340 };
 
 const toolButton =
-  "easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:bg-[var(--bg-hover)] focus-visible:text-[var(--text-secondary)]";
+  "easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:bg-[var(--bg-hover)] focus-visible:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
 
 export function WidgetCard({
   widget,
@@ -69,11 +69,7 @@ export function WidgetCard({
 
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform),
-    transition: [
-      transition,
-      "flex-grow 220ms var(--ease-out)",
-      "border-color var(--dur-hover) var(--ease-out)",
-    ]
+    transition: [transition, "flex-grow var(--dur-panel) var(--ease-out)"]
       .filter(Boolean)
       .join(", "),
     flex: narrow ? undefined : `${widget.width ?? DASHBOARD_UNITS} 1 0%`,
@@ -101,16 +97,16 @@ export function WidgetCard({
       data-widget={widget.id}
       data-kind={widget.kind}
       className={cn(
-        "group/widget relative flex min-w-0 flex-col rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)] hover:border-[var(--border-strong)]",
+        "group/widget relative flex min-w-0 flex-col rounded-[12px] bg-[var(--bg-primary)] shadow-[var(--shadow-card)]",
         isDragging && "z-[1] opacity-40",
       )}
     >
       <header className="flex h-[38px] shrink-0 items-center gap-1.5 pl-3.5 pr-2 pt-1">
-        <span className="min-w-0 truncate text-[14px] font-medium leading-[20px] text-[var(--text-primary)]">
+        <h3 className="min-w-0 truncate text-[14px] font-medium leading-[20px] text-[var(--text-primary)]">
           {title}
-        </span>
+        </h3>
         {showSource ? (
-          <span className="min-w-0 shrink truncate text-[12px] text-[var(--text-tertiary)]">
+          <span className="min-w-0 shrink-[2] truncate text-[12px] text-[var(--text-tertiary)]">
             {sourceTitle(source)}
           </span>
         ) : null}
@@ -120,8 +116,9 @@ export function WidgetCard({
         role="toolbar"
         aria-label={`${title} actions`}
         className={cn(
-          "absolute right-2 top-[7px] z-[2] flex items-center gap-px rounded-[8px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] transition-opacity duration-[var(--dur-hover)]",
-          "focus-within:opacity-100 group-hover/widget:opacity-100",
+          // 10px outside, 8px buttons, 2px between them: the nested radius.
+          "absolute right-2 top-[7px] z-[2] flex items-center gap-px rounded-[10px] bg-[var(--bg-primary)] p-0.5 opacity-0 shadow-[0_0_0_1px_var(--border),var(--shadow-card)] transition-opacity",
+          "focus-within:opacity-100 group-hover/widget:opacity-100 group-focus-within/widget:opacity-100 has-[[data-state=open]]:opacity-100 [@media(pointer:coarse)]:opacity-100",
           editing && "opacity-100",
         )}
       >
@@ -160,7 +157,11 @@ export function WidgetCard({
         >
           <Tooltip label={readOnly ? "Widget settings" : "Edit widget"}>
             <PopoverTrigger asChild>
-              <button type="button" className={toolButton} aria-label="Edit widget">
+              <button
+                type="button"
+                className={toolButton}
+                aria-label={readOnly ? "Widget settings" : "Edit widget"}
+              >
                 <Settings2 size={14} />
               </button>
             </PopoverTrigger>
@@ -223,13 +224,15 @@ export function WidgetGhost({ widget }: { widget: DashboardWidget }) {
       style={{ boxShadow: "var(--shadow-popover)", rotate: "1.2deg" }}
     >
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[var(--text-secondary)]">
-        {meta.icon(18)}
+        {meta.icon(16)}
       </span>
       <span className="min-w-0">
         <span className="block truncate text-[14px] font-medium">
           {widgetDisplayTitle(widget, schema)}
         </span>
-        <span className="block truncate text-[12px] text-[var(--text-tertiary)]">{meta.label}</span>
+        <span className="block truncate text-[12px] text-[var(--text-secondary)]">
+          {meta.label}
+        </span>
       </span>
     </div>
   );
@@ -241,7 +244,7 @@ function Locked({ missing }: { missing: boolean }) {
       <Lock size={14} className="shrink-0 text-[var(--text-tertiary)]" />
       {missing
         ? "This widget’s data source was removed from the database."
-        : "You do not have access to this widget’s data source."}
+        : "You don’t have access to this widget’s data source."}
     </div>
   );
 }
@@ -249,7 +252,7 @@ function Locked({ missing }: { missing: boolean }) {
 function Prompt({ children, height }: { children: ReactNode; height?: number }) {
   return (
     <div
-      className="flex flex-1 items-center justify-center px-4 text-center text-[13px] text-[var(--text-tertiary)]"
+      className="flex flex-1 items-center justify-center px-4 text-center text-[13px] text-[var(--text-secondary)] [text-wrap:balance]"
       style={{ minHeight: height }}
     >
       {children}
@@ -262,11 +265,11 @@ function Refreshing({ show }: { show: boolean }) {
     <span
       aria-hidden={!show}
       className={cn(
-        "pointer-events-none absolute bottom-2.5 right-3 text-[var(--text-tertiary)] transition-opacity duration-[var(--dur-fade)]",
+        "pointer-events-none absolute bottom-2.5 right-3 text-[var(--text-tertiary)] transition-opacity",
         show ? "opacity-100" : "opacity-0",
       )}
     >
-      <Loader2 size={12} className="easel-spin" />
+      <Loader2 size={14} className="easel-spin" />
     </span>
   );
 }
@@ -311,7 +314,7 @@ function ChartBody({
         <EmptyState
           compact
           className="py-4"
-          icon={<BarChart3 size={18} />}
+          icon={<BarChart3 size={16} />}
           title="Nothing to chart yet"
           description="No rows match this widget’s filter."
         />
@@ -358,7 +361,7 @@ function NumberBody({
     return (
       <div className="flex flex-1 flex-col justify-center gap-2 py-1">
         <Skeleton className="h-[40px] w-[45%] rounded-[8px]" />
-        <Skeleton className="h-[12px] w-[70%] rounded-[6px]" />
+        <Skeleton className="h-[12px] w-[70%] rounded-[4px]" />
       </div>
     );
   if (entry.error) return <ErrorNotice compact title={entry.error} onRetry={entry.retry} />;
@@ -381,7 +384,7 @@ function NumberBody({
       )}
     >
       <div
-        className="truncate text-[40px] font-semibold leading-[48px] tracking-[-0.02em] text-[var(--text-primary)]"
+        className="truncate text-[32px] font-semibold leading-[40px] tracking-[-0.02em] tabular-nums text-[var(--text-primary)]"
         title={figure}
       >
         {figure}
@@ -390,7 +393,7 @@ function NumberBody({
         <div className="mt-1.5 flex items-center gap-2.5">
           <div className="h-1.5 min-w-[48px] flex-1 overflow-hidden rounded-full bg-[var(--accent-bg)]">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
+              className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-[var(--dur-panel)]"
               style={{ width: `${Math.max(0, Math.min(100, share * 100))}%` }}
             />
           </div>
@@ -399,7 +402,7 @@ function NumberBody({
           </span>
         </div>
       ) : null}
-      <div className="mt-1 truncate text-[12px] text-[var(--text-tertiary)]">
+      <div className="mt-1 truncate text-[12px] leading-[16px] text-[var(--text-secondary)]">
         {filter ? `${capitalise(measure)} where ${filter}` : capitalise(measure)}
       </div>
       <Refreshing show={entry.refreshing} />

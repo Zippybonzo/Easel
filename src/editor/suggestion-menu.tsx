@@ -118,17 +118,21 @@ export function SlashMenu({
       <div className="easel-suggestion-menu w-[324px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
         <div
           ref={listRef}
-          className="easel-scroll max-h-[min(380px,var(--radix-popper-available-height,380px))] overflow-y-auto py-1.5"
+          className="easel-scroll max-h-[min(380px,var(--radix-popper-available-height,380px))] overflow-y-auto p-1"
           role="listbox"
+          aria-label="Blocks"
         >
           {!items.length ? (
-            <div className="px-3 py-3 text-[14px] text-[var(--text-tertiary)]">
+            <div className="flex min-h-[30px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
               {loadingState === "loading-initial" ? "Loading…" : "No results"}
             </div>
           ) : null}
           {groups.map((group) => (
-            <div key={group.group} className="pb-0.5">
-              <div className="px-3 pb-1 pt-1.5 text-[11px] font-medium tracking-wide text-[var(--text-tertiary)]">
+            <div key={group.group} role="group" aria-label={group.group}>
+              <div
+                className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]"
+                aria-hidden
+              >
                 {group.group}
               </div>
               {group.items.map(({ item, index }) => (
@@ -141,7 +145,7 @@ export function SlashMenu({
                   aria-selected={index === selectedIndex}
                   title={item.subtext}
                   className={cn(
-                    "mx-1.5 flex h-[30px] w-[calc(100%-12px)] cursor-pointer items-center gap-2.5 rounded-[8px] px-1.5 text-left text-[14px] text-[var(--text-primary)]",
+                    "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)]",
                     index === selectedIndex && "bg-[var(--bg-hover)]",
                   )}
                   onMouseDown={(e) => e.preventDefault()}
@@ -152,7 +156,7 @@ export function SlashMenu({
                   </span>
                   <span className="min-w-0 flex-1 truncate">{item.title}</span>
                   {item.badge ? (
-                    <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                    <span className="ml-3 shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]">
                       {item.badge}
                     </span>
                   ) : null}
@@ -161,9 +165,12 @@ export function SlashMenu({
             </div>
           ))}
         </div>
-        <div className="flex h-[34px] items-center justify-between border-t border-[var(--border)] px-3 text-[12px] text-[var(--text-secondary)]">
-          <span className="font-medium">Close menu</span>
-          <span className="text-[var(--text-tertiary)]">esc</span>
+        <div
+          className="flex h-8 items-center justify-between border-t border-[var(--border)] px-3 text-[12px] text-[var(--text-tertiary)]"
+          aria-hidden
+        >
+          <span>Close menu</span>
+          <span className="easel-kbd">esc</span>
         </div>
       </div>
     </div>
@@ -180,16 +187,22 @@ export function EmojiMenu({
   if (!items.length && loadingState !== "loading-initial") return null;
   return (
     <div className="easel-suggestion-menu w-[260px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
-      <div className="px-3 pb-1 pt-2 text-[11px] font-medium tracking-wide text-[var(--text-tertiary)]">
+      <div
+        className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)] mx-1 mt-1"
+        aria-hidden
+      >
         Emoji
       </div>
       <div
         ref={listRef}
-        className="easel-scroll max-h-[264px] overflow-y-auto pb-1.5"
+        className="easel-scroll max-h-[264px] overflow-y-auto px-1 pb-1"
         role="listbox"
+        aria-label="Emoji"
       >
         {!items.length ? (
-          <div className="px-3 py-2 text-[13px] text-[var(--text-tertiary)]">Loading…</div>
+          <div className="flex min-h-[30px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
+            Loading…
+          </div>
         ) : null}
         {items.map((item, index) => (
           <button
@@ -199,13 +212,13 @@ export function EmojiMenu({
             data-index={index}
             aria-selected={index === selectedIndex}
             className={cn(
-              "mx-1.5 flex h-[30px] w-[calc(100%-12px)] cursor-pointer items-center gap-2 rounded-[8px] px-1.5 text-left text-[14px]",
+              "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px]",
               index === selectedIndex && "bg-[var(--bg-hover)]",
             )}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onItemClick?.(item)}
           >
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[18px] leading-none">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[18px] leading-none text-[var(--emoji-ink)]">
               {item.native}
             </span>
             <span className="min-w-0 flex-1 truncate text-[var(--text-secondary)]">
@@ -228,20 +241,19 @@ export function MentionMenu({
   const listRef = useScrollIntoView(selectedIndex);
   return (
     <div className="easel-suggestion-menu w-[320px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
-      <div
-        ref={listRef}
-        className="easel-scroll max-h-[300px] overflow-y-auto py-1.5"
-        role="listbox"
-      >
+      <div ref={listRef} className="easel-scroll max-h-[300px] overflow-y-auto p-1" role="listbox">
         {!items.length ? (
-          <div className="px-3 py-3 text-[14px] text-[var(--text-tertiary)]">
+          <div className="flex min-h-[30px] items-center px-2 text-[14px] text-[var(--text-tertiary)]">
             {loadingState === "loading-initial" ? "Loading…" : "No results"}
           </div>
         ) : null}
         {items.map((item, index) => (
           <div key={`${item.kind}:${item.title}:${index}`}>
             {item.group && item.group !== items[index - 1]?.group ? (
-              <div className="px-3 pb-1 pt-1.5 text-[11px] font-medium tracking-wide text-[var(--text-tertiary)]">
+              <div
+                className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]"
+                aria-hidden
+              >
                 {item.group}
               </div>
             ) : null}
@@ -251,7 +263,7 @@ export function MentionMenu({
               data-index={index}
               aria-selected={index === selectedIndex}
               className={cn(
-                "mx-1.5 flex h-[32px] w-[calc(100%-12px)] cursor-pointer items-center gap-2 rounded-[8px] px-1.5 text-left text-[14px]",
+                "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)]",
                 index === selectedIndex && "bg-[var(--bg-hover)]",
               )}
               onMouseDown={(e) => e.preventDefault()}
@@ -262,7 +274,7 @@ export function MentionMenu({
               </span>
               <span className="min-w-0 flex-1 truncate">{item.title || "Untitled"}</span>
               {item.subtitle ? (
-                <span className="shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
+                <span className="ml-2 max-w-[50%] shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
                   {item.subtitle}
                 </span>
               ) : null}

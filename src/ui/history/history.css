@@ -21,6 +21,16 @@
   -webkit-box-decoration-break: clone;
 }
 
+/* The dark block tints are tuned for large callouts; inline diffs need a touch more ink to read
+   on both the dark and the AMOLED surface. */
+:is(:root[data-theme="dark"], :root[data-theme="amoled"]) .easel-diff-ins {
+  background: color-mix(in srgb, var(--color-text-green) 26%, transparent);
+}
+
+:is(:root[data-theme="dark"], :root[data-theme="amoled"]) .easel-diff-del {
+  background: color-mix(in srgb, var(--color-text-red) 24%, transparent);
+}
+
 .easel-history-page[data-highlight="true"] .easel-diff-box {
   box-shadow: 0 0 0 2px var(--color-text-blue);
 }

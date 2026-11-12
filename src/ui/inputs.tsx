@@ -44,16 +44,20 @@ export function Checkbox({
   disabled,
   className,
   id,
+  "aria-label": ariaLabel,
 }: {
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
   disabled?: boolean;
   className?: string;
   id?: string;
+  /** Names the box when no visible label is tied to it, such as a row's select box. */
+  "aria-label"?: string;
 }) {
   return (
     <CheckboxPrimitive.Root
       id={id}
+      aria-label={ariaLabel}
       checked={checked}
       disabled={disabled}
       onCheckedChange={(v) => onCheckedChange(v === true)}

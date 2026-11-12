@@ -211,13 +211,13 @@ export function SearchResults({
         />
       ) : query.trim() && !loading ? (
         <EmptyState
-          icon={<Search size={18} />}
+          icon={<Search size={16} />}
           title={`No pages match “${query}”`}
           description="Try fewer words, or widen the filters above."
         />
       ) : !query.trim() ? (
         <EmptyState
-          icon={<Search size={18} />}
+          icon={<Search size={16} />}
           title="Search your workspace"
           description="Results appear as you type. Filter by teamspace, author, or titles only."
         />

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatCombo } from "@/lib/keyboard";
 import { inlineToPlain } from "@/lib/rich-text";
 import { useShell } from "@/ui/app/shell";
 import { requestComment } from "@/ui/comments/compose-request";
@@ -8,7 +9,7 @@ import {
   ArrowLeftRight,
   ArrowLeftToLine,
   ArrowRightToLine,
-  Copy,
+  CopyPlus,
   Database,
   Link2,
   type LucideIcon,
@@ -27,9 +28,8 @@ import {
   useBlockNoteEditor,
   useComponentsContext,
 } from "@blocknote/react";
-import type { ReactNode } from "react";
 import { useEaselEditorContext } from "./blocks/editor-context";
-import { BlockColorMenuItem } from "./color-menu";
+import { BlockColorMenuItem, isColorable } from "./color-menu";
 import { HandleSubItem, HandleSubMenu } from "./handle-submenu";
 import { canIndentBlock, indentBlock } from "./nesting";
 import {
@@ -42,10 +42,14 @@ import {
 
 export { TEXT_TYPES, TURN_INTO, TURN_INTO_SPECIAL, isTurnIntoActive };
 
-export const icon = (Icon: LucideIcon) => <Icon size={16} className="shrink-0" />;
+export const icon = (Icon: LucideIcon) => <Icon size={15} className="shrink-0" />;
 
-function Shortcut({ children }: { children: ReactNode }) {
-  return <span className="ml-auto pl-4 text-[12px] text-[var(--text-tertiary)]">{children}</span>;
+function Shortcut({ combo }: { combo: string }) {
+  return (
+    <span className="ml-auto shrink-0 pl-4 text-[12px] text-[var(--text-tertiary)]">
+      {formatCombo(combo)}
+    </span>
+  );
 }
 
 const BLOCK_LABELS: Record<string, string> = {
@@ -84,7 +88,6 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
   const editor = useBlockNoteEditor<any, any, any>();
   const block = props.block as any;
   const canTurnInto = TEXT_TYPES.has(block.type);
-  const mod = typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
   const duplicate = () => {
     const current = editor.getBlock(block.id);
@@ -110,6 +113,16 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
 
   const turnIntoSynced = () => void turnIntoSpecial(editor, block.id, "synced", { pageId });
 
+  const canIndentIn = editor.isEditable && canIndentBlock(editor, block.id, "in");
+  const canIndentOut = editor.isEditable && canIndentBlock(editor, block.id, "out");
+  const canChangeSource = block.type === "linkedDatabase" && !!block.props?.databaseId;
+  const canComment = !!pageId && editor.isEditable;
+  const hasEditGroup = canTurnInto || canIndentIn || canIndentOut || canChangeSource || canComment;
+  const hasViewGroup =
+    isColorable(block.type) ||
+    block.type === "table" ||
+    (block.type === "tabs" && editor.isEditable);
+
   return (
     <DragHandleMenu {...props}>
       <Components.Generic.Menu.Label className="bn-menu-label">
@@ -119,6 +132,23 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
             BLOCK_LABELS[block.type] ??
             "Block")}
       </Components.Generic.Menu.Label>
+      <Components.Generic.Menu.Item
+        className="bn-menu-item"
+        icon={icon(Link2)}
+        onClick={() => void navigator.clipboard.writeText(blockLink(block.id)).catch(() => {})}
+      >
+        Copy link to block
+        <Shortcut combo="Alt+Shift+L" />
+      </Components.Generic.Menu.Item>
+      <Components.Generic.Menu.Item
+        className="bn-menu-item"
+        icon={icon(CopyPlus)}
+        onClick={duplicate}
+      >
+        Duplicate
+        <Shortcut combo="Mod+D" />
+      </Components.Generic.Menu.Item>
+      {hasEditGroup ? <Components.Generic.Menu.Divider className="bn-menu-divider" /> : null}
       {canTurnInto ? (
         <HandleSubMenu label="Turn into" icon={icon(Repeat2)} className="easel-turn-into">
           {TURN_INTO.map(([label, type, p, Icon]) => (
@@ -142,43 +172,6 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
           ))}
         </HandleSubMenu>
       ) : null}
-      {block.type === "tabs" && editor.isEditable ? <TabsOptions block={block} /> : null}
-      <BlockColorMenuItem {...props} icon={icon(Palette)} />
-      <TableRowHeaderItem {...(props as any)}>Header row</TableRowHeaderItem>
-      <TableColumnHeaderItem {...(props as any)}>Header column</TableColumnHeaderItem>
-      <Components.Generic.Menu.Divider className="bn-menu-divider" />
-      <Components.Generic.Menu.Item
-        className="bn-menu-item"
-        icon={icon(Link2)}
-        onClick={() => void navigator.clipboard.writeText(blockLink(block.id)).catch(() => {})}
-      >
-        Copy link to block
-        <Shortcut>{mod === "⌘" ? "⌥⇧L" : "Alt+Shift+L"}</Shortcut>
-      </Components.Generic.Menu.Item>
-      <Components.Generic.Menu.Item className="bn-menu-item" icon={icon(Copy)} onClick={duplicate}>
-        Duplicate
-        <Shortcut>{mod}D</Shortcut>
-      </Components.Generic.Menu.Item>
-      {editor.isEditable && canIndentBlock(editor, block.id, "in") ? (
-        <Components.Generic.Menu.Item
-          className="bn-menu-item"
-          icon={icon(ArrowRightToLine)}
-          onClick={() => indentBlock(editor, block.id, "in")}
-        >
-          Indent
-          <Shortcut>{mod}]</Shortcut>
-        </Components.Generic.Menu.Item>
-      ) : null}
-      {editor.isEditable && canIndentBlock(editor, block.id, "out") ? (
-        <Components.Generic.Menu.Item
-          className="bn-menu-item"
-          icon={icon(ArrowLeftToLine)}
-          onClick={() => indentBlock(editor, block.id, "out")}
-        >
-          Outdent
-          <Shortcut>{mod}[</Shortcut>
-        </Components.Generic.Menu.Item>
-      ) : null}
       {canTurnInto && block.type !== "syncedBlock" ? (
         <Components.Generic.Menu.Item
           className="bn-menu-item"
@@ -188,7 +181,27 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
           Turn into synced block
         </Components.Generic.Menu.Item>
       ) : null}
-      {block.type === "linkedDatabase" && block.props?.databaseId ? (
+      {canIndentIn ? (
+        <Components.Generic.Menu.Item
+          className="bn-menu-item"
+          icon={icon(ArrowRightToLine)}
+          onClick={() => indentBlock(editor, block.id, "in")}
+        >
+          Indent
+          <Shortcut combo="Mod+]" />
+        </Components.Generic.Menu.Item>
+      ) : null}
+      {canIndentOut ? (
+        <Components.Generic.Menu.Item
+          className="bn-menu-item"
+          icon={icon(ArrowLeftToLine)}
+          onClick={() => indentBlock(editor, block.id, "out")}
+        >
+          Outdent
+          <Shortcut combo="Mod+[" />
+        </Components.Generic.Menu.Item>
+      ) : null}
+      {canChangeSource ? (
         <Components.Generic.Menu.Item
           className="bn-menu-item"
           icon={icon(Database)}
@@ -201,16 +214,21 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
           Change data source
         </Components.Generic.Menu.Item>
       ) : null}
-      {pageId && editor.isEditable ? (
+      {canComment ? (
         <Components.Generic.Menu.Item
           className="bn-menu-item"
           icon={icon(MessageSquareText)}
           onClick={comment}
         >
           Comment
-          <Shortcut>{mod}⇧M</Shortcut>
+          <Shortcut combo="Mod+Shift+M" />
         </Components.Generic.Menu.Item>
       ) : null}
+      {hasViewGroup ? <Components.Generic.Menu.Divider className="bn-menu-divider" /> : null}
+      <BlockColorMenuItem {...props} icon={icon(Palette)} />
+      {block.type === "tabs" && editor.isEditable ? <TabsOptions block={block} /> : null}
+      <TableRowHeaderItem {...(props as any)}>Header row</TableRowHeaderItem>
+      <TableColumnHeaderItem {...(props as any)}>Header column</TableColumnHeaderItem>
       <Components.Generic.Menu.Divider className="bn-menu-divider" />
       <Components.Generic.Menu.Item
         className="bn-menu-item easel-menu-danger"
@@ -218,7 +236,7 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
         onClick={() => editor.removeBlocks([block.id])}
       >
         Delete
-        <Shortcut>Del</Shortcut>
+        <Shortcut combo="Del" />
       </Components.Generic.Menu.Item>
     </DragHandleMenu>
   );

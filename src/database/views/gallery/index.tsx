@@ -192,7 +192,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
     return (
       <EmptyState
         compact
-        icon={<LayoutGrid size={18} />}
+        icon={<LayoutGrid size={16} />}
         title="No cards yet"
         description="Pages added to this database show up here as cards."
       />

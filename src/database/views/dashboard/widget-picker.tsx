@@ -39,11 +39,16 @@ export function WidgetPicker({
             <MenuTrigger asChild>
               <button
                 type="button"
-                className="easel-hover flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 rounded-[6px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                aria-label={`Data source: ${chosen ? sourceTitle(chosen) : "none"}`}
+                className="easel-hover flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 rounded-[8px] px-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
               >
                 <PageIcon icon={chosen?.icon} size={14} kind="database" />
-                <span className="truncate">{chosen ? sourceTitle(chosen) : "Source"}</span>
-                <ChevronDown size={13} className="shrink-0 text-[var(--text-tertiary)]" />
+                <span className="truncate">{chosen ? sourceTitle(chosen) : "Data source"}</span>
+                <ChevronDown
+                  size={14}
+                  className="shrink-0 text-[var(--text-tertiary)]"
+                  aria-hidden
+                />
               </button>
             </MenuTrigger>
             <MenuContent align="end" className="w-[240px]">
@@ -94,16 +99,16 @@ export function WidgetPicker({
                     else return;
                     e.preventDefault();
                   }}
-                  className="easel-hover group/preset flex min-w-0 items-start gap-2.5 rounded-[8px] px-2 py-1.5 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)]"
+                  className="easel-hover group/preset flex min-w-0 items-start gap-2.5 rounded-[8px] px-2 py-1.5 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
                 >
                   <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-primary)] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border-strong)]">
-                    {meta.icon(17)}
+                    {meta.icon(16)}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] leading-[20px] text-[var(--text-primary)]">
                       {meta.label}
                     </span>
-                    <span className="line-clamp-2 block text-[12px] leading-[16px] text-[var(--text-tertiary)]">
+                    <span className="line-clamp-2 block text-[12px] leading-[16px] text-[var(--text-secondary)]">
                       {meta.description}
                     </span>
                   </span>
@@ -141,7 +146,7 @@ export function AddWidget({
       <PopoverContent
         align={align}
         side={side}
-        className="w-[460px] p-1.5"
+        className="w-[460px] max-w-[calc(100vw-24px)] p-1.5"
         onCloseAutoFocus={(e) => {
           // The new widget's settings open next; handing focus back to this trigger
           // would count as a focus outside them and close them straight away.
@@ -157,7 +162,7 @@ export function AddWidget({
             api.addWidget(preset, target, sourceId);
           }}
         />
-        <p className="px-2 pb-1 pt-2 text-[12px] text-[var(--text-tertiary)]">
+        <p className="px-2 pb-1 pt-2 text-[12px] leading-[16px] text-[var(--text-tertiary)]">
           A dashboard holds up to {MAX_WIDGETS} widgets, four to a row.
         </p>
       </PopoverContent>

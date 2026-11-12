@@ -9,19 +9,21 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 16px 52px 10px 20px;
+  padding: 16px 52px 12px 20px;
 }
 .dops-title {
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
   color: var(--text-primary);
+  text-wrap: balance;
 }
 .dops-subtitle {
   margin-top: 1px;
   font-size: 13px;
   line-height: 18px;
   color: var(--text-secondary);
+  text-wrap: pretty;
 }
 .dops-saved {
   display: inline-flex;
@@ -43,11 +45,14 @@
   background: var(--bg-hover);
   color: var(--text-primary);
 }
+.dops-saved:active {
+  background: var(--bg-active);
+}
 
 .dops-modes {
   display: flex;
   gap: 2px;
-  padding: 0 16px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: none;
@@ -61,6 +66,7 @@
   height: 36px;
   padding: 0 8px;
   font-size: 14px;
+  font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
   transition: color var(--dur-hover) var(--ease-out);
@@ -77,9 +83,16 @@
   background: transparent;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
+.dops-mode-tab svg {
+  color: var(--text-tertiary);
+  transition: color var(--dur-hover) var(--ease-out);
+}
+.dops-mode-tab:hover svg,
+.dops-mode-tab[aria-selected="true"] svg {
+  color: var(--text-secondary);
+}
 .dops-mode-tab[aria-selected="true"] {
   color: var(--text-primary);
-  font-weight: 500;
 }
 .dops-mode-tab[aria-selected="true"]::after {
   background: var(--text-primary);
@@ -88,9 +101,9 @@
 .dops-body {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding-top: 14px;
-  padding-bottom: 18px;
+  gap: 16px;
+  padding-top: 12px;
+  padding-bottom: 20px;
 }
 
 .dops-builder {
@@ -100,9 +113,9 @@
 .dops-clause {
   display: grid;
   grid-template-columns: 124px minmax(0, 1fr);
-  gap: 10px;
+  gap: 12px;
   align-items: start;
-  padding: 5px 0;
+  padding: 4px 0;
 }
 .dops-clause-label {
   padding-top: 4px;
@@ -148,9 +161,11 @@
   white-space: nowrap;
 }
 .dops-note {
-  font-size: 13px;
-  line-height: 28px;
+  padding: 4px 0;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--text-secondary);
+  text-wrap: pretty;
 }
 
 .dops-chip,
@@ -178,6 +193,9 @@
 .dops-pill:hover,
 .dops-pill[data-state="open"] {
   background: var(--bg-hover);
+}
+.dops-pill:active {
+  background: var(--bg-active);
 }
 .dops-pill-active {
   color: var(--accent);
@@ -244,6 +262,9 @@
   background: var(--bg-hover);
   color: var(--danger);
 }
+.dops-remove:active {
+  background: var(--bg-active);
+}
 .dops-add,
 .dops-link {
   display: inline-flex;
@@ -260,25 +281,35 @@
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
     var(--ease-out);
 }
+.dops-add svg,
+.dops-link svg {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
 .dops-add:hover,
-.dops-link:hover {
+.dops-link:hover,
+.dops-link[aria-expanded="true"] {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
+.dops-add:active,
+.dops-link:active {
+  background: var(--bg-active);
+}
 
 .dops-query-toggle {
-  padding: 6px 0 0 134px;
+  padding: 4px 0 0 136px;
 }
 .dops-query {
   position: relative;
-  margin-top: 6px;
+  margin-top: 8px;
   border-radius: 8px;
   background: var(--bg-secondary);
   box-shadow: inset 0 0 0 1px var(--border);
 }
 .dops-query pre {
   overflow-x: auto;
-  padding: 12px 44px 12px 14px;
+  padding: 12px 44px 12px 12px;
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.6;
@@ -303,6 +334,9 @@
   background: var(--bg-hover);
   color: var(--text-secondary);
 }
+.dops-copy:active {
+  background: var(--bg-active);
+}
 
 .dops-preview {
   display: flex;
@@ -321,7 +355,8 @@
   gap: 8px;
   min-height: 96px;
   padding: 16px;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--text-secondary);
   text-align: center;
   text-wrap: pretty;
@@ -334,7 +369,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 12px 40px 10px 14px;
+  padding: 12px 40px 12px 14px;
 }
 .dops-summary-main {
   font-size: 14px;
@@ -345,11 +380,12 @@
 .dops-summary-sub {
   font-size: 13px;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
 .dops-summary-spinner {
   position: absolute;
-  top: 14px;
+  top: 15px;
   right: 14px;
   color: var(--text-tertiary);
 }
@@ -362,6 +398,7 @@
   border-radius: 8px;
   background: var(--color-bg-yellow);
   font-size: 13px;
+  line-height: 18px;
   color: var(--text-primary);
 }
 .dops-warnings p {
@@ -370,13 +407,13 @@
   gap: 6px;
 }
 .dops-warnings svg {
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--color-text-yellow);
 }
 .dops-tabs {
   display: flex;
   gap: 2px;
-  padding: 0 10px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: none;
@@ -390,6 +427,7 @@
   height: 32px;
   padding: 0 6px;
   font-size: 13px;
+  font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
   transition: color var(--dur-hover) var(--ease-out);
@@ -399,7 +437,6 @@
 }
 .dops-tab[aria-selected="true"] {
   color: var(--text-primary);
-  font-weight: 500;
 }
 .dops-tab[aria-selected="true"]::after {
   content: "";
@@ -411,7 +448,7 @@
 }
 .dops-tab-count {
   min-width: 18px;
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--bg-hover);
   font-size: 11px;
@@ -433,7 +470,7 @@
   grid-template-columns: minmax(120px, 1fr) minmax(110px, 0.8fr) minmax(200px, 2fr);
   gap: 12px;
   align-items: baseline;
-  padding: 7px 14px;
+  padding: 6px 14px;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
   line-height: 20px;
@@ -470,10 +507,11 @@
 }
 .dops-more {
   margin-left: 6px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 4px;
   background: var(--bg-hover);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
 .dops-new {
@@ -501,7 +539,7 @@
 }
 .dops-cell-name {
   font-size: 12px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 .dops-before {
   color: var(--text-tertiary);
@@ -527,10 +565,13 @@
   font-size: 13px;
   line-height: 18px;
   color: var(--text-secondary);
+  text-wrap: pretty;
 }
 .dops-footnote {
   padding-top: 8px;
   border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .dops-foot {
@@ -573,6 +614,9 @@
 @media (max-width: 640px) {
   .dops-head {
     padding: 12px 52px 8px 16px;
+  }
+  .dops-modes {
+    padding: 0 8px;
   }
   .dops-clause {
     grid-template-columns: minmax(0, 1fr);
