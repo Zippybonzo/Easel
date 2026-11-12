@@ -1,4 +1,5 @@
 import { providerName, providerOf } from "@/editor/embed-url";
+import { parseConfig, runnableQueries } from "@/lib/grafana/config";
 import { inlineToMarkdown, inlineToPlain } from "@/lib/rich-text";
 
 export type Block = {
@@ -88,6 +89,17 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
           )
           .map((shape) => `> ${shape.text.trim().replace(/\n/g, "\n> ")}`);
         out.push(["*Whiteboard*", ...notes].join("\n\n"));
+        break;
+      }
+      case "grafana": {
+        const config = parseConfig(block.props?.config);
+        const queries = runnableQueries(config).map((q) => q.expr);
+        out.push(
+          [
+            `*Grafana chart${config.title ? `: ${config.title}` : ""}*`,
+            ...(queries.length ? [`\`\`\`promql\n${queries.join("\n")}\n\`\`\``] : []),
+          ].join("\n\n"),
+        );
         break;
       }
       case "equation":

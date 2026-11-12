@@ -475,6 +475,16 @@ export function repairYDoc(doc: Y.Doc, fragmentName = "document"): boolean {
   return changed;
 }
 
+/** A Grafana block's title, so a page is findable by its charts. Its config is JSON. */
+function grafanaTitle(config: unknown): string {
+  try {
+    const title = JSON.parse(String(config || "{}"))?.title;
+    return typeof title === "string" ? title : "";
+  } catch {
+    return "";
+  }
+}
+
 export function blocksToPlainText(blocks: BlockJson[]): string {
   const parts: string[] = [];
   const walkInline = (content: any) => {
@@ -498,6 +508,7 @@ export function blocksToPlainText(blocks: BlockJson[]): string {
       if (block.props?.name) parts.push(String(block.props.name));
       if (block.props?.latex) parts.push(String(block.props.latex));
       if (block.props?.url) parts.push(String(block.props.url));
+      if (block.type === "grafana") parts.push(grafanaTitle(block.props?.config));
       if (block.children?.length) walk(block.children);
       parts.push("\n");
     }

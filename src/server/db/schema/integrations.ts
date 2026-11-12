@@ -47,3 +47,18 @@ export const workspaceEmoji = sqliteTable(
     index("workspace_emoji_file_idx").on(t.fileId),
   ],
 );
+
+/**
+ * A workspace's Grafana connection. It lives apart from `workspace.settings_json` because every
+ * member can read the settings, and the token must only ever leave the server towards Grafana.
+ */
+export const workspaceGrafana = sqliteTable("workspace_grafana", {
+  workspaceId: text("workspace_id").primaryKey(),
+  /** Grafana's root URL with no trailing slash, sub-path included (https://example.com/grafana). */
+  url: text("url").notNull(),
+  /** A service account token. Viewer is enough: Easel only lists data sources and queries them. */
+  token: text("token").notNull(),
+  defaultDatasourceUid: text("default_datasource_uid"),
+  updatedBy: text("updated_by"),
+  ...timestamps,
+});

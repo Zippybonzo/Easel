@@ -263,6 +263,11 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
       height: { type: "number", default: 620 },
     }),
     whiteboard: atomBlock({ ...defaultProps, height: { type: "number", default: 480 } }),
+    grafana: atomBlock({
+      ...defaultProps,
+      config: text(),
+      height: { type: "number", default: 300 },
+    }),
     tabs: atomBlock({
       tabStyle: { type: "string", default: "underline", values: ["underline", "pills"] },
       align: { type: "string", default: "left", values: ["left", "center"] },

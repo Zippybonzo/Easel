@@ -3,8 +3,10 @@
 import { mentionText } from "@/lib/block-schema";
 import { cn } from "@/lib/cn";
 import { bgColorVar, calloutIconVar, notionColors, textColorVar } from "@/lib/colors";
+import { parseConfig } from "@/lib/grafana/config";
 import { fileSrc } from "@/lib/upload";
 import {
+  Activity,
   ArrowUpRight,
   Check,
   ChevronRight,
@@ -594,6 +596,15 @@ function renderBlock(
           <span className="truncate font-medium">{String(props.title || "Untitled database")}</span>
         </div>
       );
+    case "grafana": {
+      const title = parseConfig(props.config).title;
+      return (
+        <div key={key} className="flex items-center gap-1.5 py-[1px]">
+          <Activity size={14} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
+          <span className="truncate font-medium">{title || "Grafana chart"}</span>
+        </div>
+      );
+    }
     case "equation":
       return props.latex ? (
         <div key={key} className="my-1 truncate text-center font-mono text-[11px]">

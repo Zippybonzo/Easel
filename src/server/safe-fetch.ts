@@ -37,7 +37,7 @@ function isPrivateIpv6(host: string): boolean {
   return h.startsWith("::") || h.startsWith("64:ff9b:") || /^(fc|fd|fe[89ab]|ff)/.test(h);
 }
 
-export function assertPublicHttpUrl(raw: string): URL {
+export function assertPublicHttpUrl(raw: string, options: { anyPort?: boolean } = {}): URL {
   let url: URL;
   try {
     url = new URL(raw);
@@ -47,7 +47,7 @@ export function assertPublicHttpUrl(raw: string): URL {
   if (url.protocol !== "http:" && url.protocol !== "https:")
     throw badRequest("Expected an http(s) URL");
   if (url.username || url.password) throw badRequest("URLs with credentials are not allowed");
-  if (url.port && url.port !== "80" && url.port !== "443")
+  if (!options.anyPort && url.port && url.port !== "80" && url.port !== "443")
     throw badRequest("Only standard web ports are allowed");
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (!host || BLOCKED_HOSTS.has(host) || BLOCKED_SUFFIXES.some((s) => host.endsWith(s)))
