@@ -103,6 +103,22 @@ describe("content security policy", () => {
     expect(csp["default-src"]).toBe("'self'");
   });
 
+  it("allows unsafe-eval for the dev client only outside production", () => {
+    const original = process.env.NODE_ENV;
+    try {
+      vi.stubEnv("NODE_ENV", "development");
+      expect(contentSecurityPolicy({ nonce: "abc", embeddable: false })).toContain("'unsafe-eval'");
+      vi.stubEnv("NODE_ENV", "production");
+      const prod = contentSecurityPolicy({ nonce: "abc", embeddable: false });
+      expect(prod).not.toContain("unsafe-eval");
+      expect(prod).toContain(
+        "script-src 'self' 'nonce-abc' 'strict-dynamic' 'unsafe-inline' https://challenges.cloudflare.com;",
+      );
+    } finally {
+      vi.stubEnv("NODE_ENV", original ?? "test");
+    }
+  });
+
   it("only lets published pages and forms be framed by other sites", async () => {
     const { NextRequest } = await import("next/server");
     const page = middleware(new NextRequest("http://localhost/some-page"));
