@@ -5,8 +5,8 @@ import { Button } from "@/ui/button";
 import { ChevronRight } from "@/ui/icons";
 import { Select, Switch } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
-import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
+import { SettingsRow, SettingsSection } from "./primitives";
 
 const KINDS: { key: string; label: string; description: string }[] = [
   {
@@ -59,40 +59,6 @@ const browserZone = (): string | undefined => {
   }
 };
 
-function Row({
-  title,
-  description,
-  children,
-  indent,
-}: {
-  title: ReactNode;
-  description?: ReactNode;
-  children: ReactNode;
-  indent?: boolean;
-}) {
-  return (
-    <div
-      className={`flex min-h-[44px] items-center gap-6 border-b border-[var(--border)] py-2 ${indent ? "pl-4" : ""}`}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="text-[14px]">{title}</div>
-        {description ? (
-          <div className="text-[12px] text-[var(--text-tertiary)]">{description}</div>
-        ) : null}
-      </div>
-      <div className="flex shrink-0 items-center">{children}</div>
-    </div>
-  );
-}
-
-function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <div className="mb-1 mt-8 text-[12px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)] first:mt-0">
-      {children}
-    </div>
-  );
-}
-
 export function NotificationSettings({ prefs }: { prefs: any }) {
   const { toast } = useToast();
   const [value, setValue] = useState(prefs);
@@ -141,97 +107,117 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
     save({ ...value, discordDm: { ...value.discordDm, [key]: on } });
 
   return (
-    <div>
-      <SectionTitle>In app</SectionTitle>
-      {KINDS.map((kind) => (
-        <Row key={kind.key} title={kind.label} description={kind.description}>
-          <Switch
-            checked={value.inApp?.[kind.key] !== false}
-            onCheckedChange={(v) => save({ ...value, inApp: { ...value.inApp, [kind.key]: v } })}
-          />
-        </Row>
-      ))}
-
-      <SectionTitle>Discord</SectionTitle>
-      <Row
-        title="Discord direct messages"
-        description="Off by default. Easel only messages you when this is on."
-      >
-        <Switch
-          checked={dmEnabled}
-          onCheckedChange={(v) => save({ ...value, discordDmEnabled: v })}
-        />
-      </Row>
-      {dmEnabled ? (
-        <>
-          {KINDS.filter((kind) => DM_PRIMARY.includes(kind.key)).map((kind) => (
-            <Row
-              key={kind.key}
-              indent
-              title={kind.key === "date_reminder" ? "Reminders" : kind.label}
-              description={
-                kind.key === "date_reminder"
-                  ? "A date reminder you set is due."
-                  : "Sent within five minutes, batched together."
-              }
-            >
+    <>
+      <SettingsSection title="In Easel" description="What shows up in your inbox.">
+        {KINDS.map((kind) => (
+          <SettingsRow
+            key={kind.key}
+            label={kind.label}
+            description={kind.description || undefined}
+            control={
               <Switch
-                checked={value.discordDm?.[kind.key] === true}
-                onCheckedChange={(v) => setDm(kind.key, v)}
+                checked={value.inApp?.[kind.key] !== false}
+                onCheckedChange={(v) =>
+                  save({ ...value, inApp: { ...value.inApp, [kind.key]: v } })
+                }
               />
-            </Row>
-          ))}
-          <Row indent title="Digest" description="One message with what you have not read yet.">
-            <Select
-              value={digest}
-              onValueChange={(v) => save({ ...value, digest: v })}
-              options={DIGEST_OPTIONS}
+            }
+          />
+        ))}
+      </SettingsSection>
+
+      <SettingsSection title="Discord" description="Direct messages from the Easel bot.">
+        <SettingsRow
+          label="Discord direct messages"
+          description="Off by default. Easel only messages you when this is on."
+          control={
+            <Switch
+              checked={dmEnabled}
+              onCheckedChange={(v) => save({ ...value, discordDmEnabled: v })}
             />
-          </Row>
-          {digest !== "off" ? (
-            <Row indent title="Send at" description="In your local time.">
-              <Select
-                value={String(value.digestHour ?? 9)}
-                onValueChange={(v) => save({ ...value, digestHour: Number(v) })}
-                options={HOUR_OPTIONS}
+          }
+        />
+        {dmEnabled ? (
+          <>
+            {KINDS.filter((kind) => DM_PRIMARY.includes(kind.key)).map((kind) => (
+              <SettingsRow
+                key={kind.key}
+                label={kind.key === "date_reminder" ? "Reminders" : kind.label}
+                description={
+                  kind.key === "date_reminder"
+                    ? "A date reminder you set is due."
+                    : "Sent within five minutes, batched together."
+                }
+                control={
+                  <Switch
+                    checked={value.discordDm?.[kind.key] === true}
+                    onCheckedChange={(v) => setDm(kind.key, v)}
+                  />
+                }
               />
-            </Row>
-          ) : null}
-          <div className="border-b border-[var(--border)] py-1">
-            <button
-              type="button"
-              onClick={() => setOtherOpen((open) => !open)}
-              className="easel-hover flex h-8 w-full items-center gap-1 rounded-[8px] pl-3 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-              aria-expanded={otherOpen}
-            >
-              <ChevronRight
-                size={14}
-                className={`transition-transform duration-150 ${otherOpen ? "rotate-90" : ""}`}
+            ))}
+            <SettingsRow
+              label="Digest"
+              description="One message with what you have not read yet."
+              control={
+                <Select
+                  value={digest}
+                  onValueChange={(v) => save({ ...value, digest: v })}
+                  options={DIGEST_OPTIONS}
+                />
+              }
+            />
+            {digest !== "off" ? (
+              <SettingsRow
+                label="Send at"
+                description="In your local time."
+                control={
+                  <Select
+                    value={String(value.digestHour ?? 9)}
+                    onValueChange={(v) => save({ ...value, digestHour: Number(v) })}
+                    options={HOUR_OPTIONS}
+                  />
+                }
               />
-              Other
-            </button>
+            ) : null}
+            <div className="py-1">
+              <button
+                type="button"
+                onClick={() => setOtherOpen((open) => !open)}
+                className="easel-hover -ml-2 flex h-8 items-center gap-1 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                aria-expanded={otherOpen}
+              >
+                <ChevronRight size={14} className="easel-chevron" data-open={otherOpen} />
+                Other notifications
+              </button>
+            </div>
             {otherOpen
               ? OTHER_DM.map((kind) => (
-                  <Row key={kind.key} indent title={kind.label} description={kind.description}>
-                    <Switch
-                      checked={value.discordDm?.[kind.key] === true}
-                      onCheckedChange={(v) => setDm(kind.key, v)}
-                    />
-                  </Row>
+                  <SettingsRow
+                    key={kind.key}
+                    label={kind.label}
+                    description={kind.description || undefined}
+                    control={
+                      <Switch
+                        checked={value.discordDm?.[kind.key] === true}
+                        onCheckedChange={(v) => setDm(kind.key, v)}
+                      />
+                    }
+                  />
                 ))
               : null}
-          </div>
-          <Row
-            indent
-            title="Send test message"
-            description="Check that Easel can message you on Discord."
-          >
-            <Button variant="outline" size="sm" onClick={sendTest} disabled={testing}>
-              Send test DM
-            </Button>
-          </Row>
-        </>
-      ) : null}
-    </div>
+            <SettingsRow
+              label="Send a test message"
+              description="Check that Easel can message you on Discord."
+              control={
+                <Button variant="outline" size="sm" onClick={sendTest} loading={testing}>
+                  Send test
+                </Button>
+              }
+            />
+          </>
+        ) : null}
+      </SettingsSection>
+    </>
   );
 }

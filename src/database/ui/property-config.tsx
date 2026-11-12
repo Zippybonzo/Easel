@@ -145,20 +145,22 @@ function PropertyTypeConfig({
     return (
       <div className="flex w-[240px] flex-col gap-2 p-2">
         <Select
-          value={config.dateFormat ?? "day_month_year"}
+          value={config.dateFormat ?? "default"}
           onValueChange={(dateFormat) => patch({ dateFormat })}
           options={[
-            { value: "relative", label: "Relative" },
-            { value: "day_month_year", label: "DD/MM/YYYY" },
-            { value: "month_day_year", label: "MM/DD/YYYY" },
-            { value: "year_month_day", label: "YYYY/MM/DD" },
+            { value: "default", label: "Default" },
             { value: "full", label: "Full date" },
+            { value: "relative", label: "Relative" },
+            { value: "month_day_year", label: "Month/Day/Year" },
+            { value: "day_month_year", label: "Day/Month/Year" },
+            { value: "year_month_day", label: "Year/Month/Day" },
           ]}
         />
         <Select
-          value={config.timeFormat ?? "24"}
+          value={config.timeFormat ?? "default"}
           onValueChange={(timeFormat) => patch({ timeFormat })}
           options={[
+            { value: "default", label: "Default time" },
             { value: "12", label: "12 hour" },
             { value: "24", label: "24 hour" },
           ]}

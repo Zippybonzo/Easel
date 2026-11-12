@@ -8,6 +8,7 @@ import {
   viewLinkFromUrl,
   viewLinkPath,
 } from "@/database/view-tabs";
+import { urlWithView, viewIdFromUrl } from "@/database/view-url";
 import { describe, expect, it } from "vitest";
 
 const views = (...indexes: number[]) => indexes.map((sortIndex, i) => ({ id: `v${i}`, sortIndex }));
@@ -78,10 +79,10 @@ describe("fitting tabs into the row", () => {
 });
 
 describe("view links", () => {
-  it("links database views by path and block views to their block", () => {
-    expect(viewLinkPath({ id: "V", ownerBlockId: null }, "D")).toBe("/D/v/V");
+  it("links database views the way the address bar shows them and block views to their block", () => {
+    expect(viewLinkPath({ id: "V", ownerBlockId: null }, "D")).toBe("/D?v=V");
     expect(viewLinkPath({ id: "V", ownerBlockId: "b1" }, "D", "P")).toBe("/P#block-b1");
-    expect(viewLinkPath({ id: "V", ownerBlockId: "b1" }, "D", null)).toBe("/D/v/V");
+    expect(viewLinkPath({ id: "V", ownerBlockId: "b1" }, "D", null)).toBe("/D?v=V");
   });
 
   it("reads database and view ids back out of pasted links", () => {
@@ -155,5 +156,31 @@ describe("view icons", () => {
     });
     expect(viewIconValue("⭐")).toEqual({ type: "emoji", emoji: "⭐" });
     expect(viewIconValue(null)).toBeNull();
+  });
+});
+
+describe("view in the URL", () => {
+  const db = "01M3XZ82SNBGR9NH87M50T0J1S";
+  const a = "01M3XZ82SNQHBPWNBHZQC796CK";
+  const b = "01M3XZ82SNQHBPWNBHZQC796CM";
+  const origin = "https://easel.test";
+
+  it("reads the view from either link form", () => {
+    expect(viewIdFromUrl(`${origin}/${db}?v=${a}`, origin)).toBe(a);
+    expect(viewIdFromUrl(`${origin}/${db}/v/${a}`, origin)).toBe(a);
+    expect(viewIdFromUrl(`${origin}/${db}`, origin)).toBeNull();
+    expect(viewIdFromUrl(`${origin}/${db}?v=nope`, origin)).toBeNull();
+  });
+
+  it("sets ?v= on a plain database URL and keeps other parameters and the hash", () => {
+    expect(urlWithView(`${origin}/${db}`, a)).toBe(`${origin}/${db}?v=${a}`);
+    expect(urlWithView(`${origin}/${db}?v=${a}&p=ROW#x`, b)).toBe(`${origin}/${db}?v=${b}&p=ROW#x`);
+  });
+
+  it("swaps the view segment of a /v/ URL instead of adding ?v=", () => {
+    expect(urlWithView(`${origin}/${db}/v/${a}`, b)).toBe(`${origin}/${db}/v/${b}`);
+    expect(urlWithView(`${origin}/${db}/v/${a}?v=${a}&p=ROW`, b)).toBe(
+      `${origin}/${db}/v/${b}?p=ROW`,
+    );
   });
 });

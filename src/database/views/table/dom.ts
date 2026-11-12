@@ -80,3 +80,42 @@ export function copyText(text: string) {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
   return Promise.resolve();
 }
+
+/** True when a press at `clientX` lands on a row title's text, or the title is empty. */
+export function onTitleText(target: EventTarget | null, clientX: number): boolean {
+  const cell = (target as Element | null)?.closest?.("[data-cell]");
+  const text = cell?.querySelector<HTMLElement>("[data-title-text]");
+  if (!text || !text.textContent?.trim()) return true;
+  const rect = text.getBoundingClientRect();
+  return clientX >= rect.left - 2 && clientX <= rect.right + 2;
+}
+
+let measureCanvas: HTMLCanvasElement | null = null;
+
+/** Puts a text field's caret at the character nearest `clientX`, as a click on text would. */
+export function placeCaretAt(field: HTMLInputElement | HTMLTextAreaElement, clientX: number) {
+  if (field instanceof HTMLTextAreaElement) return;
+  const style = getComputedStyle(field);
+  measureCanvas ??= document.createElement("canvas");
+  const ctx = measureCanvas.getContext("2d");
+  if (!ctx) return;
+  ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const left =
+    field.getBoundingClientRect().left +
+    Number.parseFloat(style.paddingLeft || "0") -
+    field.scrollLeft;
+  const x = clientX - left;
+  const text = field.value;
+  let offset = text.length;
+  for (let i = 1; i <= text.length; i++) {
+    const width = ctx.measureText(text.slice(0, i)).width;
+    if (width > x) {
+      const before = ctx.measureText(text.slice(0, i - 1)).width;
+      offset = x - before < width - x ? i - 1 : i;
+      break;
+    }
+  }
+  try {
+    field.setSelectionRange(offset, offset);
+  } catch {}
+}

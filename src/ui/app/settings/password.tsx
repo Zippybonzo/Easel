@@ -6,6 +6,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
+import { SettingsRow } from "./primitives";
 
 type Credential = { login: string; lastLoginAt: string | null } | null;
 
@@ -71,33 +72,36 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
     }
   };
 
-  if (credential === undefined) return null;
+  if (credential === undefined)
+    return <SettingsRow label="Password sign-in" description="Loading…" />;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1 text-[13px] text-[var(--text-secondary)]">
-          {credential ? (
+    <>
+      <SettingsRow
+        label="Password sign-in"
+        description={
+          credential ? (
             <>
-              Signed in as{" "}
-              <span className="font-medium text-[var(--text-primary)]">{credential.login}</span>
+              Signed in as <span className="text-[var(--text-primary)]">{credential.login}</span>
               {credential.lastLoginAt
-                ? ` · last used ${relativeTime(credential.lastLoginAt)}`
-                : " · not used yet"}
+                ? `, last used ${relativeTime(credential.lastLoginAt)}`
+                : ", not used yet"}
             </>
           ) : (
             "Sign in with a username and password as well as Discord. Useful if Discord is down."
-          )}
-        </div>
-        {editing ? null : (
-          <Button size="sm" variant="subtle" onClick={() => setEditing(true)}>
-            {credential ? "Change" : "Set a password"}
-          </Button>
-        )}
-      </div>
+          )
+        }
+        control={
+          editing ? null : (
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+              {credential ? "Change password" : "Set a password"}
+            </Button>
+          )
+        }
+      />
       {editing ? (
         <form
-          className="flex max-w-[360px] flex-col gap-2"
+          className="easel-fade flex max-w-[360px] flex-col gap-2 pb-4"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -144,18 +148,18 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
             required
           />
           <div className="mt-1 flex items-center gap-2">
-            <Button size="sm" type="submit" disabled={busy}>
+            <Button size="sm" variant="primary" type="submit" loading={busy}>
               Save
             </Button>
-            <Button size="sm" variant="ghost" type="button" onClick={reset}>
+            <Button size="sm" variant="subtle" type="button" onClick={reset}>
               Cancel
             </Button>
             {credential ? (
               <Button
                 size="sm"
-                variant="ghost"
+                variant="danger"
                 type="button"
-                className="ml-auto text-[var(--danger)]"
+                className="ml-auto"
                 disabled={busy || !current}
                 onClick={() => void remove()}
               >
@@ -165,6 +169,6 @@ export function PasswordSettings({ defaultLogin }: { defaultLogin: string }) {
           </div>
         </form>
       ) : null}
-    </div>
+    </>
   );
 }

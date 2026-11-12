@@ -2,8 +2,9 @@
 
 import { apiPost } from "@/lib/fetcher";
 import { EmptyState } from "@/ui/empty-state";
-import { BarChart3, Loader2, Settings2 } from "@/ui/icons";
+import { BarChart3, Settings2 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { DatabaseViewSkeleton } from "@/ui/skeleton";
 import { useEffect, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import { aggregationLabels } from "../../types";
@@ -18,11 +19,16 @@ import {
 } from "./chart-canvas";
 import { ChartSettingsPanel } from "./chart-settings";
 
+// The last data each chart drew, so returning to a chart redraws it at once and then refreshes.
+const chartCache = new Map<string, ChartData | null>();
+
 export function ChartView({ store }: { store: DatabaseStore }) {
   const { database, view, updateView } = store;
   const { readOnly } = useDatabase();
-  const [data, setData] = useState<ChartData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<ChartData | null>(() =>
+    view ? (chartCache.get(view.id) ?? null) : null,
+  );
+  const [loading, setLoading] = useState(() => !view || !chartCache.has(view.id));
 
   const options = (view?.options ?? {}) as ChartOptions;
   const optionsKey = JSON.stringify(options);
@@ -31,13 +37,15 @@ export function ChartView({ store }: { store: DatabaseStore }) {
   useEffect(() => {
     if (!database || !view) return;
     let cancelled = false;
-    setLoading(true);
+    if (!chartCache.has(view.id)) setLoading(true);
     apiPost<ChartData>(`/api/databases/${database.pageId}/aggregate`, {
       filter: view.filter ?? null,
       options,
     })
       .then((result) => {
-        if (!cancelled) setData(result);
+        if (cancelled) return;
+        chartCache.set(view.id, result);
+        setData(result);
       })
       .catch(() => {
         if (!cancelled) setData(null);
@@ -83,8 +91,8 @@ export function ChartView({ store }: { store: DatabaseStore }) {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center" style={{ height }}>
-          <Loader2 size={20} className="easel-spin text-[var(--text-tertiary)]" />
+        <div style={{ height }} aria-busy>
+          <DatabaseViewSkeleton layout="chart" />
         </div>
       ) : !hasChartData(data) ? (
         <div className="flex items-center justify-center" style={{ height }}>

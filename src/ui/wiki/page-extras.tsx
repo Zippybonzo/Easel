@@ -19,9 +19,11 @@ import { CustomDateDialog, VerificationBadge, verifyPage } from "./verification"
 export function PageExtras({
   pageId,
   backlinks,
+  badges = true,
 }: {
   pageId: string;
   backlinks: BacklinkItem[];
+  badges?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -58,7 +60,7 @@ export function PageExtras({
 
   return (
     <>
-      {extras.wiki || extras.verification ? (
+      {badges && (extras.wiki || extras.verification) ? (
         <div className="mb-2 flex min-w-0 flex-wrap items-center gap-2">
           {extras.wiki ? (
             <span className="inline-flex h-[24px] items-center gap-1 rounded-full bg-[var(--bg-hover)] px-2 text-[12px] font-medium text-[var(--text-secondary)]">

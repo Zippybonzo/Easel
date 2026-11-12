@@ -6,6 +6,7 @@ import { Loader2, Upload } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
+import { SettingsRow, SettingsSection } from "./primitives";
 
 export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name: string }[] }) {
   const { toast } = useToast();
@@ -62,27 +63,27 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
   }, [jobId, pollAttempt, toast]);
 
   return (
-    <div>
-      <p className="mb-6 text-[14px] text-[var(--text-secondary)]">
-        Import a Notion export (.zip of Markdown and CSV), or a single Markdown, CSV or HTML file.
-        Folder structure becomes the page hierarchy and CSVs become databases.
-      </p>
+    <SettingsSection
+      title="Import"
+      description="A Notion export (.zip of Markdown and CSV), or a single Markdown, CSV or HTML file. Folders become nested pages and CSVs become databases."
+    >
+      <SettingsRow
+        label="Import into"
+        control={
+          <Select
+            value={target}
+            onValueChange={setTarget}
+            placeholder="Import into"
+            options={[
+              { value: "", label: "Private pages" },
+              ...teamspaces.map((t) => ({ value: t.id, label: t.name })),
+            ]}
+          />
+        }
+      />
 
-      <div className="mb-4 flex items-center gap-2">
-        <Select
-          className="border border-[var(--border-strong)]"
-          value={target}
-          onValueChange={setTarget}
-          placeholder="Import into"
-          options={[
-            { value: "", label: "Private pages" },
-            ...teamspaces.map((t) => ({ value: t.id, label: t.name })),
-          ]}
-        />
-      </div>
-
-      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-[10px] border border-dashed border-[var(--border-strong)] px-6 py-12 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
-        {uploading ? <Loader2 size={20} className="animate-spin" /> : <Upload size={20} />}
+      <label className="easel-hover mt-2 flex cursor-pointer flex-col items-center gap-2 rounded-[10px] border border-dashed border-[var(--border-strong)] px-6 py-10 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
+        {uploading ? <Loader2 size={20} className="easel-spin" /> : <Upload size={20} />}
         {uploading ? "Uploading…" : "Choose a file to import"}
         <input
           type="file"
@@ -154,6 +155,6 @@ export function ImportSettings({ teamspaces }: { teamspaces: { id: string; name:
           ) : null}
         </div>
       ) : null}
-    </div>
+    </SettingsSection>
   );
 }

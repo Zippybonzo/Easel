@@ -13,7 +13,7 @@ import { copyPageFileRefs } from "../../files";
 import { descendantPageIds } from "../../permissions/materialise";
 import { filterVisiblePageIds, resolvePagePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
-import { getQuotas } from "../../tenancy/workspaces";
+import { getQuotas, getWorkspaceById } from "../../tenancy/workspaces";
 import { all, db, first } from "../client";
 import { chunked } from "../in-list";
 import {
@@ -145,6 +145,11 @@ export async function createPage(input: CreatePageInput): Promise<PageRow> {
   const sortIndex =
     input.sortIndex ?? (await nextSortIndex(workspaceId, input.parentType, input.parentId));
 
+  const look =
+    (input.kind ?? "page") === "page" && input.parentType !== "database" && !input.isTemplate
+      ? (await getWorkspaceById(workspaceId))?.settingsJson?.defaultPageStyle
+      : null;
+
   const row: typeof pages.$inferInsert = {
     id,
     kind: input.kind ?? "page",
@@ -156,9 +161,10 @@ export async function createPage(input: CreatePageInput): Promise<PageRow> {
     title: input.title ?? "",
     iconJson: input.icon ?? null,
     coverJson: input.cover ?? null,
-    fullWidth: 0,
-    smallText: 0,
-    font: "default",
+    fullWidth: look?.fullWidth ? 1 : 0,
+    smallText: look?.smallText ? 1 : 0,
+    font: look?.font ?? "default",
+    styleJson: look?.style ?? null,
     locked: 0,
     sortIndex,
     createdBy: input.actorId,

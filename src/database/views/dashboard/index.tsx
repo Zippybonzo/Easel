@@ -486,12 +486,12 @@ function RowGap({
     >
       <div
         className={cn(
-          "pointer-events-none absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[var(--accent)] transition-opacity duration-100",
+          "pointer-events-none absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[var(--accent)] transition-opacity duration-[var(--dur-hover)]",
           over ? "opacity-100" : "opacity-0",
         )}
       />
       {canAdd ? (
-        <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/gap:opacity-100">
+        <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center opacity-0 transition-opacity duration-[var(--dur-hover)] focus-within:opacity-100 group-hover/gap:opacity-100">
           <div className="absolute inset-x-0 top-1/2 h-px bg-[var(--border-strong)]" />
           <AddWidget target={{ newRowAt: index }} align="center">
             <button
@@ -570,7 +570,7 @@ function RowView({
         </div>
       </SortableContext>
       {room && row.widgets.length && !narrow ? (
-        <div className="absolute -right-8 top-0 flex h-full items-center opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/row:opacity-100">
+        <div className="absolute -right-8 top-0 flex h-full items-center opacity-0 transition-opacity duration-[var(--dur-hover)] focus-within:opacity-100 group-hover/row:opacity-100">
           <AddWidget
             target={{ rowId: row.id, index: row.widgets.length }}
             align="start"
@@ -669,7 +669,7 @@ function ResizeHandle({
     >
       <span
         className={cn(
-          "my-3 w-[3px] rounded-full bg-[var(--accent)] opacity-0 transition-opacity duration-100 group-hover/handle:opacity-60 group-focus-visible/handle:opacity-100",
+          "my-3 w-[3px] rounded-full bg-[var(--accent)] opacity-0 transition-opacity duration-[var(--dur-hover)] group-hover/handle:opacity-60 group-focus-visible/handle:opacity-100",
           active && "opacity-100",
         )}
       />

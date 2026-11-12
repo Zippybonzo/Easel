@@ -1,10 +1,18 @@
+import { ArrowLeft } from "@/ui/icons";
 import type { ReactNode } from "react";
 import { AuthIllustration } from "./illustration";
 
 /** Form column on the left; from `lg` up, an illustrated panel fills the other half. */
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="grid min-h-screen lg:grid-cols-2">
+    <main className="relative grid min-h-screen lg:grid-cols-2">
+      <a
+        href="/"
+        className="easel-hover absolute left-4 top-4 inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+      >
+        <ArrowLeft size={14} aria-hidden />
+        Easel home
+      </a>
       <div className="flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-[360px]">{children}</div>
       </div>

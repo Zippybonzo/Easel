@@ -35,7 +35,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { VerificationCell } from "@/ui/wiki/verification-cell";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatDateValue } from "../properties/date";
+import {
+  datePlaceholder,
+  formatDateValue,
+  localeDateOrder,
+  localeUses12Hour,
+  localeWeekStart,
+} from "../properties/date";
 import { formatNumber } from "../properties/number";
 import { isPropertyValueEmpty, propertyType } from "../properties/registry";
 import { formatUniqueId } from "../properties/unique_id";
@@ -178,8 +184,17 @@ function TitleCell({ property, value, row, readOnly, onChange, variant }: CellPr
   useEffect(() => setDraft(inlineToPlain(value) || row.title), [value, row.title]);
 
   return (
-    <div className="group/title flex w-full min-w-0 items-center gap-1">
-      {variant !== "field" ? <PageIcon icon={row.icon} size={16} /> : null}
+    <div
+      className={cn(
+        "group/title flex w-full min-w-0 items-center",
+        variant === "cell" ? "gap-1.5" : "gap-1",
+      )}
+    >
+      {variant !== "field" ? (
+        <span data-title-icon="" className="flex shrink-0">
+          <PageIcon icon={row.icon} size={16} />
+        </span>
+      ) : null}
       {multiline ? (
         <AutoTextarea
           value={draft}
@@ -455,7 +470,7 @@ function SelectCell({
             group.options.length ? (
               <div key={group.group} className="mb-1">
                 {group.label ? (
-                  <div className="px-1.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)]">
+                  <div className="px-1.5 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
                     {group.label}
                   </div>
                 ) : null}
@@ -515,6 +530,22 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
   } | null;
   const [month, setMonth] = useCalendarMonth(editing === "end" ? v?.end : v?.start);
   const hasRange = v?.end !== undefined && v?.end !== null;
+  const locale = useMemo(
+    () => ({
+      order:
+        config?.dateFormat === "month_day_year"
+          ? ("mdy" as const)
+          : config?.dateFormat === "day_month_year"
+            ? ("dmy" as const)
+            : config?.dateFormat === "year_month_day"
+              ? ("ymd" as const)
+              : localeDateOrder(),
+      weekStart: localeWeekStart(),
+      twelveHour:
+        config?.timeFormat === "12" || (config?.timeFormat !== "24" && localeUses12Hour()),
+    }),
+    [config?.timeFormat, config?.dateFormat],
+  );
 
   const setPart = (which: "start" | "end", parts: { y: number; m: number; d: number }) => {
     const existing = partsOf(which === "start" ? v?.start : v?.end);
@@ -536,7 +567,7 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
       else onChange({ ...(v ?? {}), end: null });
       return true;
     }
-    const parsed = parseDateInput(text);
+    const parsed = parseDateInput(text, locale.order);
     if (!parsed) return false;
     setPart(which, parsed);
     return true;
@@ -568,17 +599,17 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
           <div className="flex-1">
             <DateField
               ariaLabel="Start date"
-              placeholder="DD/MM/YYYY"
-              value={formatDateInput(v?.start)}
+              placeholder={datePlaceholder(locale.order)}
+              value={formatDateInput(v?.start, locale.order)}
               onCommit={(text) => commitDate("start", text)}
             />
           </div>
           {v?.hasTime && v?.start ? (
-            <div className="w-[76px]">
+            <div className="w-[86px]">
               <DateField
                 ariaLabel="Start time"
-                placeholder="HH:MM"
-                value={formatTimeInput(v.start)}
+                placeholder={locale.twelveHour ? "H:MM AM" : "HH:MM"}
+                value={formatTimeInput(v.start, locale.twelveHour)}
                 onCommit={(text) => commitTime("start", text)}
               />
             </div>
@@ -590,17 +621,17 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
             <div className="flex-1">
               <DateField
                 ariaLabel="End date"
-                placeholder="DD/MM/YYYY"
-                value={formatDateInput(v?.end)}
+                placeholder={datePlaceholder(locale.order)}
+                value={formatDateInput(v?.end, locale.order)}
                 onCommit={(text) => commitDate("end", text)}
               />
             </div>
             {v?.hasTime && v?.end ? (
-              <div className="w-[76px]">
+              <div className="w-[86px]">
                 <DateField
                   ariaLabel="End time"
-                  placeholder="HH:MM"
-                  value={formatTimeInput(v.end)}
+                  placeholder={locale.twelveHour ? "H:MM AM" : "HH:MM"}
+                  value={formatTimeInput(v.end, locale.twelveHour)}
                   onCommit={(text) => commitTime("end", text)}
                 />
               </div>
@@ -630,6 +661,7 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
 
         <div className="mt-2">
           <Calendar
+            weekStart={locale.weekStart}
             month={month}
             onMonthChange={setMonth}
             selected={v?.start}

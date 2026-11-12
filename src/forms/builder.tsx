@@ -11,6 +11,7 @@ import { debounce } from "@/lib/debounce";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
+import { ErrorNotice } from "@/ui/error-boundary";
 import { Icon } from "@/ui/icon";
 import { AlignLeft, Copy, Plus, Settings2, SplitSquareVertical } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -106,15 +107,23 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
   const [form, setForm] = useState<FormDTO | null>(null);
   const [doc, setDoc] = useState<any[]>([]);
   const [tab, setTab] = useState<"build" | "preview" | "responses">("build");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    let live = true;
+    setFailed(false);
     apiGet<FormDTO>(`/api/forms/${viewId}`)
       .then((loaded) => {
+        if (!live) return;
         setForm(loaded);
         setDoc(loaded.document ?? []);
       })
-      .catch(() => setForm(null));
-  }, [viewId]);
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [viewId, attempt]);
 
   const save = useMemo(
     () =>
@@ -138,7 +147,27 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
     }
   };
 
-  if (!form) return <Skeleton className="h-64 w-full" />;
+  if (!form && failed)
+    return (
+      <ErrorNotice
+        title="This form couldn’t be loaded"
+        detail="Check your connection and try again."
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
+    );
+  if (!form)
+    return (
+      <div className="flex flex-col gap-3" aria-hidden>
+        <div className="flex gap-1">
+          <Skeleton className="h-7 w-14" />
+          <Skeleton className="h-7 w-16" />
+          <Skeleton className="h-7 w-20" />
+        </div>
+        <Skeleton className="mt-2 h-8 w-56" />
+        <Skeleton className="h-24 w-full max-w-[280px]" radius={12} />
+        <Skeleton className="h-24 w-full max-w-[280px]" radius={12} />
+      </div>
+    );
 
   return (
     <div className="flex flex-col">

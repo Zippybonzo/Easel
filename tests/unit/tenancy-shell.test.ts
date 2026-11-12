@@ -2,6 +2,7 @@ import { pausedNote } from "@/lib/membership-labels";
 import {
   decideLegacyRedirect,
   isSettingsPath,
+  landingLoginHref,
   legacyScreenTarget,
   parseWorkspacePath,
   rootTarget,
@@ -49,10 +50,17 @@ describe("root and legacy redirects", () => {
       kind: "welcome",
       location: "/welcome",
     });
+  });
+
+  it("shows signed-out visitors the landing page at / and keeps a redirect for sign-in", () => {
     expect(decideLegacyRedirect({ signedIn: false, slug: null, pathname: "/" })).toEqual({
-      kind: "login",
-      location: "/login",
+      kind: "landing",
     });
+    expect(
+      decideLegacyRedirect({ signedIn: false, slug: null, pathname: "/", search: "?x=1" }),
+    ).toEqual({ kind: "landing" });
+    expect(landingLoginHref()).toBe("/login");
+    expect(landingLoginHref("/w/acme/inbox")).toBe("/login?redirect=%2Fw%2Facme%2Finbox");
   });
 
   it("moves the old screens under the workspace and keeps the query", () => {

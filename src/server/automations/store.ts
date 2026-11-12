@@ -237,6 +237,13 @@ export async function validateAutomation(
       if (!action.propertyIds.length && !action.userIds.length && !action.author)
         throw badRequest("Choose who to notify");
       actions.push(action);
+    } else if (action.type === "run_operation") {
+      const operation = await first<{ spec_json: string }>(
+        "SELECT spec_json FROM data_operations WHERE id = ? AND database_id = ? AND workspace_id = ?",
+        [action.operationId, databaseId, workspaceId],
+      );
+      if (!operation) throw badRequest("The saved operation no longer exists");
+      actions.push({ type: "run_operation", operationId: action.operationId });
     } else {
       if (action.target === "workspace") {
         actions.push({ type: "discord", target: "workspace", message: action.message });

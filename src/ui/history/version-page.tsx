@@ -3,13 +3,13 @@
 import { cn } from "@/lib/cn";
 import { fileSrc } from "@/lib/upload";
 import {
-  PAGE_COLUMN_CLASS,
-  PAGE_ICON_BOX_CLASS,
-  PAGE_ICON_SIZE,
-  PAGE_TITLE_CLASS,
-  pageColumnStyle,
-  pageHeaderPadding,
-} from "@/ui/app/page-layout";
+  PAGE_ACTIONS_CLASS,
+  PAGE_DESCRIPTION_CLASS,
+  PAGE_TITLE_TEXT_CLASS,
+  PageFrame,
+  pageIconPixels,
+} from "@/ui/app/page-frame";
+import { PAGE_ICON_BOX_CLASS } from "@/ui/app/page-layout";
 import type { PageMeta } from "@/ui/app/topbar";
 import { gradientCss } from "@/ui/cover-picker";
 import type { CoverValue } from "@/ui/gradients";
@@ -92,69 +92,77 @@ export function VersionPage({
     if (!hasDocument) onReady();
   }, [documentKey, hasDocument]);
 
+  const style = page.style;
+  const showCover = !!cover && !style.coverHidden;
+
   return (
-    <article className="easel-history-page pb-24" data-highlight={view.highlighted}>
-      {cover ? (
+    <PageFrame
+      className="easel-history-page pb-24"
+      underTopbar={false}
+      data-highlight={view.highlighted}
+      style={style}
+      kind={page.kind}
+      hasCover={showCover}
+      hasIcon={!!icon}
+      fullWidth={page.fullWidth}
+      cover={
         <div
-          className={cn("relative w-full bg-cover", view.coverChanged && "easel-diff-cover")}
-          style={{ ...coverStyle(cover), height: "var(--cover-height)" }}
+          className={cn(
+            "easel-page-cover relative w-full bg-cover",
+            view.coverChanged && "easel-diff-cover",
+          )}
+          style={coverStyle(cover)}
         />
-      ) : null}
-      <div
-        className={PAGE_COLUMN_CLASS}
-        style={pageColumnStyle(page.fullWidth || page.kind === "database")}
-      >
-        <div className={cn("flex flex-col", pageHeaderPadding(!!cover, !!icon))}>
-          {icon ? (
-            <div className={cn("relative z-[1] w-fit", cover && "-mt-[42px]")}>
-              <div
-                className={cn(
-                  PAGE_ICON_BOX_CLASS,
-                  "rounded-[10px]",
-                  view.iconChanged && "easel-diff-box",
-                )}
-              >
-                <PageIcon icon={icon} size={PAGE_ICON_SIZE} kind={page.kind} />
-              </div>
-            </div>
-          ) : null}
-          <div className="mt-2 min-h-[28px]" />
-          <h1
-            className={cn(
-              PAGE_TITLE_CLASS,
-              "whitespace-pre-wrap break-words text-[var(--text-primary)]",
-              !view.titleText && "text-[var(--text-quaternary)]",
-            )}
-            style={{ fontFamily }}
-          >
-            {view.titleText ? <Marked pieces={view.title} /> : "Untitled"}
-          </h1>
-          {view.description.length ? (
-            <p className="mt-1 whitespace-pre-wrap text-[14px] leading-[20px] text-[var(--text-secondary)]">
-              <Marked pieces={view.description} />
-            </p>
-          ) : null}
-          <div className="mb-2" />
+      }
+      icon={
+        <div
+          className={cn(
+            PAGE_ICON_BOX_CLASS,
+            "rounded-[10px]",
+            view.iconChanged && "easel-diff-box",
+          )}
+        >
+          <PageIcon icon={icon} size={pageIconPixels(style)} kind={page.kind} />
         </div>
-        {hasDocument ? (
-          <VersionDocument
-            key={documentKey}
-            blocks={view.blocks}
-            changes={view.changes}
-            pageId={page.id}
-            userId={userId}
-            font={page.font}
-            smallText={page.smallText}
-            onReady={onReady}
-          />
-        ) : (
-          <div className="mt-2 flex items-center gap-2 rounded-[10px] bg-[var(--bg-secondary)] px-3 py-2.5 text-[14px] text-[var(--text-secondary)]">
-            <Database size={16} className="shrink-0" />
-            Rows and views are not part of page history. This version keeps the title, icon and
-            cover.
-          </div>
-        )}
-      </div>
-    </article>
+      }
+      actions={<div className={PAGE_ACTIONS_CLASS} />}
+      title={
+        <h1
+          className={cn(
+            PAGE_TITLE_TEXT_CLASS,
+            "whitespace-pre-wrap break-words text-[var(--text-primary)]",
+            !view.titleText && "text-[var(--text-quaternary)]",
+          )}
+          style={{ fontFamily }}
+        >
+          {view.titleText ? <Marked pieces={view.title} /> : "Untitled"}
+        </h1>
+      }
+      description={
+        view.description.length && !style.descriptionHidden ? (
+          <p className={cn(PAGE_DESCRIPTION_CLASS, "whitespace-pre-wrap")}>
+            <Marked pieces={view.description} />
+          </p>
+        ) : null
+      }
+    >
+      {hasDocument ? (
+        <VersionDocument
+          key={documentKey}
+          blocks={view.blocks}
+          changes={view.changes}
+          pageId={page.id}
+          userId={userId}
+          font={page.font}
+          smallText={page.smallText}
+          onReady={onReady}
+        />
+      ) : (
+        <div className="mt-2 flex items-center gap-2 rounded-[10px] bg-[var(--bg-secondary)] px-3 py-2.5 text-[14px] text-[var(--text-secondary)]">
+          <Database size={16} className="shrink-0" />
+          Rows and views are not part of page history. This version keeps the title, icon and cover.
+        </div>
+      )}
+    </PageFrame>
   );
 }

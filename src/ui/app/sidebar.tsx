@@ -7,8 +7,17 @@ import { INBOX_PANEL_ID } from "@/lib/inbox";
 import { formatCombo } from "@/lib/keyboard";
 import type { MenuInput } from "@/lib/menu-entries";
 import { isWorkspaceHome, isWorkspaceScreen, workspacePath } from "@/lib/paths";
+import {
+  MAX_RECENTS,
+  type SidebarItemId,
+  type SidebarSectionId,
+  activePreset,
+  moveId,
+  orderTeamspaces,
+  visibleItems,
+} from "@/lib/sidebar-prefs";
 import { readStorage, writeStorage } from "@/lib/storage";
-import type { SidebarNode, SidebarTree } from "@/server/db/queries/sidebar";
+import type { SidebarNode, SidebarTeamspace, SidebarTree } from "@/server/db/queries/sidebar";
 import {
   CalendarDays,
   CheckCheck,
@@ -19,19 +28,23 @@ import {
   Clock3,
   Database,
   ExternalLink,
+  EyeOff,
   FileText,
-  Grid3X3,
   Home,
   Inbox,
+  LayoutGrid,
   LayoutTemplate,
   Link2,
+  Lock,
   LogOut,
   MoreHorizontal,
   PanelLeft,
   Plus,
   Search,
   Settings,
+  Settings2,
   SquarePen,
+  UserPlus,
   X,
 } from "@/ui/icons";
 import dynamic from "next/dynamic";
@@ -50,7 +63,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../context-menu";
-import { TeamspaceIconDisplay } from "../emoji-picker";
 import { ErrorBoundary } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "../menu";
 import { ContextMenuEntries, EntriesContextMenu, MenuEntries } from "../menu-entries";
@@ -76,9 +88,18 @@ import {
   useSidebarDnd,
   zoneFromEvent,
 } from "./sidebar-dnd";
+import { updateSidebarPrefs, useSidebarPrefs } from "./sidebar-prefs";
+import { PresetIcon } from "./sidebar-preset-icon";
+import {
+  TeamspaceDialogsHost,
+  openCreateTeamspace,
+  openTeamspaceBrowser,
+  openTeamspaceSettings,
+} from "./teamspace-dialogs";
+import { TeamspaceTile, teamspaceHref } from "./teamspace-tile";
 import { TrashPopover } from "./trash-popover";
 import { warmPageBody } from "./warm";
-import { WorkspaceContextMenu, WorkspaceSwitcher } from "./workspace-switcher";
+import { AccountMenu, WorkspaceContextMenu } from "./workspace-switcher";
 
 const MIN_WIDTH = 180;
 const MAX_WIDTH = 480;
@@ -89,7 +110,6 @@ const INDENT_BASE = 4;
 const INDENT_STEP = 12;
 const SECTIONS_KEY = "easel-sidebar-sections";
 const EXPANDED_KEY = "easel-sidebar-expanded";
-const RECENT_LIMIT = 5;
 const PAGE_PATH = /^\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/;
 
 const clampWidth = (value: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, value));
@@ -107,11 +127,21 @@ type Container = {
 };
 
 type Notify = ReturnType<typeof useToast>["toast"];
-type Teamspace = SidebarTree["teamspaces"][number];
+type Teamspace = SidebarTeamspace;
 type MetaPatch = { title?: string; icon?: unknown };
 
 const addButtonClass =
-  "easel-hover flex h-5 w-5 items-center justify-center rounded-[4px] text-[var(--text-quaternary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100";
+  "easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
+
+const rowClass = "easel-sidebar-row easel-hover relative flex min-w-0 items-center rounded-[8px]";
+
+const SECTION_IDS = new Set<SidebarItemId>([
+  "recents",
+  "favorites",
+  "teamspaces",
+  "shared",
+  "private",
+]);
 
 const TOGGLE_ALL = "easel:sidebar-toggle-all";
 const EXPAND_ALL_DEPTH = 3;
@@ -228,11 +258,23 @@ function useDisclosure(key: string, fallback = true) {
   const [animate, setAnimate] = useState(false);
   const openRef = useRef(open);
   openRef.current = open;
+  const fallbackRef = useRef(fallback);
 
   useLayoutEffect(() => {
     const stored = readJson<Record<string, boolean>>(SECTIONS_KEY, {})[key];
     if (typeof stored === "boolean") setOpenState(stored);
   }, [key]);
+
+  // Changing a section's default in Sidebar settings applies to the live section at once.
+  useEffect(() => {
+    if (fallbackRef.current === fallback) return;
+    fallbackRef.current = fallback;
+    setAnimate(true);
+    setOpenState(fallback);
+    const all = readJson<Record<string, boolean>>(SECTIONS_KEY, {});
+    delete all[key];
+    writeStorage(SECTIONS_KEY, JSON.stringify(all));
+  }, [fallback, key]);
 
   const setOpen = useCallback(
     (next: boolean | ((prev: boolean) => boolean)) => {
@@ -293,7 +335,7 @@ function bumpRecent(tree: SidebarTree, id: string): SidebarTree {
         }
       : null);
   if (!known) return tree;
-  const recents = [known, ...tree.recents.filter((node) => node.id !== id)].slice(0, RECENT_LIMIT);
+  const recents = [known, ...tree.recents.filter((node) => node.id !== id)].slice(0, MAX_RECENTS);
   return { ...tree, recents };
 }
 
@@ -325,7 +367,7 @@ function patchTree(tree: SidebarTree, id: string, patch: MetaPatch): SidebarTree
     priv !== tree.private ||
     shared !== tree.shared ||
     teamspaces.some((ts, i) => ts !== tree.teamspaces[i]);
-  return changed ? { recents, favorites, teamspaces, private: priv, shared } : tree;
+  return changed ? { ...tree, recents, favorites, teamspaces, private: priv, shared } : tree;
 }
 
 function onPageMeta(apply: (id: string, patch: MetaPatch) => void) {
@@ -367,18 +409,24 @@ function reuseNodes(prev: SidebarNode[], next: SidebarNode[]) {
     : merged;
 }
 
+const sameTeamspaceMeta = (a: Teamspace, b: Teamspace) =>
+  a.name === b.name &&
+  a.icon === b.icon &&
+  a.access === b.access &&
+  a.color === b.color &&
+  a.memberCount === b.memberCount &&
+  a.role === b.role &&
+  a.canManage === b.canManage &&
+  a.landingPageId === b.landingPageId &&
+  a.sort === b.sort;
+
 function reuseTree(prev: SidebarTree, next: SidebarTree): SidebarTree {
   if (prev === next) return prev;
   const teamspaces = next.teamspaces.map((ts) => {
     const old = prev.teamspaces.find((o) => o.id === ts.id);
     if (!old) return ts;
     const pages = reuseNodes(old.pages, ts.pages);
-    return pages === old.pages &&
-      old.name === ts.name &&
-      old.icon === ts.icon &&
-      old.access === ts.access
-      ? old
-      : { ...ts, pages };
+    return pages === old.pages && sameTeamspaceMeta(old, ts) ? old : { ...ts, pages };
   });
   const merged = {
     recents: reuseNodes(prev.recents, next.recents),
@@ -390,12 +438,17 @@ function reuseTree(prev: SidebarTree, next: SidebarTree): SidebarTree {
         : teamspaces,
     private: reuseNodes(prev.private, next.private),
     shared: reuseNodes(prev.shared, next.shared),
+    prefs:
+      next.prefs && prev.prefs && next.prefs.updatedAt === prev.prefs.updatedAt
+        ? prev.prefs
+        : (next.prefs ?? prev.prefs),
   };
   return merged.recents === prev.recents &&
     merged.favorites === prev.favorites &&
     merged.teamspaces === prev.teamspaces &&
     merged.private === prev.private &&
-    merged.shared === prev.shared
+    merged.shared === prev.shared &&
+    merged.prefs === prev.prefs
     ? prev
     : merged;
 }
@@ -429,6 +482,9 @@ export const Sidebar = memo(function Sidebar({
   const [resizing, setResizing] = useState(false);
   const [animate, setAnimate] = useState(false);
   const [data, setData] = useState(tree);
+  const [prefs, updatePrefs] = useSidebarPrefs(data.prefs);
+  const preset = activePreset(prefs);
+  const items = useMemo(() => visibleItems(prefs), [prefs]);
   const [inboxOpen, setInboxOpen] = useState(false);
   const asideRef = useRef<HTMLElement | null>(null);
   const widthRef = useRef(DEFAULT_WIDTH);
@@ -687,6 +743,8 @@ export const Sidebar = memo(function Sidebar({
     },
   ];
 
+  const openSettings = () =>
+    window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "" }));
   const settingsPath = workspacePath(workspace.slug, "settings");
   const settingsEntries: MenuInput[] = [
     {
@@ -694,7 +752,14 @@ export const Sidebar = memo(function Sidebar({
       label: "Open settings",
       icon: <Settings size={15} />,
       shortcut: "mod+,",
-      onSelect: () => window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "" })),
+      onSelect: openSettings,
+    },
+    {
+      type: "item",
+      label: "Sidebar settings",
+      icon: <Settings2 size={15} />,
+      onSelect: () =>
+        window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "sidebar" })),
     },
     {
       type: "item",
@@ -710,10 +775,212 @@ export const Sidebar = memo(function Sidebar({
     },
   ];
 
+  const startsCollapsed = (id: SidebarSectionId) => prefs.collapsedByDefault.includes(id);
+  const homePath = workspacePath(workspace.slug);
+  const screenPath = (screen: "calendar" | "updates" | "templates") =>
+    workspacePath(workspace.slug, screen);
+
+  const renderItem = (id: SidebarItemId): React.ReactNode => {
+    switch (id) {
+      case "search":
+        return (
+          <NavButton
+            key={id}
+            icon={<Search size={16} />}
+            label="Search"
+            hint={formatCombo("mod+k")}
+            onClick={onOpenSearch}
+          />
+        );
+      case "home":
+        return (
+          <NavLink
+            key={id}
+            icon={<Home size={16} />}
+            label="Home"
+            href={homePath}
+            active={isWorkspaceHome(pathname, workspace.slug)}
+          />
+        );
+      case "inbox":
+        return (
+          <EntriesContextMenu key={id} entries={inboxEntries}>
+            <span className="contents">
+              {mobile ? (
+                <NavLink
+                  icon={<Inbox size={16} />}
+                  label="Inbox"
+                  href={inboxPath}
+                  active={isWorkspaceScreen(pathname, workspace.slug, "inbox")}
+                  badge={unreadCount}
+                  noContextMenu
+                />
+              ) : (
+                <NavButton
+                  icon={<Inbox size={16} />}
+                  label="Inbox"
+                  onClick={toggleInbox}
+                  active={inboxOpen || isWorkspaceScreen(pathname, workspace.slug, "inbox")}
+                  badge={unreadCount}
+                  expanded={inboxOpen}
+                  controls={INBOX_PANEL_ID}
+                  buttonRef={inboxButtonRef}
+                  onIntent={warmInbox}
+                />
+              )}
+            </span>
+          </EntriesContextMenu>
+        );
+      case "calendar":
+        return (
+          <NavLink
+            key={id}
+            icon={<CalendarDays size={16} />}
+            label="Calendar"
+            href={screenPath("calendar")}
+            active={isWorkspaceScreen(pathname, workspace.slug, "calendar")}
+          />
+        );
+      case "updates":
+        return (
+          <NavLink
+            key={id}
+            icon={<Clock3 size={16} />}
+            label="Updates"
+            href={screenPath("updates")}
+            active={isWorkspaceScreen(pathname, workspace.slug, "updates")}
+          />
+        );
+      case "templates":
+        return guest ? null : (
+          <NavLink
+            key={id}
+            icon={<LayoutTemplate size={16} />}
+            label="Templates"
+            href={screenPath("templates")}
+            active={isWorkspaceScreen(pathname, workspace.slug, "templates")}
+          />
+        );
+      case "trash":
+        return (
+          <LinkContextMenu key={id} href={workspacePath(workspace.slug, "trash")}>
+            <div className="easel-sidebar-trash">
+              <TrashPopover mobile={mobile} />
+            </div>
+          </LinkContextMenu>
+        );
+      case "settings":
+        return (
+          <EntriesContextMenu key={id} entries={settingsEntries}>
+            <span className="contents">
+              <NavButton
+                icon={<Settings size={16} />}
+                label="Settings"
+                hint={formatCombo("mod+,")}
+                onClick={openSettings}
+              />
+            </span>
+          </EntriesContextMenu>
+        );
+      case "recents":
+        return data.recents.length ? (
+          <Section key={id} id="recents" title="Recents" defaultOpen={!startsCollapsed("recents")}>
+            {data.recents.slice(0, prefs.recentsLimit).map((node) => (
+              <RecentRow key={node.id} node={node} />
+            ))}
+          </Section>
+        ) : null;
+      case "favorites":
+        return data.favorites.length ? (
+          <Section
+            key={id}
+            id="favorites"
+            title="Favorites"
+            count={prefs.showCounts ? data.favorites.length : undefined}
+            defaultOpen={!startsCollapsed("favorites")}
+          >
+            <TreeList nodes={data.favorites} depth={0} onRefresh={refresh} toast={toast} />
+          </Section>
+        ) : null;
+      case "teamspaces":
+        return guest ? null : (
+          <TeamspacesSection
+            key={id}
+            teamspaces={data.teamspaces}
+            hidden={prefs.hiddenTeamspaces}
+            order={prefs.teamspaceOrder}
+            showCounts={prefs.showCounts}
+            defaultOpen={!startsCollapsed("teamspaces")}
+            onReorder={(teamspaceOrder) => updatePrefs({ teamspaceOrder })}
+            onHide={(tsId) =>
+              updatePrefs((prev) => ({ hiddenTeamspaces: [...prev.hiddenTeamspaces, tsId] }))
+            }
+            onCreatePage={createPage}
+            onCreateDatabase={createDatabase}
+            onRefresh={refresh}
+            toast={toast}
+          />
+        );
+      case "shared":
+        return data.shared.length ? (
+          <Section
+            key={id}
+            id="shared"
+            title="Shared"
+            count={prefs.showCounts ? data.shared.length : undefined}
+            defaultOpen={!startsCollapsed("shared")}
+          >
+            <TreeList nodes={data.shared} depth={0} onRefresh={refresh} toast={toast} />
+          </Section>
+        ) : null;
+      case "private":
+        return (
+          <Section
+            key={id}
+            id="private"
+            title="Private"
+            count={prefs.showCounts ? data.private.length : undefined}
+            defaultOpen={!startsCollapsed("private")}
+            container={privateHome}
+            onCreatePage={() => createPage(privateHome)}
+            onCreateDatabase={() => createDatabase(privateHome)}
+          >
+            {data.private.length ? (
+              <TreeList
+                nodes={data.private}
+                depth={0}
+                parentType="workspace_private"
+                parentId={null}
+                onRefresh={refresh}
+                toast={toast}
+              />
+            ) : (
+              <SidebarRow
+                icon={<Plus size={16} />}
+                label="Add a page"
+                muted
+                onClick={() => createPage(privateHome)}
+              />
+            )}
+          </Section>
+        );
+    }
+  };
+
+  const groups: { kind: "nav" | "section"; ids: SidebarItemId[] }[] = [];
+  for (const id of items) {
+    const kind = SECTION_IDS.has(id) ? "section" : "nav";
+    const last = groups[groups.length - 1];
+    if (last && last.kind === kind && kind === "nav") last.ids.push(id);
+    else groups.push({ kind, ids: [id] });
+  }
+
+  const peekable = collapsed && !mobile && prefs.peekOnHover;
+
   return (
     <SidebarDndProvider onMoved={refresh}>
       <ActivePathContext.Provider value={pathStore}>
-        {collapsed && !mobile ? (
+        {peekable ? (
           <div
             className="fixed left-0 top-0 z-30 h-full w-3"
             onMouseEnter={openPeek}
@@ -723,10 +990,12 @@ export const Sidebar = memo(function Sidebar({
         ) : null}
         <aside
           ref={asideRef}
-          onMouseEnter={collapsed && !mobile ? openPeek : undefined}
+          data-density={prefs.density}
+          data-guides={prefs.indentGuides || undefined}
+          onMouseEnter={peekable ? openPeek : undefined}
           onMouseLeave={collapsed && !mobile ? closePeek : undefined}
           className={cn(
-            "relative z-30 flex h-full shrink-0 flex-col bg-[var(--bg-sidebar)] text-[14px]",
+            "easel-sidebar relative z-30 flex h-full shrink-0 flex-col bg-[var(--bg-sidebar)] text-[14px]",
             mobile &&
               "transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
             !mobile && animate && !resizing && "easel-sidebar-motion",
@@ -775,40 +1044,22 @@ export const Sidebar = memo(function Sidebar({
                 <PanelLeft size={18} />
               </HeaderButton>
             )}
-            <div className="flex-1" />
-            <EntriesContextMenu entries={inboxEntries}>
-              <span className="contents">
-                {mobile ? (
-                  <HeaderButton
-                    label="Inbox"
-                    href={workspacePath(workspace.slug, "inbox")}
-                    active={isWorkspaceScreen(pathname, workspace.slug, "inbox")}
-                    badge={unreadCount}
-                  >
-                    <Inbox size={18} />
-                  </HeaderButton>
-                ) : (
-                  <HeaderButton
-                    label="Inbox"
-                    onClick={toggleInbox}
-                    active={inboxOpen || isWorkspaceScreen(pathname, workspace.slug, "inbox")}
-                    badge={unreadCount}
-                    expanded={inboxOpen}
-                    controls={INBOX_PANEL_ID}
-                    buttonRef={inboxButtonRef}
-                    onIntent={warmInbox}
-                  >
-                    <Inbox size={18} />
-                  </HeaderButton>
-                )}
-              </span>
-            </EntriesContextMenu>
+            {prefs.presets.length > 1 ? (
+              <PresetTabs
+                presets={prefs.presets}
+                activeId={preset.id}
+                onSelect={(activePresetId) => updatePrefs({ activePresetId })}
+              />
+            ) : (
+              <div className="flex-1" />
+            )}
             <EntriesContextMenu entries={newEntries}>
               <span className="contents">
                 <HeaderButton
                   label="New page"
                   shortcut="mod+shift+n"
                   onClick={() => createPage(privateHome)}
+                  size={mobile ? "touch" : undefined}
                 >
                   <SquarePen size={17} />
                 </HeaderButton>
@@ -816,141 +1067,40 @@ export const Sidebar = memo(function Sidebar({
             </EntriesContextMenu>
           </div>
 
-          <div className="shrink-0 px-2 pb-2">
-            <SearchBox onClick={onOpenSearch} />
-          </div>
-
-          <nav aria-label="Workspace" className="flex shrink-0 items-center gap-1 px-2 pb-3">
-            <NavTab
-              label="Home"
-              icon={<Home size={17} />}
-              href={workspacePath(workspace.slug)}
-              active={
-                isWorkspaceHome(pathname, workspace.slug) ||
-                (!isWorkspaceScreen(pathname, workspace.slug, "calendar") &&
-                  !isWorkspaceScreen(pathname, workspace.slug, "updates"))
-              }
-              current={isWorkspaceHome(pathname, workspace.slug)}
-              alwaysLabel
-            />
-            <NavTab
-              label="Calendar"
-              icon={<CalendarDays size={17} />}
-              href={workspacePath(workspace.slug, "calendar")}
-              active={isWorkspaceScreen(pathname, workspace.slug, "calendar")}
-            />
-            <NavTab
-              label="Updates"
-              icon={<Clock3 size={17} />}
-              href={workspacePath(workspace.slug, "updates")}
-              active={isWorkspaceScreen(pathname, workspace.slug, "updates")}
-            />
-          </nav>
-
           <div className="easel-scroll easel-scroll-hover flex-1 overflow-y-auto px-2 pb-3">
-            {data.recents.length ? (
-              <Section id="recents" title="Recents">
-                {data.recents.map((node) => (
-                  <RecentRow key={node.id} node={node} />
-                ))}
-              </Section>
-            ) : null}
-
-            {data.favorites.length ? (
-              <Section id="favorites" title="Favorites">
-                <TreeList nodes={data.favorites} depth={0} onRefresh={refresh} toast={toast} />
-              </Section>
-            ) : null}
-
-            {guest || !data.teamspaces.length ? null : (
-              <Section id="teamspaces" title="Teamspaces">
-                {data.teamspaces.map((ts) => (
-                  <TeamspaceRow
-                    key={ts.id}
-                    ts={ts}
-                    onCreatePage={createPage}
-                    onCreateDatabase={createDatabase}
-                    onRefresh={refresh}
-                    toast={toast}
-                  />
-                ))}
-              </Section>
-            )}
-
-            <Section
-              id="private"
-              title="Private"
-              container={{ parentType: "workspace_private", parentId: null }}
-              onCreatePage={() => createPage({ parentType: "workspace_private", parentId: null })}
-              onCreateDatabase={() =>
-                createDatabase({ parentType: "workspace_private", parentId: null })
-              }
-            >
-              {data.private.length ? (
-                <TreeList
-                  nodes={data.private}
-                  depth={0}
-                  parentType="workspace_private"
-                  parentId={null}
-                  onRefresh={refresh}
-                  toast={toast}
-                />
+            {groups.map((group) =>
+              group.kind === "nav" ? (
+                <div key={group.ids.join()} className="easel-sidebar-navgroup flex flex-col gap-px">
+                  {group.ids.map(renderItem)}
+                </div>
               ) : (
-                <SidebarRow
-                  icon={<Plus size={16} />}
-                  label="Add a page"
-                  muted
-                  onClick={() => createPage({ parentType: "workspace_private", parentId: null })}
-                />
-              )}
-            </Section>
-
-            {data.shared.length ? (
-              <Section id="shared" title="Shared">
-                <TreeList nodes={data.shared} depth={0} onRefresh={refresh} toast={toast} />
-              </Section>
-            ) : null}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-0.5 border-t border-[var(--border)] px-2 py-1.5">
-            <WorkspaceContextMenu>
-              <div className="flex min-w-0 flex-1">
-                <WorkspaceSwitcher placement="top" />
-              </div>
-            </WorkspaceContextMenu>
-            {guest ? null : (
-              <LinkContextMenu href={workspacePath(workspace.slug, "templates")}>
-                <span className="contents">
-                  <HeaderButton
-                    label="Templates"
-                    href={workspacePath(workspace.slug, "templates")}
-                    active={isWorkspaceScreen(pathname, workspace.slug, "templates")}
-                    tooltipSide="top"
-                  >
-                    <LayoutTemplate size={17} />
-                  </HeaderButton>
-                </span>
-              </LinkContextMenu>
+                renderItem(group.ids[0]!)
+              ),
             )}
-            <LinkContextMenu href={workspacePath(workspace.slug, "trash")}>
-              <span className="contents">
-                <TrashPopover mobile={mobile} variant="icon" />
-              </span>
-            </LinkContextMenu>
-            <EntriesContextMenu entries={settingsEntries}>
-              <span className="contents">
-                <HeaderButton
-                  label="Settings"
-                  shortcut="mod+,"
-                  tooltipSide="top"
+            {items.length ? null : (
+              <div className="px-2 py-6 text-center text-[12px] text-[var(--text-tertiary)]">
+                Everything is hidden.{" "}
+                <button
+                  type="button"
+                  className="underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--text-secondary)]"
                   onClick={() =>
-                    window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "" }))
+                    window.dispatchEvent(
+                      new CustomEvent("easel:open-settings", { detail: "sidebar" }),
+                    )
                   }
                 >
-                  <Settings size={17} />
-                </HeaderButton>
-              </span>
-            </EntriesContextMenu>
+                  Customize sidebar
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="easel-sidebar-footer shrink-0 px-2 pb-2 pt-1">
+            <WorkspaceContextMenu>
+              <div className="flex min-w-0">
+                <AccountMenu mobile={mobile} />
+              </div>
+            </WorkspaceContextMenu>
           </div>
 
           {mobile ? null : (
@@ -970,12 +1120,16 @@ export const Sidebar = memo(function Sidebar({
               aria-valuemax={MAX_WIDTH}
               tabIndex={0}
             >
-              <span className="absolute inset-y-0 left-1 w-px bg-[var(--accent)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100" />
+              <span className="easel-sidebar-resize-line" />
             </div>
           )}
           <TemplatesHost />
           <DatabaseTemplatesHost />
           <MoveToHost />
+          <TeamspaceDialogsHost
+            pagesFor={(id) => data.teamspaces.find((ts) => ts.id === id)?.pages ?? []}
+            onChanged={refresh}
+          />
         </aside>
         {mobile || !inboxMounted ? null : (
           <ErrorBoundary
@@ -1053,65 +1207,162 @@ function AddMenu({
   );
 }
 
-function SearchBox({ onClick }: { onClick: () => void }) {
+const navRowClass = (active?: boolean) =>
+  cn(
+    rowClass,
+    "w-full cursor-pointer select-none gap-2 px-1 text-left text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+    active
+      ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
+      : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
+  );
+
+function NavBody({
+  icon,
+  label,
+  hint,
+  badge,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  hint?: string;
+  badge?: number;
+}) {
+  return (
+    <>
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {badge ? (
+        <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
+          {badge > 99 ? "99+" : badge}
+        </span>
+      ) : hint ? (
+        <kbd
+          suppressHydrationWarning
+          className="shrink-0 pr-1 font-sans text-[12px] text-[var(--text-tertiary)] opacity-0 transition-opacity group-hover:opacity-100 [@media(pointer:coarse)]:hidden"
+        >
+          {hint}
+        </kbd>
+      ) : null}
+    </>
+  );
+}
+
+function NavButton({
+  icon,
+  label,
+  hint,
+  onClick,
+  active,
+  badge,
+  expanded,
+  controls,
+  buttonRef,
+  onIntent,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  hint?: string;
+  onClick: () => void;
+  active?: boolean;
+  badge?: number;
+  expanded?: boolean;
+  controls?: string;
+  buttonRef?: React.Ref<HTMLButtonElement>;
+  onIntent?: () => void;
+}) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={onClick}
-      className="easel-hover flex h-[30px] w-full items-center gap-2 rounded-[10px] px-2 text-left text-[14px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]"
+      onPointerEnter={onIntent}
+      onFocus={onIntent}
+      className={cn("group", navRowClass(active))}
+      aria-label={badge ? `${label} (${badge} unread)` : undefined}
+      aria-haspopup={expanded === undefined ? undefined : "dialog"}
+      aria-expanded={expanded}
+      aria-controls={expanded ? controls : undefined}
     >
-      <Search size={15} className="shrink-0" />
-      <span className="flex-1 truncate">Search</span>
-      <kbd
-        suppressHydrationWarning
-        className="shrink-0 rounded-[4px] px-1 font-sans text-[11px] font-medium leading-[16px] text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border-strong)] [@media(pointer:coarse)]:hidden"
-      >
-        {formatCombo("mod+k")}
-      </kbd>
+      <NavBody icon={icon} label={label} hint={hint} badge={badge} />
     </button>
   );
 }
 
-function NavTab({
-  label,
+function NavLink({
   icon,
+  label,
   href,
   active,
-  current,
-  alwaysLabel,
+  badge,
+  noContextMenu,
 }: {
-  label: string;
   icon: React.ReactNode;
+  label: string;
   href: string;
   active: boolean;
-  current?: boolean;
-  alwaysLabel?: boolean;
+  badge?: number;
+  noContextMenu?: boolean;
 }) {
-  const showLabel = alwaysLabel || active;
   const prefetch = usePrefetchOnIntent(href);
   const link = (
     <Link
       href={href}
       prefetch={false}
       {...prefetch}
-      aria-label={label}
-      aria-current={(current ?? active) ? "page" : undefined}
-      className={cn(
-        "easel-hover flex h-[30px] shrink-0 items-center gap-1.5 rounded-[10px] text-[14px]",
-        showLabel ? "pl-2 pr-2.5" : "w-[30px] justify-center",
-        active
-          ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
-          : "text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]",
-      )}
+      aria-current={active ? "page" : undefined}
+      className={cn("group", navRowClass(active))}
     >
-      {icon}
-      {showLabel ? <span>{label}</span> : null}
+      <NavBody icon={icon} label={label} badge={badge} />
     </Link>
   );
+  return noContextMenu ? link : <LinkContextMenu href={href}>{link}</LinkContextMenu>;
+}
+
+function PresetTabs({
+  presets,
+  activeId,
+  onSelect,
+}: {
+  presets: { id: string; name: string; icon: string | null }[];
+  activeId: string;
+  onSelect: (id: string) => void;
+}) {
   return (
-    <LinkContextMenu href={href}>
-      <span className="contents">{showLabel ? link : <Tooltip label={label}>{link}</Tooltip>}</span>
-    </LinkContextMenu>
+    <div
+      role="tablist"
+      aria-label="Sidebar"
+      className="flex min-w-0 flex-1 items-center gap-0.5 px-1"
+    >
+      {presets.map((p) => {
+        const active = p.id === activeId;
+        const tab = (
+          <button
+            key={p.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            aria-label={p.name}
+            onClick={() => onSelect(p.id)}
+            className={cn(
+              "easel-hover flex h-7 min-w-0 shrink items-center gap-1.5 rounded-[8px] text-[13px]",
+              active
+                ? "bg-[var(--sidebar-active)] px-2 font-medium text-[var(--text-primary)]"
+                : "w-7 shrink-0 justify-center text-[var(--text-tertiary)] hover:bg-[var(--sidebar-hover)] hover:text-[var(--text-secondary)]",
+            )}
+          >
+            <PresetIcon icon={p.icon} name={p.name} size={15} />
+            {active ? <span className="truncate">{p.name}</span> : null}
+          </button>
+        );
+        return active ? (
+          tab
+        ) : (
+          <Tooltip key={p.id} label={p.name}>
+            {tab}
+          </Tooltip>
+        );
+      })}
+    </div>
   );
 }
 
@@ -1137,7 +1388,8 @@ const RecentRow = memo(function RecentRow({ node }: { node: SidebarNode }) {
         onClick={(e) => navigate(e, node)}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "easel-hover flex h-[30px] min-w-0 items-center gap-1.5 rounded-[8px] px-1",
+          rowClass,
+          "gap-1.5 px-1",
           active
             ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
             : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
@@ -1167,7 +1419,8 @@ function SidebarRow({
     <button
       type="button"
       className={cn(
-        "easel-hover flex h-[30px] w-full cursor-pointer select-none items-center gap-2 rounded-[8px] px-1 text-[14px] hover:bg-[var(--sidebar-hover)]",
+        rowClass,
+        "w-full cursor-pointer select-none gap-2 px-1 text-[14px] hover:bg-[var(--sidebar-hover)]",
         muted ? "text-[var(--text-tertiary)]" : "text-[var(--sidebar-text)]",
       )}
       onClick={onClick}
@@ -1178,22 +1431,48 @@ function SidebarRow({
   );
 }
 
+const openSidebarSettings = () =>
+  window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "sidebar" }));
+
+function hideSidebarItem(id: SidebarItemId) {
+  updateSidebarPrefs((prev) => ({
+    presets: prev.presets.map((p) =>
+      p.id === prev.activePresetId
+        ? {
+            ...p,
+            items: p.items.map((item) => (item.id === id ? { ...item, visible: false } : item)),
+          }
+        : p,
+    ),
+  }));
+}
+
 function Section({
   id,
   title,
   children,
   container,
+  count,
+  defaultOpen = true,
   onCreatePage,
   onCreateDatabase,
+  extraEntries,
+  onAdd,
+  addLabel,
 }: {
-  id: string;
+  id: SidebarSectionId;
   title: string;
   children: React.ReactNode;
   container?: Container;
+  count?: number;
+  defaultOpen?: boolean;
   onCreatePage?: () => void;
   onCreateDatabase?: () => void;
+  extraEntries?: MenuInput[];
+  onAdd?: () => void;
+  addLabel?: string;
 }) {
-  const [open, setOpen, animate] = useDisclosure(`section:${id}`);
+  const [open, setOpen, animate] = useDisclosure(`section:${id}`, defaultOpen);
   const { draggingId, overId, zone, hover, leave, drop } = useSidebarDnd();
   const headerId = `section:${title}`;
   const active = overId === headerId;
@@ -1225,6 +1504,7 @@ function Section({
       icon: <LayoutTemplate size={15} />,
       onSelect: fromTemplate,
     },
+    ...(extraEntries ?? []),
     { type: "separator" },
     {
       type: "item",
@@ -1232,7 +1512,6 @@ function Section({
       icon: open ? <ChevronDown size={15} /> : <ChevronRight size={15} />,
       onSelect: () => setOpen((v) => !v),
     },
-    id !== "recents" && { type: "separator" },
     id !== "recents" && {
       type: "item",
       label: "Expand all pages",
@@ -1248,16 +1527,29 @@ function Section({
       icon: <ChevronsDownUp size={15} />,
       onSelect: () => toggleAll(id, false),
     },
+    { type: "separator" },
+    {
+      type: "item",
+      label: "Hide section",
+      icon: <EyeOff size={15} />,
+      onSelect: () => hideSidebarItem(id),
+    },
+    {
+      type: "item",
+      label: "Customize sidebar",
+      icon: <Settings2 size={15} />,
+      onSelect: openSidebarSettings,
+    },
   ];
 
   return (
     <SectionContext.Provider value={id}>
-      <div className="mb-4 last:mb-0">
+      <div className="easel-sidebar-section">
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
               className={cn(
-                "group easel-hover flex h-[26px] items-center gap-1 rounded-[8px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
+                "group easel-hover flex h-[26px] items-center gap-0.5 rounded-[8px] pl-2 pr-1 hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
                 insideClass(active, zone),
               )}
               onDragOver={
@@ -1281,23 +1573,49 @@ function Section({
             >
               <button
                 type="button"
-                className="flex h-full min-w-0 flex-1 items-center gap-1 text-left"
+                className="flex h-full min-w-0 flex-1 items-center gap-1 text-left outline-none"
                 onClick={() => setOpen((v) => !v)}
                 aria-expanded={open}
               >
-                <span className="truncate text-[12px] font-medium text-[var(--text-tertiary)] group-hover:text-[var(--text-secondary)]">
+                <span className="truncate text-[12px] font-medium text-[var(--text-tertiary)] transition-colors group-hover:text-[var(--text-secondary)]">
                   {title}
                 </span>
                 <ChevronDown
                   size={12}
                   aria-hidden
                   className={cn(
-                    "shrink-0 text-[var(--text-tertiary)] opacity-0 transition-[transform,opacity] duration-150 group-focus-within:opacity-100 group-hover:opacity-100",
+                    "shrink-0 text-[var(--text-tertiary)] opacity-0 transition-[transform,opacity] duration-(--dur-collapse) ease-(--ease-out) group-focus-within:opacity-100 group-hover:opacity-100",
                     !open && "-rotate-90",
                   )}
                 />
+                {count !== undefined ? (
+                  <span className="ml-auto pr-1 text-[11px] tabular-nums text-[var(--text-tertiary)] group-hover:hidden group-focus-within:hidden">
+                    {count}
+                  </span>
+                ) : null}
               </button>
-              {onCreatePage && onCreateDatabase ? (
+              <Menu>
+                <MenuTrigger asChild>
+                  <button type="button" className={addButtonClass} aria-label={`${title} options`}>
+                    <MoreHorizontal size={14} />
+                  </button>
+                </MenuTrigger>
+                <MenuContent className="w-[230px]">
+                  <MenuEntries entries={entries} />
+                </MenuContent>
+              </Menu>
+              {onAdd ? (
+                <Tooltip label={addLabel ?? `Add to ${title}`}>
+                  <button
+                    type="button"
+                    className={addButtonClass}
+                    aria-label={addLabel ?? `Add to ${title}`}
+                    onClick={onAdd}
+                  >
+                    <Plus size={14} />
+                  </button>
+                </Tooltip>
+              ) : onCreatePage && onCreateDatabase ? (
                 <AddMenu
                   label={`Add to ${title}`}
                   onCreatePage={onCreatePage}
@@ -1305,7 +1623,7 @@ function Section({
                   onCreateFromTemplate={fromTemplate}
                   className={addButtonClass}
                 >
-                  <Plus size={13} />
+                  <Plus size={14} />
                 </AddMenu>
               ) : null}
             </div>
@@ -1316,7 +1634,7 @@ function Section({
         </ContextMenu>
         <div className={collapseClass(open, animate)} inert={!open}>
           <div className="overflow-hidden">
-            <div className="mt-0.5 flex flex-col gap-px">{children}</div>
+            <div className="mt-px flex flex-col gap-px">{children}</div>
           </div>
         </div>
       </div>
@@ -1324,25 +1642,172 @@ function Section({
   );
 }
 
-const TeamspaceRow = memo(function TeamspaceRow({
+type TeamspaceDrag = {
+  dragging: string | null;
+  over: { id: string; zone: "before" | "after" } | null;
+  begin: (id: string) => void;
+  hover: (id: string, zone: "before" | "after") => void;
+  drop: (id: string) => void;
+  end: () => void;
+};
+
+const TEAMSPACE_DRAG_TYPE = "application/x-easel-teamspace";
+
+function TeamspacesSection({
+  teamspaces,
+  hidden,
+  order,
+  showCounts,
+  defaultOpen,
+  onReorder,
+  onHide,
+  onCreatePage,
+  onCreateDatabase,
+  onRefresh,
+  toast,
+}: {
+  teamspaces: Teamspace[];
+  hidden: string[];
+  order: string[];
+  showCounts: boolean;
+  defaultOpen: boolean;
+  onReorder: (order: string[]) => void;
+  onHide: (id: string) => void;
+  onCreatePage: (container: Container) => void;
+  onCreateDatabase: (container: Container) => void;
+  onRefresh: () => Promise<void>;
+  toast: Notify;
+}) {
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<TeamspaceDrag["over"]>(null);
+  const all = useMemo(() => orderTeamspaces(teamspaces, order), [teamspaces, order]);
+  const shown = useMemo(() => {
+    const hide = new Set(hidden);
+    return all.filter((ts) => !hide.has(ts.id));
+  }, [all, hidden]);
+  const hiddenCount = all.length - shown.length;
+
+  const overRef = useRef(over);
+  overRef.current = over;
+  const drag: TeamspaceDrag = {
+    dragging,
+    over,
+    begin: (id) => {
+      setDragging(id);
+      setOver(null);
+    },
+    hover: (id, zone) =>
+      setOver((prev) => (prev?.id === id && prev.zone === zone ? prev : { id, zone })),
+    drop: (targetId) => {
+      const zone = overRef.current?.zone ?? "before";
+      const moving = dragging;
+      setDragging(null);
+      setOver(null);
+      if (!moving || moving === targetId) return;
+      const ids = all.map((ts) => ts.id);
+      const rest = ids.filter((id) => id !== moving);
+      const at = rest.indexOf(targetId) + (zone === "after" ? 1 : 0);
+      const next = moveId(ids, moving, at);
+      if (next.join() !== ids.join()) onReorder(next);
+    },
+    end: () => {
+      setDragging(null);
+      setOver(null);
+    },
+  };
+
+  return (
+    <Section
+      id="teamspaces"
+      title="Teamspaces"
+      count={showCounts ? shown.length : undefined}
+      defaultOpen={defaultOpen}
+      onAdd={openCreateTeamspace}
+      addLabel="New teamspace"
+      extraEntries={[
+        {
+          type: "item",
+          label: "New teamspace",
+          icon: <Plus size={15} />,
+          onSelect: openCreateTeamspace,
+        },
+        {
+          type: "item",
+          label: "Browse teamspaces",
+          icon: <LayoutGrid size={15} />,
+          onSelect: openTeamspaceBrowser,
+        },
+      ]}
+    >
+      {shown.map((ts) => (
+        <TeamspaceRow
+          key={ts.id}
+          ts={ts}
+          showCounts={showCounts}
+          drag={drag}
+          onHide={onHide}
+          onCreatePage={onCreatePage}
+          onCreateDatabase={onCreateDatabase}
+          onRefresh={onRefresh}
+          toast={toast}
+        />
+      ))}
+      {shown.length === 0 || hiddenCount > 0 ? (
+        <SidebarRow
+          icon={<LayoutGrid size={15} />}
+          label={
+            shown.length === 0
+              ? "Browse teamspaces"
+              : `${hiddenCount} hidden teamspace${hiddenCount === 1 ? "" : "s"}`
+          }
+          muted
+          onClick={openTeamspaceBrowser}
+        />
+      ) : null}
+    </Section>
+  );
+}
+
+const accessLabel = (access: string) =>
+  access === "private" ? "Private" : access === "closed" ? "Closed" : "Open";
+
+function useIsActivePath(path: string) {
+  const store = useContext(ActivePathContext);
+  const read = () => store.path === path;
+  return useSyncExternalStore(store.subscribe, read, read);
+}
+
+function TeamspaceRow({
   ts,
+  showCounts,
+  drag,
+  onHide,
   onCreatePage,
   onCreateDatabase,
   onRefresh,
   toast,
 }: {
   ts: Teamspace;
+  showCounts: boolean;
+  drag: TeamspaceDrag;
+  onHide: (id: string) => void;
   onCreatePage: (container: Container) => void;
   onCreateDatabase: (container: Container) => void;
   onRefresh: () => Promise<void>;
   toast: Notify;
 }) {
+  const { workspace } = useWorkspace();
   const [open, setOpen, animate] = useDisclosure(`teamspace:${ts.id}`);
   const { draggingId, overId, zone, hover, leave, drop } = useSidebarDnd();
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const headerId = `teamspace:${ts.id}`;
   const isOver = overId === headerId;
   const container: Container = { parentType: "teamspace", parentId: ts.id };
   const section = `teamspaces:${ts.id}`;
+  const href = teamspaceHref(workspace.slug, ts);
+  const active = useIsActivePath(href);
+  const prefetch = usePrefetchOnIntent(href);
+  const tsOver = drag.over?.id === ts.id && drag.dragging !== ts.id ? drag.over.zone : null;
   useToggleAll(section, setOpen);
 
   const menu = (variant: "context" | "dropdown") => (
@@ -1358,10 +1823,14 @@ const TeamspaceRow = memo(function TeamspaceRow({
         toggleAll(section, true);
       }}
       onCollapseAll={() => toggleAll(section, false)}
+      onHide={() => onHide(ts.id)}
       onRefresh={onRefresh}
       toast={toast}
     />
   );
+
+  const locked = ts.access !== "open";
+  const members = `${ts.memberCount} member${ts.memberCount === 1 ? "" : "s"}`;
 
   return (
     <SectionContext.Provider value={section}>
@@ -1369,61 +1838,112 @@ const TeamspaceRow = memo(function TeamspaceRow({
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
-              className={cn(
-                "group easel-hover relative flex h-[30px] items-center rounded-[8px] pr-1 hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
-                insideClass(isOver, zone),
-              )}
-              style={{ paddingLeft: INDENT_BASE }}
-              onDragOver={
-                draggingId
-                  ? (e) => {
-                      e.preventDefault();
-                      hover(headerId, "inside");
-                    }
-                  : undefined
-              }
+              ref={rowRef}
+              draggable
+              onDragStart={(e) => {
+                if ((e.target as HTMLElement).closest?.("[data-no-drag]")) {
+                  e.preventDefault();
+                  return;
+                }
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData(TEAMSPACE_DRAG_TYPE, ts.id);
+                drag.begin(ts.id);
+              }}
+              onDragEnd={drag.end}
+              onDragOver={(e) => {
+                if (drag.dragging) {
+                  if (drag.dragging === ts.id || !rowRef.current) return;
+                  e.preventDefault();
+                  const zoneHere = zoneFromEvent(e, rowRef.current, false);
+                  drag.hover(ts.id, zoneHere === "after" ? "after" : "before");
+                  return;
+                }
+                if (!draggingId) return;
+                e.preventDefault();
+                hover(headerId, "inside");
+              }}
               onDragLeave={() => leave(headerId)}
               onDrop={(e) => {
                 e.preventDefault();
+                if (drag.dragging) {
+                  drag.drop(ts.id);
+                  return;
+                }
+                if (!draggingId) return;
                 setOpen(true);
                 void drop({ ...container, index: 0 });
               }}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "group pr-1",
+                rowClass,
+                active
+                  ? "bg-[var(--sidebar-active)]"
+                  : "hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
+                drag.dragging === ts.id && "opacity-40",
+                insideClass(isOver, zone),
+              )}
+              style={{ paddingLeft: INDENT_BASE }}
             >
+              <DropIndicator active={!!tsOver} zone={tsOver} indent={INDENT_BASE} />
               <button
                 type="button"
-                className="group/toggle flex h-full min-w-0 flex-1 items-center gap-1.5 text-left"
+                data-no-drag
+                draggable={false}
+                className="group/toggle easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
                 onClick={() => setOpen((v) => !v)}
+                aria-label={open ? `Collapse ${ts.name}` : `Expand ${ts.name}`}
                 aria-expanded={open}
               >
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
-                  <span className="flex items-center justify-center group-hover:hidden group-focus-visible/toggle:hidden">
-                    {ts.icon ? (
-                      <TeamspaceIconDisplay icon={ts.icon} size={16} />
-                    ) : (
-                      <Grid3X3 size={15} />
-                    )}
-                  </span>
-                  <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex">
-                    <span className="easel-chevron flex" data-open={open}>
-                      <ChevronRight size={13} />
-                    </span>
-                  </span>
+                <span className="flex items-center justify-center group-hover:hidden group-focus-visible/toggle:hidden [@media(pointer:coarse)]:!flex">
+                  <TeamspaceTile name={ts.name} icon={ts.icon} color={ts.color} size={20} />
                 </span>
-                <span className="ml-0.5 truncate text-[14px] font-medium text-[var(--sidebar-text)]">
-                  {ts.name}
+                <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex [@media(pointer:coarse)]:!hidden">
+                  <span className="easel-chevron flex" data-open={open}>
+                    <ChevronRight size={13} />
+                  </span>
                 </span>
               </button>
+              <Link
+                href={href}
+                draggable={false}
+                prefetch={false}
+                {...prefetch}
+                className={cn(
+                  "ml-1.5 flex min-w-0 flex-1 items-center gap-1 self-stretch",
+                  active ? "text-[var(--text-primary)]" : "text-[var(--sidebar-text)]",
+                )}
+              >
+                <span className="truncate text-[14px] font-medium">{ts.name}</span>
+                {locked ? (
+                  <Tooltip label={`${accessLabel(ts.access)} teamspace · ${members}`}>
+                    <span
+                      className="flex shrink-0 text-[var(--text-tertiary)]"
+                      aria-label={accessLabel(ts.access)}
+                    >
+                      <Lock size={12} />
+                    </span>
+                  </Tooltip>
+                ) : null}
+              </Link>
+              {showCounts && ts.pages.length ? (
+                <span className="shrink-0 px-1 text-[11px] tabular-nums text-[var(--text-tertiary)] group-hover:hidden group-focus-within:hidden">
+                  {ts.pages.length}
+                </span>
+              ) : null}
               <Menu>
                 <MenuTrigger asChild>
                   <button
                     type="button"
+                    data-no-drag
+                    draggable={false}
                     className={addButtonClass}
                     aria-label={`${ts.name} options`}
                   >
-                    <MoreHorizontal size={13} />
+                    <MoreHorizontal size={14} />
                   </button>
                 </MenuTrigger>
-                <MenuContent>{menu("dropdown")}</MenuContent>
+                <MenuContent className="w-[240px]">{menu("dropdown")}</MenuContent>
               </Menu>
               <AddMenu
                 label={`Add to ${ts.name}`}
@@ -1434,7 +1954,7 @@ const TeamspaceRow = memo(function TeamspaceRow({
                 }
                 className={addButtonClass}
               >
-                <Plus size={13} />
+                <Plus size={14} />
               </AddMenu>
             </div>
           </ContextMenuTrigger>
@@ -1442,7 +1962,10 @@ const TeamspaceRow = memo(function TeamspaceRow({
         </ContextMenu>
         <div className={collapseClass(open, animate)} inert={!open}>
           <div className="overflow-hidden">
-            <div className="mt-px flex flex-col gap-px">
+            <div
+              className="easel-sidebar-children mt-px flex flex-col gap-px"
+              style={guideStyle(INDENT_BASE)}
+            >
               {ts.pages.length ? (
                 <TreeList
                   nodes={ts.pages}
@@ -1453,12 +1976,7 @@ const TeamspaceRow = memo(function TeamspaceRow({
                   toast={toast}
                 />
               ) : (
-                <div
-                  style={{ paddingLeft: INDENT_BASE + INDENT_STEP + 26 }}
-                  className="py-1 text-[12px] text-[var(--text-tertiary)]"
-                >
-                  No pages inside
-                </div>
+                <EmptyChildren indent={INDENT_BASE + INDENT_STEP} />
               )}
             </div>
           </div>
@@ -1466,7 +1984,21 @@ const TeamspaceRow = memo(function TeamspaceRow({
       </div>
     </SectionContext.Provider>
   );
-});
+}
+
+/** Where an indent guide sits: under the centre of the parent row's icon. */
+const guideStyle = (indent: number) => ({ "--guide-x": `${indent + 10}px` }) as React.CSSProperties;
+
+function EmptyChildren({ indent, label = "No pages inside" }: { indent: number; label?: string }) {
+  return (
+    <div
+      style={{ paddingLeft: indent + 26 }}
+      className="easel-sidebar-empty flex items-center text-[13px] text-[var(--text-tertiary)]"
+    >
+      {label}
+    </div>
+  );
+}
 
 function TeamspaceMenuBody({
   variant,
@@ -1477,6 +2009,7 @@ function TeamspaceMenuBody({
   onToggle,
   onExpandAll,
   onCollapseAll,
+  onHide,
   onRefresh,
   toast,
 }: {
@@ -1488,28 +2021,14 @@ function TeamspaceMenuBody({
   onToggle: () => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
+  onHide: () => void;
   onRefresh: () => Promise<void>;
   toast: Notify;
 }) {
   const { user, workspace } = useWorkspace();
   const links = useLinkActions();
-  const [member, setMember] = useState<boolean | null>(null);
+  const member = !!ts.role;
 
-  useEffect(() => {
-    let live = true;
-    apiGet<{ teamspaces: { id: string; members: { user_id: string }[] }[] }>("/api/teamspaces")
-      .then((r) => {
-        if (!live) return;
-        const mine = r.teamspaces.find((t) => t.id === ts.id);
-        setMember(!!mine?.members.some((m) => m.user_id === user.id));
-      })
-      .catch(() => live && setMember(false));
-    return () => {
-      live = false;
-    };
-  }, [ts.id, user.id]);
-
-  const settingsPath = workspacePath(workspace.slug, `settings/teamspaces/${ts.id}`);
   const leave = async () => {
     try {
       await apiDelete(`/api/teamspaces/${ts.id}/members/${user.id}`);
@@ -1522,6 +2041,10 @@ function TeamspaceMenuBody({
   };
 
   const entries: MenuInput[] = [
+    {
+      type: "label",
+      label: `${accessLabel(ts.access)} · ${ts.memberCount} member${ts.memberCount === 1 ? "" : "s"}`,
+    },
     { type: "item", label: "New page", icon: <FileText size={15} />, onSelect: onCreatePage },
     {
       type: "item",
@@ -1540,14 +2063,19 @@ function TeamspaceMenuBody({
       type: "item",
       label: "Teamspace settings",
       icon: <Settings size={15} />,
-      onSelect: () =>
-        window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: "teamspaces" })),
+      onSelect: () => openTeamspaceSettings(ts.id),
+    },
+    ts.canManage && {
+      type: "item",
+      label: "Add members",
+      icon: <UserPlus size={15} />,
+      onSelect: () => openTeamspaceSettings(ts.id, "members"),
     },
     {
       type: "item",
       label: "Copy link",
       icon: <Link2 size={15} />,
-      onSelect: () => void links.copyLink(settingsPath),
+      onSelect: () => void links.copyLink(workspacePath(workspace.slug, `teamspaces/${ts.id}`)),
     },
     { type: "separator" },
     {
@@ -1568,13 +2096,18 @@ function TeamspaceMenuBody({
       icon: <ChevronsDownUp size={15} />,
       onSelect: onCollapseAll,
     },
-    member !== false && { type: "separator" },
-    member !== false && {
+    { type: "separator" },
+    {
+      type: "item",
+      label: "Hide from sidebar",
+      icon: <EyeOff size={15} />,
+      onSelect: onHide,
+    },
+    member && {
       type: "item",
       label: "Leave teamspace",
       icon: <LogOut size={15} />,
       danger: true,
-      disabled: member === null,
       onSelect: () => void leave(),
     },
   ];
@@ -1897,7 +2430,8 @@ const TreeItem = memo(function TreeItem({
                 onDrop={onDrop}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group easel-hover relative flex h-[30px] cursor-pointer select-none items-center rounded-[8px] pr-1",
+                  "group cursor-pointer select-none pr-1",
+                  rowClass,
                   active
                     ? "bg-[var(--sidebar-active)] text-[var(--text-primary)]"
                     : "hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
@@ -2007,14 +2541,12 @@ const TreeItem = memo(function TreeItem({
       <div className={collapseClass(open, animate)} inert={!open}>
         <div className="overflow-hidden">
           {loading ? (
-            <div
-              style={{ paddingLeft: indent + 24 }}
-              className="py-1 text-[12px] text-[var(--text-tertiary)]"
-            >
-              Loading…
-            </div>
+            <EmptyChildren indent={indent + INDENT_STEP} label="Loading…" />
           ) : children?.length ? (
-            <div className="mt-px flex flex-col gap-px">
+            <div
+              className="easel-sidebar-children mt-px flex flex-col gap-px"
+              style={guideStyle(indent)}
+            >
               <TreeList
                 nodes={children}
                 depth={depth + 1}
@@ -2025,12 +2557,7 @@ const TreeItem = memo(function TreeItem({
               />
             </div>
           ) : (
-            <div
-              style={{ paddingLeft: indent + 24 }}
-              className="py-1 text-[12px] text-[var(--text-tertiary)]"
-            >
-              No pages inside
-            </div>
+            <EmptyChildren indent={indent + INDENT_STEP} />
           )}
         </div>
       </div>

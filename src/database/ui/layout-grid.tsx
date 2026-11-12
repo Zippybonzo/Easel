@@ -2,36 +2,50 @@
 
 import { cn } from "@/lib/cn";
 import { Icon } from "@/ui/icon";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { type LayoutId, layoutIcons, layoutLabels, layoutOrder } from "./layout-meta";
 
-export function LayoutGrid({
+export type GridOption<T extends string> = { id: T; label: string; icon: ReactNode };
+
+const viewOptions: GridOption<LayoutId>[] = layoutOrder.map((id) => ({
+  id,
+  label: layoutLabels[id],
+  icon: null,
+}));
+
+/** The view layout picker; pass `options` to reuse the same grid for other icon choices. */
+export function LayoutGrid<T extends string = LayoutId>({
   value,
   onSelect,
   columns = 4,
   disabled,
   autoFocus,
+  options,
+  label = "Layouts",
 }: {
-  value?: LayoutId | null;
-  onSelect: (layout: LayoutId) => void;
+  value?: T | null;
+  onSelect: (layout: T) => void;
   columns?: 3 | 4;
-  disabled?: (layout: LayoutId) => boolean;
+  disabled?: (layout: T) => boolean;
   autoFocus?: boolean;
+  options?: GridOption<T>[];
+  label?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const items = options ?? (viewOptions as unknown as GridOption<T>[]);
 
   const move = (from: number, delta: number) => {
-    const next = Math.max(0, Math.min(layoutOrder.length - 1, from + delta));
+    const next = Math.max(0, Math.min(items.length - 1, from + delta));
     refs.current[next]?.focus();
   };
 
   return (
     <div
       role="listbox"
-      aria-label="Layouts"
+      aria-label={label}
       className={cn("grid gap-0.5", columns === 4 ? "grid-cols-4" : "grid-cols-3")}
     >
-      {layoutOrder.map((layout, index) => {
+      {items.map(({ id: layout, label: text, icon }, index) => {
         const selected = value === layout;
         const off = disabled?.(layout) ?? false;
         return (
@@ -63,12 +77,18 @@ export function LayoutGrid({
                 : "text-[var(--text-primary)]",
             )}
           >
-            <Icon
-              name={layoutIcons[layout]}
-              size={20}
-              className={selected ? "text-[var(--accent)]" : "text-[var(--text-secondary)]"}
-            />
-            <span className="max-w-full truncate leading-[16px]">{layoutLabels[layout]}</span>
+            {options ? (
+              <span className={selected ? "text-[var(--accent)]" : "text-[var(--text-secondary)]"}>
+                {icon}
+              </span>
+            ) : (
+              <Icon
+                name={layoutIcons[layout as LayoutId]}
+                size={20}
+                className={selected ? "text-[var(--accent)]" : "text-[var(--text-secondary)]"}
+              />
+            )}
+            <span className="max-w-full truncate leading-[16px]">{text}</span>
           </button>
         );
       })}

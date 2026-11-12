@@ -3,80 +3,90 @@
 import { apiDelete } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { formatBytes } from "@/lib/upload";
-import { Button } from "@/ui/button";
-import { EmptyState } from "@/ui/empty-state";
+import { iconButtonClass } from "@/ui/button";
 import { CheckCircle2, Trash2 } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
+import { SettingsEmpty, SettingsSection, SettingsTable } from "./primitives";
 
 export function StorageSettings({ stats }: { stats: any }) {
   const { toast } = useToast();
-  const [orphaned, setOrphaned] = useState(stats.orphaned ?? []);
+  const [orphaned, setOrphaned] = useState<any[]>(stats.orphaned ?? []);
 
   return (
-    <div>
-      <p className="mb-6 text-[15px]">
-        <span className="text-[24px] font-semibold">{formatBytes(stats.totalBytes)}</span>{" "}
-        <span className="text-[var(--text-secondary)]">across {stats.fileCount} files</span>
-      </p>
-
-      <section className="mb-8">
-        <h2 className="mb-2 text-[15px] font-semibold">Largest files</h2>
-        <div className="flex flex-col">
-          {stats.largest.map((f: any) => (
-            <div
-              key={f.id}
-              className="flex items-center gap-2 border-b border-[var(--border)] py-2 text-[14px]"
-            >
-              <span className="min-w-0 flex-1 truncate">{f.name}</span>
-              <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">{f.mime}</span>
-              <span className="w-20 shrink-0 text-right tabular-nums">{formatBytes(f.size)}</span>
-            </div>
-          ))}
+    <>
+      <SettingsSection title="Usage">
+        <div className="flex items-baseline gap-2 py-3" data-settings-row>
+          <span className="text-[24px] font-semibold tabular-nums">
+            {formatBytes(stats.totalBytes)}
+          </span>
+          <span className="text-[14px] text-[var(--text-secondary)]">
+            across {Number(stats.fileCount).toLocaleString()} files
+          </span>
         </div>
-      </section>
+      </SettingsSection>
 
-      <section>
-        <h2 className="mb-1 text-[15px] font-semibold">Unreferenced files</h2>
-        <p className="mb-2 text-[13px] text-[var(--text-secondary)]">
-          Files nothing links to. They are removed automatically after a seven-day grace period.
-        </p>
-        <div className="flex flex-col">
-          {orphaned.length ? (
-            orphaned.map((f: any) => (
-              <div
-                key={f.id}
-                className="flex items-center gap-2 border-b border-[var(--border)] py-2 text-[14px]"
-              >
-                <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+      <SettingsSection title="Largest files">
+        {stats.largest?.length ? (
+          <SettingsTable>
+            {stats.largest.map((f: any) => (
+              <div key={f.id} data-tr className="min-h-[40px] gap-3">
+                <span className="min-w-0 flex-1 truncate text-[14px]">{f.name}</span>
+                <span className="hidden shrink-0 text-[12px] text-[var(--text-secondary)] sm:block">
+                  {f.mime}
+                </span>
+                <span className="w-20 shrink-0 text-right text-[13px] tabular-nums">
+                  {formatBytes(f.size)}
+                </span>
+              </div>
+            ))}
+          </SettingsTable>
+        ) : (
+          <SettingsEmpty>No files uploaded yet.</SettingsEmpty>
+        )}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Unreferenced files"
+        description="Files nothing links to any more. They are removed automatically after seven days."
+      >
+        {orphaned.length ? (
+          <SettingsTable>
+            {orphaned.map((f: any) => (
+              <div key={f.id} data-tr className="min-h-[40px] gap-3">
+                <span className="min-w-0 flex-1 truncate text-[14px]">{f.name}</span>
+                <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">
                   {relativeTime(f.created_at)}
                 </span>
-                <span className="w-20 shrink-0 text-right tabular-nums">{formatBytes(f.size)}</span>
-                <Button
-                  size="iconSm"
-                  variant="subtle"
-                  aria-label="Delete file"
+                <span className="w-20 shrink-0 text-right text-[13px] tabular-nums">
+                  {formatBytes(f.size)}
+                </span>
+                <button
+                  type="button"
+                  className={iconButtonClass}
+                  aria-label={`Delete ${f.name}`}
                   onClick={async () => {
-                    await apiDelete(`/api/files/${f.id}`);
-                    setOrphaned((prev: any[]) => prev.filter((x) => x.id !== f.id));
-                    toast("File deleted");
+                    try {
+                      await apiDelete(`/api/files/${f.id}`);
+                      setOrphaned((prev) => prev.filter((x) => x.id !== f.id));
+                      toast("File deleted");
+                    } catch {
+                      toast("Could not delete the file", { tone: "error" });
+                    }
                   }}
                 >
-                  <Trash2 size={14} className="text-[var(--danger)]" />
-                </Button>
+                  <Trash2 size={15} />
+                </button>
               </div>
-            ))
-          ) : (
-            <EmptyState
-              compact
-              icon={<CheckCircle2 size={18} />}
-              title="Nothing to clean up"
-              description="Every uploaded file is still linked from a page."
-            />
-          )}
-        </div>
-      </section>
-    </div>
+            ))}
+          </SettingsTable>
+        ) : (
+          <div className="flex items-center gap-2.5 py-4 text-[14px] text-[var(--text-secondary)]">
+            <CheckCircle2 size={16} className="shrink-0" />
+            Nothing to clean up. Every file is still linked from a page.
+          </div>
+        )}
+      </SettingsSection>
+    </>
   );
 }

@@ -1262,12 +1262,12 @@ const Bar = memo(function Bar({
       >
         <div
           className={cn(
-            "easel-hover flex h-full items-center rounded-[8px] text-[13px] transition-shadow duration-100",
+            "easel-hover flex h-full items-center rounded-[8px] text-[13px] transition-shadow duration-[var(--dur-hover)]",
             readOnly ? "cursor-pointer" : dragging ? "cursor-grabbing" : "cursor-grab",
             selected && "ring-2 ring-[var(--accent)]/60",
           )}
           style={{
-            background: color ? chipVar(color) : "var(--bg-primary)",
+            background: color ? chipVar(color) : "var(--timeline-bar, var(--bg-primary))",
             color: color ? chipTextVar(color) : "var(--text-primary)",
             boxShadow: dragging ? "var(--shadow-card-hover)" : "var(--shadow-card)",
             overflow: "clip",
@@ -1297,7 +1297,7 @@ const Bar = memo(function Bar({
         {linkable ? (
           <span
             data-handle="link"
-            className="absolute top-1/2 z-[2] flex h-3 w-3 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] opacity-0 transition-opacity duration-100 group-hover/bar:opacity-100"
+            className="absolute top-1/2 z-[2] flex h-3 w-3 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] opacity-0 transition-opacity duration-[var(--dur-hover)] group-hover/bar:opacity-100"
             style={{ left: width + 3 }}
           />
         ) : null}
@@ -1407,7 +1407,10 @@ function SectionHeader({
       >
         <ChevronRight
           size={14}
-          className={cn("transition-transform duration-100", !collapsed && "rotate-90")}
+          className={cn(
+            "transition-transform duration-[var(--dur-hover)]",
+            !collapsed && "rotate-90",
+          )}
         />
       </button>
       <span

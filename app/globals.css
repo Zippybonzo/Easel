@@ -3,6 +3,12 @@
 @import "../src/editor/theme/notion.css";
 @import "../src/editor/theme/page-themes.css";
 @import "../src/ui/print.css";
+@import "../src/ui/styles/settings.css";
+@import "../src/ui/styles/sidebar.css";
+@import "../src/ui/styles/marketing.css";
+@import "../src/ui/styles/page-layout.css";
+@import "../src/ui/styles/tabs-block.css";
+@import "../src/ui/styles/database-ops.css";
 
 @source "../node_modules/@blocknote/shadcn/dist/blocknote-shadcn.js";
 
@@ -605,6 +611,8 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   flex-shrink: 0;
   overflow: hidden;
   width: var(--panel-width);
+  contain: layout paint;
+  will-change: width;
   animation: easel-panel-in var(--dur-panel) var(--ease-spatial) both;
 }
 .easel-panel-slot[data-state="closed"] {
@@ -735,6 +743,90 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 }
 .easel-view-enter {
   animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
+}
+
+/*
+ * Database view switching (src/database/database-surface.tsx). A view whose rows are cached
+ * swaps in at once with a short settle; a cold one is mounted hidden underneath while the
+ * previous view stays on screen (dimmed only if the wait passes 150ms), then takes its place.
+ */
+.easel-db-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.easel-db-stack > .easel-db-leaving,
+.easel-db-stack > .easel-db-view {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.easel-db-view {
+  animation: easel-db-settle 120ms var(--ease-out) backwards;
+}
+.easel-db-view,
+.easel-db-leaving {
+  transition: opacity var(--dur-fade) var(--ease-out);
+}
+.easel-db-leaving {
+  animation: easel-db-dim var(--dur-fade) var(--ease-out) 150ms forwards;
+}
+.easel-db-pending {
+  position: absolute;
+  inset: 0 0 auto;
+  max-height: 100%;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.easel-db-stale {
+  opacity: 0.55;
+  transition-delay: 150ms;
+}
+/* Uncoloured timeline bars sit on the page colour in light, and lift off it in dark. */
+:is(:root[data-theme="dark"], :root[data-theme="amoled"]) {
+  --timeline-bar: var(--bg-secondary);
+}
+
+/* A horizontal database scroller fades the edge that has more columns past it (useScrollEdges). */
+.easel-edge-fade[data-more-end] {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 48px);
+  mask-image: linear-gradient(to left, transparent, #000 48px);
+}
+.easel-edge-fade[data-more-start] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 48px);
+  mask-image: linear-gradient(to right, transparent, #000 48px);
+}
+.easel-edge-fade[data-more-start][data-more-end] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 48px,
+    #000 calc(100% - 48px),
+    transparent
+  );
+  mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+}
+
+/* A row that opens and closes its height, such as the filter chips under a database toolbar. */
+.easel-collapse-rows {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--dur-collapse) var(--ease-out), opacity var(--dur-collapse)
+    var(--ease-out);
+}
+.easel-collapse-rows[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+@keyframes easel-db-settle {
+  from {
+    opacity: 0.5;
+  }
+}
+@keyframes easel-db-dim {
+  to {
+    opacity: 0.55;
+  }
 }
 
 /* A board card picked up by the pointer. */
@@ -1036,6 +1128,29 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 }
 .easel-reveal[data-reveal="revealing"] > .easel-reveal-content {
   animation: easel-reveal-rise 520ms var(--ease-out) backwards;
+}
+
+/*
+ * Database wireframes leave with a plain 150ms fade instead of the page wipe, and the cover is
+ * clipped to the content so a taller wireframe never trails below a short table.
+ */
+.easel-db-surface .easel-reveal[data-reveal="revealing"] > .easel-reveal-cover {
+  height: 100%;
+  overflow: hidden;
+  -webkit-mask-image: none;
+  mask-image: none;
+  animation: easel-db-cover-out var(--dur-fade) var(--ease-out) both;
+}
+.easel-db-surface .easel-reveal[data-reveal="revealing"] .easel-reveal-skeleton {
+  animation: none;
+}
+.easel-db-surface .easel-reveal[data-reveal="revealing"] > .easel-reveal-content {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
+}
+@keyframes easel-db-cover-out {
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes easel-reveal-wipe {

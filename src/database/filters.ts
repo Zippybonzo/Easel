@@ -27,12 +27,41 @@ export type CompiledFilter = {
 
 type Part = { sql: SqlFragment | null; residual: FilterGroup | FilterCondition | null };
 
+const VALUELESS = new Set(["is_empty", "is_not_empty"]);
+
+/**
+ * A rule still waiting for its value ("Name is …") filters nothing, as in Notion, so adding a
+ * filter never empties the view before the user has typed anything.
+ */
+export function isPendingCondition(condition: FilterCondition): boolean {
+  if (VALUELESS.has(condition.operator)) return false;
+  const value = condition.value as unknown;
+  return (
+    value === undefined ||
+    value === null ||
+    (typeof value === "string" && !value.trim()) ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
+/** The filter as it narrows rows: rules still waiting for a value, and empty groups, dropped. */
+export function activeFilter(node: FilterGroup | null | undefined): FilterGroup | null {
+  if (!node) return null;
+  const conditions = node.conditions.flatMap((c): (FilterGroup | FilterCondition)[] => {
+    if (!isGroup(c)) return isPendingCondition(c) ? [] : [c];
+    const inner = activeFilter(c);
+    return inner ? [inner] : [];
+  });
+  return conditions.length ? { ...node, conditions } : null;
+}
+
 function compileNode(node: FilterGroup | FilterCondition, env: FilterEnv, depth: number): Part {
   if (depth > MAX_FILTER_DEPTH) return { sql: null, residual: null };
 
   if (isGroup(node)) {
-    if (!node.conditions.length) return { sql: null, residual: null };
-    const children = node.conditions.map((child) => compileNode(child, env, depth + 1));
+    const conditions = node.conditions.filter((c) => isGroup(c) || !isPendingCondition(c));
+    if (!conditions.length) return { sql: null, residual: null };
+    const children = conditions.map((child) => compileNode(child, env, depth + 1));
     if (node.op === "or") {
       if (children.some((c) => !c.sql && !c.residual)) return { sql: null, residual: null };
       if (children.some((c) => c.residual)) return { sql: null, residual: node };
@@ -60,7 +89,7 @@ function compileNode(node: FilterGroup | FilterCondition, env: FilterEnv, depth:
   }
 
   const prop = env.properties.get(node.property);
-  if (!prop) return { sql: null, residual: null };
+  if (!prop || isPendingCondition(node)) return { sql: null, residual: null };
   const core = propertyType(prop.type);
   const ctx: CompileCtx = {
     alias: env.aliasFor(prop.id),
@@ -109,13 +138,14 @@ export function evaluateFilter(
   if (!node) return true;
   if (depth > MAX_FILTER_DEPTH) return true;
   if (isGroup(node)) {
-    if (!node.conditions.length) return true;
+    const conditions = node.conditions.filter((c) => isGroup(c) || !isPendingCondition(c));
+    if (!conditions.length) return true;
     return node.op === "or"
-      ? node.conditions.some((c) => evaluateFilter(row, c, env, depth + 1))
-      : node.conditions.every((c) => evaluateFilter(row, c, env, depth + 1));
+      ? conditions.some((c) => evaluateFilter(row, c, env, depth + 1))
+      : conditions.every((c) => evaluateFilter(row, c, env, depth + 1));
   }
   const prop = env.properties.get(node.property);
-  if (!prop) return true;
+  if (!prop || isPendingCondition(node)) return true;
   const core = propertyType(prop.type);
   const ctx: EvalCtx = {
     operator: node.operator as FilterOperator,

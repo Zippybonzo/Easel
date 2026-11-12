@@ -1,6 +1,7 @@
 "use client";
 
 import { notionColors } from "@/lib/colors";
+import { apiGet } from "@/lib/fetcher";
 import { uploadFile } from "@/lib/upload";
 import { ArrowLeft, Loader2, Search, Shuffle, Upload, X } from "@/ui/icons";
 import dynamic from "next/dynamic";
@@ -56,6 +57,7 @@ export function IconPicker({
 
   if (tab === "Emoji" && !emojiData)
     import("@emoji-mart/data").then((m) => setEmojiData(m.default));
+  const customEmoji = useCustomEmoji(tab === "Emoji");
 
   const icons = (iconNames ?? [])
     .filter((n) => n.toLowerCase().includes(query.toLowerCase()))
@@ -223,7 +225,16 @@ export function IconPicker({
             skinTonePosition="search"
             navPosition="top"
             perLine={9}
-            onEmojiSelect={(e: any) => onChange({ type: "emoji", emoji: e.native })}
+            custom={
+              customEmoji.length ? [{ id: "custom", name: "Custom", emojis: customEmoji }] : []
+            }
+            onEmojiSelect={(e: any) =>
+              e.native
+                ? onChange({ type: "emoji", emoji: e.native })
+                : e.src
+                  ? onChange({ type: "file", fileId: String(e.id).replace(/^custom-/, "") })
+                  : undefined
+            }
           />
         ) : (
           <div className="flex h-[380px] items-center justify-center">
@@ -261,6 +272,48 @@ export function IconPicker({
       ) : null}
     </div>
   );
+}
+
+type PickerCustomEmoji = { id: string; name: string; keywords: string[]; skins: { src: string }[] };
+
+let customEmojiCache: { at: number; list: Promise<PickerCustomEmoji[]> } | null = null;
+
+if (typeof window !== "undefined")
+  window.addEventListener("easel:custom-emoji-changed", () => {
+    customEmojiCache = null;
+  });
+
+/** The workspace's custom emoji, shaped for emoji-mart's `custom` categories. */
+function useCustomEmoji(enabled: boolean): PickerCustomEmoji[] {
+  const [list, setList] = useState<PickerCustomEmoji[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    if (!customEmojiCache || Date.now() - customEmojiCache.at > 60_000)
+      customEmojiCache = {
+        at: Date.now(),
+        list: apiGet<{ emoji: { name: string; fileId: string }[] }>("/api/workspace/emoji")
+          .then((r) =>
+            r.emoji.map((e) => ({
+              id: `custom-${e.fileId}`,
+              name: e.name,
+              keywords: [e.name, "custom"],
+              skins: [{ src: `/api/files/${e.fileId}?v=thumb` }],
+            })),
+          )
+          .catch(() => {
+            customEmojiCache = null;
+            return [];
+          }),
+      };
+    let live = true;
+    customEmojiCache.list.then((v) => {
+      if (live) setList(v);
+    });
+    return () => {
+      live = false;
+    };
+  }, [enabled]);
+  return list;
 }
 
 export function teamspaceIconToValue(icon: string | null): PageIconValue {

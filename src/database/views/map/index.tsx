@@ -469,7 +469,7 @@ function Pin({
       style={{ left: x, top: y }}
     >
       <span
-        className="flex h-[30px] w-[30px] items-center justify-center rounded-full border-2 border-white text-white transition-transform duration-150 group-hover:scale-110 group-focus-visible:scale-110 group-focus-visible:ring-2 group-focus-visible:ring-[var(--accent-ring)]"
+        className="flex h-[30px] w-[30px] items-center justify-center rounded-full border-2 border-white text-white transition-transform duration-[var(--dur-fade)] group-hover:scale-110 group-focus-visible:scale-110 group-focus-visible:ring-2 group-focus-visible:ring-[var(--accent-ring)]"
         style={{
           background: fill,
           boxShadow: "rgba(15, 15, 15, 0.25) 0 2px 6px",

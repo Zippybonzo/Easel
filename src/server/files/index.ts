@@ -411,6 +411,10 @@ export async function fileAccess(
         !!(await first(
           "SELECT 1 AS found FROM teamspaces WHERE workspace_id = ? AND icon = ? LIMIT 1",
           [workspaceId, `file:${file.id}`],
+        )) ||
+        !!(await first(
+          "SELECT 1 AS found FROM workspace_emoji WHERE workspace_id = ? AND file_id = ? LIMIT 1",
+          [workspaceId, file.id],
         ))) &&
       (await isMember(workspaceId));
     out.set(

@@ -2,8 +2,16 @@ import { calendarDaysFromToday, dateFrag, dateMatches, dateOperators, zonedYmd }
 import type { PropertyCore } from "./registry.types";
 
 export type DateConfig = {
-  dateFormat: "relative" | "month_day_year" | "day_month_year" | "year_month_day" | "full";
-  timeFormat: "12" | "24";
+  /** `default` follows the viewer's locale ("Nov 14, 2026", "14 Nov 2026"). */
+  dateFormat:
+    | "default"
+    | "relative"
+    | "month_day_year"
+    | "day_month_year"
+    | "year_month_day"
+    | "full";
+  /** `default` follows the viewer's locale (12 hour in en-US, 24 hour in en-GB). */
+  timeFormat: "default" | "12" | "24";
   timezone?: string | null;
 };
 export type DateValue = {
@@ -21,6 +29,100 @@ export function viewerTimezone(): string {
   } catch {
     return "UTC";
   }
+}
+
+/** The viewer's locale. Everything that uses it renders on the client only. */
+export function viewerLocale(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().locale || "en-US";
+  } catch {
+    return "en-US";
+  }
+}
+
+export function localeUses12Hour(locale: string = viewerLocale()): boolean {
+  try {
+    const cycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle;
+    return cycle === "h12" || cycle === "h11";
+  } catch {
+    return false;
+  }
+}
+
+/** The order a locale writes numeric dates in, for input placeholders and parsing. */
+export function localeDateOrder(locale: string = viewerLocale()): "dmy" | "mdy" | "ymd" {
+  try {
+    const parts = new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      timeZone: "UTC",
+    }).formatToParts(Date.UTC(2026, 10, 14));
+    const order = parts
+      .filter((p) => p.type === "day" || p.type === "month" || p.type === "year")
+      .map((p) => p.type[0])
+      .join("");
+    return order === "mdy" || order === "ymd" ? order : "dmy";
+  } catch {
+    return "dmy";
+  }
+}
+
+const SUNDAY_REGIONS = new Set([
+  "US",
+  "CA",
+  "MX",
+  "BR",
+  "JP",
+  "KR",
+  "TW",
+  "HK",
+  "IL",
+  "PH",
+  "IN",
+  "ZA",
+  "AU",
+  "SA",
+  "AR",
+  "CO",
+  "PE",
+  "VE",
+  "GT",
+  "HN",
+  "NI",
+  "PA",
+  "PR",
+  "DO",
+  "SV",
+  "BO",
+  "PY",
+  "KE",
+  "TH",
+  "ID",
+  "PK",
+  "BD",
+]);
+
+/** 0 for Sunday, 1 for Monday, from the locale's week data where the browser has it. */
+export function localeWeekStart(locale: string = viewerLocale()): 0 | 1 {
+  try {
+    const intl = new Intl.Locale(locale) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay: number };
+      weekInfo?: { firstDay: number };
+      maximize: () => Intl.Locale;
+    };
+    const info = intl.getWeekInfo?.() ?? intl.weekInfo;
+    if (info) return info.firstDay === 1 ? 1 : 0;
+    const region = intl.maximize().region ?? "";
+    return SUNDAY_REGIONS.has(region) ? 0 : 1;
+  } catch {
+    return 1;
+  }
+}
+
+/** A date input placeholder in the locale's order, such as MM/DD/YYYY. */
+export function datePlaceholder(order: "dmy" | "mdy" | "ymd" = localeDateOrder()): string {
+  return order === "mdy" ? "MM/DD/YYYY" : order === "ymd" ? "YYYY/MM/DD" : "DD/MM/YYYY";
 }
 
 const MONTHS = [
@@ -41,11 +143,14 @@ const MONTHS = [
 export function formatDateValue(
   v: DateValue,
   cfg: DateConfig,
-  options: { timezone?: string | null; now?: Date } = {},
+  options: { timezone?: string | null; now?: Date; locale?: string } = {},
 ): string {
   if (!v?.start) return "";
   const tz = options.timezone ?? cfg.timezone ?? viewerTimezone();
   const now = options.now ?? new Date();
+  const locale = options.locale ?? viewerLocale();
+  const twelveHour =
+    cfg.timeFormat === "12" || (cfg.timeFormat !== "24" && localeUses12Hour(locale));
   const fmtOne = (iso: string) => {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "";
@@ -65,6 +170,9 @@ export function formatDateValue(
       case "full":
         base = `${MONTHS[m - 1]} ${day}, ${y}`;
         break;
+      case "day_month_year":
+        base = `${pad(day)}/${pad(m)}/${y}`;
+        break;
       case "relative": {
         const diff = calendarDaysFromToday(iso, now, tz);
         if (diff === 0) base = "Today";
@@ -74,18 +182,30 @@ export function formatDateValue(
         break;
       }
       default:
-        base = `${pad(day)}/${pad(m)}/${y}`;
+        base = localeDate(locale, y, m, day);
     }
     if (v.hasTime) {
       const hm = timeParts(d, tz);
-      base +=
-        cfg.timeFormat === "24"
-          ? ` ${pad(hm.h)}:${pad(hm.mi)}`
-          : ` ${((hm.h + 11) % 12) + 1}:${pad(hm.mi)} ${hm.h < 12 ? "AM" : "PM"}`;
+      base += twelveHour
+        ? ` ${((hm.h + 11) % 12) + 1}:${pad(hm.mi)} ${hm.h < 12 ? "AM" : "PM"}`
+        : ` ${pad(hm.h)}:${pad(hm.mi)}`;
     }
     return base;
   };
   return v.end ? `${fmtOne(v.start)} → ${fmtOne(v.end)}` : fmtOne(v.start);
+}
+
+function localeDate(locale: string, y: number, m: number, d: number): string {
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    }).format(Date.UTC(y, m - 1, d));
+  } catch {
+    return `${MONTHS[m - 1]!.slice(0, 3)} ${d}, ${y}`;
+  }
 }
 
 function timeParts(d: Date, tz: string): { h: number; mi: number } {
@@ -112,8 +232,8 @@ export function formatLooseDate(
   return formatDateValue(
     { start: iso, hasTime },
     {
-      dateFormat: (cfg?.dateFormat ?? "day_month_year") as DateConfig["dateFormat"],
-      timeFormat: (cfg?.timeFormat ?? "24") as DateConfig["timeFormat"],
+      dateFormat: (cfg?.dateFormat ?? "default") as DateConfig["dateFormat"],
+      timeFormat: (cfg?.timeFormat ?? "default") as DateConfig["timeFormat"],
     },
   );
 }
@@ -123,7 +243,7 @@ export const dateProperty: PropertyCore<DateConfig, DateValue> = {
   label: "Date",
   icon: "Calendar",
   group: "basic",
-  defaultConfig: () => ({ dateFormat: "day_month_year", timeFormat: "24", timezone: null }),
+  defaultConfig: () => ({ dateFormat: "default", timeFormat: "default", timezone: null }),
   empty: () => null,
   isEmpty: (v) => !v?.start,
   toText: (v, cfg) => formatDateValue(v, cfg),

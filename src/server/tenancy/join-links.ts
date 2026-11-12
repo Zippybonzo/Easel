@@ -1,5 +1,5 @@
 import { colorForUser } from "@/lib/colors";
-import { badRequest, conflict, notFound } from "@/lib/errors";
+import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { DAY, nowIso, plusMs } from "@/lib/time";
 import { hashPassword, validateLogin, validatePassword } from "../auth/password";
@@ -7,7 +7,9 @@ import { all, first, raw } from "../db/client";
 import { recordActivity } from "../db/queries/activity";
 import { bumpPermissionVersion } from "../permissions";
 import { rateLimit } from "../rate-limit";
+import { policyOf } from "../workspace-policy";
 import type { WorkspaceContext } from "./context";
+import { joinDefaultTeamspaces } from "./default-teamspaces";
 import { newToken } from "./invites";
 import {
   type WorkspaceRecord,
@@ -86,6 +88,7 @@ export async function findJoinTarget(
   const workspace = await getWorkspaceById(link.workspace_id);
   if (!workspace || workspace.status === "deleted") return { ok: false, reason: "not_found" };
   if (workspace.status !== "active") return { ok: false, reason: "paused" };
+  if (!policyOf(workspace.settingsJson).allowJoinLinks) return { ok: false, reason: "not_found" };
   return { ok: true, target: { link, workspace } };
 }
 
@@ -120,6 +123,8 @@ export async function createJoinLink(
   ctx: WorkspaceContext,
   input: { expiresInDays: number | null; maxUses: number | null },
 ): Promise<JoinLinkSummary> {
+  if (!policyOf(ctx.workspace.settingsJson).allowJoinLinks)
+    throw forbidden("Invite links are turned off in this workspace");
   const limit = await rateLimit(`joinlink:create:${ctx.workspace.id}`, 30, 3600, {
     durable: true,
   });
@@ -257,6 +262,7 @@ export async function claimJoinLink(
     const why = fresh ? joinLinkProblem(fresh, nowIso()) : "not_found";
     return { ok: false, reason: why ?? "workspace_full" };
   }
+  await joinDefaultTeamspaces(ws, [userId]);
   await bumpPermissionVersion(userId);
   await recordActivity({
     actorId: userId,
@@ -279,7 +285,13 @@ export type SignUpResult =
   | { ok: true; userId: string; workspace: WorkspaceRecord }
   | { ok: false; reason: JoinLinkFailure | SignUpProblem };
 
-export type SignUpProblem = "rate" | "taken" | "name" | "login" | "password";
+export type SignUpProblem =
+  | "rate"
+  | "taken"
+  | "name"
+  | "login"
+  | "password"
+  | "password_signup_off";
 
 export async function signUpWithJoinLink(input: SignUpInput): Promise<SignUpResult> {
   const limit = await rateLimit(`joinsignup:ip:${input.ipKey ?? "unknown"}`, 10, 3600, {
@@ -289,6 +301,8 @@ export async function signUpWithJoinLink(input: SignUpInput): Promise<SignUpResu
 
   const found = await findJoinTarget(input.token);
   if (!found.ok) return found;
+  if (!policyOf(found.target.workspace.settingsJson).allowPasswordSignup)
+    return { ok: false, reason: "password_signup_off" };
 
   const name = input.name.trim().replace(/\s+/g, " ");
   if (!name || name.length > NAME_MAX) return { ok: false, reason: "name" };

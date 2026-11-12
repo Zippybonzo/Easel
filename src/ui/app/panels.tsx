@@ -1,5 +1,6 @@
 "use client";
 
+import { describeActivity } from "@/lib/activity-labels";
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import { inlineToPlain } from "@/lib/rich-text";
@@ -24,7 +25,7 @@ import {
 } from "../history/api";
 import { type ListEntry, VersionList } from "../history/version-list";
 import { PanelError } from "../panel-error";
-import { Skeleton } from "../skeleton";
+import { PersonRowsSkeleton, Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 
@@ -175,11 +176,7 @@ export function HistoryPanel({ pageId }: { pageId: string }) {
         </Button>
       </Tooltip>
       {list.status === "loading" && !list.versions.length ? (
-        <div className="flex flex-col gap-2 p-2">
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-[80%]" />
-        </div>
+        <PersonRowsSkeleton rows={4} />
       ) : (
         <>
           <VersionList
@@ -250,13 +247,7 @@ export function UpdatesPanel({ pageId }: { pageId: string }) {
   if (failed)
     return <PanelError title="Could not load updates" onRetry={() => setAttempt((n) => n + 1)} />;
 
-  if (!items)
-    return (
-      <div className="flex flex-col gap-2 p-4">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-      </div>
-    );
+  if (!items) return <PersonRowsSkeleton rows={5} />;
 
   if (!items.length)
     return (
@@ -304,27 +295,7 @@ function describe(item: any): string {
     const to = valueText(item.new_value_json);
     return `changed ${item.property_name}${from ? ` from ${from}` : ""} to ${to || "empty"}`;
   }
-  const map: Record<string, string> = {
-    "page.created": "created this page",
-    "page.renamed": "renamed this page",
-    "page.moved": "moved this page",
-    "page.archived": "moved this page to trash",
-    "page.restored": "restored this page",
-    "page.published": "published this page",
-    "page.unpublished": "unpublished this page",
-    "page.locked": "changed the page lock",
-    "page.icon_changed": "changed the icon",
-    "page.cover_changed": "changed the cover",
-    "comment.created": "left a comment",
-    "comment.resolved": "resolved a comment",
-    "database.schema_changed": "changed the database schema",
-    "view.created": "added a view",
-    "view.changed": "updated a view",
-    "view.deleted": "deleted a view",
-    "version.restored": "restored an earlier version",
-    "form.submitted": "submitted a form response",
-  };
-  return map[item.kind] ?? item.kind;
+  return describeActivity(item.kind, "this page");
 }
 
 function valueText(raw: unknown): string {

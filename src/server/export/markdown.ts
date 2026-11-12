@@ -130,11 +130,22 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
           (block.children ?? []).map((c) => blocksToMarkdown(c.children ?? [], depth)).join("\n\n"),
         );
         break;
+      case "tabs":
+        out.push(
+          (block.children ?? [])
+            .map((tab) =>
+              [`### ${tabTitle(tab)}`, blocksToMarkdown(tab.children ?? [], depth)]
+                .filter(Boolean)
+                .join("\n\n"),
+            )
+            .join("\n\n"),
+        );
+        break;
       default:
         if (text) out.push(`${indent}${text}`);
         else out.push("");
     }
-    if (block.children?.length && !["syncedBlock", "columnList"].includes(block.type))
+    if (block.children?.length && !["syncedBlock", "columnList", "tabs"].includes(block.type))
       out.push(blocksToMarkdown(block.children, depth + 1));
     if (
       !["bulletListItem", "numberedListItem", "checkListItem", "toggleListItem"].includes(
@@ -144,6 +155,13 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
       numbering = 0;
   }
   return out.join("\n\n").replace(/\n{3,}/g, "\n\n");
+}
+
+/** A tab's title with its emoji icon in front, for exports that show tabs as headings. */
+export function tabTitle(tab: Block): string {
+  const icon = String(tab.props?.icon ?? "");
+  const emoji = icon && !/^(lucide|file):/.test(icon) ? `${icon} ` : "";
+  return `${emoji}${String(tab.props?.title ?? "") || "Untitled"}`;
 }
 
 function tableToMarkdown(block: Block): string {

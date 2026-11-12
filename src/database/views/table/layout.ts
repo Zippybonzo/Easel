@@ -3,6 +3,8 @@ import type { GroupResult, RowDTO } from "../../types";
 export const GROUP_HEIGHT = 42;
 export const ACTION_HEIGHT = 33;
 export const GUTTER_WIDTH = 64;
+/** Below this width the table drops its hover gutter, matching `max-sm:` in Tailwind. */
+export const NARROW_TABLE_QUERY = "(max-width: 639.98px)";
 export const ADD_COLUMN_WIDTH = 40;
 export const COLUMN_VIRTUAL_THRESHOLD = 30;
 

@@ -22,6 +22,7 @@ import { convertibleTypes, isDestructive } from "../convert";
 import { propertyRegistry } from "../properties/registry";
 import type { DatabaseStore } from "../store";
 import type { PropertyDTO } from "../types";
+import { dataOpsEntries } from "./data-ops/entries";
 import { propertyIcons } from "./layout-meta";
 import { PropertyConfigEditor } from "./property-config";
 
@@ -102,6 +103,7 @@ export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) 
         refresh();
       },
     },
+    ...dataOpsEntries(property),
     {
       type: "item",
       label: "Move left",

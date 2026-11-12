@@ -21,6 +21,7 @@ import {
   workspaceKeyPrefix,
 } from "../files";
 import { processFile } from "../files/variants";
+import { handleWebhookJob } from "../integrations/webhooks";
 import { type DigestItem, queueDiscordDm, readDigest, sendScheduledDm } from "../notifications/dm";
 import { materialiseShares } from "../permissions/materialise";
 import { filterVisiblePageIds, resolvePagePermission } from "../permissions/resolve";
@@ -77,6 +78,8 @@ export async function handleJob(job: Job): Promise<void> {
       return;
     case "gc_files":
       return handleGcFiles();
+    case "webhook_deliver":
+      return handleWebhookJob(job);
     case "repeat_templates":
       return handleRepeatTemplates();
     case "import_step":
@@ -88,6 +91,10 @@ export async function handleJob(job: Job): Promise<void> {
     case "automation": {
       const { handleAutomationJob } = await import("../automations/run");
       return handleAutomationJob(job);
+    }
+    case "data_operation": {
+      const { handleDataOperationJob } = await import("../data-ops/execute");
+      return handleDataOperationJob(job);
     }
     default:
       return;

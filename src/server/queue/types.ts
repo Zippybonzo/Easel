@@ -65,7 +65,17 @@ export type Job =
       actorId?: string | null;
       depth?: number;
       signature?: string;
-    };
+    }
+  | {
+      type: "webhook_deliver";
+      webhookId: string;
+      workspaceId: string;
+      event: import("../db/schema").WebhookEvent;
+      deliveryId: string;
+      occurredAt: string;
+      data: Record<string, unknown>;
+    }
+  | { type: "data_operation"; runId: string; databaseId: string };
 
 export type JobType = Job["type"];
 

@@ -11,6 +11,7 @@ import {
   getWorkspaceBySlug,
   isUsable,
 } from "../../tenancy/workspaces";
+import { publicSharingEnabled } from "../../workspace-policy";
 import { all, db, first } from "../client";
 import { type ShareRole, accessRequests, pageShares, pages, publishedPages } from "../schema";
 import { recordActivity } from "./activity";
@@ -171,7 +172,8 @@ export async function publicPagePath(workspaceId: string, slug: string): Promise
 
 export async function pageByWorkspaceSlug(workspaceSlug: string, slug: string) {
   const workspace = await getWorkspaceBySlug(workspaceSlug);
-  if (!workspace || !isUsable(workspace)) return null;
+  if (!workspace || !isUsable(workspace) || !publicSharingEnabled(workspace.settingsJson))
+    return null;
   const published = await db().query.publishedPages.findFirst({
     where: and(eq(publishedPages.workspaceId, workspace.id), eq(publishedPages.slug, slug)),
   });
@@ -184,7 +186,8 @@ export async function pageByLegacySlug(slug: string) {
   });
   if (!published?.workspaceId) return null;
   const workspace = await getWorkspaceById(published.workspaceId);
-  if (!workspace || !isUsable(workspace)) return null;
+  if (!workspace || !isUsable(workspace) || !publicSharingEnabled(workspace.settingsJson))
+    return null;
   return { published, workspace };
 }
 

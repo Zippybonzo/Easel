@@ -36,7 +36,7 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { useDroppable } from "@dnd-kit/core";
+import { useDndMonitor, useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type MouseEvent, memo, useMemo, useRef, useState } from "react";
@@ -51,6 +51,7 @@ import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import type { RowAction } from "../../ui/row-operations";
+import { useScrollEdges } from "../../ui/use-scroll-edges";
 import { useViewSelection } from "../../ui/use-view-selection";
 
 type CardSelection = {
@@ -87,6 +88,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
     [preview, fitImage, large, icons],
   );
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  useScrollEdges(scrollerRef, [!!groupProperty, groups?.length]);
   const order = useMemo(
     () =>
       (groups ?? [])
@@ -176,7 +178,7 @@ export function BoardView({ store }: { store: DatabaseStore }) {
         {selection.bar}
         <div
           ref={scrollerRef}
-          className="easel-snap-x easel-touch-scroll flex gap-4 overflow-x-auto easel-scroll pb-4 outline-none"
+          className="easel-snap-x easel-touch-scroll easel-edge-fade flex gap-4 overflow-x-auto easel-scroll pb-4 outline-none"
           {...selection.rootProps}
         >
           {columns.map((column) => (
@@ -247,6 +249,14 @@ function BoardColumn({
     data: { columnKey: column.key },
     disabled: readOnly,
   });
+  // The whole column lights up while a card is held over it or over any card in it.
+  const [heldOver, setHeldOver] = useState(false);
+  useDndMonitor({
+    onDragOver: ({ over }) => setHeldOver(over?.data.current?.columnKey === column.key),
+    onDragEnd: () => setHeldOver(false),
+    onDragCancel: () => setHeldOver(false),
+  });
+  const targeted = isOver || heldOver;
   const collapsed = !!view?.group?.collapsed?.includes(column.key);
   const setCollapsed = (next: boolean) => {
     if (!view) return;
@@ -514,11 +524,11 @@ function BoardColumn({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex min-h-[80px] flex-col gap-2 rounded-[10px] p-1 transition-colors",
-          isOver ? "bg-[var(--accent-bg)]" : "bg-[var(--bg-sidebar)]",
+          "flex min-h-[40px] flex-col gap-2 rounded-[10px] p-1 transition-colors",
+          targeted ? "bg-[var(--accent-bg)]" : "bg-[var(--bg-sidebar)]",
         )}
         style={
-          view?.options.colorColumns && column.color && !isOver
+          view?.options.colorColumns && column.color && !targeted
             ? { background: `color-mix(in srgb, var(--chip-${column.color}) 45%, transparent)` }
             : undefined
         }

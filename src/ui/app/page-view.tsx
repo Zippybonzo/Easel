@@ -6,10 +6,15 @@ import { debounce } from "@/lib/debounce";
 import { apiPatch } from "@/lib/fetcher";
 import { useImageReady } from "@/lib/motion";
 import {
+  DEFAULT_PAGE_STYLE,
+  LAYOUT_KEYS,
   PAGE_STYLE_EVENT,
+  type PageModule,
   type PageStyle,
   type PageStyleEventDetail,
-  pageStyleAttributes,
+  effectiveHeader,
+  moduleOn,
+  resetKeys,
 } from "@/lib/page-style";
 import { isEmptyDocument } from "@/templates/empty";
 import { requestComment } from "@/ui/comments/compose-request";
@@ -17,6 +22,7 @@ import {
   ImageMinus,
   ImagePlus,
   Info,
+  LayoutTemplate,
   Lock,
   MessageSquarePlus,
   Move,
@@ -41,18 +47,28 @@ import { EmptyPageStarter } from "../templates/empty-starter";
 import { useEmptyDocument } from "../templates/use-empty-document";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { PageBacklinks } from "../wiki/page-backlinks";
 import { PageExtras } from "../wiki/page-extras";
+import { usePageExtras } from "../wiki/use-page-extras";
 import { clearNavigation } from "./nav-intent";
 import {
-  PAGE_COLUMN_CLASS,
-  PAGE_ICON_BOX_CLASS,
-  PAGE_ICON_SIZE,
-  PAGE_TITLE_CLASS,
-  pageColumnStyle,
-  pageHeaderPadding,
-} from "./page-layout";
+  PAGE_ACTIONS_CLASS,
+  PAGE_DESCRIPTION_CLASS,
+  PAGE_TITLE_TEXT_CLASS,
+  PageFrame,
+  pageIconPixels,
+} from "./page-frame";
+import { OPEN_PAGE_LAYOUT_EVENT, PAGE_ICON_BOX_CLASS, rememberPageLayout } from "./page-layout";
+import { Byline, SubpagesList, usePageModuleData } from "./page-modules/blocks";
+import { PageDiscussion } from "./page-modules/discussion";
+import { type DocHeading, TocInline, TocRail, useDocumentHeadings } from "./page-modules/toc";
 import { useWorkspace } from "./providers";
 import { useShell } from "./shell";
+
+const PageLayoutPanel = dynamic(
+  () => import("./page-layout-panel").then((m) => m.PageLayoutPanel),
+  { ssr: false },
+);
 
 const PageEditor = memo(
   dynamic(() => import("@/editor/editor").then((m) => m.PageEditor), {
@@ -120,7 +136,7 @@ const PageAction = forwardRef<
     ref={ref}
     type="button"
     {...props}
-    className="easel-hover inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:bg-[var(--bg-active)] max-sm:w-[30px] max-sm:justify-center max-sm:px-0"
+    className="easel-hover easel-page-action inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium active:bg-[var(--bg-active)] max-sm:w-[30px] max-sm:justify-center max-sm:px-0"
   >
     <span className="flex h-[15px] w-[15px] items-center justify-center">{icon}</span>
     <span className="max-sm:sr-only">{children}</span>
@@ -185,6 +201,8 @@ type PageBodyProps = {
   viewId?: string;
   showStarter: boolean;
   editorRef: React.RefObject<HTMLDivElement | null>;
+  style: PageStyle;
+  headings: DocHeading[];
 };
 
 const PageBody = memo(function PageBody({
@@ -195,6 +213,8 @@ const PageBody = memo(function PageBody({
   viewId,
   showStarter,
   editorRef,
+  style,
+  headings,
 }: PageBodyProps) {
   const { user } = useWorkspace();
   // The editor mounts behind a page-shaped wireframe, which wipes away once it has content.
@@ -205,27 +225,30 @@ const PageBody = memo(function PageBody({
     () => ({ id: user.id, name: user.name, color: user.color, avatarUrl: user.avatarUrl }),
     [user.id, user.name, user.color, user.avatarUrl],
   );
+  const isPage = page.kind === "page";
+  const on = (id: PageModule) => isPage && moduleOn(style, id);
+  const { extras } = usePageExtras(page.id);
+  const tocOn = on("toc");
+  const moduleData = usePageModuleData(page.id, {
+    byline: on("byline"),
+    subpages: on("subpages"),
+  });
+  const propertiesInPanel = !!page.databaseId && style.propertiesPlacement === "panel";
+  const showProperties = !!page.databaseId && (!isPage || moduleOn(style, "properties"));
 
-  return (
+  const properties = page.databaseId ? (
+    <ErrorBoundary label="Properties" resetKey={page.id}>
+      <PropertiesStripStandalone
+        pageId={page.id}
+        databaseId={page.databaseId}
+        readOnly={!canEdit}
+      />
+    </ErrorBoundary>
+  ) : null;
+
+  const content = (
     <>
       {showStarter ? <EmptyPageStarter pageId={page.id} /> : null}
-
-      <ErrorBoundary label="Page details" compact resetKey={page.id}>
-        <PageExtras pageId={page.id} backlinks={backlinks} />
-      </ErrorBoundary>
-
-      {page.databaseId ? (
-        <div className="mb-6">
-          <ErrorBoundary label="Properties" resetKey={page.id}>
-            <PropertiesStripStandalone
-              pageId={page.id}
-              databaseId={page.databaseId}
-              readOnly={!canEdit}
-            />
-          </ErrorBoundary>
-        </div>
-      ) : null}
-
       {page.kind !== "database" || page.wiki ? (
         canEdit && !page.locked ? (
           <div ref={editorRef}>
@@ -271,6 +294,73 @@ const PageBody = memo(function PageBody({
       ) : null}
     </>
   );
+
+  const badgesOn = !isPage || moduleOn(style, "verification");
+  const modules = isPage ? style.modules : DEFAULT_PAGE_STYLE.modules;
+
+  const render = (id: PageModule) => {
+    switch (id) {
+      case "verification":
+        return badgesOn ? (
+          <ErrorBoundary key={id} label="Page details" compact resetKey={page.id}>
+            <PageExtras pageId={page.id} backlinks={[]} />
+          </ErrorBoundary>
+        ) : null;
+      case "backlinks":
+        return <PageBacklinks key={id} links={backlinks} mode={extras.backlinksMode} />;
+      case "properties":
+        return showProperties && !propertiesInPanel ? (
+          <div key={id} className="mb-6">
+            {properties}
+          </div>
+        ) : null;
+      case "discussion":
+        return on("discussion") ? (
+          <ErrorBoundary key={id} label="Comments" compact resetKey={page.id}>
+            <PageDiscussion pageId={page.id} canComment={canEdit} />
+          </ErrorBoundary>
+        ) : null;
+      case "toc":
+        return tocOn && style.tocMode === "inline" ? (
+          <TocInline key={id} headings={headings} editable={canEdit} />
+        ) : null;
+      case "subpages":
+        return on("subpages") ? (
+          <SubpagesList
+            key={id}
+            items={moduleData?.subpages ?? []}
+            loading={!moduleData}
+            view={style.subpagesView}
+            emptyHint={canEdit ? "Pages you add inside this one show up here" : null}
+          />
+        ) : null;
+      case "byline":
+        return on("byline") ? (
+          <Byline key={id} data={moduleData?.byline} loading={!moduleData} />
+        ) : null;
+      case "content":
+        return <div key={id}>{content}</div>;
+    }
+  };
+
+  const stack = (
+    <>
+      {badgesOn ? null : (
+        <ErrorBoundary label="Page details" compact resetKey={page.id}>
+          <PageExtras pageId={page.id} backlinks={[]} badges={false} />
+        </ErrorBoundary>
+      )}
+      {modules.map((m) => render(m.id))}
+    </>
+  );
+
+  if (!propertiesInPanel || !showProperties) return stack;
+  return (
+    <div className="easel-page-details">
+      <aside aria-label="Properties">{properties}</aside>
+      <div className="min-w-0">{stack}</div>
+    </div>
+  );
 });
 
 export function PageView({
@@ -294,6 +384,10 @@ export function PageView({
   const pickerRequested = useRef(false);
   const [draftPosition, setDraftPosition] = useState<number | null>(null);
   const [style, setStyle] = useState<PageStyle>(page.style);
+  const [fullWidth, setFullWidth] = useState(page.fullWidth);
+  const [smallText, setSmallText] = useState(page.smallText);
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  const articleRef = useRef<HTMLElement | null>(null);
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const coverRef = useRef<HTMLDivElement | null>(null);
@@ -374,14 +468,30 @@ export function PageView({
   }, [editable]);
 
   useEffect(() => setStyle(page.style), [page.id, JSON.stringify(page.style)]);
+  useEffect(() => setFullWidth(page.fullWidth), [page.id, page.fullWidth]);
+  useEffect(() => setSmallText(page.smallText), [page.id, page.smallText]);
+  useEffect(() => setLayoutOpen(false), [page.id]);
 
   useEffect(() => {
     const onStyle = (e: Event) => {
       const detail = (e as CustomEvent<PageStyleEventDetail>).detail;
-      if (detail?.pageId === page.id) setStyle(detail.style);
+      if (detail?.pageId !== page.id) return;
+      setStyle(detail.style);
+      if (detail.fullWidth !== undefined) setFullWidth(detail.fullWidth);
+      if (detail.smallText !== undefined) setSmallText(detail.smallText);
+    };
+    const onOpen = (e: Event) => {
+      const detail = (e as CustomEvent<{ pageId?: string }>).detail;
+      if (detail?.pageId !== page.id) return;
+      openPanel(null);
+      setLayoutOpen(true);
     };
     window.addEventListener(PAGE_STYLE_EVENT, onStyle);
-    return () => window.removeEventListener(PAGE_STYLE_EVENT, onStyle);
+    window.addEventListener(OPEN_PAGE_LAYOUT_EVENT, onOpen);
+    return () => {
+      window.removeEventListener(PAGE_STYLE_EVENT, onStyle);
+      window.removeEventListener(OPEN_PAGE_LAYOUT_EVENT, onOpen);
+    };
   }, [page.id]);
 
   useEffect(() => {
@@ -512,9 +622,28 @@ export function PageView({
         : titleFont === "sans"
           ? "var(--font-sans)"
           : undefined;
-  const centered = style.titleAlign === "center";
 
-  const columnStyle = pageColumnStyle(page.fullWidth || page.kind === "database");
+  const isPage = page.kind === "page";
+  const frameStyle = useMemo(
+    () => (isPage ? style : resetKeys(style, LAYOUT_KEYS)),
+    [isPage, style],
+  );
+  const showCover = !!cover && !frameStyle.coverHidden;
+  const header = effectiveHeader(frameStyle, showCover);
+  const descriptionShown = showDescription && !frameStyle.descriptionHidden;
+  const tocOn = isPage && moduleOn(frameStyle, "toc");
+  const headings = useDocumentHeadings(articleRef, tocOn);
+  const livePage = useMemo(() => ({ ...page, fullWidth, smallText }), [page, fullWidth, smallText]);
+
+  useEffect(() => {
+    if (!isPage) return;
+    rememberPageLayout(page.id, {
+      style,
+      cover,
+      hasDescription: !!description,
+      fullWidth,
+    });
+  }, [page.id, isPage, style, cover, !!description, fullWidth]);
 
   const keepFocusForPicker = (event: Event) => {
     if (!pickerRequested.current) return;
@@ -531,347 +660,380 @@ export function PageView({
     requestAnimationFrame(() => descriptionRef.current?.focus());
   };
 
-  return (
-    <article
-      className={cn("pb-32", cover && "-mt-[var(--topbar-height)]")}
-      data-has-cover={!!cover}
-      {...pageStyleAttributes(style)}
-    >
-      {cover ? (
-        <ContextMenu>
-          <ContextMenuTrigger asChild disabled={!canEdit || repositioning}>
+  const coverElement = cover ? (
+    <ContextMenu>
+      <ContextMenuTrigger asChild disabled={!canEdit || repositioning}>
+        <div
+          ref={coverRef}
+          onPointerDown={startReposition}
+          data-ready={coverReady}
+          className={cn(
+            "easel-page-cover easel-cover-bg group relative w-full",
+            repositioning ? "cursor-grab touch-none active:cursor-grabbing" : null,
+          )}
+          style={coverStyle}
+        >
+          {repositioning ? (
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[2] -translate-y-1/2 text-center text-[13px] font-medium text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]">
+              Drag image to reposition
+            </div>
+          ) : null}
+          {canEdit || credit ? (
             <div
-              ref={coverRef}
-              onPointerDown={startReposition}
-              data-ready={coverReady}
-              className={cn(
-                "easel-cover-bg group relative w-full",
-                repositioning ? "cursor-grab touch-none active:cursor-grabbing" : null,
-              )}
-              style={{
-                ...coverStyle,
-                height: "var(--cover-height)",
-                paddingTop: "var(--topbar-height)",
-              }}
+              className="easel-cover-controls absolute bottom-3 right-0 z-[2] flex flex-wrap items-center justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+              data-active={repositioning || coverMenuOpen}
             >
               {repositioning ? (
-                <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[13px] font-medium text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.7)]">
-                  Drag image to reposition
-                </div>
-              ) : null}
-              {canEdit || credit ? (
-                <div
-                  className="absolute bottom-3 right-0 z-[2] flex flex-wrap items-center justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
-                  data-active={repositioning || coverMenuOpen}
-                >
-                  {repositioning ? (
+                <>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    className="bg-[var(--bg-primary)]"
+                    onClick={() => {
+                      setRepositioning(false);
+                      setDraftPosition(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="primary"
+                    onClick={async () => {
+                      const next = { ...cover, position } as CoverValue;
+                      setRepositioning(false);
+                      setDraftPosition(null);
+                      setCover(next);
+                      await patch({ cover: next });
+                    }}
+                  >
+                    Save position
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {credit ? <CoverCreditLink credit={credit} /> : null}
+                  {canEdit ? (
                     <>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        className="bg-[var(--bg-primary)]"
-                        onClick={() => {
-                          setRepositioning(false);
-                          setDraftPosition(null);
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="primary"
-                        onClick={async () => {
-                          const next = { ...cover, position } as CoverValue;
-                          setRepositioning(false);
-                          setDraftPosition(null);
-                          setCover(next);
-                          await patch({ cover: next });
-                        }}
-                      >
-                        Save position
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      {credit ? <CoverCreditLink credit={credit} /> : null}
-                      {canEdit ? (
-                        <>
-                          <Popover open={coverMenuOpen} onOpenChange={setCoverMenuOpen}>
-                            <PopoverTrigger asChild>
-                              <Button
-                                size="xs"
-                                variant="outline"
-                                className="bg-[var(--bg-primary)]"
-                              >
-                                Change cover
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent align="end">
-                              <CoverPicker
-                                onChange={async (next) => {
-                                  setCover(next);
-                                  await patch({ cover: next });
-                                }}
-                                onRemove={async () => {
-                                  setCover(null);
-                                  await patch({ cover: null });
-                                }}
-                              />
-                            </PopoverContent>
-                          </Popover>
-                          {coverImage ? (
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              className="bg-[var(--bg-primary)]"
-                              onClick={() => setRepositioning(true)}
-                            >
-                              Reposition
-                            </Button>
-                          ) : null}
-                        </>
+                      <Popover open={coverMenuOpen} onOpenChange={setCoverMenuOpen}>
+                        <PopoverTrigger asChild>
+                          <Button size="xs" variant="outline" className="bg-[var(--bg-primary)]">
+                            Change cover
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="end">
+                          <CoverPicker
+                            onChange={async (next) => {
+                              setCover(next);
+                              await patch({ cover: next });
+                            }}
+                            onRemove={async () => {
+                              setCover(null);
+                              await patch({ cover: null });
+                            }}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                      {coverImage ? (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="bg-[var(--bg-primary)]"
+                          onClick={() => setRepositioning(true)}
+                        >
+                          Reposition
+                        </Button>
                       ) : null}
                     </>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </ContextMenuTrigger>
-          <ContextMenuContent onCloseAutoFocus={keepFocusForPicker}>
-            <ContextMenuEntries
-              entries={[
-                {
-                  type: "item",
-                  label: "Change cover",
-                  icon: <ImagePlus size={15} />,
-                  onSelect: () => openPicker(() => setCoverMenuOpen(true)),
-                },
-                !!coverImage && {
-                  type: "item",
-                  label: "Reposition",
-                  icon: <Move size={15} />,
-                  onSelect: () => setRepositioning(true),
-                },
-                { type: "separator" },
-                {
-                  type: "item",
-                  label: "Remove cover",
-                  icon: <ImageMinus size={15} />,
-                  danger: true,
-                  onSelect: async () => {
-                    setCover(null);
-                    await patch({ cover: null });
-                  },
-                },
-              ]}
-            />
-          </ContextMenuContent>
-        </ContextMenu>
-      ) : null}
-
-      <div ref={columnRef} className={cn("group/page", PAGE_COLUMN_CLASS)} style={columnStyle}>
-        <div
-          className={cn(
-            "flex flex-col",
-            centered && "items-center text-center",
-            pageHeaderPadding(!!cover, !!icon),
-          )}
-        >
-          {icon ? (
-            <div className={cn("relative z-[1] w-fit", cover && "-mt-[42px]")}>
-              <Popover open={iconPickerOpen} onOpenChange={setIconPickerOpen}>
-                <ContextMenu>
-                  <ContextMenuTrigger asChild disabled={!canEdit}>
-                    <PopoverTrigger asChild disabled={!canEdit}>
-                      <button
-                        type="button"
-                        className={cn(
-                          "easel-hover rounded-[10px] hover:bg-[var(--bg-hover)]",
-                          PAGE_ICON_BOX_CLASS,
-                          centered && "ml-0",
-                        )}
-                        aria-label="Change page icon"
-                      >
-                        <PageIcon icon={icon} size={PAGE_ICON_SIZE} kind={page.kind} />
-                      </button>
-                    </PopoverTrigger>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent onCloseAutoFocus={keepFocusForPicker}>
-                    <ContextMenuEntries
-                      entries={[
-                        {
-                          type: "item",
-                          label: "Change icon",
-                          icon: <SmilePlus size={15} />,
-                          onSelect: () => openPicker(() => setIconPickerOpen(true)),
-                        },
-                        !cover && {
-                          type: "item",
-                          label: "Add cover",
-                          icon: <ImagePlus size={15} />,
-                          onSelect: () => openPicker(() => setAddCoverOpen(true)),
-                        },
-                        { type: "separator" },
-                        {
-                          type: "item",
-                          label: "Remove icon",
-                          icon: <Trash2 size={15} />,
-                          danger: true,
-                          onSelect: async () => {
-                            setIcon(null);
-                            await patch({ icon: null });
-                          },
-                        },
-                      ]}
-                    />
-                  </ContextMenuContent>
-                </ContextMenu>
-                <PopoverContent>
-                  <IconPicker
-                    value={icon}
-                    onChange={async (next) => {
-                      setIcon(next);
-                      await patch({ icon: next });
-                    }}
-                    onRemove={async () => {
-                      setIcon(null);
-                      await patch({ icon: null });
-                    }}
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
-          ) : null}
-
-          <div className="mt-2 flex min-h-[28px] items-center gap-1">
-            {canEdit ? (
-              <div className="-ml-1.5 flex flex-wrap items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/page:opacity-100 [@media(pointer:coarse)]:opacity-100">
-                {!icon ? (
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <PageAction icon={<Smile size={15} />}>Add icon</PageAction>
-                    </PopoverTrigger>
-                    <PopoverContent>
-                      <IconPicker
-                        onChange={async (next) => {
-                          setIcon(next);
-                          await patch({ icon: next });
-                        }}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                ) : null}
-                {!cover ? (
-                  <Popover open={addCoverOpen} onOpenChange={setAddCoverOpen}>
-                    <PopoverTrigger asChild>
-                      <PageAction icon={<ImagePlus size={15} />}>Add cover</PageAction>
-                    </PopoverTrigger>
-                    <PopoverContent>
-                      <CoverPicker
-                        onChange={async (next) => {
-                          setCover(next);
-                          await patch({ cover: next });
-                        }}
-                        onRemove={() => setCover(null)}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                ) : null}
-                {!showDescription ? (
-                  <PageAction icon={<Info size={15} />} onClick={openDescription}>
-                    Add description
-                  </PageAction>
-                ) : null}
-                <PageAction
-                  icon={<MessageSquarePlus size={15} />}
-                  onClick={() => {
-                    openPanel("comments");
-                    requestComment({ kind: "compose", pageId: page.id, blockId: null, quote: "" });
-                  }}
-                >
-                  Add comment
-                </PageAction>
-              </div>
-            ) : null}
-            {page.locked ? (
-              <Tooltip label="This page is locked">
-                <span className="flex items-center gap-1 px-1.5 text-[12px] text-[var(--text-tertiary)]">
-                  <Lock size={12} /> Locked
-                </span>
-              </Tooltip>
-            ) : null}
-          </div>
-
-          <textarea
-            ref={titleRef}
-            data-bare
-            value={title}
-            readOnly={!editable}
-            placeholder="Untitled"
-            rows={1}
-            className={cn(
-              PAGE_TITLE_CLASS,
-              "resize-none overflow-hidden bg-transparent text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]",
-              centered && "text-center",
-            )}
-            style={{ fontFamily }}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              saveTitle(e.target.value);
-              showTitle(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
-              if (
-                e.key === "Enter" ||
-                (e.key === "ArrowDown" &&
-                  plain &&
-                  editable &&
-                  hasEditor &&
-                  caretOnLastLine(e.currentTarget))
-              ) {
-                e.preventDefault();
-                window.dispatchEvent(new CustomEvent("easel:focus-editor-start"));
-              }
-            }}
-          />
-
-          {showDescription ? (
-            <textarea
-              ref={descriptionRef}
-              data-bare
-              value={description}
-              readOnly={!canEdit || page.locked}
-              placeholder="Add a description"
-              rows={1}
-              className={cn(
-                "mt-1 w-full resize-none overflow-hidden bg-transparent text-[14px] leading-[20px] text-[var(--text-secondary)] outline-none placeholder:text-[var(--text-quaternary)]",
-                centered && "text-center",
+                  ) : null}
+                </>
               )}
-              onChange={(e) => {
-                setDescription(e.target.value);
-                saveDescription(e.target.value);
-              }}
-              onBlur={() => {
-                if (!description.trim()) setShowDescription(false);
-              }}
-            />
+            </div>
           ) : null}
-          <div className="mb-2" />
         </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent onCloseAutoFocus={keepFocusForPicker}>
+        <ContextMenuEntries
+          entries={[
+            {
+              type: "item",
+              label: "Change cover",
+              icon: <ImagePlus size={15} />,
+              onSelect: () => openPicker(() => setCoverMenuOpen(true)),
+            },
+            !!coverImage && {
+              type: "item",
+              label: "Reposition",
+              icon: <Move size={15} />,
+              onSelect: () => setRepositioning(true),
+            },
+            { type: "separator" },
+            {
+              type: "item",
+              label: "Remove cover",
+              icon: <ImageMinus size={15} />,
+              danger: true,
+              onSelect: async () => {
+                setCover(null);
+                await patch({ cover: null });
+              },
+            },
+          ]}
+        />
+      </ContextMenuContent>
+    </ContextMenu>
+  ) : null;
 
+  const iconElement = icon ? (
+    <Popover open={iconPickerOpen} onOpenChange={setIconPickerOpen}>
+      <ContextMenu>
+        <ContextMenuTrigger asChild disabled={!canEdit}>
+          <PopoverTrigger asChild disabled={!canEdit}>
+            <button
+              type="button"
+              className={cn(
+                "easel-hover rounded-[10px] hover:bg-[var(--bg-hover)]",
+                PAGE_ICON_BOX_CLASS,
+              )}
+              aria-label="Change page icon"
+            >
+              <PageIcon icon={icon} size={pageIconPixels(frameStyle)} kind={page.kind} />
+            </button>
+          </PopoverTrigger>
+        </ContextMenuTrigger>
+        <ContextMenuContent onCloseAutoFocus={keepFocusForPicker}>
+          <ContextMenuEntries
+            entries={[
+              {
+                type: "item",
+                label: "Change icon",
+                icon: <SmilePlus size={15} />,
+                onSelect: () => openPicker(() => setIconPickerOpen(true)),
+              },
+              !cover && {
+                type: "item",
+                label: "Add cover",
+                icon: <ImagePlus size={15} />,
+                onSelect: () => openPicker(() => setAddCoverOpen(true)),
+              },
+              { type: "separator" },
+              {
+                type: "item",
+                label: "Remove icon",
+                icon: <Trash2 size={15} />,
+                danger: true,
+                onSelect: async () => {
+                  setIcon(null);
+                  await patch({ icon: null });
+                },
+              },
+            ]}
+          />
+        </ContextMenuContent>
+      </ContextMenu>
+      <PopoverContent>
+        <IconPicker
+          value={icon}
+          onChange={async (next) => {
+            setIcon(next);
+            await patch({ icon: next });
+          }}
+          onRemove={async () => {
+            setIcon(null);
+            await patch({ icon: null });
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  ) : null;
+
+  const actions = (
+    <div className={PAGE_ACTIONS_CLASS}>
+      {canEdit ? (
+        <div className="-ml-1.5 flex flex-wrap items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/page:opacity-100 [@media(pointer:coarse)]:opacity-100">
+          {!icon && header !== "minimal" ? (
+            <Popover>
+              <PopoverTrigger asChild>
+                <PageAction icon={<Smile size={15} />}>Add icon</PageAction>
+              </PopoverTrigger>
+              <PopoverContent>
+                <IconPicker
+                  onChange={async (next) => {
+                    setIcon(next);
+                    await patch({ icon: next });
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+          ) : null}
+          {!cover ? (
+            <Popover open={addCoverOpen} onOpenChange={setAddCoverOpen}>
+              <PopoverTrigger asChild>
+                <PageAction icon={<ImagePlus size={15} />}>Add cover</PageAction>
+              </PopoverTrigger>
+              <PopoverContent>
+                <CoverPicker
+                  onChange={async (next) => {
+                    setCover(next);
+                    await patch({ cover: next });
+                  }}
+                  onRemove={() => setCover(null)}
+                />
+              </PopoverContent>
+            </Popover>
+          ) : null}
+          {!showDescription && !frameStyle.descriptionHidden ? (
+            <PageAction icon={<Info size={15} />} onClick={openDescription}>
+              Add description
+            </PageAction>
+          ) : null}
+          <PageAction
+            icon={<MessageSquarePlus size={15} />}
+            onClick={() => {
+              openPanel("comments");
+              requestComment({ kind: "compose", pageId: page.id, blockId: null, quote: "" });
+            }}
+          >
+            Add comment
+          </PageAction>
+          {isPage ? (
+            <PageAction
+              icon={<LayoutTemplate size={15} />}
+              aria-expanded={layoutOpen}
+              onClick={() => {
+                openPanel(null);
+                setLayoutOpen(true);
+              }}
+            >
+              Customize
+            </PageAction>
+          ) : null}
+        </div>
+      ) : null}
+      {page.locked ? (
+        <Tooltip label="This page is locked">
+          <span className="easel-page-action flex items-center gap-1 px-1.5 text-[12px]">
+            <Lock size={12} /> Locked
+          </span>
+        </Tooltip>
+      ) : null}
+    </div>
+  );
+
+  const titleElement = (
+    <textarea
+      ref={titleRef}
+      data-bare
+      value={title}
+      readOnly={!editable}
+      placeholder="Untitled"
+      rows={1}
+      className={cn(
+        PAGE_TITLE_TEXT_CLASS,
+        "resize-none overflow-hidden bg-transparent text-[var(--text-primary)] outline-none placeholder:text-[var(--text-quaternary)]",
+      )}
+      style={{ fontFamily }}
+      onChange={(e) => {
+        setTitle(e.target.value);
+        saveTitle(e.target.value);
+        showTitle(e.target.value);
+      }}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        const plain = !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey;
+        if (
+          e.key === "Enter" ||
+          (e.key === "ArrowDown" &&
+            plain &&
+            editable &&
+            hasEditor &&
+            caretOnLastLine(e.currentTarget))
+        ) {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent("easel:focus-editor-start"));
+        }
+      }}
+    />
+  );
+
+  const descriptionElement = descriptionShown ? (
+    <textarea
+      ref={descriptionRef}
+      data-bare
+      value={description}
+      readOnly={!canEdit || page.locked}
+      placeholder="Add a description"
+      rows={1}
+      className={cn(
+        PAGE_DESCRIPTION_CLASS,
+        "resize-none overflow-hidden bg-transparent outline-none placeholder:text-[var(--text-quaternary)]",
+      )}
+      onChange={(e) => {
+        setDescription(e.target.value);
+        saveDescription(e.target.value);
+      }}
+      onBlur={() => {
+        if (!description.trim()) setShowDescription(false);
+      }}
+    />
+  ) : null;
+
+  return (
+    <>
+      <PageFrame
+        ref={articleRef}
+        headRef={columnRef}
+        style={frameStyle}
+        kind={page.kind}
+        hasCover={showCover}
+        hasIcon={!!icon}
+        fullWidth={fullWidth}
+        cover={coverElement}
+        icon={iconElement}
+        actions={actions}
+        title={titleElement}
+        description={descriptionElement}
+        mainExtraWidth={
+          page.databaseId && isPage && frameStyle.propertiesPlacement === "panel" ? 300 : 0
+        }
+        rail={
+          tocOn && frameStyle.tocMode === "rail" ? (
+            <TocRail headings={headings} articleRef={articleRef} />
+          ) : null
+        }
+      >
         <PageBody
-          page={page}
+          page={livePage}
           document={initialDocument}
           canEdit={canEdit}
           backlinks={backlinks}
           viewId={viewId}
           showStarter={showStarter}
           editorRef={editorRef}
+          style={frameStyle}
+          headings={headings}
         />
-      </div>
-    </article>
+      </PageFrame>
+      {layoutOpen && canEdit && isPage ? (
+        <PageLayoutPanel
+          page={{
+            id: page.id,
+            kind: page.kind,
+            font: page.font,
+            databaseId: page.databaseId,
+            hasCover: !!cover,
+            coverImage,
+            coverGradient: cover?.type === "gradient" ? cover.id : null,
+            hasIcon: !!icon,
+            hasDescription: !!description,
+          }}
+          style={style}
+          fullWidth={fullWidth}
+          smallText={smallText}
+          onClose={() => setLayoutOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }
 

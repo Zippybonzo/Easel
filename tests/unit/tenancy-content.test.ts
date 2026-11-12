@@ -638,9 +638,9 @@ describe("updates", () => {
 
   it("keeps workspace-wide events away from guests", async () => {
     asUser("abe", A);
-    expect(textsOf(await UpdatesPage())).toContain("member.joined");
+    expect(textsOf(await UpdatesPage())).toContain("joined the workspace");
     asUser("agu", A);
-    expect(textsOf(await UpdatesPage())).not.toContain("member.joined");
+    expect(textsOf(await UpdatesPage())).not.toContain("joined the workspace");
   });
 });
 

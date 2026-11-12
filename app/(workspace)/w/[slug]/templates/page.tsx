@@ -31,11 +31,7 @@ export default async function TemplatesPage() {
         ]}
         meta={null}
       />
-      <div className="mx-auto w-full max-w-[1080px] px-6 py-12 sm:px-12">
-        <h1 className="mb-1 text-[28px] font-bold">Templates</h1>
-        <p className="mb-6 text-[14px] text-[var(--text-secondary)]">
-          Start a new page from a template. Database templates live inside their database.
-        </p>
+      <div className="mx-auto w-full max-w-[1080px] px-4 py-8 sm:px-12 sm:py-10">
         <Dialog open={false}>
           {/* The gallery's headings are Radix dialog titles, which throw outside a dialog. */}
           <TemplateGallery
@@ -43,9 +39,10 @@ export default async function TemplatesPage() {
             className="mb-10 h-[min(680px,80vh)] overflow-hidden rounded-[12px] border border-[var(--border)]"
           />
         </Dialog>
-        <h2 className="mb-2 text-[14px] font-medium text-[var(--text-secondary)]">
-          Database templates
-        </h2>
+        <h2 className="text-[14px] font-medium text-[var(--text-secondary)]">Database templates</h2>
+        <p className="mb-2 text-[13px] text-[var(--text-tertiary)]">
+          These live inside their database. Open one to edit it.
+        </p>
         <div className="flex flex-col">
           {shown.map((t: any) => (
             <PageLink

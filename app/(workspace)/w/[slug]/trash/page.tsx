@@ -23,7 +23,7 @@ export default async function TrashPage() {
         ]}
         meta={null}
       />
-      <div className="mx-auto w-full max-w-[760px] px-12 py-12">
+      <div className="mx-auto w-full max-w-[760px] px-4 py-8 sm:px-12 sm:py-12">
         <h1 className="mb-1 text-[28px] font-bold">Trash</h1>
         <p className="mb-6 text-[14px] text-[var(--text-secondary)]">
           Pages here are deleted for good after 30 days.

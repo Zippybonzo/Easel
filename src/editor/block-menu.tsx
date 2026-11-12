@@ -4,6 +4,8 @@ import { inlineToPlain } from "@/lib/rich-text";
 import { useShell } from "@/ui/app/shell";
 import { requestComment } from "@/ui/comments/compose-request";
 import {
+  AlignLeft,
+  ArrowLeftRight,
   ArrowLeftToLine,
   ArrowRightToLine,
   Copy,
@@ -12,6 +14,7 @@ import {
   type LucideIcon,
   MessageSquareText,
   Palette,
+  PanelTop,
   RefreshCw,
   Repeat2,
   Trash2,
@@ -69,6 +72,7 @@ const BLOCK_LABELS: Record<string, string> = {
   formEmbed: "Form",
   whiteboard: "Whiteboard",
   pageBreak: "Page break",
+  tabs: "Tabs",
 };
 
 export function blockLink(blockId: string) {
@@ -138,6 +142,7 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
           ))}
         </HandleSubMenu>
       ) : null}
+      {block.type === "tabs" && editor.isEditable ? <TabsOptions block={block} /> : null}
       <BlockColorMenuItem {...props} icon={icon(Palette)} />
       <TableRowHeaderItem {...(props as any)}>Header row</TableRowHeaderItem>
       <TableColumnHeaderItem {...(props as any)}>Header column</TableColumnHeaderItem>
@@ -216,5 +221,44 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
         <Shortcut>Del</Shortcut>
       </Components.Generic.Menu.Item>
     </DragHandleMenu>
+  );
+}
+
+function TabsOptions({ block }: { block: any }) {
+  const Components = useComponentsContext()!;
+  const editor = useBlockNoteEditor<any, any, any>();
+  const set = (props: Record<string, unknown>) => editor.updateBlock(block.id, { props } as any);
+  const style = block.props?.tabStyle ?? "underline";
+  const align = block.props?.align ?? "left";
+  return (
+    <>
+      <HandleSubMenu label="Tab style" icon={icon(PanelTop)}>
+        <HandleSubItem
+          checked={style === "underline"}
+          onSelect={() => set({ tabStyle: "underline" })}
+        >
+          Underline
+        </HandleSubItem>
+        <HandleSubItem checked={style === "pills"} onSelect={() => set({ tabStyle: "pills" })}>
+          Pills
+        </HandleSubItem>
+      </HandleSubMenu>
+      <HandleSubMenu label="Alignment" icon={icon(AlignLeft)}>
+        <HandleSubItem checked={align === "left"} onSelect={() => set({ align: "left" })}>
+          Left
+        </HandleSubItem>
+        <HandleSubItem checked={align === "center"} onSelect={() => set({ align: "center" })}>
+          Center
+        </HandleSubItem>
+      </HandleSubMenu>
+      <Components.Generic.Menu.Item
+        className="bn-menu-item"
+        icon={icon(ArrowLeftRight)}
+        checked={!!block.props?.fullWidth}
+        onClick={() => set({ fullWidth: !block.props?.fullWidth })}
+      >
+        Full-width tabs
+      </Components.Generic.Menu.Item>
+    </>
   );
 }

@@ -43,7 +43,15 @@ import {
   stickyStyle,
 } from "./cell";
 import { clipboardMatrix, serialiseHTML, serialiseTSV } from "./clipboard";
-import { inPopper, isTextField, isWindow, scrollHostBy, scrollParentOf, viewportOf } from "./dom";
+import {
+  inPopper,
+  isTextField,
+  isWindow,
+  onTitleText,
+  scrollHostBy,
+  scrollParentOf,
+  viewportOf,
+} from "./dom";
 import {
   type CellPos,
   type GridRange,
@@ -62,6 +70,7 @@ import {
   GUTTER_WIDTH,
   type GridItem,
   type GridSection,
+  NARROW_TABLE_QUERY,
   buildItems,
   buildSections,
   frozenCount,
@@ -97,6 +106,17 @@ const TYPE_TO_EDIT = new Set([
   "relation",
 ]);
 const CLICK_TOGGLES = new Set(["checkbox", "button"]);
+// Like Notion, these open their picker on the first click instead of selecting first.
+const OPEN_ON_CLICK = new Set([
+  "select",
+  "multi_select",
+  "status",
+  "person",
+  "date",
+  "relation",
+  "files",
+  "place",
+]);
 // Presses here keep their own meaning; anywhere else in the table starts a rectangle.
 const NO_MARQUEE = [
   "[data-cell]",
@@ -145,6 +165,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   const cancelEdit = useRef(false);
   const drag = useRef<{ section: string } | null>(null);
   const pendingEdit = useRef(false);
+  const caretX = useRef<number | null>(null);
   const [collapsedLocal, setCollapsedLocal] = useState<Set<string> | null>(null);
   const collapsed = useMemo(
     () => collapsedLocal ?? new Set(view?.group?.collapsed ?? []),
@@ -185,7 +206,8 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     options.frozenPropertyId,
     titleId,
   );
-  const lefts = useMemo(() => stickyLefts(widths, frozen, GUTTER_WIDTH), [widths, frozen]);
+  const gutter = useGutterWidth();
+  const lefts = useMemo(() => stickyLefts(widths, frozen, gutter), [widths, frozen, gutter]);
   const colOffsets = useMemo(() => prefixOffsets(widths), [widths]);
   const colWin = useColumnWindow(scrollerRef, headerRef, widths, frozen);
   const rowHeight = ROW_HEIGHTS[view?.options.rowHeight ?? "small"];
@@ -382,11 +404,11 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     if (scroller && pos.c >= frozen) {
       const left = scroller.scrollLeft;
       scroller.scrollLeft += scrollToReveal({
-        start: GUTTER_WIDTH + colOffsets[pos.c]!,
-        end: GUTTER_WIDTH + colOffsets[pos.c + 1]!,
+        start: gutter + colOffsets[pos.c]!,
+        end: gutter + colOffsets[pos.c + 1]!,
         viewStart: left,
         viewEnd: left + scroller.clientWidth,
-        padStart: GUTTER_WIDTH + colOffsets[frozen]!,
+        padStart: gutter + colOffsets[frozen]!,
         padEnd: 8,
       });
     }
@@ -671,6 +693,11 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       selection: () => latest.current.selection(),
       rowsChanged: (ids, action) => latest.current.rowsChanged(ids, action),
       measure: anyWrap ? measure : undefined,
+      takeCaretX: () => {
+        const x = caretX.current;
+        caretX.current = null;
+        return x;
+      },
     }),
     [readOnly, anyWrap, measure],
   );
@@ -951,7 +978,13 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       isSingleCell(resolved.range) &&
       resolved.anchor.r === hit.pos.r &&
       resolved.anchor.c === hit.pos.c;
-    pendingEdit.current = same && !!property && !CLICK_TOGGLES.has(property.type);
+    const firstClick =
+      !e.shiftKey &&
+      !!property &&
+      (OPEN_ON_CLICK.has(property.type) ||
+        (property.type === "title" && onTitleText(e.target, e.clientX)));
+    pendingEdit.current = (same || firstClick) && !!property && !CLICK_TOGGLES.has(property.type);
+    caretX.current = property?.type === "title" ? e.clientX : null;
     if (e.shiftKey && resolved && resolved.section === hit.section)
       select(hit.section, resolved.anchor, hit.pos);
     else select(hit.section, hit.pos);
@@ -1067,7 +1100,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             className="flex h-[33px] border-b border-[var(--border)] [--row-tint:transparent]"
           >
             <div className={gutterClass} style={gutterStyle} />
-            <div className="sticky" style={{ left: GUTTER_WIDTH }}>
+            <div className="sticky" style={{ left: "var(--table-gutter, 64px)" }}>
               <LoadMore
                 onLoad={() => (groups ? store.loadMoreGroup(item.section) : store.loadMore())}
                 loading={store.loadingMore}
@@ -1087,7 +1120,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             <button
               type="button"
               className="easel-hover sticky flex h-full items-center gap-1.5 rounded-[8px] pl-[2px] pr-3 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-              style={{ left: GUTTER_WIDTH }}
+              style={{ left: "var(--table-gutter, 64px)" }}
               onClick={() => void store.createRow(groupValues(item.section))}
             >
               <Plus size={15} /> New
@@ -1117,7 +1150,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
         data-hang={hang || undefined}
         data-selecting={selected.size ? "" : undefined}
         className={cn(
-          "group/table relative w-full outline-none",
+          "group/table relative w-full outline-none [--table-gutter:64px] max-sm:[--table-gutter:0px] max-sm:[&_[data-gutter]>*]:hidden",
           hang &&
             "lg:ml-[calc(min(64px,var(--editor-gutter))*-1)] lg:w-[calc(100%_+_min(64px,var(--editor-gutter)))]",
         )}
@@ -1226,6 +1259,7 @@ function GroupHeader({
       <div
         className={cn(gutterClass, "flex items-end justify-end self-stretch pr-1")}
         style={gutterStyle}
+        data-gutter
       >
         <span className="flex h-[36px] items-center lg:group-data-[hang]/table:mb-px">
           <button
@@ -1240,7 +1274,7 @@ function GroupHeader({
       </div>
       <div
         className="sticky flex h-[36px] items-center gap-1.5 pl-[2px] pr-2"
-        style={{ left: GUTTER_WIDTH }}
+        style={{ left: "var(--table-gutter, 64px)" }}
       >
         <span
           className="rounded-[4px] px-1.5 text-[14px] font-medium leading-[22px]"
@@ -1357,4 +1391,18 @@ function FooterRow({
       <div className="shrink-0" style={{ width: ADD_COLUMN_WIDTH }} />
     </div>
   );
+}
+
+function useGutterWidth(): number {
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(NARROW_TABLE_QUERY).matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia(NARROW_TABLE_QUERY);
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return narrow ? 0 : GUTTER_WIDTH;
 }

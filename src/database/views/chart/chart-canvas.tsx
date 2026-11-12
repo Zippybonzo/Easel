@@ -202,7 +202,12 @@ export function ChartCanvas({
           </Pie>
         </PieChart>
       ) : (
-        <BarChart data={rows} layout={horizontal ? "vertical" : "horizontal"} margin={margin}>
+        <BarChart
+          data={rows}
+          layout={horizontal ? "vertical" : "horizontal"}
+          margin={margin}
+          barCategoryGap="28%"
+        >
           {options.gridLines !== false ? (
             <CartesianGrid
               stroke="var(--border)"
@@ -259,7 +264,7 @@ export function ChartCanvas({
             content={<ChartTooltip measureLabel={measureLabel} showTotal={stacked} />}
             cursor={{ fill: "var(--bg-hover)" }}
           />
-          {options.showLegend !== false ? (
+          {options.showLegend !== false && !colorByCategory ? (
             <Legend content={<ChartLegend />} payload={categoryPayload} />
           ) : null}
           {data.series.map((series, i) => (
@@ -270,7 +275,7 @@ export function ChartCanvas({
               fill={series.color}
               stackId={options.groupBy?.stacked ? "stack" : undefined}
               radius={barRadius(options, i === data.series.length - 1)}
-              maxBarSize={48}
+              maxBarSize={64}
             >
               {colorByCategory
                 ? rows.map((_, index) => (

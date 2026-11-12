@@ -20,7 +20,7 @@ const MONTHS = [
   "December",
 ];
 
-const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export type DateParts = { y: number; m: number; d: number; hh: number; mm: number };
@@ -42,14 +42,22 @@ export function isoFrom(parts: DateParts): string {
   return new Date(Date.UTC(parts.y, parts.m - 1, parts.d, parts.hh, parts.mm)).toISOString();
 }
 
-export function formatDateInput(iso: string | null | undefined): string {
+export type DateOrder = "dmy" | "mdy" | "ymd";
+
+export function formatDateInput(iso: string | null | undefined, order: DateOrder = "dmy"): string {
   const parts = partsOf(iso);
-  return parts ? `${pad(parts.d)}/${pad(parts.m)}/${parts.y}` : "";
+  if (!parts) return "";
+  if (order === "mdy") return `${pad(parts.m)}/${pad(parts.d)}/${parts.y}`;
+  if (order === "ymd") return `${parts.y}/${pad(parts.m)}/${pad(parts.d)}`;
+  return `${pad(parts.d)}/${pad(parts.m)}/${parts.y}`;
 }
 
-export function formatTimeInput(iso: string | null | undefined): string {
+export function formatTimeInput(iso: string | null | undefined, twelveHour = false): string {
   const parts = partsOf(iso);
-  return parts ? `${pad(parts.hh)}:${pad(parts.mm)}` : "";
+  if (!parts) return "";
+  if (twelveHour)
+    return `${((parts.hh + 11) % 12) + 1}:${pad(parts.mm)} ${parts.hh < 12 ? "AM" : "PM"}`;
+  return `${pad(parts.hh)}:${pad(parts.mm)}`;
 }
 
 function valid(y: number, m: number, d: number): { y: number; m: number; d: number } | null {
@@ -66,12 +74,18 @@ function monthFromName(name: string): number | null {
   return index < 0 ? null : index + 1;
 }
 
-export function parseDateInput(input: string): { y: number; m: number; d: number } | null {
+export function parseDateInput(
+  input: string,
+  order: DateOrder = "dmy",
+): { y: number; m: number; d: number } | null {
   const text = input.trim();
   if (!text) return null;
 
   const dmy = /^(\d{1,2})\s*[/.\-\s]\s*(\d{1,2})\s*[/.\-\s]\s*(\d{4})$/.exec(text);
-  if (dmy) return valid(Number(dmy[3]), Number(dmy[2]), Number(dmy[1]));
+  if (dmy)
+    return order === "mdy"
+      ? valid(Number(dmy[3]), Number(dmy[1]), Number(dmy[2]))
+      : valid(Number(dmy[3]), Number(dmy[2]), Number(dmy[1]));
 
   const ymd = /^(\d{4})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{1,2})$/.exec(text);
   if (ymd) return valid(Number(ymd[1]), Number(ymd[2]), Number(ymd[3]));
@@ -94,13 +108,14 @@ export function parseDateInput(input: string): { y: number; m: number; d: number
 export function parseTimeInput(input: string): { hh: number; mm: number } | null {
   const text = input.trim().toLowerCase();
   if (!text) return null;
-  const match = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(text);
+  const match = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?$/.exec(text);
   if (!match) return null;
   let hours = Number(match[1]);
   const minutes = match[2] ? Number(match[2]) : 0;
-  const meridiem = match[3];
-  if (meridiem === "pm" && hours < 12) hours += 12;
-  if (meridiem === "am" && hours === 12) hours = 0;
+  const meridiem = match[3]?.[0];
+  if (meridiem && (hours < 1 || hours > 12)) return null;
+  if (meridiem === "p" && hours < 12) hours += 12;
+  if (meridiem === "a" && hours === 12) hours = 0;
   if (hours > 23 || minutes > 59) return null;
   return { hh: hours, mm: minutes };
 }
@@ -129,12 +144,15 @@ export function Calendar({
   onSelect,
   month,
   onMonthChange,
+  weekStart = 1,
 }: {
   selected?: string | null;
   rangeEnd?: string | null;
   onSelect: (parts: { y: number; m: number; d: number }) => void;
   month: { y: number; m: number };
   onMonthChange: (next: { y: number; m: number }) => void;
+  /** 0 starts weeks on Sunday, 1 on Monday. */
+  weekStart?: 0 | 1;
 }) {
   const today = useMemo(() => {
     const now = new Date();
@@ -146,7 +164,8 @@ export function Calendar({
   const selectedKey = startParts ? dayKeyOf(startParts.y, startParts.m, startParts.d) : null;
   const endKey = endParts ? dayKeyOf(endParts.y, endParts.m, endParts.d) : null;
 
-  const offset = (new Date(Date.UTC(month.y, month.m - 1, 1)).getUTCDay() + 6) % 7;
+  const offset = (new Date(Date.UTC(month.y, month.m - 1, 1)).getUTCDay() - weekStart + 7) % 7;
+  const weekdays = [...WEEKDAYS.slice(weekStart), ...WEEKDAYS.slice(0, weekStart)];
   const days = Array.from({ length: 42 }, (_, i) => {
     const date = new Date(Date.UTC(month.y, month.m - 1, 1 - offset + i));
     return {
@@ -189,7 +208,7 @@ export function Calendar({
       </div>
 
       <div className="grid grid-cols-7">
-        {WEEKDAYS.map((label, i) => (
+        {weekdays.map((label, i) => (
           <span
             key={`${label}-${i}`}
             className="flex h-6 items-center justify-center text-[11px] font-medium text-[var(--text-tertiary)]"

@@ -90,6 +90,7 @@ describe("content security policy", () => {
     );
 
   it("lets any https site be framed while everything else stays locked down", () => {
+    vi.stubEnv("NODE_ENV", "production");
     const csp = directives(contentSecurityPolicy({ nonce: "abc", embeddable: false }));
     expect(csp["frame-src"]).toBe(FRAME_SOURCES.join(" "));
     expect(csp["frame-src"]).not.toContain("*");
@@ -101,6 +102,22 @@ describe("content security policy", () => {
     expect(csp["script-src"]).toContain("'nonce-abc'");
     expect(csp["script-src"]).not.toContain("unsafe-eval");
     expect(csp["default-src"]).toBe("'self'");
+    vi.unstubAllEnvs();
+  });
+
+  it("allows unsafe-eval for the dev client only outside production", () => {
+    try {
+      vi.stubEnv("NODE_ENV", "development");
+      expect(contentSecurityPolicy({ nonce: "abc", embeddable: false })).toContain("'unsafe-eval'");
+      vi.stubEnv("NODE_ENV", "production");
+      const prod = contentSecurityPolicy({ nonce: "abc", embeddable: false });
+      expect(prod).not.toContain("unsafe-eval");
+      expect(prod).toContain(
+        "script-src 'self' 'nonce-abc' 'strict-dynamic' 'unsafe-inline' https://challenges.cloudflare.com;",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("only lets published pages and forms be framed by other sites", async () => {

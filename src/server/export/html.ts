@@ -2,7 +2,7 @@ import { EMBED_SANDBOX, embedSource, providerName, providerOf } from "@/editor/e
 import { mentionHref, mentionText } from "@/lib/block-schema";
 import { inlineToPlain, mergeRuns, textStyles } from "@/lib/rich-text";
 import { sceneToSvg } from "@/lib/whiteboard/render";
-import type { Block } from "./markdown";
+import { type Block, tabTitle } from "./markdown";
 
 const esc = (s: string) =>
   s.replace(
@@ -198,6 +198,16 @@ export function blocksToHtml(blocks: Block[]): string {
         out.push(
           `<div class="columns">${(block.children ?? [])
             .map((c) => `<div class="column">${blocksToHtml(c.children ?? [])}</div>`)
+            .join("")}</div>`,
+        );
+        break;
+      case "tabs":
+        out.push(
+          `<div class="tabs">${(block.children ?? [])
+            .map(
+              (tab) =>
+                `<section class="tab"><h3>${esc(tabTitle(tab))}</h3>${blocksToHtml(tab.children ?? [])}</section>`,
+            )
             .join("")}</div>`,
         );
         break;

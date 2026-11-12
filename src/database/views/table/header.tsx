@@ -91,10 +91,11 @@ export const TableHeader = forwardRef<
           <div
             className={cn(gutterClass, "group/all flex items-center justify-end pr-1")}
             style={gutterStyle}
+            data-gutter
           >
             <span
               className={cn(
-                "flex h-6 w-5 items-center justify-center transition-opacity duration-100 group-hover/all:opacity-100",
+                "flex h-6 w-5 items-center justify-center transition-opacity duration-[var(--dur-hover)] group-hover/all:opacity-100",
                 someSelected ? "opacity-100" : "opacity-0",
               )}
             >
@@ -232,7 +233,7 @@ function ColumnHeader({
           >
             <span
               className={cn(
-                "h-full w-[3px] rounded-full bg-[var(--accent)] transition-opacity duration-150",
+                "h-full w-[3px] rounded-full bg-[var(--accent)] transition-opacity duration-[var(--dur-fade)]",
                 resizing ? "opacity-100" : "opacity-0 hover:opacity-60",
               )}
             />

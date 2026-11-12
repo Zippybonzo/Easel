@@ -41,6 +41,8 @@ export function describeAction(action: Action, properties: PropertyDTO[]): strin
       return "send a notification";
     case "discord":
       return "send a Discord message";
+    case "run_operation":
+      return "run a saved operation";
   }
 }
 

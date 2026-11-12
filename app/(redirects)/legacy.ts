@@ -4,7 +4,7 @@ import { fallbackWorkspaceId } from "@/server/tenancy/context";
 import { resolveShellWorkspace } from "@/server/tenancy/shell";
 import { getWorkspaceById } from "@/server/tenancy/workspaces";
 
-async function currentSlug(): Promise<{ signedIn: boolean; slug: string | null }> {
+export async function currentSlug(): Promise<{ signedIn: boolean; slug: string | null }> {
   const auth = await getAuth();
   if (!auth) return { signedIn: false, slug: null };
   const ctx = await resolveShellWorkspace(auth);
@@ -23,8 +23,9 @@ export async function legacyRedirect(request: Request): Promise<Response> {
     pathname: url.pathname,
     search: url.search,
   });
+  const location = decision.kind === "landing" ? "/" : decision.location;
   return new Response(null, {
     status: 307,
-    headers: { location: decision.location, "cache-control": "no-store" },
+    headers: { location, "cache-control": "no-store" },
   });
 }

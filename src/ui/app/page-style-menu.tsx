@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { type NotionColor, notionColors } from "@/lib/colors";
 import { apiPatch } from "@/lib/fetcher";
 import {
+  APPEARANCE_KEYS,
   BLOCK_SPACINGS,
   type BlockSpacing,
   DEFAULT_PAGE_STYLE,
@@ -20,6 +21,8 @@ import {
   applyThemePreset,
   isDefaultPageStyle,
   pageStyleAttributes,
+  resetKeys,
+  setTitleAlign,
 } from "@/lib/page-style";
 import { Check, Palette, RotateCcw } from "@/ui/icons";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -27,7 +30,7 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { MenuSub, MenuSubContent, MenuSubTrigger, menuItemClass } from "../menu";
 
-const COLOR_LABELS: Record<NotionColor, string> = {
+export const COLOR_LABELS: Record<NotionColor, string> = {
   default: "No accent",
   gray: "Gray",
   brown: "Brown",
@@ -40,24 +43,36 @@ const COLOR_LABELS: Record<NotionColor, string> = {
   red: "Red",
 };
 
-const FONT_LABELS: Record<HeadingFont, string> = {
+export const FONT_LABELS: Record<HeadingFont, string> = {
   default: "Page",
   sans: "Sans",
   serif: "Serif",
   mono: "Mono",
 };
 
-const SPACING_LABELS: Record<BlockSpacing, string> = {
+export const SPACING_LABELS: Record<BlockSpacing, string> = {
   compact: "Compact",
   default: "Default",
   comfortable: "Roomy",
 };
 
-const ALIGN_LABELS: Record<TitleAlign, string> = { left: "Left", center: "Center" };
+export const ALIGN_LABELS: Record<TitleAlign, string> = { left: "Left", center: "Center" };
 
-export function announcePageStyle(pageId: string, style: PageStyle) {
+const pickAppearance = (style: PageStyle): Partial<PageStyle> => {
+  const out: Record<string, unknown> = { titleAlign: style.titleAlign };
+  for (const key of APPEARANCE_KEYS) out[key] = style[key];
+  return out as Partial<PageStyle>;
+};
+
+export function announcePageStyle(
+  pageId: string,
+  style: PageStyle,
+  extra: { fullWidth?: boolean; smallText?: boolean } = {},
+) {
   window.dispatchEvent(
-    new CustomEvent<PageStyleEventDetail>(PAGE_STYLE_EVENT, { detail: { pageId, style } }),
+    new CustomEvent<PageStyleEventDetail>(PAGE_STYLE_EVENT, {
+      detail: { pageId, style, ...extra },
+    }),
   );
 }
 
@@ -109,18 +124,20 @@ export function PageStyleSample({
   );
 }
 
-function Segmented<T extends string>({
+export function Segmented<T extends string>({
   label,
   options,
   labels,
   value,
   onChange,
+  disabled,
 }: {
   label: string;
   options: readonly T[];
   labels: Record<T, string>;
   value: T;
   onChange: (value: T) => void;
+  disabled?: (value: T) => boolean;
 }) {
   return (
     <div className="flex items-center justify-between gap-3 px-2 py-1">
@@ -136,9 +153,10 @@ function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={value === option}
+            disabled={disabled?.(option)}
             onClick={() => onChange(option)}
             className={cn(
-              "easel-hover h-[22px] rounded-[4px] px-2 text-[12px] font-medium",
+              "easel-hover h-[22px] rounded-[4px] px-2 text-[12px] font-medium disabled:pointer-events-none disabled:opacity-40",
               value === option
                 ? "bg-[var(--bg-primary)] text-[var(--text-primary)] shadow-[var(--shadow-card)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -187,7 +205,9 @@ export function PageStyleMenu({
   };
 
   const set = <K extends keyof PageStyle>(key: K, value: PageStyle[K]) =>
-    commit({ ...style, [key]: value });
+    commit(
+      key === "titleAlign" ? setTitleAlign(style, value as TitleAlign) : { ...style, [key]: value },
+    );
 
   const preview = hovered ? applyThemePreset(style, hovered) : style;
 
@@ -288,10 +308,10 @@ export function PageStyleMenu({
         <DropdownMenu.Separator className="my-1 h-px bg-[var(--border)]" />
         <DropdownMenu.Item
           className={cn(menuItemClass, "text-[var(--text-primary)]")}
-          disabled={isDefaultPageStyle(style)}
+          disabled={isDefaultPageStyle({ ...DEFAULT_PAGE_STYLE, ...pickAppearance(style) })}
           onSelect={(e) => {
             e.preventDefault();
-            commit({ ...DEFAULT_PAGE_STYLE });
+            commit(setTitleAlign(resetKeys(style, APPEARANCE_KEYS), "left"));
           }}
         >
           <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">

@@ -617,6 +617,14 @@ function renderBlock(
           ))}
         </div>
       );
+    case "tab":
+      return (
+        <div key={key}>
+          <div className="pt-1 font-semibold">{String(props.title || "Untitled")}</div>
+          {renderBlocks(block.children ?? [], budget, depth)}
+        </div>
+      );
+    case "tabs":
     case "column":
     case "syncedBlock":
       return block.children?.length ? (
@@ -651,7 +659,10 @@ function renderBlocks(blocks: Block[], budget: Budget, depth: number): ReactNode
     if (!block || typeof block.type !== "string" || budget.left <= 0) return;
     if (SKIPPED.has(block.type)) return;
     const container =
-      block.type === "columnList" || block.type === "column" || block.type === "syncedBlock";
+      block.type === "columnList" ||
+      block.type === "column" ||
+      block.type === "syncedBlock" ||
+      block.type === "tabs";
     if (!container) budget.left--;
     if (block.type === "numberedListItem") {
       const start = Number(block.props?.start);

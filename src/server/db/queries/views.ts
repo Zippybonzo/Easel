@@ -1,5 +1,6 @@
 import type { ViewDTO, ViewOptions } from "@/database/types";
 import type { PropertyDTO } from "@/database/types";
+import { defaultVisibleProperties } from "@/database/view-defaults";
 import { badRequest, notFound } from "@/lib/errors";
 import { newId, shortToken } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
@@ -112,7 +113,7 @@ export function initialViewConfig(
     options,
     group: groupProp ? { propertyId: groupProp.id } : null,
     sorts: created ? [{ property: created.id, direction: "desc" }] : [],
-    visible: props.filter((p) => !p.hiddenByDefault).map((p) => p.id),
+    visible: defaultVisibleProperties(layout, props),
   };
 }
 

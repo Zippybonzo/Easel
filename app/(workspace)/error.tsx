@@ -1,9 +1,8 @@
 "use client";
 
 import { Button } from "@/ui/button";
-import { EmptyState } from "@/ui/empty-state";
 import { reloadOnceForChunkError } from "@/ui/error-boundary";
-import { TriangleAlert } from "@/ui/icons";
+import { StatusScreen } from "@/ui/status-screen";
 import { useEffect } from "react";
 
 export default function WorkspaceError({
@@ -19,25 +18,21 @@ export default function WorkspaceError({
   }, [error]);
 
   return (
-    <div className="mx-auto flex min-h-[60vh] w-full max-w-[480px] flex-col items-center justify-center pt-12">
-      <EmptyState
-        icon={<TriangleAlert size={18} />}
-        title="Something went wrong"
-        description="This page could not be displayed. Your content is safe, so try again or reload the page."
-        action={
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={reset}>
-              Try again
-            </Button>
-            <Button variant="subtle" onClick={() => window.location.reload()}>
-              Reload page
-            </Button>
-          </div>
-        }
-      />
-      {error.digest ? (
-        <p className="text-[12px] text-[var(--text-tertiary)]">Error ID: {error.digest}</p>
-      ) : null}
-    </div>
+    <StatusScreen
+      inShell
+      title="Something went wrong"
+      description="This page could not be displayed. Your content is safe, so try again or reload the page."
+      detail={error.digest ? `Error ID: ${error.digest}` : null}
+      actions={
+        <>
+          <Button variant="outline" onClick={reset}>
+            Try again
+          </Button>
+          <Button variant="subtle" onClick={() => window.location.reload()}>
+            Reload page
+          </Button>
+        </>
+      }
+    />
   );
 }

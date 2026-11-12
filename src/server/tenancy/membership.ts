@@ -14,6 +14,7 @@ import {
   workspaceMembers,
   workspaceRoleMappings,
 } from "../db/schema";
+import { joinDefaultTeamspaces } from "./default-teamspaces";
 import {
   type MembershipRecord,
   type WorkspaceRecord,
@@ -252,6 +253,10 @@ export async function applyDiscordMemberships(
   await grantTeamspacesFromRoles(
     ws.id,
     writes.filter((w) => w.activeRole && w.activeRole !== "guest"),
+  );
+  await joinDefaultTeamspaces(
+    ws,
+    writes.filter((w) => w.insert && w.activeRole && w.activeRole !== "guest").map((w) => w.userId),
   );
   for (const w of writes) invalidateMembership(ws.id, w.userId);
   return result;

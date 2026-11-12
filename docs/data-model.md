@@ -47,6 +47,30 @@ source of truth, mirrored as BlockNote JSON in `page_documents.snapshot_json`. O
 references the rest of the system needs (linked pages, embedded databases, attached files)
 are extracted into `page_block_index`.
 
+## Page look and layout
+
+How a page looks lives in three places, all copied by duplicate and by database templates:
+
+- `pages.full_width`, `pages.small_text` and `pages.font` are the original toggles and stay the
+  source of truth for full width and small text.
+- `pages.style_json` is a `PageStyle` (`src/lib/page-style.ts`), stored compact: only the keys
+  that differ from `DEFAULT_PAGE_STYLE`, or NULL. It holds the theme and its knobs (accent,
+  background tint, heading font and style, callouts, dividers, links, text size, line height,
+  spacing) and the layout: header preset (`classic`, `centered`, `compact`, `banner`,
+  `minimal`), cover height / fade / hidden, icon size / position / shape, title size / weight /
+  alignment, description position / hidden, width (`narrow`, `default`, `wide`; full width is
+  the column above), content alignment, and `modules`, the ordered list of page sections
+  (`verification`, `backlinks`, `properties`, `discussion`, `toc`, `content`, `subpages`,
+  `byline`) with their on/off state. `resolvePageStyle` reads it field by field and
+  `resolveModules` repairs the list, so old or partial values keep working. The API validates
+  writes with `zPageStyle` and stores `compactPageStyle(...)`.
+- `pages.page_settings_json` keeps `backlinks` (`expanded`, `popover`, `off`) and `wiki`. The
+  layout panel reorders backlinks through `modules` but switches them through this key.
+
+`workspace.settings_json.defaultPageStyle` (`{ style, fullWidth, smallText, font }`, set by an
+admin from a page's Customize panel) is applied by `createPage` to new ordinary pages (not rows,
+databases or templates).
+
 ## Data sources
 
 A database page is also its own first data source: its `properties` and its rows. Further
@@ -79,3 +103,13 @@ the same column names, so filters and sorts work identically.
 
 Every id is a ULID stored as `TEXT(26)`: sortable by creation time, URL-safe, and needs no
 coordination between the Worker and the Durable Objects.
+
+## Data operations
+
+`data_operations` holds named operation specs saved on a database (`spec_json`, scoped by
+`workspace_id` and `database_id`). `data_operation_runs` records each run: its spec, status
+(`running`, `done`, `failed`, `reverted`), progress and the id cursor it resumes from.
+`data_operation_cells` keeps one row per changed cell (`before_json`, `after_json`) and one per
+row a run created (`property_id = '*'`), which is what undo reads. See
+[data-operations.md](data-operations.md).
+

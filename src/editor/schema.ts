@@ -31,6 +31,7 @@ import {
   Whiteboard,
 } from "./blocks";
 import { CheckListItem } from "./blocks/check-list";
+import { Tab, Tabs } from "./blocks/tabs-block";
 import { ToggleListItem } from "./blocks/toggle-list";
 
 export const easelSchema = BlockNoteSchema.create({
@@ -59,6 +60,8 @@ export const easelSchema = BlockNoteSchema.create({
     button: ActionButton(),
     formEmbed: FormEmbed(),
     whiteboard: Whiteboard(),
+    tabs: Tabs(),
+    tab: Tab(),
   },
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,

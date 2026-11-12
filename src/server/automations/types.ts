@@ -50,7 +50,8 @@ export type Action =
       url?: string;
       keepUrl?: boolean;
       message: string;
-    };
+    }
+  | { type: "run_operation"; operationId: string };
 
 export type AutomationSpec = { triggers: Trigger[]; filter: any | null };
 
@@ -112,6 +113,7 @@ const zAction = z.discriminatedUnion("type", [
     keepUrl: z.boolean().optional(),
     message: z.string().min(1).max(MAX_MESSAGE),
   }),
+  z.object({ type: z.literal("run_operation"), operationId: z.string().min(1).max(64) }),
 ]);
 
 export const zAutomationInput = z.object({

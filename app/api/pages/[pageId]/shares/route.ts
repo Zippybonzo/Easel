@@ -5,6 +5,7 @@ import { listTeamspaces } from "@/server/db/queries/teamspaces";
 import { listMembers } from "@/server/db/queries/workspace";
 import { requirePermission, visibleTeamspaceIds } from "@/server/permissions";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
+import { requirePublicShareAllowed } from "@/server/workspace-policy-guards";
 import { z } from "zod";
 
 export const GET = route(async (_request, { params }) => {
@@ -57,6 +58,7 @@ export const PUT = route(async (request, { params }) => {
       role: z.enum(["full", "edit", "comment", "view"]),
     }),
   );
+  if (input.subjectType === "public") await requirePublicShareAllowed(pageId);
   await setShare(pageId, input.subjectType, input.subjectId ?? "", input.role, user.id);
   return json({ ok: true });
 });

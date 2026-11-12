@@ -10,7 +10,7 @@ import { Button } from "../button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from "../dialog";
 import { EmptyState } from "../empty-state";
 import { PanelError } from "../panel-error";
-import { Skeleton } from "../skeleton";
+import { PersonRowsSkeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { CommentRow } from "./comment-item";
 import {
@@ -140,13 +140,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
       />
     );
 
-  if (!comments)
-    return (
-      <div className="flex flex-col gap-3 p-4">
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-16 w-full" />
-      </div>
-    );
+  if (!comments) return <PersonRowsSkeleton rows={3} />;
 
   const post = (body: any[], threadId?: string, blockId?: string | null) =>
     apiPost(`/api/pages/${pageId}/comments`, {
