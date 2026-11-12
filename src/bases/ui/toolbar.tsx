@@ -7,6 +7,7 @@ import { Chip } from "@/ui/chip";
 import { Icon } from "@/ui/icon";
 import {
   ArrowDownUp,
+  Combine,
   Download,
   EyeOff,
   Filter,
@@ -61,6 +62,7 @@ export function Toolbar({
   showGridTools,
   exportHref,
   onImport,
+  onQuery,
   leading,
 }: {
   table: BaseTable;
@@ -73,6 +75,8 @@ export function Toolbar({
   showGridTools: boolean;
   exportHref: string;
   onImport: (() => void) | null;
+  /** Opens the query dialog: find records across tables, or fill fields from a match. */
+  onQuery?: () => void;
   /** Drawn before the tools, in the same row: the view switcher on the base screen. */
   leading?: ReactNode;
 }) {
@@ -382,6 +386,16 @@ export function Toolbar({
             </button>
           </Tooltip>
         )}
+        {onQuery ? (
+          <Tooltip
+            label="Query"
+            description="Find records across tables, or fill fields from a match"
+          >
+            <button type="button" className={tool(false)} onClick={onQuery}>
+              <Combine size={14} aria-hidden /> Query
+            </button>
+          </Tooltip>
+        ) : null}
         {onImport && canEdit ? (
           <button type="button" className={tool(false)} onClick={onImport}>
             <Upload size={14} aria-hidden /> Import

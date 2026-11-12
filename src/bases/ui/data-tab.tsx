@@ -33,6 +33,7 @@ import {
 import { RevealOnReady } from "@/ui/reveal";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { BaseCursor, Room } from "../collab";
 import type { BaseView, RecordDTO, ViewConfig, ViewType } from "../types";
@@ -42,6 +43,10 @@ import { useBase } from "./context";
 import { Grid, type RowSelection, emptySelection } from "./grid/grid";
 import { visibleFields } from "./grid/layout";
 import { ImportDialog } from "./import-dialog";
+
+const QueryDialog = dynamic(() => import("./query-dialog").then((m) => m.QueryDialog), {
+  ssr: false,
+});
 import { VIEW_META } from "./meta";
 import { type RecordActions, type UndoStack, recordActions } from "./mutations";
 import { RecordPanel } from "./record-panel";
@@ -542,6 +547,7 @@ export function DataTab({
   const [openRecord, setOpenRecord] = useState<number | null>(null);
   const [sidebar, setSidebar] = useState(true);
   const [importing, setImporting] = useState<"new" | "existing" | null>(null);
+  const [querying, setQuerying] = useState(false);
   const editingRef = useRef<{ recordId: number; fieldId: string } | null>(null);
   const config = view?.config ?? {};
   const allFields = fieldsOf(route.tableId);
@@ -690,6 +696,7 @@ export function DataTab({
             showGridTools={view.type === "grid"}
             exportHref={`/api/bases/${baseId}/tables/${route.tableId}/export.csv?viewId=${view.id}`}
             onImport={() => setImporting("existing")}
+            onQuery={() => setQuerying(true)}
             leading={
               <>
                 {!sidebar ? (
@@ -829,6 +836,13 @@ export function DataTab({
           </div>
         </div>
       </div>
+      {querying ? (
+        <QueryDialog
+          tableId={route.tableId}
+          filter={config.filter ?? null}
+          onClose={() => setQuerying(false)}
+        />
+      ) : null}
       {importing ? (
         <ImportDialog
           mode={importing}
