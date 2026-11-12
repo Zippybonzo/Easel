@@ -34,7 +34,10 @@ export function PageIcon({
   if (icon.type === "emoji")
     return (
       <span
-        className={cn("inline-flex shrink-0 items-center justify-center leading-none", className)}
+        className={cn(
+          "inline-flex shrink-0 items-center justify-center leading-none text-[var(--emoji-ink)]",
+          className,
+        )}
         style={{ width: size, height: size, fontSize: size * 0.92 }}
       >
         {icon.emoji}

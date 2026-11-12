@@ -88,7 +88,7 @@ export function Switch({
       onCheckedChange={onCheckedChange}
       className="relative h-[14px] w-[26px] shrink-0 rounded-full bg-[var(--text-quaternary)] transition-colors data-[state=checked]:bg-[var(--accent)] disabled:opacity-40"
     >
-      <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[1px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=checked]:translate-x-[12px]" />
+      <SwitchPrimitive.Thumb className="block h-3 w-3 translate-x-[1px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform duration-150 ease-(--ease-out) data-[state=checked]:translate-x-[12px]" />
     </SwitchPrimitive.Root>
   );
 }
@@ -126,7 +126,7 @@ export function Select({
           position="popper"
           sideOffset={4}
           collisionPadding={12}
-          className="easel-popper easel-scroll z-50 max-h-[min(320px,var(--radix-select-content-available-height))] overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1"
+          className="easel-popper easel-scroll z-50 max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1"
           style={{ boxShadow: "var(--shadow-popover)" }}
         >
           <SelectPrimitive.Viewport>
@@ -134,7 +134,7 @@ export function Select({
               <SelectPrimitive.Item
                 key={o.value}
                 value={o.value}
-                className="easel-hover flex h-7 cursor-pointer select-none items-center gap-2 rounded-[8px] px-2 text-[14px] outline-none data-[highlighted]:bg-[var(--bg-hover)]"
+                className="easel-hover flex min-h-[30px] cursor-pointer select-none items-center gap-2 rounded-[8px] px-2 text-[14px] outline-none data-[highlighted]:bg-[var(--bg-hover)] data-[disabled]:pointer-events-none data-[disabled]:opacity-40"
               >
                 {o.icon}
                 <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>

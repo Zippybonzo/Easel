@@ -11,12 +11,12 @@ import {
 } from "@/server/db/queries/pages";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { PageLink } from "@/ui/app/page-link";
+import { Screen, ScreenSection } from "@/ui/app/screen";
 import { PageChrome } from "@/ui/app/shell";
 import { gradientCss } from "@/ui/gradients";
 import { CalendarDays, Clock, Inbox, LayoutTemplate, Pencil, Search, Star } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { HomeGreeting } from "./home-greeting";
 
 const parse = (value: string | null) => {
@@ -45,17 +45,6 @@ function coverStyle(raw: string | null): React.CSSProperties | undefined {
         backgroundPosition: `center ${cover.position ?? 50}%`,
       }
     : undefined;
-}
-
-function SectionTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <h2 className="mb-2.5 flex items-center gap-1.5 px-0.5 text-[12px] font-medium text-[var(--text-secondary)]">
-      <span className="flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]">
-        {icon}
-      </span>
-      {children}
-    </h2>
-  );
 }
 
 export default async function HomePage() {
@@ -98,7 +87,7 @@ export default async function HomePage() {
         breadcrumbs={[{ id: "home", title: "Home", href: workspacePath(auth.workspace.slug) }]}
         meta={null}
       />
-      <div className="mx-auto w-full max-w-[900px] px-6 py-12 sm:px-12 sm:py-16">
+      <Screen width="wide" className="sm:pt-16">
         <HomeGreeting name={auth.user.globalName || auth.user.username} />
 
         <nav aria-label="Shortcuts" className="mb-10 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -112,7 +101,7 @@ export default async function HomePage() {
               <span className="text-[var(--text-tertiary)]">{item.icon}</span>
               <span className="flex-1 truncate">{item.label}</span>
               {item.badge ? (
-                <span className="rounded-full bg-[var(--accent)] px-1.5 text-[11px] font-medium leading-[18px] text-white">
+                <span className="rounded-full bg-[var(--danger)] px-1.5 text-[11px] font-semibold leading-[18px] tabular-nums text-white">
                   {item.badge > 99 ? "99+" : item.badge}
                 </span>
               ) : null}
@@ -120,8 +109,7 @@ export default async function HomePage() {
           ))}
         </nav>
 
-        <section className="mb-10">
-          <SectionTitle icon={<Clock size={13} />}>Recently visited</SectionTitle>
+        <ScreenSection title="Recently visited" icon={<Clock size={14} />}>
           {recent.length ? (
             <div className="easel-scroll easel-touch-scroll -mx-1 flex gap-4 overflow-x-auto px-1 pb-3 pt-1">
               {recent.map((page: any) => {
@@ -135,7 +123,7 @@ export default async function HomePage() {
                       icon: parse(page.icon_json),
                       kind: page.kind,
                     }}
-                    className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[16px] bg-[var(--bg-primary)] transition-[box-shadow,transform] duration-150 hover:shadow-[var(--shadow-card-hover)]"
+                    className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
                     style={{ boxShadow: "var(--shadow-card)" }}
                   >
                     <div
@@ -163,13 +151,12 @@ export default async function HomePage() {
               Pages you open will show up here.
             </p>
           )}
-        </section>
+        </ScreenSection>
 
         {upcoming.length ? (
-          <section className="mb-10">
-            <SectionTitle icon={<CalendarDays size={13} />}>Upcoming</SectionTitle>
+          <ScreenSection title="Upcoming" icon={<CalendarDays size={14} />}>
             <div
-              className="flex flex-col rounded-[16px] bg-[var(--bg-primary)] p-2"
+              className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
               style={{ boxShadow: "var(--shadow-card)" }}
             >
               {upcoming.map((page: any) => {
@@ -178,33 +165,34 @@ export default async function HomePage() {
                   <PageLink
                     key={`${page.id}-${page.value_date}`}
                     intent={{ id: page.id, title: page.title ?? "", icon: parse(page.icon_json) }}
-                    className="easel-hover flex items-center gap-3 rounded-[10px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+                    className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
                   >
                     <span className="flex w-10 shrink-0 flex-col items-center leading-none">
                       <span className="text-[11px] font-medium uppercase text-[var(--danger)]">
                         {date.toLocaleDateString("en-GB", { month: "short" })}
                       </span>
-                      <span className="mt-0.5 text-[16px] font-semibold">{date.getDate()}</span>
+                      <span className="mt-0.5 text-[16px] font-semibold tabular-nums">
+                        {date.getDate()}
+                      </span>
                     </span>
                     <PageIcon icon={parse(page.icon_json)} size={16} />
                     <span className="min-w-0 flex-1 truncate text-[14px]">
                       {page.title || "Untitled"}
                     </span>
-                    <span className="text-[12px] text-[var(--text-tertiary)]">
+                    <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
                       {date.toLocaleDateString("en-GB", { weekday: "short" })}
                     </span>
                   </PageLink>
                 );
               })}
             </div>
-          </section>
+          </ScreenSection>
         ) : null}
 
         {edits.length ? (
-          <section className="mb-10">
-            <SectionTitle icon={<Pencil size={13} />}>Edited by teammates</SectionTitle>
+          <ScreenSection title="Edited by teammates" icon={<Pencil size={14} />}>
             <div
-              className="flex flex-col rounded-[16px] bg-[var(--bg-primary)] p-2"
+              className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
               style={{ boxShadow: "var(--shadow-card)" }}
             >
               {edits.map((page: any) => (
@@ -216,7 +204,7 @@ export default async function HomePage() {
                     icon: parse(page.icon_json),
                     kind: page.kind,
                   }}
-                  className="easel-hover flex items-center gap-3 rounded-[10px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+                  className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
                 >
                   <PageIcon icon={parse(page.icon_json)} size={16} kind={page.kind} />
                   <span className="min-w-0 flex-1 truncate text-[14px]">
@@ -228,12 +216,11 @@ export default async function HomePage() {
                 </PageLink>
               ))}
             </div>
-          </section>
+          </ScreenSection>
         ) : null}
 
         {favorites.length ? (
-          <section>
-            <SectionTitle icon={<Star size={13} />}>Favorites</SectionTitle>
+          <ScreenSection title="Favorites" icon={<Star size={14} />} className="mb-0">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
               {favorites.map((page: any) => (
                 <PageLink
@@ -252,9 +239,9 @@ export default async function HomePage() {
                 </PageLink>
               ))}
             </div>
-          </section>
+          </ScreenSection>
         ) : null}
-      </div>
+      </Screen>
     </>
   );
 }

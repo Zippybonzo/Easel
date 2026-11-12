@@ -894,7 +894,7 @@ export function PageView({
   const actions = (
     <div className={PAGE_ACTIONS_CLASS}>
       {canEdit ? (
-        <div className="-ml-1.5 flex flex-wrap items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/page:opacity-100 [@media(pointer:coarse)]:opacity-100">
+        <div className="-ml-1.5 flex flex-wrap items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/page:opacity-100 has-[[data-state=open]]:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(pointer:coarse)]:opacity-100">
           {!icon && header !== "minimal" ? (
             <Popover>
               <PopoverTrigger asChild>
@@ -971,6 +971,7 @@ export function PageView({
       value={title}
       readOnly={!editable}
       placeholder="Untitled"
+      aria-label="Page title"
       rows={1}
       className={cn(
         PAGE_TITLE_TEXT_CLASS,
@@ -1007,6 +1008,7 @@ export function PageView({
       value={description}
       readOnly={!canEdit || page.locked}
       placeholder="Add a description"
+      aria-label="Page description"
       rows={1}
       className={cn(
         PAGE_DESCRIPTION_CLASS,

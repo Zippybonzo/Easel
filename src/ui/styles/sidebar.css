@@ -91,9 +91,23 @@
   transition-delay: 0ms;
 }
 
-/* Account row at the bottom of the sidebar. */
+/*
+ * The header and the account row are fixed; the list scrolls between them. Each draws a
+ * hairline only while rows are hidden behind it (data-scrolled / data-more, set in sidebar.tsx).
+ */
+.easel-sidebar-header {
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--dur-fade) var(--ease-out);
+}
+.easel-sidebar[data-scrolled] .easel-sidebar-header {
+  border-bottom-color: var(--border);
+}
 .easel-sidebar-footer {
   border-top: 1px solid transparent;
+  transition: border-color var(--dur-fade) var(--ease-out);
+}
+.easel-sidebar[data-more] .easel-sidebar-footer {
+  border-top-color: var(--border);
 }
 
 /* Teamspace icon tiles. */

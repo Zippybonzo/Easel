@@ -5,8 +5,11 @@ import { workspaceActivity } from "@/server/db/queries/activity";
 import { filterVisiblePageIds, visibleTeamspaceIds } from "@/server/permissions";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { PageLink } from "@/ui/app/page-link";
+import { Screen, ScreenHeader } from "@/ui/app/screen";
 import { PageChrome } from "@/ui/app/shell";
 import { Avatar } from "@/ui/avatar";
+import { EmptyState } from "@/ui/empty-state";
+import { Clock } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 
 export const metadata = { title: "All updates" };
@@ -38,12 +41,27 @@ export default async function UpdatesPage() {
         ? teamspaceIds.has(a.teamspace_id)
         : ctx.role !== "guest";
 
-  const groups: [string, any[]][] = [];
+  // The same person doing the same thing to the same page several times in a row is one line
+  // with a count, so a burst of edits does not push everything else off the screen.
+  type Row = { entry: any; count: number };
+  const groups: [string, Row[]][] = [];
   for (const a of activity.filter(canSee)) {
     const label = dayLabel(a.created_at);
-    const last = groups[groups.length - 1];
-    if (last && last[0] === label) last[1].push(a);
-    else groups.push([label, [a]]);
+    let group = groups[groups.length - 1];
+    if (!group || group[0] !== label) {
+      group = [label, []];
+      groups.push(group);
+    }
+    const previous = group[1][group[1].length - 1];
+    if (
+      previous &&
+      previous.entry.kind === a.kind &&
+      previous.entry.actor_id === a.actor_id &&
+      previous.entry.page_id === a.page_id &&
+      previous.entry.teamspace_id === a.teamspace_id
+    )
+      previous.count += 1;
+    else group[1].push({ entry: a, count: 1 });
   }
 
   return (
@@ -58,66 +76,79 @@ export default async function UpdatesPage() {
         ]}
         meta={null}
       />
-      <div className="mx-auto w-full max-w-[760px] px-4 py-8 sm:px-12 sm:py-12">
-        <h1 className="mb-6 text-[28px] font-bold">All updates</h1>
+      <Screen>
+        <ScreenHeader
+          title="All updates"
+          description="Everything that changed in this workspace."
+        />
         {groups.length ? (
           groups.map(([label, rows]) => (
-            <section key={label} className="mb-5">
+            <section key={label} className="mb-6">
               <h2 className="mb-1 px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
                 {label}
               </h2>
-              <div className="flex flex-col">
-                {rows.map((a) => {
+              <ul className="flex flex-col">
+                {rows.map(({ entry: a, count }) => {
                   const template = activityTemplate(a.kind);
                   const [before, after] = template.split("{page}");
+                  const icon = a.page_icon ? JSON.parse(a.page_icon) : null;
                   return (
-                    <div key={a.id} className="flex items-baseline gap-2.5 px-2 py-2">
-                      <span className="self-center">
+                    <li key={a.id} className="flex items-start gap-2.5 px-2 py-1.5">
+                      <span className="flex h-6 shrink-0 items-center">
                         <Avatar
                           name={a.global_name || a.username || "Easel"}
                           src={a.avatar_url}
                           userId={a.actor_id ?? "system"}
-                          size={24}
+                          size={22}
                         />
                       </span>
-                      <span className="min-w-0 flex-1 text-[14px] leading-6">
-                        <span className="font-medium">
+                      <span className="min-w-0 flex-1 text-[14px] leading-6 text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+                        <span className="font-medium text-[var(--text-primary)]">
                           {a.global_name || a.username || "Someone"}
                         </span>{" "}
                         {before}
                         {!template.includes("{page}") ? null : a.page_id ? (
                           <PageLink
-                            intent={{
-                              id: a.page_id,
-                              title: a.page_title ?? "",
-                              icon: a.page_icon ? JSON.parse(a.page_icon) : null,
-                            }}
-                            className="inline-flex items-center gap-1 align-bottom font-medium hover:underline"
+                            intent={{ id: a.page_id, title: a.page_title ?? "", icon }}
+                            className="inline-flex max-w-full items-center gap-1 align-bottom font-medium text-[var(--text-primary)] underline decoration-transparent underline-offset-2 transition-colors hover:decoration-[var(--border-strong)]"
                           >
-                            <PageIcon
-                              icon={a.page_icon ? JSON.parse(a.page_icon) : null}
-                              size={14}
-                            />
-                            {a.page_title || "Untitled"}
+                            <PageIcon icon={icon} size={14} />
+                            <span className="truncate">{a.page_title || "Untitled"}</span>
                           </PageLink>
                         ) : (
                           "a page"
                         )}
                         {after}
+                        {count > 1 ? (
+                          <span className="ml-1.5 whitespace-nowrap text-[12px] tabular-nums text-[var(--text-tertiary)]">
+                            {count} times
+                          </span>
+                        ) : null}
                       </span>
-                      <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
+                      <time
+                        dateTime={a.created_at}
+                        title={new Date(a.created_at).toLocaleString("en-GB", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                        className="shrink-0 whitespace-nowrap text-[12px] leading-6 tabular-nums text-[var(--text-tertiary)]"
+                      >
                         {relativeTime(a.created_at)}
-                      </span>
-                    </div>
+                      </time>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             </section>
           ))
         ) : (
-          <p className="px-2 text-[14px] text-[var(--text-tertiary)]">No updates yet.</p>
+          <EmptyState
+            icon={<Clock size={18} />}
+            title="No updates yet"
+            description="Edits, new pages and changes to teamspaces show up here as they happen."
+          />
         )}
-      </div>
+      </Screen>
     </>
   );
 }

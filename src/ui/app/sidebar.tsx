@@ -505,6 +505,7 @@ export const Sidebar = memo(function Sidebar({
   const [inboxOpen, setInboxOpen] = useState(false);
   const shortcuts = useShortcuts(workspace.id);
   const asideRef = useRef<HTMLElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const widthRef = useRef(DEFAULT_WIDTH);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inboxButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -551,6 +552,38 @@ export const Sidebar = memo(function Sidebar({
       setWidth(stored);
       widthRef.current = stored;
     }
+  }, []);
+
+  // A hairline under the header once the list has scrolled, and one over the footer while
+  // there is more below it. Written straight to the element so scrolling never re-renders.
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    const aside = asideRef.current;
+    if (!scroller || !aside) return;
+    const update = () => {
+      aside.toggleAttribute("data-scrolled", scroller.scrollTop > 0);
+      aside.toggleAttribute(
+        "data-more",
+        scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1,
+      );
+    };
+    update();
+    scroller.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(scroller);
+    for (const child of scroller.children) observer.observe(child);
+    const mutations = new MutationObserver(() => {
+      observer.disconnect();
+      observer.observe(scroller);
+      for (const child of scroller.children) observer.observe(child);
+      update();
+    });
+    mutations.observe(scroller, { childList: true });
+    return () => {
+      scroller.removeEventListener("scroll", update);
+      observer.disconnect();
+      mutations.disconnect();
+    };
   }, []);
 
   // Collapse and peek only animate once the stored state has painted.
@@ -1081,8 +1114,7 @@ export const Sidebar = memo(function Sidebar({
           onMouseLeave={collapsed && !mobile ? closePeek : undefined}
           className={cn(
             "easel-sidebar relative z-30 flex h-full shrink-0 flex-col bg-[var(--bg-sidebar)] text-[14px]",
-            mobile &&
-              "transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
+            mobile && "transition-[transform,opacity] duration-(--dur-panel) ease-(--ease-spatial)",
             !mobile && animate && !resizing && "easel-sidebar-motion",
             mobile && "easel-touch-scroll fixed inset-y-0 left-0 z-50",
             mobile && !mobileOpen && "-translate-x-full",
@@ -1115,10 +1147,10 @@ export const Sidebar = memo(function Sidebar({
           aria-hidden={!visible}
           {...(mobile ? { role: "dialog", "aria-modal": true, "aria-label": "Navigation" } : {})}
         >
-          <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-0.5 px-2">
+          <div className="easel-sidebar-header flex h-[var(--topbar-height)] shrink-0 items-center gap-0.5 px-2">
             {mobile ? (
               <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
-                <X size={18} />
+                <X size={16} />
               </HeaderButton>
             ) : (
               <HeaderButton
@@ -1126,7 +1158,7 @@ export const Sidebar = memo(function Sidebar({
                 shortcut="mod+\"
                 onClick={() => onCollapsedChange(true)}
               >
-                <PanelLeft size={18} />
+                <PanelLeft size={16} />
               </HeaderButton>
             )}
             {prefs.presets.length > 1 ? (
@@ -1146,13 +1178,16 @@ export const Sidebar = memo(function Sidebar({
                   onClick={() => createPage(privateHome)}
                   size={mobile ? "touch" : undefined}
                 >
-                  <SquarePen size={17} />
+                  <SquarePen size={16} />
                 </HeaderButton>
               </span>
             </EntriesContextMenu>
           </div>
 
-          <div className="easel-scroll easel-scroll-hover flex-1 overflow-y-auto px-2 pb-3">
+          <div
+            ref={scrollRef}
+            className="easel-scroll easel-scroll-hover flex-1 overflow-y-auto px-2 pb-3"
+          >
             {groups.map((group) =>
               group.kind === "nav" ? (
                 <div key={group.ids.join()} className="easel-sidebar-navgroup flex flex-col gap-px">
@@ -1538,9 +1573,10 @@ const RecentRow = memo(function RecentRow({ node }: { node: SidebarNode }) {
         className={cn(
           rowClass,
           "gap-1.5 px-1",
-          active
-            ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
-            : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
+          // The tree and Favorites mark where you are; Recents is a way back, so the page you
+          // are on only reads as current here instead of lighting a third row.
+          "hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
+          active ? "text-[var(--text-primary)]" : "text-[var(--sidebar-text)]",
         )}
       >
         <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
@@ -2051,7 +2087,7 @@ function TeamspaceRow({
                 type="button"
                 data-no-drag
                 draggable={false}
-                className="group/toggle easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+                className="group/toggle easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
                 onClick={() => setOpen((v) => !v)}
                 aria-label={open ? `Collapse ${ts.name}` : `Expand ${ts.name}`}
                 aria-expanded={open}
@@ -2061,7 +2097,7 @@ function TeamspaceRow({
                 </span>
                 <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex [@media(pointer:coarse)]:!hidden">
                   <span className="easel-chevron flex" data-open={open}>
-                    <ChevronRight size={13} />
+                    <ChevronRight size={14} />
                   </span>
                 </span>
               </button>
@@ -2647,7 +2683,7 @@ const TreeItem = memo(function TreeItem({
                       </span>
                       <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex">
                         <span className="easel-chevron flex" data-open={open}>
-                          <ChevronRight size={13} />
+                          <ChevronRight size={14} />
                         </span>
                       </span>
                     </>
@@ -2679,7 +2715,7 @@ const TreeItem = memo(function TreeItem({
                       className={addButtonClass}
                       aria-label="Page options"
                     >
-                      <MoreHorizontal size={13} />
+                      <MoreHorizontal size={14} />
                     </button>
                   </MenuTrigger>
                   <MenuContent onCloseAutoFocus={keepFocusForRename}>
@@ -2706,7 +2742,7 @@ const TreeItem = memo(function TreeItem({
                   }
                   className={addButtonClass}
                 >
-                  <Plus size={13} />
+                  <Plus size={14} />
                 </AddMenu>
               </div>
             </PopoverAnchor>

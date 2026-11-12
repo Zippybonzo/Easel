@@ -3,8 +3,11 @@ import { workspaceTemplates } from "@/server/db/queries/pages";
 import { filterVisiblePageIds } from "@/server/permissions";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { PageLink } from "@/ui/app/page-link";
+import { Screen, ScreenHeader, ScreenSection } from "@/ui/app/screen";
 import { PageChrome } from "@/ui/app/shell";
 import { Dialog } from "@/ui/dialog";
+import { EmptyState } from "@/ui/empty-state";
+import { LayoutTemplate } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { TemplateGallery } from "@/ui/templates/gallery";
 
@@ -31,7 +34,11 @@ export default async function TemplatesPage() {
         ]}
         meta={null}
       />
-      <div className="mx-auto w-full max-w-[1080px] px-4 py-8 sm:px-12 sm:py-10">
+      <Screen width="wide">
+        <ScreenHeader
+          title="Templates"
+          description="Start a page or a database from something that already has a shape."
+        />
         <Dialog open={false}>
           {/* The gallery's headings are Radix dialog titles, which throw outside a dialog. */}
           <TemplateGallery
@@ -39,37 +46,44 @@ export default async function TemplatesPage() {
             className="mb-10 h-[min(680px,80vh)] overflow-hidden rounded-[12px] border border-[var(--border)]"
           />
         </Dialog>
-        <h2 className="text-[14px] font-medium text-[var(--text-secondary)]">Database templates</h2>
-        <p className="mb-2 text-[13px] text-[var(--text-tertiary)]">
-          These live inside their database. Open one to edit it.
-        </p>
-        <div className="flex flex-col">
-          {shown.map((t: any) => (
-            <PageLink
-              key={t.id}
-              intent={{
-                id: t.id,
-                title: t.title ?? "",
-                icon: t.icon_json ? JSON.parse(t.icon_json) : null,
-              }}
-              className="flex items-center gap-2 rounded-[4px] px-2 py-2.5 hover:bg-[var(--bg-hover)]"
-            >
-              <PageIcon icon={t.icon_json ? JSON.parse(t.icon_json) : null} size={18} />
-              <span className="min-w-0 flex-1 truncate text-[14px]">{t.title || "Untitled"}</span>
-              {t.database_title ? (
-                <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">
-                  in {t.database_title}
-                </span>
-              ) : null}
-            </PageLink>
-          ))}
-          {!shown.length ? (
-            <p className="py-12 text-center text-[14px] text-[var(--text-tertiary)]">
-              No database templates yet
-            </p>
-          ) : null}
-        </div>
-      </div>
+        <ScreenSection title="Database templates">
+          <p className="-mt-1 mb-2 px-0.5 text-[13px] text-[var(--text-tertiary)]">
+            These live inside their database. Open one to edit it.
+          </p>
+          {shown.length ? (
+            <ul className="flex flex-col">
+              {shown.map((t: any) => {
+                const icon = t.icon_json ? JSON.parse(t.icon_json) : null;
+                return (
+                  <li key={t.id}>
+                    <PageLink
+                      intent={{ id: t.id, title: t.title ?? "", icon }}
+                      className="easel-hover -mx-1.5 flex min-h-9 items-center gap-2.5 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+                    >
+                      <PageIcon icon={icon} size={18} />
+                      <span className="min-w-0 flex-1 truncate text-[14px]">
+                        {t.title || "Untitled"}
+                      </span>
+                      {t.database_title ? (
+                        <span className="max-w-[40%] shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
+                          in {t.database_title}
+                        </span>
+                      ) : null}
+                    </PageLink>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState
+              compact
+              icon={<LayoutTemplate size={18} />}
+              title="No database templates yet"
+              description="Open a database, choose the arrow next to New, then New template."
+            />
+          )}
+        </ScreenSection>
+      </Screen>
     </>
   );
 }

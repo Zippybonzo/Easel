@@ -492,6 +492,16 @@
 }
 
 /*
+ * A menu never opens or closes on a rule, and never shows two in a row. Menus are assembled
+ * from optional groups, so whichever group is missing would otherwise leave its divider behind.
+ */
+.easel-menu > [role="separator"]:first-child,
+.easel-menu > [role="separator"]:last-child,
+.easel-menu > [role="separator"] + [role="separator"] {
+  display: none;
+}
+
+/*
  * BlockNote's shadcn menus ship tailwindcss-animate classes that Tailwind 4
  * does not generate, so bridge them onto the same motion as our own menus.
  */
@@ -844,6 +854,28 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 .group:hover .easel-grip,
 .easel-grip:focus-visible {
   opacity: 1;
+}
+
+/*
+ * Controls that appear when their row is hovered. They are also there for the keyboard (focus
+ * anywhere in the row), while their own menu is open, and always on touch screens, where there
+ * is no hover to find them with. The row carries Tailwind's plain `group` class.
+ */
+.easel-hover-reveal {
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.group:hover .easel-hover-reveal,
+.group:focus-within .easel-hover-reveal,
+.easel-hover-reveal:focus-visible,
+.easel-hover-reveal[data-state="open"],
+.easel-hover-reveal[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .easel-hover-reveal {
+    opacity: 1;
+  }
 }
 
 .easel-drop-line {
