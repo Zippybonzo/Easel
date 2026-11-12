@@ -34,7 +34,15 @@ import { RevealOnReady } from "@/ui/reveal";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { BaseCursor, Room } from "../collab";
 import type { BaseView, RecordDTO, ViewConfig, ViewType } from "../types";
 import { ROW_HEIGHTS } from "../types";
@@ -57,7 +65,11 @@ import { CalendarView } from "./views/calendar";
 import { GalleryView } from "./views/gallery";
 import { KanbanView } from "./views/kanban";
 
-export type DataRoute = { tableId: string; viewId: string };
+export type DataRoute = { tableId: string; viewId: string; recordId?: number | null };
+
+/** The `?at=` path of a table, view and (optionally) an open record. */
+export const dataPath = (data: DataRoute) =>
+  `t/${data.tableId}/v/${data.viewId}${data.recordId ? `/r/${data.recordId}` : ""}`;
 
 function TableTabs({
   active,
@@ -287,7 +299,7 @@ function ViewSidebar({
   };
   return (
     <nav
-      className="hidden w-[220px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)] md:flex"
+      className="hidden w-[240px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)] md:flex"
       aria-label="Views"
     >
       <div className="flex h-11 shrink-0 items-center justify-between pl-4 pr-2">
@@ -516,6 +528,9 @@ function ViewRow(props: {
 }
 
 const specKey = (s: QuerySpec) => JSON.stringify(s);
+const VIEWS_SIDEBAR_KEY = "easel-base-views-sidebar";
+/** Marks the history entry that opened a record's panel (set by the base screen's router). */
+export const RECORD_ENTRY = "easelRecordEntry";
 
 export function DataTab({
   route,
@@ -524,7 +539,8 @@ export function DataTab({
   undo,
 }: {
   route: DataRoute;
-  onRoute: (r: Partial<DataRoute>) => void;
+  /** `replace` swaps the current history entry instead of adding one. */
+  onRoute: (r: Partial<DataRoute>, replace?: boolean) => void;
   room: Room<BaseCursor>;
   undo: UndoStack;
 }) {
@@ -544,8 +560,39 @@ export function DataTab({
   const view = views.find((v) => v.id === route.viewId) ?? views[0];
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<RowSelection>(emptySelection);
-  const [openRecord, setOpenRecord] = useState<number | null>(null);
-  const [sidebar, setSidebar] = useState(true);
+  // The open record lives in the URL: Back closes it, and the link can be shared.
+  const openRecord = route.recordId ?? null;
+  const routing = useRef({ onRoute, openRecord });
+  routing.current = { onRoute, openRecord };
+  const setOpenRecord = useCallback((id: number | null) => {
+    const { onRoute: to, openRecord: current } = routing.current;
+    if (id === null) {
+      // Closing undoes the entry that opened the record when that is the one we are on, so
+      // Back never reopens a panel that was closed by hand; otherwise it replaces it.
+      if (window.history.state?.[RECORD_ENTRY]) window.history.back();
+      else to({ recordId: null }, true);
+      return;
+    }
+    // Stepping between records replaces the entry, so Back closes the panel in one go.
+    to({ recordId: id }, current !== null);
+  }, []);
+  // Whether the list of views is showing is this person's choice, kept for every base.
+  const [sidebar, setSidebarState] = useState(true);
+  useLayoutEffect(() => {
+    try {
+      if (localStorage.getItem(VIEWS_SIDEBAR_KEY) === "0") setSidebarState(false);
+    } catch {
+      // Storage can be blocked; the sidebar then simply starts open.
+    }
+  }, []);
+  const setSidebar = (open: boolean) => {
+    setSidebarState(open);
+    try {
+      localStorage.setItem(VIEWS_SIDEBAR_KEY, open ? "1" : "0");
+    } catch {
+      // Not remembered, which is all that is lost.
+    }
+  };
   const [importing, setImporting] = useState<"new" | "existing" | null>(null);
   const [querying, setQuerying] = useState(false);
   const editingRef = useRef<{ recordId: number; fieldId: string } | null>(null);
@@ -568,6 +615,20 @@ export function DataTab({
     void win.load(0);
   }, [win]);
   useSyncExternalStore(win.subscribe, win.getVersion, win.getVersion);
+  // A changed filter, sort or search asks for a new window. Until its first page arrives the
+  // rows already on screen stay there, dimmed, instead of the view blinking empty on every
+  // keystroke in a filter.
+  const settled = useRef<{ win: RecordWindow; viewId: string } | null>(null);
+  if (win.loaded() || win.error) settled.current = { win, viewId: route.viewId };
+  // Only within one view: another view's rows, even dimmed, would be the wrong records.
+  const held =
+    !win.loaded() &&
+    !win.error &&
+    settled.current?.viewId === route.viewId &&
+    settled.current.win.tableId === route.tableId
+      ? settled.current.win
+      : null;
+  const shown = held ?? win;
   useEffect(() => {
     setSelection(emptySelection());
   }, [route.tableId, route.viewId]);
@@ -671,7 +732,7 @@ export function DataTab({
       <TableTabs
         active={route.tableId}
         onSelect={(tableId, viewId) =>
-          onRoute({ tableId, viewId: viewId ?? viewsOf(tableId)[0]?.id })
+          onRoute({ tableId, viewId: viewId ?? viewsOf(tableId)[0]?.id, recordId: null })
         }
         onImport={() => setImporting("new")}
       />
@@ -693,7 +754,7 @@ export function DataTab({
             search={search}
             onSearch={setSearch}
             canEdit={canEdit}
-            showGridTools={view.type === "grid"}
+            viewType={view.type}
             exportHref={`/api/bases/${baseId}/tables/${route.tableId}/export.csv?viewId=${view.id}`}
             onImport={() => setImporting("existing")}
             onQuery={() => setQuerying(true)}
@@ -757,11 +818,19 @@ export function DataTab({
           />
           <div className="flex min-h-0 flex-1">
             <RevealOnReady
-              ready={win.loaded() || !!win.error}
+              ready={shown.loaded() || !!win.error}
               skeleton={skeleton}
               className="flex min-h-0 min-w-0 flex-1 flex-col [&>.easel-reveal-content]:flex [&>.easel-reveal-content]:min-h-0 [&>.easel-reveal-content]:flex-1 [&>.easel-reveal-content]:flex-col"
             >
-              <div key={view.id} className="easel-view-enter flex min-h-0 flex-1 flex-col">
+              <div
+                key={view.id}
+                aria-busy={held ? true : undefined}
+                className={cn(
+                  "easel-view-enter flex min-h-0 flex-1 flex-col transition-opacity duration-[var(--dur-fade)]",
+                  // Only once the wait is long enough to notice, so a fast answer never dims.
+                  held && "pointer-events-none opacity-60 delay-150",
+                )}
+              >
                 {view.type === "grid" ? (
                   <Grid
                     tableId={route.tableId}
@@ -771,7 +840,7 @@ export function DataTab({
                     allFields={allFields}
                     config={config}
                     onConfig={onConfig}
-                    win={win}
+                    win={shown}
                     actions={actions}
                     selection={selection}
                     onSelection={setSelection}
@@ -795,8 +864,7 @@ export function DataTab({
                     table={table}
                     fields={allFields}
                     config={config}
-                    onConfig={onConfig}
-                    win={win}
+                    win={shown}
                     actions={actions}
                     onOpenRecord={setOpenRecord}
                   />
@@ -818,6 +886,8 @@ export function DataTab({
                 key={openRecord}
                 tableId={route.tableId}
                 recordId={openRecord}
+                loaded={win.get(openRecord)}
+                link={`/${baseId}?at=${dataPath({ ...route, viewId: view.id })}`}
                 onClose={() => setOpenRecord(null)}
                 onStep={view.type === "grid" ? stepRecord : undefined}
                 onWrite={async (id, cells) => {
@@ -825,7 +895,8 @@ export function DataTab({
                 }}
                 onDelete={async (record) => {
                   await actions.remove({ ids: [record.id] }, [record]);
-                  setOpenRecord(null);
+                  // Replaces the entry: Back should not reopen a record that is gone.
+                  onRoute({ recordId: null }, true);
                   await win.reload();
                   toast("Deleted 1 record", {
                     action: { label: "Undo", onClick: () => void actions.undoLast() },
@@ -851,7 +922,7 @@ export function DataTab({
           onDone={(tableId) => {
             setImporting(null);
             if (tableId && tableId !== route.tableId)
-              onRoute({ tableId, viewId: viewsOf(tableId)[0]?.id });
+              onRoute({ tableId, viewId: viewsOf(tableId)[0]?.id, recordId: null });
             else void win.reload();
           }}
         />

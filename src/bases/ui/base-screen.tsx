@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { apiPatch, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { IconPicker } from "@/ui/emoji-picker";
-import { Database, HardDrive, MoreHorizontal, Trash2 } from "@/ui/icons";
+import { Database, HardDrive, Keyboard, Link2, MoreHorizontal, Trash2 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
@@ -19,10 +19,11 @@ import type { BaseBundle } from "../types";
 import { AutomationsTab } from "./automations/automations-tab";
 import { BASE_SCREEN_HEIGHT } from "./base-screen-layout";
 import { BaseProvider, useBase } from "./context";
-import { type DataRoute, DataTab } from "./data-tab";
+import { type DataRoute, DataTab, RECORD_ENTRY, dataPath } from "./data-tab";
 import { FormsTab } from "./forms/forms-tab";
 import { InterfacesTab } from "./interfaces/interfaces-tab";
 import { UndoStack } from "./mutations";
+import { ShortcutsDialog } from "./shortcuts-dialog";
 
 type Tab = "data" | "automations" | "interfaces" | "forms";
 
@@ -37,20 +38,22 @@ function parse(path: string[], bundle: BaseBundle): Route {
     tableId: firstTable?.id ?? "",
     viewId: firstTable ? firstView(firstTable.id) : "",
   };
-  const [head, a, b, c] = path;
+  const [head, a, b, c, d, e] = path;
   if (head === "automations" || head === "interfaces" || head === "forms")
     return { tab: head, data: fallback, itemId: a ?? null };
   if (head === "t" && a && bundle.tables.some((t) => t.id === a)) {
     const viewId =
       b === "v" && c && bundle.views.some((v) => v.id === c && v.tableId === a) ? c : firstView(a);
-    return { tab: "data", data: { tableId: a, viewId }, itemId: null };
+    // `…/r/<id>` opens that record's panel, so a record can be linked to.
+    const recordId = b === "v" && d === "r" && e && /^\d{1,15}$/.test(e) ? Number(e) : null;
+    return { tab: "data", data: { tableId: a, viewId, recordId }, itemId: null };
   }
   return { tab: "data", data: fallback, itemId: null };
 }
 
 function pathOf(route: Route): string {
   if (route.tab !== "data") return `${route.tab}${route.itemId ? `/${route.itemId}` : ""}`;
-  return `t/${route.data.tableId}/v/${route.data.viewId}`;
+  return dataPath(route.data);
 }
 
 /** A base lives at its page URL; the tab, table and view are kept in `?at=`. */
@@ -84,12 +87,23 @@ function Screen() {
   const undo = useRef(new UndoStack()).current;
   const room = useBaseRoom(baseId);
 
+  const current = useRef(route);
+  current.current = route;
   const go = useCallback(
     (next: Route, replace = false) => {
+      const had = current.current.tab === "data" && !!current.current.data.recordId;
+      const has = next.tab === "data" && !!next.data.recordId;
       setRoute(next);
       const url = `/${baseId}?at=${pathOf(next)}`;
-      if (replace) window.history.replaceState(null, "", url);
-      else window.history.pushState(null, "", url);
+      // The entry that opened a record is marked, so closing the panel can step back over
+      // it. Stepping to another record keeps the mark; anything else drops it.
+      if (replace)
+        window.history.replaceState(
+          has && window.history.state?.[RECORD_ENTRY] ? { [RECORD_ENTRY]: true } : null,
+          "",
+          url,
+        );
+      else window.history.pushState(has && !had ? { [RECORD_ENTRY]: true } : null, "", url);
     },
     [baseId],
   );
@@ -114,7 +128,9 @@ function Screen() {
     <div className="flex flex-col overflow-hidden" style={{ height: BASE_SCREEN_HEIGHT }}>
       <BaseHeader
         tab={route.tab}
-        onTab={(tab) => go({ ...route, tab, itemId: null })}
+        onTab={(tab) =>
+          go({ ...route, tab, itemId: null, data: { ...route.data, recordId: null } })
+        }
         room={room}
         place={route.tab === "data" ? `${route.data.tableId}:${route.data.viewId}` : null}
         onGoTo={(placeId) => {
@@ -127,7 +143,9 @@ function Screen() {
           route.data.tableId ? (
             <DataTab
               route={route.data}
-              onRoute={(d) => go({ ...route, data: { ...route.data, ...d } as DataRoute })}
+              onRoute={(d, replace) =>
+                go({ ...route, data: { ...route.data, ...d } as DataRoute }, replace)
+              }
               room={room}
               undo={undo}
             />
@@ -169,6 +187,7 @@ function BaseHeader({
   const { toast } = useToast();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   const [name, setName] = useState(bundle.base.name);
   const discard = useRef(false);
   const savePage = async (patch: { title?: string; icon?: unknown }) => {
@@ -297,25 +316,44 @@ function BaseHeader({
             {storageLabel}
           </span>
         </Tooltip>
-        {canManage ? (
-          <Menu modal={false}>
-            <Tooltip label="Base options">
-              <MenuTrigger asChild>
-                <Button
-                  size="icon"
-                  variant="subtle"
-                  aria-label="Base options"
-                  className="data-[state=open]:bg-[var(--bg-hover)]"
-                >
-                  <MoreHorizontal size={16} />
-                </Button>
-              </MenuTrigger>
-            </Tooltip>
-            <MenuContent align="end" className="w-[240px]">
-              <p className="px-2 py-1.5 text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
-                Sharing and access follow this page. Use Share in the top bar.
-              </p>
-              <MenuSeparator />
+        <Menu modal={false}>
+          <Tooltip label="Base options">
+            <MenuTrigger asChild>
+              <Button
+                size="icon"
+                variant="subtle"
+                aria-label="Base options"
+                className="data-[state=open]:bg-[var(--bg-hover)]"
+              >
+                <MoreHorizontal size={16} />
+              </Button>
+            </MenuTrigger>
+          </Tooltip>
+          <MenuContent align="end" className="w-[240px]">
+            <MenuItem
+              icon={<Link2 size={15} />}
+              onSelect={() => {
+                navigator.clipboard.writeText(window.location.href).then(
+                  () => toast("Link copied"),
+                  () => toast("Could not copy the link", { tone: "error" }),
+                );
+              }}
+            >
+              Copy link to this view
+            </MenuItem>
+            <MenuItem icon={<Keyboard size={15} />} onSelect={() => setShortcuts(true)}>
+              Keyboard shortcuts
+            </MenuItem>
+            {canManage ? (
+              <>
+                <MenuSeparator />
+                <p className="px-2 py-1.5 text-[12px] leading-4 text-[var(--text-secondary)] [text-wrap:pretty]">
+                  Sharing and access follow this page. Use Share in the top bar.
+                </p>
+                <MenuSeparator />
+              </>
+            ) : null}
+            {canManage ? (
               <MenuItem
                 destructive
                 icon={<Trash2 size={15} />}
@@ -334,10 +372,11 @@ function BaseHeader({
               >
                 Move to trash
               </MenuItem>
-            </MenuContent>
-          </Menu>
-        ) : null}
+            ) : null}
+          </MenuContent>
+        </Menu>
       </div>
+      <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
     </header>
   );
 }

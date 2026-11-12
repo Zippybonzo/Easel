@@ -8,7 +8,7 @@ import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import { EmptyState } from "@/ui/empty-state";
-import { ArrowDown, ArrowUp } from "@/ui/icons";
+import { ArrowDown, ArrowUp, ChevronLeft } from "@/ui/icons";
 import { Input, Select, Switch, Textarea } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -1426,6 +1426,7 @@ export function AutomationsTab({
   }, [baseId, dataVersion]);
   useEffect(() => room.onData((d) => d.kind === "schema" && void load()), [room]);
   const current = list?.find((a) => a.id === selected) ?? (!selected ? list?.[0] : undefined);
+  const listOnPhone = !selected && !!list?.length;
   const create = async (input: AutomationInput) => {
     try {
       const res = await basePost<{ automation: AutomationDTO }>(
@@ -1442,10 +1443,15 @@ export function AutomationsTab({
   return (
     <div className="flex min-h-0 flex-1">
       <nav
-        className="flex w-[260px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)]"
+        // On a phone the list and the open item take turns: the list until something is
+        // chosen, then the item with a way back.
+        className={cn(
+          "flex w-full shrink-0 flex-col border-[var(--border)] bg-[var(--bg-sidebar)] md:w-[240px] md:border-r",
+          !listOnPhone && "max-md:hidden",
+        )}
         aria-label="Automations"
       >
-        <div className="flex h-11 items-center justify-between px-3">
+        <div className="flex h-11 shrink-0 items-center justify-between pl-4 pr-2">
           <span className="text-[12px] font-medium text-[var(--text-tertiary)]">Automations</span>
           {canManage && firstTable ? (
             <Menu modal={false}>
@@ -1457,7 +1463,7 @@ export function AutomationsTab({
                     aria-label="New automation"
                     className="data-[state=open]:bg-[var(--bg-hover)]"
                   >
-                    <Plus size={15} aria-hidden />
+                    <Plus size={14} aria-hidden />
                   </Button>
                 </MenuTrigger>
               </Tooltip>
@@ -1535,7 +1541,21 @@ export function AutomationsTab({
               ))}
         </div>
       </nav>
-      <div className="easel-scroll min-w-0 flex-1 overflow-y-auto">
+      <div
+        className={cn(
+          "easel-scroll min-w-0 flex-1 overflow-y-auto",
+          listOnPhone && "max-md:hidden",
+        )}
+      >
+        {selected ? (
+          <button
+            type="button"
+            onClick={() => onSelect(null)}
+            className="easel-hover flex h-10 w-full shrink-0 items-center gap-1 border-b border-[var(--border)] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] md:hidden"
+          >
+            <ChevronLeft size={16} aria-hidden /> Automations
+          </button>
+        ) : null}
         <RevealOnReady
           ready={list !== null}
           skeleton={
@@ -1566,7 +1586,7 @@ export function AutomationsTab({
                 canManage && firstTable && !list.length ? (
                   <Button
                     size="sm"
-                    variant="softPrimary"
+                    variant="primary"
                     onClick={() =>
                       void create({
                         name: "Untitled automation",

@@ -165,6 +165,7 @@ export const LayoutDashboard = /* @__PURE__ */ icon(
   ph.SquaresFour_regular,
   "line",
 );
+export const Keyboard = /* @__PURE__ */ icon("Keyboard", ph.Keyboard_regular, "line");
 export const LayoutGrid = /* @__PURE__ */ icon("LayoutGrid", ph.SquaresFour_regular, "line");
 export const LayoutTemplate = /* @__PURE__ */ icon("LayoutTemplate", ph.Layout_regular, "line");
 export const LineChart = /* @__PURE__ */ icon("LineChart", ph.ChartLine_regular, "line");

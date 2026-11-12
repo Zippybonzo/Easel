@@ -18,6 +18,7 @@ import { Icon } from "@/ui/icon";
 import {
   ArrowLeftRight,
   ArrowUp,
+  ChevronLeft,
   Copy,
   LayoutDashboard,
   Menu as MenuIcon,
@@ -179,6 +180,7 @@ export function InterfacesTab({
     });
   }, [room]);
   const current = pages?.find((p) => p.id === selected) ?? (!selected ? pages?.[0] : undefined);
+  const listOnPhone = !selected && !!pages?.length;
   const create = async (kind: "blank" | "dashboard" | "review" | "list_detail") => {
     const table = bundle.tables[0];
     try {
@@ -239,10 +241,15 @@ export function InterfacesTab({
   return (
     <div className="flex min-h-0 flex-1">
       <nav
-        className="flex w-[240px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)]"
+        // On a phone the list and the open item take turns: the list until something is
+        // chosen, then the item with a way back.
+        className={cn(
+          "flex w-full shrink-0 flex-col border-[var(--border)] bg-[var(--bg-sidebar)] md:w-[240px] md:border-r",
+          !listOnPhone && "max-md:hidden",
+        )}
         aria-label="Interface pages"
       >
-        <div className="flex h-11 items-center justify-between px-3">
+        <div className="flex h-11 shrink-0 items-center justify-between pl-4 pr-2">
           <span className="text-[12px] font-medium text-[var(--text-tertiary)]">Pages</span>
           {canManage
             ? newMenu(
@@ -252,7 +259,7 @@ export function InterfacesTab({
                   aria-label="New page"
                   className="data-[state=open]:bg-[var(--bg-hover)]"
                 >
-                  <Plus size={15} aria-hidden />
+                  <Plus size={14} aria-hidden />
                 </Button>,
                 "New page",
               )
@@ -282,13 +289,22 @@ export function InterfacesTab({
               ))}
         </div>
       </nav>
-      <div className="min-h-0 min-w-0 flex-1">
+      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", listOnPhone && "max-md:hidden")}>
+        {selected ? (
+          <button
+            type="button"
+            onClick={() => onSelect(null)}
+            className="easel-hover flex h-10 w-full shrink-0 items-center gap-1 border-b border-[var(--border)] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] md:hidden"
+          >
+            <ChevronLeft size={16} aria-hidden /> Pages
+          </button>
+        ) : null}
         {/* The reveal wrapper is a grid whose row grows with its content. Left like that the
             page was as tall as its panels and its own scroller never had anything to scroll;
             the row is pinned to the space available instead. */}
         <RevealOnReady
           ready={pages !== null}
-          className="h-full min-h-0 grid-rows-[minmax(0,1fr)] [&>.easel-reveal-content]:h-full [&>.easel-reveal-content]:min-h-0"
+          className="min-h-0 flex-1 grid-rows-[minmax(0,1fr)] [&>.easel-reveal-content]:h-full [&>.easel-reveal-content]:min-h-0"
           skeleton={<CanvasSkeleton />}
         >
           {current ? (

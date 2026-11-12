@@ -5,11 +5,29 @@ import { Avatar } from "@/ui/avatar";
 import { Chip } from "@/ui/chip";
 import { Check, FileText, Star } from "@/ui/icons";
 import type { Attachment, BaseField, LinkRef } from "../types";
-import { formatDateValue, formatNumberValue, valueToText } from "../values";
+import {
+  COMPUTED_DIGITS,
+  formatDateValue,
+  formatNumberValue,
+  lookupItemText,
+  valueToText,
+} from "../values";
 import { useBase } from "./context";
 
 export const fileUrl = (baseId: string, id: string, variant?: string) =>
   `/api/bases/${baseId}/files/${id}${variant ? `?v=${variant}` : ""}`;
+
+const NUMERIC_LOOKUPS = new Set(["number", "currency", "percent", "rating", "autonumber", "count"]);
+const DATE_LOOKUPS = new Set(["date", "created_time", "modified_time"]);
+/** Stands in for a lookup's target when the looked-up values are people. */
+const USER_LIST = {
+  id: "",
+  tableId: "",
+  name: "",
+  type: "user",
+  config: {},
+  position: 0,
+} as BaseField;
 
 const isImage = (mime: string) => /^image\/(png|jpe?g|gif|webp|avif|svg\+xml)$/.test(mime);
 
@@ -58,7 +76,7 @@ export function CellView({
   wrap?: boolean;
   onRate?: (n: number) => void;
 }) {
-  const { baseId, memberById } = useBase();
+  const { baseId, memberById, bundle } = useBase();
   const lineClass = wrap ? "whitespace-pre-wrap break-words" : "truncate";
   if (value === null || value === undefined || (Array.isArray(value) && !value.length)) {
     if (field.type === "rating")
@@ -92,7 +110,7 @@ export function CellView({
           className={cn("block tabular-nums", typeof value === "number" && "text-right", lineClass)}
         >
           {typeof value === "number"
-            ? formatNumberValue({ ...field, type: "number" }, value)
+            ? formatNumberValue({ ...field, type: "number" }, value, COMPUTED_DIGITS)
             : String(value)}
         </span>
       );
@@ -206,12 +224,63 @@ export function CellView({
           ))}
         </span>
       );
-    case "lookup":
+    case "lookup": {
+      // A lookup holds the linked records' stored values; they read as the field they come
+      // from would show them, not as option or member ids.
+      const target = bundle.fields.find((f) => f.id === field.config.fieldId);
+      const values = value as unknown[];
+      if (target?.type === "single_select" || target?.type === "multi_select")
+        return (
+          <span className={cn("flex gap-1", wrap ? "flex-wrap" : "overflow-hidden")}>
+            {values.map((id, i) => {
+              const option = target.config.options?.find((o) => o.id === id);
+              return option ? (
+                <Chip key={`${String(id)}${i}`} color={option.color} className="shrink-0">
+                  {option.name}
+                </Chip>
+              ) : null;
+            })}
+          </span>
+        );
+      if (
+        target &&
+        (target.type === "user" ||
+          target.type === "created_by" ||
+          target.type === "modified_by" ||
+          target.type === "attachment" ||
+          target.type === "link")
+      )
+        return (
+          <CellView
+            field={target.type === "attachment" || target.type === "link" ? target : USER_LIST}
+            value={[...new Set(values)]}
+            wrap={wrap}
+          />
+        );
       return (
-        <span className={cn("block", lineClass)}>
-          {(value as unknown[]).map((v) => (v === true ? "✓" : String(v))).join(", ")}
+        <span
+          className={cn(
+            "block",
+            target && NUMERIC_LOOKUPS.has(target.type) && "tabular-nums",
+            lineClass,
+          )}
+        >
+          {values
+            .map((v) => {
+              if (!target) return v === true ? "✓" : String(v);
+              if (target.type === "checkbox") return v === true || v === 1 ? "✓" : "–";
+              if (NUMERIC_LOOKUPS.has(target.type) && typeof v === "number")
+                return formatNumberValue(
+                  target.type === "rating" ? { ...target, type: "number" } : target,
+                  v,
+                );
+              if (DATE_LOOKUPS.has(target.type)) return formatDateValue(target, String(v));
+              return lookupItemText(target, v);
+            })
+            .join(", ")}
         </span>
       );
+    }
     case "formula": {
       if (value && typeof value === "object" && "error" in (value as object))
         return (
@@ -224,8 +293,8 @@ export function CellView({
         );
       if (typeof value === "number")
         return (
-          <span className="block text-right tabular-nums">
-            {formatNumberValue({ ...field, type: "number" }, value)}
+          <span className={cn("block text-right tabular-nums", lineClass)}>
+            {formatNumberValue({ ...field, type: "number" }, value, COMPUTED_DIGITS)}
           </span>
         );
       if (typeof value === "boolean") return <span>{value ? "true" : "false"}</span>;

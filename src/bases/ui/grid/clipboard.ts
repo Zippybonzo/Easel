@@ -7,11 +7,11 @@ export function rangeToRows(
   records: RecordDTO[],
   fields: BaseField[],
   members: Map<string, Member>,
+  fieldById?: (id: string) => BaseField | undefined,
 ): string[][] {
+  const userName = (id: string) => members.get(id)?.name ?? id;
   return records.map((r) =>
-    fields.map((f) =>
-      valueToText(f, r.cells[f.id], { userName: (id) => members.get(id)?.name ?? id }),
-    ),
+    fields.map((f) => valueToText(f, r.cells[f.id], { userName, fieldById })),
   );
 }
 
