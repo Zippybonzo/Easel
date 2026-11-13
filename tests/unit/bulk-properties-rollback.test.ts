@@ -25,11 +25,9 @@ const make = async (title: string) =>
   ).databaseId;
 
 const live = async (databaseId: string) =>
-  rows<{ name: string }>(
-    env,
-    "SELECT name FROM properties WHERE database_id = ? ORDER BY name",
-    [databaseId],
-  );
+  rows<{ name: string }>(env, "SELECT name FROM properties WHERE database_id = ? ORDER BY name", [
+    databaseId,
+  ]);
 
 describe("bulk property creation is all or none", () => {
   it("a later failure removes the earlier properties and a two-way relation's reverse", async () => {
@@ -71,7 +69,12 @@ describe("bulk property creation is all or none", () => {
     const a = await make("A");
     const { status, body } = await call(POST, {
       params: { databaseId: a },
-      body: { properties: [{ name: "One", type: "text" }, { name: "One", type: "number" }] },
+      body: {
+        properties: [
+          { name: "One", type: "text" },
+          { name: "One", type: "number" },
+        ],
+      },
     });
     expect(status).toBe(201);
     expect(body.properties.map((p: { name: string }) => p.name)).toEqual(["One", "One 2"]);

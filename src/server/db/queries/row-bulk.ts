@@ -20,6 +20,7 @@ import { all, db, first } from "../client";
 import { chunked, placeholders } from "../in-list";
 import {
   activity,
+  databases,
   pageDocuments,
   pages,
   propertyHistory,
@@ -29,7 +30,7 @@ import {
 import { propertyMap } from "./database";
 import { lookupContext } from "./lookup";
 import { assertPageCapacity } from "./pages";
-import { type RecomputeJob, recomputeNow } from "./recompute";
+import { type RecomputeJob, dependentsOf, recomputeNow } from "./recompute";
 import { loadRowsWithProps } from "./rows";
 import { setPropertyValues } from "./values";
 
@@ -366,9 +367,29 @@ export async function bulkWriteRows(input: {
 
   if (assignments.length) await queueAssignments(actorId, assignments, props);
 
-  if (touchedProps.size)
+  // A formula or rollup that reads nothing these rows were given (`1 + 1`, a count of no
+  // links) still has its value from the start, as on a row added by hand.
+  const fresh: RecomputeJob[] = [];
+  if (created.length) {
+    const computed = [...props.values()].filter((p) => p.type === "formula" || p.type === "rollup");
+    if (computed.length) {
+      const graph = (
+        await db().query.databases.findFirst({ where: eq(databases.pageId, databaseId) })
+      )?.depGraphJson;
+      const covered = new Set(dependentsOf(graph ?? {}, [...touchedProps]));
+      if (computed.some((p) => !covered.has(p.id)))
+        fresh.push({ databaseId, pageIds: created, propertyIds: undefined });
+    }
+  }
+  if (touchedProps.size || fresh.length)
     await recomputeNow(
-      [{ databaseId, pageIds: allIds, propertyIds: [...touchedProps] }, ...synced],
+      [
+        ...(touchedProps.size
+          ? [{ databaseId, pageIds: allIds, propertyIds: [...touchedProps] }]
+          : []),
+        ...fresh,
+        ...synced,
+      ],
       { inline: true },
     );
   await enqueueMany(allIds.map((pageId) => ({ type: "index_page" as const, pageId })));
