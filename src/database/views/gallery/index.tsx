@@ -15,7 +15,15 @@ import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import { useViewSelection } from "../../ui/use-view-selection";
-import { CardProperty, GroupCount, GroupLabel, NewTitle, newRowClass, rowTitle } from "../shared";
+import {
+  CardProperty,
+  GroupCount,
+  GroupLabel,
+  NewTitle,
+  groupValues,
+  newRowClass,
+  rowTitle,
+} from "../shared";
 
 const HEIGHTS = { small: 120, medium: 180, large: 260 };
 

@@ -190,6 +190,20 @@ screen, look for the decision it can take off someone's hands. What exists today
   workspace offers "Search pages" first.
 - Undo is everywhere something is undoable, and it puts you back where you were: undoing
   "Move to Trash" on the page you were reading reopens it. A restored page's toast offers Open.
+- Databases fill in what they can: a new row lands with the caret in its title (Enter on the
+  last row adds the next one), starts with the values the view's filter needs so it doesn't
+  vanish (`valuesForFilter`, `src/database/views/table/new-row.ts`), and joins the board
+  column or gallery group it was added under. "Add a filter" and "Add sort" start on the
+  likeliest property (`src/database/ui/suggest.ts`); a new view says what it picked ("Grouped
+  by Status") with its name ready to type; a select picker highlights the closest option and
+  gives a new one the least-used colour. A view filtered down to nothing names the filter and
+  offers "Clear filter" (undoable).
+
+Every drag in a database has a keyboard and single-pointer path (WCAG 2.5.7): board cards and
+list rows pick up with Space and move with the arrows, timeline bars and calendar events move
+with the arrows, and view tabs, columns, select options, dashboard widgets and row-page
+sections have Move items in their menus. The table is one tab stop that keeps an active cell
+(`aria-activedescendant`); Space opens the row and Shift+F10 its menu.
 
 ## Icons
 

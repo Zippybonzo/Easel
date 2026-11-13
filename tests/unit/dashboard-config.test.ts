@@ -353,7 +353,7 @@ describe("dashboard layout operations", () => {
     const wide = setWidgetWidth(three, 1, 6).widgets.map((w) => w.width);
     expect(wide).toEqual([3, 6, 3]);
     const narrow = setWidgetWidth(three, 0, 2).widgets.map((w) => w.width);
-    expect(narrow.reduce((s, w) => s + (w ?? 0), 0)).toBe(12);
+    expect(narrow.reduce<number>((sum, w) => sum + (w ?? 0), 0)).toBe(12);
     expect(narrow[0]).toBe(2);
     expect(Math.min(...(narrow as number[]))).toBeGreaterThanOrEqual(2);
     const solo = dashboard([numberWidget({ id: "z" })]).rows[0]!;
