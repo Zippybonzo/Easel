@@ -14,6 +14,7 @@ import { setRequestHeaders } from "./support/next-headers";
 vi.mock("next/headers", () => import("./support/next-headers"));
 
 const documentRoute = await import("@app/api/pages/[pageId]/document/route");
+const wikiRoute = await import("@app/api/pages/[pageId]/wiki/route");
 const styleRoute = await import("@app/api/pages/[pageId]/style/route");
 
 let env: TestEnv;
@@ -56,5 +57,11 @@ describe("a locked page over HTTP", () => {
     );
     expect(small.free).toBe(1);
     expect(small.kept).toBe(0);
+  });
+
+  it("cannot be turned into a wiki", async () => {
+    await env.DB.prepare("UPDATE pages SET locked = 1 WHERE id = 'root'").run();
+    const res = await call(wikiRoute.POST, { method: "POST", params: { pageId: "root" } });
+    expect(res.status).toBe(403);
   });
 });
