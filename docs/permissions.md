@@ -27,6 +27,12 @@ Updates, Trash and workspace exports all follow this rule. Notifications, inbox 
 guest list do too: nobody is told about, or shown the title of, a page they can't open. Moving a
 page into your Private makes you its private owner.
 
+Access requests go to the people closest to the page who have `full` on it: anyone it's shared
+with at `full`, the creators of it and its parents, and its teamspace's owners. Workspace owners
+and admins are asked only when none of those can approve. A private page's request reaches only
+its private owner and anyone shared `full`. Someone who can't open the page is never asked, and
+the requester never learns the page's title.
+
 A page in Trash is read-only for everyone until it's restored: the page API returns 409 for
 writes, editors that were already open lock straight away, and new connections open read-only.
 
