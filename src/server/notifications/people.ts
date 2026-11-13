@@ -14,6 +14,7 @@ import {
   ASSIGN_REPEAT_WINDOW_MS,
   MENTION_DELAY_SECONDS,
   MENTION_REPEAT_WINDOW_MS,
+  SHARE_REPEAT_WINDOW_MS,
   addedAssignees,
   assignRepeatKey,
   findMention,
@@ -21,6 +22,7 @@ import {
   mentionRepeatKey,
   mentionedUserIds,
   rowTitlesSnippet,
+  shareRepeatKey,
 } from "./deferred";
 
 type NotifyJob = Extract<Job, { type: "notify" }>;
@@ -178,7 +180,16 @@ export async function prepareDeferredNotify(job: NotifyJob): Promise<ReadyNotify
       "SELECT 1 AS ok FROM page_shares WHERE page_id = ? AND subject_type = 'user' AND subject_id = ?",
       [job.pageId, job.userId],
     );
-    return still ? { job } : null;
+    if (!still) return null;
+    // Never announce a page the person can't open (for instance after they were deactivated).
+    if (!(await usersWhoCanView(job.pageId, [job.userId])).has(job.userId)) return null;
+    if (!job.actorId) return { job };
+    // Share, Undo, share again inside the delay queues two jobs: only one reaches the person.
+    return {
+      job,
+      repeatKey: shareRepeatKey(job.pageId, job.actorId, job.userId),
+      repeatWindowMs: SHARE_REPEAT_WINDOW_MS,
+    };
   }
   return { job };
 }

@@ -12,6 +12,7 @@ import {
   parseJsonField,
   payloadSnippet,
 } from "@/lib/inbox";
+import { assignmentRole } from "@/lib/inbox-assignment";
 import { workspacePath } from "@/lib/paths";
 import { ArrowUpRight, CheckCheck, ExternalLink, Inbox, Link2, Mail, MailOpen } from "@/ui/icons";
 import Link from "next/link";
@@ -117,7 +118,8 @@ export function InboxRow({
   const pathname = usePathname();
   const links = useLinkActions();
   const linkRef = useRef<HTMLAnchorElement>(null);
-  const snippet = payloadSnippet(item.payload_json);
+  const role = assignmentRole(item.kind, item.payload_json);
+  const snippet = role ? null : payloadSnippet(item.payload_json);
   // A mention or reply opens on its comment: the page opens Comments for a #comment- link.
   const comment = inboxComment(item);
   const href = inboxHref(item, workspacePath(workspace.slug));
@@ -211,6 +213,7 @@ export function InboxRow({
                 {item.global_name || item.username || "Easel"}
               </span>{" "}
               {LABELS[item.kind] ?? item.kind.replace(/_/g, " ")}
+              {role ? ` as ${role}` : ""}
             </span>
             {item.page_title ? (
               <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-[var(--text-secondary)]">

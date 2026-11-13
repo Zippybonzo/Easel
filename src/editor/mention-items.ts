@@ -142,14 +142,25 @@ export async function atMenuItems(
     sharedWith: around.sharedWith,
     recent: readRecentPeople(workspaceId),
   });
-  const people: MentionItem[] = ranked.slice(0, 6).map((u) => ({
-    title: u.name,
+  const shown = ranked.slice(0, 6);
+  // Two people with the same name are told apart by their username.
+  const nameCount = new Map<string, number>();
+  for (const u of shown) {
+    const key = u.name.trim().toLowerCase();
+    nameCount.set(key, (nameCount.get(key) ?? 0) + 1);
+  }
+  const people: MentionItem[] = shown.map((u) => ({
+    title: u.name || u.username || "Unnamed",
+    subtitle:
+      (nameCount.get(u.name.trim().toLowerCase()) ?? 0) > 1 && u.username
+        ? `@${u.username}`
+        : undefined,
     kind: "user",
     group: "People",
     userId: u.id,
     avatarUrl: u.avatarUrl,
     onItemClick: () => {
-      insertMention(editor, { kind: "user", id: u.id, label: u.name });
+      insertMention(editor, { kind: "user", id: u.id, label: u.name || u.username || "Unnamed" });
       rememberPickedPerson(workspaceId, u.id);
       if (pageId && u.id !== userId) announceMention(editor, pageId, u.id);
     },

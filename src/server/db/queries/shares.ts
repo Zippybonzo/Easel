@@ -46,9 +46,17 @@ export async function setShare(
   subjectId: string,
   role: ShareRole,
   actorId: string,
+  options: { notify?: boolean } = {},
 ): Promise<void> {
   const workspaceId = await workspaceOfPage(pageId);
   if (!workspaceId) throw notFound("Page not found");
+  // Changing someone's role on a page they already have is not news.
+  const alreadyShared =
+    subjectType === "user" &&
+    !!(await first(
+      "SELECT 1 AS ok FROM page_shares WHERE page_id = ? AND subject_type = 'user' AND subject_id = ?",
+      [pageId, subjectId],
+    ));
   if (subjectType === "user") {
     if (!(await activeMemberIds(workspaceId, [subjectId])).has(subjectId))
       throw notFound("That person is not a member of this workspace");
@@ -84,7 +92,7 @@ export async function setShare(
   if (subjectType !== "user") await bumpPermissionVersion();
   // Held back a moment and dropped if the share is gone by then, so "Shared with Kit · Undo"
   // takes it back before Kit hears about it.
-  if (subjectType === "user")
+  if (subjectType === "user" && options.notify !== false && !alreadyShared && subjectId !== actorId)
     await enqueue(
       {
         type: "notify",
@@ -250,7 +258,8 @@ export async function resolveAccessRequest(
   if (!req) throw notFound("Request not found");
   await requirePermission(await sessionUserById(actorId), req.pageId, "full");
   if (status === "granted") {
-    await setShare(req.pageId, "user", req.userId, role, actorId);
+    // The requester hears "access granted" below; no second "shared" notification.
+    await setShare(req.pageId, "user", req.userId, role, actorId, { notify: false });
     await enqueue({
       type: "notify",
       userId: req.userId,

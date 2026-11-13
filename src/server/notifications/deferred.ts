@@ -14,6 +14,8 @@ export const MENTION_REPEAT_WINDOW_MS = 10 * 60_000;
 export const ASSIGN_REPEAT_WINDOW_MS = 5 * 60_000;
 /** A share waits this long, so "Shared with Kit · Undo" leaves Kit's inbox untouched. */
 export const SHARE_DELAY_SECONDS = 30;
+/** Sharing the same page with the same person again within this window sends nothing new. */
+export const SHARE_REPEAT_WINDOW_MS = 5 * 60_000;
 
 type PersonProperty = { id: string; type: string; name?: string; config?: Record<string, any> };
 
@@ -140,6 +142,9 @@ export const mentionRepeatKey = (pageId: string, actorId: string, userId: string
 
 export const assignRepeatKey = (pageId: string, actorId: string, userId: string) =>
   `assigned:${pageId}:${actorId}:${userId}`;
+
+export const shareRepeatKey = (pageId: string, actorId: string, userId: string) =>
+  `page-shared:${pageId}:${actorId}:${userId}`;
 
 /** "Fix login", "Fix login and Ship docs", "Fix login, Ship docs and 3 more". */
 export function rowTitlesSnippet(titles: string[]): string {

@@ -31,4 +31,11 @@ describe("quick find recent matches", () => {
   it("matches untitled pages by their shown name", () => {
     expect(matchRecents(pages(null, "Notes"), "untit").map((p) => p.id)).toEqual(["p0"]);
   });
+
+  it("ignores accents, case and emoji, and copes with very long titles", () => {
+    expect(titleRank("Café notes", "cafe")).toBe(0);
+    expect(titleRank("cafe notes", "CAFÉ")).toBe(0);
+    expect(titleRank("Plan \u{1F680}Launch", "launch")).toBe(1);
+    expect(titleRank(`${"long ".repeat(2000)}needle`, "needle")).toBe(1);
+  });
 });

@@ -233,6 +233,8 @@ export function Shell({
       writeStorage(SCROLL_MEMORY_KEY, serializeScrollMemory(scrollMemory.current), "session");
   }, []);
   const restoreKey = useRef<string | null>(null);
+  // The path the shell has rendered, which lags `location` for a moment during a navigation.
+  const renderedPath = useRef(pathname);
 
   useEffect(() => {
     const here = () => location.pathname + location.search;
@@ -241,7 +243,9 @@ export function Shell({
       | undefined;
     if (entry?.type === "reload" || entry?.type === "back_forward") restoreKey.current = here();
     const onPop = () => {
-      restoreKey.current = here();
+      // A Back that only changes the query (a database view or filter) doesn't swap the page,
+      // so there is no restore to wait for.
+      if (location.pathname !== renderedPath.current) restoreKey.current = here();
     };
     const onHide = () => {
       if (document.visibilityState === "hidden") persistScroll();
@@ -261,7 +265,10 @@ export function Shell({
     setScrolled(top > 8);
     // While a page is on its way in, the one you're leaving is scrolled up under the pending
     // overlay; that isn't where you were.
-    if (!peekNavigation()) rememberScroll(memory(), location.pathname + location.search, top);
+    // Likewise the gap between the address changing and the new page rendering (the scroller is
+    // still the old page's, or has just been clamped), and a restore that hasn't happened yet.
+    if (peekNavigation() || location.pathname !== pathname || restoreKey.current) return;
+    rememberScroll(memory(), location.pathname + location.search, top);
   };
 
   useEffect(() => {
@@ -271,6 +278,7 @@ export function Shell({
     const main = mainRef.current;
     if (!main) return;
     const key = location.pathname + location.search;
+    renderedPath.current = location.pathname;
     const restoring = restoreKey.current === key && !hashTakesOver(location.hash);
     restoreKey.current = null;
     persistScroll();

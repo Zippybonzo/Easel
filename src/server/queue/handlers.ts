@@ -182,9 +182,13 @@ async function handleNotify(queued: Extract<Job, { type: "notify" }>): Promise<v
     workspaceId,
     kind: job.kind,
     pageId: job.pageId,
-    snippet: String(job.payload.snippet ?? ""),
+    // One row's assignment names only its property; the DM already says what and where.
+    snippet: soleAssignment(job) ? "" : String(job.payload.snippet ?? ""),
   });
 }
+
+const soleAssignment = (job: Extract<Job, { type: "notify" }>) =>
+  job.kind === "assigned" && !(Array.isArray(job.payload.rowIds) && job.payload.rowIds.length > 1);
 
 function labelFor(kind: string): string {
   const labels: Record<string, string> = {

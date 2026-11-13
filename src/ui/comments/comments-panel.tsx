@@ -140,7 +140,14 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
     if (!comment && focus.comment && !focus.fresh) return;
     const thread = comment?.threadId ?? focus.thread;
     const root = thread ? comments.find((c) => c.threadId === thread) : undefined;
-    if (!comment && !root) return;
+    if (!comment && !root) {
+      // The comment was deleted (or the link is old): say so, rather than opening on nothing.
+      if (focus.fresh) {
+        setFocus(null);
+        toast("That comment is no longer there");
+      }
+      return;
+    }
     setFocus(null);
     if ((comment ?? root)!.resolved) setFilter("all");
     const id = comment ? `comment-${comment.id}` : `thread-${thread}`;
@@ -154,7 +161,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
       el.classList.add("easel-comment-flash");
       setTimeout(() => el.classList.remove("easel-comment-flash"), 2000);
     });
-  }, [comments, focus]);
+  }, [comments, focus, toast]);
 
   const threads = useMemo(() => groupThreads(comments ?? []), [comments]);
   const list = useMemo(() => filterThreads(threads, filter), [threads, filter]);

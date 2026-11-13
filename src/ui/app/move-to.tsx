@@ -5,7 +5,7 @@ import { ApiError, apiGet } from "@/lib/fetcher";
 import { Lock, Search } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent } from "../dialog";
 import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
@@ -17,7 +17,14 @@ import {
   rememberDestination,
   useMoveRecents,
 } from "./move-recents";
-import { type MadeMove, type MoveParent, announceMoves, requestMove, undoMoves } from "./move-undo";
+import {
+  type MadeMove,
+  type MoveParent,
+  announceMoves,
+  requestMove,
+  sameParent,
+  undoMoves,
+} from "./move-undo";
 import { useOptionalWorkspace } from "./providers";
 
 type Target = MoveDestination;
@@ -68,6 +75,7 @@ export function MoveToDialog({
     parent: null,
   });
   const [active, setActive] = useState(0);
+  const listId = useId();
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -131,26 +139,33 @@ export function MoveToDialog({
       setHits([]);
       return;
     }
+    let live = true;
     const timer = setTimeout(() => {
       apiGet<{
         hits: { pageId: string; title: string; icon: any; path: { title: string }[] }[];
       }>(`/api/search?q=${encodeURIComponent(q)}&limit=12&titleOnly=1&types=page`)
-        .then((r) =>
-          setHits(
-            r.hits
-              .filter((h) => !ids.includes(h.pageId))
-              .map((h) => ({
-                kind: "page" as const,
-                id: h.pageId,
-                title: h.title || "Untitled",
-                icon: h.icon,
-                path: h.path.map((p) => p.title || "Untitled").join(" / "),
-              })),
-          ),
-        )
-        .catch(() => setHits([]));
+        .then((r) => {
+          if (live)
+            setHits(
+              r.hits
+                .filter((h) => !ids.includes(h.pageId))
+                .map((h) => ({
+                  kind: "page" as const,
+                  id: h.pageId,
+                  title: h.title || "Untitled",
+                  icon: h.icon,
+                  path: h.path.map((p) => p.title || "Untitled").join(" / "),
+                })),
+            );
+        })
+        .catch(() => {
+          if (live) setHits([]);
+        });
     }, 120);
-    return () => clearTimeout(timer);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [query, key]);
 
   const recents = useMemo(
@@ -159,7 +174,12 @@ export function MoveToDialog({
   );
 
   const options = useMemo<Option[]>(() => {
-    if (query.trim()) return hits.map((target) => ({ target, group: "pages" as const }));
+    // Where the page already is isn't a move, in a search either.
+    if (query.trim())
+      return offeredDestinations(hits, current.parent, ids).map((target) => ({
+        target,
+        group: "pages" as const,
+      }));
     const seen = new Set(recents.map(destinationKey));
     // Where the page already is isn't a move.
     const suggested = offeredDestinations(
@@ -181,10 +201,20 @@ export function MoveToDialog({
     if (firstRecent && !query.trim()) setActive(0);
   }, [firstRecent]);
 
+  // The list shrinks as results change; keep the highlight on a row that exists.
+  useEffect(() => {
+    setActive((i) => (i >= options.length ? Math.max(0, options.length - 1) : i));
+  }, [options.length]);
+
   const move = async (target: Target) => {
     if (busy) return;
-    setBusy(true);
     const destination = parentOf(target);
+    if (current.parent && ids.length === 1 && sameParent(destination, current.parent)) {
+      toast(`Already in ${target.kind === "private" ? "Private" : target.title}`);
+      onOpenChange(false);
+      return;
+    }
+    setBusy(true);
     const made: MadeMove[] = [];
     try {
       for (const id of ids) {
@@ -276,11 +306,19 @@ export function MoveToDialog({
             }}
             placeholder={ids.length > 1 ? `Move ${ids.length} pages to…` : "Move page to…"}
             aria-label={ids.length > 1 ? `Move ${ids.length} pages to` : "Move page to"}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={`${listId}-list`}
+            aria-activedescendant={options[active] ? `${listId}-${active}` : undefined}
+            aria-autocomplete="list"
             className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--text-tertiary)]"
           />
         </div>
         <div
           ref={listRef}
+          id={`${listId}-list`}
+          role="listbox"
+          aria-label="Destinations"
           aria-busy={busy || undefined}
           className={cn(
             "easel-scroll max-h-[320px] overflow-y-auto p-1 transition-opacity",
@@ -290,12 +328,19 @@ export function MoveToDialog({
           {options.map(({ target: option, group }, index) => (
             <Fragment key={`${group}:${destinationKey(option)}`}>
               {index === 0 || options[index - 1]!.group !== group ? (
-                <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
+                <div
+                  aria-hidden
+                  className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]"
+                >
                   {GROUP_LABELS[group]}
                 </div>
               ) : null}
               <button
                 type="button"
+                role="option"
+                id={`${listId}-${index}`}
+                aria-selected={index === active}
+                tabIndex={-1}
                 data-index={index}
                 disabled={busy}
                 onMouseEnter={() => setActive(index)}

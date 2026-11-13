@@ -727,11 +727,11 @@ function AddMembers({
                     {u.name}
                   </span>
                   {member ? (
-                    <span className="flex shrink-0 items-center gap-1 text-[12px] text-[var(--text-tertiary)]">
+                    <span className="flex shrink-0 items-center gap-1 text-[12px] text-[var(--text-secondary)]">
                       <Check size={14} /> Member
                     </span>
                   ) : (
-                    <span className="max-w-[45%] shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
+                    <span className="max-w-[45%] shrink-0 truncate text-[12px] text-[var(--text-secondary)]">
                       @{u.username}
                     </span>
                   )}

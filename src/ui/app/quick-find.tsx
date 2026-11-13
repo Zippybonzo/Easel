@@ -410,6 +410,13 @@ export function QuickFind({
               }}
             >
               <DialogPrimitive.Title className="sr-only">Quick find</DialogPrimitive.Title>
+              <p className="sr-only" role="status" aria-live="polite">
+                {searching && !loading && !searchFailed
+                  ? local.length + serverHits.length
+                    ? `${local.length + serverHits.length} results`
+                    : "No results"
+                  : ""}
+              </p>
               <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
                 <Search size={16} className="shrink-0 text-[var(--text-tertiary)]" />
                 <Command.Input

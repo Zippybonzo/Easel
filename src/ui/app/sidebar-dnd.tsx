@@ -116,8 +116,12 @@ export function SidebarDndProvider({
       let result: MoveResult;
       try {
         result = await requestMove(pageId, target);
-      } catch {
-        toast("Couldn't move the page", { tone: "error" });
+      } catch (error) {
+        // The server says why when it can ("not allowed to edit that teamspace", a page into
+        // its own sub-page); otherwise the plain failure.
+        toast(error instanceof Error && error.message ? error.message : "Couldn't move the page", {
+          tone: "error",
+        });
         return false;
       }
       try {

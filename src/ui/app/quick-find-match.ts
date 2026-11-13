@@ -7,9 +7,14 @@
 
 export const LOCAL_MATCH_LIMIT = 5;
 
-const termsOf = (query: string) => [
-  ...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean)),
-];
+/** Case and accents don't matter: "cafe" finds "Café". */
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase();
+
+const termsOf = (query: string) => [...new Set(fold(query.trim()).split(/\s+/).filter(Boolean))];
 
 const isWordStart = (title: string, at: number) =>
   at === 0 || !/[\p{L}\p{N}]/u.test(title[at - 1]!);
@@ -18,9 +23,9 @@ const isWordStart = (title: string, at: number) =>
 export function titleRank(title: string, query: string): number | null {
   const terms = termsOf(query);
   if (!terms.length) return null;
-  const lower = title.toLowerCase();
+  const lower = fold(title);
   if (!terms.every((term) => lower.includes(term))) return null;
-  if (lower.startsWith(query.trim().toLowerCase())) return 0;
+  if (lower.startsWith(fold(query.trim()))) return 0;
   const wordStarts = terms.every((term) => {
     let at = lower.indexOf(term);
     while (at !== -1) {

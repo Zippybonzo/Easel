@@ -14,6 +14,7 @@ import {
   publishSchemaChanged,
 } from "../../collab/database";
 import { MAX_DELTA_ROWS } from "../../collab/publish";
+import { type RowAssignments, queueAssignments, rowAssignments } from "../../notifications/people";
 import { enqueue, enqueueMany } from "../../queue/producer";
 import { all, db, first } from "../client";
 import { chunked, placeholders } from "../in-list";
@@ -266,9 +267,19 @@ export async function bulkWriteRows(input: {
   const valueRows: (typeof propertyValues.$inferInsert)[] = [];
   const historyRows: (typeof propertyHistory.$inferInsert)[] = [];
   const touchedProps = new Set<string>();
+  const assignments: RowAssignments[] = [];
 
   for (const [pageId, patch] of applied) {
     const previous = stored.get(pageId);
+    // Pasting or filling down people notifies the newly assigned, once per person for all rows.
+    if (previousCache.get(pageId)?.__is_template !== true) {
+      const before: Record<string, unknown> = {};
+      for (const propertyId of Object.keys(patch))
+        if (props.get(propertyId)?.type === "person")
+          before[propertyId] = previous?.get(propertyId)?.json ?? null;
+      const assigned = rowAssignments(pageId, props, before, patch, actorId);
+      if (assigned) assignments.push(assigned);
+    }
     const cache: Record<string, unknown> = {
       __is_template: previousCache.get(pageId)?.__is_template === true,
     };
@@ -347,6 +358,8 @@ export async function bulkWriteRows(input: {
     await setPropertyValues(pageId, databaseId, patch, actorId, { skipRecompute: true });
     for (const propertyId of Object.keys(patch)) touchedProps.add(propertyId);
   }
+
+  if (assignments.length) await queueAssignments(actorId, assignments, props);
 
   if (touchedProps.size)
     await enqueue({
