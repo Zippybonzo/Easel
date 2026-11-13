@@ -79,7 +79,10 @@ export const numberProperty: PropertyCore<NumberConfig, NumberValue> = {
   toText: (v, cfg) => formatNumber(v, cfg),
   toNumber: (v) => (v === null || v === undefined || Number.isNaN(v) ? null : v),
   parse: (input) => {
-    const cleaned = input.replace(/[\s,£$€¥]/g, "").replace(/%$/, "");
+    // "3,50" and "1.234,56" are European decimals; "1,234" stays a thousand.
+    const bare = input.replace(/[\s£$€¥]/g, "").replace(/%$/, "");
+    const european = /^[-+]?\d+,\d{1,2}$/.test(bare) || /^[-+]?\d{1,3}(\.\d{3})+,\d+$/.test(bare);
+    const cleaned = european ? bare.replace(/\./g, "").replace(",", ".") : bare.replace(/,/g, "");
     if (cleaned === "") return null;
     const n = Number(cleaned);
     if (Number.isNaN(n)) return undefined;

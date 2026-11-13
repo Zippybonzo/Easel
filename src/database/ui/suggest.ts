@@ -3,7 +3,7 @@ import { viewerLocale } from "../properties/date";
 import type { NumberFormat } from "../properties/number";
 import { propertyType } from "../properties/registry";
 import type { PropertyTypeId } from "../properties/registry.types";
-import type { FilterGroup, PropertyDTO, SortSpec, ViewDTO } from "../types";
+import type { FilterGroup, PropertyDTO, QueryResult, SortSpec, ViewDTO } from "../types";
 
 type Prop = Pick<PropertyDTO, "id" | "type" | "name">;
 type ViewLike = Pick<ViewDTO, "layout" | "group" | "sorts" | "filter" | "options">;
@@ -127,6 +127,8 @@ export function typedNumberFormat(text: string): NumberFormat | null {
   const s = text.trim();
   if (/\d\s*%$/.test(s)) return "percent";
   if (!/\d/.test(s)) return null;
+  if (/(?:^|[^a-z])(?:ca|c)\$|\bcad\b/i.test(s)) return "currency_cad";
+  if (/(?:^|[^a-z])(?:au|a)\$|\baud\b/i.test(s)) return "currency_aud";
   if (s.includes("£")) return "currency_gbp";
   if (s.includes("€")) return "currency_eur";
   if (s.includes("¥")) return "currency_jpy";
@@ -141,7 +143,27 @@ export const NUMBER_FORMAT_NAMES: Partial<Record<NumberFormat, string>> = {
   currency_usd: "dollars",
   currency_eur: "euros",
   currency_jpy: "yen",
+  currency_cad: "Canadian dollars",
+  currency_aud: "Australian dollars",
 };
+
+/**
+ * Whether the view has loaded every row of its database: no filter, search, paging or date
+ * window hides any, so "no other row has a value" and "every value fits" can be trusted.
+ */
+export function allRowsLoaded(view: {
+  layout?: string;
+  filter?: FilterGroup | null;
+  search?: string | null;
+  result: Pick<QueryResult, "nextCursor" | "groups" | "hiddenGroups"> | null;
+}): boolean {
+  const { result } = view;
+  if (!result || result.nextCursor) return false;
+  if (view.layout === "calendar" || view.layout === "timeline") return false;
+  if (view.filter?.conditions?.length || view.search?.trim()) return false;
+  if (result.hiddenGroups?.length) return false;
+  return !(result.groups ?? []).some((g) => g.nextCursor);
+}
 
 const MONEY = "money";
 const PERCENT = "percent";

@@ -89,22 +89,28 @@ export function insertLineBlocks(
   const rest = merge ? blocks.slice(1) : blocks;
 
   const heads: PMNode[] = [];
+  const depths: number[] = [];
+  const addHead = (node: PMNode, depth = 0) => {
+    heads.push(node);
+    // A line nests at most one level under the one above it.
+    depths.push(heads.length === 1 ? 0 : Math.min(depth, depths[depths.length - 1]! + 1));
+  };
   if (merge) {
     const line = contentNode(first, schema);
-    heads.push(
+    addHead(
       emptyCurrent && first.marked
         ? contentNode(first, schema, content)
         : content.copy(before.append(line.content)),
     );
-  } else if (before.size) heads.push(content.copy(before));
-  for (const block of rest) heads.push(contentNode(block, schema, content));
+  } else if (before.size) addHead(content.copy(before));
+  for (const block of rest) addHead(contentNode(block, schema, content), block.depth ?? 0);
 
   const caretIndex = heads.length - 1;
   const caretOffset = heads[caretIndex]!.content.size;
   let afterIndex = caretIndex;
   if (after.size) {
     if (options.trailingBreak) {
-      heads.push(content.copy(after));
+      addHead(content.copy(after));
       afterIndex = heads.length - 1;
     } else {
       const last = heads[caretIndex]!;
@@ -115,15 +121,37 @@ export function insertLineBlocks(
   // caret was at its start.
   const original = before.size === 0 && after.size > 0 ? afterIndex : 0;
 
-  const containers = heads.map((head, index) => {
-    const children = index === original && nested ? [head, nested] : [head];
-    if (index === original) return container.type.create(container.attrs, children);
-    const fresh = blockToNode({ type: "paragraph" } as any, schema);
-    return container.type.create(fresh.attrs, children);
-  });
-  tr.replaceWith(containerPos, containerPos + container.nodeSize, Fragment.from(containers));
+  // Each line's container, built from the last up so a line's nested lines are ready for it.
+  const parents: number[] = [];
+  const chain: number[] = [];
+  for (let index = 0; index < heads.length; index++) {
+    chain.length = depths[index]!;
+    parents.push(depths[index]! > 0 ? chain[depths[index]! - 1]! : -1);
+    chain[depths[index]!] = index;
+  }
+  const kids: PMNode[][] = heads.map(() => []);
+  const top: PMNode[] = [];
+  let caretId: string | null = null;
+  for (let index = heads.length - 1; index >= 0; index--) {
+    const own = index === original && nested ? nested.content : Fragment.empty;
+    const below = Fragment.from(kids[index]).append(own);
+    const group = below.childCount ? [schema.nodes.blockGroup!.create(null, below)] : [];
+    const attrs =
+      index === original
+        ? container.attrs
+        : blockToNode({ type: "paragraph" } as any, schema).attrs;
+    const node = container.type.create(attrs, [heads[index]!, ...group]);
+    if (index === caretIndex) caretId = attrs.id;
+    if (parents[index]! >= 0) kids[parents[index]!]!.unshift(node);
+    else top.unshift(node);
+  }
+  const fragment = Fragment.from(top);
+  tr.replaceWith(containerPos, containerPos + container.nodeSize, fragment);
   let pos = containerPos;
-  for (let index = 0; index < caretIndex; index++) pos += containers[index]!.nodeSize;
+  tr.doc.nodesBetween(containerPos, containerPos + fragment.size, (node, at) => {
+    if (node.type.name === CONTAINER && node.attrs.id === caretId) pos = at;
+    return true;
+  });
   tr.setSelection(TextSelection.create(tr.doc, pos + 2 + caretOffset));
   tr.scrollIntoView();
   return true;

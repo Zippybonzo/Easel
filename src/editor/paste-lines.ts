@@ -17,6 +17,8 @@ export type LineBlock = {
   checked?: boolean;
   /** A numbered list that starts at another number ("3." first) keeps it. */
   start?: number;
+  /** How far in the line sat (tabs, or a list indented under its parent): 0 is top level. */
+  depth?: number;
 };
 
 const LIST_TYPES = new Set<string>(["bulletListItem", "numberedListItem", "checkListItem"]);
@@ -52,6 +54,18 @@ function parseLine(line: string): { marker: Marker | null; text: string } {
 }
 
 const indentOf = (line: string) => line.length - line.trimStart().length;
+// A tab counts as four spaces, so "\t- b" sits under "    - a".
+const indentWidth = (line: string) => {
+  let width = 0;
+  for (const char of line) {
+    if (char === "\t") width += 4;
+    else if (/\s/u.test(char)) width += 1;
+    else break;
+  }
+  return width;
+};
+const TABBED = /^ *\t/;
+const MAX_DEPTH = 6;
 
 function joinText(previous: string, next: string): string {
   if (previous.endsWith("\u00ad")) return previous.slice(0, -1) + next;
@@ -80,18 +94,42 @@ export function plainLinesToBlocks(text: string, currentType = "paragraph"): Lin
   // Lines pasted into a list with no markers of their own are its items, never prose.
   const mayJoin = !inList || parsed.some((entry) => entry.line && entry.marker);
 
+  // Indentation as nesting: a tab-indented line goes under the line above it, and so does a
+  // list item indented under another list item. The stack holds the open indents.
+  const open: { width: number; marked: boolean }[] = [];
+  const depthFor = (raw: string, marked: boolean): number => {
+    const width = indentWidth(raw);
+    while (open.length && open[open.length - 1]!.width > width) open.pop();
+    const top = open[open.length - 1];
+    if (top && top.width === width) {
+      top.marked = marked;
+      return open.length - 1;
+    }
+    const tabbed = TABBED.test(raw);
+    if (!top || !(tabbed || (marked && top.marked)) || open.length > MAX_DEPTH) {
+      open.length = 0;
+      open.push({ width, marked });
+      return 0;
+    }
+    open.push({ width, marked });
+    return open.length - 1;
+  };
+
   const out: LineBlock[] = [];
-  const push = (marker: Marker | null, body: string) => {
+  const push = (marker: Marker | null, body: string, raw = "") => {
+    const depth = depthFor(raw, !!marker);
     if (!marker) {
       out.push({
         type: continuing,
         text: body,
         marked: false,
         ...(continuing === "checkListItem" ? { checked: false } : {}),
+        ...(depth ? { depth } : {}),
       });
       return;
     }
     const block: LineBlock = { type: marker.type, text: body, marked: true };
+    if (depth) block.depth = depth;
     if (marker.type === "checkListItem") block.checked = !!marker.checked;
     if (marker.type === "numberedListItem" && marker.number !== undefined && marker.number !== 1) {
       const previous = out[out.length - 1];
@@ -105,9 +143,10 @@ export function plainLinesToBlocks(text: string, currentType = "paragraph"): Lin
 
   let previous: { line: string; raw: string; marked: boolean } | null = null;
   let pending: Marker | null = null;
+  let pendingRaw = "";
   for (const entry of parsed) {
     if (!entry.line) {
-      if (pending) push(pending, "");
+      if (pending) push(pending, "", pendingRaw);
       pending = null;
       previous = null;
       continue;
@@ -115,14 +154,18 @@ export function plainLinesToBlocks(text: string, currentType = "paragraph"): Lin
     let { marker } = entry;
     // A marker on a line of its own ("•" then the item, as some PDFs copy) labels the next line.
     if (marker && !entry.text) {
-      if (pending) push(pending, "");
+      if (pending) push(pending, "", pendingRaw);
       pending = marker;
+      pendingRaw = entry.raw;
       previous = null;
       continue;
     }
+    let raw = entry.raw;
     if (pending) {
-      if (!marker) marker = pending;
-      else push(pending, "");
+      if (!marker) {
+        marker = pending;
+        raw = pendingRaw;
+      } else push(pending, "", pendingRaw);
       pending = null;
     }
     const last = out[out.length - 1];
@@ -143,10 +186,10 @@ export function plainLinesToBlocks(text: string, currentType = "paragraph"): Lin
       previous = { line: entry.line, raw: entry.raw, marked: previous.marked };
       continue;
     }
-    push(marker, marker ? entry.text : entry.line);
+    push(marker, marker ? entry.text : entry.line, raw);
     previous = { line: entry.line, raw: entry.raw, marked: !!marker };
   }
-  if (pending) push(pending, "");
+  if (pending) push(pending, "", pendingRaw);
   return out;
 }
 
