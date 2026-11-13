@@ -683,6 +683,72 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   animation: easel-fade-in var(--dur-fade) var(--ease-out) backwards;
 }
 
+/*
+ * Arrivals. Infrequent moments (the first Home of a session, sign-in, onboarding, status
+ * screens, empty states) stage their parts in: each child of .easel-arrive enters
+ * --arrive-step after the one before, with opacity, 4px of blur and a 12px rise over
+ * --dur-arrive. Never on anything a person repeats often. The hidden state lives only in the
+ * keyframe, so content whose animation never runs is still visible; reduced motion keeps the
+ * opacity fade alone.
+ */
+.easel-arrive > * {
+  animation: easel-arrive-fade var(--dur-arrive) var(--ease-out) both;
+  animation-delay: calc(var(--arrive-i, 0) * var(--arrive-step));
+}
+.easel-arrive > :nth-child(2) {
+  --arrive-i: 1;
+}
+.easel-arrive > :nth-child(3) {
+  --arrive-i: 2;
+}
+.easel-arrive > :nth-child(4) {
+  --arrive-i: 3;
+}
+.easel-arrive > :nth-child(5) {
+  --arrive-i: 4;
+}
+.easel-arrive > :nth-child(n + 6) {
+  --arrive-i: 5;
+}
+/* A container that has already arrived (the second Home of a session) appears in place. */
+.easel-arrive[data-arrived="true"] > * {
+  animation: none;
+}
+
+/* Conjured: an icon, tick or badge that the person just brought into being. */
+.easel-conjure {
+  animation: easel-arrive-fade var(--dur-arrive) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .easel-arrive > * {
+    animation-name: easel-arrive;
+  }
+  .easel-conjure {
+    animation-name: easel-conjure;
+  }
+}
+
+@keyframes easel-arrive-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes easel-arrive {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+    filter: blur(4px);
+  }
+}
+@keyframes easel-conjure {
+  from {
+    opacity: 0;
+    scale: 0.25;
+    filter: blur(4px);
+  }
+}
+
 .easel-img {
   opacity: 0;
   transition: opacity var(--dur-fade) var(--ease-out);

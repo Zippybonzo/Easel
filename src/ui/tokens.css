@@ -122,6 +122,9 @@
   --dur-toast: 200ms;
   --dur-panel: 200ms;
   --dur-sidebar: 240ms;
+  /* Infrequent moments only: a first arrival, a conjured icon, a finished step. */
+  --dur-arrive: 300ms;
+  --arrive-step: 100ms;
 
   --editor-width: 708px;
   --sidebar-width: 240px;

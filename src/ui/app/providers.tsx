@@ -124,11 +124,21 @@ export function resolveTheme(theme: Theme): ResolvedTheme {
 export function applyTheme(theme: Theme): void {
   const resolved = resolveTheme(theme);
   const root = document.documentElement;
+  // Every hover and colour transition would otherwise fire at once and smear the switch, so
+  // transitions are off while the new colours commit and come back two frames later.
+  const pause = root.dataset.theme === resolved ? null : document.createElement("style");
+  if (pause) {
+    pause.append(document.createTextNode("*,*::before,*::after{transition:none!important}"));
+    document.head.append(pause);
+  }
   root.dataset.theme = resolved;
   root.style.colorScheme = resolved === "light" ? "light" : "dark";
   // The static viewport tags follow the OS; an explicit choice has to win over them.
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
     meta.content = THEME_COLORS[resolved];
+  if (!pause) return;
+  void root.offsetHeight;
+  requestAnimationFrame(() => requestAnimationFrame(() => pause.remove()));
 }
 
 const readTheme = (): Theme => {
