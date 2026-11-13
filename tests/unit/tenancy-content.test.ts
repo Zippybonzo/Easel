@@ -70,6 +70,7 @@ const { GET: listMembersRoute } = await import("@app/api/members/route");
 const { PUT: putTeamspaceMember } = await import(
   "@app/api/teamspaces/[teamspaceId]/members/[userId]/route"
 );
+const { activityTemplate } = await import("@/lib/activity-labels");
 const { default: UpdatesPage } = await import("@app/(workspace)/w/[slug]/updates/page");
 const { default: TrashPage } = await import("@app/(workspace)/w/[slug]/trash/page");
 const { default: TemplatesPage } = await import("@app/(workspace)/w/[slug]/templates/page");
@@ -633,24 +634,35 @@ describe("updates", () => {
     expect(inB.map((a) => a.page_id)).toContain("b-page");
   });
 
+  // The page hands its entries to the client list (`UpdatesList`), which links each one to its
+  // page and words it with `activityTemplate`; read what it was given.
+  const updatesShown = async () => {
+    const entries: { page_id: string | null; kind: string }[] =
+      propOf(await UpdatesPage(), "initial") ?? [];
+    return {
+      hrefs: entries.filter((e) => e.page_id).map((e) => `/${e.page_id}`),
+      texts: entries.map((e) => activityTemplate(e.kind)),
+    };
+  };
+
   it("shows a person who is in both workspaces only the one they are looking at", async () => {
     asUser("dee", A);
-    const hrefs = hrefsOf(await UpdatesPage());
+    const { hrefs } = await updatesShown();
     expect(hrefs).toContain("/a-page");
     expect(hrefs).toContain(`/${aDb}`);
     expect(hrefs).not.toContain("/b-page");
     expect(hrefs).not.toContain(`/${bDb}`);
     asUser("dee", B);
-    const inB = hrefsOf(await UpdatesPage());
+    const inB = (await updatesShown()).hrefs;
     expect(inB).toContain("/b-page");
     expect(inB).not.toContain("/a-page");
   });
 
   it("keeps workspace-wide events away from guests", async () => {
     asUser("abe", A);
-    expect(textsOf(await UpdatesPage())).toContain("joined the workspace");
+    expect((await updatesShown()).texts).toContain("joined the workspace");
     asUser("agu", A);
-    expect(textsOf(await UpdatesPage())).not.toContain("joined the workspace");
+    expect((await updatesShown()).texts).not.toContain("joined the workspace");
   });
 });
 

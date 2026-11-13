@@ -88,6 +88,7 @@ export function AccessRequestActions({
         disabled={!!busy}
         onClick={() => void resolve("granted")}
         className="px-2 [@media(pointer:coarse)]:h-9"
+        aria-label={`Approve ${name}'s request`}
       >
         Approve
       </Button>
