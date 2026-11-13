@@ -701,6 +701,13 @@ describe("trash", () => {
     ]);
   });
 
+  it("never deletes a page for good that is not in Trash", async () => {
+    asUser("ann", A);
+    const res = await call(trashRoute, { method: "DELETE", params: { pageId: "a-page" } });
+    expect(res.status).toBe(400);
+    expect(await rows(env, "SELECT id FROM pages WHERE id = 'a-page'")).toEqual([{ id: "a-page" }]);
+  });
+
   it("still lets the workspace's own people restore and delete", async () => {
     asUser("bea", B);
     expect((await call(restoreRoute, { params: { pageId: "b-trashed" } })).status).toBe(200);

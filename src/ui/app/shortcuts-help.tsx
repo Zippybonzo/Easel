@@ -2,6 +2,7 @@
 
 import { alt, isMac, mod, shift } from "@/lib/keyboard";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/ui/dialog";
+import { NEW_PAGE_KEYS } from "./new-page-key";
 
 /** Opens the keyboard shortcuts sheet from anywhere (the shell listens). */
 export const OPEN_SHORTCUTS_EVENT = "easel:open-shortcuts";
@@ -25,7 +26,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { label: "Search and jump to a page", keys: [["Mod", "K"]] },
       { label: "Back", keys: [["Mod", "["]] },
       { label: "Forward", keys: [["Mod", "]"]] },
-      { label: "New page", keys: [["Mod", "Shift", "N"]] },
+      { label: "New page", keys: [NEW_PAGE_KEYS] },
       { label: "Show or hide the sidebar", keys: [["Mod", "\\"]] },
       { label: "Settings", keys: [["Mod", ","]] },
       { label: "Switch between light and dark", keys: [["Mod", "Shift", "L"]] },

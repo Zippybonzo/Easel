@@ -72,7 +72,19 @@ export const POST = route(async (request, { params }) => {
     user,
     candidates.map((c) => c.id),
   );
-  const targets = candidates.filter((c) => atLeast(levels.get(c.id) ?? "none", "edit"));
+  // A locked sub-page keeps its look, like the rest of its content.
+  const lockedIds = new Set<string>();
+  for (let i = 0; i < candidates.length; i += CHUNK) {
+    const ids = candidates.slice(i, i + CHUNK).map((c) => c.id);
+    const rows = await all<{ id: string }>(
+      `SELECT id FROM pages WHERE locked = 1 AND id IN (${ids.map(() => "?").join(",")})`,
+      ids,
+    );
+    for (const r of rows) lockedIds.add(r.id);
+  }
+  const targets = candidates.filter(
+    (c) => atLeast(levels.get(c.id) ?? "none", "edit") && !lockedIds.has(c.id),
+  );
   const now = new Date().toISOString();
   for (let i = 0; i < targets.length; i += CHUNK) {
     const ids = targets.slice(i, i + CHUNK).map((t) => t.id);

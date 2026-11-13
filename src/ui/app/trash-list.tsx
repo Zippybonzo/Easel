@@ -52,6 +52,8 @@ export function TrashList({
   const [filters, setFilters] = useState<TrashFilters>(NO_TRASH_FILTERS);
   const router = useRouter();
   const listRef = useRef<HTMLDivElement | null>(null);
+  // A page being restored or deleted ignores a second click until the first finishes.
+  const busy = useRef(new Set<string>());
 
   const needle = query.trim().toLowerCase();
   const options = useMemo(() => trashFilterOptions(items), [items]);
@@ -82,9 +84,12 @@ export function TrashList({
   };
 
   const restore = async (page: any) => {
+    if (busy.current.has(page.id)) return;
+    busy.current.add(page.id);
     try {
       await apiPost(`/api/pages/${page.id}/restore`);
     } catch {
+      busy.current.delete(page.id);
       toast("Couldn't restore the page", { tone: "error" });
       return;
     }
@@ -101,10 +106,12 @@ export function TrashList({
       description: "This cannot be undone.",
       confirmLabel: "Delete permanently",
     });
-    if (!ok) return;
+    if (!ok || busy.current.has(page.id)) return;
+    busy.current.add(page.id);
     try {
       await apiDelete(`/api/trash/${page.id}`);
     } catch {
+      busy.current.delete(page.id);
       toast("Couldn't delete the page", { tone: "error" });
       return;
     }

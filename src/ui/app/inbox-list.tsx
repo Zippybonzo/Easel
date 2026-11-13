@@ -77,15 +77,17 @@ export function useInboxActions(
   /** `unread` are the items showing as unread now, so the toast can bring them back. */
   const markAllRead = useCallback(
     async (unread: readonly string[] = []) => {
+      let marked: string[] | undefined;
       try {
-        await apiPost("/api/notifications/read", {});
+        marked = (await apiPost<{ marked?: string[] }>("/api/notifications/read", {})).marked;
       } catch {
         toast("Couldn't mark notifications as read", { tone: "error" });
         return;
       }
       apply();
       setUnreadCount(0);
-      const ids = unread.slice(0, 500);
+      // What the server actually changed, which can be more than the list on screen shows.
+      const ids = (marked ?? unread).slice(0, 500);
       if (!ids.length) return;
       toast(ids.length === 1 ? "Marked 1 notification as read" : `Marked ${ids.length} as read`, {
         action: {

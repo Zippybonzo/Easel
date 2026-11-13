@@ -9,7 +9,7 @@ import type { SearchHit } from "@/server/search";
 import { Loader2, Search } from "@/ui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../button";
 import { EmptyState } from "../empty-state";
 import { ErrorNotice } from "../error-boundary";
@@ -58,12 +58,15 @@ export function SearchResults({
   initialFilters,
   initialHits,
   initialNextOffset,
+  searchedAt: searchedAtIso,
   members,
   teamspaces,
 }: {
   initialFilters: SearchFilters;
   initialHits: SearchHit[];
   initialNextOffset: number | null;
+  /** When the server ran the first search. */
+  searchedAt: string;
   members: { id: string; name: string }[];
   teamspaces: { id: string; name: string }[];
 }) {
@@ -75,6 +78,9 @@ export function SearchResults({
   const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
   const requestRef = useRef(0);
+  // "Edited in the past week" is measured from when the search began, so "Show more" pages
+  // the same set of results rather than one whose edge has crept forward.
+  const searchedAt = useRef(new Date(searchedAtIso));
   const listRef = useRef<HTMLDivElement | null>(null);
   // The server already answered the address you arrived with.
   const answered = useRef(searchQueryString(initialFilters));
@@ -85,8 +91,9 @@ export function SearchResults({
   const filterCount = activeFilterCount(filters);
   const query = filters.q.trim();
 
-  // Back from a result: the list as you left it, extra pages and all.
-  useEffect(() => {
+  // Back from a result: the list as you left it, extra pages and all. Before the first paint,
+  // so the short list the server sent never flashes first.
+  useLayoutEffect(() => {
     const cached = readCache(answered.current);
     if (cached && cached.hits.length > initialHits.length) {
       setHits(cached.hits);
@@ -118,7 +125,7 @@ export function SearchResults({
           setLoading(false);
           return;
         }
-        const params = searchApiParams(active, new Date(), { limit: PAGE_SIZE });
+        const params = searchApiParams(active, searchedAt.current, { limit: PAGE_SIZE });
         try {
           const res = await apiGet<{ hits: SearchHit[]; nextOffset: number | null }>(
             `/api/search?${params}`,
@@ -144,6 +151,7 @@ export function SearchResults({
   const start = useCallback(
     (active: SearchFilters) => {
       const requestId = ++requestRef.current;
+      searchedAt.current = new Date();
       setLoading(!!active.q.trim());
       setLoadingMore(false);
       setFailed(false);
@@ -172,6 +180,17 @@ export function SearchResults({
     listRef.current?.querySelector<HTMLElement>("[data-result]")?.click();
   }, [loading, hits]);
 
+  // The button that clears the filters goes away with them; the search field takes the focus.
+  const clearFilters = () => {
+    openWhenReady.current = false;
+    setFilters(withoutFilters);
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLInputElement>("[data-search-field]")
+        ?.focus({ preventScroll: true }),
+    );
+  };
+
   const update = (patch: Partial<SearchFilters>) => {
     openWhenReady.current = false;
     setFilters((f) => ({ ...f, ...patch }));
@@ -183,7 +202,7 @@ export function SearchResults({
     const exact = hits.filter((h) => !h.similar);
     setLoadingMore(true);
     try {
-      const params = searchApiParams(filters, new Date(), {
+      const params = searchApiParams(filters, searchedAt.current, {
         limit: PAGE_SIZE,
         offset: nextOffset,
       });
@@ -452,7 +471,7 @@ export function SearchResults({
               <button
                 type="button"
                 className="rounded-[4px] font-medium text-[var(--accent-text)] hover:underline"
-                onClick={() => setFilters(withoutFilters)}
+                onClick={clearFilters}
               >
                 Search without filters
               </button>
@@ -476,7 +495,7 @@ export function SearchResults({
           }
           action={
             filterCount ? (
-              <Button variant="outline" size="sm" onClick={() => setFilters(withoutFilters)}>
+              <Button variant="outline" size="sm" onClick={clearFilters}>
                 Clear filters
               </Button>
             ) : undefined

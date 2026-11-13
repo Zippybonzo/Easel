@@ -272,9 +272,9 @@ export async function propagateToRollups(
      FROM properties rp
      JOIN properties rel ON rel.id = json_extract(rp.config_json, '$.relationPropertyId')
      WHERE rp.type = 'rollup' AND rp.deleted_at IS NULL AND rel.deleted_at IS NULL
-       AND rel.type = 'relation' AND rp.database_id <> ?
+       AND rel.type = 'relation'
        AND json_extract(rel.config_json, '$.targetDatabaseId') = ?`,
-    [databaseId, databaseId],
+    [databaseId],
   );
   const relevant = rollups.filter(
     (r) =>

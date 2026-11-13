@@ -3,7 +3,7 @@ import { notFound } from "@/lib/errors";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
 import { loadProperties } from "@/server/db/queries/database";
-import { createProperty, deleteProperty } from "@/server/db/queries/properties";
+import { createProperty, discardProperties } from "@/server/db/queries/properties";
 import { requireRelationConfig } from "@/server/db/queries/row-writes";
 import { requirePermission, resolvePagePermission } from "@/server/permissions";
 import { z } from "zod";
@@ -37,14 +37,18 @@ export const POST = route(async (request, { params }) => {
       request,
       z.object({ properties: z.array(propertyBody).min(1).max(30) }),
     );
+    // Checked up front, so a refusal creates nothing at all.
+    for (const item of list)
+      if (item.type === "relation") await requireRelationConfig(user, item.config, databaseId);
     const created = [];
     try {
       for (const item of list) {
-        if (item.type === "relation") await requireRelationConfig(user, item.config, databaseId);
         created.push(await createProperty({ databaseId, actorId: user.id, ...(item as any) }));
       }
     } catch (error) {
-      for (const property of created) await deleteProperty(property.id, user.id).catch(() => {});
+      await discardProperties(created.map((p) => p.id)).catch((e) =>
+        console.error("bulk property rollback failed", e),
+      );
       throw error;
     }
     return json({ properties: created }, { status: 201 });

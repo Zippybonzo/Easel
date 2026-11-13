@@ -27,7 +27,7 @@ import { workspaceOfPage } from "./lookup";
 
 export async function listShares(pageId: string) {
   const rows = await all<any>(
-    `SELECT s.*, u.username, u.global_name, u.avatar_url, t.name AS teamspace_name
+    `SELECT s.*, u.username, u.global_name, u.avatar_url, m.role AS member_role, t.name AS teamspace_name
      FROM pages p JOIN page_shares s ON s.page_id = p.id
      LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = s.subject_id AND s.subject_type = 'user'
      LEFT JOIN users u ON u.id = m.user_id
@@ -44,6 +44,7 @@ export async function listShares(pageId: string) {
     sourcePageId: r.source_page_id,
     name: r.global_name || r.username || r.teamspace_name || null,
     avatarUrl: r.avatar_url ?? null,
+    guest: r.subject_type === "user" && r.member_role === "guest",
   }));
 }
 
@@ -91,6 +92,9 @@ export async function setShare(
   if (subjectType === "user") {
     if (!(await activeMemberIds(workspaceId, [subjectId])).has(subjectId))
       throw notFound("That person is not a member of this workspace");
+    // A guest never gets more than "Can edit" (the resolver caps it too): store what applies.
+    if (role === "full" && (await getMembership(workspaceId, subjectId))?.role === "guest")
+      role = "edit";
   } else if (subjectType === "teamspace") {
     if (
       !(await first("SELECT 1 AS ok FROM teamspaces WHERE id = ? AND workspace_id = ?", [

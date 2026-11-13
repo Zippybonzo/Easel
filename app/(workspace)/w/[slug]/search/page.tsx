@@ -18,6 +18,7 @@ export default async function SearchPage({
 }) {
   const auth = await requireShellContext();
   const filters = parseSearchParams(await searchParams);
+  const searchedAt = new Date();
   const [result, members, teamspaces] = await Promise.all([
     filters.q.trim()
       ? searchPages({
@@ -28,7 +29,7 @@ export default async function SearchPage({
           createdBy: filters.createdBy || null,
           titleOnly: filters.titleOnly,
           kinds: filters.type ? [filters.type] : undefined,
-          after: editedAfter(filters.edited, new Date()),
+          after: editedAfter(filters.edited, searchedAt),
           sort: filters.sort,
           typos: true,
           limit: 30,
@@ -54,6 +55,7 @@ export default async function SearchPage({
           initialFilters={filters}
           initialHits={result.hits}
           initialNextOffset={result.nextOffset}
+          searchedAt={searchedAt.toISOString()}
           members={members.map((m: any) => ({ id: m.id, name: m.global_name || m.username }))}
           teamspaces={teamspaces.map((t) => ({ id: t.id, name: t.name }))}
         />

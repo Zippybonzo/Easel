@@ -39,6 +39,7 @@ type ShareRow = {
   inherited: boolean;
   name: string | null;
   avatarUrl: string | null;
+  guest?: boolean;
 };
 
 type Candidate = { id: string; name: string; avatarUrl: string | null; kind: "user" | "teamspace" };
@@ -552,7 +553,9 @@ export function ShareDialog({
                             type: "radios",
                             value: s.role,
                             onChange: (role) => void changeAccess(s, role),
-                            options: ROLE_OPTIONS.filter((o) => o.value !== "none"),
+                            options: ROLE_OPTIONS.filter(
+                              (o) => o.value !== "none" && !(s.guest && o.value === "full"),
+                            ),
                           },
                         ],
                       },
@@ -590,7 +593,9 @@ export function ShareDialog({
                       value={s.role}
                       onValueChange={(v) => void changeAccess(s, v)}
                       aria-label={`Access for ${s.name ?? "this person"}`}
-                      options={ROLE_OPTIONS}
+                      options={
+                        s.guest ? ROLE_OPTIONS.filter((o) => o.value !== "full") : ROLE_OPTIONS
+                      }
                       disabled={!canShare || s.inherited}
                     />
                   </div>

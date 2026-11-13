@@ -798,6 +798,59 @@ export async function deleteProperty(propertyId: string, actorId: string): Promi
   publishSchemaChanged(actorId, existing.databaseId);
 }
 
+/**
+ * Takes back properties a failed bulk create just made: gone for good (not in Trash), with
+ * the reverse property a two-way relation added on the other database and every trace of
+ * them in the views. Properties that were not just made must never be passed here.
+ */
+export async function discardProperties(propertyIds: string[]): Promise<void> {
+  const touched = new Set<string>();
+  const gone = new Set<string>();
+  for (const id of propertyIds) {
+    const row = await db().query.properties.findFirst({ where: eq(properties.id, id) });
+    if (!row) continue;
+    for (const target of [row, ...(await mirrorsOf(row))]) {
+      gone.add(target.id);
+      touched.add(target.databaseId);
+    }
+  }
+  if (!gone.size) return;
+  const stmts: any[] = [];
+  for (const id of gone) {
+    stmts.push(
+      db().delete(relations).where(eq(relations.fromPropertyId, id)),
+      db().delete(propertyValues).where(eq(propertyValues.propertyId, id)),
+      db().delete(selectOptions).where(eq(selectOptions.propertyId, id)),
+      db().delete(properties).where(eq(properties.id, id)),
+    );
+  }
+  for (let i = 0; i < stmts.length; i += 50)
+    await db().batch(stmts.slice(i, i + 50) as [any, ...any[]]);
+  for (const databaseId of touched) {
+    const viewRows = await db().select().from(views).where(eq(views.databaseId, databaseId));
+    const stale = viewRows.filter((v) => v.visiblePropertiesJson?.some((p) => gone.has(p)));
+    if (stale.length)
+      await db().batch(
+        stale.map((v) =>
+          db()
+            .update(views)
+            .set({ visiblePropertiesJson: v.visiblePropertiesJson!.filter((p) => !gone.has(p)) })
+            .where(eq(views.id, v.id)),
+        ) as [any, ...any[]],
+      );
+    await rebuildDependencyGraph(databaseId);
+    publishSchemaChanged(null, databaseId);
+  }
+}
+
+async function mirrorsOf(row: typeof properties.$inferSelect) {
+  const mirrorId = row.type === "relation" ? row.configJson?.syncedPropertyId : null;
+  if (!mirrorId) return [];
+  const mirror = await db().query.properties.findFirst({ where: eq(properties.id, mirrorId) });
+  // Only a mirror that points back: a property someone else named in config is not ours.
+  return mirror?.configJson?.syncedPropertyId === row.id ? [mirror] : [];
+}
+
 export async function restoreProperty(propertyId: string, actorId: string): Promise<void> {
   const existing = await db().query.properties.findFirst({ where: eq(properties.id, propertyId) });
   if (!existing) return;

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { matches } from "@/lib/keyboard";
+import { isMac, matches } from "@/lib/keyboard";
 import { usePresence, useToggleMotion } from "@/lib/motion";
 import { isSettingsPath, settingsTabFromPath, workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
@@ -30,6 +30,7 @@ import { useInternalLinkRouting } from "./internal-links";
 import { setOnScreenTrail } from "./move-undo";
 import { clearNavigation, peekNavigation, useNavIntent } from "./nav-intent";
 import { NavProgress } from "./nav-progress";
+import { isNewPageKey } from "./new-page-key";
 import type { PanelKind } from "./panels";
 import { PendingPage } from "./pending-page";
 import { resolveTheme, useTheme, useWorkspace } from "./providers";
@@ -403,7 +404,7 @@ export function Shell({
         setSettingsOpen(true);
         return;
       }
-      if (matches(e, "mod+shift+n") && !typing) {
+      if (isNewPageKey(e, isMac) && !typing) {
         e.preventDefault();
         // The sidebar creates it (and marks the onboarding step), with its optimistic row.
         window.dispatchEvent(new Event(CREATE_PAGE_EVENT));

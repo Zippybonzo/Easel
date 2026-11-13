@@ -3,7 +3,7 @@ import type { PropertyTypeId } from "@/database/properties/registry.types";
 import { forbidden } from "@/lib/errors";
 import type { SessionUser } from "../auth/session";
 import { loadProperties } from "../db/queries/database";
-import { requireNotTrashed, requirePage } from "../db/queries/pages";
+import { archivePage, requireNotTrashed, requirePage } from "../db/queries/pages";
 import { createDatabase, createProperty, updateProperty } from "../db/queries/properties";
 import { BULK_CELL_LIMIT, bulkWeight, bulkWriteRows } from "../db/queries/row-bulk";
 import { inferPropertyType } from "../export/csv";
@@ -52,9 +52,19 @@ export async function databaseFromTable(
     withDefaultProperties: false,
   });
   const { databaseId } = created;
+  try {
+    await fillDatabase(user, databaseId, draft);
+  } catch (error) {
+    // A database with half its columns or rows is worse than none: the editor keeps the blocks.
+    await archivePage(databaseId, user.id, true, { quiet: true }).catch(() => {});
+    throw error;
+  }
+  return created;
+}
 
+async function fillDatabase(user: SessionUser, databaseId: string, draft: TableDraft) {
   const titleProp = (await loadProperties(databaseId)).find((p) => p.type === "title");
-  if (!titleProp) return created;
+  if (!titleProp) return;
   const firstName = draft.columns[0]?.name.trim();
   if (firstName && firstName !== titleProp.name)
     await updateProperty(titleProp.id, { name: firstName.slice(0, 120) }, user.id);
@@ -100,5 +110,4 @@ export async function databaseFromTable(
   }
   if (batch.length)
     await bulkWriteRows({ databaseId, cells: [], creates: batch, actorId: user.id });
-  return created;
 }

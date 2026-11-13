@@ -157,9 +157,12 @@ export function QuickFind({
         ? document.activeElement
         : null;
   const isMobile = useIsMobile();
+  // A create action in flight ignores a second Enter, so one press makes one page.
+  const creating = useRef(false);
 
   useEffect(() => {
     if (!open) return;
+    creating.current = false;
     markOnboardingStep("search");
     setQuery("");
     setHits([]);
@@ -779,6 +782,8 @@ export function QuickFind({
                           icon={<Plus size={14} />}
                           title={`Create page “${query.trim()}”`}
                           onSelect={async () => {
+                            if (creating.current) return;
+                            creating.current = true;
                             const title = query.trim();
                             try {
                               const page = await apiPost<{ id: string }>("/api/pages", {
@@ -790,6 +795,7 @@ export function QuickFind({
                               window.dispatchEvent(new Event("easel:sidebar-refresh"));
                               openPage({ id: page.id, title, icon: null });
                             } catch (e) {
+                              creating.current = false;
                               toast((e as Error).message || "Couldn't create the page", {
                                 tone: "error",
                               });
@@ -825,6 +831,8 @@ export function QuickFind({
                         icon={<Plus size={14} />}
                         title="Create a page"
                         onSelect={async () => {
+                          if (creating.current) return;
+                          creating.current = true;
                           try {
                             const page = await apiPost<{ id: string }>("/api/pages", {
                               parentType: "workspace_private",
@@ -834,6 +842,7 @@ export function QuickFind({
                             window.dispatchEvent(new Event("easel:sidebar-refresh"));
                             openPage({ id: page.id, title: "", icon: null });
                           } catch (e) {
+                            creating.current = false;
                             toast((e as Error).message || "Could not create the page", {
                               tone: "error",
                             });
@@ -845,6 +854,8 @@ export function QuickFind({
                         icon={<Database size={14} />}
                         title="Create a database"
                         onSelect={async () => {
+                          if (creating.current) return;
+                          creating.current = true;
                           try {
                             const created = await apiPost<{ databaseId: string }>(
                               "/api/databases",
@@ -863,6 +874,7 @@ export function QuickFind({
                               kind: "database",
                             });
                           } catch (e) {
+                            creating.current = false;
                             toast((e as Error).message || "Could not create the database", {
                               tone: "error",
                             });

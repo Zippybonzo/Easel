@@ -7,9 +7,11 @@ type Attachment = {
   avatarUrl: string | null;
   color: string;
   pageId: string | null;
+  /** Random per socket; the client quotes it when the Worker verifies and records its page. */
+  connId?: string;
 };
 
-export type PresenceUser = Omit<Attachment, never>;
+export type PresenceUser = Omit<Attachment, "connId">;
 
 /**
  * Workspace-wide presence.
@@ -48,9 +50,33 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
       const pageId = url.searchParams.get("pageId");
       const all = this.users();
       return Response.json({
-        online: all,
-        onPage: pageId ? all.filter((s) => s.pageId === pageId) : [],
+        online: all.map(({ connId: _c, ...u }) => u),
+        onPage: pageId
+          ? all.filter((s) => s.pageId === pageId).map(({ connId: _c, ...u }) => u)
+          : [],
       });
+    }
+
+    if (url.pathname.endsWith("/navigate")) {
+      // Only the Worker calls this, after checking the user can open the page. A page id a
+      // client announces over its own socket is never trusted (see webSocketMessage).
+      const body = (await request.json()) as {
+        connId?: string;
+        userId?: string;
+        pageId?: string | null;
+      };
+      const pageId = typeof body.pageId === "string" ? body.pageId.slice(0, 40) : null;
+      let changed = false;
+      for (const socket of this.ctx.getWebSockets()) {
+        const attachment = socket.deserializeAttachment() as Attachment | null;
+        if (!attachment || attachment.connId !== body.connId || attachment.userId !== body.userId)
+          continue;
+        if (attachment.pageId === pageId) continue;
+        socket.serializeAttachment({ ...attachment, pageId } satisfies Attachment);
+        changed = true;
+      }
+      if (changed) this.broadcastState();
+      return Response.json({ ok: true });
     }
 
     if (url.pathname.endsWith("/changed")) {
@@ -80,6 +106,7 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
     const avatarUrl = request.headers.get("x-easel-avatar");
     const color = request.headers.get("x-easel-color") ?? "#2383e2";
 
+    const connId = crypto.randomUUID();
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server);
@@ -89,25 +116,18 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
       avatarUrl: avatarUrl ?? null,
       color,
       pageId: null,
+      connId,
     } satisfies Attachment);
+    try {
+      server.send(JSON.stringify({ type: "hello", connId }));
+    } catch {}
     this.broadcastState();
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    if (typeof message !== "string") return;
-    if (this.env.EASEL_PERF_LOG === "1")
-      console.log(`[perf-do] {"do":"presence","event":"message","t":${Date.now()}}`);
-    const attachment = ws.deserializeAttachment() as Attachment | null;
-    if (!attachment) return;
-    try {
-      const parsed = JSON.parse(message) as { type: string; pageId?: string | null };
-      if (parsed.type !== "navigate") return;
-      const pageId = parsed.pageId ?? null;
-      if (pageId === attachment.pageId) return;
-      ws.serializeAttachment({ ...attachment, pageId } satisfies Attachment);
-      this.broadcastState();
-    } catch {}
+  override async webSocketMessage(): Promise<void> {
+    // Nothing a client sends is acted on: where someone is comes from the Worker's
+    // permission-checked /navigate, so a socket cannot claim a page it cannot open.
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
@@ -118,19 +138,39 @@ export class WorkspacePresence extends DurableObject<EaselEnv> {
     this.broadcastState(ws);
   }
 
+  /**
+   * Each socket is told who is online, and who is on the one page it is itself verified on.
+   * A page id is never sent to anyone who is not on that same page, so nobody learns which
+   * (private) pages others are viewing.
+   */
   private broadcastState(exclude?: WebSocket): void {
     const sockets = this.ctx.getWebSockets().filter((s) => s !== exclude);
     if (!sockets.length) return;
+    const attachments = new Map<WebSocket, Attachment>();
     const byUser = new Map<string, Attachment>();
     for (const socket of sockets) {
       const attachment = socket.deserializeAttachment() as Attachment | null;
       if (!attachment?.userId) continue;
-      const existing = byUser.get(attachment.userId);
-      if (!existing || (!existing.pageId && attachment.pageId))
-        byUser.set(attachment.userId, attachment);
+      attachments.set(socket, attachment);
+      if (!byUser.has(attachment.userId)) byUser.set(attachment.userId, attachment);
     }
-    const payload = JSON.stringify({ type: "presence", users: [...byUser.values()] });
-    for (const socket of sockets) {
+    const payloads = new Map<string | null, string>();
+    for (const [socket, mine] of attachments) {
+      const page = mine.pageId;
+      let payload = payloads.get(page);
+      if (payload === undefined) {
+        const onPage = new Set<string>();
+        if (page) for (const a of attachments.values()) if (a.pageId === page) onPage.add(a.userId);
+        const users: PresenceUser[] = [...byUser.values()].map((a) => ({
+          userId: a.userId,
+          name: a.name,
+          avatarUrl: a.avatarUrl,
+          color: a.color,
+          pageId: onPage.has(a.userId) ? page : null,
+        }));
+        payload = JSON.stringify({ type: "presence", users });
+        payloads.set(page, payload);
+      }
       try {
         socket.send(payload);
       } catch {}

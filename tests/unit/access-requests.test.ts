@@ -390,6 +390,35 @@ describe("what leaks", () => {
     expect(JSON.stringify(row)).not.toContain("40k");
   });
 
+  it("only the newest inbox item for a re-asked request is actionable", async () => {
+    await seedShare(env, "secret", "user", "bob", "full");
+    const first = await requestAccess("secret", "kit");
+    await deliver("access_request");
+    const { requestId } = first as { requestId: string };
+    await resolveAccessRequest(requestId, "denied", "edit", "bob");
+    await new Promise((r) => setTimeout(r, 5));
+    await requestAccess("secret", "kit", "please");
+    await deliver("access_request");
+    const items = (await listNotifications("bob", "ws-default")).filter(
+      (n: any) => n.kind === "access_request",
+    );
+    expect(items).toHaveLength(2);
+    const [newer, older] = items as any[];
+    expect(newer.access_request).toMatchObject({ id: requestId, status: "pending" });
+    expect(older.access_request).toBeUndefined();
+  });
+
+  it("stores at most Can edit for a guest shared in full, and lists them as a guest", async () => {
+    await setShare("secret", "user", "gus", "full", "alice");
+    const [row] = await rows<{ role: string }>(
+      env,
+      "SELECT role FROM page_shares WHERE page_id = 'secret' AND subject_id = 'gus'",
+    );
+    expect(row?.role).toBe("edit");
+    const { listShares } = await import("@/server/db/queries/shares");
+    expect((await listShares("secret")).find((s) => s.subjectId === "gus")?.guest).toBe(true);
+  });
+
   it("keeps an approver who can view but not share from acting on it", async () => {
     await seedShare(env, "secret", "user", "bob", "full");
     await requestAccess("secret", "kit");

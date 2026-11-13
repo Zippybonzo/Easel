@@ -83,6 +83,7 @@ import { HeaderButton } from "./header-button";
 import { patchInbox } from "./inbox-store";
 import { MoveToHost } from "./move-to-host";
 import { announceNavigation, peekNavigation } from "./nav-intent";
+import { NEW_PAGE_COMBO } from "./new-page-key";
 import { LinkContextMenu, PageContextMenu, PageMenuBody, useLinkActions } from "./page-actions";
 import { useWorkspace } from "./providers";
 import { type Shortcut, removeShortcut, singularLabel, useShortcuts } from "./shortcuts";
@@ -873,7 +874,7 @@ export const Sidebar = memo(function Sidebar({
       type: "item",
       label: "New page",
       icon: <FileText size={15} />,
-      shortcut: "mod+shift+n",
+      shortcut: NEW_PAGE_COMBO,
       onSelect: () => createPage(privateHome),
     },
     {
@@ -1244,7 +1245,7 @@ export const Sidebar = memo(function Sidebar({
               <span className="contents" data-tour="page">
                 <HeaderButton
                   label="New page"
-                  shortcut="mod+shift+n"
+                  shortcut={NEW_PAGE_COMBO}
                   onClick={() => createPage(privateHome)}
                   size={mobile ? "touch" : undefined}
                 >
@@ -1752,7 +1753,7 @@ function Section({
       type: "item",
       label: "New page",
       icon: <FileText size={15} />,
-      shortcut: container?.parentType === "workspace_private" ? "mod+shift+n" : undefined,
+      shortcut: container?.parentType === "workspace_private" ? NEW_PAGE_COMBO : undefined,
       onSelect: onCreatePage,
     },
     onCreateDatabase && {
@@ -1889,7 +1890,7 @@ function Section({
               ) : onCreatePage && onCreateDatabase ? (
                 <AddMenu
                   label={`Add to ${title}`}
-                  shortcut={id === "private" ? "mod+shift+n" : undefined}
+                  shortcut={id === "private" ? NEW_PAGE_COMBO : undefined}
                   onCreatePage={onCreatePage}
                   onCreateDatabase={onCreateDatabase}
                   onCreateBase={

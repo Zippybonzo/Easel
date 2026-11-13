@@ -203,6 +203,9 @@ export function WorkspaceProvider({
   const [workspaceState, setWorkspace] = useState<WorkspaceInfo>(workspace);
   const socketRef = useRef<WebSocket | null>(null);
   const announcedRef = useRef<string | null>(null);
+  const connIdRef = useRef<string | null>(null);
+  const workspaceIdRef = useRef(workspace.id);
+  workspaceIdRef.current = workspace.id;
   if (typeof window !== "undefined") setApiWorkspace(workspace.id);
 
   useLayoutEffect(() => {
@@ -213,6 +216,31 @@ export function WorkspaceProvider({
   useEffect(() => {
     setWorkspace(workspace);
   }, [workspace.id, workspace.name, workspace.iconFileId, workspace.guildIcon]);
+
+  // The page is recorded by the server, which checks this person can open it; a page id sent
+  // over the presence socket itself is ignored.
+  const announce = (pageId: string | null, retries = 2) => {
+    const connId = connIdRef.current;
+    if (!connId || socketRef.current?.readyState !== WebSocket.OPEN) return;
+    announcedRef.current = pageId;
+    fetch("/api/presence/navigate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ws: workspaceIdRef.current, connId, pageId }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((res: { pageId?: string | null } | null) => {
+        // Refused (access only just arrived, and a permission answer was cached): try again soon.
+        if (pageId && res && res.pageId !== pageId && retries > 0)
+          setTimeout(() => {
+            if (announcedRef.current === pageId && currentPageId() === pageId)
+              announce(pageId, retries - 1);
+          }, 8000);
+      })
+      .catch(() => {
+        if (announcedRef.current === pageId) announcedRef.current = null;
+      });
+  };
 
   useEffect(() => {
     if (user.role === "guest") return;
@@ -234,8 +262,9 @@ export function WorkspaceProvider({
         // Anything that changed while the socket was down is only caught by looking again.
         if (hasConnected) pagesSignal.handle({ type: "pages", all: true });
         hasConnected = true;
-        announcedRef.current = currentPageId();
-        socket.send(JSON.stringify({ type: "navigate", pageId: announcedRef.current }));
+        // The page is announced once the object says hello with this socket's id.
+        connIdRef.current = null;
+        announcedRef.current = null;
       };
       socket.onmessage = (event) => {
         try {
@@ -243,6 +272,10 @@ export function WorkspaceProvider({
           if (data.type === "presence") {
             const next: PresenceUser[] = Array.isArray(data.users) ? data.users : NO_PRESENCE;
             setPresence((prev) => (samePresence(prev, next) ? prev : next));
+          } else if (data.type === "hello" && typeof data.connId === "string") {
+            connIdRef.current = data.connId;
+            const page = currentPageId();
+            if (page) announce(page);
           } else if (data.type === "pages") pagesSignal.handle(data);
         } catch {}
       };
@@ -277,11 +310,9 @@ export function WorkspaceProvider({
     const send = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        const socket = socketRef.current;
         const pageId = currentPageId();
-        if (socket?.readyState !== WebSocket.OPEN || pageId === announcedRef.current) return;
-        announcedRef.current = pageId;
-        socket.send(JSON.stringify({ type: "navigate", pageId }));
+        if (pageId === announcedRef.current) return;
+        announce(pageId);
       }, PRESENCE_NAVIGATE_DEBOUNCE_MS);
     };
     window.addEventListener("easel:navigate", send);

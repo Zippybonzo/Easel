@@ -8,7 +8,7 @@ import { createFilePanel } from "@/editor/file-panel";
 import { pasteFiles, shouldPasteAsFiles } from "@/editor/paste-files";
 import { type SlashItem, filterSlashItems } from "@/editor/slash-menu";
 import { SlashMenu } from "@/editor/suggestion-menu";
-import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { api, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
 import { ErrorNotice } from "@/ui/error-boundary";
@@ -142,10 +142,18 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
   // Saves are debounced, so a failure is reported once and the next edit simply tries again.
   const toastRef = useRef(toast);
   toastRef.current = toast;
+  const leaving = useRef(false);
   const save = useMemo(
     () =>
       createOrderedSaver(
-        (document: any[]) => apiPatch(`/api/forms/${viewId}`, { document }),
+        (document: any[]) => {
+          const json = { document };
+          // A page being closed lets only a keepalive request finish (its body must be small).
+          const keepalive = leaving.current && JSON.stringify(json).length < 60_000;
+          return keepalive
+            ? api(`/api/forms/${viewId}`, { method: "PATCH", json, keepalive })
+            : apiPatch(`/api/forms/${viewId}`, json);
+        },
         800,
         () =>
           toastRef.current("Couldn’t save the form. Check your connection, then edit again.", {
@@ -156,10 +164,18 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
   );
   // Leaving the builder (or the tab) sends the last edit instead of dropping it.
   useEffect(() => {
-    const onHide = () => void save.flush();
+    const onHide = () => {
+      leaving.current = true;
+      void save.flush();
+    };
+    const onShow = () => {
+      leaving.current = false;
+    };
     window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
     return () => {
       window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
       void save.flush();
     };
   }, [save]);
@@ -340,6 +356,8 @@ function BuilderCanvas({
   // A question's property takes the question's words as its name while nobody has named it
   // ("Question 2" becomes "Your email"), so responses read well as a table.
   const createdHere = useRef(new Set<string>());
+  // Properties picked from the database: their names and types are the database's, not the form's.
+  const pickedHere = useRef(new Set<string>());
   const seenText = useRef(new Map<string, string>());
   const declinedRetype = useRef(new Set<string>());
   const renameChain = useRef(new Map<string, Promise<unknown>>());
@@ -347,6 +365,8 @@ function BuilderCanvas({
   toastRef.current = toast;
   const propertiesRef = useRef(properties);
   propertiesRef.current = properties;
+  const storeRef = useRef(store);
+  storeRef.current = store;
   const questionTexts = useMemo(() => {
     const out: { id: string; propertyId: string; text: string }[] = [];
     const walk = (blocks: any[]) => {
@@ -371,7 +391,15 @@ function BuilderCanvas({
         if (previous === undefined || previous === question.text) continue;
         const all = propertiesRef.current;
         const property = all.find((p) => p.id === question.propertyId);
-        if (!property) continue;
+        if (!property || pickedHere.current.has(property.id)) continue;
+        // Answers already in a column mean it is the database's: leave its name and type be.
+        if (
+          storeRef.current.rows.some((r) => {
+            const v = r.values[property.id];
+            return v != null && v !== "" && !(Array.isArray(v) && !v.length);
+          })
+        )
+          continue;
         const name = followQuestionName({
           text: question.text,
           previousText: previous,
@@ -474,6 +502,7 @@ function BuilderCanvas({
   const addQuestion = async (property?: PropertyDTO, kind?: NewQuestionKind) => {
     const targetId = property?.id ?? (await createQuestionProperty(kind?.long, kind));
     if (!targetId) return;
+    if (property) pickedHere.current.add(property.id);
     appendBlock(newQuestionBlock(targetId, property ? prefersLongAnswer(property) : kind?.long));
   };
 

@@ -177,6 +177,7 @@ export async function listNotifications(
   if (!pageIds.length) return joins.size ? rows.map((r) => withJoin(r, joins.get(r.id))) : rows;
   const levels = await resolvePagePermissions({ id: userId } as SessionUser, pageIds);
   const requests = await accessRequestsFor(
+    userId,
     rows.filter((r) => r.kind === "access_request" && levels.get(r.page_id) === "full"),
   );
   return rows.map((r) => {
@@ -240,7 +241,10 @@ export type InboxAccessRequest = {
   guest: boolean;
 };
 
-async function accessRequestsFor(rows: any[]): Promise<Map<string, InboxAccessRequest>> {
+async function accessRequestsFor(
+  userId: string,
+  rows: any[],
+): Promise<Map<string, InboxAccessRequest>> {
   const out = new Map<string, InboxAccessRequest>();
   const byNotification = new Map<string, string>();
   for (const r of rows) {
@@ -268,9 +272,22 @@ async function accessRequestsFor(rows: any[]): Promise<Map<string, InboxAccessRe
         message: row.message,
         guest: row.member_role === "guest",
       });
+  // Asking again reopens the same request and adds a new notification. Only the newest one
+  // for a request carries its state (and the Approve / Deny buttons); an older item, read or
+  // not, stays what it was: a record that they asked.
+  const newest = new Map<string, string>();
+  for (const slice of chunked(ids))
+    for (const row of await all<{ id: string; rid: string }>(
+      `SELECT id, json_extract(payload_json, '$.requestId') AS rid FROM notifications
+       WHERE user_id = ? AND kind = 'access_request'
+         AND json_extract(payload_json, '$.requestId') IN (${placeholders(slice)})
+       ORDER BY created_at, id`,
+      [userId, ...slice],
+    ))
+      newest.set(row.rid, row.id);
   for (const [notificationId, requestId] of byNotification) {
     const request = found.get(requestId);
-    if (request) out.set(notificationId, request);
+    if (request && newest.get(requestId) === notificationId) out.set(notificationId, request);
   }
   return out;
 }
@@ -292,7 +309,12 @@ export async function unreadCount(userId: string, workspaceId: string): Promise<
   return rows[0]?.n ?? 0;
 }
 
-export async function markRead(userId: string, workspaceId: string, ids?: string[]): Promise<void> {
+/** With no `ids`, marks everything unread and returns the ids it changed (for Undo). */
+export async function markRead(
+  userId: string,
+  workspaceId: string,
+  ids?: string[],
+): Promise<string[]> {
   const now = nowIso();
   if (ids) {
     for (const slice of chunked([...new Set(ids)]))
@@ -301,12 +323,23 @@ export async function markRead(userId: string, workspaceId: string, ids?: string
          WHERE user_id = ? AND workspace_id = ? AND read_at IS NULL AND id IN (${placeholders(slice)})`,
         [now, userId, workspaceId, ...slice],
       );
-    return;
+    return [];
   }
-  await run(
-    "UPDATE notifications SET read_at = ? WHERE user_id = ? AND workspace_id = ? AND read_at IS NULL",
-    [now, userId, workspaceId],
-  );
+  // Only what was unread at this moment, so a notification arriving meanwhile stays unread
+  // and Undo can restore exactly these.
+  const unread = (
+    await all<{ id: string }>(
+      "SELECT id FROM notifications WHERE user_id = ? AND workspace_id = ? AND read_at IS NULL",
+      [userId, workspaceId],
+    )
+  ).map((r) => r.id);
+  for (const slice of chunked(unread))
+    await run(
+      `UPDATE notifications SET read_at = ?
+       WHERE user_id = ? AND workspace_id = ? AND read_at IS NULL AND id IN (${placeholders(slice)})`,
+      [now, userId, workspaceId, ...slice],
+    );
+  return unread;
 }
 
 export async function markUnread(
