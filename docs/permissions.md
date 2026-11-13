@@ -23,7 +23,12 @@ resolver feeds; every row below is covered by `tests/unit/permissions.test.ts`.
 Private means private: a workspace owner or admin can't open, search, export or see activity
 from someone else's private pages unless that page (or a parent) is shared with them, the same
 as any member. Everything that lists pages goes through `computePermission`, so search, Home,
-Updates, Trash and workspace exports all follow this rule.
+Updates, Trash and workspace exports all follow this rule. Notifications, inbox snippets and the
+guest list do too: nobody is told about, or shown the title of, a page they can't open. Moving a
+page into your Private makes you its private owner.
+
+A page in Trash is read-only for everyone until it's restored: the page API returns 409 for
+writes, editors that were already open lock straight away, and new connections open read-only.
 
 A page-level share with `subject_type = 'teamspace'` replaces what that teamspace would
 otherwise grant on this page, which is how "restrict access" works without removing anyone

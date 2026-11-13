@@ -338,9 +338,10 @@ export class EaselProvider {
   }
 
   private markSynced() {
+    // Every connection decides afresh: a page restored from Trash reconnects writable.
+    if (!this.authSeen) this.offline?.setReadOnly(false);
     if (this.synced) return;
     this.synced = true;
-    if (!this.authSeen) this.offline?.setReadOnly(false);
     this.offline?.markSynced();
     for (const listener of this.syncedListeners) listener();
   }

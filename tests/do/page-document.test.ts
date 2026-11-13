@@ -359,7 +359,7 @@ describe("PageDocument durable object", () => {
     socket.close();
   });
 
-  it("drops an editor's updates while the page is in Trash, and says so", async () => {
+  it("locks open editors while the page is in Trash, and hands them back on restore", async () => {
     const socket = await connect("page-trashed", "edit");
     const denied = new Promise<string>((resolve) => {
       socket.addEventListener("message", (event) => {
@@ -387,7 +387,19 @@ describe("PageDocument durable object", () => {
       new Promise<string>((r) => setTimeout(() => r("timeout"), 4000)),
     ]);
     expect(reason).toContain("Trash");
-    socket.close();
+
+    // Restoring hands the tab back: the socket closes so it reconnects with its own role.
+    const closed = new Promise<number>((resolve) =>
+      socket.addEventListener("close", (event) => resolve(event.code)),
+    );
+    await stubFor("page-trashed").fetch("https://do/archived", {
+      method: "POST",
+      body: JSON.stringify({ archived: false }),
+      headers: { "content-type": "application/json" },
+    });
+    expect(
+      await Promise.race([closed, new Promise<number>((r) => setTimeout(() => r(-1), 4000))]),
+    ).toBe(1012);
   });
 
   it("replaces the document on restore", async () => {

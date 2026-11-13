@@ -69,6 +69,7 @@ const ROOM_MAX_AWARENESS_BYTES = 16 * 1024;
 const ROOM_MAX_EVENT_BYTES = 12 * 1024;
 
 const MEMBERSHIP_RECHECK_MS = 5 * 60_000;
+const TRASHED_REASON = "This page is in Trash. Restore it to edit.";
 /** A room's occupancy row is re-asserted at most this often, to heal a lost row. */
 const OCCUPANCY_REASSERT_MS = 10 * 60_000;
 
@@ -530,8 +531,18 @@ export class PageDocument extends DurableObject<EaselEnv> {
     }
     if (url.pathname.endsWith("/archived")) {
       const body = (await request.json()) as { archived: boolean };
+      const changed = body.archived !== this.archived;
       this.archived = body.archived;
       await this.ctx.storage.put("archived", body.archived);
+      if (changed)
+        for (const socket of this.ctx.getWebSockets()) {
+          if ((socket.deserializeAttachment() as Attachment | null)?.room) continue;
+          try {
+            // Open editors lock before anyone types; on restore they reconnect with their role.
+            if (body.archived) this.sendDenied(socket, TRASHED_REASON);
+            else socket.close(1012, "Page restored");
+          } catch {}
+        }
       return Response.json({ ok: true });
     }
     if (url.pathname.endsWith("/lock")) {
@@ -653,7 +664,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
             this.sendDenied(
               ws,
               this.archived
-                ? "This page is in Trash. Restore it to edit."
+                ? TRASHED_REASON
                 : this.locked
                   ? "This page is locked"
                   : "You have view-only access",
