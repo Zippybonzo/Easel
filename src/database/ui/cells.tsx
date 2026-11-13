@@ -562,7 +562,9 @@ function NumberCell({ property, row, value, readOnly, onChange }: CellProps) {
     const { refresh } = database;
     try {
       await apiPatch(`/api/properties/${property.id}`, { config: { format } });
-    } catch {
+      console.log("ADOPT3 ok");
+    } catch (e) {
+      console.log("ADOPT3 fail", String(e));
       return;
     }
     refresh();
