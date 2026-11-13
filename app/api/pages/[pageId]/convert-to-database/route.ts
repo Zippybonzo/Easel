@@ -28,7 +28,7 @@ export const POST = route(async (request, { params }) => {
   const input = await parseBody(request, body);
   const created =
     "table" in input
-      ? await databaseFromTable(user, pageId, input.table)
+      ? await databaseFromTable(user, pageId, { ...input.table, title: input.table.title ?? "" })
       : await convertToDatabase(user, pageId, input.layout);
   await invalidateSidebar();
   return json(created);

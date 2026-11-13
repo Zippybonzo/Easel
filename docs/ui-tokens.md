@@ -218,6 +218,21 @@ screen, look for the decision it can take off someone's hands. What exists today
   you last); Share adds people from the keyboard with Undo; assigning someone in a person
   property and @-mentioning them in a page notify them after a short delay, and only if the
   assignment or mention is still there and they can open the page.
+- Blocks by keyboard, as in Notion: Esc selects the block you're in (arrows move the
+  selection, ⇧ extends it, Enter edits, Esc again leaves), ⌘/ opens its actions, ⌘⌥0–9
+  (Ctrl+Shift+0–9 off a Mac) turns it into text, headings, a to-do, a list, a toggle, code or
+  a page (`src/editor/block-marquee.ts`, `src/editor/turn-into.ts`). A simple table or a run of
+  lines turns into a database with typed columns; an empty page offers the template its title
+  asks for (`src/templates/suggest.ts`).
+- Pasting or dropping a spreadsheet builds the table: the header row matches properties by
+  name and new columns become typed properties, all undoable
+  (`src/database/views/table/paste-columns.ts`); "Import CSV" merges into an existing
+  database. Formulas and rollups come back with the edit instead of after the queue.
+- Search keeps its query and filters in the URL, finds titles despite a typo or two under
+  "Similar titles" (`src/server/search/fuzzy.ts`), and quietly indexes pages that were never
+  indexed. ⌘K again steps through quick find's results.
+- A page you can't open offers "Request access"; the request goes to the closest people who
+  can approve it, who answer in place from the Inbox or Share.
 
 Every drag in a database has a keyboard and single-pointer path (WCAG 2.5.7): board cards and
 list rows pick up with Space and move with the arrows, timeline bars and calendar events move

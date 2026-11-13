@@ -44,7 +44,7 @@ import {
   rememberScroll,
   serializeScrollMemory,
 } from "./scroll-memory";
-import { OPEN_SHORTCUTS_EVENT } from "./shortcuts-help";
+import { OPEN_SHORTCUTS_EVENT, ShortcutsHelp } from "./shortcuts-help";
 import { CREATE_PAGE_EVENT, REVEAL_EVENT, Sidebar } from "./sidebar";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
 import { warmEditor } from "./warm";
@@ -62,10 +62,6 @@ const RightPanel = dynamic(() => import("./panels").then((m) => m.RightPanel), {
 const QuickFind = dynamic(() => import("./quick-find").then((m) => m.QuickFind), { ssr: false });
 
 const SettingsDialog = dynamic(() => import("./settings/dialog").then((m) => m.SettingsDialog), {
-  ssr: false,
-});
-
-const ShortcutsHelp = dynamic(() => import("./shortcuts-help").then((m) => m.ShortcutsHelp), {
   ssr: false,
 });
 
