@@ -29,6 +29,7 @@ import {
 import { propertyMap } from "./database";
 import { lookupContext } from "./lookup";
 import { assertPageCapacity } from "./pages";
+import { type RecomputeJob, recomputeNow } from "./recompute";
 import { loadRowsWithProps } from "./rows";
 import { setPropertyValues } from "./values";
 
@@ -354,20 +355,22 @@ export async function bulkWriteRows(input: {
 
   if (stmts.length) await db().batch(stmts as [any, ...any[]]);
 
+  const synced: RecomputeJob[] = [];
   for (const [pageId, patch] of deferred) {
-    await setPropertyValues(pageId, databaseId, patch, actorId, { skipRecompute: true });
+    const result = await setPropertyValues(pageId, databaseId, patch, actorId, {
+      skipRecompute: true,
+    });
+    synced.push(...result.synced);
     for (const propertyId of Object.keys(patch)) touchedProps.add(propertyId);
   }
 
   if (assignments.length) await queueAssignments(actorId, assignments, props);
 
   if (touchedProps.size)
-    await enqueue({
-      type: "recompute",
-      databaseId,
-      pageIds: allIds,
-      propertyIds: [...touchedProps],
-    });
+    await recomputeNow(
+      [{ databaseId, pageIds: allIds, propertyIds: [...touchedProps] }, ...synced],
+      { inline: true },
+    );
   await enqueueMany(allIds.map((pageId) => ({ type: "index_page" as const, pageId })));
   if (created.length) await enqueue({ type: "materialise_shares", pageId: databaseId });
 

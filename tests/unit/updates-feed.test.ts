@@ -1,7 +1,11 @@
 import { dayLabel, groupUpdates } from "@/ui/app/updates-feed";
 import { describe, expect, it } from "vitest";
 
-const entry = (id: string, created_at: string, over: Partial<{ actor_id: string; page_id: string; kind: string }> = {}) => ({
+const entry = (
+  id: string,
+  created_at: string,
+  over: Partial<{ actor_id: string; page_id: string; kind: string }> = {},
+) => ({
   id,
   kind: over.kind ?? "page.renamed",
   actor_id: over.actor_id ?? "ada",

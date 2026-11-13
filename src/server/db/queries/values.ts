@@ -8,7 +8,6 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
 import { emitAutomationEvent } from "../../automations/emit";
 import { propertyFileRefWrites, sessionUserById } from "../../files";
-import { enqueue } from "../../queue/producer";
 import { all, db } from "../client";
 import {
   databases,
@@ -22,6 +21,7 @@ import {
 import { propertyMap } from "./database";
 import { filesInWorkspace, workspaceOfPage } from "./lookup";
 import { lookupContext } from "./lookup";
+import { type RecomputeJob, recomputeNow } from "./recompute";
 
 export type ValuePatch = Record<string, unknown>;
 
@@ -29,6 +29,11 @@ export type SetValuesResult = {
   applied: ValuePatch;
   createdOptions: SelectOptionDTO[];
   title?: string;
+  /**
+   * Rows on the other side of a two-way relation whose links this write changed: their
+   * rollups need working out again. Done here unless `skipRecompute`, when the caller does.
+   */
+  synced: RecomputeJob[];
 };
 
 const NEW_OPTION = /^new:(.*)$/s;
@@ -52,6 +57,8 @@ export async function setPropertyValues(
   options: {
     skipHistory?: boolean;
     skipRecompute?: boolean;
+    /** Work formulas and rollups out within this request (a person editing), not on the queue. */
+    inline?: boolean;
     skipAutomations?: boolean;
     automationDepth?: number;
     props?: Map<string, PropertyDTO>;
@@ -70,6 +77,7 @@ export async function setPropertyValues(
   const changed: ValuePatch = {};
   let newTitle: string | undefined;
   let actor: SessionUser | null | undefined;
+  const synced: RecomputeJob[] = [];
 
   const existing = new Map(
     existingRows.map((r) => [r.property_id, r.value_json ? JSON.parse(r.value_json) : null]),
@@ -151,7 +159,9 @@ export async function setPropertyValues(
     }
 
     if (prop.type === "relation") {
-      stmts.push(...(await relationStatements(pageId, prop, (value as string[]) ?? [], now)));
+      stmts.push(
+        ...(await relationStatements(pageId, prop, (value as string[]) ?? [], now, synced)),
+      );
     }
 
     if (prop.type === "files") {
@@ -189,14 +199,11 @@ export async function setPropertyValues(
 
   if (stmts.length) await db().batch(stmts as [any, ...any[]]);
 
-  if (!options.skipRecompute && Object.keys(applied).length) {
-    await enqueue({
-      type: "recompute",
-      databaseId,
-      pageIds: [pageId],
-      propertyIds: Object.keys(applied),
-    });
-  }
+  if (!options.skipRecompute && Object.keys(applied).length)
+    await recomputeNow(
+      [{ databaseId, pageIds: [pageId], propertyIds: Object.keys(applied) }, ...synced],
+      { inline: options.inline },
+    );
 
   if (!options.skipAutomations && Object.keys(changed).length)
     await emitAutomationEvent({
@@ -208,7 +215,7 @@ export async function setPropertyValues(
       depth: options.automationDepth,
     });
 
-  return { applied, createdOptions, title: newTitle };
+  return { applied, createdOptions, title: newTitle, synced };
 }
 
 async function resolveOptionRefs(
@@ -227,9 +234,10 @@ async function resolveOptionRefs(
     const alreadyCreated = created.find((o) => o.name.toLowerCase() === name.toLowerCase() && o.id);
     if (alreadyCreated) return alreadyCreated.id;
     const id = newId();
-    const color =
-      OPTION_COLORS[(prop.options?.length ?? 0 + created.length) % OPTION_COLORS.length]!;
-    const sortIndex = (prop.options?.length ?? 0) + created.length + 1;
+    const known = [...(prop.options ?? []), ...created];
+    const color = OPTION_COLORS[known.length % OPTION_COLORS.length]!;
+    // After every option there is, as the bulk path and the options menu add them.
+    const sortIndex = Math.max(0, ...known.map((o) => o.sortIndex)) + 1;
     const group = prop.type === "status" ? "todo" : null;
     created.push({ id, name, color, sortIndex, group });
     stmts.push(
@@ -261,6 +269,7 @@ async function relationStatements(
   prop: PropertyDTO,
   targets: string[],
   now: string,
+  followUps: RecomputeJob[] = [],
 ): Promise<any[]> {
   const stmts: any[] = [
     db()
@@ -283,6 +292,14 @@ async function relationStatements(
       [pageId, prop.id],
     );
     const affected = new Set([...previous.map((r) => r.to_page_id), ...targets]);
+    const before = new Set(previous.map((r) => r.to_page_id));
+    const moved = [...affected].filter((id) => before.has(id) !== targets.includes(id));
+    if (moved.length && prop.config.targetDatabaseId)
+      followUps.push({
+        databaseId: prop.config.targetDatabaseId as string,
+        pageIds: moved,
+        propertyIds: [prop.config.syncedPropertyId as string],
+      });
     for (const otherId of affected) {
       const shouldContain = targets.includes(otherId);
       if (shouldContain) {

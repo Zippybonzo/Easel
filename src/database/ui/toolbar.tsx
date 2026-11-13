@@ -11,6 +11,7 @@ import {
   Bookmark,
   ChevronDown,
   Copy,
+  FileUp,
   LayoutTemplate,
   ListFilter,
   Maximize2,
@@ -37,8 +38,9 @@ import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatOperand } from "../filter-labels";
+import { localeDateOrder, viewerTimezone } from "../properties/date";
 import { filterOperatorLabels, unaryOperators } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
 import type { FilterGroup } from "../types";
@@ -49,6 +51,7 @@ import { useDatabase } from "./context";
 import { DataOpsHost } from "./data-ops/host";
 import { DatabaseSearch } from "./database-search";
 import { FilterEditor } from "./filter-editor";
+import { importRows, importSummary } from "./import-rows";
 import type { LayoutId } from "./layout-meta";
 import { RowLayoutDialog } from "./row-layout-dialog";
 import { SortEditor } from "./sort-editor";
@@ -266,7 +269,8 @@ export function DatabaseToolbar({
 }
 
 function NewRowButton({ store }: { store: DatabaseStore }) {
-  const { openRow } = useDatabase();
+  const { openRow, members, pageRefs } = useDatabase();
+  const fileInput = useRef<HTMLInputElement | null>(null);
   const { toast } = useToast();
   const confirm = useConfirm();
   const [templates, setTemplates] = useState<{ id: string; title: string }[] | null>(null);
@@ -371,8 +375,50 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
     }
   };
 
+  // Rows from a spreadsheet file join this database, lined up with its properties by name.
+  const importFile = async (file: File) => {
+    try {
+      const result = await importRows(store, await file.text(), {
+        members,
+        pages: pageRefs,
+        timezone: viewerTimezone(),
+        dateOrder: localeDateOrder(),
+      });
+      if (!result?.rows) {
+        toast(`“${file.name}” has no rows to import`, { tone: "error" });
+        return;
+      }
+      toast(importSummary(result), {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            void result
+              .undo()
+              .catch((e) =>
+                toast((e as Error).message || "That import could not be undone", { tone: "error" }),
+              ),
+        },
+      });
+    } catch (e) {
+      toast((e as Error).message || `“${file.name}” could not be imported`, { tone: "error" });
+    }
+  };
+
   return (
     <span className="ml-1 flex h-7 shrink-0 items-stretch rounded-[8px] bg-[var(--accent-fill)]">
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".csv,.tsv,text/csv,text/tab-separated-values"
+        className="hidden"
+        aria-hidden
+        tabIndex={-1}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void importFile(file);
+        }}
+      />
       <button
         type="button"
         className="easel-hover rounded-l-[8px] px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95"
@@ -444,6 +490,13 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
             onSelect={() => setLayoutOpen(true)}
           >
             Customize layout
+          </MenuItem>
+          <MenuItem
+            icon={<FileUp size={15} />}
+            description="Add its rows here, matching columns by name"
+            onSelect={() => fileInput.current?.click()}
+          >
+            Import CSV
           </MenuItem>
           <MenuSeparator />
           <MenuItem

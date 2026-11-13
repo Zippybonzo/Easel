@@ -105,6 +105,7 @@ async function insertRow(input: Parameters<typeof createRow>[0]): Promise<RowDTO
     if (input.values)
       await setPropertyValues(copy.id, input.databaseId, input.values, input.actorId, {
         skipAutomations: true,
+        inline: !input.skipPublish,
       });
     return (await loadRow(copy.id, input.databaseId))!;
   }
@@ -137,6 +138,9 @@ async function insertRow(input: Parameters<typeof createRow>[0]): Promise<RowDTO
   if (Object.keys(initial).length)
     await setPropertyValues(page.id, input.databaseId, initial, input.actorId, {
       skipAutomations: true,
+      // A row added by hand shows its formulas and rollups (and counts in other databases'
+      // rollups) at once; imports leave it to the queue.
+      inline: !input.skipPublish && !input.isTemplate,
     });
 
   return (await loadRow(page.id, input.databaseId))!;
@@ -168,6 +172,7 @@ export async function updateRowValues(
   const peopleBefore = isTemplate ? null : await personValuesBefore(pageId, values, props);
   const { applied } = await setPropertyValues(pageId, page.databaseId, values, actorId, {
     props,
+    inline: !loaded.quiet,
     previousCache: page.propertiesCacheJson ?? null,
   });
   const assigned = rowAssignments(pageId, props, peopleBefore, applied, actorId);

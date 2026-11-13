@@ -26,6 +26,7 @@ import {
 import { BlockNoteView } from "@blocknote/shadcn";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QuestionBlock, newQuestionBlock, prefersLongAnswer } from "./question-block";
+import { followQuestionName } from "./question-name";
 import { FormResponses } from "./responses";
 import { FormRuntime } from "./runtime";
 import { type FormQuestionRef, FormSchemaProvider } from "./schema-context";
@@ -276,10 +277,14 @@ function BuilderCanvas({
   );
 
   const [extraProperties, setExtraProperties] = useState<PropertyDTO[]>([]);
+  // Names given to properties here as their questions were typed, ahead of the next load.
+  const [renamed, setRenamed] = useState<Map<string, string>>(() => new Map());
   const properties = useMemo(() => {
     const known = new Set(form.properties.map((p) => p.id));
-    return [...form.properties, ...extraProperties.filter((p) => !known.has(p.id))];
-  }, [form.properties, extraProperties]);
+    return [...form.properties, ...extraProperties.filter((p) => !known.has(p.id))].map((p) =>
+      renamed.has(p.id) ? { ...p, name: renamed.get(p.id)! } : p,
+    );
+  }, [form.properties, extraProperties, renamed]);
 
   const sections = useMemo(() => splitSections(doc), [doc]);
 
@@ -314,6 +319,60 @@ function BuilderCanvas({
     return out;
   }, [sections]);
 
+  // A question's property takes the question's words as its name while nobody has named it
+  // ("Question 2" becomes "Your email"), so responses read well as a table.
+  const createdHere = useRef(new Set<string>());
+  const seenText = useRef(new Map<string, string>());
+  const propertiesRef = useRef(properties);
+  propertiesRef.current = properties;
+  const questionTexts = useMemo(() => {
+    const out: { id: string; propertyId: string; text: string }[] = [];
+    const walk = (blocks: any[]) => {
+      for (const block of blocks ?? []) {
+        if (block?.type === "question" && block.props?.propertyId)
+          out.push({
+            id: block.id,
+            propertyId: block.props.propertyId,
+            text: (block.content ?? []).map((c: any) => c.text ?? "").join(""),
+          });
+        if (block?.children?.length) walk(block.children);
+      }
+    };
+    walk(doc);
+    return out;
+  }, [doc]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      for (const question of questionTexts) {
+        const previous = seenText.current.get(question.id);
+        seenText.current.set(question.id, question.text);
+        if (previous === undefined || previous === question.text) continue;
+        const all = propertiesRef.current;
+        const property = all.find((p) => p.id === question.propertyId);
+        if (!property) continue;
+        const name = followQuestionName({
+          text: question.text,
+          previousText: previous,
+          property,
+          createdHere: createdHere.current.has(property.id),
+          others: all.filter((p) => p.id !== property.id).map((p) => p.name),
+        });
+        if (!name) continue;
+        setRenamed((prev) => new Map(prev).set(property.id, name));
+        apiPatch(`/api/properties/${property.id}`, { name })
+          .then(() => store.refresh())
+          .catch(() =>
+            setRenamed((prev) => {
+              const next = new Map(prev);
+              next.delete(property.id);
+              return next;
+            }),
+          );
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [questionTexts]);
+
   const createQuestionProperty = async (
     long?: boolean,
     kind?: NewQuestionKind,
@@ -330,6 +389,7 @@ function BuilderCanvas({
         },
       );
       store.refresh();
+      createdHere.current.add(created.property.id);
       setExtraProperties((prev) => [...prev, created.property]);
       return created.property.id;
     } catch (e) {

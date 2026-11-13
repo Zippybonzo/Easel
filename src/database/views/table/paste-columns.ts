@@ -168,6 +168,8 @@ export function planColumns(input: {
   append: boolean;
   /** Nothing in the table yet, so its default "Name" can take the header's word. */
   fresh?: boolean;
+  /** The first line is a header, as a CSV file's is. */
+  header?: boolean;
   ctx: GridTextCtx;
 }): ColumnPlan {
   const { matrix, anchorCol, visible, ctx } = input;
@@ -182,7 +184,7 @@ export function planColumns(input: {
   };
   const columnOf = (lines: string[][], j: number) => lines.map((line) => line[j] ?? "");
 
-  if (input.append && title && looksLikeHeader(matrix, input.all)) {
+  if (input.append && title && (input.header || looksLikeHeader(matrix, input.all))) {
     const header = matrix[0]!.map((c) => c.trim());
     const body = matrix.slice(1).filter((line) => line.some((c) => c.trim()));
     const named = header.findIndex((h) => norm(h) === norm(title.name));

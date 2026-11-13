@@ -7,7 +7,7 @@ import { eq, inArray } from "drizzle-orm";
 import { changedRecord, publishRowsLazily } from "../../collab/database";
 import { type CompiledFormula, type FValue, compileFormula, runFormula } from "../../formulas";
 import { formulaTypeFor, propTypeMap, toFormulaValue } from "../../formulas/bridge";
-import { enqueueMany } from "../../queue/producer";
+import { enqueue, enqueueMany } from "../../queue/producer";
 import type { Job } from "../../queue/types";
 import { all, db } from "../client";
 import { chunked, placeholders } from "../in-list";
@@ -87,29 +87,74 @@ function orderComputed(props: PropertyDTO[], graph: Record<string, string[]>): P
   return out.map((id) => byId.get(id)!).filter(Boolean);
 }
 
+export type RecomputeJob = { databaseId: string; pageIds: string[]; propertyIds?: string[] };
+
+/** A change to this many rows or fewer has its formulas and rollups worked out at once. */
+export const INLINE_RECOMPUTE_ROWS = 25;
+
+/**
+ * Brings formulas and rollups up to date in the request that changed what they read, so its
+ * response already carries them and nobody waits on the queue's batch window: the rows' own
+ * formulas and rollups first, then rollups in other databases that read these rows, when
+ * only a few rows do. Bigger changes (and anything that fails here) go through the queue.
+ */
+export async function recomputeNow(
+  jobs: RecomputeJob[],
+  options: { inline?: boolean } = {},
+): Promise<void> {
+  const queued: Job[] = [];
+  for (const job of jobs) {
+    if (!job.pageIds.length) continue;
+    const queue: Job = { type: "recompute", ...job };
+    if (!options.inline || job.pageIds.length > INLINE_RECOMPUTE_ROWS) {
+      queued.push(queue);
+      continue;
+    }
+    try {
+      await recomputeRows(job.databaseId, job.pageIds, {
+        propertyIds: job.propertyIds,
+        inline: true,
+      });
+    } catch (e) {
+      console.error("recompute failed; queued instead", e);
+      queued.push(queue);
+    }
+  }
+  await enqueueMany(queued);
+}
+
 export async function recomputeRows(
   databaseId: string,
   pageIds: string[],
-  options: { propertyIds?: string[]; depth?: number } = {},
+  options: { propertyIds?: string[]; depth?: number; inline?: boolean } = {},
 ): Promise<number> {
   if (!pageIds.length) return 0;
   const depth = options.depth ?? 0;
   if (depth > 3) return 0;
+  // Own values first, so a rollup elsewhere that reads one of this row's formulas reads the
+  // new result; and whatever was recomputed here counts as changed for those rollups too.
+  const { computed, touched } = await computeRows(databaseId, pageIds, options.propertyIds);
+  const changed = options.propertyIds && [...options.propertyIds, ...touched];
+  await propagateToRollups(databaseId, pageIds, changed, depth, options.inline);
+  return computed;
+}
 
-  await propagateToRollups(databaseId, pageIds, options.propertyIds, depth);
-
+async function computeRows(
+  databaseId: string,
+  pageIds: string[],
+  propertyIds: string[] | undefined,
+): Promise<{ computed: number; touched: string[] }> {
+  const none = { computed: 0, touched: [] };
   const props = await loadProperties(databaseId);
   const dbRow = await db().query.databases.findFirst({ where: eq(databases.pageId, databaseId) });
   const graph = dbRow?.depGraphJson ?? {};
   const typeMap = propTypeMap(props);
   const ordered = orderComputed(props, graph);
-  if (!ordered.length) return 0;
+  if (!ordered.length) return none;
 
-  const targetIds = options.propertyIds?.length
-    ? new Set(dependentsOf(graph, options.propertyIds))
-    : null;
+  const targetIds = propertyIds?.length ? new Set(dependentsOf(graph, propertyIds)) : null;
   const toCompute = targetIds ? ordered.filter((p) => targetIds.has(p.id)) : ordered;
-  if (!toCompute.length) return 0;
+  if (!toCompute.length) return none;
 
   const now = new Date();
   const propMap = new Map(props.map((p) => [p.id, p]));
@@ -207,7 +252,7 @@ export async function recomputeRows(
       return fresh.map((row) => changedRecord(row, [...(changed.get(row.id) ?? [])]));
     });
 
-  return computed;
+  return { computed, touched: toCompute.map((p) => p.id) };
 }
 
 export async function propagateToRollups(
@@ -215,6 +260,7 @@ export async function propagateToRollups(
   pageIds: string[],
   changedPropertyIds: string[] | undefined,
   depth: number,
+  inline = false,
 ): Promise<void> {
   const rollups = await all<{
     database_id: string;
@@ -267,6 +313,20 @@ export async function propagateToRollups(
         propertyIds: [relationId],
         depth: depth + 1,
       });
+  }
+  // A few rows elsewhere follow in this request; one level only, so a write stays quick.
+  const rows = jobs.reduce((n, job) => n + (job.type === "recompute" ? job.pageIds.length : 0), 0);
+  if (inline && depth === 0 && rows <= INLINE_RECOMPUTE_ROWS) {
+    for (const job of jobs)
+      if (job.type === "recompute")
+        await recomputeRows(job.databaseId, job.pageIds, {
+          propertyIds: job.propertyIds,
+          depth: job.depth,
+        }).catch((e) => {
+          console.error("recompute failed; queued instead", e);
+          return enqueue(job);
+        });
+    return;
   }
   await enqueueMany(jobs);
 }

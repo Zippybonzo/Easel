@@ -36,6 +36,7 @@ import type { AggregationId, GroupResult, PropertyDTO, RowDTO, ViewDTO } from ".
 import { BulkActionBar } from "../../ui/bulk-actions";
 import type { CellPatch } from "../../ui/bulk-values";
 import { useDatabase } from "../../ui/context";
+import { importRows, importSummary, isTableFile } from "../../ui/import-rows";
 import { LoadMore } from "../../ui/load-more";
 import { orderedSelection, spanInBand } from "../../ui/marquee";
 import { type RowAction, deleteRows } from "../../ui/row-operations";
@@ -218,6 +219,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     [collapsedLocal, view?.group?.collapsed],
   );
   const [dragging, setDragging] = useState<RowDTO | null>(null);
+  const [dropping, setDropping] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   const visibleProps = useMemo(() => {
@@ -1118,6 +1120,72 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     };
   }, []);
 
+  // A CSV dropped on the table adds its rows, as "Import CSV" in the New menu does.
+  const importFile = useRef<(file: File) => void>(() => {});
+  importFile.current = (file) => {
+    if (readOnly) return;
+    void (async () => {
+      try {
+        const result = await importRows(store, await file.text(), textCtx);
+        if (!result?.rows) {
+          toast(`“${file.name}” has no rows to import`, { tone: "error" });
+          return;
+        }
+        toast(importSummary(result), {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              void result.undo().catch((e) =>
+                toast((e as Error).message || "That import could not be undone", {
+                  tone: "error",
+                }),
+              ),
+          },
+        });
+      } catch (e) {
+        toast((e as Error).message || `“${file.name}” could not be imported`, { tone: "error" });
+      }
+    })();
+  };
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || readOnly) return;
+    // Native listeners, so a table inside a page takes the file before the page's editor does.
+    const carriesTable = (e: DragEvent) =>
+      !!e.dataTransfer &&
+      [...e.dataTransfer.items].some(
+        (item) =>
+          item.kind === "file" && (!item.type || isTableFile({ name: "", type: item.type })),
+      );
+    const onOver = (e: DragEvent) => {
+      if (!carriesTable(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      setDropping(true);
+    };
+    const onLeave = (e: DragEvent) => {
+      if (!root.contains(e.relatedTarget as Node | null)) setDropping(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      setDropping(false);
+      const file = [...(e.dataTransfer?.files ?? [])].find(isTableFile);
+      if (!file) return;
+      e.preventDefault();
+      e.stopPropagation();
+      importFile.current(file);
+    };
+    root.addEventListener("dragover", onOver);
+    root.addEventListener("dragleave", onLeave);
+    root.addEventListener("drop", onDrop);
+    return () => {
+      root.removeEventListener("dragover", onOver);
+      root.removeEventListener("dragleave", onLeave);
+      root.removeEventListener("drop", onDrop);
+    };
+  }, [mounted, readOnly]);
+
   useEffect(() => {
     if (!selected.size) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1564,7 +1632,8 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
           "group/table relative w-full [--table-gutter:64px] max-sm:[--table-gutter:0px] max-sm:[&_[data-gutter]>*]:hidden",
           // The active cell's own ring shows where the keyboard is; with no cell active (rows
           // ticked, or after Escape) the grid's own ring does, outside its sticky cells.
-          resolved && "outline-none",
+          resolved && !dropping && "outline-none",
+          dropping && "rounded-[4px] outline outline-2 outline-offset-2 outline-[var(--accent)]",
           hang &&
             "lg:ml-[calc(min(64px,var(--editor-gutter))*-1)] lg:w-[calc(100%_+_min(64px,var(--editor-gutter)))]",
         )}

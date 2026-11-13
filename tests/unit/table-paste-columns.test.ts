@@ -265,3 +265,23 @@ describe("planColumns", () => {
     expect(plan.targets).toEqual([name]);
   });
 });
+
+describe("importing a file", () => {
+  it("always reads its first line as the header", () => {
+    const plan = planColumns({
+      matrix: [
+        ["Task", "Notes"],
+        ["Write intro", "short"],
+      ],
+      anchorCol: 0,
+      visible: [name],
+      all: fresh,
+      append: true,
+      header: true,
+      ctx,
+    });
+    expect(plan.byName).toBe(true);
+    expect(plan.body).toEqual([["Write intro", "short"]]);
+    expect(plan.targets[1]).toEqual({ name: "Notes", type: "text" });
+  });
+});
