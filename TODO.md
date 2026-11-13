@@ -31,6 +31,17 @@ Notion-fidelity pass. `[ ]` open, `[x]` done.
 - [x] Editor links no longer render in the browser's default blue.
 - [x] Page links and databases the viewer cannot read degrade to a "Private page" /
       "You do not have access" state instead of failing.
+- [x] Simple tables: row and column grips straddle the table's edge instead of covering cell
+      text; their menus have icons, insert, header, colour, clear and delete, and leave the
+      caret in the new row or column. The active cell is ringed, a cell range gets one outline,
+      Tab from the last cell adds a row, and a table wider than the page fades on the side it
+      scrolls towards. Merge cells is on the formatting toolbar.
+- [x] Cell colours never showed: the default cell background outranked the colour rule.
+- [x] The "+" and drag handle sit level with a block's first line; beside headings they were
+      up to 14px off.
+- [x] With text or cells selected, items in the handle menus' submenus (Color, Turn into)
+      could not be clicked: BlockNote dismissed the formatting toolbar on the press and
+      refocused the editor before the release.
 
 ## 3. Navigation — done
 

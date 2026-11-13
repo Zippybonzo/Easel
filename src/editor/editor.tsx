@@ -23,9 +23,9 @@ import {
   FloatingComposerController,
   FormattingToolbar,
   FormattingToolbarController,
-  SideMenu,
   SideMenuController,
   SuggestionMenuController,
+  TableCellMergeButton,
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { Selection } from "@tiptap/pm/state";
@@ -53,7 +53,8 @@ import {
 import { useToast } from "@/ui/toast";
 import { blockMarqueeExtension, marqueeBlocks } from "./block-marquee";
 import { BlockMarqueeLayer } from "./block-marquee-layer";
-import { BlockHandleMenu, blockLink } from "./block-menu";
+import { blockLink } from "./block-menu";
+import { BlockSideMenu } from "./block-side-menu";
 import { EaselEditorContext } from "./blocks/editor-context";
 import { codeHighlightExtension } from "./code-highlight";
 import { type ConnectionStatus, EaselProvider } from "./collab/provider";
@@ -73,6 +74,8 @@ import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
 import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
 import { EmojiMenu, type MentionItem, MentionMenu, SlashMenu } from "./suggestion-menu";
 import { parseSyncedClipboard } from "./synced";
+import { TableControls } from "./table-controls";
+import { addRowFromLastCell, tableEditingExtension } from "./table-editing";
 import { TEXT_TYPES, TURN_INTO, TURN_INTO_SPECIAL, turnIntoSpecial } from "./turn-into";
 import { TurnIntoButton } from "./turn-into-button";
 
@@ -379,7 +382,12 @@ function CollaborativeEditor({
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true, splitCells: true },
       trailingBlock: true,
       animations: false,
-      extensions: [codeHighlightExtension(), markdownShortcutsExtension(), blockMarqueeExtension()],
+      extensions: [
+        codeHighlightExtension(),
+        markdownShortcutsExtension(),
+        blockMarqueeExtension(),
+        tableEditingExtension(),
+      ],
     },
     [pageId],
   );
@@ -459,6 +467,28 @@ function CollaborativeEditor({
   );
 
   const readOnly = !editable || status === "readonly";
+
+  // While text or cells are selected the formatting toolbar is open, and BlockNote dismisses
+  // it, refocusing the editor, on any press outside the editor's own DOM. The app's submenus
+  // are portalled to the body, so that refocus landed between press and release and the item
+  // under the pointer was never clicked. Presses inside a menu or dialog now leave it alone.
+  const toolbarFloatingOptions = useMemo(
+    () =>
+      ({
+        canDismiss: {
+          enabled: true,
+          escapeKey: true,
+          outsidePress: (event: MouseEvent) => {
+            const root = editor ? liveView(editor)?.dom.parentElement : null;
+            const target = event.target;
+            if (!root || !(target instanceof Element)) return false;
+            if (root.contains(target)) return false;
+            return !target.closest('[role="menu"], [role="dialog"], [role="listbox"]');
+          },
+        },
+      }) as Record<string, unknown>,
+    [editor],
+  );
 
   if (!editor) return <EditorSkeleton font={font} smallText={smallText} />;
 
@@ -550,6 +580,14 @@ function CollaborativeEditor({
         e.stopPropagation();
         indentSelection(editor, "out");
       }
+    } else if (e.key === "Tab" && !e.shiftKey && !mod && !e.altKey && !readOnly) {
+      // Tab in a table's last cell would otherwise stay put; add a row, as a spreadsheet does.
+      if (pastedUrl || editor.suggestionMenus?.shown) return;
+      const view = liveView(editor);
+      if (view && addRowFromLastCell(view)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "d") {
       e.preventDefault();
       doDuplicateBlocks();
@@ -631,12 +669,12 @@ function CollaborativeEditor({
                   formattingToolbar={false}
                   sideMenu={false}
                   filePanel={false}
+                  tableHandles={false}
                   className="easel-blocknote"
                   onKeyDownCapture={onShortcut}
                 >
-                  <SideMenuController
-                    sideMenu={(p) => <SideMenu {...p} dragHandleMenu={BlockHandleMenu} />}
-                  />
+                  <SideMenuController sideMenu={BlockSideMenu} />
+                  {!readOnly ? <TableControls /> : null}
                   <FilePanelController filePanel={FilePanel} />
                   {!readOnly ? (
                     <FloatingComposerController floatingComposer={FloatingComposer} />
@@ -674,6 +712,7 @@ function CollaborativeEditor({
                     }
                   />
                   <FormattingToolbarController
+                    floatingOptions={toolbarFloatingOptions}
                     formattingToolbar={() => (
                       <FormattingToolbar>
                         <TurnIntoButton key="turnIntoButton" />
@@ -690,6 +729,7 @@ function CollaborativeEditor({
                         <BasicTextStyleButton basicTextStyle="strike" key="strikeStyleButton" />
                         <BasicTextStyleButton basicTextStyle="code" key="codeStyleButton" />
                         <TextColorButton key="colorStyleButton" />
+                        <TableCellMergeButton key="tableCellMergeButton" />
                       </FormattingToolbar>
                     )}
                   />

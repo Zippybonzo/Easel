@@ -97,7 +97,7 @@ function applyBlockColor(editor: any, blocks: any[], choice: ColorChoice) {
   else run();
 }
 
-function ColorRows({
+export function ColorRows({
   current,
   onPick,
 }: {

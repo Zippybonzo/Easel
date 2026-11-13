@@ -163,6 +163,11 @@
   height: 24px;
 }
 
+/* Beside a table the handles stand clear of the row grip on the table's left edge. */
+.easel-editor .easel-side-menu:has(> .bn-side-menu[data-block-type="table"]) {
+  padding-right: 8px;
+}
+
 /*
  * Nested blocks are indented, not ruled: BlockNote draws a guide beside every nested group.
  * Its own rule carries six class-level selectors and loads after this file, so this one names
@@ -526,6 +531,45 @@ button.easel-code-lang:hover,
   box-shadow: var(--shadow-focus);
 }
 
+/* ---------------------------------------------------------------- *
+ * Simple tables
+ * ---------------------------------------------------------------- */
+
+/*
+ * BlockNote reserves room around the table for its controls: half a grip above and to the left,
+ * and a bar's width to the right and below for the "add" bars.
+ */
+.easel-editor .bn-editor [data-content-type="table"] .tableWrapper {
+  --bn-table-handle-size: 9px;
+  --bn-table-widget-size: 20px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-quaternary) transparent;
+}
+
+/*
+ * Pull the block left by the grip's reserve so the table's edge lines up with the text column,
+ * and let the "add row" bar's reserve overlap the next block's top margin so the gap under a
+ * table matches the gap above it. The bar stays on top of whatever follows.
+ */
+.easel-editor .bn-editor .bn-block-content[data-content-type="table"] {
+  position: relative;
+  z-index: 1;
+  margin-left: -9px;
+  margin-bottom: -8px;
+  max-width: calc(100% + 9px);
+}
+
+/* Nothing to reserve room for when the page can't be edited. */
+.easel-editor .bn-editor[contenteditable="false"] [data-content-type="table"] .tableWrapper {
+  padding: 6px 0;
+}
+
+.easel-editor .bn-editor[contenteditable="false"] .bn-block-content[data-content-type="table"] {
+  margin-left: 0;
+  margin-bottom: 0;
+  max-width: 100%;
+}
+
 .easel-editor [data-content-type="table"] table,
 .easel-editor .bn-table-block table {
   border-collapse: collapse;
@@ -537,29 +581,278 @@ button.easel-code-lang:hover,
 .easel-editor .bn-editor [data-content-type="table"] th,
 .easel-editor .bn-table-block td,
 .easel-editor .bn-table-block th {
+  position: relative;
   border: 1px solid var(--border-strong);
   padding: 7px 9px;
   min-width: 120px;
   vertical-align: top;
-  background: var(--bg-primary);
-  font-size: 14px;
+  font-size: max(13px, 0.875em);
   line-height: 1.5;
 }
 
-/*
- * BlockNote pads the table by half a row handle so the handle is not clipped. Pull the block
- * left by the same amount so the table's edge, not the padding, lines up with the text column.
- */
-.easel-editor .bn-editor .bn-block-content[data-content-type="table"] {
-  margin-left: -9px;
-  max-width: calc(100% + 9px);
+/* A cell's own colour (set from its menu) wins; these are only the defaults. */
+.easel-editor .bn-editor [data-content-type="table"] td:not([data-background-color]),
+.easel-editor .bn-table-block td:not([data-background-color]) {
+  background: var(--bg-primary);
 }
 
 .easel-editor .bn-editor [data-content-type="table"] th,
 .easel-editor .bn-table-block th {
-  background: var(--bg-secondary);
   font-weight: 500;
   text-align: left;
+}
+
+.easel-editor .bn-editor [data-content-type="table"] th:not([data-background-color]),
+.easel-editor .bn-table-block th:not([data-background-color]) {
+  background: var(--bg-secondary);
+}
+
+/* An empty cell is as tall as one with a line of text in it. */
+.easel-editor .bn-editor [data-content-type="table"] td > p,
+.easel-editor .bn-editor [data-content-type="table"] th > p {
+  min-height: 1.5em;
+  margin: 0;
+}
+
+/* The cell being typed in, ringed like a spreadsheet's active cell. */
+.easel-editor .bn-editor.ProseMirror-focused :is(td, th).easel-cell-active::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  border: 2px solid var(--accent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+/*
+ * A range of selected cells: tinted, with one outline around the range. Each cell's overlay
+ * also covers the rule to its right and below, so neighbours meet without a seam; the cells on
+ * the range's edge reach out over the outer rule and draw the outline there.
+ */
+.easel-editor .bn-editor :is(td, th).selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0 -1px -1px 0;
+  z-index: 1;
+  border: 0 solid var(--accent);
+  background: var(--selection);
+  pointer-events: none;
+}
+
+.easel-editor .bn-editor :is(td, th).easel-cell-edge-top::after {
+  top: -1px;
+  border-top-width: 2px;
+}
+
+.easel-editor .bn-editor :is(td, th).easel-cell-edge-right::after {
+  border-right-width: 2px;
+}
+
+.easel-editor .bn-editor :is(td, th).easel-cell-edge-bottom::after {
+  border-bottom-width: 2px;
+}
+
+.easel-editor .bn-editor :is(td, th).easel-cell-edge-left::after {
+  left: -1px;
+  border-left-width: 2px;
+}
+
+/* The text selection inside a selected range would double the tint. */
+.easel-editor .bn-editor .selectedCell ::selection {
+  background: transparent;
+}
+
+.easel-editor .bn-editor .column-resize-handle {
+  right: -2px;
+  width: 3px;
+  background-color: var(--accent);
+}
+
+/* Controls sit above the cell rings. */
+.easel-editor .bn-editor [data-content-type="table"] .table-widgets-container {
+  z-index: 3;
+}
+
+/*
+ * Row and column grips straddle the table's outer rule, so they never cover a cell's text.
+ * BlockNote places them 10px (rows) and 12px (columns) inside the edge; the transforms move
+ * each one back until the rule runs through its middle.
+ */
+.easel-editor .easel-table-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: var(--bg-primary);
+  box-shadow: 0 0 0 1px var(--border-strong), 0 1px 2px rgba(15, 15, 15, 0.06);
+  color: var(--text-tertiary);
+  cursor: grab;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out), box-shadow var(--dur-hover) var(--ease-out);
+}
+
+.easel-editor .easel-table-handle-row {
+  width: 14px;
+  height: 22px;
+  transform: translateX(-3px);
+}
+
+.easel-editor .easel-table-handle-column {
+  width: 22px;
+  height: 14px;
+  transform: translateY(-5px);
+}
+
+.easel-editor .easel-table-handle > svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.easel-editor .easel-table-handle-column > svg {
+  transform: rotate(90deg);
+}
+
+.easel-editor .easel-table-handle.bn-table-handle-not-draggable {
+  cursor: pointer;
+}
+
+.easel-editor .easel-table-handle:hover {
+  background: var(--bg-primary);
+  box-shadow: 0 0 0 1px var(--text-quaternary), 0 1px 2px rgba(15, 15, 15, 0.08);
+  color: var(--text-secondary);
+}
+
+.easel-editor .easel-table-handle[data-state="open"],
+.easel-editor .easel-table-handle.bn-table-handle-dragging {
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: #fff;
+}
+
+.easel-editor .easel-table-handle:focus-visible,
+.easel-editor .bn-table-cell-handle:focus-visible,
+.easel-editor .bn-extend-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The per-cell button: a small chip tucked into the cell's top right corner. */
+.easel-editor .bn-table-cell-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 3px 3px 0 0;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: var(--bg-primary);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  color: var(--text-tertiary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+
+.easel-editor .bn-table-cell-handle > svg {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+}
+
+.easel-editor .bn-table-cell-handle:hover {
+  background: var(--bg-primary);
+  box-shadow: 0 0 0 1px var(--text-quaternary);
+  color: var(--text-secondary);
+}
+
+.easel-editor .bn-table-cell-handle[data-state="open"] {
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: #fff;
+}
+
+/* The bars that add a row or a column: slim, and quiet until pointed at. */
+.easel-editor .bn-extend-button {
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: var(--bg-hover);
+  color: var(--text-tertiary);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover)
+    var(--ease-out);
+}
+
+.easel-editor .bn-extend-button-add-remove-rows {
+  height: 16px;
+  margin: 4px 0 0;
+}
+
+.easel-editor .bn-extend-button-add-remove-columns {
+  width: 16px;
+  margin: 0 0 0 4px;
+}
+
+.easel-editor .bn-extend-button > svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.easel-editor .bn-extend-button:hover {
+  background: var(--bg-active);
+  color: var(--text-secondary);
+}
+
+/*
+ * A table wider than the page scrolls inside itself. Fade the side that has more to show, so
+ * the cut-off reads as "scroll" rather than as the table's edge.
+ */
+@property --easel-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --easel-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes easel-scroll-fade {
+  0% {
+    --easel-fade-start: 0px;
+    --easel-fade-end: 28px;
+  }
+  4% {
+    --easel-fade-start: 28px;
+  }
+  96% {
+    --easel-fade-end: 28px;
+  }
+  100% {
+    --easel-fade-start: 28px;
+    --easel-fade-end: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .easel-editor .bn-editor [data-content-type="table"] .tableWrapper {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--easel-fade-start),
+      #000 calc(100% - var(--easel-fade-end)),
+      transparent
+    );
+    animation: easel-scroll-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
 }
 
 /* The icon box is as tall as one line of the callout's text, so the two share a centre line. */
@@ -865,21 +1158,6 @@ button.easel-code-lang:hover,
   background: var(--bg-active);
 }
 
-.easel-editor .bn-table-handle,
-.easel-editor .bn-extend-button {
-  border: none;
-  border-radius: 3px;
-  background: var(--bg-hover);
-  color: var(--text-tertiary);
-  transition: background-color var(--dur-hover) var(--ease-out);
-}
-
-.easel-editor .bn-table-handle:hover,
-.easel-editor .bn-extend-button:hover {
-  background: var(--bg-active);
-  color: var(--text-secondary);
-}
-
 .easel-editor .bn-thread-mark:not([data-orphan="true"]) {
   background: rgba(255, 212, 0, 0.18);
   border-bottom: 2px solid rgba(255, 212, 0, 0.5);
@@ -894,14 +1172,6 @@ button.easel-code-lang:hover,
 
 .easel-editor .bn-editor .prosemirror-dropcursor-block,
 .easel-editor .bn-editor .bn-table-drop-cursor {
-  background-color: var(--accent) !important;
-}
-
-.easel-editor .bn-editor .selectedCell:after {
-  background: var(--selection) !important;
-}
-
-.easel-editor .bn-editor .column-resize-handle {
   background-color: var(--accent) !important;
 }
 
@@ -1071,18 +1341,6 @@ button.easel-code-lang:hover,
 .bn-suggestion-menu-item:hover,
 .bn-suggestion-menu-item[data-selected="true"] {
   background: var(--bg-hover);
-}
-
-.bn-table-handle {
-  background: var(--bg-hover);
-  color: var(--text-tertiary);
-  border: none;
-  border-radius: 8px;
-}
-
-.bn-table-handle:hover {
-  background: var(--bg-active);
-  color: var(--text-secondary);
 }
 
 .easel-editor .easel-block-flash > .bn-block-content {
