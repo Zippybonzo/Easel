@@ -33,7 +33,7 @@ export function EmptyState({
         {title}
       </div>
       {description ? (
-        <div className="max-w-[320px] text-[13px] text-[var(--text-tertiary)] [text-wrap:pretty]">
+        <div className="max-w-[320px] text-[13px] text-[var(--text-secondary)] [text-wrap:pretty]">
           {description}
         </div>
       ) : null}

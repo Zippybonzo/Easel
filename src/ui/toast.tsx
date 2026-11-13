@@ -1,6 +1,7 @@
 "use client";
 
 import { newId } from "@/lib/ids";
+import { formatCombo, matches } from "@/lib/keyboard";
 import { CheckCircle2, TriangleAlert, X } from "@/ui/icons";
 import {
   createContext,
@@ -31,6 +32,8 @@ export const useToast = () => useContext(ToastContext);
 
 const EXIT_MS = 200;
 
+const isUndo = (t: Toast) => t.action?.label === "Undo";
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
@@ -59,6 +62,25 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(() => ({ toast, dismiss }), [toast, dismiss]);
+
+  // ⌘Z / Ctrl+Z outside a text field runs the newest Undo, so taking something back never
+  // means chasing the toast.
+  const toastsRef = useRef(toasts);
+  toastsRef.current = toasts;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!matches(e, "mod+z") || e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      const latest = [...toastsRef.current].reverse().find((t) => t.action && isUndo(t));
+      if (!latest?.action) return;
+      e.preventDefault();
+      latest.action.onClick();
+      dismiss(latest.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dismiss]);
 
   return (
     <ToastContext.Provider value={value}>
@@ -92,11 +114,14 @@ function ToastItem({
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
 
+  // A toast that offers an action or reports an error stays until it's dismissed (or pushed
+  // out by newer ones), so there's always time to reach Undo with the keyboard.
+  const lingers = !!toast.action || toast.tone === "error";
   useEffect(() => {
-    if (paused || leaving) return;
+    if (paused || leaving || lingers) return;
     const timer = setTimeout(() => dismissRef.current(), toast.duration ?? 3500);
     return () => clearTimeout(timer);
-  }, [paused, leaving, toast.duration]);
+  }, [paused, leaving, lingers, toast.duration]);
 
   const icon =
     toast.tone === "error" ? (
@@ -112,6 +137,8 @@ function ToastItem({
       style={{ boxShadow: "var(--shadow-popover)" }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
     >
       {icon}
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{toast.message}</span>
@@ -125,6 +152,11 @@ function ToastItem({
           }}
         >
           {toast.action.label}
+          {isUndo(toast) ? (
+            <kbd suppressHydrationWarning className="ml-1.5 font-sans text-[12px] text-white/60">
+              {formatCombo("mod+z")}
+            </kbd>
+          ) : null}
         </button>
       ) : null}
       <button

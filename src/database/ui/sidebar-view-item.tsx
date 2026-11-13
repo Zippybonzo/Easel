@@ -51,8 +51,6 @@ export function SidebarViewItem({ node, indent }: { node: SidebarNode; indent: n
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
-          role="treeitem"
-          aria-current={active ? "page" : undefined}
           className={cn(
             "group easel-sidebar-row easel-hover relative flex min-w-0 cursor-pointer select-none items-center rounded-[8px] pr-1",
             active
@@ -67,8 +65,9 @@ export function SidebarViewItem({ node, indent }: { node: SidebarNode; indent: n
           <Link
             href={href}
             prefetch={false}
+            aria-current={active ? "page" : undefined}
             className={cn(
-              "ml-1.5 flex min-w-0 flex-1 items-center py-1",
+              "ml-1.5 flex min-w-0 flex-1 items-center rounded-[6px] py-1 focus-visible:outline-offset-[-2px]",
               active ? "font-medium text-[var(--text-primary)]" : "text-[var(--sidebar-text)]",
             )}
           >

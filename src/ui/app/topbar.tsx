@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
+import { apiPatch, apiPost } from "@/lib/fetcher";
 import type { PageStyle } from "@/lib/page-style";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
@@ -56,7 +56,7 @@ import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageBacklinksMenu, PageKnowledgeMenu } from "../wiki/page-menu";
 import { announceNavigation } from "./nav-intent";
-import { LinkContextMenu, PageContextMenu } from "./page-actions";
+import { LinkContextMenu, PageContextMenu, usePageActions } from "./page-actions";
 import { openPageLayout } from "./page-layout";
 import { PageStyleMenu } from "./page-style-menu";
 import { usePresence, useWorkspace } from "./providers";
@@ -173,6 +173,7 @@ function TopbarImpl({
   const router = useRouter();
   const { toast } = useToast();
   const { user, workspace } = useWorkspace();
+  const pageActions = usePageActions();
   const presence = usePresence();
   const [favorite, setFavorite] = useState(page?.favorite ?? false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -271,7 +272,7 @@ function TopbarImpl({
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-[72px]"
           style={{
-            background: "linear-gradient(to bottom, rgba(0,0,0,0.35), rgba(0,0,0,0))",
+            background: "linear-gradient(to bottom, rgba(0,0,0,0.5), rgba(0,0,0,0))",
           }}
           aria-hidden
         />
@@ -377,7 +378,10 @@ function TopbarImpl({
           {page?.lastEditedAt ? (
             <Tooltip label={`Last edited ${relativeTime(page.lastEditedAt)}`}>
               <span
-                className="mr-1 hidden px-1 text-[12px] text-[var(--tb-text)] opacity-70 lg:inline"
+                className={cn(
+                  "mr-1 hidden px-1 text-[12px] text-[var(--tb-text)] lg:inline",
+                  !overCover && "opacity-70",
+                )}
                 suppressHydrationWarning
               >
                 Edited {relativeTime(page.lastEditedAt)}
@@ -411,6 +415,7 @@ function TopbarImpl({
                       size="sm"
                       variant="subtle"
                       className="text-[var(--tb-text)] hover:bg-[var(--tb-hover)]"
+                      data-tour="share"
                     >
                       Share
                     </Button>
@@ -433,7 +438,7 @@ function TopbarImpl({
                   {page.openThreads ? (
                     <span
                       aria-hidden
-                      className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--accent)] px-[3px] text-[9px] font-semibold leading-none tabular-nums text-white"
+                      className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[9px] font-semibold leading-none tabular-nums text-white"
                     >
                       {page.openThreads > 99 ? "99+" : page.openThreads}
                     </span>
@@ -478,6 +483,7 @@ function TopbarImpl({
                     type="button"
                     className={cn(topbarIconClass, "easel-tap-target")}
                     aria-label="More options"
+                    data-tour="share-menu"
                   >
                     <MoreHorizontal size={16} />
                   </button>
@@ -584,16 +590,14 @@ function TopbarImpl({
                       <MenuItem
                         icon={<Trash2 size={15} />}
                         destructive
-                        onSelect={async () => {
-                          try {
-                            await apiDelete(`/api/pages/${page.id}`);
-                            window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                            toast("Moved to Trash");
-                            router.push(workspacePath(workspace.slug));
-                          } catch (error) {
-                            fail(error, "Could not move the page to Trash");
-                          }
-                        }}
+                        onSelect={() =>
+                          void pageActions.trash({
+                            id: page.id,
+                            title: page.title,
+                            icon: page.icon,
+                            kind: page.kind,
+                          })
+                        }
                       >
                         Move to Trash
                       </MenuItem>

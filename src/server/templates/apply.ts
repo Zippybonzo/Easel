@@ -1,6 +1,7 @@
 import { propertyType } from "@/database/properties/registry";
 import { EASEL_BLOCK_SCHEMA, normaliseBlocks } from "@/lib/block-schema";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
+import { nowIso } from "@/lib/time";
 import { DATABASE_REF_PREFIX, PAGE_REF_PREFIX, builtInTemplate } from "@/templates";
 import type {
   BuiltInTemplate,
@@ -11,21 +12,28 @@ import type {
 } from "@/templates";
 import { seedValue } from "@/templates/databases";
 import { isEmptyDocument } from "@/templates/empty";
+import { eq } from "drizzle-orm";
 import type { SessionUser } from "../auth/session";
+import { db } from "../db/client";
 import { loadProperties, loadViews } from "../db/queries/database";
 import { createPage, duplicatePage, requirePage, updatePage } from "../db/queries/pages";
 import { createDatabase, createProperty } from "../db/queries/properties";
 import { createRow } from "../db/queries/row-writes";
 import { createView, updateView } from "../db/queries/views";
+import { pageDocuments } from "../db/schema";
 import { replaceDocument } from "../durable-objects/client";
+import { blocksToPlainText } from "../durable-objects/yjs-blocks";
 import { syncPageFileRefs } from "../files";
 import { requirePermission } from "../permissions/resolve";
 import { activeRoleIn } from "../permissions/targets";
+import { enqueue } from "../queue/producer";
 import { isPageTemplate, pageSnapshot } from "./queries";
 
 type Target = Awaited<ReturnType<typeof requirePage>>;
 
 export type AppliedTemplate = { pageId: string; databaseIds: string[] };
+
+type DocumentWriter = (user: SessionUser, pageId: string, blocks: unknown[]) => Promise<void>;
 
 export async function requireEmptyTarget(user: SessionUser, pageId: string): Promise<Target> {
   await requirePermission(user, pageId, "edit");
@@ -145,6 +153,7 @@ async function buildSubPages(
   specs: TemplatePage[],
   parentId: string,
   workspaceId: string,
+  write: DocumentWriter,
 ): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
   for (const spec of specs) {
@@ -156,7 +165,7 @@ async function buildSubPages(
       icon: spec.emoji ? { type: "emoji", emoji: spec.emoji } : null,
       actorId: user.id,
     });
-    if (spec.blocks?.length) await writeDocument(user, page.id, spec.blocks);
+    if (spec.blocks?.length) await write(user, page.id, spec.blocks);
     ids.set(spec.key, page.id);
   }
   return ids;
@@ -168,6 +177,25 @@ export async function writeDocument(user: SessionUser, pageId: string, blocks: u
   await syncPageFileRefs(pageId, { blocks: normalised }, user);
 }
 
+/**
+ * The first document of a page created moments ago that no editor has opened yet: written to
+ * D1 directly, as the importer does, instead of waking the page's Durable Object. The DO seeds
+ * itself from this snapshot the first time the page is opened.
+ */
+export async function seedDocument(user: SessionUser, pageId: string, blocks: unknown[]) {
+  const normalised = normaliseBlocks(blocks, EASEL_BLOCK_SCHEMA);
+  await db()
+    .update(pageDocuments)
+    .set({
+      snapshotJson: normalised,
+      plainText: blocksToPlainText(normalised),
+      updatedAt: nowIso(),
+    })
+    .where(eq(pageDocuments.pageId, pageId));
+  await syncPageFileRefs(pageId, { blocks: normalised }, user);
+  await enqueue({ type: "index_page", pageId });
+}
+
 export async function applyBuiltInTemplate(
   user: SessionUser,
   pageId: string,
@@ -175,15 +203,25 @@ export async function applyBuiltInTemplate(
 ): Promise<AppliedTemplate> {
   const template: BuiltInTemplate | undefined = builtInTemplate(templateId);
   if (!template) throw notFound("Template not found");
-  const page = await requireEmptyTarget(user, pageId);
+  return applyTemplate(user, await requireEmptyTarget(user, pageId), template);
+}
+
+/** Fills an empty page from a template: its databases, sub-pages, document and look. */
+export async function applyTemplate(
+  user: SessionUser,
+  page: Target,
+  template: BuiltInTemplate,
+  write: DocumentWriter = writeDocument,
+): Promise<AppliedTemplate> {
+  const pageId = page.id;
   if (!page.workspaceId) throw badRequest("The page does not belong to a workspace");
 
   const built = new Map<string, { databaseId: string; viewId: string }>();
   for (const spec of template.databases ?? [])
     built.set(spec.key, await buildDatabase(spec, pageId, page.workspaceId, user.id));
-  const pageIds = await buildSubPages(user, template.pages ?? [], pageId, page.workspaceId);
+  const pageIds = await buildSubPages(user, template.pages ?? [], pageId, page.workspaceId, write);
 
-  await writeDocument(user, pageId, resolveRefs(template.blocks, built, pageIds));
+  await write(user, pageId, resolveRefs(template.blocks, built, pageIds));
   const settings = template.settings ?? {};
   await updatePage(
     pageId,

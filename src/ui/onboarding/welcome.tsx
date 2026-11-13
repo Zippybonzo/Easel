@@ -15,7 +15,7 @@ import { useState } from "react";
 import { WorkspaceIcon } from "../app/workspace-switcher";
 import { SwitchAccount } from "./switch-account";
 
-const SECTION_LABEL_CLASS = "mb-2 text-[12px] font-medium text-[var(--text-tertiary)]";
+const SECTION_LABEL_CLASS = "mb-2 text-[12px] font-medium text-[var(--text-secondary)]";
 const SECTION_TITLE_CLASS = "text-[18px] font-semibold leading-[24px]";
 const SECTION_BODY_CLASS =
   "mt-1 text-[14px] leading-[20px] text-[var(--text-secondary)] [text-wrap:pretty]";
@@ -85,7 +85,7 @@ function statusNote(w: SwitcherWorkspace): string {
 }
 
 const errorMessage = (e: unknown): string =>
-  e instanceof ApiError ? e.message : "Something went wrong. Please try again.";
+  e instanceof ApiError ? e.message : "Couldn’t reach Easel. Check your connection and try again.";
 
 export function Welcome({
   name,
@@ -123,7 +123,8 @@ export function Welcome({
     setBusy(guildId);
     try {
       const res = await apiPost<{ present: boolean }>("/api/onboarding/bot-check", { guildId });
-      if (!res.present) toast("The bot is not in that server yet", { tone: "error" });
+      if (!res.present)
+        toast("The bot isn’t in that server yet. Add it, then check again.", { tone: "error" });
       router.refresh();
     } catch (e) {
       toast(errorMessage(e), { tone: "error" });
@@ -138,7 +139,7 @@ export function Welcome({
     <div>
       <span
         aria-hidden
-        className="mb-6 flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--accent)] text-[18px] font-bold text-white"
+        className="mb-6 flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--accent-fill)] text-[18px] font-bold text-white"
       >
         E
       </span>
@@ -251,7 +252,7 @@ export function Welcome({
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[14px] font-medium leading-[20px]">
                     {r.name}{" "}
-                    <span className="font-normal text-[var(--text-tertiary)]">/{r.slug}</span>
+                    <span className="font-normal text-[var(--text-secondary)]">/{r.slug}</span>
                   </div>
                   <div className="text-[12px] leading-[16px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
                     {r.guildName ?? "No Discord server"} ·{" "}
@@ -299,7 +300,7 @@ function WorkspaceRow({ w }: { w: SwitcherWorkspace }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-medium leading-[20px]">{w.name}</span>
         <span
-          className={`block text-[13px] leading-[18px] ${open ? "truncate text-[var(--text-tertiary)]" : "text-[var(--text-secondary)]"}`}
+          className={`block text-[13px] leading-[18px] text-[var(--text-secondary)]${open ? " truncate" : ""}`}
         >
           {open ? `/${w.slug}` : note}
         </span>
@@ -416,7 +417,11 @@ function RequestForm({
       className="mt-3 flex flex-col gap-3 rounded-[12px] bg-[var(--bg-hover)] p-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!ready) return;
+        // The browser already stops an empty name; a bad address sends focus to its hint.
+        if (!ready) {
+          document.getElementById(`s-${key}`)?.focus();
+          return;
+        }
         setSaving(true);
         setError(null);
         try {
@@ -444,6 +449,7 @@ function RequestForm({
           value={name}
           maxLength={80}
           required
+          autoFocus
           autoComplete="organization"
           onChange={(e) => {
             setName(e.target.value);
@@ -477,7 +483,7 @@ function RequestForm({
         </div>
         <p
           id={`s-${key}-hint`}
-          className={`mt-1.5 text-[12px] leading-[16px] ${slugProblem ? "text-[var(--danger)]" : "text-[var(--text-secondary)]"}`}
+          className={`mt-1.5 text-[12px] leading-[16px] ${slugProblem ? "text-[var(--danger-text)]" : "text-[var(--text-secondary)]"}`}
         >
           {slugProblem ?? "3 to 40 lowercase letters, numbers or hyphens."}
         </p>
@@ -496,7 +502,7 @@ function RequestForm({
         />
       </div>
       {error ? (
-        <p role="alert" className="text-[13px] leading-[18px] text-[var(--danger)]">
+        <p role="alert" className="text-[13px] leading-[18px] text-[var(--danger-text)]">
           {error}
         </p>
       ) : null}
@@ -506,7 +512,7 @@ function RequestForm({
             Cancel
           </Button>
         ) : null}
-        <Button type="submit" variant="primary" disabled={!ready} loading={saving}>
+        <Button type="submit" variant="primary" loading={saving}>
           Send request
         </Button>
       </div>

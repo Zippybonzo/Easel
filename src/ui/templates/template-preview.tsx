@@ -507,7 +507,7 @@ function PreviewCalendar({
                 className={cn(
                   "flex h-5 min-w-5 items-center justify-center self-end rounded-full px-1 text-[12px] tabular-nums",
                   key === todayKey
-                    ? "bg-[var(--accent)] font-semibold text-white"
+                    ? "bg-[var(--accent-fill)] font-semibold text-white"
                     : inMonth
                       ? "text-[var(--text-secondary)]"
                       : "text-[var(--text-tertiary)]",

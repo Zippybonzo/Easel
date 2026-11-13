@@ -1,3 +1,4 @@
+import { LAST_WORKSPACE_COOKIE, readLastWorkspaceName } from "@/lib/last-workspace";
 import { getAuth } from "@/server/auth/current-user";
 import { safeRedirect } from "@/server/auth/sign-in";
 import { defaultWorkspace } from "@/server/tenancy/workspaces";
@@ -12,6 +13,7 @@ import { AuthForm, AuthSubmit, DiscordButton, PasswordInput } from "@/ui/auth/fo
 import { LoginIdentity } from "@/ui/auth/last-workspace";
 import { AuthShell } from "@/ui/auth/shell";
 import { Disclosure } from "@/ui/auth/trouble";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 const ERRORS: Record<string, { title: string; message: string }> = {
@@ -30,7 +32,11 @@ const ERRORS: Record<string, { title: string; message: string }> = {
     message:
       "Your Discord server hasn’t given you a role that grants access to Easel yet. Ask a server admin for one.",
   },
-  banned: { title: "Access removed", message: "This account can no longer sign in to Easel." },
+  banned: {
+    title: "Access removed",
+    message:
+      "This account can no longer sign in to Easel. If you think this is a mistake, ask a workspace admin.",
+  },
   password: {
     title: "Wrong username or password",
     message: "Check both and try again. Accounts lock for 15 minutes after five failed attempts.",
@@ -67,10 +73,12 @@ export default async function LoginPage({
   const problem = error ? ERRORS[error] : null;
   const inviteUrl = defaultWs?.settingsJson?.discordInviteUrl;
   const viaPassword = method === "password";
+  // A failed password attempt marks the fields and opens the help below the form.
+  const passwordFailed = viaPassword && (error === "password" || error === "locked");
 
   // The notice sits directly above whichever sign-in method produced it.
   const notice = problem ? (
-    <AuthNotice title={problem.title} message={problem.message}>
+    <AuthNotice id="auth-error" title={problem.title} message={problem.message}>
       {error === "guild" && inviteUrl ? (
         <a href={inviteUrl} className={`${AUTH_LINK_CLASS} mt-2 inline-block text-[13px]`}>
           Open the Discord invite →
@@ -80,8 +88,10 @@ export default async function LoginPage({
   ) : null;
 
   return (
-    <AuthShell>
-      <LoginIdentity />
+    <AuthShell arrive={!problem}>
+      <LoginIdentity
+        initialName={readLastWorkspaceName((await cookies()).get(LAST_WORKSPACE_COOKIE)?.value)}
+      />
 
       {viaPassword ? null : notice}
       <DiscordButton
@@ -105,6 +115,8 @@ export default async function LoginPage({
             maxLength={32}
             defaultValue={login ?? ""}
             autoFocus={viaPassword && !login}
+            aria-invalid={passwordFailed || undefined}
+            aria-describedby={passwordFailed ? "auth-error" : undefined}
             className={AUTH_INPUT_CLASS}
           />
         </AuthField>
@@ -116,12 +128,14 @@ export default async function LoginPage({
             required
             maxLength={256}
             autoFocus={viaPassword && Boolean(login)}
+            aria-invalid={passwordFailed || undefined}
+            aria-describedby={passwordFailed ? "auth-error" : undefined}
           />
         </AuthField>
         <AuthSubmit pendingLabel="Signing in…">Sign in with password</AuthSubmit>
       </AuthForm>
 
-      <Disclosure label="Trouble signing in?">
+      <Disclosure label="Trouble signing in?" defaultOpen={passwordFailed}>
         <ul className="flex list-disc flex-col gap-1.5 pl-4">
           <li>
             <strong className="font-medium text-[var(--text-primary)]">New here?</strong> Open the

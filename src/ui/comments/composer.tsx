@@ -198,7 +198,7 @@ export function Composer({
               "easel-hover easel-press flex h-6 w-6 shrink-0 items-center justify-center rounded-full disabled:cursor-default",
               isEmptyDraft(draft)
                 ? "bg-[var(--bg-hover)] text-[var(--text-tertiary)]"
-                : "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]",
+                : "bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)]",
             )}
           >
             {busy ? (

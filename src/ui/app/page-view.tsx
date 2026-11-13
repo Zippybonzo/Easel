@@ -18,6 +18,7 @@ import {
   moduleOn,
   resetKeys,
 } from "@/lib/page-style";
+import { suggestIcon } from "@/lib/suggest-icon";
 import { isEmptyDocument } from "@/templates/empty";
 import { requestComment } from "@/ui/comments/compose-request";
 import {
@@ -39,8 +40,9 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../context-
 import { CoverPicker, type CoverValue, gradientCss } from "../cover-picker";
 import { IconPicker } from "../emoji-picker";
 import { ErrorBoundary } from "../error-boundary";
-import type { CoverCredit } from "../gradients";
+import { type CoverCredit, GRADIENTS } from "../gradients";
 import { ContextMenuEntries } from "../menu-entries";
+import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { RevealOnReady, SkeletonChain } from "../reveal";
@@ -131,6 +133,9 @@ export type PageViewProps = {
   /** Verification, wiki and backlinks settings, rendered on the server (see `pageExtrasOf`). */
   extras?: PageExtrasValue | null;
 };
+
+/** Warms the emoji data before the picker opens, so it never shows a spinner. */
+const preloadEmoji = () => void import("@emoji-mart/data").catch(() => {});
 
 const PageAction = forwardRef<
   HTMLButtonElement,
@@ -266,7 +271,7 @@ const PageBody = memo(function PageBody({
         const body =
           page.kind !== "database" || page.wiki ? (
             canEdit && !page.locked ? (
-              <div ref={editorRef}>
+              <div ref={editorRef} data-tour="slash">
                 <RevealOnReady
                   key={page.id}
                   ready={readyPage === page.id}
@@ -411,7 +416,9 @@ export function PageView({
   const [repositioning, setRepositioning] = useState(false);
   const [coverMenuOpen, setCoverMenuOpen] = useState(false);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
-  const [addCoverOpen, setAddCoverOpen] = useState(false);
+  // Set when "Add icon" conjures one, so only that icon arrives with the .easel-conjure entrance.
+  const [conjured, setConjured] = useState(false);
+  const iconButtonRef = useRef<HTMLButtonElement | null>(null);
   const pickerRequested = useRef(false);
   const [draftPosition, setDraftPosition] = useState<number | null>(null);
   const [style, setStyle] = useState<PageStyle>(page.style);
@@ -586,6 +593,23 @@ export function PageView({
       return;
     }
     if ("icon" in body) emitPageMeta({ id: page.id, icon: body.icon ?? null });
+    if (body.icon) markOnboardingStep("icon");
+  };
+
+  // Like Notion: "Add icon" and "Add cover" fill in at once, and clicking what appeared changes
+  // it. The icon follows the title when the title says what the page is for.
+  const conjureIcon = () => {
+    const next: PageIconValue = { type: "emoji", emoji: suggestIcon(title) };
+    setConjured(true);
+    setIcon(next);
+    requestAnimationFrame(() => iconButtonRef.current?.focus({ preventScroll: true }));
+    void patch({ icon: next });
+  };
+  const conjureCover = () => {
+    const gradient = GRADIENTS[Math.floor(Math.random() * GRADIENTS.length)]!;
+    const next = { type: "gradient", id: gradient.id, position: 50 } as CoverValue;
+    setCover(next);
+    void patch({ cover: next });
   };
 
   const position = draftPosition ?? cover?.position ?? 50;
@@ -834,12 +858,17 @@ export function PageView({
         <ContextMenuTrigger asChild disabled={!canEdit}>
           <PopoverTrigger asChild disabled={!canEdit}>
             <button
+              ref={iconButtonRef}
               type="button"
               className={cn(
                 "easel-hover rounded-[10px] hover:bg-[var(--bg-hover)]",
                 PAGE_ICON_BOX_CLASS,
+                conjured && "easel-conjure",
               )}
               aria-label="Change page icon"
+              data-tour="icon"
+              onPointerEnter={preloadEmoji}
+              onFocus={preloadEmoji}
             >
               <PageIcon icon={icon} size={pageIconPixels(frameStyle)} kind={page.kind} />
             </button>
@@ -858,7 +887,7 @@ export function PageView({
                 type: "item",
                 label: "Add cover",
                 icon: <ImagePlus size={15} />,
-                onSelect: () => openPicker(() => setAddCoverOpen(true)),
+                onSelect: conjureCover,
               },
               { type: "separator" },
               {
@@ -896,35 +925,14 @@ export function PageView({
       {canEdit ? (
         <div className="-ml-1.5 flex flex-wrap items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/page:opacity-100 has-[[data-state=open]]:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(pointer:coarse)]:opacity-100">
           {!icon && header !== "minimal" ? (
-            <Popover>
-              <PopoverTrigger asChild>
-                <PageAction icon={<Smile size={15} />}>Add icon</PageAction>
-              </PopoverTrigger>
-              <PopoverContent>
-                <IconPicker
-                  onChange={async (next) => {
-                    setIcon(next);
-                    await patch({ icon: next });
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
+            <PageAction icon={<Smile size={15} />} data-tour="icon" onClick={conjureIcon}>
+              Add icon
+            </PageAction>
           ) : null}
           {!cover ? (
-            <Popover open={addCoverOpen} onOpenChange={setAddCoverOpen}>
-              <PopoverTrigger asChild>
-                <PageAction icon={<ImagePlus size={15} />}>Add cover</PageAction>
-              </PopoverTrigger>
-              <PopoverContent>
-                <CoverPicker
-                  onChange={async (next) => {
-                    setCover(next);
-                    await patch({ cover: next });
-                  }}
-                  onRemove={() => setCover(null)}
-                />
-              </PopoverContent>
-            </Popover>
+            <PageAction icon={<ImagePlus size={15} />} onClick={conjureCover}>
+              Add cover
+            </PageAction>
           ) : null}
           {!showDescription && !frameStyle.descriptionHidden ? (
             <PageAction icon={<Info size={15} />} onClick={openDescription}>

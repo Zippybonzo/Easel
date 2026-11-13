@@ -3,8 +3,17 @@
 import { ChevronRight } from "@/ui/icons";
 import { type ReactNode, useId, useState } from "react";
 
-export function Disclosure({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function Disclosure({
+  label,
+  defaultOpen = false,
+  children,
+}: {
+  label: string;
+  /** Starts open, e.g. after a failed sign-in, so the help is already there. */
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   return (
     <div className="mt-5 text-[13px] text-[var(--text-secondary)]">

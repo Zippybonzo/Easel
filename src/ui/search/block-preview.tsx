@@ -389,7 +389,7 @@ function renderBlock(
             <span
               className={cn(
                 "flex h-[12px] w-[12px] items-center justify-center rounded-[3px]",
-                checked ? "bg-[var(--accent)] text-white" : "border-[1.5px] border-current",
+                checked ? "bg-[var(--accent-fill)] text-white" : "border-[1.5px] border-current",
               )}
             >
               {checked ? <Check size={10} strokeWidth={3} /> : null}

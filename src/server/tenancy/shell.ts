@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { type AuthContext, getAuth } from "../auth/current-user";
 import { workspaceOfPage } from "../db/queries/lookup";
+import { ensureStarterPage } from "../onboarding/starter";
 import { type WorkspaceContext, requireWorkspaceContext } from "./context";
 import { getWorkspaceBySlug } from "./workspaces";
 
@@ -16,13 +17,23 @@ export async function pathWorkspaceId(): Promise<string | null> {
   return null;
 }
 
-const shellWorkspace = cache(async (): Promise<WorkspaceContext | null> => {
+async function findShellWorkspace(): Promise<WorkspaceContext | null> {
   const fromPath = await pathWorkspaceId();
   if (fromPath) {
     const ctx = await requireWorkspaceContext({ workspaceId: fromPath }).catch(() => null);
     if (ctx) return ctx;
   }
   return requireWorkspaceContext().catch(() => null);
+}
+
+/**
+ * Once per request: every workspace layout and screen awaits this, so a new member's
+ * "Getting started" page exists before the sidebar and Home read their pages.
+ */
+const shellWorkspace = cache(async (): Promise<WorkspaceContext | null> => {
+  const ctx = await findShellWorkspace();
+  if (ctx) await ensureStarterPage(ctx);
+  return ctx;
 });
 
 export async function resolveShellWorkspace(_auth?: AuthContext): Promise<WorkspaceContext | null> {

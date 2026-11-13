@@ -34,6 +34,16 @@ reports AMOLED as `theme: "dark"` (what BlockNote needs) and the exact choice as
 | `--accent` | `rgb(35,131,226)` | same |
 | `--selection` | `rgba(35,131,226,0.28)` | `rgba(35,131,226,0.35)` |
 | `--search-highlight` | `rgba(255,196,0,0.42)` | `rgba(255,196,0,0.3)` |
+| `--accent-fill` / `-hover` | `rgb(0,117,211)` / `rgb(0,104,190)` | same |
+| `--accent-text` | `rgb(0,117,211)` | `rgb(35,131,226)` |
+| `--danger-fill` | `rgb(205,60,60)` | same |
+| `--danger-text` | `rgb(196,52,52)` | `var(--danger)` |
+
+White text on `--accent` is 3.9:1, under the 4.5:1 text needs, so anything filled with the
+accent under white text (primary buttons, the database "New" split button, badges, the landing
+page button) uses `--accent-fill` (4.7:1), and accent-coloured words on a light surface use
+`--accent-text`. The same split applies to red: `--danger-fill` under white text, `--danger-text`
+for red words. `--accent` and `--danger` stay for rings, bars, dots and checkboxes, which need 3:1.
 
 `--emoji-ink` is an opaque ink (`rgb(55,53,47)` light, `#fff` dark). Colour emoji are painted
 with the alpha of the text colour around them, so an emoji inside secondary or tertiary text comes
@@ -135,11 +145,51 @@ Hover states never move layout; space is always reserved. The one deliberate exc
 200ms ceiling besides the sidebar is the comment-jump highlight (600ms), which is an attention
 cue rather than a response to input.
 
+**Arrivals** are the other exception, and the only expressive motion in the app. A few
+infrequent moments stage their parts in: children of `.easel-arrive` enter `--arrive-step`
+(100ms) apart with opacity, 4px of blur and a 12px rise over `--dur-arrive` (300ms,
+`--ease-out`). They're used on the first Home of a tab session (`ArriveOnce`,
+`src/ui/arrive-once.tsx`, which the root layout's pre-paint script remembers in sessionStorage
+so a reload or a second visit appears in place), the sign-in column and its illustration (not
+when the page comes back with an error, so the message reads at once), and onboarding moments.
+`.easel-conjure` is the same idea for one thing the person just brought into being, such as the
+icon "Add icon" picks: opacity, scale .25 and 4px of blur to rest. Nothing a person repeats
+often ever uses either. The hidden state lives only in the keyframe, so content whose animation
+never runs is still visible, and without `prefers-reduced-motion: no-preference` only the opacity
+fade remains (which the reduce block then collapses). `tests/unit/motion.test.ts` holds both
+rules.
+
+Switching theme pauses every transition for two frames (`applyTheme()`), so the colour change is
+one clean cut instead of every hover transition firing at once.
+
 `prefers-reduced-motion: reduce` collapses every animation and transition to 0.01ms with no
 delay (including inline dnd-kit transitions) and removes smooth scrolling; the end states are
 unchanged, so nothing depends on an animation finishing. `dragDropAnimation()` and
 `usePresence()` in `src/lib/motion.ts` are the two JS helpers; the latter keeps something
 mounted for its exit.
+
+## Anticipation
+
+The interface does the obvious next thing so nobody has to work out how it works. When adding a
+screen, look for the decision it can take off someone's hands. What exists today:
+
+- The sidebar opens every ancestor of the open page and scrolls its row into view, however you
+  arrived (search, a link, a mention, Back). ⌘⇧N goes through the sidebar's own create path, so
+  the new page appears in the tree at once with the caret in its title.
+- Quick find leaves out the page you're on, so ⌘K then Enter takes you back to the previous one.
+  When nothing matches, the first (pre-selected) row is "Create page “…”" with your words as
+  the title.
+- "Add icon" and "Add cover" fill in at once, as in Notion, and clicking what appeared changes it.
+  The icon follows the title when it says what the page is for (`suggestIcon`,
+  `src/lib/suggest-icon.ts`: "Weekly meeting" gets 🗓️), otherwise a calm random one.
+- Home renders in the viewer's own day (the `easel-tz` cookie): no greeting that pops in late,
+  a line with the date and what's coming up this week, and Upcoming that keeps today's items
+  all day.
+- Sign-in sends someone with one workspace straight into it; a failed password keeps the
+  username, focuses the password and opens "Trouble signing in?". A missing page in the
+  workspace offers "Search pages" first.
+- Undo is everywhere something is undoable, and it puts you back where you were: undoing
+  "Move to Trash" on the page you were reading reopens it. A restored page's toast offers Open.
 
 ## Icons
 
@@ -177,11 +227,27 @@ touch screens. Rows with a named group spell the same states out with Tailwind v
 
 ## Accessibility
 
-Focus rings are 2px accent with a 1-2px offset. Tables use `role="grid"`, the sidebar uses
-`role="tree"`, toasts are in a live region. `--text-primary` and `--text-secondary` meet 4.5:1 on
+Focus rings are 2px accent with a 1-2px offset; fields draw theirs with `--shadow-focus`, whose
+solid inner ring alone clears 3:1. Rows that clip (sidebar tree links, nav rows) inset the ring
+with `focus-visible:outline-offset-[-2px]` rather than replacing it. The shell's first tab stop is
+a "Skip to content" link to `#easel-main`. Tables use `role="grid"`; the sidebar tree is plain
+links and disclosure buttons (each toggle carries `aria-expanded` and the page's name, the open
+page's link carries `aria-current="page"`); toasts are in a live region. `--text-primary` and `--text-secondary` meet 4.5:1 on
 every surface in all three themes (including AMOLED `#000`). `--text-tertiary` is about 3:1 and is
 for placeholders, hints and inactive icons only; never put information a user must read in it.
 `--text-quaternary` is decorative (dividers, empty placeholders).
+
+Text inputs are 14px but 16px on coarse pointers (`[@media(pointer:coarse)]:text-[16px]` on the
+shared input classes), so iOS never zooms the page when a field takes focus.
+
+A toast that offers an action or reports an error stays until it's dismissed (or pushed out by
+newer ones; four at most), and hover or focus pauses the others, so there's always time to reach
+Undo. ⌘Z / Ctrl+Z outside a text field runs the newest Undo, and the button shows the shortcut.
+
+Overlays are real modals: the phone navigation drawer and quick find move focus inside when they
+open, make the page behind inert and hand focus back to where it was (the drawer's opener; for
+quick find, often the caret in a page title) when they close. Both have a visible close control
+on touch screens.
 
 `<Button loading>` shows a spinner, sets `aria-busy` and blocks clicks; use it for any button that
 awaits a request. Tooltips and toasts are always dark (`--bg-tooltip`) in every theme, so their
@@ -205,3 +271,36 @@ the newer copy (`updatedAt`) wins. Saves go to `PATCH /api/me/prefs`, debounced 
   Shared teamspace options (colour, banner, landing page, pinned pages, page sort, nested pages,
   who can invite) live in `teamspaces.settings_json` (`src/lib/teamspace-settings.ts`).
 
+
+## Onboarding
+
+- **Starter page.** The first time a member opens a workspace, `ensureStarterPage`
+  (`src/server/onboarding/starter.ts`, run once per request from the shell context in
+  `src/server/tenancy/shell.ts`) gives them a private "Getting started" page built from
+  `src/templates/getting-started.ts` (👋, peach cover, a check list of basics, a toggle of block
+  examples, a "My first tasks" board). Only people who have never opened or created a page in
+  that workspace get one; guests and admin inspection never do. The decision is stored in
+  `users.prefs_json.onboarding.starter[workspaceId]` by a conditional write, so it is made once,
+  two tabs cannot both create a page, and every later load costs one primary-key read. The page,
+  its board and rows have no `last_edited_by` and leave no activity, so they never show as a
+  teammate's edit. Home shows it as a "Start here" card while "Recently visited" is empty.
+- **Checklist.** A 30px row above the workspace row at the bottom of the sidebar (and the phone
+  drawer): a progress ring, "Get started" and "n of 5". Its popover lists five steps (find with
+  ⌘K, add a block with /, create a page, give a page an icon, share), each ticked off
+  automatically by `markOnboardingStep()` (`src/ui/onboarding/use-onboarding.ts`) when the
+  person does it anywhere. A step done while the card is collapsed advances the ring over 300ms
+  and names the step for 2s; the last one shows "You're all set" and leaves after 4s. "Hide
+  getting started" sits in the popover's "…" menu, and "Show getting started" in the workspace
+  menu brings it back. State lives in `users.prefs_json.onboarding` (`src/lib/onboarding.ts`),
+  seeded with the sidebar tree, cached per user in `localStorage` and saved through
+  `PATCH /api/me/prefs`, which only accepts `steps`, `dismissedAt` and `completedAt`.
+- **Coach marks.** "Show me" (`src/ui/onboarding/coach-mark.tsx`) finds the control marked
+  `data-tour="<step>"`, opening the starter page first for steps that need a page. It draws a
+  2px accent ring with a 4px `--accent-bg` halo (one 600ms halo pulse, none under reduced
+  motion) and a 280px card beside it. Nothing is dimmed: clicking the control does its normal
+  job and closes the mark, while "Got it" or Escape closes it and returns focus to the
+  checklist row (or the control, when the row is out of view).
+- **Drawings.** The checklist, the coach marks, the all-set moment and the Home card use small
+  drawings from `src/ui/onboarding/illustrations.tsx`, built from the landing page's sketch kit
+  (`src/ui/marketing/sketch.tsx`). `SketchDefsOnce` defines the shared `mk-sketch` filter once
+  per document outside the landing page.

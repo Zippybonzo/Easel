@@ -86,7 +86,7 @@ export function CellView({
   switch (field.type) {
     case "checkbox":
       return value ? (
-        <span className="flex h-4 w-4 items-center justify-center rounded-[3px] bg-[var(--accent)] text-white">
+        <span className="flex h-4 w-4 items-center justify-center rounded-[3px] bg-[var(--accent-fill)] text-white">
           <Check size={12} strokeWidth={3} />
         </span>
       ) : (

@@ -92,8 +92,10 @@ export function EmptyPageStarter({ pageId }: { pageId: string }) {
         )}
         style={box ? { left: box.left, width: box.width } : undefined}
       >
-        <p className="px-1 text-[12px] font-medium text-[var(--text-tertiary)]">Get started with</p>
-        <div className="easel-scroll easel-touch-scroll -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1">
+        <p className="px-1 text-[12px] font-medium text-[var(--text-secondary)]">
+          Get started with
+        </p>
+        <div className="-mx-1 flex flex-wrap items-center gap-2 px-1 pb-1">
           <button
             type="button"
             className={chipClass}

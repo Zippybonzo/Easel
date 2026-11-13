@@ -14,7 +14,7 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
     <input
       ref={ref}
       className={cn(
-        "h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
+        "h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -30,7 +30,7 @@ export const Textarea = forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "w-full resize-y rounded-[8px] bg-[var(--bg-input)] px-2 py-1.5 text-[14px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
+      "w-full resize-y rounded-[8px] bg-[var(--bg-input)] px-2 py-1.5 text-[14px] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] disabled:cursor-not-allowed disabled:opacity-50",
       className,
     )}
     {...props}

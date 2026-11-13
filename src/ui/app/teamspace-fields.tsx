@@ -89,7 +89,7 @@ export function AccessPicker({
           </span>
           {/* The slot is always there so the text does not reflow when the tick moves. */}
           <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-            <RadioGroupPrimitive.Indicator className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-white">
+            <RadioGroupPrimitive.Indicator className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent-fill)] text-white">
               <Check size={14} />
             </RadioGroupPrimitive.Indicator>
           </span>

@@ -325,7 +325,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
                         data-map-control
                         aria-label={`${cluster.count} rows, zoom in`}
                         onClick={() => onClusterClick(cluster)}
-                        className="easel-hover absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--accent)] text-[13px] font-medium tabular-nums text-white outline-none ring-4 ring-[var(--accent-bg)] focus-visible:ring-[var(--accent-ring)]"
+                        className="easel-hover absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--accent-fill)] text-[13px] font-medium tabular-nums text-white outline-none ring-4 ring-[var(--accent-bg)] focus-visible:ring-[var(--accent-ring)]"
                         style={{ left: at.x, top: at.y }}
                       >
                         {cluster.count}

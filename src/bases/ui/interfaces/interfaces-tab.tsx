@@ -1151,7 +1151,7 @@ function ElementSettings({
                   className={cn(
                     "easel-hover block h-5 max-w-full truncate rounded-[4px] px-2 text-[12px] leading-5",
                     on
-                      ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
+                      ? "bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)]"
                       : "bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)]",
                   )}
                 >

@@ -294,7 +294,7 @@ export function CalendarView({
                   className={cn(
                     "ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[12px] tabular-nums",
                     key === today
-                      ? "bg-[var(--accent)] font-medium text-white"
+                      ? "bg-[var(--accent-fill)] font-medium text-white"
                       : inMonth
                         ? "text-[var(--text-secondary)]"
                         : "text-[var(--text-tertiary)]",

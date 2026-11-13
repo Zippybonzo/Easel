@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/paths";
 import { requestIpHash } from "@/server/admin/ip";
 import { isTrustedOrigin } from "@/server/auth/origin";
 import { authenticatePassword } from "@/server/auth/password";
@@ -50,5 +51,7 @@ export async function POST(request: Request) {
     store: await cookies(),
     activeWorkspaceIds: active.map((m) => m.workspace.id),
   });
+  // One workspace and nowhere particular to go: straight in, without the hop through "/".
+  if (redirect === "/" && active.length === 1) return see(workspacePath(active[0].workspace.slug));
   return see(redirect);
 }

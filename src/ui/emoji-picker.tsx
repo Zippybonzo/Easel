@@ -248,12 +248,27 @@ export function IconPicker({
             type="button"
             role="tab"
             aria-selected={tab === t}
+            // One tab stop for the row; arrows move between tabs (the APG tabs pattern), so
+            // opening the picker never lands on a tab other than the one showing.
+            tabIndex={tab === t ? 0 : -1}
             onClick={() => switchTab(t)}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+              e.preventDefault();
+              const i = tabs.indexOf(t);
+              const next =
+                tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]!;
+              switchTab(next);
+              const row = e.currentTarget.parentElement;
+              requestAnimationFrame(() =>
+                row?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')?.focus(),
+              );
+            }}
             className={cn(
               "easel-hover relative flex h-9 items-center px-1.5 text-[14px] font-medium",
               tab === t
                 ? "text-[var(--text-primary)]"
-                : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]",
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
             )}
           >
             {t}
@@ -434,6 +449,7 @@ export function IconPicker({
             }
           >
             <Picker
+              autoFocus
               data={emojiData}
               theme={appTheme === "light" ? "light" : "dark"}
               previewPosition="none"

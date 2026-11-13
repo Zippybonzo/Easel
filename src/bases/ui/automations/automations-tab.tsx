@@ -1187,7 +1187,7 @@ function TriggerEditor({
                     className={cn(
                       "easel-hover block h-5 max-w-[200px] truncate rounded-[4px] px-2 text-[12px] leading-5",
                       on
-                        ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
+                        ? "bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)]"
                         : "bg-[var(--bg-primary)] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
                     )}
                   >
@@ -1295,7 +1295,7 @@ function TriggerEditor({
                       className={cn(
                         "easel-hover h-7 w-7 rounded-full text-[12px] font-medium",
                         on
-                          ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
+                          ? "bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)]"
                           : "bg-[var(--bg-primary)] text-[var(--text-secondary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)]",
                       )}
                     >

@@ -270,9 +270,8 @@ export function PreviewPane({
       )}
     >
       {!seed ? (
-        <div className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-[var(--text-tertiary)] [text-wrap:balance]">
-          Select a result to preview it
-        </div>
+        // Empty until a result is highlighted (the first one is, as soon as there is one).
+        <div aria-hidden className="flex-1" />
       ) : (
         <>
           <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-[var(--border)] pl-4 pr-1">

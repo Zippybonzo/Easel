@@ -150,3 +150,14 @@
 .easel-sbs-item[data-hidden] .easel-sbs-label {
   color: var(--text-tertiary);
 }
+
+/*
+ * Server HTML can't know the viewport, so it draws the desktop column. On a phone, keep that
+ * column out of the layout until the client turns it into the drawer (role="dialog").
+ */
+@media (max-width: 767px) {
+  .easel-sidebar:not([role="dialog"]) {
+    position: fixed;
+    visibility: hidden;
+  }
+}

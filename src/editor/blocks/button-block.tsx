@@ -399,7 +399,7 @@ function ButtonView({ block, editor }: { block: any; editor: any }) {
             className={cn(
               "easel-press inline-flex h-7 max-w-full items-center gap-1.5 rounded-[8px] px-2 text-[14px] font-medium disabled:cursor-default",
               block.props.style === "primary"
-                ? "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)]"
+                ? "bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)]"
                 : "bg-[var(--bg-hover)] text-[var(--text-primary)] hover:bg-[var(--bg-active)]",
             )}
           >

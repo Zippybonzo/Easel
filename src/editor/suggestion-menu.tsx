@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/ui/avatar";
 import { AlarmClock, CalendarDays, Plus } from "@/ui/icons";
+import { markOnboardingStep } from "@/ui/onboarding/use-onboarding";
 import { PageIcon } from "@/ui/page-icon";
 import { type SuggestionMenuProps, useBlockNoteEditor } from "@blocknote/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -158,6 +159,7 @@ function SlashPreview({
 }
 
 export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuProps<SlashItem>) {
+  useEffect(() => markOnboardingStep("slash"), []);
   const { active: selectedIndex, hover } = useMenuNavigation(items, onItemClick);
   const listRef = useScrollIntoView(selectedIndex);
   const groups: { group: string; items: { item: SlashItem; index: number }[] }[] = [];

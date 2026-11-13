@@ -3,7 +3,8 @@
 import { apiDelete, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { RotateCcw, Search, Trash2 } from "@/ui/icons";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import { Button } from "../button";
 import { useConfirm } from "../confirm";
 import { EmptyState } from "../empty-state";
@@ -18,8 +19,23 @@ export function TrashList({ pages }: { pages: any[] }) {
   const confirm = useConfirm();
   const [items, setItems] = useState(pages);
   const [query, setQuery] = useState("");
+  const router = useRouter();
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   const filtered = items.filter((p) => (p.title ?? "").toLowerCase().includes(query.toLowerCase()));
+
+  // The row's own buttons disappear with it, so keyboard focus moves to the next row's
+  // Restore (or the previous one, or the search field) instead of falling to the page.
+  const removeRow = (id: string) => {
+    const index = filtered.findIndex((p) => p.id === id);
+    setItems((prev) => prev.filter((p) => p.id !== id));
+    requestAnimationFrame(() => {
+      const root = listRef.current;
+      const buttons = root?.querySelectorAll<HTMLElement>("[data-restore]");
+      const next = buttons?.[Math.min(index, (buttons?.length ?? 1) - 1)];
+      (next ?? root?.querySelector<HTMLElement>("input"))?.focus({ preventScroll: true });
+    });
+  };
 
   const restore = async (page: any) => {
     try {
@@ -28,9 +44,11 @@ export function TrashList({ pages }: { pages: any[] }) {
       toast("Couldn't restore the page", { tone: "error" });
       return;
     }
-    setItems((prev) => prev.filter((p) => p.id !== page.id));
+    removeRow(page.id);
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
-    toast("Page restored");
+    toast("Page restored", {
+      action: { label: "Open", onClick: () => router.push(`/${page.id}`) },
+    });
   };
 
   const purge = async (page: any) => {
@@ -46,12 +64,12 @@ export function TrashList({ pages }: { pages: any[] }) {
       toast("Couldn't delete the page", { tone: "error" });
       return;
     }
-    setItems((prev) => prev.filter((p) => p.id !== page.id));
+    removeRow(page.id);
     toast("Page deleted permanently");
   };
 
   return (
-    <div className="flex flex-col">
+    <div ref={listRef} className="flex flex-col">
       {items.length ? (
         <div className="relative mb-3">
           <Search
@@ -101,7 +119,7 @@ export function TrashList({ pages }: { pages: any[] }) {
               </span>
               {page.archived_at ? (
                 <span
-                  className="shrink-0 text-[12px] text-[var(--text-tertiary)]"
+                  className="shrink-0 text-[12px] text-[var(--text-secondary)]"
                   suppressHydrationWarning
                 >
                   Deleted {relativeTime(page.archived_at)}
@@ -112,6 +130,7 @@ export function TrashList({ pages }: { pages: any[] }) {
                   size="iconSm"
                   variant="subtle"
                   className="easel-hover-reveal"
+                  data-restore
                   aria-label={`Restore ${page.title || "Untitled"}`}
                   onClick={() => void restore(page)}
                 >

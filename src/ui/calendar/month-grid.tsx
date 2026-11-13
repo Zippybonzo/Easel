@@ -129,7 +129,7 @@ export function MonthGrid({
                           className={cn(
                             "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[12px] tabular-nums",
                             isToday
-                              ? "bg-[var(--accent)] font-semibold text-white"
+                              ? "bg-[var(--accent-fill)] font-semibold text-white"
                               : day.slice(0, 7) === month
                                 ? "text-[var(--text-secondary)]"
                                 : "text-[var(--text-tertiary)]",

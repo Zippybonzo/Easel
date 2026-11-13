@@ -17,7 +17,7 @@ button.subtle{color:rgba(55,53,47,0.7)}
 button:hover{background:rgba(55,53,47,0.08)}
 button:active{background:rgba(55,53,47,0.12)}
 button:focus-visible{outline:2px solid rgb(35,131,226);outline-offset:1px}
-.detail{margin-top:20px;font-size:12px;line-height:16px;color:rgba(55,53,47,0.5);overflow-wrap:anywhere}
+.detail{margin-top:20px;font-size:12px;line-height:16px;color:rgba(55,53,47,0.7);overflow-wrap:anywhere}
 .detail span{user-select:all}
 @media (prefers-color-scheme:dark){
 body{background:#191919;color:rgba(255,255,255,0.81)}
@@ -25,7 +25,7 @@ p,button.subtle{color:rgba(255,255,255,0.5)}
 button.outline{border-color:rgba(255,255,255,0.16)}
 button:hover{background:rgba(255,255,255,0.055)}
 button:active{background:rgba(255,255,255,0.103)}
-.detail{color:rgba(255,255,255,0.36)}
+.detail{color:rgba(255,255,255,0.5)}
 }
 @media (prefers-reduced-motion:reduce){button{transition:none}}
 `;

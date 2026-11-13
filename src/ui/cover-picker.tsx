@@ -50,7 +50,7 @@ export function CoverPicker({
               "easel-hover relative flex h-9 items-center px-1.5 text-[14px] font-medium",
               tab === id
                 ? "text-[var(--text-primary)]"
-                : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]",
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
             )}
           >
             {label}

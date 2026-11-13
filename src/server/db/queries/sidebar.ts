@@ -1,3 +1,4 @@
+import { type OnboardingPrefs, onboardingForWorkspace } from "@/lib/onboarding";
 import { MAX_RECENTS, type SidebarPrefs, normalizeSidebarPrefs } from "@/lib/sidebar-prefs";
 import type { TeamspaceColor, TeamspaceSettings, TeamspaceSort } from "@/lib/teamspace-settings";
 import { filterVisiblePageIds, visibleTeamspaceIds } from "../../permissions/resolve";
@@ -41,6 +42,8 @@ export type SidebarTree = {
   shared: SidebarNode[];
   recents: SidebarNode[];
   prefs?: SidebarPrefs;
+  /** Rides along like `prefs`, so the getting-started card paints right the first time. */
+  onboarding?: OnboardingPrefs;
 };
 
 const toNode = (r: any): SidebarNode => ({
@@ -144,7 +147,7 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
     );
   };
 
-  const [teamspaceNodes, privatePages, shared, favorites, recents, prefs] = await Promise.all([
+  const [teamspaceNodes, privatePages, shared, favorites, recents, stored] = await Promise.all([
     teamspaceTree(),
     all<any>(
       `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
@@ -165,9 +168,7 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
     recentPages(user.id, RECENT_LIMIT, ctx.workspace.id).then((rows) =>
       visibleNodes(rows.map(toNode)),
     ),
-    readUserPrefs(user.id)
-      .then((stored) => normalizeSidebarPrefs(stored.sidebar))
-      .catch(() => undefined),
+    readUserPrefs(user.id).catch(() => null),
   ]);
   const tree: SidebarTree = {
     favorites,
@@ -175,7 +176,8 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
     private: privatePages,
     shared,
     recents,
-    prefs,
+    prefs: stored ? normalizeSidebarPrefs(stored.sidebar) : undefined,
+    onboarding: stored ? onboardingForWorkspace(stored.onboarding, ctx.workspace.id) : undefined,
   };
   return tree;
 }

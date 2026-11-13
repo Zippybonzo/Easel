@@ -37,6 +37,9 @@ const themeScript = `
     var color = theme === 'amoled' ? '#000000' : theme === 'dark' ? '#191919' : '#ffffff';
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', color);
+    // Screens that stage their arrival do it once per tab session (see ArriveOnce).
+    var arrived = sessionStorage.getItem('easel-arrived');
+    if (arrived) root.dataset.arrived = arrived;
   } catch (e) {}
 })();
 `;

@@ -24,6 +24,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
+  ChevronsRight,
   ChevronsUpDown,
   Clock3,
   Database,
@@ -68,6 +69,8 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../context-
 import { ErrorBoundary } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "../menu";
 import { ContextMenuEntries, EntriesContextMenu, MenuEntries } from "../menu-entries";
+import { GettingStarted } from "../onboarding/getting-started";
+import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { PageIcon } from "../page-icon";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover";
 import { DatabaseTemplatesHost, openDatabaseTemplates } from "../templates/database-picker";
@@ -140,6 +143,9 @@ type Container = {
  * for one with this event and the sidebar root, which owns the tree data, creates it.
  */
 const CREATE_BASE_EVENT = "easel:create-base";
+/** The new-page shortcut asks the sidebar to create a private page, so it gets the same
+ * optimistic row, hand-off and caret-in-title as the "+" buttons. */
+export const CREATE_PAGE_EVENT = "easel:create-page";
 const requestBase = (container: Container) =>
   window.dispatchEvent(new CustomEvent<Container>(CREATE_BASE_EVENT, { detail: container }));
 
@@ -148,7 +154,7 @@ type Teamspace = SidebarTeamspace;
 type MetaPatch = { title?: string; icon?: unknown };
 
 const addButtonClass =
-  "easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
+  "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
 
 const rowClass = "easel-sidebar-row easel-hover relative flex min-w-0 items-center rounded-[8px]";
 
@@ -221,6 +227,29 @@ function createActiveStore(path: string): ActiveStore {
 }
 
 const ActivePathContext = createContext<ActiveStore>(createActiveStore(""));
+
+/** Carries the ancestors of the open page (PageChrome dispatches it), so the tree can open them. */
+export const REVEAL_EVENT = "easel:reveal-path";
+const reveal = { ids: new Set<string>(), listeners: new Set<() => void>() };
+if (typeof window !== "undefined") {
+  window.addEventListener(REVEAL_EVENT, (event) => {
+    reveal.ids = new Set((event as CustomEvent<string[]>).detail ?? []);
+    for (const listener of reveal.listeners) listener();
+  });
+}
+const subscribeReveal = (listener: () => void) => {
+  reveal.listeners.add(listener);
+  return () => {
+    reveal.listeners.delete(listener);
+  };
+};
+function useRevealed(id: string) {
+  return useSyncExternalStore(
+    subscribeReveal,
+    () => reveal.ids.has(id),
+    () => false,
+  );
+}
 
 function useIsActive(id: string) {
   const store = useContext(ActivePathContext);
@@ -506,6 +535,29 @@ export const Sidebar = memo(function Sidebar({
   const shortcuts = useShortcuts(workspace.id);
   const asideRef = useRef<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Opening the phone drawer answers "where am I?": focus lands on the current page's row
+  // (or the first control) and that row is scrolled into view.
+  useEffect(() => {
+    if (!mobile || !mobileOpen) return;
+    // The drawer starts its slide from visibility: hidden, so keep trying for a few frames
+    // until it can take focus.
+    let frame = 0;
+    let tries = 0;
+    const attempt = () => {
+      const aside = asideRef.current;
+      const current = aside?.querySelector<HTMLElement>('[aria-current="page"]');
+      const target = current ?? aside?.querySelector<HTMLElement>("button, a[href]");
+      target?.focus({ preventScroll: true });
+      if (target && document.activeElement === target) {
+        current?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (++tries < 15) frame = requestAnimationFrame(attempt);
+    };
+    frame = requestAnimationFrame(attempt);
+    return () => cancelAnimationFrame(frame);
+  }, [mobile, mobileOpen]);
   const widthRef = useRef(DEFAULT_WIDTH);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inboxButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -698,6 +750,7 @@ export const Sidebar = memo(function Sidebar({
     async (container: Container) => {
       try {
         const page = await apiPost<{ id: string }>("/api/pages", container);
+        markOnboardingStep("page");
         showCreated(page.id, "page", container);
       } catch (e) {
         toast((e as Error).message || "Could not create the page", { tone: "error" });
@@ -730,6 +783,11 @@ export const Sidebar = memo(function Sidebar({
     window.addEventListener(CREATE_BASE_EVENT, onRequest);
     return () => window.removeEventListener(CREATE_BASE_EVENT, onRequest);
   }, [createBase]);
+  useEffect(() => {
+    const onRequest = () => void createPage({ parentType: "workspace_private", parentId: null });
+    window.addEventListener(CREATE_PAGE_EVENT, onRequest);
+    return () => window.removeEventListener(CREATE_PAGE_EVENT, onRequest);
+  }, [createPage]);
 
   const createDatabase = useCallback(
     async (container: Container) => {
@@ -876,13 +934,14 @@ export const Sidebar = memo(function Sidebar({
     switch (id) {
       case "search":
         return (
-          <NavButton
-            key={id}
-            icon={<Search size={16} />}
-            label="Search"
-            hint={formatCombo("mod+k")}
-            onClick={onOpenSearch}
-          />
+          <span key={id} className="contents" data-tour="search">
+            <NavButton
+              icon={<Search size={16} />}
+              label="Search"
+              hint={formatCombo("mod+k")}
+              onClick={onOpenSearch}
+            />
+          </span>
         );
       case "home":
         return (
@@ -1152,6 +1211,14 @@ export const Sidebar = memo(function Sidebar({
               <HeaderButton label="Close navigation" onClick={onMobileClose} size="touch">
                 <X size={16} />
               </HeaderButton>
+            ) : collapsed ? (
+              <HeaderButton
+                label="Keep sidebar open"
+                shortcut="mod+\"
+                onClick={() => onCollapsedChange(false)}
+              >
+                <ChevronsRight size={16} />
+              </HeaderButton>
             ) : (
               <HeaderButton
                 label="Close sidebar"
@@ -1171,7 +1238,7 @@ export const Sidebar = memo(function Sidebar({
               <div className="flex-1" />
             )}
             <EntriesContextMenu entries={newEntries}>
-              <span className="contents">
+              <span className="contents" data-tour="page">
                 <HeaderButton
                   label="New page"
                   shortcut="mod+shift+n"
@@ -1216,6 +1283,10 @@ export const Sidebar = memo(function Sidebar({
           </div>
 
           <div className="easel-sidebar-footer shrink-0 px-2 pb-2 pt-1">
+            <GettingStarted
+              initial={tree.onboarding}
+              onCloseDrawer={mobile ? onMobileClose : undefined}
+            />
             <WorkspaceContextMenu>
               <div className="flex min-w-0">
                 <AccountMenu mobile={mobile} />
@@ -1280,6 +1351,7 @@ function AddMenu({
   onCreateBase,
   onCreateFromTemplate,
   label,
+  shortcut,
   className,
   children,
 }: {
@@ -1288,22 +1360,26 @@ function AddMenu({
   onCreateBase?: () => void;
   onCreateFromTemplate?: () => void;
   label: string;
+  /** Shown in the tooltip, e.g. the new-page shortcut on Private's "+". */
+  shortcut?: string;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
     <Menu>
-      <MenuTrigger asChild>
-        <button
-          type="button"
-          data-no-drag
-          draggable={false}
-          className={className}
-          aria-label={label}
-        >
-          {children}
-        </button>
-      </MenuTrigger>
+      <Tooltip label={label} shortcut={shortcut}>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            data-no-drag
+            draggable={false}
+            className={className}
+            aria-label={label}
+          >
+            {children}
+          </button>
+        </MenuTrigger>
+      </Tooltip>
       <MenuContent align="start" className="w-[220px]">
         <MenuItem icon={<FileText size={15} />} description="An empty page" onSelect={onCreatePage}>
           Page
@@ -1341,7 +1417,7 @@ function AddMenu({
 const navRowClass = (active?: boolean) =>
   cn(
     rowClass,
-    "w-full cursor-pointer select-none gap-2 px-1 text-left text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+    "w-full cursor-pointer select-none gap-2 px-1 text-left text-[14px] focus-visible:outline-offset-[-2px]",
     active
       ? "bg-[var(--sidebar-active)] font-medium text-[var(--text-primary)]"
       : "text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)] data-[state=open]:bg-[var(--sidebar-hover)]",
@@ -1363,13 +1439,13 @@ function NavBody({
       <span className="flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {badge ? (
-        <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
+        <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--danger-fill)] px-1 text-[11px] font-semibold leading-none tabular-nums text-white">
           {badge > 99 ? "99+" : badge}
         </span>
       ) : hint ? (
         <kbd
           suppressHydrationWarning
-          className="shrink-0 pr-1 font-sans text-[12px] text-[var(--text-tertiary)] opacity-0 transition-opacity group-hover:opacity-100 [@media(pointer:coarse)]:hidden"
+          className="shrink-0 pr-1 font-sans text-[12px] text-[var(--text-tertiary)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(pointer:coarse)]:hidden"
         >
           {hint}
         </kbd>
@@ -1525,7 +1601,7 @@ function ShortcutRow({
     }
   };
   return (
-    <div className="group/shortcut flex h-[30px] min-w-0 items-center rounded-[8px] pr-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]">
+    <div className="group flex h-[30px] min-w-0 items-center rounded-[8px] pr-1 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]">
       <button
         type="button"
         onClick={() => void create()}
@@ -1541,9 +1617,9 @@ function ShortcutRow({
         type="button"
         aria-label={`Remove ${shortcut.label} from sidebar`}
         onClick={() => removeShortcut(workspaceId, shortcut.id)}
-        className="easel-hover hidden h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-quaternary)] hover:bg-[var(--sidebar-active)] hover:text-[var(--text-secondary)] group-hover/shortcut:flex"
+        className={addButtonClass}
       >
-        <X size={12} />
+        <X size={14} />
       </button>
     </div>
   );
@@ -1605,7 +1681,7 @@ function SidebarRow({
       className={cn(
         rowClass,
         "w-full cursor-pointer select-none gap-2 px-1 text-[14px] hover:bg-[var(--sidebar-hover)]",
-        muted ? "text-[var(--text-tertiary)]" : "text-[var(--sidebar-text)]",
+        muted ? "text-[var(--text-secondary)]" : "text-[var(--sidebar-text)]",
       )}
       onClick={onClick}
     >
@@ -1765,11 +1841,11 @@ function Section({
             >
               <button
                 type="button"
-                className="flex h-full min-w-0 flex-1 items-center gap-1 text-left outline-none"
+                className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-[6px] text-left focus-visible:outline-offset-[-2px]"
                 onClick={() => setOpen((v) => !v)}
                 aria-expanded={open}
               >
-                <span className="truncate text-[12px] font-medium text-[var(--text-tertiary)] transition-colors group-hover:text-[var(--text-secondary)]">
+                <span className="truncate text-[12px] font-medium text-[var(--text-secondary)] transition-colors group-hover:text-[var(--sidebar-text)]">
                   {title}
                 </span>
                 <ChevronDown
@@ -1781,7 +1857,7 @@ function Section({
                   )}
                 />
                 {count !== undefined ? (
-                  <span className="ml-auto pr-1 text-[11px] tabular-nums text-[var(--text-tertiary)] group-hover:hidden group-focus-within:hidden">
+                  <span className="ml-auto pr-1 text-[11px] tabular-nums text-[var(--text-secondary)] group-hover:hidden group-focus-within:hidden">
                     {count}
                   </span>
                 ) : null}
@@ -1810,6 +1886,7 @@ function Section({
               ) : onCreatePage && onCreateDatabase ? (
                 <AddMenu
                   label={`Add to ${title}`}
+                  shortcut={id === "private" ? "mod+shift+n" : undefined}
                   onCreatePage={onCreatePage}
                   onCreateDatabase={onCreateDatabase}
                   onCreateBase={
@@ -2031,7 +2108,7 @@ function TeamspaceRow({
 
   return (
     <SectionContext.Provider value={section}>
-      <div role="treeitem" aria-expanded={open}>
+      <div>
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
@@ -2124,7 +2201,7 @@ function TeamspaceRow({
                 ) : null}
               </Link>
               {showCounts && ts.pages.length ? (
-                <span className="shrink-0 px-1 text-[11px] tabular-nums text-[var(--text-tertiary)] group-hover:hidden group-focus-within:hidden">
+                <span className="shrink-0 px-1 text-[11px] tabular-nums text-[var(--text-secondary)] group-hover:hidden group-focus-within:hidden">
                   {ts.pages.length}
                 </span>
               ) : null}
@@ -2495,6 +2572,15 @@ const TreeItem = memo(function TreeItem({
     } else if (open) setOpen(false);
   });
 
+  // An ancestor of the open page opens itself; the open page's row scrolls into view.
+  const revealed = useRevealed(node.id);
+  useEffect(() => {
+    if (revealed && expandable && !open) void expand();
+  }, [revealed]);
+  useEffect(() => {
+    if (active) rowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
   useEffect(() => {
     if (node.hasChildren && depth < EXPAND_ALL_DEPTH && expandingAll(section)) void expand();
   }, []);
@@ -2622,7 +2708,7 @@ const TreeItem = memo(function TreeItem({
   const pageIcon = <PageIcon icon={node.icon} size={15} kind={node.kind} />;
 
   return (
-    <div role="treeitem" aria-expanded={expandable ? open : undefined}>
+    <div>
       <Popover open={renaming} onOpenChange={setRenaming}>
         <ContextMenu>
           <ContextMenuTrigger asChild>
@@ -2648,7 +2734,7 @@ const TreeItem = memo(function TreeItem({
                 }}
                 onDragLeave={() => leave(node.id)}
                 onDrop={onDrop}
-                aria-current={active ? "page" : undefined}
+                data-active={active || undefined}
                 className={cn(
                   "group cursor-pointer select-none pr-1",
                   rowClass,
@@ -2661,44 +2747,45 @@ const TreeItem = memo(function TreeItem({
                 style={{ paddingLeft: indent }}
               >
                 <DropIndicator active={isOver} zone={zone} indent={indent} />
-                <button
-                  type="button"
-                  data-no-drag
-                  draggable={false}
-                  className={cn(
-                    "group/toggle easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)]",
-                    expandable && "hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]",
-                  )}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (expandable) void toggle();
-                  }}
-                  tabIndex={expandable ? 0 : -1}
-                  aria-label={open ? "Collapse" : "Expand"}
-                >
-                  {expandable ? (
-                    <>
-                      <span className="flex items-center justify-center group-hover:hidden group-focus-visible/toggle:hidden">
-                        {pageIcon}
+                {expandable ? (
+                  <button
+                    type="button"
+                    data-no-drag
+                    draggable={false}
+                    className="group/toggle easel-hover flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)]"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void toggle();
+                    }}
+                    aria-expanded={open}
+                    aria-label={`${open ? "Collapse" : "Expand"} ${node.title || "Untitled"}`}
+                  >
+                    <span className="flex items-center justify-center group-hover:hidden group-focus-visible/toggle:hidden">
+                      {pageIcon}
+                    </span>
+                    <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex">
+                      <span className="easel-chevron flex" data-open={open}>
+                        <ChevronRight size={14} />
                       </span>
-                      <span className="hidden items-center justify-center group-hover:flex group-focus-visible/toggle:flex">
-                        <span className="easel-chevron flex" data-open={open}>
-                          <ChevronRight size={14} />
-                        </span>
-                      </span>
-                    </>
-                  ) : (
-                    pageIcon
-                  )}
-                </button>
+                    </span>
+                  </button>
+                ) : (
+                  <span
+                    aria-hidden
+                    className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]"
+                  >
+                    {pageIcon}
+                  </span>
+                )}
                 <Link
                   href={`/${node.id}`}
                   draggable={false}
                   prefetch={false}
                   {...prefetch}
                   onClick={(e) => navigate(e, node)}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "ml-1.5 flex min-w-0 flex-1 items-center py-1",
+                    "ml-1.5 flex min-w-0 flex-1 items-center rounded-[6px] py-1 focus-visible:outline-offset-[-2px]",
                     active
                       ? "font-medium text-[var(--text-primary)]"
                       : "text-[var(--sidebar-text)]",
@@ -2713,7 +2800,7 @@ const TreeItem = memo(function TreeItem({
                       data-no-drag
                       draggable={false}
                       className={addButtonClass}
-                      aria-label="Page options"
+                      aria-label={`${node.title || "Untitled"} options`}
                     >
                       <MoreHorizontal size={14} />
                     </button>
@@ -2723,7 +2810,7 @@ const TreeItem = memo(function TreeItem({
                   </MenuContent>
                 </Menu>
                 <AddMenu
-                  label="Add a page inside"
+                  label={`Add a page inside ${node.title || "Untitled"}`}
                   onCreatePage={() => void addChild("page")}
                   onCreateDatabase={() =>
                     node.kind === "database"

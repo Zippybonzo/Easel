@@ -1,0 +1,100 @@
+/*
+ * Onboarding: the getting-started card at the bottom of the sidebar and the coach marks its
+ * "Show me" buttons open (src/ui/onboarding). Every state change here is also correct with
+ * no animation at all: the global reduced-motion rule collapses these to instant changes and
+ * the components move on with timers, never animation events.
+ */
+
+/* The card leaves with a fade and a collapse once every step is done. */
+.easel-onboarding {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows var(--dur-collapse) var(--ease-out), opacity var(--dur-collapse)
+    var(--ease-out);
+}
+.easel-onboarding > * {
+  min-height: 0;
+}
+.easel-onboarding[data-phase="leaving"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.easel-onboarding[data-phase="leaving"] > * {
+  overflow: hidden;
+}
+
+/* Progress ring: advances over 300ms when a step is done. */
+.easel-onboarding-progress {
+  transition: stroke-dashoffset 300ms var(--ease-out);
+}
+
+/* The completed step's name replaces "Get started" for a moment. */
+.easel-onboarding-flash {
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) both;
+}
+
+/* Step checks: an empty circle that fills with the accent; the tick wipes in like a checkbox's. */
+.easel-onboarding-check {
+  display: flex;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+  transition: background-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover)
+    var(--ease-out);
+}
+.easel-onboarding-check[data-done="true"] {
+  background-color: var(--accent);
+  box-shadow: none;
+}
+
+/* Coach mark ring: a 2px accent ring with a 4px accent halo, drawn over the real control. */
+.easel-tour-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 55;
+  pointer-events: none;
+  border: 2px solid var(--accent);
+  animation: easel-fade-in var(--dur-fade) var(--ease-out) both;
+}
+.easel-tour-ring::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 4px var(--accent-bg);
+  animation: easel-tour-halo 600ms var(--ease-out) both;
+}
+@keyframes easel-tour-halo {
+  0% {
+    opacity: 0.4;
+  }
+  45% {
+    opacity: 1;
+    box-shadow: 0 0 0 6px var(--accent-bg);
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* While the icon step is pointed at, the page header's hover-only actions stay visible. */
+:root[data-tour-open="icon"] .easel-page-actions > div {
+  opacity: 1;
+}
+
+/*
+ * "You're all set": the sparkles drift like the sign-in drawing's loose pieces, only while
+ * that moment is on screen and only when motion is welcome.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .easel-onboarding-float {
+    animation: auth-float 2.4s var(--ease-in-out) infinite alternate;
+  }
+}

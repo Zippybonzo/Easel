@@ -128,8 +128,8 @@ export function applyTheme(theme: Theme): void {
   // transitions are off while the new colours commit and come back two frames later.
   const pause = root.dataset.theme === resolved ? null : document.createElement("style");
   if (pause) {
-    pause.append(document.createTextNode("*,*::before,*::after{transition:none!important}"));
-    document.head.append(pause);
+    pause.textContent = "*,*::before,*::after{transition:none!important}";
+    document.head.appendChild(pause);
   }
   root.dataset.theme = resolved;
   root.style.colorScheme = resolved === "light" ? "light" : "dark";

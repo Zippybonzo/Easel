@@ -107,7 +107,7 @@ export function WeekGrid({
                   <span
                     className={cn(
                       "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[12px] tabular-nums",
-                      isToday && "bg-[var(--accent)] font-semibold text-white",
+                      isToday && "bg-[var(--accent-fill)] font-semibold text-white",
                     )}
                   >
                     {Number(day.slice(8))}

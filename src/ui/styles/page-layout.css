@@ -250,8 +250,8 @@
 
 /* Page actions under the title. */
 .easel-page-actions {
-  --page-action-text: var(--text-tertiary);
-  --page-action-text-hover: var(--text-secondary);
+  --page-action-text: var(--text-secondary);
+  --page-action-text-hover: var(--text-primary);
   --page-action-hover: var(--bg-hover);
 }
 .easel-page-action {

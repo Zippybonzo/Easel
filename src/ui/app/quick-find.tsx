@@ -23,13 +23,16 @@ import {
   User,
   X,
 } from "@/ui/icons";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../avatar";
+import { iconButtonClass } from "../button";
 import { openContextMenuAt } from "../context-menu";
 import { ErrorNotice } from "../error-boundary";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
+import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { crumbFor } from "../search/crumbs";
 import { Highlight, matchParts } from "../search/highlight";
@@ -80,8 +83,6 @@ const DATE_RANGES = [
   { label: "Past year", value: () => daysAgo(365) },
 ];
 
-const CLOSE_MS = 120;
-
 const parseIcon = (json: string | null): PageIconValue => {
   if (!json) return null;
   try {
@@ -124,21 +125,21 @@ export function QuickFind({
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [members, setMembers] = useState<Member[]>([]);
   const [teamspaces, setTeamspaces] = useState<Teamspace[]>([]);
-  const [present, setPresent] = useState(open);
   const previewCache = useRef<PreviewCache>(new Map());
   const [target, setTarget] = useState<{ pageId: string; blockId: string } | null>(null);
+  // Radix only hands focus back to a Dialog trigger, and quick find opens from a shortcut, so
+  // it remembers where focus was (often the caret in a page title) and returns it there.
+  const returnFocus = useRef<HTMLElement | null>(null);
+  if (open && !returnFocus.current && typeof document !== "undefined")
+    returnFocus.current =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null;
   const isMobile = useIsMobile();
-
-  if (open && !present) setPresent(true);
-
-  useEffect(() => {
-    if (open || !present) return;
-    const timer = setTimeout(() => setPresent(false), CLOSE_MS);
-    return () => clearTimeout(timer);
-  }, [open, present]);
 
   useEffect(() => {
     if (!open) return;
+    markOnboardingStep("search");
     setQuery("");
     setHits([]);
     setValue("");
@@ -146,10 +147,21 @@ export function QuickFind({
     setFilters(emptyFilters);
     setTarget(null);
     previewCache.current = new Map();
+    // The page you're on isn't somewhere to go, so the first recent is the one before it:
+    // ⌘K then Enter takes you back.
+    const here = location.pathname.split("/")[1] ?? "";
     apiGet<RecentItem[]>("/api/pages/recent")
-      .then((r: any) =>
-        setRecent(Array.isArray(r) ? r : ((r as any).recent ?? (r as any).hits ?? [])),
-      )
+      .then((r: any) => {
+        const list: RecentItem[] = (
+          Array.isArray(r) ? r : ((r as any).recent ?? (r as any).hits ?? [])
+        ).filter((item: RecentItem) => item.id !== here);
+        setRecent(list);
+        // cmdk will already have highlighted the first action; the previous page wins.
+        if (list[0])
+          setValue((current) =>
+            !current || current.startsWith("action:") ? `page:${list[0]!.id}` : current,
+          );
+      })
       .catch(() => {});
     apiGet<{ users: Member[] }>("/api/members")
       .then((r) => setMembers(r.users ?? []))
@@ -179,7 +191,7 @@ export function QuickFind({
           if (requestId !== searchRequest.current) return;
           setHits(res.hits);
           setSearchFailed(false);
-          setValue(res.hits[0] ? `page:${res.hits[0].pageId}` : "");
+          setValue(res.hits[0] ? `page:${res.hits[0].pageId}` : "action:create-from-query");
         } catch {
           if (requestId !== searchRequest.current) return;
           setHits([]);
@@ -281,393 +293,452 @@ export function QuickFind({
     (filters.kind ? 1 : 0) +
     (filters.after ? 1 : 0);
 
-  if (!present) return null;
-  const state = open ? "open" : "closed";
-
+  // A Radix dialog: focus stays inside while it's open, the page behind is inert, Escape and a
+  // click outside close it (an open filter menu takes the Escape first), and focus goes back to
+  // where it was, e.g. the caret in the page title.
   return (
-    <div
-      data-state={state}
-      className={cn(
-        "easel-overlay fixed inset-0 z-[70] flex items-start justify-center bg-[var(--bg-overlay)] sm:pt-[8vh]",
-        !open && "pointer-events-none",
-      )}
-      onClick={() => onOpenChange(false)}
-    >
-      <Command
-        label="Quick find"
-        role="dialog"
-        aria-modal="true"
-        shouldFilter={false}
-        value={value}
-        onValueChange={setValue}
-        loop
-        data-state={state}
-        className="easel-modal flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-auto sm:max-h-[78vh] sm:w-[min(960px,calc(100vw-32px))] sm:rounded-[14px] md:h-[min(620px,80vh)] md:max-h-none"
-        style={{
-          boxShadow: "var(--shadow-popover)",
-          paddingTop: "var(--safe-top)",
-          paddingBottom: "var(--safe-bottom)",
-        }}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.defaultPrevented) return;
-          if (e.key === "Escape") {
-            e.preventDefault();
-            onOpenChange(false);
-          }
-          if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
-            e.preventDefault();
-            openContextMenuAt(e.currentTarget.querySelector("[cmdk-item][data-selected='true']"));
-          }
-          if (
-            e.key === "ArrowRight" &&
-            !e.shiftKey &&
-            !e.altKey &&
-            !e.metaKey &&
-            !e.ctrlKey &&
-            e.target instanceof HTMLInputElement &&
-            e.target.selectionStart === e.target.value.length &&
-            e.target.selectionEnd === e.target.value.length
-          ) {
-            // Move into the preview: its outline first, otherwise its first toggle or heading.
-            const root = e.currentTarget;
-            const into =
-              root.querySelector<HTMLElement>("[data-preview-outline] [tabindex='0']") ??
-              root.querySelector<HTMLElement>(
-                "aside[aria-label='Preview'] [data-preview-target]",
-              ) ??
-              root.querySelector<HTMLElement>("aside[aria-label='Preview'] [aria-expanded]");
-            if (into) {
-              e.preventDefault();
-              into.focus();
-            }
-          }
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && selectedPageId) {
-            e.preventDefault();
-            window.open(`/${selectedPageId}${blockHash(blockId)}`, "_blank", "noopener");
-            onOpenChange(false);
-          }
-        }}
-      >
-        <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
-          <Search size={16} className="shrink-0 text-[var(--text-tertiary)]" />
-          <Command.Input
-            autoFocus
-            data-bare
-            value={query}
-            onValueChange={setQuery}
-            placeholder={`Search in ${workspace.name}…`}
-            className="flex-1 bg-transparent text-[15px] outline-none placeholder:text-[var(--text-tertiary)]"
-          />
-          {loading ? (
-            <Loader2
-              size={14}
-              role="status"
-              aria-label="Searching"
-              className="easel-spin shrink-0 text-[var(--text-tertiary)]"
-            />
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border)] px-4 py-2">
-          <FilterPill
-            active={filters.titleOnly}
-            onClick={() => setFilters((f) => ({ ...f, titleOnly: !f.titleOnly }))}
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="easel-overlay fixed inset-0 z-[70] bg-[var(--bg-overlay)]" />
+        <div className="pointer-events-none fixed inset-0 z-[70] flex items-start justify-center sm:pt-[8vh]">
+          <DialogPrimitive.Content
+            asChild
+            aria-describedby={undefined}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              const back = returnFocus.current;
+              returnFocus.current = null;
+              if (back?.isConnected) back.focus({ preventScroll: true });
+            }}
           >
-            <span className="text-[11px] font-semibold">Aa</span> Title only
-          </FilterPill>
-
-          <FilterMenu
-            label="Created by"
-            icon={<User size={14} />}
-            active={filters.createdBy?.name}
-            onClear={() => setFilters((f) => ({ ...f, createdBy: null }))}
-          >
-            <MenuLabel>Created by</MenuLabel>
-            {members.length ? (
-              members.map((m) => (
-                <MenuItem
-                  key={m.id}
-                  icon={<Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={18} />}
-                  onSelect={() => setFilters((f) => ({ ...f, createdBy: m }))}
-                >
-                  {m.name}
-                </MenuItem>
-              ))
-            ) : (
-              <MenuItem disabled>No members found</MenuItem>
-            )}
-          </FilterMenu>
-
-          <FilterMenu
-            label="In"
-            icon={<LayoutGrid size={14} />}
-            active={filters.teamspace?.name}
-            onClear={() => setFilters((f) => ({ ...f, teamspace: null }))}
-          >
-            <MenuLabel>Teamspace</MenuLabel>
-            {teamspaces.length ? (
-              teamspaces.map((t) => (
-                <MenuItem key={t.id} onSelect={() => setFilters((f) => ({ ...f, teamspace: t }))}>
-                  {t.name}
-                </MenuItem>
-              ))
-            ) : (
-              <MenuItem disabled>No teamspaces found</MenuItem>
-            )}
-          </FilterMenu>
-
-          {filters.kind ? (
-            <ActivePill
-              label={filters.kind === "database" ? "Databases" : "Pages"}
-              onClear={() => setFilters((f) => ({ ...f, kind: null }))}
-            />
-          ) : null}
-          {filters.after ? (
-            <ActivePill
-              label={filters.after.label}
-              onClear={() => setFilters((f) => ({ ...f, after: null }))}
-            />
-          ) : null}
-
-          <Menu>
-            <MenuTrigger asChild>
-              <button
-                type="button"
-                className="easel-hover flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[12px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-              >
-                <Plus size={14} /> Filter
-              </button>
-            </MenuTrigger>
-            <MenuContent className="w-[220px]">
-              <MenuLabel>Type</MenuLabel>
-              <MenuItem
-                icon={<FileText size={15} />}
-                onSelect={() => setFilters((f) => ({ ...f, kind: "page" }))}
-              >
-                Pages
-              </MenuItem>
-              <MenuItem
-                icon={<Database size={15} />}
-                onSelect={() => setFilters((f) => ({ ...f, kind: "database" }))}
-              >
-                Databases
-              </MenuItem>
-              <MenuSeparator />
-              <MenuLabel>Last edited</MenuLabel>
-              {DATE_RANGES.map((range) => (
-                <MenuItem
-                  key={range.label}
-                  icon={<Calendar size={15} />}
-                  onSelect={() =>
-                    setFilters((f) => ({
-                      ...f,
-                      after: { label: range.label, value: range.value() },
-                    }))
-                  }
-                >
-                  {range.label}
-                </MenuItem>
-              ))}
-            </MenuContent>
-          </Menu>
-
-          {activeFilterCount ? (
-            <button
-              type="button"
-              className="easel-hover ml-auto rounded-[8px] px-2 py-1 text-[12px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
-              onClick={() => setFilters(emptyFilters)}
-            >
-              Reset
-            </button>
-          ) : null}
-        </div>
-
-        <div className="flex min-h-0 flex-1">
-          <Command.List
-            className="easel-scroll min-w-0 flex-1 overflow-y-auto p-1.5 transition-opacity duration-[var(--dur-hover)] ease-[var(--ease-out)]"
-            style={{ opacity: searching && loading && hits.length ? 0.5 : 1 }}
-          >
-            <Command.Empty className="flex flex-col items-center gap-2 px-3 py-10 text-center text-[13px] text-[var(--text-tertiary)]">
-              {searchFailed ? (
-                <ErrorNotice compact title="Search failed" onRetry={retrySearch} />
-              ) : (
-                <ResultsEmpty state={searching ? (loading ? "loading" : "none") : "idle"} />
-              )}
-            </Command.Empty>
-
-            {!searching && recent.length ? (
-              <Command.Group heading="Recently visited" className={groupClass}>
-                {recent.slice(0, 8).map((r) => (
-                  <ResultRow
-                    key={r.id}
-                    id={r.id}
-                    title={r.title}
-                    icon={parseIcon(r.icon_json)}
-                    kind={r.kind ?? "page"}
-                    crumb={crumbFor(
-                      r.teamspace_id ? teamspaceNames.get(r.teamspace_id) : undefined,
-                      [],
-                    )}
-                    query=""
-                    onOpenChange={onOpenChange}
-                    onSelect={() =>
-                      openPage({
-                        id: r.id,
-                        title: r.title ?? "",
-                        icon: parseIcon(r.icon_json),
-                        kind: r.kind,
-                      })
-                    }
-                  />
-                ))}
-              </Command.Group>
-            ) : null}
-
-            {grouped.map(([bucket, list]) => (
-              <Command.Group key={bucket} heading={bucket} className={groupClass}>
-                {list.map((hit) => (
-                  <ResultRow
-                    key={hit.pageId}
-                    id={hit.pageId}
-                    title={hit.title}
-                    icon={hit.icon}
-                    kind={hit.kind}
-                    crumb={crumbFor(
-                      hit.teamspaceId ? teamspaceNames.get(hit.teamspaceId) : undefined,
-                      hit.path,
-                    )}
-                    query={query}
-                    snippet={hit.snippet}
-                    onOpenChange={onOpenChange}
-                    onSelect={() =>
-                      openPage({
-                        id: hit.pageId,
-                        title: hit.title,
-                        icon: hit.icon,
-                        kind: hit.kind,
-                      })
-                    }
-                  />
-                ))}
-              </Command.Group>
-            ))}
-
-            {!searching ? (
-              <Command.Group
-                heading="Actions"
-                className={cn(groupClass, "mt-1 border-t border-[var(--border)] pt-1")}
-              >
-                <ActionItem
-                  id="new-page"
-                  icon={<Plus size={14} />}
-                  title="Create a page"
-                  onSelect={async () => {
-                    try {
-                      const page = await apiPost<{ id: string }>("/api/pages", {
-                        parentType: "workspace_private",
-                        parentId: null,
-                      });
-                      window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                      openPage({ id: page.id, title: "", icon: null });
-                    } catch (e) {
-                      toast((e as Error).message || "Could not create the page", {
-                        tone: "error",
-                      });
-                    }
-                  }}
-                />
-                <ActionItem
-                  id="new-database"
-                  icon={<Database size={14} />}
-                  title="Create a database"
-                  onSelect={async () => {
-                    try {
-                      const created = await apiPost<{ databaseId: string }>("/api/databases", {
-                        parentType: "workspace_private",
-                        parentId: null,
-                        title: "Untitled",
-                        layout: "table",
-                      });
-                      window.dispatchEvent(new Event("easel:sidebar-refresh"));
-                      openPage({
-                        id: created.databaseId,
-                        title: "Untitled",
-                        icon: null,
-                        kind: "database",
-                      });
-                    } catch (e) {
-                      toast((e as Error).message || "Could not create the database", {
-                        tone: "error",
-                      });
-                    }
-                  }}
-                />
-                <ActionItem
-                  id="theme"
-                  icon={isDarkNow ? <Sun size={14} /> : <Moon size={14} />}
-                  title={isDarkNow ? "Switch to light mode" : "Switch to dark mode"}
-                  onSelect={() => {
-                    setTheme(isDarkNow ? "light" : "dark");
-                    onOpenChange(false);
-                  }}
-                />
-                <ActionItem
-                  id="settings"
-                  icon={<Settings size={14} />}
-                  title="Go to settings"
-                  onSelect={() => go(workspacePath(workspace.slug, "settings"))}
-                />
-                <ActionItem
-                  id="trash"
-                  icon={<Trash2 size={14} />}
-                  title="Go to trash"
-                  onSelect={() => go(workspacePath(workspace.slug, "trash"))}
-                />
-                <ActionItem
-                  id="updates"
-                  icon={<Clock size={14} />}
-                  title="All updates"
-                  onSelect={() => go(workspacePath(workspace.slug, "updates"))}
-                />
-              </Command.Group>
-            ) : null}
-          </Command.List>
-
-          {isMobile ? null : (
-            <PreviewPane
-              className="hidden md:flex"
-              seed={seed}
-              cache={previewCache.current}
-              teamspaces={teamspaceNames}
-              blockId={blockId}
-              onBlockChange={(pageId, block) =>
-                setTarget(block ? { pageId, blockId: block } : null)
-              }
-              onOpen={(page, block) => openPage(page, block)}
-              onCopyLink={(id, block) => {
-                navigator.clipboard.writeText(`${location.origin}/${id}${blockHash(block)}`);
-                toast("Link copied");
+            <Command
+              label="Quick find"
+              shouldFilter={false}
+              value={value}
+              onValueChange={setValue}
+              loop
+              className="easel-modal pointer-events-auto flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-primary)] sm:h-auto sm:max-h-[78vh] sm:w-[min(960px,calc(100vw-32px))] sm:rounded-[14px] md:h-[min(620px,80vh)] md:max-h-none"
+              style={{
+                boxShadow: "var(--shadow-popover)",
+                paddingTop: "var(--safe-top)",
+                paddingBottom: "var(--safe-bottom)",
               }}
-            />
-          )}
-        </div>
+              onKeyDown={(e) => {
+                if (e.defaultPrevented) return;
+                if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+                  e.preventDefault();
+                  openContextMenuAt(
+                    e.currentTarget.querySelector("[cmdk-item][data-selected='true']"),
+                  );
+                }
+                if (
+                  e.key === "ArrowRight" &&
+                  !e.shiftKey &&
+                  !e.altKey &&
+                  !e.metaKey &&
+                  !e.ctrlKey &&
+                  e.target instanceof HTMLInputElement &&
+                  e.target.selectionStart === e.target.value.length &&
+                  e.target.selectionEnd === e.target.value.length
+                ) {
+                  // Move into the preview: its outline first, otherwise its first toggle or heading.
+                  const root = e.currentTarget;
+                  const into =
+                    root.querySelector<HTMLElement>("[data-preview-outline] [tabindex='0']") ??
+                    root.querySelector<HTMLElement>(
+                      "aside[aria-label='Preview'] [data-preview-target]",
+                    ) ??
+                    root.querySelector<HTMLElement>("aside[aria-label='Preview'] [aria-expanded]");
+                  if (into) {
+                    e.preventDefault();
+                    into.focus();
+                  }
+                }
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && selectedPageId) {
+                  e.preventDefault();
+                  window.open(`/${selectedPageId}${blockHash(blockId)}`, "_blank", "noopener");
+                  onOpenChange(false);
+                }
+              }}
+            >
+              <DialogPrimitive.Title className="sr-only">Quick find</DialogPrimitive.Title>
+              <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
+                <Search size={16} className="shrink-0 text-[var(--text-tertiary)]" />
+                <Command.Input
+                  autoFocus
+                  data-bare
+                  value={query}
+                  onValueChange={setQuery}
+                  placeholder={`Search in ${workspace.name}…`}
+                  className="flex-1 bg-transparent text-[15px] outline-none placeholder:text-[var(--text-tertiary)]"
+                />
+                {loading ? (
+                  <Loader2
+                    size={14}
+                    role="status"
+                    aria-label="Searching"
+                    className="easel-spin shrink-0 text-[var(--text-tertiary)]"
+                  />
+                ) : null}
+                <DialogPrimitive.Close
+                  aria-label="Close search"
+                  className={cn(iconButtonClass, "sm:hidden")}
+                >
+                  <X size={16} />
+                </DialogPrimitive.Close>
+              </div>
 
-        <div className="flex items-center justify-between border-t border-[var(--border)] px-3 py-2 text-[11px] text-[var(--text-tertiary)]">
-          <span className="flex items-center gap-3">
-            <Hint keys={["↵"]}>Open</Hint>
-            <Hint keys={[mod(), "↵"]}>Open in new tab</Hint>
-            <Hint keys={["↑", "↓"]}>Navigate</Hint>
-            {isMobile ? null : (
-              <span className="hidden md:flex">
-                <Hint keys={["→"]}>Preview outline</Hint>
-              </span>
-            )}
-          </span>
-          <Hint keys={["esc"]}>Close</Hint>
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border)] px-4 py-2">
+                <FilterPill
+                  active={filters.titleOnly}
+                  onClick={() => setFilters((f) => ({ ...f, titleOnly: !f.titleOnly }))}
+                >
+                  <span className="text-[11px] font-semibold">Aa</span> Title only
+                </FilterPill>
+
+                <FilterMenu
+                  label="Created by"
+                  icon={<User size={14} />}
+                  active={filters.createdBy?.name}
+                  onClear={() => setFilters((f) => ({ ...f, createdBy: null }))}
+                >
+                  <MenuLabel>Created by</MenuLabel>
+                  {members.length ? (
+                    members.map((m) => (
+                      <MenuItem
+                        key={m.id}
+                        icon={<Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={18} />}
+                        onSelect={() => setFilters((f) => ({ ...f, createdBy: m }))}
+                      >
+                        {m.name}
+                      </MenuItem>
+                    ))
+                  ) : (
+                    <MenuItem disabled>No members found</MenuItem>
+                  )}
+                </FilterMenu>
+
+                <FilterMenu
+                  label="In"
+                  icon={<LayoutGrid size={14} />}
+                  active={filters.teamspace?.name}
+                  onClear={() => setFilters((f) => ({ ...f, teamspace: null }))}
+                >
+                  <MenuLabel>Teamspace</MenuLabel>
+                  {teamspaces.length ? (
+                    teamspaces.map((t) => (
+                      <MenuItem
+                        key={t.id}
+                        onSelect={() => setFilters((f) => ({ ...f, teamspace: t }))}
+                      >
+                        {t.name}
+                      </MenuItem>
+                    ))
+                  ) : (
+                    <MenuItem disabled>No teamspaces found</MenuItem>
+                  )}
+                </FilterMenu>
+
+                {filters.kind ? (
+                  <ActivePill
+                    label={filters.kind === "database" ? "Databases" : "Pages"}
+                    onClear={() => setFilters((f) => ({ ...f, kind: null }))}
+                  />
+                ) : null}
+                {filters.after ? (
+                  <ActivePill
+                    label={filters.after.label}
+                    onClear={() => setFilters((f) => ({ ...f, after: null }))}
+                  />
+                ) : null}
+
+                <Menu>
+                  <MenuTrigger asChild>
+                    <button
+                      type="button"
+                      className="easel-hover flex items-center gap-1 rounded-full border border-[var(--border)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                    >
+                      <Plus size={14} /> Filter
+                    </button>
+                  </MenuTrigger>
+                  <MenuContent className="w-[220px]">
+                    <MenuLabel>Type</MenuLabel>
+                    <MenuItem
+                      icon={<FileText size={15} />}
+                      onSelect={() => setFilters((f) => ({ ...f, kind: "page" }))}
+                    >
+                      Pages
+                    </MenuItem>
+                    <MenuItem
+                      icon={<Database size={15} />}
+                      onSelect={() => setFilters((f) => ({ ...f, kind: "database" }))}
+                    >
+                      Databases
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuLabel>Last edited</MenuLabel>
+                    {DATE_RANGES.map((range) => (
+                      <MenuItem
+                        key={range.label}
+                        icon={<Calendar size={15} />}
+                        onSelect={() =>
+                          setFilters((f) => ({
+                            ...f,
+                            after: { label: range.label, value: range.value() },
+                          }))
+                        }
+                      >
+                        {range.label}
+                      </MenuItem>
+                    ))}
+                  </MenuContent>
+                </Menu>
+
+                {activeFilterCount ? (
+                  <button
+                    type="button"
+                    className="easel-hover ml-auto rounded-[8px] px-2 py-1 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                    onClick={() => setFilters(emptyFilters)}
+                  >
+                    Reset
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="flex min-h-0 flex-1">
+                <Command.List
+                  className="easel-scroll min-w-0 flex-1 overflow-y-auto p-1.5 transition-opacity duration-[var(--dur-hover)] ease-[var(--ease-out)]"
+                  style={{ opacity: searching && loading && hits.length ? 0.5 : 1 }}
+                >
+                  <Command.Empty className="flex flex-col items-center gap-2 px-3 py-10 text-center text-[13px] text-[var(--text-secondary)]">
+                    {searchFailed ? (
+                      <ErrorNotice compact title="Search failed" onRetry={retrySearch} />
+                    ) : (
+                      <ResultsEmpty state={searching ? (loading ? "loading" : "none") : "idle"} />
+                    )}
+                  </Command.Empty>
+
+                  {!searching && recent.length ? (
+                    <Command.Group heading="Recently visited" className={groupClass}>
+                      {recent.slice(0, 8).map((r) => (
+                        <ResultRow
+                          key={r.id}
+                          id={r.id}
+                          title={r.title}
+                          icon={parseIcon(r.icon_json)}
+                          kind={r.kind ?? "page"}
+                          crumb={crumbFor(
+                            r.teamspace_id ? teamspaceNames.get(r.teamspace_id) : undefined,
+                            [],
+                          )}
+                          query=""
+                          onOpenChange={onOpenChange}
+                          onSelect={() =>
+                            openPage({
+                              id: r.id,
+                              title: r.title ?? "",
+                              icon: parseIcon(r.icon_json),
+                              kind: r.kind,
+                            })
+                          }
+                        />
+                      ))}
+                    </Command.Group>
+                  ) : null}
+
+                  {grouped.map(([bucket, list]) => (
+                    <Command.Group key={bucket} heading={bucket} className={groupClass}>
+                      {list.map((hit) => (
+                        <ResultRow
+                          key={hit.pageId}
+                          id={hit.pageId}
+                          title={hit.title}
+                          icon={hit.icon}
+                          kind={hit.kind}
+                          crumb={crumbFor(
+                            hit.teamspaceId ? teamspaceNames.get(hit.teamspaceId) : undefined,
+                            hit.path,
+                          )}
+                          query={query}
+                          snippet={hit.snippet}
+                          onOpenChange={onOpenChange}
+                          onSelect={() =>
+                            openPage({
+                              id: hit.pageId,
+                              title: hit.title,
+                              icon: hit.icon,
+                              kind: hit.kind,
+                            })
+                          }
+                        />
+                      ))}
+                    </Command.Group>
+                  ))}
+
+                  {searching && !searchFailed && !(loading && !hits.length) ? (
+                    <>
+                      {!hits.length && !loading ? (
+                        <p className="px-2 pb-1 pt-3 text-[13px] text-[var(--text-secondary)]">
+                          No results for “{query.trim()}”
+                        </p>
+                      ) : null}
+                      <Command.Group
+                        className={cn(
+                          groupClass,
+                          hits.length > 0 && "mt-1 border-t border-[var(--border)] pt-1",
+                        )}
+                      >
+                        <ActionItem
+                          id="create-from-query"
+                          icon={<Plus size={14} />}
+                          title={`Create page “${query.trim()}”`}
+                          onSelect={async () => {
+                            const title = query.trim();
+                            try {
+                              const page = await apiPost<{ id: string }>("/api/pages", {
+                                parentType: "workspace_private",
+                                parentId: null,
+                                title,
+                              });
+                              markOnboardingStep("page");
+                              window.dispatchEvent(new Event("easel:sidebar-refresh"));
+                              openPage({ id: page.id, title, icon: null });
+                            } catch (e) {
+                              toast((e as Error).message || "Couldn't create the page", {
+                                tone: "error",
+                              });
+                            }
+                          }}
+                        />
+                      </Command.Group>
+                    </>
+                  ) : null}
+
+                  {!searching ? (
+                    <Command.Group
+                      heading="Actions"
+                      className={cn(
+                        groupClass,
+                        recent.length > 0 && "mt-1 border-t border-[var(--border)] pt-1",
+                      )}
+                    >
+                      <ActionItem
+                        id="new-page"
+                        icon={<Plus size={14} />}
+                        title="Create a page"
+                        onSelect={async () => {
+                          try {
+                            const page = await apiPost<{ id: string }>("/api/pages", {
+                              parentType: "workspace_private",
+                              parentId: null,
+                            });
+                            markOnboardingStep("page");
+                            window.dispatchEvent(new Event("easel:sidebar-refresh"));
+                            openPage({ id: page.id, title: "", icon: null });
+                          } catch (e) {
+                            toast((e as Error).message || "Could not create the page", {
+                              tone: "error",
+                            });
+                          }
+                        }}
+                      />
+                      <ActionItem
+                        id="new-database"
+                        icon={<Database size={14} />}
+                        title="Create a database"
+                        onSelect={async () => {
+                          try {
+                            const created = await apiPost<{ databaseId: string }>(
+                              "/api/databases",
+                              {
+                                parentType: "workspace_private",
+                                parentId: null,
+                                title: "Untitled",
+                                layout: "table",
+                              },
+                            );
+                            window.dispatchEvent(new Event("easel:sidebar-refresh"));
+                            openPage({
+                              id: created.databaseId,
+                              title: "Untitled",
+                              icon: null,
+                              kind: "database",
+                            });
+                          } catch (e) {
+                            toast((e as Error).message || "Could not create the database", {
+                              tone: "error",
+                            });
+                          }
+                        }}
+                      />
+                      <ActionItem
+                        id="theme"
+                        icon={isDarkNow ? <Sun size={14} /> : <Moon size={14} />}
+                        title={isDarkNow ? "Switch to light mode" : "Switch to dark mode"}
+                        onSelect={() => {
+                          setTheme(isDarkNow ? "light" : "dark");
+                          onOpenChange(false);
+                        }}
+                      />
+                      <ActionItem
+                        id="settings"
+                        icon={<Settings size={14} />}
+                        title="Go to settings"
+                        onSelect={() => go(workspacePath(workspace.slug, "settings"))}
+                      />
+                      <ActionItem
+                        id="trash"
+                        icon={<Trash2 size={14} />}
+                        title="Go to trash"
+                        onSelect={() => go(workspacePath(workspace.slug, "trash"))}
+                      />
+                      <ActionItem
+                        id="updates"
+                        icon={<Clock size={14} />}
+                        title="All updates"
+                        onSelect={() => go(workspacePath(workspace.slug, "updates"))}
+                      />
+                    </Command.Group>
+                  ) : null}
+                </Command.List>
+
+                {isMobile ? null : (
+                  <PreviewPane
+                    className="hidden md:flex"
+                    seed={seed}
+                    cache={previewCache.current}
+                    teamspaces={teamspaceNames}
+                    blockId={blockId}
+                    onBlockChange={(pageId, block) =>
+                      setTarget(block ? { pageId, blockId: block } : null)
+                    }
+                    onOpen={(page, block) => openPage(page, block)}
+                    onCopyLink={(id, block) => {
+                      navigator.clipboard.writeText(`${location.origin}/${id}${blockHash(block)}`);
+                      toast("Link copied");
+                    }}
+                  />
+                )}
+              </div>
+
+              <div className="flex items-center justify-between border-t border-[var(--border)] px-3 py-2 text-[11px] text-[var(--text-secondary)] [@media(pointer:coarse)]:hidden">
+                <span className="flex items-center gap-3">
+                  <Hint keys={["↵"]}>Open</Hint>
+                  <Hint keys={[mod(), "↵"]}>Open in new tab</Hint>
+                  <Hint keys={["↑", "↓"]}>Navigate</Hint>
+                  {isMobile ? null : (
+                    <span className="hidden md:flex">
+                      <Hint keys={["→"]}>Preview outline</Hint>
+                    </span>
+                  )}
+                </span>
+                <Hint keys={["esc"]}>Close</Hint>
+              </div>
+            </Command>
+          </DialogPrimitive.Content>
         </div>
-      </Command>
-    </div>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 
@@ -675,7 +746,7 @@ const itemClass =
   "flex min-h-[36px] cursor-pointer items-center gap-2.5 rounded-[8px] px-2 py-1 outline-none data-[selected=true]:bg-[var(--bg-hover)]";
 
 const groupClass =
-  "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-tertiary)]";
+  "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-[var(--text-secondary)]";
 
 function ResultsEmpty({ state }: { state: "idle" | "loading" | "none" }) {
   if (state === "loading")
@@ -697,7 +768,7 @@ function ResultsEmpty({ state }: { state: "idle" | "loading" | "none" }) {
       >
         <Search size={16} />
       </span>
-      {state === "none" ? "No results found" : "Start typing to search"}
+      {state === "none" ? "No results" : "Start typing to search"}
     </>
   );
 }
@@ -754,14 +825,14 @@ function ResultRow({
               )}
             />
             {crumb ? (
-              <span className="min-w-0 truncate text-[12px] text-[var(--text-tertiary)]">
+              <span className="min-w-0 truncate text-[12px] text-[var(--text-secondary)]">
                 — {crumb}
               </span>
             ) : null}
           </span>
           {snippet && !titleMatched ? (
             <span
-              className="block truncate text-[12px] leading-[16px] text-[var(--text-tertiary)] [&_mark]:bg-transparent [&_mark]:font-medium [&_mark]:text-[var(--text-secondary)]"
+              className="block truncate text-[12px] leading-[16px] text-[var(--text-secondary)] [&_mark]:bg-transparent [&_mark]:font-medium [&_mark]:text-[var(--text-primary)]"
               dangerouslySetInnerHTML={{ __html: snippet }}
             />
           ) : null}

@@ -225,7 +225,8 @@ export async function currentDetail(pageId: string): Promise<VersionDetail> {
     id: "current",
     pageId,
     createdAt: page.lastEditedAt ?? doc?.updatedAt ?? page.updatedAt,
-    createdBy: page.lastEditedBy ?? null,
+    // Generated pages (the onboarding starter page) have no last editor until someone edits.
+    createdBy: page.lastEditedBy ?? page.createdBy ?? null,
     reason: "current",
     title: page.title ?? "",
     icon: page.iconJson ?? null,
@@ -233,7 +234,7 @@ export async function currentDetail(pageId: string): Promise<VersionDetail> {
     description: page.description ?? "",
     blocks: Array.isArray(doc?.snapshotJson) ? doc.snapshotJson : [],
     properties: row?.values ?? {},
-    author: await authorById(page.lastEditedBy ?? null),
+    author: await authorById(page.lastEditedBy ?? page.createdBy ?? null),
   };
 }
 

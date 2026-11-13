@@ -32,7 +32,7 @@ export function StatusScreen({
       {brand ? (
         <span
           aria-hidden
-          className="mb-5 flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--accent)] text-[18px] font-bold text-white"
+          className="mb-5 flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--accent-fill)] text-[18px] font-bold text-white"
         >
           E
         </span>
@@ -45,7 +45,7 @@ export function StatusScreen({
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{actions}</div>
       ) : null}
       {detail ? (
-        <p className="mt-5 text-[12px] leading-[16px] text-[var(--text-tertiary)] [overflow-wrap:anywhere]">
+        <p className="mt-5 text-[12px] leading-[16px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
           {detail}
         </p>
       ) : null}

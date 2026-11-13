@@ -26,7 +26,16 @@
   --border: rgba(55, 53, 47, 0.09);
   --border-strong: rgba(55, 53, 47, 0.16);
   --accent: rgb(35, 131, 226);
-  --accent-hover: rgb(0, 117, 211);
+  /*
+   * White text needs 4.5:1, which --accent (3.9:1) misses, so anything filled with the accent
+   * under white text uses --accent-fill (4.7:1), and accent-coloured text uses --accent-text.
+   * Same for red: --danger-fill under white text, --danger-text for red words.
+   */
+  --accent-fill: rgb(0, 117, 211);
+  --accent-fill-hover: rgb(0, 104, 190);
+  --accent-text: rgb(0, 117, 211);
+  --danger-fill: rgb(205, 60, 60);
+  --danger-text: rgb(196, 52, 52);
   --accent-bg: rgba(35, 131, 226, 0.1);
   --selection: rgba(35, 131, 226, 0.28);
   --search-highlight: rgba(255, 196, 0, 0.42);
@@ -37,7 +46,8 @@
   --bg-tooltip: rgb(15, 15, 15);
   --bg-input: rgba(242, 241, 238, 0.6);
   --accent-ring: rgba(35, 131, 226, 0.35);
-  --shadow-focus: rgba(35, 131, 226, 0.57) 0 0 0 1px inset, rgba(35, 131, 226, 0.35) 0 0 0 2px;
+  /* The solid inner ring alone clears 3:1 against every field background. */
+  --shadow-focus: var(--accent) 0 0 0 1px inset, rgba(35, 131, 226, 0.35) 0 0 0 2px;
   --shadow-popover: rgba(15, 15, 15, 0.05) 0 0 0 1px, rgba(15, 15, 15, 0.05) 0 2px 4px,
     rgba(15, 15, 15, 0.1) 0 12px 28px -6px;
   --shadow-card: rgba(15, 15, 15, 0.08) 0 1px 3px, rgba(15, 15, 15, 0.05) 0 0 0 1px;
@@ -189,11 +199,14 @@
   --selection: rgba(35, 131, 226, 0.35);
   --search-highlight: rgba(255, 196, 0, 0.3);
   --danger: rgb(255, 115, 105);
+  --accent-text: rgb(35, 131, 226);
+  --danger-text: var(--danger);
   --code-inline-text: #ff7369;
   --bg-tooltip: rgb(47, 47, 47);
   --bg-input: rgba(255, 255, 255, 0.055);
   --accent-ring: rgba(35, 131, 226, 0.45);
-  --shadow-focus: rgba(35, 131, 226, 0.65) 0 0 0 1px inset, rgba(35, 131, 226, 0.35) 0 0 0 2px;
+  /* The solid inner ring alone clears 3:1 against every field background. */
+  --shadow-focus: var(--accent) 0 0 0 1px inset, rgba(35, 131, 226, 0.35) 0 0 0 2px;
   --shadow-popover: rgba(255, 255, 255, 0.07) 0 0 0 1px, rgba(15, 15, 15, 0.2) 0 2px 4px,
     rgba(15, 15, 15, 0.4) 0 12px 28px -6px;
   --shadow-card: rgba(15, 15, 15, 0.4) 0 1px 2px, rgba(255, 255, 255, 0.06) 0 0 0 1px;

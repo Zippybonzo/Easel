@@ -59,7 +59,7 @@ export function HeaderButton({
     <>
       {children}
       {badge ? (
-        <span className="absolute -right-0.5 -top-0.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[10px] font-semibold leading-none tabular-nums text-white ring-2 ring-[var(--bg-sidebar)]">
+        <span className="absolute -right-0.5 -top-0.5 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-[var(--danger-fill)] px-1 text-[10px] font-semibold leading-none tabular-nums text-white ring-2 ring-[var(--bg-sidebar)]">
           {badge > 99 ? "99+" : badge}
         </span>
       ) : null}

@@ -20,9 +20,25 @@ describe("motion tokens", () => {
     [...tokens.matchAll(/--dur-([a-z-]+):\s*(\d+)ms/g)].map((m) => [m[1]!, Number(m[2])]),
   );
 
+  // Responses to input stay under 250ms. Arrivals (a first Home of the session, sign-in, a
+  // conjured icon) are the one deliberate exception: infrequent, never in the way of input.
+  const INFREQUENT = new Set(["arrive"]);
+
   it("keeps every shared duration at or under 250ms", () => {
     expect(Object.keys(dur).length).toBeGreaterThan(8);
-    for (const [name, ms] of Object.entries(dur)) expect(ms, name).toBeLessThanOrEqual(250);
+    for (const [name, ms] of Object.entries(dur))
+      if (!INFREQUENT.has(name)) expect(ms, name).toBeLessThanOrEqual(250);
+  });
+
+  it("keeps arrivals short enough to finish before anyone reaches for the page", () => {
+    expect(dur.arrive).toBeLessThanOrEqual(300);
+    expect(tokens).toMatch(/--arrive-step:\s*100ms/);
+  });
+
+  it("stages arrivals only for people who haven't asked for less motion", () => {
+    const gated = globals.slice(globals.indexOf("@media (prefers-reduced-motion: no-preference)"));
+    expect(gated).toMatch(/\.easel-arrive > \*\s*{\s*animation-name:\s*easel-arrive;/);
+    expect(gated).toMatch(/\.easel-conjure\s*{\s*animation-name:\s*easel-conjure;/);
   });
 
   it("makes exits at least as quick as their entrances", () => {

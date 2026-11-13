@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 
 export const AUTH_INPUT_CLASS =
-  "h-9 w-full rounded-[8px] bg-[var(--bg-input)] px-2.5 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]";
+  "h-9 w-full rounded-[8px] bg-[var(--bg-input)] px-2.5 text-[14px] text-[var(--text-primary)] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]";
 
 /** Every full-width action on the sign-in pages shares this box: 40px tall, 8px corners. */
 export const AUTH_ACTION_CLASS =
   "easel-press flex h-10 w-full items-center justify-center gap-2 rounded-[8px] px-3 text-[14px] font-medium";
 
-export const AUTH_SUBMIT_CLASS = `${AUTH_ACTION_CLASS} bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] active:brightness-95 disabled:pointer-events-none disabled:opacity-70 aria-disabled:pointer-events-none aria-disabled:opacity-70`;
+export const AUTH_SUBMIT_CLASS = `${AUTH_ACTION_CLASS} bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95 disabled:pointer-events-none disabled:opacity-70 aria-disabled:pointer-events-none aria-disabled:opacity-70`;
 
 export const AUTH_LINK_CLASS =
-  "rounded-[4px] font-medium text-[var(--accent)] underline-offset-2 hover:underline";
+  "rounded-[4px] font-medium text-[var(--accent-text)] underline-offset-2 hover:underline";
 
 export function AuthField({
   label,
@@ -44,7 +44,7 @@ export function WorkspaceBadge({ name }: { name: string }) {
     <div className="mb-8 flex min-w-0 items-center gap-2">
       <span
         aria-hidden
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--accent)] text-[15px] font-bold text-white"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[15px] font-bold text-white"
       >
         {name.slice(0, 1).toUpperCase()}
       </span>
@@ -54,21 +54,25 @@ export function WorkspaceBadge({ name }: { name: string }) {
 }
 
 export function AuthNotice({
+  id,
   title,
   message,
   children,
 }: {
+  /** Fields that failed point aria-describedby here. */
+  id?: string;
   title: string;
   message: string;
   children?: ReactNode;
 }) {
   return (
     <div
+      id={id}
       role="alert"
       className="mb-5 rounded-[8px] border border-[var(--border)] bg-[var(--color-bg-red)] p-3"
     >
       <p className="text-[14px] font-medium leading-[20px]">{title}</p>
-      <p className="mt-0.5 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
+      <p className="mt-0.5 text-[13px] leading-[18px] text-[var(--text-primary)] [text-wrap:pretty]">
         {message}
       </p>
       {children}
@@ -103,7 +107,7 @@ export function AuthProblem({
 
 export function AuthDivider() {
   return (
-    <div className="my-5 flex items-center gap-3 text-[12px] text-[var(--text-tertiary)]">
+    <div className="my-5 flex items-center gap-3 text-[12px] text-[var(--text-secondary)]">
       <span aria-hidden className="h-px flex-1 bg-[var(--border)]" />
       or
       <span aria-hidden className="h-px flex-1 bg-[var(--border)]" />

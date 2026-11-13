@@ -16,6 +16,7 @@ import {
   LogOut,
   Moon,
   Plus,
+  RefreshCw,
   Settings,
   Sun,
   Trash2,
@@ -38,6 +39,7 @@ import {
   MenuTrigger,
 } from "../menu";
 import { ContextMenuEntries } from "../menu-entries";
+import { ShowGettingStartedItem } from "../onboarding/getting-started";
 import { Skeleton } from "../skeleton";
 import { useLinkActions } from "./page-actions";
 import { type Theme, useTheme, useWorkspace } from "./providers";
@@ -83,7 +85,7 @@ export function WorkspaceIcon({
     <span
       aria-hidden
       style={{ width: size, height: size, fontSize: Math.round(size * 0.55), borderRadius }}
-      className="flex shrink-0 items-center justify-center bg-[var(--accent)] font-semibold leading-none text-white"
+      className="flex shrink-0 items-center justify-center bg-[var(--accent-fill)] font-semibold leading-none text-white"
     >
       {(name.trim().slice(0, 1) || "?").toUpperCase()}
     </span>
@@ -105,6 +107,7 @@ let memberCountCache: { id: string; count: number } | null = null;
 function useWorkspaceList(active: boolean) {
   const [list, setList] = useState<SwitcherWorkspace[] | null>(workspacesCache);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!active) return;
     let live = true;
@@ -118,8 +121,13 @@ function useWorkspaceList(active: boolean) {
     return () => {
       live = false;
     };
-  }, [active]);
-  return { list, failed };
+  }, [active, attempt]);
+  // Keeps the menu open (Radix passes the select event) so the result shows where it failed.
+  const retry = (event?: Event) => {
+    event?.preventDefault();
+    setAttempt((n) => n + 1);
+  };
+  return { list, failed, retry };
 }
 
 function useMemberCount(active: boolean, workspaceId: string) {
@@ -152,7 +160,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
   const { user, workspace } = useWorkspace();
   const { preference, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
-  const { list, failed } = useWorkspaceList(open);
+  const { list, failed, retry } = useWorkspaceList(open);
   const members = useMemberCount(open, workspace.id);
   const guest = user.role === "guest";
 
@@ -192,7 +200,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
           type="button"
           aria-label={`${workspace.name}, account and workspaces`}
           className={cn(
-            "easel-hover flex min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1.5 text-left text-[var(--text-primary)] outline-none hover:bg-[var(--sidebar-hover)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:bg-[var(--sidebar-active)]",
+            "easel-hover flex min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-active)]",
             mobile ? "h-11" : "h-9",
           )}
         >
@@ -249,6 +257,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
         <MenuItem icon={<Trash2 size={15} />} onSelect={() => go("trash")}>
           Trash
         </MenuItem>
+        <ShowGettingStartedItem />
         <MenuSub>
           <MenuSubTrigger icon={preference === "light" ? <Sun size={15} /> : <Moon size={15} />}>
             <span className="flex items-center justify-between gap-2">
@@ -277,12 +286,9 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
         </div>
         {list === null ? (
           failed ? (
-            <div
-              role="status"
-              className="flex min-h-[30px] items-center px-2 text-[13px] text-[var(--text-secondary)]"
-            >
-              Could not load your workspaces
-            </div>
+            <MenuItem icon={<RefreshCw size={15} />} onSelect={retry}>
+              Couldn't load your workspaces. Try again
+            </MenuItem>
           ) : (
             <div className="flex min-h-[30px] items-center gap-2 px-2" aria-hidden>
               <Skeleton className="h-5 w-5 shrink-0" radius={5} />
@@ -359,18 +365,7 @@ export function WorkspaceContextMenu({ children }: { children: ReactElement }) {
 function WorkspaceMenuBody() {
   const { user, workspace } = useWorkspace();
   const links = useLinkActions();
-  const [list, setList] = useState<SwitcherWorkspace[] | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    apiGet<{ workspaces?: SwitcherWorkspace[] }>("/api/me")
-      .then((me) => live && setList(me.workspaces ?? []))
-      .catch(() => live && setFailed(true));
-    return () => {
-      live = false;
-    };
-  }, []);
+  const { list, failed, retry } = useWorkspaceList(true);
 
   const others = (list ?? []).filter((w) => w.id !== workspace.id);
   const entries: MenuInput[] = [
@@ -415,12 +410,20 @@ function WorkspaceMenuBody() {
             onSelect: () => window.location.assign(workspacePath(w.slug)),
           }),
         ),
-        !others.length && {
-          type: "item",
-          label: failed ? "Could not load workspaces" : list ? "No other workspaces" : "Loading…",
-          disabled: true,
-          onSelect: () => {},
-        },
+        !others.length &&
+          (failed
+            ? {
+                type: "item",
+                label: "Couldn't load workspaces. Try again",
+                icon: <RefreshCw size={15} />,
+                onSelect: retry,
+              }
+            : {
+                type: "item",
+                label: list ? "No other workspaces" : "Loading…",
+                disabled: true,
+                onSelect: () => {},
+              }),
         { type: "separator" },
         {
           type: "item",

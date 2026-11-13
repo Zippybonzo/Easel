@@ -45,7 +45,7 @@ export function JoinButton({ token, workspaceName }: { token: string; workspaceN
         <span className="min-w-0 truncate">Join {workspaceName}</span>
       </button>
       {error ? (
-        <p role="alert" className="text-[13px] leading-[18px] text-[var(--danger)]">
+        <p role="alert" className="text-[13px] leading-[18px] text-[var(--danger-text)]">
           {error}
         </p>
       ) : null}

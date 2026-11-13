@@ -144,11 +144,23 @@ export function SearchResults({
         />
       </div>
 
+      {/* Always mounted, so screen readers hear the first count and "no results" too. */}
+      <p role="status" className="sr-only">
+        {loading
+          ? ""
+          : hits.length
+            ? hits.length === 30
+              ? "First 30 results"
+              : `${hits.length} ${hits.length === 1 ? "result" : "results"}`
+            : query.trim()
+              ? `No pages match “${query.trim()}”`
+              : ""}
+      </p>
       {hits.length ? (
         <div className="flex flex-col" aria-busy={loading}>
           <p
-            className="mb-1 px-2 text-[12px] tabular-nums text-[var(--text-tertiary)]"
-            aria-live="polite"
+            aria-hidden
+            className="mb-1 px-2 text-[12px] tabular-nums text-[var(--text-secondary)]"
           >
             {hits.length === 30
               ? "First 30 results"
@@ -181,7 +193,7 @@ export function SearchResults({
                       className="block truncate text-[14px] font-medium leading-[22px]"
                     />
                     {crumb ? (
-                      <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                      <span className="block truncate text-[12px] text-[var(--text-secondary)]">
                         {crumb}
                       </span>
                     ) : null}
@@ -192,7 +204,7 @@ export function SearchResults({
                   </span>
                   {hit.lastEditedAt ? (
                     <span
-                      className="shrink-0 whitespace-nowrap text-[12px] leading-[22px] text-[var(--text-tertiary)]"
+                      className="shrink-0 whitespace-nowrap text-[12px] leading-[22px] text-[var(--text-secondary)]"
                       suppressHydrationWarning
                     >
                       {relativeTime(hit.lastEditedAt)}

@@ -194,7 +194,7 @@ export function InboxRow({
             ) : null}
           </span>
           <span className="flex h-5 shrink-0 items-center gap-1.5">
-            <Timestamp iso={item.created_at} className="text-[12px] text-[var(--text-tertiary)]" />
+            <Timestamp iso={item.created_at} className="text-[12px] text-[var(--text-secondary)]" />
             {/* Always there, so times stay on one edge whether or not a row is unread. */}
             <span
               className={cn("h-2 w-2 rounded-full", unread && "bg-[var(--accent)]")}
@@ -253,7 +253,7 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
           >
             {t === "unread" ? "Unread" : "All"}
             {t === "unread" && unreadTotal ? (
-              <span className="text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
+              <span className="text-[12px] font-normal tabular-nums text-[var(--text-secondary)]">
                 {unreadTotal}
               </span>
             ) : null}
@@ -287,8 +287,15 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
           title={tab === "unread" ? "You're all caught up" : "No notifications yet"}
           description={
             tab === "unread" && items.length
-              ? "Switch to All to see notifications you have read."
+              ? "Nothing new since you last looked."
               : "Mentions, comment replies and access requests land here."
+          }
+          action={
+            tab === "unread" && items.length ? (
+              <Button size="sm" variant="outline" onClick={() => setTab("all")}>
+                Show read notifications
+              </Button>
+            ) : undefined
           }
         />
       )}

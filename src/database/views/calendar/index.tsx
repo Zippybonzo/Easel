@@ -372,7 +372,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                               className={cn(
                                 "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full text-[13px] tabular-nums",
                                 key === today
-                                  ? "bg-[var(--danger)] px-1 font-medium text-white"
+                                  ? "bg-[var(--danger-fill)] px-1 font-medium text-white"
                                   : inMonth
                                     ? "text-[var(--text-secondary)]"
                                     : "text-[var(--text-tertiary)]",

@@ -255,7 +255,7 @@ export function Calendar({
                 !day.inMonth && "text-[var(--text-tertiary)]",
                 inRange && "bg-[var(--accent-bg)] hover:bg-[var(--accent-ring)]",
                 (isStart || isEnd) &&
-                  "rounded-[8px] bg-[var(--accent)] font-medium text-white hover:bg-[var(--accent-hover)]",
+                  "rounded-[8px] bg-[var(--accent-fill)] font-medium text-white hover:bg-[var(--accent-fill-hover)]",
                 // The two ends of a range butt up against the tint between them.
                 hasRange && isStart && !isEnd && "rounded-r-none",
                 hasRange && isEnd && !isStart && "rounded-l-none",

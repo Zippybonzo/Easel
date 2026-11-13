@@ -1,5 +1,6 @@
 "use client";
 
+import { LAST_WORKSPACE_COOKIE } from "@/lib/last-workspace";
 import { useEffect, useState } from "react";
 import { WorkspaceBadge } from "./fields";
 import { AuthHeading } from "./shell";
@@ -11,6 +12,9 @@ export function RememberWorkspace({ name }: { name: string }) {
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify({ name }));
+      // The cookie lets the server render the welcome-back heading; localStorage stays as the
+      // fallback for sign-ins from before it existed.
+      document.cookie = `${LAST_WORKSPACE_COOKIE}=${encodeURIComponent(name.slice(0, 100))}; path=/; max-age=31536000; samesite=lax`;
     } catch {}
   }, [name]);
   return null;
@@ -27,9 +31,11 @@ function readLastWorkspace(): string | null {
 }
 
 /** Badge and heading for the sign-in page; falls back to plain Easel branding. */
-export function LoginIdentity() {
-  const [name, setName] = useState<string | null>(null);
-  useEffect(() => setName(readLastWorkspace()), []);
+export function LoginIdentity({ initialName = null }: { initialName?: string | null }) {
+  const [name, setName] = useState<string | null>(initialName);
+  useEffect(() => {
+    if (!initialName) setName(readLastWorkspace());
+  }, [initialName]);
   return (
     <>
       <WorkspaceBadge name={name ?? "Easel"} />

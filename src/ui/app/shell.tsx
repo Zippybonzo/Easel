@@ -1,7 +1,6 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiPost } from "@/lib/fetcher";
 import { matches } from "@/lib/keyboard";
 import { usePresence, useToggleMotion } from "@/lib/motion";
 import { isSettingsPath, settingsTabFromPath, workspacePath } from "@/lib/paths";
@@ -33,7 +32,7 @@ import { NavProgress } from "./nav-progress";
 import type { PanelKind } from "./panels";
 import { PendingPage } from "./pending-page";
 import { resolveTheme, useTheme, useWorkspace } from "./providers";
-import { Sidebar } from "./sidebar";
+import { CREATE_PAGE_EVENT, REVEAL_EVENT, Sidebar } from "./sidebar";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
 import { warmEditor } from "./warm";
 
@@ -232,14 +231,29 @@ export function Shell({
     };
   }, [isMobile, mobileNavOpen, activePanel]);
 
+  // The drawer is a modal: focus goes in when it opens (the Sidebar picks the current page)
+  // and back to whatever opened it when it closes.
+  const navOpenerRef = useRef<HTMLElement | null>(null);
+  const openMobileNav = useCallback(() => {
+    navOpenerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setMobileNavOpen(true);
+  }, []);
+  const closeMobileNav = useCallback(() => {
+    setMobileNavOpen(false);
+    const opener = navOpenerRef.current;
+    navOpenerRef.current = null;
+    if (opener?.isConnected) requestAnimationFrame(() => opener.focus({ preventScroll: true }));
+  }, []);
+
   useEffect(() => {
     if (!mobileNavOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileNavOpen(false);
+      if (e.key === "Escape") closeMobileNav();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mobileNavOpen]);
+  }, [mobileNavOpen, closeMobileNav]);
 
   const onCollapsedChange = useCallback((v: boolean) => {
     setCollapsed(v);
@@ -248,8 +262,6 @@ export function Shell({
 
   const openQuickFind = useCallback(() => setQuickFind(true), []);
   const closeQuickFind = useCallback(() => setQuickFind(false), []);
-  const openMobileNav = useCallback(() => setMobileNavOpen(true), []);
-  const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const expandSidebar = useCallback(() => onCollapsedChange(false), [onCollapsedChange]);
   const closePanel = useCallback(() => setActivePanel(null), []);
 
@@ -290,20 +302,8 @@ export function Shell({
       }
       if (matches(e, "mod+shift+n") && !typing) {
         e.preventDefault();
-        apiPost<{ id: string }>("/api/pages", {
-          parentType: "workspace_private",
-          parentId: null,
-        })
-          .then((page) => {
-            window.dispatchEvent(new Event("easel:sidebar-refresh"));
-            router.push(`/${page.id}`);
-          })
-          .catch((error) => {
-            toast(
-              error instanceof Error && error.message ? error.message : "Could not create the page",
-              { tone: "error" },
-            );
-          });
+        // The sidebar creates it (and marks the onboarding step), with its optimistic row.
+        window.dispatchEvent(new Event(CREATE_PAGE_EVENT));
         return;
       }
       if (matches(e, "mod+[") && !typing) {
@@ -336,6 +336,9 @@ export function Shell({
         className="easel-viewport flex w-full overflow-hidden bg-[var(--bg-primary)]"
         style={{ height: "calc(100dvh - var(--easel-banner-height, 0px))" }}
       >
+        <a href="#easel-main" className="easel-skip">
+          Skip to content
+        </a>
         {isMobile && navPresence.mounted ? (
           <button
             type="button"
@@ -357,12 +360,14 @@ export function Shell({
           onMobileClose={closeMobileNav}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col" inert={isMobile && mobileNavOpen}>
           <div className="flex min-h-0 flex-1">
             <main
               ref={mainRef}
+              id="easel-main"
+              tabIndex={-1}
               onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}
-              className="easel-touch-scroll relative min-w-0 flex-1 overflow-y-auto easel-scroll"
+              className="easel-touch-scroll relative min-w-0 flex-1 overflow-y-auto outline-none easel-scroll"
             >
               <ErrorBoundary
                 label="Top bar"
@@ -450,6 +455,11 @@ export function PageChrome({
   useEffect(() => {
     setBreadcrumbs(breadcrumbs);
     setPageMeta(meta);
+    // The sidebar opens every ancestor of the page you're on, so the tree always shows where
+    // you are however you got here (search, a link, a mention, the back button).
+    window.dispatchEvent(
+      new CustomEvent(REVEAL_EVENT, { detail: breadcrumbs.slice(0, -1).map((b) => b.id) }),
+    );
     return () => {
       setPageMeta(null);
       setBreadcrumbs([]);

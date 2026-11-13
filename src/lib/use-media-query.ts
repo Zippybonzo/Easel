@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+
+// Layout effects settle before the browser paints; the server has neither.
+const useSettle = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** Matches the `md` breakpoint used across the app: below this we render the mobile layout. */
 export const MOBILE_QUERY = "(max-width: 767px)";
@@ -15,7 +18,7 @@ export const COARSE_POINTER_QUERY = "(pointer: coarse)";
 export function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(false);
 
-  useEffect(() => {
+  useSettle(() => {
     const list = window.matchMedia(query);
     const update = () => setMatches(list.matches);
     update();

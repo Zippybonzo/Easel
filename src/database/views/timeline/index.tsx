@@ -1180,7 +1180,7 @@ const TimelineHeader = memo(function TimelineHeader({
                 className={cn(
                   "truncate px-1 leading-[20px]",
                   isToday &&
-                    "min-w-5 rounded-full bg-[var(--danger)] text-center font-medium text-white",
+                    "min-w-5 rounded-full bg-[var(--danger-fill)] text-center font-medium text-white",
                   spec.bottom === "day" && isWeekend(cell.start) && !isToday && "opacity-70",
                 )}
               >

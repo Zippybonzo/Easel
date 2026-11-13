@@ -7,6 +7,7 @@ import {
   previewBlocks,
 } from "@/templates";
 import { isEmptyDocument } from "@/templates/empty";
+import { gettingStarted } from "@/templates/getting-started";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_WORKSPACE,
@@ -86,7 +87,10 @@ describe("built-in templates", () => {
     for (const t of BUILT_IN_TEMPLATES) expect(categories.has(t.category)).toBe(true);
   });
 
-  it.each(BUILT_IN_TEMPLATES.map((t) => [t.id, t] as const))(
+  // The onboarding page is built the same way, though it is not in the gallery.
+  const ALL_TEMPLATES = [...BUILT_IN_TEMPLATES, gettingStarted];
+
+  it.each(ALL_TEMPLATES.map((t) => [t.id, t] as const))(
     "%s validates against the block schema without dropping anything",
     (_id, template) => {
       const normalised = normaliseBlocks(template.blocks, EASEL_BLOCK_SCHEMA);
@@ -116,7 +120,7 @@ describe("built-in templates", () => {
   );
 
   it("declares every database its blocks refer to", () => {
-    for (const template of BUILT_IN_TEMPLATES) {
+    for (const template of ALL_TEMPLATES) {
       const keys = new Set((template.databases ?? []).map((d) => d.key));
       const refs = new Set<string>();
       const visit = (blocks: TemplateBlock[]) => {
@@ -132,6 +136,10 @@ describe("built-in templates", () => {
       visit(template.blocks);
       expect([...refs].sort()).toEqual([...keys].sort());
     }
+  });
+
+  it("keeps the Getting started page out of the gallery", () => {
+    expect(BUILT_IN_TEMPLATES.some((t) => t.id === gettingStarted.id)).toBe(false);
   });
 
   it("includes a database-backed project tracker and a timeline roadmap", () => {

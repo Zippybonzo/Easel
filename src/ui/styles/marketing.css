@@ -155,7 +155,7 @@ html:has(.mk) {
   height: 32px;
   padding: 0 12px;
   border-radius: var(--radius-sm);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
   font-size: 14px;
   font-weight: 500;
@@ -166,7 +166,7 @@ html:has(.mk) {
 }
 
 .mk-btn:hover {
-  background: var(--accent-hover);
+  background: var(--accent-fill-hover);
 }
 
 .mk-btn:active {

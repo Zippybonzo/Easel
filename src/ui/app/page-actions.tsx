@@ -84,14 +84,15 @@ export function usePageActions() {
     const noun = (page: PageRef) =>
       page.kind === "database" ? "Database" : page.kind === "base" ? "Base" : "Page";
 
-    const restore = async (page: PageRef) => {
+    const restore = async (page: PageRef): Promise<boolean> => {
       try {
         await apiPost(`/api/pages/${page.id}/restore`);
       } catch {
         toast(`Couldn't restore the ${noun(page).toLowerCase()}`, { tone: "error" });
-        return;
+        return false;
       }
       refreshSidebar(page.parentId);
+      return true;
     };
 
     return {
@@ -137,8 +138,13 @@ export function usePageActions() {
         }
         window.dispatchEvent(new CustomEvent("easel:page-trashed", { detail: { id: page.id } }));
         refreshSidebar(page.parentId);
-        if (pathRef.current.startsWith(`/${page.id}`)) router.push(workspacePath(workspace.slug));
-        toast("Moved to Trash", { action: { label: "Undo", onClick: () => void restore(page) } });
+        const wasOpen = pathRef.current.startsWith(`/${page.id}`);
+        if (wasOpen) router.push(workspacePath(workspace.slug));
+        // Undo puts the page back and, if you were reading it, puts you back on it too.
+        const undo = async () => {
+          if ((await restore(page)) && wasOpen) router.push(pageHref(page));
+        };
+        toast("Moved to Trash", { action: { label: "Undo", onClick: () => void undo() } });
       },
     };
   }, [links, router, toast, workspace.slug]);

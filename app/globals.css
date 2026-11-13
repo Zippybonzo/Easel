@@ -710,8 +710,11 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 .easel-arrive > :nth-child(n + 6) {
   --arrive-i: 5;
 }
-/* A container that has already arrived (the second Home of a session) appears in place. */
+/* A screen already seen in this tab (ArriveOnce, src/ui/arrive-once.tsx) appears in place. */
 .easel-arrive[data-arrived="true"] > * {
+  animation: none;
+}
+:root[data-arrived~="home"] [data-arrive="home"] > * {
   animation: none;
 }
 
@@ -989,6 +992,24 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 /* ---------------------------------------------------------------- *
  * Mobile layout primitives
  * ---------------------------------------------------------------- */
+
+/* The shell's first stop for keyboard users; off screen until it has focus. */
+.easel-skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 14px;
+  box-shadow: var(--shadow-popover);
+  translate: 0 calc(-100% - 16px);
+}
+.easel-skip:focus-visible {
+  translate: none;
+}
 
 /* Fills the visual viewport, accounting for mobile browser chrome. */
 .easel-viewport {

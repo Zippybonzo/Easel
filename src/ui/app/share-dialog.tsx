@@ -21,6 +21,7 @@ import { Button } from "../button";
 import { Dialog, DialogBody, DialogContent } from "../dialog";
 import { Input, Select, Switch } from "../inputs";
 import { EntriesContextMenu } from "../menu-entries";
+import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
@@ -106,6 +107,7 @@ export function ShareDialog({
 
   useEffect(() => {
     if (!open) return;
+    markOnboardingStep("share");
     setLoading(true);
     Promise.all([
       apiGet<{ shares: ShareRow[]; candidates: Candidate[] }>(`/api/pages/${pageId}/shares`),
