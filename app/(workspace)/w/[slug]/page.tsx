@@ -237,15 +237,17 @@ export default async function HomePage() {
                           {page.title || "Untitled"}
                         </span>
                         {changed ? (
-                          // A long name gives way before the time does.
+                          // One line: "Sam edited 2h ago", and when a longer name leaves no
+                          // room, the time wraps onto a clipped second line, leaving "Thomas
+                          // edited". The full sentence is in the tooltip.
                           <span
-                            className="flex min-w-0 text-[12px] text-[var(--text-secondary)]"
+                            className="flex h-[18px] min-w-0 flex-wrap overflow-hidden text-[12px] leading-[18px] text-[var(--text-secondary)]"
                             title={`${page.editor_name} edited this ${relativeTime(page.last_edited_at)}, since your last visit`}
                           >
-                            <span className="truncate">{shortName(page.editor_name)}</span>
-                            <span className="shrink-0 whitespace-pre">
-                              {` edited ${shortAgo(page.last_edited_at)}`}
+                            <span className="max-w-full truncate">
+                              {shortName(page.editor_name)} edited
                             </span>
+                            <span className="whitespace-pre">{` ${shortAgo(page.last_edited_at)}`}</span>
                           </span>
                         ) : (
                           <span className="text-[12px] text-[var(--text-secondary)]">

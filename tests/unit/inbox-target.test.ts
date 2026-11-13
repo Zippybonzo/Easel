@@ -44,6 +44,13 @@ describe("inbox targets", () => {
     expect(inboxHref(item("a", null, { page: null }), "/w/easel")).toBe("/w/easel");
   });
 
+  it("links a mention in the page body to its block", () => {
+    expect(inboxHref(item("a", { source: "page", blockId: "B1", snippet: "hi" }), "/w/easel")).toBe(
+      "/P1#block-B1",
+    );
+    expect(inboxHref(item("a", { source: "page", blockId: "" }), "/w/easel")).toBe("/P1");
+  });
+
   it("finds the other unread items in the same thread on the same page", () => {
     const opened = item("a", { commentId: "C1", threadId: "T1" });
     const items = [

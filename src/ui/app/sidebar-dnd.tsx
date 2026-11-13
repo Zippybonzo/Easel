@@ -212,9 +212,21 @@ export function useSpringOpen(open: () => void, close: () => void) {
   return { wrapperRef, arm, cancel };
 }
 
-/** Whether a dragleave really left `element`, rather than moving onto one of its children. */
-export const leftElement = (event: React.DragEvent, element: HTMLElement | null) =>
-  !(event.relatedTarget instanceof Node && element?.contains(event.relatedTarget));
+/**
+ * Whether a dragleave really left `element`, rather than moving between its children (which
+ * fires dragleave too). Browsers that leave out relatedTarget are judged by the pointer.
+ */
+export function leftElement(event: React.DragEvent, element: HTMLElement | null): boolean {
+  if (!element) return true;
+  if (event.relatedTarget instanceof Node) return !element.contains(event.relatedTarget);
+  const rect = element.getBoundingClientRect();
+  return !(
+    event.clientX > rect.left &&
+    event.clientX < rect.right &&
+    event.clientY > rect.top &&
+    event.clientY < rect.bottom
+  );
+}
 
 export function zoneFromEvent(
   event: React.DragEvent,

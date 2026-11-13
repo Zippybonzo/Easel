@@ -320,6 +320,7 @@ export function MoveToDialog({
                 ) : null}
                 {index === active && group === "recent" && index === 0 ? (
                   <span
+                    aria-hidden
                     className={cn(
                       "shrink-0 pl-3 text-[12px] text-[var(--text-secondary)] [@media(pointer:coarse)]:hidden",
                       !(option.kind === "page" && option.path) && "ml-auto",

@@ -18,7 +18,12 @@ export function inboxComment(
 export function inboxHref(item: Pick<InboxItem, "page_id" | "payload_json">, home: string): string {
   if (!item.page_id) return home;
   const comment = inboxComment(item);
-  return comment ? `/${item.page_id}#comment-${comment.commentId}` : `/${item.page_id}`;
+  if (comment) return `/${item.page_id}#comment-${comment.commentId}`;
+  // A mention in the page itself carries the block it's in; the editor scrolls to and flashes it.
+  const payload = parseJsonField(item.payload_json) as { blockId?: unknown } | null;
+  const blockId = payload && typeof payload === "object" ? payload.blockId : null;
+  if (typeof blockId === "string" && blockId) return `/${item.page_id}#block-${blockId}`;
+  return `/${item.page_id}`;
 }
 
 /**

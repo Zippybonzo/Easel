@@ -323,6 +323,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
                   <Composer
                     className="min-w-0 flex-1"
                     members={members}
+                    participants={thread.map((c) => c.authorId)}
                     placeholder="Reply…"
                     onSubmit={(body) => send(() => post(body, root.threadId), "Could not reply")}
                   />

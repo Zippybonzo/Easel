@@ -199,6 +199,26 @@ screen, look for the decision it can take off someone's hands. What exists today
   gives a new one the least-used colour. A view filtered down to nothing names the filter and
   offers "Clear filter" (undoable).
 
+- Writing: multi-line plain text pastes as one block per line, recognising bullets, numbers
+  and to-dos and re-joining hard-wrapped prose (`src/editor/paste-lines.ts`); pasting notes
+  into a new page's title keeps the first line as the title and puts the rest in the body; a
+  link to one of the workspace's pages pastes as its mention (⌘Z or "URL" gives the link
+  back); ticking a to-do cancels its reminder.
+- Getting around: Back and Forward restore where you were on the page
+  (`src/ui/app/scroll-memory.ts`); ⌘K shows matching recent pages before the server answers;
+  Inbox items open on the exact comment or block; Home marks pages someone changed since you
+  last looked ("Ada edited 2h ago"); Move to remembers your last destinations and every move
+  can be undone; sidebar rows open while you hold a dragged page over them.
+- Data: Date cells take "fri", "tomorrow" or "in 2 weeks" and show the day before you press
+  Enter; a new property's type follows its name ("Due date" is a Date); the first `45%` or
+  `$12` in a Number column sets its format (with Undo); a Text column whose values all fit
+  another type offers it first; the person picker puts you and the column's regulars first.
+- People: @-menus, the comment composer and Share rank the people you most likely mean
+  (`rankPeople`, `src/lib/rank-people.ts`: thread, page, presence, shares, recent picks;
+  you last); Share adds people from the keyboard with Undo; assigning someone in a person
+  property and @-mentioning them in a page notify them after a short delay, and only if the
+  assignment or mention is still there and they can open the page.
+
 Every drag in a database has a keyboard and single-pointer path (WCAG 2.5.7): board cards and
 list rows pick up with Space and move with the arrows, timeline bars and calendar events move
 with the arrows, and view tabs, columns, select options, dashboard widgets and row-page
