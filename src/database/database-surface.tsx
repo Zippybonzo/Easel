@@ -563,6 +563,8 @@ export function DatabaseSurface({
     !!store.result &&
     store.resultViewId === view.id &&
     store.total === 0 &&
+    store.rows.length === 0 &&
+    !(store.groups ?? []).some((group) => group.count > 0) &&
     !store.hasMore &&
     !store.queryError;
   const filterWords = describeFilter(activeFilter, database.properties);

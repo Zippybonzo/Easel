@@ -42,6 +42,7 @@ import { formatOperand } from "../filter-labels";
 import { filterOperatorLabels, unaryOperators } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
 import type { FilterGroup } from "../types";
+import { valuesForFilter } from "../views/table/new-row";
 import { AddViewButton } from "./add-view";
 import { AutomationsButton } from "./automations";
 import { useDatabase } from "./context";
@@ -271,9 +272,21 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   const [templates, setTemplates] = useState<{ id: string; title: string }[] | null>(null);
   const databaseId = store.database?.pageId;
   const defaultTemplateId = store.database?.defaultTemplateId ?? null;
-  const { workspace } = useWorkspace();
+  const { workspace, user } = useWorkspace();
   const shortcuts = useShortcuts(workspace.id);
   const [layoutOpen, setLayoutOpen] = useState(false);
+  // Like the table's own "+ New": a row added while the view filters on "Status is Doing"
+  // starts as Doing instead of vanishing from the view the moment it's made.
+  const create = (templateId?: string) =>
+    store.createRow(
+      valuesForFilter(
+        store.localState.filter ?? store.view?.filter,
+        store.database?.properties ?? [],
+        user.id,
+      ),
+      undefined,
+      templateId,
+    );
 
   useEffect(() => setTemplates(null), [databaseId]);
 
@@ -363,7 +376,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
       <button
         type="button"
         className="easel-hover rounded-l-[8px] px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95"
-        onClick={() => store.createRow({}, undefined, defaultTemplateId ?? undefined)}
+        onClick={() => create(defaultTemplateId ?? undefined)}
       >
         New
       </button>
@@ -392,10 +405,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
           ) : templates.length ? (
             templates.map((t) => (
               <div key={t.id} className="flex items-center gap-0.5">
-                <MenuItem
-                  className="min-w-0 flex-1"
-                  onSelect={() => store.createRow({}, undefined, t.id)}
-                >
+                <MenuItem className="min-w-0 flex-1" onSelect={() => create(t.id)}>
                   <span className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="truncate">{t.title || "Untitled template"}</span>
                     {t.id === defaultTemplateId ? (

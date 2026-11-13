@@ -259,6 +259,8 @@ export const TableRow = memo(function TableRow({
             <Checkbox
               checked={selected}
               onCheckedChange={() => {}}
+              // The grid is one tab stop; Shift+Space ticks the active row.
+              tabIndex={-1}
               aria-label={`Select ${row.title || "Untitled"}`}
             />
           </span>

@@ -6,7 +6,6 @@ import { inlineToPlain, plainToInline } from "@/lib/rich-text";
 import { fileSrc, uploadFile } from "@/lib/upload";
 import { Avatar } from "@/ui/avatar";
 import { Chip } from "@/ui/chip";
-import { ColorGrid } from "@/ui/color-picker";
 import {
   Calendar,
   DateField,
@@ -18,13 +17,13 @@ import {
   partsOf,
   useCalendarMonth,
 } from "@/ui/date-picker";
-import { Check, ChevronDown, File as FileIcon, Loader2, MapPin, Pencil, Plus, X } from "@/ui/icons";
+import { Check, File as FileIcon, Loader2, MapPin, Pencil, Plus, X } from "@/ui/icons";
 import { Checkbox, Input, Switch, Select as UiSelect } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { VerificationCell } from "@/ui/wiki/verification-cell";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   datePlaceholder,
   formatDateValue,
@@ -51,6 +50,11 @@ export type CellProps = {
 
 export function PropertyCell(props: CellProps) {
   const { property } = props;
+  // Cards are buttons themselves, so a read-only card value is drawn without controls.
+  if (props.variant === "card" && props.readOnly) {
+    const still = cardValue(props);
+    if (still !== undefined) return still;
+  }
   switch (property.type) {
     case "title":
       return <TitleCell {...props} />;
@@ -106,6 +110,169 @@ export function PropertyCell(props: CellProps) {
         </span>
       );
   }
+}
+
+const emptyValue = <span className="text-[var(--text-tertiary)]">Empty</span>;
+
+/** A checkbox's look, without the control: for read-only cards, which are buttons already. */
+function CheckMark({ checked }: { checked: boolean }) {
+  return (
+    <span
+      role="img"
+      aria-label={checked ? "Checked" : "Not checked"}
+      data-state={checked ? "checked" : "unchecked"}
+      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border border-[var(--border-strong)] opacity-40 data-[state=checked]:border-[var(--accent)] data-[state=checked]:bg-[var(--accent)]"
+    >
+      {checked ? <Check size={12} strokeWidth={3} className="text-white" /> : null}
+    </span>
+  );
+}
+
+/**
+ * Read-only card values as plain text and chips, looking as the editable cells do, with no
+ * input, link or button inside: board, gallery and list cards are buttons themselves, and
+ * nested controls there are invalid. `undefined` means the usual cell already draws nothing
+ * interactive for this type.
+ */
+function cardValue({ property, row, value }: CellProps): ReactNode | undefined {
+  const config = property.config as any;
+  switch (property.type) {
+    case "title":
+      return (
+        <span className={cn(cellBase, "gap-1")}>
+          <span data-title-icon="" className="flex shrink-0">
+            <PageIcon icon={row.icon} size={16} />
+          </span>
+          <span className="truncate font-medium">
+            {inlineToPlain(value) || row.title || "Untitled"}
+          </span>
+        </span>
+      );
+    case "text": {
+      const text = inlineToPlain(value);
+      return (
+        <span className={cellBase}>
+          {text ? <span className="truncate">{text}</span> : emptyValue}
+        </span>
+      );
+    }
+    case "number":
+      if (typeof value !== "number") return <span className={cellBase}>{emptyValue}</span>;
+      if (config?.showAs === "bar" || config?.showAs === "ring")
+        return (
+          <span className={cn(cellBase, "gap-2")}>
+            <NumberMeter value={value} config={config} />
+            <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-secondary)]">
+              {formatNumber(value, config)}
+            </span>
+          </span>
+        );
+      return (
+        <span className={cn(cellBase, "tabular-nums")}>
+          <span className="truncate">{formatNumber(value, config ?? {})}</span>
+        </span>
+      );
+    case "select":
+    case "status":
+    case "multi_select": {
+      const ids: string[] = Array.isArray(value) ? value : value ? [value] : [];
+      return (
+        <span className={cn(cellBase, "flex-wrap")}>
+          {ids.length
+            ? ids.map((id) => {
+                const option = property.options?.find((o) => o.id === id);
+                return (
+                  <Chip
+                    key={id}
+                    color={option?.color ?? "default"}
+                    variant={property.type === "status" ? "status" : "tag"}
+                  >
+                    {option?.name ?? "Unknown"}
+                  </Chip>
+                );
+              })
+            : emptyValue}
+        </span>
+      );
+    }
+    case "date":
+      return (
+        <span className={cellBase}>
+          {value?.start ? (
+            <span className="truncate">{formatDateValue(value, config)}</span>
+          ) : (
+            emptyValue
+          )}
+        </span>
+      );
+    case "checkbox":
+      return (
+        <span className={cellBase}>
+          <CheckMark checked={!!value} />
+        </span>
+      );
+    case "url":
+    case "email":
+    case "phone": {
+      const text = String(value ?? "").trim();
+      if (!text) return <span className={cellBase}>{emptyValue}</span>;
+      const shown =
+        property.type === "url" && config?.showFullUrl === false ? hostnameOf(text) : text;
+      return (
+        <span className={cellBase}>
+          <span className="truncate underline decoration-[var(--text-quaternary)] underline-offset-2">
+            {shown}
+          </span>
+        </span>
+      );
+    }
+    case "files":
+      return <CardFiles ids={(value as string[]) ?? []} />;
+    case "button":
+      return (
+        <span className="relative inline-flex h-6 w-fit max-w-full shrink-0 items-center rounded-[8px] border border-[var(--border-strong)] px-2 text-[12px] font-medium">
+          <span className="truncate">{config?.label ?? "Click"}</span>
+        </span>
+      );
+    case "formula":
+    case "rollup":
+      if (config?.resultType === "boolean" || typeof value === "boolean")
+        return (
+          <span className={cellBase}>
+            <CheckMark checked={!!value} />
+          </span>
+        );
+      return undefined;
+    default:
+      return undefined;
+  }
+}
+
+function CardFiles({ ids }: { ids: string[] }) {
+  const { fileRefs } = useDatabase();
+  return (
+    <span className={cn(cellBase, "flex-wrap")}>
+      {ids.map((id) => {
+        const file = fileRefs.get(id);
+        return (
+          <span key={id} className="flex items-center gap-1">
+            {file?.mime.startsWith("image/") ? (
+              <img
+                src={fileSrc(id, "thumb")}
+                alt=""
+                className="h-5 w-5 shrink-0 rounded-[3px] object-cover"
+              />
+            ) : (
+              <FileIcon size={14} className="shrink-0 text-[var(--text-secondary)]" />
+            )}
+            <span className="max-w-[120px] truncate text-[12px]" title={file?.name}>
+              {file?.name ?? "File"}
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
 export const hasCardValue = (property: PropertyDTO, value: unknown) =>

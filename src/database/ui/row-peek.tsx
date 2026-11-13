@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@/lib/cn";
 import { apiGet, apiPatch } from "@/lib/fetcher";
 import { plainToInline } from "@/lib/rich-text";
 import { useIsMobile } from "@/lib/use-media-query";
@@ -60,6 +59,8 @@ export function RowPeek({
   toastRef.current = toast;
   const asideRef = useRef<HTMLElement | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+  // What had focus as the peek opened, read while rendering, before anything inside takes it.
+  const opener = useRef(typeof window === "undefined" ? null : window.document.activeElement);
   const index = rows.findIndex((r) => r.id === pageId);
   const [fetched, setFetched] = useState<RowDTO | null>(null);
   const fetchedRef = useRef(fetched);
@@ -147,17 +148,24 @@ export function RowPeek({
   // the table, or whatever opened it, when it closes. Centre and phone peeks are dialogs,
   // which do the same themselves.
   useEffect(() => {
-    if (mode !== "side" || isMobile) return;
     const aside = asideRef.current;
-    const active = window.document.activeElement;
-    if (
+    const active = opener.current;
+    // Where focus goes back to: what opened the peek, or, when that was a menu that is gone
+    // by now, the table (or card) the row is shown in.
+    const usable =
       active instanceof HTMLElement &&
       active !== window.document.body &&
-      !aside?.contains(active)
-    )
-      returnTo.current = active.closest<HTMLElement>("[role=grid]") ?? active;
-    // The panel itself, not its Close button, whose tooltip would take the first Escape.
-    aside?.focus({ preventScroll: true });
+      !aside?.contains(active) &&
+      !active.closest("[data-radix-popper-content-wrapper], [role=menu], [role=dialog]");
+    const shown = window.document.querySelector<HTMLElement>(
+      `[data-row-id="${CSS.escape(pageId)}"], [data-marquee-id="${CSS.escape(pageId)}"]`,
+    );
+    const from = usable ? active : shown;
+    returnTo.current = from ? (from.closest<HTMLElement>("[role=grid]") ?? from) : null;
+    if (mode !== "side" || isMobile) return;
+    // The panel itself, not its Close button, whose tooltip would take the first Escape,
+    // unless an untitled row's title has already taken focus.
+    if (!aside?.contains(window.document.activeElement)) aside?.focus({ preventScroll: true });
   }, [mode, isMobile]);
 
   useEffect(() => {
@@ -268,6 +276,9 @@ export function RowPeek({
             title={title}
             placeholder={isTemplate ? "Untitled template" : "Untitled"}
             readOnly={databaseContext.readOnly || (!loadedRow && !fetched)}
+            // A row opened while still untitled (calendar "+", timeline "New") is waiting for
+            // its name, so the caret goes straight to the title.
+            focusIfUntitled
             onCommit={(text) => {
               const propertyId = databaseContext.database.titlePropertyId;
               const target = loadedRow ? databaseContext : fetchedContext;
@@ -327,6 +338,18 @@ export function RowPeek({
           className={isMobile ? undefined : "h-[85vh]"}
           fullScreenOnMobile
           hideClose
+          // Focus the dialog itself rather than its Close button, whose tooltip would open and
+          // take the first Escape.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.target as HTMLElement | null)?.focus?.({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(event) => {
+            const back = returnTo.current;
+            if (!back?.isConnected) return;
+            event.preventDefault();
+            back.focus({ preventScroll: true });
+          }}
           aria-label={title || "Untitled"}
           aria-describedby={undefined}
         >
@@ -383,16 +406,27 @@ function PeekTitle({
   title,
   placeholder,
   readOnly,
+  focusIfUntitled = false,
   onCommit,
 }: {
   title: string;
   placeholder: string;
   readOnly: boolean;
+  /** Put the caret in the title when the row opens without one. */
+  focusIfUntitled?: boolean;
   onCommit: (text: string) => void;
 }) {
   const [draft, setDraft] = useState(title);
   const ref = useRef<HTMLTextAreaElement | null>(null);
+  const autoFocused = useRef(false);
   useEffect(() => setDraft(title), [title]);
+  // Once the row is known (editable) and only if it has no title yet.
+  const wantsFocus = focusIfUntitled && !readOnly && !title.trim();
+  useEffect(() => {
+    if (!wantsFocus || autoFocused.current) return;
+    autoFocused.current = true;
+    ref.current?.focus({ preventScroll: true });
+  }, [wantsFocus]);
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;

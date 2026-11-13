@@ -44,6 +44,7 @@ export function Checkbox({
   disabled,
   className,
   id,
+  tabIndex,
   "aria-label": ariaLabel,
 }: {
   checked: boolean;
@@ -51,12 +52,15 @@ export function Checkbox({
   disabled?: boolean;
   className?: string;
   id?: string;
+  /** -1 inside a composite widget (a grid row) that moves focus itself. */
+  tabIndex?: number;
   /** Names the box when no visible label is tied to it, such as a row's select box. */
   "aria-label"?: string;
 }) {
   return (
     <CheckboxPrimitive.Root
       id={id}
+      tabIndex={tabIndex}
       aria-label={ariaLabel}
       checked={checked}
       disabled={disabled}
