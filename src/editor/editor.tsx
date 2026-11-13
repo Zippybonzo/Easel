@@ -242,6 +242,9 @@ function PageEditorSession(props: PageEditorProps) {
       if (event === "comments_changed") window.dispatchEvent(new Event("easel:comments-changed"));
       if (event === "document_replaced")
         window.dispatchEvent(new CustomEvent("easel:document-replaced", { detail: { pageId } }));
+      // Locked or unlocked in another tab: the page header follows (see page-view).
+      if (event === "lock_changed")
+        window.dispatchEvent(new CustomEvent("easel:lock-changed", { detail: { pageId } }));
     });
     return () => {
       off();

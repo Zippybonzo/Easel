@@ -485,6 +485,15 @@ export function PageView({
   const editable = canEdit && !page.locked;
   const lockedRef = useRef<HTMLElement | null>(null);
   useLockedNudge(page.locked, articleRef, lockedRef);
+
+  // Locked or unlocked from another tab or by someone else: refresh so the header follows.
+  useEffect(() => {
+    const onLockChanged = (e: Event) => {
+      if ((e as CustomEvent<{ pageId?: string }>).detail?.pageId === page.id) router.refresh();
+    };
+    window.addEventListener("easel:lock-changed", onLockChanged);
+    return () => window.removeEventListener("easel:lock-changed", onLockChanged);
+  }, [page.id, router]);
   /** Lock covers the page itself: title, description, icon, cover and look as well as the body. */
   const dressable = editable;
   const hasEditor = page.kind !== "database" || !!page.wiki;

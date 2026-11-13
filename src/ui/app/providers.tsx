@@ -228,8 +228,8 @@ export function WorkspaceProvider({
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ws: workspaceIdRef.current, connId, pageId }),
     })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((res: { pageId?: string | null } | null) => {
+      .then((res) => (res.ok ? (res.json() as Promise<{ pageId?: string | null }>) : null))
+      .then((res) => {
         // Refused (access only just arrived, and a permission answer was cached): try again soon.
         if (pageId && res && res.pageId !== pageId && retries > 0)
           setTimeout(() => {

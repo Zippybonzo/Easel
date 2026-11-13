@@ -34,7 +34,7 @@ export async function exportPageMarkdown(
     page?.workspaceId ?? null,
   );
   return {
-    name: `${(page?.title || "Untitled").replace(/[\\/:*?"<>|]/g, "-")}.md`,
+    name: `${(page?.title || "Untitled").replace(/[\\/:*?"<>|\p{Cc}]/gu, "-")}.md`,
     content: pageToMarkdown({ title: page?.title ?? "Untitled", blocks, properties }),
   };
 }
@@ -53,7 +53,7 @@ export async function exportPageHtml(
     page?.workspaceId ?? null,
   );
   return {
-    name: `${(page?.title || "Untitled").replace(/[\\/:*?"<>|]/g, "-")}.html`,
+    name: `${(page?.title || "Untitled").replace(/[\\/:*?"<>|\p{Cc}]/gu, "-")}.html`,
     content: `<!doctype html><meta charset="utf-8"><title>${esc(page?.title ?? "Untitled")}</title>${pageToHtml(
       { title: page?.title ?? "Untitled", blocks },
     )}`,
@@ -121,7 +121,7 @@ export async function exportDatabaseCsv(
   );
   const page = await db().query.pages.findFirst({ where: eq(pages.id, databaseId) });
   return {
-    name: `${(page?.title || "Database").replace(/[\\/:*?"<>|]/g, "-")}.csv`,
+    name: `${(page?.title || "Database").replace(/[\\/:*?"<>|\p{Cc}]/gu, "-")}.csv`,
     content: rowsToCsv(result.rows, visible, lookup),
   };
 }
@@ -156,14 +156,14 @@ export async function exportDatabaseMarkdown(
         .join(" | ")} |`,
   );
   return {
-    name: `${(page?.title || "Database").replace(/[\\/:*?"<>|]/g, "-")}.md`,
+    name: `${(page?.title || "Database").replace(/[\\/:*?"<>|\p{Cc}]/gu, "-")}.md`,
     content: [`# ${page?.title ?? "Database"}`, "", header, sep, ...body].join("\n"),
   };
 }
 
 type ExportNode = { id: string; path: string };
 
-const safeName = (title: string) => (title || "Untitled").replace(/[\\/:*?"<>|]/g, "-");
+const safeName = (title: string) => (title || "Untitled").replace(/[\\/:*?"<>|\p{Cc}]/gu, "-");
 
 export async function exportPageZip(
   pageId: string,
