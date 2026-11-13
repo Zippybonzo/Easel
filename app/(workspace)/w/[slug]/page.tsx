@@ -1,4 +1,4 @@
-import { changedSinceVisit, shortAgo, shortName } from "@/lib/changed-since";
+import { changedSinceVisit, shortAgoBare, shortName } from "@/lib/changed-since";
 import { cn } from "@/lib/cn";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
@@ -237,17 +237,16 @@ export default async function HomePage() {
                           {page.title || "Untitled"}
                         </span>
                         {changed ? (
-                          // One line: "Sam edited 2h ago", and when a longer name leaves no
-                          // room, the time wraps onto a clipped second line, leaving "Thomas
-                          // edited". The full sentence is in the tooltip.
+                          // One line: "Sam edited 2h". A long name gives way (ellipsis) before the
+                          // time does; the full sentence is in the tooltip.
                           <span
-                            className="flex h-[18px] min-w-0 flex-wrap overflow-hidden text-[12px] leading-[18px] text-[var(--text-secondary)]"
+                            className="flex h-[18px] min-w-0 text-[12px] leading-[18px] text-[var(--text-secondary)]"
                             title={`${page.editor_name} edited this ${relativeTime(page.last_edited_at)}, since your last visit`}
                           >
-                            <span className="max-w-full truncate">
+                            <span className="min-w-0 truncate">
                               {shortName(page.editor_name)} edited
                             </span>
-                            <span className="whitespace-pre">{` ${shortAgo(page.last_edited_at)}`}</span>
+                            <span className="shrink-0 whitespace-pre">{` ${shortAgoBare(page.last_edited_at)}`}</span>
                           </span>
                         ) : (
                           <span className="text-[12px] text-[var(--text-secondary)]">

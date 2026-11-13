@@ -36,7 +36,12 @@ const strikeRule = new InputRule(SINGLE_TILDE_STRIKE, (state, match, start, end)
 export function markdownShortcutsExtension() {
   const extension = createBlockNoteExtension({
     key: "easel-markdown-shortcuts",
+    // The "[ ] " rule below runs ahead of BlockNote's own (see the priority at the end).
     inputRules: [
+      {
+        find: /\[\s*\]\s$/,
+        replace: () => ({ type: "checkListItem", props: { checked: false } }),
+      },
       { find: /^>\s$/, replace: () => ({ type: "toggleListItem", props: {} }) },
       { find: /^["“”]\s$/, replace: () => ({ type: "quote", props: {} }) },
       {

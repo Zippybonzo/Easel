@@ -53,3 +53,7 @@ export function shortAgo(iso: string, now = Date.now()): string {
   if (diff < 365 * DAY) return `${Math.floor(diff / (30 * DAY))}mo ago`;
   return `${Math.floor(diff / (365 * DAY))}y ago`;
 }
+
+/** `shortAgo` without the word "ago", for a card with no room to spare: "now", "5m", "2h", "3d". */
+export const shortAgoBare = (iso: string, now = Date.now()) =>
+  shortAgo(iso, now) === "just now" ? "now" : shortAgo(iso, now).replace(/ ago$/, "");

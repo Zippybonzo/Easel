@@ -68,6 +68,7 @@ import { pasteAtTop, pasteLines, undoBoundary } from "./insert-lines";
 import { guardDetachedView, liveView } from "./live-view";
 import { markdownShortcutsExtension } from "./markdown-shortcuts";
 import { atMenuItems, pageLinkItems } from "./mention-items";
+import { REMINDER_HINT, needsReminderHint } from "./natural-date";
 import { canIndentBlock, inFirstTableCell, indentBlocks, indentSelection } from "./nesting";
 import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
 import { plainPasteText } from "./paste-lines";
@@ -729,12 +730,15 @@ function CollaborativeEditor({
                   <SuggestionMenuController<(query: string) => Promise<MentionItem[]>>
                     triggerCharacter="@"
                     suggestionMenuComponent={MentionMenu}
-                    getItems={async (query): Promise<MentionItem[]> =>
-                      atMenuItems(editor, query, user.id, {
+                    getItems={async (query): Promise<MentionItem[]> => {
+                      const items = await atMenuItems(editor, query, user.id, {
                         pageId,
                         awareness: provider?.awareness ?? null,
-                      })
-                    }
+                      });
+                      return needsReminderHint(query, items.length)
+                        ? [{ title: REMINDER_HINT, kind: "reminder", hint: true, onItemClick() {} }]
+                        : items;
+                    }}
                   />
                   <SuggestionMenuController<(query: string) => Promise<EmojiItem[]>>
                     triggerCharacter=":"

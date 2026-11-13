@@ -20,6 +20,8 @@ export type MentionItem = {
   pageIcon?: any;
   pageKind?: "page" | "database";
   subtitle?: string;
+  /** Guidance, not a choice: shown as a line of text that does nothing, and keeps the menu open. */
+  hint?: boolean;
 };
 
 function MentionIcon({ item }: { item: MentionItem }) {
@@ -306,41 +308,51 @@ export function MentionMenu({
             {loadingState === "loading-initial" ? "Loading…" : "No results"}
           </div>
         ) : null}
-        {items.map((item, index) => (
-          <div key={`${item.kind}:${item.title}:${index}`}>
-            {item.group && item.group !== items[index - 1]?.group ? (
-              <div
-                className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]"
-                aria-hidden
-              >
-                {item.group}
-              </div>
-            ) : null}
-            <button
-              type="button"
-              role="option"
+        {items.map((item, index) =>
+          item.hint ? (
+            <div
+              key={`hint:${item.title}`}
               data-index={index}
-              aria-selected={index === selectedIndex}
-              className={cn(
-                "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)]",
-                index === selectedIndex && "bg-[var(--bg-hover)]",
-              )}
-              onMouseDown={(e) => e.preventDefault()}
-              {...hover(index)}
-              onClick={() => onItemClick?.(item)}
+              className="flex min-h-[30px] items-center px-2 text-[13px] text-[var(--text-secondary)]"
             >
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-                <MentionIcon item={item} />
-              </span>
-              <span className="min-w-0 flex-1 truncate">{item.title || "Untitled"}</span>
-              {item.subtitle ? (
-                <span className="ml-2 max-w-[50%] shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
-                  {item.subtitle}
-                </span>
+              {item.title}
+            </div>
+          ) : (
+            <div key={`${item.kind}:${item.title}:${index}`}>
+              {item.group && item.group !== items[index - 1]?.group ? (
+                <div
+                  className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]"
+                  aria-hidden
+                >
+                  {item.group}
+                </div>
               ) : null}
-            </button>
-          </div>
-        ))}
+              <button
+                type="button"
+                role="option"
+                data-index={index}
+                aria-selected={index === selectedIndex}
+                className={cn(
+                  "flex min-h-[30px] w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)]",
+                  index === selectedIndex && "bg-[var(--bg-hover)]",
+                )}
+                onMouseDown={(e) => e.preventDefault()}
+                {...hover(index)}
+                onClick={() => onItemClick?.(item)}
+              >
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                  <MentionIcon item={item} />
+                </span>
+                <span className="min-w-0 flex-1 truncate">{item.title || "Untitled"}</span>
+                {item.subtitle ? (
+                  <span className="ml-2 max-w-[50%] shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
+                    {item.subtitle}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+          ),
+        )}
       </div>
     </div>
   );

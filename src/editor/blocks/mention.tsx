@@ -94,7 +94,7 @@ function DateMention({
       {text}
       {reminder ? (
         <span
-          className="relative top-[2px] inline-flex text-[var(--accent)]"
+          className="easel-reminder-bell relative top-[2px] inline-flex text-[var(--accent)]"
           role="img"
           aria-label="Reminder set"
         >

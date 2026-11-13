@@ -116,6 +116,13 @@ export function Composer({
   };
 
   const open = matches.length > 0;
+  const highlighted = matches[Math.min(index, matches.length - 1)];
+  // The textarea keeps focus while the list is open, so say who the arrow keys are on.
+  const announcement = highlighted
+    ? `${index === 0 ? `${matches.length} ${matches.length === 1 ? "person" : "people"}. ` : ""}${highlighted.name}${
+        highlighted.username ? `, ${highlighted.username}` : ""
+      }, ${Math.min(index, matches.length - 1) + 1} of ${matches.length}`
+    : "";
 
   return (
     <div className={cn("relative", className)}>
@@ -144,13 +151,16 @@ export function Composer({
             >
               <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={20} />
               <span className="min-w-0 flex-1 truncate">{m.name}</span>
-              <span className="max-w-[40%] shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
+              <span className="max-w-[40%] shrink-0 truncate text-[12px] text-[var(--text-secondary)]">
                 {m.username}
               </span>
             </button>
           ))}
         </div>
       ) : null}
+      <div role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
       <div
         aria-busy={busy || undefined}
         className="flex items-end gap-1 rounded-[8px] bg-[var(--bg-input)] py-1 pl-2 pr-1 shadow-[inset_0_0_0_1px_var(--border)] transition-shadow focus-within:shadow-[var(--shadow-focus)]"

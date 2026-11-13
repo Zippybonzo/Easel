@@ -150,6 +150,12 @@ export function ShareDialog({
       .finally(() => setLoading(false));
   }, [open, pageId]);
 
+  // The field only exists once the lists have loaded, so the dialog's own focus lands on a tab:
+  // move it to the search field, and Share, type a name, Enter works without the mouse.
+  useEffect(() => {
+    if (open && !loading && canShare && tab === "share") searchRef.current?.focus();
+  }, [open, loading, canShare, tab]);
+
   const setRole = async (row: { subjectType: string; subjectId: string }, role: string) => {
     if (role === "none") {
       await apiDelete(

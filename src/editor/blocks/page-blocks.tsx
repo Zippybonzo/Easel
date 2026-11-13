@@ -12,7 +12,7 @@ import { defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useEaselEditorContext } from "./editor-context";
 
 type PageRef = {
@@ -21,6 +21,14 @@ type PageRef = {
   icon: any;
   kind: "page" | "database";
   archived?: boolean;
+};
+
+const parseIcon = (raw: string | null): any => {
+  try {
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
 };
 
 const SUMMARY_TTL_MS = 60_000;
@@ -174,47 +182,47 @@ function PageSearchPicker({
   // came from (as in Quick find).
   const { pageId: hereId } = useEaselEditorContext();
 
+  // A slow answer to an earlier query must not replace the answer to the current one.
+  const latest = useRef(0);
+
   const search = useMemo(
     () =>
       debounce((q: string) => {
+        const mine = ++latest.current;
+        const settle = (list: PageHit[] | null) => {
+          if (mine !== latest.current) return;
+          setResults(list ?? []);
+          setFailed(!list);
+          setLoading(false);
+        };
         if (!q.trim()) {
           apiGet<{ id: string; title: string; icon_json: string | null }[]>("/api/pages/recent")
-            .then((recent) => {
-              setResults(
+            .then((recent) =>
+              settle(
                 recent
                   .filter((r) => r.id !== hereId)
                   .map((r) => ({
                     id: r.id,
                     title: r.title,
-                    icon: r.icon_json ? JSON.parse(r.icon_json) : null,
+                    icon: parseIcon(r.icon_json),
                     kind: "page" as const,
                   })),
-              );
-              setFailed(false);
-            })
-            .catch(() => {
-              setResults([]);
-              setFailed(true);
-            })
-            .finally(() => setLoading(false));
+              ),
+            )
+            .catch(() => settle(null));
           return;
         }
         apiGet<{ hits: { pageId: string; title: string; icon: any; kind: "page" | "database" }[] }>(
           `/api/search?q=${encodeURIComponent(q)}&limit=20`,
         )
-          .then((r) => {
-            setResults(
+          .then((r) =>
+            settle(
               r.hits
                 .filter((h) => h.pageId !== hereId)
                 .map((h) => ({ id: h.pageId, title: h.title, icon: h.icon, kind: h.kind })),
-            );
-            setFailed(false);
-          })
-          .catch(() => {
-            setResults([]);
-            setFailed(true);
-          })
-          .finally(() => setLoading(false));
+            ),
+          )
+          .catch(() => settle(null));
       }, 200),
     [hereId],
   );
@@ -258,7 +266,7 @@ function PageSearchPicker({
               </button>
             ))
           ) : (
-            <div className="px-2 py-3 text-center text-[13px] text-[var(--text-tertiary)] [text-wrap:pretty]">
+            <div className="px-2 py-3 text-center text-[13px] text-[var(--text-secondary)] [text-wrap:pretty]">
               {loading
                 ? "Searching…"
                 : failed

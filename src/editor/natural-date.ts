@@ -233,3 +233,14 @@ export function dateSuggestions(query: string, now: Date = new Date()): DateSugg
     out.unshift(suggestion(`parsed:${isoDay(parsed)}`, formatLongDate(parsed), parsed, ""));
   return out;
 }
+
+/**
+ * "@remind me next friday" is typed a letter at a time, and the words in between ("next",
+ * "in 3") are no date yet, so nothing matches and BlockNote closes the menu a few letters in.
+ * A reminder query with no date yet gets this line of guidance instead, which keeps it open.
+ */
+export const REMINDER_HINT = "Add a day, like friday, next week or in 3 days";
+
+export function needsReminderHint(query: string, shown: number): boolean {
+  return shown === 0 && /^remind\b/i.test(query.trim());
+}

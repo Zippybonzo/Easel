@@ -2038,6 +2038,13 @@ html[data-easel-resizing] * {
   text-decoration-color: var(--text-tertiary);
 }
 
+/* A ticked to-do's reminders are on hold, so their bells stop looking armed. */
+.easel-editor
+  .bn-block-content[data-content-type="checkListItem"][data-checked="true"]
+  .easel-reminder-bell {
+  color: var(--text-secondary);
+}
+
 /* ---------------------------------------------------------------- *
  * Block selection (drag from the margin, or from text across blocks)
  * ---------------------------------------------------------------- */

@@ -1,4 +1,10 @@
-import { changedSinceVisit, leadWithChanged, shortAgo, shortName } from "@/lib/changed-since";
+import {
+  changedSinceVisit,
+  leadWithChanged,
+  shortAgo,
+  shortAgoBare,
+  shortName,
+} from "@/lib/changed-since";
 import { describe, expect, it } from "vitest";
 
 const page = (over: Partial<Parameters<typeof changedSinceVisit>[0]> = {}) => ({
@@ -48,5 +54,16 @@ describe("changed since you looked", () => {
     expect(ago(120 * 86_400_000)).toBe("4mo ago");
     expect(ago(400 * 86_400_000)).toBe("1y ago");
     expect(shortAgo(new Date(now + 60_000).toISOString(), now)).toBe("just now");
+  });
+});
+
+describe("shortAgoBare", () => {
+  const now = Date.parse("2026-11-13T12:00:00Z");
+  const bare = (ms: number) => shortAgoBare(new Date(now - ms).toISOString(), now);
+  it("drops the word ago so a card has room for the time", () => {
+    expect(bare(10_000)).toBe("now");
+    expect(bare(5 * 60_000)).toBe("5m");
+    expect(bare(3 * 3_600_000)).toBe("3h");
+    expect(bare(2 * 86_400_000)).toBe("2d");
   });
 });
