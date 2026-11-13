@@ -28,7 +28,7 @@ const KINDS: { key: string; label: string; description: string }[] = [
   {
     key: "access_request",
     label: "Access requests",
-    description: "Someone asks for access to your page.",
+    description: "Someone asks for a page you can share, or to join your teamspace.",
   },
   {
     key: "access_granted",

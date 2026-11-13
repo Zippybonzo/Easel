@@ -498,14 +498,42 @@ async function verifyTurnstile(secret: string, token: string, ip?: string): Prom
   return data.success;
 }
 
-export async function formResponses(viewId: string, databaseId: string, limit = 200) {
-  return all<any>(
+/**
+ * The latest responses, newest first, leaving out rows in Trash. Each carries `preview`: its
+ * first answer in question order, so a form that doesn't ask for the title still lists
+ * responses by what they say rather than as a column of "Untitled".
+ */
+export async function formResponses(
+  viewId: string,
+  databaseId: string,
+  questionPropertyIds: string[] = [],
+  limit = 200,
+) {
+  const rows = await all<any>(
     `SELECT s.*, p.title, p.properties_cache_json, u.username, u.global_name, u.avatar_url
      FROM form_submissions s JOIN pages p ON p.id = s.page_id
      LEFT JOIN users u ON u.id = s.submitted_by
-     WHERE s.form_view_id = ? AND p.database_id = ? ORDER BY s.submitted_at DESC LIMIT ?`,
+     WHERE s.form_view_id = ? AND p.database_id = ? AND p.archived = 0
+     ORDER BY s.submitted_at DESC LIMIT ?`,
     [viewId, databaseId, limit],
   );
+  return rows.map(({ properties_cache_json, ...row }) => ({
+    ...row,
+    preview: responsePreview(properties_cache_json, questionPropertyIds),
+  }));
+}
+
+export function responsePreview(cacheJson: string | null, propertyIds: string[]): string | null {
+  let cache: Record<string, unknown> = {};
+  try {
+    cache = cacheJson ? JSON.parse(cacheJson) : {};
+  } catch {}
+  for (const id of propertyIds) {
+    const value = cache[id];
+    const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+    if (text) return text.slice(0, 200);
+  }
+  return null;
 }
 
 async function submittedPageIds(viewId: string, databaseId: string): Promise<string[]> {

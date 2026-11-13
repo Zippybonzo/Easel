@@ -434,8 +434,16 @@ export async function resolveAccessRequest(
     await setStatus("pending");
     return { status: "pending", role: null };
   }
+  // Answered, wherever it was answered from: the approver's own Inbox item is done with.
+  const markAnswered = () =>
+    run(
+      `UPDATE notifications SET read_at = ? WHERE user_id = ? AND kind = 'access_request'
+       AND page_id = ? AND actor_id = ? AND read_at IS NULL`,
+      [nowIso(), actorId, req.pageId, req.userId],
+    );
   if (status === "denied") {
     await setStatus("denied");
+    await markAnswered();
     return { status: "denied", role: null };
   }
 
@@ -459,6 +467,7 @@ export async function resolveAccessRequest(
     );
   }
   await setStatus("granted");
+  await markAnswered();
   return { status: "granted", role: given, alreadyHadAccess };
 }
 

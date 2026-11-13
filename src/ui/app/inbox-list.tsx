@@ -6,7 +6,6 @@ import {
   type InboxFilter,
   type InboxItem,
   countUnread,
-  filterInbox,
   markInboxRead,
   markInboxUnread,
   parseJsonField,
@@ -125,11 +124,14 @@ export function InboxRow({
   onOpen,
   onMarkRead,
   onMarkUnread,
+  onAnswered,
 }: {
   item: InboxItem;
   onOpen: (item: InboxItem, event: React.MouseEvent) => void;
   onMarkRead?: (item: InboxItem) => void;
   onMarkUnread?: (item: InboxItem) => void;
+  /** A request was answered in place (it is read now, but should stay where it is). */
+  onAnswered?: (item: InboxItem) => void;
 }) {
   const { workspace } = useWorkspace();
   const { openPanel } = useShell();
@@ -153,6 +155,11 @@ export function InboxRow({
   // Every row has the same button, so its name says which notification it acts on.
   const subject = item.page_title || item.global_name || item.username || "notification";
   const toggleLabel = `${unread ? "Mark as read" : "Mark as unread"}: ${subject}`;
+  // The buttons give way to the answer, so focus goes back to the row rather than the page.
+  const answered = () => {
+    (onAnswered ?? onMarkRead)?.(item);
+    requestAnimationFrame(() => linkRef.current?.focus());
+  };
   return (
     <EntriesContextMenu
       entries={[
@@ -268,14 +275,14 @@ export function InboxRow({
           <InboxAccessRequestActions
             request={request}
             name={item.global_name || item.username || "Someone"}
-            onAnswered={() => onMarkRead?.(item)}
+            onAnswered={answered}
           />
         ) : join && item.actor_id ? (
           <InboxJoinRequestActions
             join={join}
             userId={item.actor_id}
             name={item.global_name || item.username || "Someone"}
-            onAnswered={() => onMarkRead?.(item)}
+            onAnswered={answered}
           />
         ) : null}
         {toggleRead ? (
@@ -405,7 +412,9 @@ function InboxJoinRequestActions({
 export function InboxList({ notifications }: { notifications: InboxItem[] }) {
   const [items, setItems] = useState(notifications);
   const [tab, setTab] = useState<InboxFilter>("unread");
-  const shown = filterInbox(items, tab);
+  // Requests answered here stay in Unread until the view changes, showing their answer.
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
+  const shown = tab === "unread" ? items.filter((i) => !i.read_at || answered.has(i.id)) : items;
   const apply = useCallback((ids?: string[]) => setItems((prev) => markInboxRead(prev, ids)), []);
   const applyUnread = useCallback(
     (ids: string[]) => setItems((prev) => markInboxUnread(prev, ids)),
@@ -421,7 +430,10 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
           <button
             type="button"
             key={t}
-            onClick={() => setTab(t)}
+            onClick={() => {
+              setTab(t);
+              setAnswered(new Set());
+            }}
             aria-pressed={tab === t}
             className={cn(
               "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px]",
@@ -458,6 +470,10 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
             onOpen={(item) => void markRead(item, sameThreadUnread(items, item))}
             onMarkRead={(item) => void markRead(item)}
             onMarkUnread={(item) => void markUnread(item)}
+            onAnswered={(item) => {
+              setAnswered((prev) => new Set(prev).add(item.id));
+              void markRead(item);
+            }}
           />
         ))
       ) : (

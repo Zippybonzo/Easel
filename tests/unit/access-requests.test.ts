@@ -270,6 +270,20 @@ describe("answering a request", () => {
     expect(await rows(env, "SELECT status FROM access_requests")).toEqual([{ status: "granted" }]);
   });
 
+  it("marks the approver's own inbox item read, wherever they answered", async () => {
+    await requestAccess("secret", "kit");
+    await deliver("access_request");
+    expect(
+      (await rows(env, "SELECT read_at FROM notifications WHERE user_id = 'alice'"))[0],
+    ).toEqual({ read_at: null });
+    await resolveAccessRequest(requestId, "granted", "edit", "alice");
+    const [note] = await rows<{ read_at: string | null }>(
+      env,
+      "SELECT read_at FROM notifications WHERE user_id = 'alice'",
+    );
+    expect(note!.read_at).not.toBeNull();
+  });
+
   it("denies quietly", async () => {
     await resolveAccessRequest(requestId, "denied", "edit", "alice");
     expect(sent.filter((j) => j.body.type === "notify")).toEqual([]);

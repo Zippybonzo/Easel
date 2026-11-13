@@ -704,15 +704,14 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     const lane: (PropertyDTO | undefined)[] = columns.byName ? [] : [...visibleProps];
     try {
       for (const [j, target] of columns.targets.entries()) {
-        let property = target && !isNewColumn(target) ? target : undefined;
         if (isNewColumn(target)) {
-          ({ property } = await apiPost<{ property: PropertyDTO }>(
+          const { property } = await apiPost<{ property: PropertyDTO }>(
             `/api/databases/${database.pageId}/properties`,
             target,
-          ));
+          );
           made.push(property);
-        }
-        lane[anchor.c + j] = property;
+          lane[anchor.c + j] = property;
+        } else lane[anchor.c + j] = target ?? undefined;
       }
     } catch (e) {
       for (const property of made)

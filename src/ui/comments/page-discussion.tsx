@@ -10,6 +10,7 @@ import { useToast } from "../toast";
 import { CommentRow } from "./comment-item";
 import { Composer, type Member } from "./composer";
 import { groupThreads } from "./draft";
+import { type PostedComment, useMentionAccessNote } from "./mention-access";
 
 /**
  * Comments on the page as a whole (not on a block), shown inline as part of a database row's
@@ -21,6 +22,7 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
   const confirm = useConfirm();
   const [comments, setComments] = useState<CommentDTO[] | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
+  const noteAccess = useMentionAccessNote(pageId, members);
   const moderator = user.role === "owner" || user.role === "admin";
 
   const load = useCallback(
@@ -82,7 +84,10 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
     });
   };
   const post = (body: any[], threadId?: string) =>
-    apiPost(`/api/pages/${pageId}/comments`, { body, ...(threadId ? { threadId } : {}) });
+    apiPost<PostedComment>(`/api/pages/${pageId}/comments`, {
+      body,
+      ...(threadId ? { threadId } : {}),
+    }).then(noteAccess);
 
   return (
     <section aria-label="Comments" className="mt-2">

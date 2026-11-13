@@ -23,6 +23,7 @@ import {
 } from "./compose-request";
 import { Composer, type Member } from "./composer";
 import { type ThreadFilter, filterThreads, groupThreads } from "./draft";
+import { type PostedComment, useMentionAccessNote } from "./mention-access";
 
 /** The comment a `#comment-…` link points at, if the URL has one. */
 const commentInUrl = () =>
@@ -163,6 +164,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
     });
   }, [comments, focus, toast]);
 
+  const noteAccess = useMentionAccessNote(pageId, members);
   const threads = useMemo(() => groupThreads(comments ?? []), [comments]);
   const list = useMemo(() => filterThreads(threads, filter), [threads, filter]);
 
@@ -180,11 +182,11 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
   if (!comments) return <PersonRowsSkeleton rows={3} />;
 
   const post = (body: any[], threadId?: string, blockId?: string | null) =>
-    apiPost(`/api/pages/${pageId}/comments`, {
+    apiPost<PostedComment>(`/api/pages/${pageId}/comments`, {
       body,
       ...(threadId ? { threadId } : {}),
       ...(blockId ? { blockId } : {}),
-    });
+    }).then(noteAccess);
 
   const copyLink = async (id: string) => {
     try {

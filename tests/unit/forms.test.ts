@@ -654,3 +654,19 @@ describe("workspace isolation", () => {
     await expect(sendAnon({ [titleId]: text("x") })).rejects.toMatchObject({ status: 404 });
   });
 });
+
+describe("reading responses", () => {
+  it("names each response by its first answer and leaves out rows in Trash", async () => {
+    const { formResponses } = await import("@/server/db/queries/forms");
+    const { archivePage } = await import("@/server/db/queries/pages");
+    await setup({}, [question("q-details", details), question("q-flag", flag)]);
+    const kept = await sendAnon({ [details]: "Printer   on fire", [flag]: true });
+    const binned = await sendAnon({ [details]: "Old one" });
+    await archivePage(binned.pageId!, "alice", true);
+    const list = await formResponses(viewId, databaseId, [details]);
+    expect(list.map((r: any) => [r.page_id, r.preview])).toEqual([
+      [kept.pageId, "Printer on fire"],
+    ]);
+    expect(list[0]).not.toHaveProperty("properties_cache_json");
+  });
+});

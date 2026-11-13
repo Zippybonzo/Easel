@@ -1,5 +1,6 @@
 "use client";
 
+import { useDatabase } from "@/database/ui/context";
 import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { Avatar } from "@/ui/avatar";
@@ -16,6 +17,7 @@ type Summary = {
 };
 
 export function FormResponses({ viewId }: { viewId: string }) {
+  const { openRow } = useDatabase();
   const [responses, setResponses] = useState<any[] | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [tab, setTab] = useState<"responses" | "summary">("responses");
@@ -91,9 +93,12 @@ export function FormResponses({ viewId }: { viewId: string }) {
         <div className="flex flex-col">
           {responses.length
             ? responses.map((r) => (
-                <div
+                // Each response is a row of the database: opening it shows every answer.
+                <button
+                  type="button"
                   key={r.id}
-                  className="flex min-h-[38px] items-center gap-2 border-b border-[var(--border)] py-1.5 text-[14px] last:border-b-0"
+                  onClick={() => openRow(r.page_id)}
+                  className="easel-hover -mx-1.5 flex min-h-[38px] items-center gap-2 rounded-[8px] border-b border-[var(--border)] px-1.5 py-1.5 text-left text-[14px] last:border-b-0 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] [@media(pointer:coarse)]:min-h-[44px]"
                 >
                   <Avatar
                     name={r.global_name || r.username || "Anonymous"}
@@ -101,11 +106,13 @@ export function FormResponses({ viewId }: { viewId: string }) {
                     userId={r.submitted_by ?? "anon"}
                     size={22}
                   />
-                  <span className="min-w-0 flex-1 truncate">{r.title || "Untitled"}</span>
-                  <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]">
+                  <span className="min-w-0 flex-1 truncate">
+                    {r.title || r.preview || "Untitled response"}
+                  </span>
+                  <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-secondary)]">
                     {relativeTime(r.submitted_at)}
                   </span>
-                </div>
+                </button>
               ))
             : empty}
         </div>

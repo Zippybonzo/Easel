@@ -9,10 +9,14 @@ export const openShortcutsHelp = () => window.dispatchEvent(new Event(OPEN_SHORT
 
 type Row = { label: string; keys: string[][] };
 
+/** "Turn into": ⌘⌥ and a digit on a Mac, Ctrl+Shift and a digit elsewhere. */
+const turnInto = (...digits: string[]) =>
+  digits.map((digit) => (isMac ? ["Mod", "Alt", digit] : ["Ctrl", "Shift", digit]));
+
 /**
  * Every combination here is handled somewhere in the app; keep it beside them: the shell
- * (`shell.tsx`), quick find (`quick-find.tsx`), the editor (`src/editor/editor.tsx` and
- * BlockNote's own block shortcuts) and toasts (`src/ui/toast.tsx`).
+ * (`shell.tsx`), quick find (`quick-find.tsx`), the editor (`src/editor/**`) and toasts
+ * (`src/ui/toast.tsx`).
  */
 const GROUPS: { title: string; rows: Row[] }[] = [
   {
@@ -26,7 +30,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { label: "Settings", keys: [["Mod", ","]] },
       { label: "Switch between light and dark", keys: [["Mod", "Shift", "L"]] },
       { label: "Undo the last action", keys: [["Mod", "Z"]] },
-      { label: "Keyboard shortcuts", keys: [["Mod", "/"]] },
+      { label: "Keyboard shortcuts", keys: [["Mod", "/"], ["?"]] },
     ],
   },
   {
@@ -55,21 +59,37 @@ const GROUPS: { title: string; rows: Row[] }[] = [
           ["Mod", "U"],
         ],
       },
+      { label: "Indent or outdent", keys: [["Tab"], ["Shift", "Tab"]] },
+      { label: "Comment", keys: [["Mod", "Shift", "M"]] },
+    ],
+  },
+  {
+    title: "Blocks",
+    rows: [
+      { label: "Select the current block", keys: [["Esc"]] },
+      { label: "Move the selection", keys: [["↑"], ["↓"]] },
       {
-        label: "Heading 1, 2, 3",
+        label: "Extend the selection",
         keys: [
-          ["Mod", "Alt", "1"],
-          ["Mod", "Alt", "2"],
-          ["Mod", "Alt", "3"],
+          ["Shift", "↑"],
+          ["Shift", "↓"],
         ],
       },
-      { label: "Bulleted list", keys: [["Mod", "Shift", "8"]] },
-      { label: "Numbered list", keys: [["Mod", "Shift", "7"]] },
-      { label: "To-do list", keys: [["Mod", "Shift", "9"]] },
-      { label: "Indent or outdent", keys: [["Tab"], ["Shift", "Tab"]] },
-      { label: "Duplicate the block", keys: [["Mod", "D"]] },
-      { label: "Comment", keys: [["Mod", "Shift", "M"]] },
+      { label: "Edit the selected block", keys: [["Enter"]] },
+      {
+        label: "Move blocks up or down",
+        keys: [
+          ["Mod", "Shift", "↑"],
+          ["Mod", "Shift", "↓"],
+        ],
+      },
+      { label: "Duplicate", keys: [["Mod", "D"]] },
+      { label: "Block actions", keys: [["Mod", "/"]] },
       { label: "Copy a link to the block", keys: [["Alt", "Shift", "L"]] },
+      { label: "Turn into text", keys: turnInto("0") },
+      { label: "Turn into heading 1, 2, 3", keys: turnInto("1", "2", "3") },
+      { label: "Turn into to-do, bulleted, numbered list", keys: turnInto("4", "5", "6") },
+      { label: "Turn into toggle, code, page", keys: turnInto("7", "8", "9") },
     ],
   },
 ];

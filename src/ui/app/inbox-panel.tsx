@@ -41,6 +41,8 @@ export function InboxPanel({
   const workspaceId = workspace.id;
   const [present, setPresent] = useState(open);
   const [filter, setFilter] = useState<InboxFilter>("unread");
+  // Requests answered here stay in Unread until the panel closes, showing their answer.
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
   const [menuOpen, setMenuOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -64,6 +66,7 @@ export function InboxPanel({
 
   useEffect(() => {
     if (open) return;
+    setAnswered(new Set());
     const timer = setTimeout(() => setPresent(false), EXIT_MS);
     return () => clearTimeout(timer);
   }, [open]);
@@ -127,7 +130,11 @@ export function InboxPanel({
 
   if (!present) return null;
 
-  const shown = items ? filterInbox(items, filter) : [];
+  const shown = items
+    ? filter === "unread"
+      ? items.filter((item) => !item.read_at || answered.has(item.id))
+      : filterInbox(items, filter)
+    : [];
   const hasUnread = unreadCount > 0 || (items ? countUnread(items) > 0 : false);
 
   return (
@@ -167,7 +174,10 @@ export function InboxPanel({
             <MenuLabel>Show</MenuLabel>
             <MenuRadioGroup
               value={filter}
-              onValueChange={(value) => setFilter(value as InboxFilter)}
+              onValueChange={(value) => {
+                setFilter(value as InboxFilter);
+                setAnswered(new Set());
+              }}
             >
               <MenuRadioItem value="unread">Unread</MenuRadioItem>
               <MenuRadioItem value="all">All</MenuRadioItem>
@@ -223,6 +233,10 @@ export function InboxPanel({
                 onOpen={openItem}
                 onMarkRead={(row) => void markRead(row)}
                 onMarkUnread={(row) => void markUnread(row)}
+                onAnswered={(row) => {
+                  setAnswered((prev) => new Set(prev).add(row.id));
+                  void markRead(row);
+                }}
               />
             ))
           ) : (

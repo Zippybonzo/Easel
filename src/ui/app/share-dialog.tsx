@@ -220,6 +220,7 @@ export function ShareDialog({
     );
     return [...people, ...teams].slice(0, 20);
   }, [candidates, shares, viewer.id, query, presence, pageId, around, recent]);
+  const offersTeamspaces = candidates.some((c) => c.kind === "teamspace");
   const highlighted = Math.min(active, Math.max(suggestions.length - 1, 0));
   const showList = listOpen && suggestions.length > 0;
 
@@ -378,7 +379,11 @@ export function ShareDialog({
                         void loadRequests(pageId)
                           .then(setRequests)
                           .catch(() => {});
-                      else setRequests((prev) => prev.filter((x) => x.id !== r.id));
+                      else {
+                        setRequests((prev) => prev.filter((x) => x.id !== r.id));
+                        // The row goes; keep focus in the dialog, where the next person is added.
+                        requestAnimationFrame(() => searchRef.current?.focus());
+                      }
                       void reloadShares();
                     }}
                   />
@@ -394,8 +399,8 @@ export function ShareDialog({
               />
               <Input
                 ref={searchRef}
-                placeholder="Search people and teamspaces…"
-                aria-label="Search people and teamspaces"
+                placeholder={offersTeamspaces ? "Search people and teamspaces…" : "Search people…"}
+                aria-label={offersTeamspaces ? "Search people and teamspaces" : "Search people"}
                 role="combobox"
                 aria-autocomplete="list"
                 aria-expanded={showList}
@@ -457,7 +462,7 @@ export function ShareDialog({
             </div>
           ) : null}
 
-          <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+          <div className="mb-2 text-[12px] font-medium text-[var(--text-secondary)]">
             General access
           </div>
           {isPrivate ? (
@@ -493,7 +498,7 @@ export function ShareDialog({
             </div>
           )}
 
-          <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+          <div className="mb-2 text-[12px] font-medium text-[var(--text-secondary)]">
             People with access
           </div>
           <div className="flex flex-col">
@@ -718,7 +723,7 @@ function GuestInvites({ pageId }: { pageId: string }) {
   return (
     <div className="mt-4 border-t border-[var(--border)] pt-3">
       <div className="flex items-center gap-2">
-        <span className="flex-1 text-[12px] font-medium text-[var(--text-tertiary)]">Guests</span>
+        <span className="flex-1 text-[12px] font-medium text-[var(--text-secondary)]">Guests</span>
         <Button
           size="xs"
           variant="subtle"

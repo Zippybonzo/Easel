@@ -1,7 +1,12 @@
 import { badRequest } from "@/lib/errors";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { first } from "@/server/db/client";
-import { createComment, listComments } from "@/server/db/queries/comments";
+import {
+  collectMentions,
+  createComment,
+  listComments,
+  usersWhoCanView,
+} from "@/server/db/queries/comments";
 import { broadcastToPage } from "@/server/durable-objects/client";
 import { requirePermission } from "@/server/permissions";
 import { z } from "zod";
@@ -24,7 +29,7 @@ export const GET = route(async (_request, { params }) => {
 export const POST = route(async (request, { params }) => {
   const { pageId } = await params;
   const { user } = await requireAuthContext();
-  await requirePermission(user, pageId, "comment");
+  const level = await requirePermission(user, pageId, "comment");
   const input = await parseBody(request, body);
   if (
     input.threadId &&
@@ -44,5 +49,16 @@ export const POST = route(async (request, { params }) => {
     throw badRequest("That comment is not on this page");
   const comment = await createComment({ ...input, pageId, authorId: user.id });
   await broadcastToPage(pageId, "comments_changed");
-  return json({ comment }, { status: 201 });
+  // People @-mentioned here who can't open the page aren't notified: say so, so the author
+  // can share it with them (when they can share) instead of waiting for an answer.
+  const mentioned = collectMentions(input.body).filter((id) => id !== user.id);
+  const viewers = mentioned.length ? await usersWhoCanView(pageId, mentioned) : new Set<string>();
+  return json(
+    {
+      comment,
+      cantOpen: mentioned.filter((id) => !viewers.has(id)),
+      canShare: level === "full",
+    },
+    { status: 201 },
+  );
 });

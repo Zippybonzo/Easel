@@ -611,7 +611,8 @@ describe("POST /api/databases/[databaseId]/rows/bulk", () => {
     expect(history.length).toBeGreaterThanOrEqual(5);
     const byRow = new Map<string, RowDTO>(body.rows.map((r: RowDTO) => [r.id, r]));
     expect(byRow.get(rowB)!.values[personId]).toEqual(["alice", "bob"]);
-    expect(env.jobs.filter((j) => j.body.type === "recompute")).toHaveLength(1);
+    // Two rows: their formulas and rollups are worked out in the request, not queued.
+    expect(env.jobs.filter((j) => j.body.type === "recompute")).toHaveLength(0);
   });
 
   it("creates rows in the database's workspace with values", async () => {

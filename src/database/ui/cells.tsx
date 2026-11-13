@@ -1456,6 +1456,18 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
     };
   }, [open, query, property.config?.targetDatabaseId]);
 
+  // What's linked comes first, as in Notion, so it can be unlinked without a search.
+  const listed = query.trim()
+    ? results
+    : [
+        ...shown.map((id) => ({
+          id,
+          title: pageRefs.get(id)?.title ?? "",
+          icon: pageRefs.get(id)?.icon,
+        })),
+        ...results.filter((r) => !ids.includes(r.id)),
+      ];
+
   const content = shown.length ? (
     <span className="flex flex-wrap gap-1">
       {shown.map((id) => (
@@ -1512,7 +1524,7 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
             !property.config?.targetDatabaseId && "hidden",
           )}
         >
-          {results.map((r) => (
+          {listed.map((r) => (
             <button
               type="button"
               key={r.id}
@@ -1529,7 +1541,7 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
               ) : null}
             </button>
           ))}
-          {!results.length && !query.trim() ? (
+          {!listed.length && !query.trim() ? (
             <p className={pickerEmptyClass}>
               {loaded ? "No pages yet. Type a title to create one." : "Loading…"}
             </p>
