@@ -44,6 +44,17 @@ describe("inbox targets", () => {
     expect(inboxHref(item("a", null, { page: null }), "/w/easel")).toBe("/w/easel");
   });
 
+  it("links a teamspace join request or invite to the teamspace", () => {
+    expect(
+      inboxHref(
+        item("a", { teamspaceId: "T 1", snippet: "Kit asked to join" }, { page: null }),
+        "/w/easel",
+      ),
+    ).toBe("/w/easel/teamspaces/T%201");
+    // A page notification that happens to carry a teamspace still opens the page.
+    expect(inboxHref(item("a", { teamspaceId: "T1" }), "/w/easel")).toBe("/P1");
+  });
+
   it("links a mention in the page body to its block", () => {
     expect(inboxHref(item("a", { source: "page", blockId: "B1", snippet: "hi" }), "/w/easel")).toBe(
       "/P1#block-B1",

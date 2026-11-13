@@ -55,6 +55,47 @@ export const TURN_INTO_SPECIAL: [
   ["Synced block", "synced", RefreshCw],
 ];
 
+/** Notion's turn-into keys: ⌘⌥ and a digit on a Mac, Ctrl+Shift and a digit elsewhere. */
+export const TURN_INTO_DIGITS: Record<string, string> = {
+  Text: "0",
+  "Heading 1": "1",
+  "Heading 2": "2",
+  "Heading 3": "3",
+  "To-do list": "4",
+  "Bulleted list": "5",
+  "Numbered list": "6",
+  "Toggle list": "7",
+  Code: "8",
+  Page: "9",
+};
+
+/** The shortcut hint for a Turn into entry, in `formatCombo` form. */
+export function turnIntoCombo(label: string, mac: boolean): string | undefined {
+  const digit = TURN_INTO_DIGITS[label];
+  return digit ? `${mac ? "Mod+Alt" : "Mod+Shift"}+${digit}` : undefined;
+}
+
+type KeyLike = Pick<
+  KeyboardEvent,
+  "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "isComposing"
+>;
+
+/**
+ * The Turn into entry a key press asks for, or null. Matched on the physical key, so it works
+ * whatever the layout puts on the digit row. Ctrl+Alt is never used off a Mac: on Windows that
+ * is AltGr, which types characters such as { and [ on many layouts.
+ */
+export function turnIntoFromKey(event: KeyLike, mac: boolean): string | null {
+  if (event.isComposing) return null;
+  const digit = /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1];
+  if (!digit) return null;
+  const combo = mac
+    ? event.metaKey && event.altKey && !event.ctrlKey && !event.shiftKey
+    : event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey;
+  if (!combo) return null;
+  return Object.keys(TURN_INTO_DIGITS).find((label) => TURN_INTO_DIGITS[label] === digit) ?? null;
+}
+
 export const TEXT_TYPES = new Set([
   "paragraph",
   "heading",

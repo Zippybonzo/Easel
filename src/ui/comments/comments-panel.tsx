@@ -195,11 +195,24 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
     }
   };
 
-  const toggleResolved = (root: CommentDTO) =>
-    attempt(async () => {
-      await apiPost(`/api/comments/${root.id}/resolve`, { pageId, resolved: !root.resolved });
-      toast(root.resolved ? "Thread reopened" : "Thread resolved");
-    }, "Could not update the thread");
+  // The thread moves at once (out of Open when resolved), and the toast can take it back.
+  const setResolved = (root: CommentDTO, resolved: boolean) => {
+    setComments((prev) =>
+      prev ? prev.map((c) => (c.threadId === root.threadId ? { ...c, resolved } : c)) : prev,
+    );
+    return attempt(
+      () => apiPost(`/api/comments/${root.id}/resolve`, { pageId, resolved }),
+      "Could not update the thread",
+    );
+  };
+
+  const toggleResolved = async (root: CommentDTO) => {
+    const resolved = !root.resolved;
+    if (!(await setResolved(root, resolved))) return;
+    toast(resolved ? "Thread resolved" : "Thread reopened", {
+      action: { label: "Undo", onClick: () => void setResolved(root, !resolved) },
+    });
+  };
 
   const remove = async (comment: CommentDTO, isRoot: boolean) => {
     const ok = await confirm({
@@ -243,7 +256,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
             >
               {f.label}
               {count ? (
-                <span className="text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
+                <span className="text-[12px] font-normal tabular-nums text-[var(--text-secondary)]">
                   {count}
                 </span>
               ) : null}
@@ -285,7 +298,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
                 className="mx-2 mb-1 rounded-[12px] px-2 py-1.5 transition-colors hover:bg-[var(--bg-sidebar)] focus-within:bg-[var(--bg-sidebar)]"
               >
                 {root.resolved ? (
-                  <div className="mb-0.5 flex items-center gap-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+                  <div className="mb-0.5 flex items-center gap-1 text-[12px] font-medium text-[var(--text-secondary)]">
                     <Check size={14} aria-hidden />
                     Resolved
                   </div>

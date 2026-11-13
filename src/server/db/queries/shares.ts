@@ -1,19 +1,26 @@
-import { notFound } from "@/lib/errors";
+import { conflict, notFound } from "@/lib/errors";
 import { newId, slugify } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
+import { type SessionUser, boundWorkspaceId } from "../../auth/session";
 import { sessionUserById } from "../../files";
 import { SHARE_DELAY_SECONDS } from "../../notifications/deferred";
-import { bumpPermissionVersion, requirePermission } from "../../permissions/resolve";
+import {
+  bumpPermissionVersion,
+  requirePermission,
+  resolvePagePermissions,
+} from "../../permissions/resolve";
+import { atLeast } from "../../permissions/types";
 import { enqueue } from "../../queue/producer";
 import {
   activeMemberIds,
+  getMembership,
   getWorkspaceById,
   getWorkspaceBySlug,
   isUsable,
 } from "../../tenancy/workspaces";
 import { publicSharingEnabled } from "../../workspace-policy";
-import { all, db, first } from "../client";
+import { all, db, first, run } from "../client";
 import { type ShareRole, accessRequests, pageShares, pages, publishedPages } from "../schema";
 import { recordActivity } from "./activity";
 import { workspaceOfPage } from "./lookup";
@@ -38,6 +45,30 @@ export async function listShares(pageId: string) {
     name: r.global_name || r.username || r.teamspace_name || null,
     avatarUrl: r.avatar_url ?? null,
   }));
+}
+
+/**
+ * Where a page sits, for what Share can honestly offer: a private page (or anything beneath
+ * one) opens only for its private owner and people shared with it by name, so "Everyone in the
+ * workspace" and teamspaces do nothing there; elsewhere a teamspace share only changes what
+ * the page's own teamspace grants (docs/permissions.md).
+ */
+export async function shareScope(
+  pageId: string,
+): Promise<{ private: boolean; teamspaceId: string | null }> {
+  const root = await first<{ parent_type: string; teamspace_id: string | null }>(
+    `WITH RECURSIVE chain(id, parent_type, parent_id, teamspace_id, depth) AS (
+       SELECT id, parent_type, parent_id, teamspace_id, 0 FROM pages WHERE id = ?
+       UNION ALL
+       SELECT p.id, p.parent_type, p.parent_id, p.teamspace_id, chain.depth + 1
+       FROM pages p JOIN chain ON p.id = chain.parent_id
+       WHERE chain.parent_type IN ('page','database') AND chain.depth < 64
+     )
+     SELECT parent_type, teamspace_id FROM chain ORDER BY depth DESC LIMIT 1`,
+    [pageId],
+  );
+  const isPrivate = root?.parent_type === "workspace_private";
+  return { private: isPrivate, teamspaceId: isPrivate ? null : (root?.teamspace_id ?? null) };
 }
 
 export async function setShare(
@@ -90,6 +121,12 @@ export async function setShare(
   await enqueue({ type: "materialise_shares", pageId });
   await bumpPermissionVersion(subjectType === "user" ? subjectId : undefined);
   if (subjectType !== "user") await bumpPermissionVersion();
+  // Sharing with someone who asked for the page answers their request.
+  if (subjectType === "user")
+    await run(
+      "UPDATE access_requests SET status = 'granted', updated_at = ? WHERE page_id = ? AND user_id = ? AND status = 'pending'",
+      [now, pageId, subjectId],
+    );
   // Held back a moment and dropped if the share is gone by then, so "Shared with Kit · Undo"
   // takes it back before Kit hears about it.
   if (subjectType === "user" && options.notify !== false && !alreadyShared && subjectId !== actorId)
@@ -205,84 +242,274 @@ export async function pageByLegacySlug(slug: string) {
   return { published, workspace };
 }
 
+type AccessRequestRow = {
+  id: string;
+  page_id: string;
+  user_id: string;
+  message: string | null;
+  status: AccessRequestStatus;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AccessRequestStatus = "pending" | "granted" | "denied";
+
+export const ACCESS_REQUEST_MESSAGE_MAX = 500;
+
+/** How many people of one kind are checked as possible approvers. */
+const APPROVER_CANDIDATES = 50;
+
+const pageGone = () => notFound("This page does not exist, or you do not have access to it");
+
+const levelOf = async (userId: string, pageId: string) =>
+  (await resolvePagePermissions({ id: userId } as SessionUser, [pageId], { skipCache: true })).get(
+    pageId,
+  ) ?? "none";
+
+/** The newest request this person made for this page, whatever became of it. */
+export async function latestAccessRequest(
+  pageId: string,
+  userId: string,
+): Promise<AccessRequestRow | null> {
+  return first<AccessRequestRow>(
+    "SELECT * FROM access_requests WHERE page_id = ? AND user_id = ? ORDER BY updated_at DESC LIMIT 1",
+    [pageId, userId],
+  );
+}
+
+/**
+ * Who hears about a request: people with `full` on the page by the real resolver, so a
+ * private page's request reaches its private owner and whoever it is shared with in full,
+ * never a workspace owner or admin who can't open it. The closest people (shared in full,
+ * the page's own creators, the teamspace's owners) are asked first; workspace owners and
+ * admins only when none of those can approve.
+ */
+export async function accessApprovers(pageId: string, requesterId: string): Promise<string[]> {
+  const page = await first<{ workspace_id: string | null; teamspace_id: string | null }>(
+    "SELECT workspace_id, teamspace_id FROM pages WHERE id = ?",
+    [pageId],
+  );
+  if (!page?.workspace_id) return [];
+  const closest = await all<{ user_id: string }>(
+    `WITH RECURSIVE chain(id, parent_type, parent_id, created_by, depth) AS (
+       SELECT id, parent_type, parent_id, created_by, 0 FROM pages WHERE id = ?
+       UNION ALL
+       SELECT p.id, p.parent_type, p.parent_id, p.created_by, chain.depth + 1
+       FROM pages p JOIN chain ON p.id = chain.parent_id
+       WHERE chain.parent_type IN ('page','database') AND chain.depth < 64
+     )
+     SELECT created_by AS user_id FROM chain WHERE created_by IS NOT NULL
+     UNION SELECT subject_id FROM page_shares
+       WHERE page_id = ? AND subject_type = 'user' AND role = 'full'
+     UNION SELECT user_id FROM teamspace_members WHERE teamspace_id = ? AND role = 'owner'`,
+    [pageId, pageId, page.teamspace_id ?? ""],
+  );
+  const admins = await all<{ user_id: string }>(
+    "SELECT user_id FROM workspace_members WHERE workspace_id = ? AND status = 'active' AND role IN ('owner','admin')",
+    [page.workspace_id],
+  );
+  for (const tier of [closest, admins]) {
+    const ids = [...new Set(tier.map((r) => r.user_id))]
+      .filter((id) => id !== requesterId)
+      .sort()
+      .slice(0, APPROVER_CANDIDATES);
+    const active = await activeMemberIds(page.workspace_id, ids);
+    const approvers: string[] = [];
+    for (const id of ids)
+      if (active.has(id) && (await levelOf(id, pageId)) === "full") approvers.push(id);
+    if (approvers.length) return approvers;
+  }
+  return [];
+}
+
+export type AccessRequestOutcome =
+  | { status: "pending"; requestId: string; requestedAt: string }
+  | { status: "no_approvers" };
+
+/**
+ * A member (or guest) who can't open a page asks for it. One request per person and page:
+ * asking again updates it rather than adding another, and each approver hears about it at
+ * most once a day (`ACCESS_REQUEST_REPEAT_WINDOW_MS`, applied when the notification goes out).
+ */
 export async function requestAccess(
   pageId: string,
   userId: string,
-  message?: string,
-): Promise<void> {
-  const workspaceId = await workspaceOfPage(pageId);
-  if (!workspaceId || !(await activeMemberIds(workspaceId, [userId])).has(userId))
-    throw notFound("This page does not exist, or you do not have access to it");
+  message?: string | null,
+): Promise<AccessRequestOutcome> {
+  const page = await first<{
+    workspace_id: string | null;
+    archived: number;
+    deleted_permanently_at: string | null;
+  }>("SELECT workspace_id, archived, deleted_permanently_at FROM pages WHERE id = ?", [pageId]);
+  if (!page?.workspace_id || page.archived || page.deleted_permanently_at) throw pageGone();
+  const workspace = await getWorkspaceById(page.workspace_id);
+  if (!workspace || !isUsable(workspace)) throw pageGone();
+  if (!(await activeMemberIds(page.workspace_id, [userId])).has(userId)) throw pageGone();
+  if ((await levelOf(userId, pageId)) !== "none") throw conflict("You can already open this page");
+
+  const approvers = await accessApprovers(pageId, userId);
+  if (!approvers.length) return { status: "no_approvers" };
+
+  const note = message?.trim().slice(0, ACCESS_REQUEST_MESSAGE_MAX) || null;
   const now = nowIso();
-  await db()
-    .insert(accessRequests)
-    .values({
-      id: newId(),
+  const existing = await latestAccessRequest(pageId, userId);
+  let requestId: string;
+  let requestedAt = now;
+  if (existing?.status === "pending") {
+    requestId = existing.id;
+    requestedAt = existing.created_at;
+    await run(
+      "UPDATE access_requests SET message = COALESCE(?, message), updated_at = ? WHERE id = ?",
+      [note, now, requestId],
+    );
+  } else if (existing) {
+    // Asking again after a refusal, or after access was taken away, reopens the same request.
+    requestId = existing.id;
+    await run(
+      "UPDATE access_requests SET status = 'pending', message = ?, created_at = ?, updated_at = ? WHERE id = ?",
+      [note, now, now, requestId],
+    );
+  } else {
+    requestId = newId();
+    await db().insert(accessRequests).values({
+      id: requestId,
       pageId,
       userId,
-      message: message ?? null,
+      message: note,
       status: "pending",
       createdAt: now,
       updatedAt: now,
     });
-  const targets = await all<{ user_id: string }>(
-    `SELECT s.subject_id AS user_id FROM page_shares s
-     JOIN workspace_members m ON m.user_id = s.subject_id AND m.workspace_id = ? AND m.status = 'active'
-     WHERE s.page_id = ? AND s.subject_type = 'user' AND s.role = 'full'
-     UNION
-     SELECT user_id FROM workspace_members
-     WHERE workspace_id = ? AND status = 'active' AND role IN ('owner','admin')`,
-    [workspaceId, pageId, workspaceId],
-  );
-  for (const target of targets)
-    if (target.user_id !== userId)
-      await enqueue({
-        type: "notify",
-        userId: target.user_id,
-        kind: "access_request",
-        pageId,
-        actorId: userId,
-        payload: { message },
-      });
+  }
+  for (const approver of approvers)
+    await enqueue({
+      type: "notify",
+      userId: approver,
+      kind: "access_request",
+      pageId,
+      actorId: userId,
+      payload: note ? { requestId, message: note } : { requestId },
+    });
+  return { status: "pending", requestId, requestedAt };
 }
 
+export type AccessRequestResolution = {
+  status: AccessRequestStatus;
+  role: ShareRole | null;
+  /** Approving changed nothing: the person could already open the page with that role. */
+  alreadyHadAccess?: boolean;
+};
+
+/**
+ * An approver with `full` on the page approves (sharing it with the requester), declines, or
+ * undoes either (`pending`), which takes back the share that approving made. Approving never
+ * lowers access the requester has gained since asking, and a guest gets at most "Can edit".
+ */
 export async function resolveAccessRequest(
   requestId: string,
-  status: "granted" | "denied",
+  status: AccessRequestStatus,
   role: ShareRole,
   actorId: string,
-): Promise<void> {
+): Promise<AccessRequestResolution> {
   const req = await db().query.accessRequests.findFirst({
     where: eq(accessRequests.id, requestId),
   });
   if (!req) throw notFound("Request not found");
   await requirePermission(await sessionUserById(actorId), req.pageId, "full");
-  if (status === "granted") {
-    // The requester hears "access granted" below; no second "shared" notification.
-    await setShare(req.pageId, "user", req.userId, role, actorId, { notify: false });
-    await enqueue({
-      type: "notify",
-      userId: req.userId,
-      kind: "access_granted",
-      pageId: req.pageId,
-      actorId,
-      payload: { role },
-    });
+  const workspaceId = await workspaceOfPage(req.pageId);
+  const setStatus = (next: AccessRequestStatus) =>
+    db()
+      .update(accessRequests)
+      .set({ status: next, updatedAt: nowIso() })
+      .where(eq(accessRequests.id, requestId));
+
+  if (status === "pending") {
+    if (req.status === "granted") {
+      const direct = await first(
+        "SELECT 1 AS ok FROM page_shares WHERE page_id = ? AND subject_type = 'user' AND subject_id = ? AND inherited = 0",
+        [req.pageId, req.userId],
+      );
+      if (direct) await removeShare(req.pageId, "user", req.userId);
+    }
+    await setStatus("pending");
+    return { status: "pending", role: null };
   }
-  await db()
-    .update(accessRequests)
-    .set({ status, updatedAt: nowIso() })
-    .where(eq(accessRequests.id, requestId));
+  if (status === "denied") {
+    await setStatus("denied");
+    return { status: "denied", role: null };
+  }
+
+  const membership = workspaceId ? await getMembership(workspaceId, req.userId) : null;
+  const given: ShareRole = membership?.role === "guest" && role === "full" ? "edit" : role;
+  const alreadyHadAccess = atLeast(await levelOf(req.userId, req.pageId), given);
+  if (!alreadyHadAccess) {
+    // The requester hears "access granted" below; no second "shared" notification. It waits
+    // like a share does, so Undo takes it back before they hear about it.
+    await setShare(req.pageId, "user", req.userId, given, actorId, { notify: false });
+    await enqueue(
+      {
+        type: "notify",
+        userId: req.userId,
+        kind: "access_granted",
+        pageId: req.pageId,
+        actorId,
+        payload: { role: given, requestId },
+      },
+      SHARE_DELAY_SECONDS,
+    );
+  }
+  await setStatus("granted");
+  return { status: "granted", role: given, alreadyHadAccess };
 }
 
 export async function pendingAccessRequests(pageId: string) {
   return all<any>(
-    `SELECT a.*, u.username, u.global_name, u.avatar_url
+    `SELECT a.*, u.username, u.global_name, u.avatar_url, m.role AS member_role
      FROM pages p
      JOIN access_requests a ON a.page_id = p.id AND a.status = 'pending'
      JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = a.user_id AND m.status = 'active'
      JOIN users u ON u.id = m.user_id
-     WHERE p.id = ?`,
+     WHERE p.id = ?
+     ORDER BY a.created_at`,
     [pageId],
   );
+}
+
+/**
+ * What the "no access" screen may show instead of "Page not found": only for a page that
+ * exists, isn't in Trash, and belongs to a workspace the viewer is an active member of.
+ * Null means "not found". Nothing about the page itself is returned.
+ */
+export async function noAccessState(
+  user: SessionUser,
+  pageId: string,
+): Promise<{
+  workspaceId: string;
+  request: {
+    status: Exclude<AccessRequestStatus, "granted">;
+    requestedAt: string;
+    updatedAt: string;
+  } | null;
+} | null> {
+  if (user.inspect) return null;
+  const page = await first<{
+    workspace_id: string | null;
+    archived: number;
+    deleted_permanently_at: string | null;
+  }>("SELECT workspace_id, archived, deleted_permanently_at FROM pages WHERE id = ?", [pageId]);
+  if (!page?.workspace_id || page.archived || page.deleted_permanently_at) return null;
+  const bound = boundWorkspaceId(user);
+  if (bound && bound !== page.workspace_id) return null;
+  const workspace = await getWorkspaceById(page.workspace_id);
+  if (!workspace || !isUsable(workspace)) return null;
+  if (!(await activeMemberIds(page.workspace_id, [user.id])).has(user.id)) return null;
+  const latest = await latestAccessRequest(pageId, user.id);
+  return {
+    workspaceId: page.workspace_id,
+    // A granted request the person can't use any more (access was taken away) starts over.
+    request:
+      latest && latest.status !== "granted"
+        ? { status: latest.status, requestedAt: latest.created_at, updatedAt: latest.updated_at }
+        : null,
+  };
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiPatch, apiPost } from "@/lib/fetcher";
+import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
 import { dragDropAnimation } from "@/lib/motion";
+import { inlineToPlain } from "@/lib/rich-text";
 import { ChevronDown, ChevronRight, GripVertical, Plus } from "@/ui/icons";
 import {
   Menu,
@@ -97,12 +98,12 @@ import {
   type CellValues,
   type GridTextCtx,
   copyMatrix,
-  dropHeaderRow,
   inverseOf,
   pastedNumberFormats,
   planClear,
   planPaste,
 } from "./paste";
+import { isNewColumn, planColumns } from "./paste-columns";
 import { useColumnWindow, useElementWidth, useRowWindow } from "./use-window";
 import { prefixOffsets, scrollToReveal, stickyLefts } from "./virtual";
 
@@ -161,7 +162,15 @@ type Selection = {
   focusCol: string;
 };
 type Editing = { rowId: string; colId: string; initial: string | null };
-type UndoEntry = { restore: CellValues[]; created: string[]; deleted?: string[] };
+type UndoEntry = {
+  restore: CellValues[];
+  created: string[];
+  deleted?: string[];
+  /** Properties a paste added for columns the table didn't have. */
+  properties?: string[];
+  /** The title property's name before a paste renamed it. */
+  renamed?: { id: string; name: string };
+};
 type Resolved = { section: string; anchor: CellPos; focus: CellPos; range: GridRange };
 
 const columnWidth = (property: PropertyDTO, view: ViewDTO | null): number =>
@@ -584,7 +593,14 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   };
 
   const pushUndo = (entry: UndoEntry) => {
-    if (!entry.restore.length && !entry.created.length && !entry.deleted?.length) return;
+    if (
+      !entry.restore.length &&
+      !entry.created.length &&
+      !entry.deleted?.length &&
+      !entry.properties?.length &&
+      !entry.renamed
+    )
+      return;
     undoStack.current.push(entry);
     if (undoStack.current.length > UNDO_LIMIT) undoStack.current.shift();
   };
@@ -595,10 +611,12 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     if (entry.deleted?.length) return void rowActions.restore(entry.deleted);
     try {
       if (entry.restore.length) await store.writeCells(entry.restore);
-      if (entry.created.length) {
-        await deleteRows(database.pageId, entry.created);
-        await store.reloadRows();
-      }
+      if (entry.created.length) await deleteRows(database.pageId, entry.created);
+      for (const id of entry.properties ?? []) await apiDelete(`/api/properties/${id}`);
+      if (entry.renamed)
+        await apiPatch(`/api/properties/${entry.renamed.id}`, { name: entry.renamed.name });
+      if (entry.properties?.length || entry.renamed) await store.refresh();
+      else if (entry.created.length) await store.reloadRows();
       toast("Undone");
     } catch (e) {
       toast((e as Error).message || "That could not be undone", { tone: "error" });
@@ -650,35 +668,96 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     });
   };
 
-  const pasteMatrix = async (pasted: string[][]) => {
-    if (!resolved || readOnly) return;
-    const section = sectionMap.get(resolved.section);
+  /** A row nobody has started yet: no title. Pasting from the title column fills these in. */
+  const blankTitle = (row: RowDTO) =>
+    !row.title.trim() && !(titleId && inlineToPlain(row.values[titleId]).trim());
+
+  const pasteMatrix = async (pasted: string[][], at: Resolved | null = resolved) => {
+    if (!at || readOnly || !database) return;
+    const section = sectionMap.get(at.section);
     if (!section) return;
-    const anchor = { r: resolved.range.r0, c: resolved.range.c0 };
-    const matrix = dropHeaderRow(pasted, anchor.c, visibleProps, textCtx);
+    const anchor = { r: at.range.r0, c: at.range.c0 };
+    // Starting in the title column on rows nobody has started (a fresh table, the row "New"
+    // just added) is adding records: a header line then lines columns up by name.
+    const append =
+      !section.hasMore &&
+      anchor.c === (titleId ? colIndex.get(titleId) : -1) &&
+      section.rows.slice(anchor.r, anchor.r + pasted.length).every(blankTitle);
+    const fresh =
+      append && !store.hasMore && !!rowsComplete?.() && [...rowById.values()].every(blankTitle);
+    const columns = planColumns({
+      matrix: pasted,
+      anchorCol: anchor.c,
+      visible: visibleProps,
+      all: database.properties,
+      append,
+      fresh,
+      ctx: textCtx,
+    });
+    const matrix = columns.body;
+    if (!matrix.length) return;
+
+    // Columns the table doesn't have yet become properties first, typed from what's in them.
+    const made: PropertyDTO[] = [];
+    const lane: (PropertyDTO | undefined)[] = columns.byName ? [] : [...visibleProps];
+    try {
+      for (const [j, target] of columns.targets.entries()) {
+        let property = target && !isNewColumn(target) ? target : undefined;
+        if (isNewColumn(target)) {
+          ({ property } = await apiPost<{ property: PropertyDTO }>(
+            `/api/databases/${database.pageId}/properties`,
+            target,
+          ));
+          made.push(property);
+        }
+        lane[anchor.c + j] = property;
+      }
+    } catch (e) {
+      for (const property of made)
+        await apiDelete(`/api/properties/${property.id}`).catch(() => {});
+      if (made.length) void store.refresh();
+      toast((e as Error).message || "That paste could not add its columns", { tone: "error" });
+      return;
+    }
+
     const plan = planPaste({
       matrix,
       anchor,
-      selection: resolved.range,
+      selection: columns.byName ? null : at.range,
       rowIds: section.rows.map((r) => r.id),
-      properties: visibleProps,
+      properties: lane,
       ctx: textCtx,
       allowCreate: !section.hasMore,
       maxNewRows: PASTE_ROW_LIMIT,
       newRowValues: groupValues(section.key),
     });
     const truncated = section.hasMore && anchor.r + matrix.length > section.rows.length;
-    if (!plan.updates.length && !plan.creates.length) {
+    if (!plan.updates.length && !plan.creates.length && !made.length) {
       toast("Nothing here can take that paste");
       return;
     }
     // A plain Number column that gets its first "45%" or "$12" by paste shows that way, as typing does.
     const adopt =
       rowsComplete?.() && !section.hasMore
-        ? pastedNumberFormats(matrix, anchor.c, visibleProps, section.rows, plan)
+        ? pastedNumberFormats(matrix, anchor.c, lane as PropertyDTO[], section.rows, plan)
         : [];
+    const title = titleId ? database.properties.find((p) => p.id === titleId) : undefined;
     try {
-      const { created } = await write(plan.updates, plan.creates);
+      const restore = inverseOf(plan.updates, rowById);
+      const { created } = await store.writeCells(plan.updates, plan.creates);
+      let renamed: UndoEntry["renamed"];
+      if (columns.titleName && title) {
+        try {
+          await apiPatch(`/api/properties/${title.id}`, { name: columns.titleName });
+          renamed = { id: title.id, name: title.name };
+        } catch {}
+      }
+      pushUndo({
+        restore,
+        created: created.map((r) => r.id),
+        properties: made.map((p) => p.id),
+        renamed,
+      });
       const adopted: string[] = [];
       for (const { property, format } of adopt) {
         try {
@@ -686,25 +765,29 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
           adopted.push(`${property.name} as ${NUMBER_FORMAT_NAMES[format] ?? "number"}`);
         } catch {}
       }
-      if (adopted.length) store.refresh();
+      if (adopted.length || made.length || renamed) void store.refresh();
       const lastRow =
         plan.range.r1 < section.rows.length
           ? section.rows[plan.range.r1]?.id
           : (created[created.length - 1]?.id ?? section.rows[section.rows.length - 1]?.id);
       const firstRow = section.rows[anchor.r]?.id ?? created[0]?.id;
-      if (firstRow && lastRow)
+      // By name, the pasted columns needn't sit side by side: the rows' titles stay selected.
+      const lastCol = columns.byName ? titleId : lane[plan.range.c1]?.id;
+      const firstCol = columns.byName ? titleId : lane[plan.range.c0]?.id;
+      if (firstRow && lastRow && firstCol && lastCol)
         setSel({
           section: section.key,
           anchorRow: firstRow,
-          anchorCol: visibleProps[plan.range.c0]!.id,
+          anchorCol: firstCol,
           focusRow: lastRow,
-          focusCol: visibleProps[plan.range.c1]!.id,
+          focusCol: lastCol,
         });
       const cells =
         plan.updates.reduce((n, u) => n + Object.keys(u.values).length, 0) +
         plan.creates.reduce((n, c) => n + Object.keys(c).length, 0);
       const notes = [
         created.length ? `${created.length} new ${created.length === 1 ? "row" : "rows"}` : "",
+        made.length ? `${made.length} new ${made.length === 1 ? "property" : "properties"}` : "",
         plan.skipped ? `${plan.skipped} skipped` : "",
         truncated ? "load all rows to paste further" : "",
         adopted.length ? `showing ${adopted.join(", ")}` : "",
@@ -716,6 +799,9 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
         },
       );
     } catch (e) {
+      for (const property of made)
+        await apiDelete(`/api/properties/${property.id}`).catch(() => {});
+      if (made.length) void store.refresh();
       toast((e as Error).message || "That paste could not be saved", { tone: "error" });
     }
   };
@@ -932,9 +1018,29 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     scrollX: () => scrollerRef.current,
   });
 
+  /** The cell being edited, as a one-cell range: a paste into its editor can start there. */
+  const editingAt = (): Resolved | null => {
+    if (!editing) return null;
+    const c = colIndex.get(editing.colId);
+    const section = sections.find((s) => rowIndex.get(s.key)?.has(editing.rowId));
+    const r = section ? rowIndex.get(section.key)?.get(editing.rowId) : undefined;
+    if (!section || r === undefined || c === undefined) return null;
+    const pos = { r, c };
+    return { section: section.key, anchor: pos, focus: pos, range: rangeOf(pos, pos) };
+  };
+
+  /** With no rows there is no cell to select, so a paste into the grid starts at the title. */
+  const emptyAt = (): Resolved | null => {
+    const c = titleId ? colIndex.get(titleId) : undefined;
+    const section = sections[0];
+    if (groups || rows.length || store.hasMore || c === undefined || !section) return null;
+    const pos = { r: 0, c };
+    return { section: section.key, anchor: pos, focus: pos, range: rangeOf(pos, pos) };
+  };
+
   const clipboard = useRef({
     copy: (_e: ClipboardEvent, _cut: boolean) => {},
-    paste: (_e: ClipboardEvent) => {},
+    paste: (_e: ClipboardEvent, _inField: boolean) => {},
   });
   clipboard.current = {
     copy: (e, cut) => {
@@ -946,15 +1052,34 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       e.clipboardData.setData("text/html", serialiseHTML(matrix));
       if (cut && resolved) void clearRange();
     },
-    paste: (e) => {
-      if (editing || !resolved || readOnly || !e.clipboardData) return;
+    paste: (e, inField) => {
+      if (readOnly || !e.clipboardData || inField !== !!editing) return;
       const matrix = clipboardMatrix({
         text: e.clipboardData.getData("text/plain"),
         html: e.clipboardData.getData("text/html"),
       });
       if (!matrix.length) return;
+      if (editing) {
+        // A range, or a list of lines, pasted into a cell being edited fills cells and rows
+        // from that cell as a spreadsheet does; a single value pastes into the editor.
+        const at = editingAt();
+        const type = at ? visibleProps[at.anchor.c]?.type : undefined;
+        const wide = matrix.some((line) => line.length > 1);
+        if (!at || !(wide || (matrix.length > 1 && type !== "text"))) return;
+        e.preventDefault();
+        const field = document.activeElement;
+        cancelEdit.current = true;
+        if (field instanceof HTMLElement) field.blur();
+        cancelEdit.current = false;
+        setEditing(null);
+        focusRoot();
+        void pasteMatrix(matrix, at);
+        return;
+      }
+      const at = resolved ?? emptyAt();
+      if (!at) return;
       e.preventDefault();
-      void pasteMatrix(matrix);
+      void pasteMatrix(matrix, at);
     },
   };
 
@@ -962,7 +1087,12 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     const owns = () => document.activeElement === rootRef.current;
     const onCopy = (e: ClipboardEvent) => owns() && clipboard.current.copy(e, false);
     const onCut = (e: ClipboardEvent) => owns() && clipboard.current.copy(e, true);
-    const onPaste = (e: ClipboardEvent) => owns() && clipboard.current.paste(e);
+    const onPaste = (e: ClipboardEvent) => {
+      const active = document.activeElement;
+      if (active === rootRef.current) clipboard.current.paste(e, false);
+      else if (isTextField(active) && rootRef.current?.contains(active))
+        clipboard.current.paste(e, true);
+    };
     const onDown = (e: MouseEvent) => {
       const target = e.target as Element | null;
       if (!target || rootRef.current?.contains(target) || inPopper(target)) return;
@@ -1399,6 +1529,12 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             >
               <Plus size={14} aria-hidden /> New
             </button>
+            {!rows.length && !groups && !store.hasMore ? (
+              // An empty table takes a paste anywhere in it (see `emptyAt`).
+              <span className="flex items-center text-[13px] text-[var(--text-tertiary)] [@media(pointer:coarse)]:hidden">
+                or paste rows from a spreadsheet
+              </span>
+            ) : null}
           </div>
         );
     }

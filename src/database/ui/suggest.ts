@@ -325,7 +325,8 @@ export function suggestPropertyType(
 
 export type TypeFit = { type: PropertyTypeId; format?: NumberFormat; count: number };
 
-const fitsCore = (type: PropertyTypeId, text: string): boolean => {
+/** Whether `text` converts to a value of `type` as it stands (a link, an email, a number…). */
+export const fitsCore = (type: PropertyTypeId, text: string): boolean => {
   const core = propertyType(type);
   if (type === "url" || type === "email" || type === "phone") return core.validate(text, {}).ok;
   const parsed = core.parse(text, core.defaultConfig());

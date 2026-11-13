@@ -3,7 +3,7 @@
 import { cn } from "@/lib/cn";
 import { debounce } from "@/lib/debounce";
 import { apiGet, apiPost } from "@/lib/fetcher";
-import { mod } from "@/lib/keyboard";
+import { isMac, mod } from "@/lib/keyboard";
 import { workspacePath } from "@/lib/paths";
 import { useIsMobile } from "@/lib/use-media-query";
 import type { SearchHit } from "@/server/search";
@@ -12,6 +12,7 @@ import {
   Clock,
   Database,
   FileText,
+  Keyboard,
   LayoutGrid,
   Loader2,
   Moon,
@@ -38,12 +39,14 @@ import { crumbFor } from "../search/crumbs";
 import { Highlight, matchParts } from "../search/highlight";
 import { blockHash, flashBlock } from "../search/jump";
 import { type PreviewCache, PreviewPane, type PreviewSeed } from "../search/preview-pane";
+import { EMPTY_SEARCH, type SearchEdited, searchQueryString } from "../search/search-params";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { type NavIntent, announceNavigation } from "./nav-intent";
 import { PageContextMenu } from "./page-actions";
 import { resolveTheme, useTheme, useWorkspace } from "./providers";
 import { matchRecents } from "./quick-find-match";
+import { openShortcutsHelp } from "./shortcuts-help";
 
 type RecentItem = {
   id: string;
@@ -60,7 +63,7 @@ type Filters = {
   createdBy: Member | null;
   teamspace: Teamspace | null;
   kind: "page" | "database" | "base" | null;
-  after: { label: string; value: string } | null;
+  after: { label: string; value: string; edited: SearchEdited } | null;
 };
 
 const emptyFilters: Filters = {
@@ -78,11 +81,24 @@ const daysAgo = (days: number) => {
 };
 
 const DATE_RANGES = [
-  { label: "Past day", value: () => daysAgo(1) },
-  { label: "Past week", value: () => daysAgo(7) },
-  { label: "Past month", value: () => daysAgo(30) },
-  { label: "Past year", value: () => daysAgo(365) },
-];
+  { label: "Past day", value: () => daysAgo(1), edited: "day" },
+  { label: "Past week", value: () => daysAgo(7), edited: "week" },
+  { label: "Past month", value: () => daysAgo(30), edited: "month" },
+  { label: "Past year", value: () => daysAgo(365), edited: "year" },
+] as const;
+
+/** The search screen's address for what quick find is showing, filters included. */
+function searchScreenQuery(query: string, filters: Filters): string {
+  return searchQueryString({
+    ...EMPTY_SEARCH,
+    q: query.trim(),
+    teamspaceId: filters.teamspace?.id ?? "",
+    createdBy: filters.createdBy?.id ?? "",
+    titleOnly: filters.titleOnly,
+    type: filters.kind === "page" || filters.kind === "database" ? filters.kind : "",
+    edited: filters.after?.edited ?? "",
+  });
+}
 
 const parseIcon = (json: string | null): PageIconValue => {
   if (!json) return null;
@@ -186,7 +202,7 @@ export function QuickFind({
           return;
         }
         try {
-          const params = new URLSearchParams({ q: text, limit: "30" });
+          const params = new URLSearchParams({ q: text, limit: "30", typos: "1" });
           if (active.titleOnly) params.set("titleOnly", "1");
           if (active.createdBy) params.set("createdBy", active.createdBy.id);
           if (active.teamspace) params.set("teamspaceId", active.teamspace.id);
@@ -317,10 +333,13 @@ export function QuickFind({
     const shown = new Set(local.map((r) => r.id));
     return shown.size ? hits.filter((hit) => !shown.has(hit.pageId)) : hits;
   }, [hits, local]);
+  // Titles that match despite a typo come after everything that matched as typed.
+  const similarHits = useMemo(() => serverHits.filter((hit) => hit.similar), [serverHits]);
 
   const grouped = useMemo(() => {
     const buckets = new Map<string, SearchHit[]>();
     for (const hit of serverHits) {
+      if (hit.similar) continue;
       const key = bucketFor(hit.lastEditedAt);
       const list = buckets.get(key);
       if (list) list.push(hit);
@@ -373,6 +392,33 @@ export function QuickFind({
                   (e.ctrlKey && ["n", "p", "j", "k"].includes(e.key))
                 )
                   userMoved.current = true;
+                if (
+                  (isMac ? e.metaKey : e.ctrlKey) &&
+                  !e.altKey &&
+                  (e.code === "KeyK" || (isMac && e.code === "KeyP"))
+                ) {
+                  // ⌘K again steps down the list (⌘⇧K back up), so ⌘K ⌘K ↵ goes back two
+                  // pages. ⌘P does the same rather than printing. (Ctrl+P elsewhere stays
+                  // cmdk's "previous".)
+                  e.preventDefault();
+                  userMoved.current = true;
+                  const items = [
+                    ...e.currentTarget.querySelectorAll<HTMLElement>(
+                      "[cmdk-item]:not([data-disabled='true'])",
+                    ),
+                  ];
+                  const at = items.findIndex((item) => item.dataset.selected === "true");
+                  const step = e.shiftKey ? -1 : 1;
+                  const next = items.length
+                    ? items[(at + step + items.length) % items.length]
+                    : undefined;
+                  const nextValue = next?.getAttribute("data-value");
+                  if (next && nextValue) {
+                    setValue(nextValue);
+                    next.scrollIntoView({ block: "nearest" });
+                  }
+                  return;
+                }
                 if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
                   e.preventDefault();
                   openContextMenuAt(
@@ -541,7 +587,11 @@ export function QuickFind({
                         onSelect={() =>
                           setFilters((f) => ({
                             ...f,
-                            after: { label: range.label, value: range.value() },
+                            after: {
+                              label: range.label,
+                              value: range.value(),
+                              edited: range.edited,
+                            },
                           }))
                         }
                       >
@@ -675,6 +725,41 @@ export function QuickFind({
                     </Command.Group>
                   ))}
 
+                  {similarHits.length ? (
+                    <Command.Group
+                      heading="Similar titles"
+                      className={cn(
+                        groupClass,
+                        "transition-opacity duration-[var(--dur-hover)] ease-[var(--ease-out)]",
+                      )}
+                      style={{ opacity: searching && loading ? 0.5 : 1 }}
+                    >
+                      {similarHits.map((hit) => (
+                        <ResultRow
+                          key={hit.pageId}
+                          id={hit.pageId}
+                          title={hit.title}
+                          icon={hit.icon}
+                          kind={hit.kind}
+                          crumb={crumbFor(
+                            hit.teamspaceId ? teamspaceNames.get(hit.teamspaceId) : undefined,
+                            hit.path,
+                          )}
+                          query=""
+                          onOpenChange={onOpenChange}
+                          onSelect={() =>
+                            openPage({
+                              id: hit.pageId,
+                              title: hit.title,
+                              icon: hit.icon,
+                              kind: hit.kind,
+                            })
+                          }
+                        />
+                      ))}
+                    </Command.Group>
+                  ) : null}
+
                   {searching && !searchFailed && !(loading && !hits.length) ? (
                     <>
                       {!hits.length && !local.length && !loading ? (
@@ -711,6 +796,18 @@ export function QuickFind({
                             }
                           }}
                         />
+                        {hits.length ? (
+                          <ActionItem
+                            id="all-results"
+                            icon={<Search size={14} />}
+                            title="See all results"
+                            onSelect={() =>
+                              go(
+                                `${workspacePath(workspace.slug, "search")}${searchScreenQuery(query, filters)}`,
+                              )
+                            }
+                          />
+                        ) : null}
                       </Command.Group>
                     </>
                   ) : null}
@@ -799,6 +896,17 @@ export function QuickFind({
                         title="All updates"
                         onSelect={() => go(workspacePath(workspace.slug, "updates"))}
                       />
+                      {isMobile ? null : (
+                        <ActionItem
+                          id="shortcuts"
+                          icon={<Keyboard size={14} />}
+                          title="Keyboard shortcuts"
+                          onSelect={() => {
+                            onOpenChange(false);
+                            openShortcutsHelp();
+                          }}
+                        />
+                      )}
                     </Command.Group>
                   ) : null}
                 </Command.List>

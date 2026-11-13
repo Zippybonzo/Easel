@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCombo } from "@/lib/keyboard";
+import { formatCombo, isMac } from "@/lib/keyboard";
 import { inlineToPlain } from "@/lib/rich-text";
 import { useShell } from "@/ui/app/shell";
 import { requestComment } from "@/ui/comments/compose-request";
@@ -20,6 +20,7 @@ import {
   Repeat2,
   Trash2,
 } from "@/ui/icons";
+import { useToast } from "@/ui/toast";
 import {
   DragHandleMenu,
   type DragHandleMenuProps,
@@ -37,8 +38,10 @@ import {
   TURN_INTO,
   TURN_INTO_SPECIAL,
   isTurnIntoActive,
+  turnIntoCombo,
   turnIntoSpecial,
 } from "./turn-into";
+import { canTurnIntoDatabase, turnIntoDatabase } from "./turn-into-database";
 
 export { TEXT_TYPES, TURN_INTO, TURN_INTO_SPECIAL, isTurnIntoActive };
 
@@ -84,6 +87,19 @@ export function blockLink(blockId: string) {
   return `${location.origin}${location.pathname}#block-${blockId}`;
 }
 
+/** Copies a link straight to the block, and says so: a copy with no answer feels like a miss. */
+export async function copyBlockLink(
+  blockId: string,
+  toast: (message: string, options?: { tone?: "error" }) => unknown,
+) {
+  try {
+    await navigator.clipboard.writeText(blockLink(blockId));
+    toast("Link to block copied");
+  } catch {
+    toast("The link could not be copied", { tone: "error" });
+  }
+}
+
 export function BlockHandleMenu(props: DragHandleMenuProps) {
   const Components = useComponentsContext()!;
   const editor = useBlockNoteEditor<any, any, any>();
@@ -99,6 +115,7 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
   };
 
   const { openPanel } = useShell();
+  const { toast } = useToast();
   const { pageId } = useEaselEditorContext();
 
   const comment = () => {
@@ -118,7 +135,10 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
   const canIndentOut = editor.isEditable && canIndentBlock(editor, block.id, "out");
   const canChangeSource = block.type === "linkedDatabase" && !!block.props?.databaseId;
   const canComment = !!pageId && editor.isEditable;
-  const hasEditGroup = canTurnInto || canIndentIn || canIndentOut || canChangeSource || canComment;
+  const canMakeDatabase =
+    block.type === "table" && !!pageId && editor.isEditable && canTurnIntoDatabase([block]);
+  const hasEditGroup =
+    canTurnInto || canMakeDatabase || canIndentIn || canIndentOut || canChangeSource || canComment;
   const hasViewGroup =
     isColorable(block.type) ||
     block.type === "table" ||
@@ -136,7 +156,7 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
       <Components.Generic.Menu.Item
         className="bn-menu-item"
         icon={icon(Link2)}
-        onClick={() => void navigator.clipboard.writeText(blockLink(block.id)).catch(() => {})}
+        onClick={() => void copyBlockLink(block.id, toast)}
       >
         Copy link to block
         <Shortcut combo="Alt+Shift+L" />
@@ -157,6 +177,7 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
               key={label}
               icon={icon(Icon)}
               checked={isTurnIntoActive(block, type, p)}
+              shortcut={turnIntoCombo(label, isMac)}
               onSelect={() => editor.updateBlock(block.id, { type, props: p } as any)}
             >
               {label}
@@ -166,12 +187,25 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
             <HandleSubItem
               key={label}
               icon={icon(Icon)}
+              shortcut={turnIntoCombo(label, isMac)}
               onSelect={() => void turnIntoSpecial(editor, block.id, kind, { pageId })}
             >
               {label}
             </HandleSubItem>
           ))}
         </HandleSubMenu>
+      ) : null}
+      {canMakeDatabase ? (
+        <Components.Generic.Menu.Item
+          className="bn-menu-item"
+          icon={icon(Database)}
+          onClick={() => {
+            const current = editor.getBlock(block.id);
+            if (current) void turnIntoDatabase(editor, [current], { pageId, toast });
+          }}
+        >
+          Turn into database
+        </Components.Generic.Menu.Item>
       ) : null}
       {canTurnInto && block.type !== "syncedBlock" ? (
         <Components.Generic.Menu.Item

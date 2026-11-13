@@ -5,6 +5,7 @@ import {
   ArrowRightToLine,
   Copy,
   CopyPlus,
+  Database,
   Lock,
   Scissors,
   SquareSlash,
@@ -34,6 +35,7 @@ import "@blocknote/core/fonts/inter.css";
 import "@blocknote/shadcn/style.css";
 import { type SchemaSource, describeSchema, normaliseBlocks } from "@/lib/block-schema";
 import { apiGet } from "@/lib/fetcher";
+import { isMac } from "@/lib/keyboard";
 import { inlineToPlain } from "@/lib/rich-text";
 import { uploadFile } from "@/lib/upload";
 import { useTheme } from "@/ui/app/providers";
@@ -51,9 +53,9 @@ import {
   ContextMenuTrigger,
 } from "@/ui/context-menu";
 import { useToast } from "@/ui/toast";
-import { blockMarqueeExtension, marqueeBlocks } from "./block-marquee";
+import { blockMarqueeExtension, marqueeBlocks, selectCaretBlocks } from "./block-marquee";
 import { BlockMarqueeLayer } from "./block-marquee-layer";
-import { blockLink } from "./block-menu";
+import { copyBlockLink } from "./block-menu";
 import { BlockSideMenu } from "./block-side-menu";
 import { EaselEditorContext } from "./blocks/editor-context";
 import { codeHighlightExtension } from "./code-highlight";
@@ -80,8 +82,16 @@ import { EmojiMenu, type MentionItem, MentionMenu, SlashMenu } from "./suggestio
 import { parseSyncedClipboard } from "./synced";
 import { TableControls } from "./table-controls";
 import { addRowFromLastCell, tableEditingExtension } from "./table-editing";
-import { TEXT_TYPES, TURN_INTO, TURN_INTO_SPECIAL, turnIntoSpecial } from "./turn-into";
+import {
+  TEXT_TYPES,
+  TURN_INTO,
+  TURN_INTO_SPECIAL,
+  turnIntoCombo,
+  turnIntoFromKey,
+  turnIntoSpecial,
+} from "./turn-into";
 import { TurnIntoButton } from "./turn-into-button";
+import { canTurnIntoDatabase, turnIntoDatabase } from "./turn-into-database";
 
 const NO_URL_MENU_BLOCKS = new Set(["codeBlock", "table"]);
 
@@ -581,6 +591,50 @@ function CollaborativeEditor({
       } catch {}
     }
   };
+  /** Notion's ⌘⌥0–9 (Ctrl+Shift+0–9 off a Mac): every selected text block, or the caret's. */
+  const turnIntoByKey = (label: string): boolean => {
+    if (readOnly) return false;
+    const blocks = getTargetBlocks().filter((b: any) => TEXT_TYPES.has(b.type));
+    if (!blocks.length) return false;
+    if (label === "Page") {
+      if (blocks.length !== 1) return false;
+      void turnIntoSpecial(editor, blocks[0].id, "page", { pageId });
+      return true;
+    }
+    const entry = TURN_INTO.find(([name]) => name === label);
+    if (!entry) return false;
+    const [, type, props] = entry;
+    editor.transact(() => {
+      for (const b of blocks) editor.updateBlock(b.id, { type, props } as any);
+    });
+    return true;
+  };
+  /**
+   * ⌘/ opens the block's menu (Turn into, Color, Duplicate, Delete…) beside it, with the block
+   * selected, so a keyboard can do everything the handle's menu does.
+   */
+  const openBlockMenu = (): boolean => {
+    const view = liveView(editor);
+    if (!view) return false;
+    const [first] = selectCaretBlocks(editor, view);
+    if (!first) return false;
+    const block = view.dom.querySelector(
+      `[data-node-type="blockContainer"][data-id="${CSS.escape(first)}"]`,
+    );
+    const anchor = block?.querySelector(".bn-block-content") ?? block;
+    if (!anchor) return false;
+    const box = anchor.getBoundingClientRect();
+    anchor.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: box.left,
+        clientY: box.top + Math.min(box.height, 24),
+      }),
+    );
+    return true;
+  };
 
   const caretOnFirstLine = () => {
     if (pastedUrl || editor.suggestionMenus?.shown) return false;
@@ -596,6 +650,24 @@ function CollaborativeEditor({
     if (!inOwnDom(e)) return;
     if ((e.target as Element).closest?.("[data-inline-composer]")) return;
     const mod = e.metaKey || e.ctrlKey;
+    const turnInto = turnIntoFromKey(e.nativeEvent, isMac);
+    if (turnInto) {
+      if (pastedUrl || editor.suggestionMenus?.shown) return;
+      // Taken even when nothing can change, so BlockNote's own ⌘⌥4 (a fourth heading level)
+      // never answers a Notion hand reaching for a to-do.
+      e.preventDefault();
+      e.stopPropagation();
+      turnIntoByKey(turnInto);
+      return;
+    }
+    if (mod && !e.altKey && !e.shiftKey && (e.key === "/" || e.code === "Slash")) {
+      if (pastedUrl || editor.suggestionMenus?.shown) return;
+      if (openBlockMenu()) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
     if (e.key === "ArrowUp" && !mod && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
       if (!caretOnFirstLine()) return;
       e.preventDefault();
@@ -632,7 +704,7 @@ function CollaborativeEditor({
       const block = getTargetBlocks()[0];
       if (!block) return;
       e.preventDefault();
-      void navigator.clipboard.writeText(blockLink(block.id)).catch(() => {});
+      void copyBlockLink(block.id, toast);
     } else if (mod && e.shiftKey && e.code === "KeyM" && !readOnly) {
       const comments = (editor as any).comments;
       if (!comments) return;
@@ -813,6 +885,7 @@ function CollaborativeEditor({
                         <ContextMenuItem
                           key={label}
                           icon={<TurnIcon size={15} />}
+                          shortcut={turnIntoCombo(label, isMac)}
                           onSelect={() => doTurnInto(type, props)}
                         >
                           {label}
@@ -822,6 +895,7 @@ function CollaborativeEditor({
                         <ContextMenuItem
                           key={label}
                           icon={<TurnIcon size={15} />}
+                          shortcut={turnIntoCombo(label, isMac)}
                           onSelect={() => {
                             const [first] = getTargetBlocks();
                             if (first && TEXT_TYPES.has(first.type))
@@ -833,6 +907,16 @@ function CollaborativeEditor({
                       ))}
                     </ContextMenuSubContent>
                   </ContextMenuSub>
+                  {canTurnIntoDatabase(getTargetBlocks()) ? (
+                    <ContextMenuItem
+                      icon={<Database size={15} />}
+                      onSelect={() =>
+                        void turnIntoDatabase(editor, getTargetBlocks(), { pageId, toast })
+                      }
+                    >
+                      Turn into database
+                    </ContextMenuItem>
+                  ) : null}
                   {(["in", "out"] as const).map((direction) => {
                     const ids = getTargetBlocks().map((b: any) => b.id);
                     if (!ids.length || !canIndentBlock(editor, ids[0], direction)) return null;

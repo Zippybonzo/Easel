@@ -620,13 +620,16 @@ function TopbarImpl({
                       >
                         Full width
                       </MenuCheckboxItem>
-                      <MenuCheckboxItem
-                        checked={page.locked}
-                        onCheckedChange={(v) => patch({ locked: v })}
-                        icon={<Lock size={15} />}
-                      >
-                        Lock page
-                      </MenuCheckboxItem>
+                      {/* Only full access can lock or unlock; anyone else got an error. */}
+                      {page.canShare ? (
+                        <MenuCheckboxItem
+                          checked={page.locked}
+                          onCheckedChange={(v) => patch({ locked: v })}
+                          icon={<Lock size={15} />}
+                        >
+                          Lock page
+                        </MenuCheckboxItem>
+                      ) : null}
                     </>
                   ) : null}
                   {page.canEdit ? (

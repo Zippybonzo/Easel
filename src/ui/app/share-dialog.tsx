@@ -12,6 +12,7 @@ import {
   Globe,
   Link2,
   Loader2,
+  Lock,
   Search,
   Trash2,
   UserCog,
@@ -28,6 +29,7 @@ import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
+import { AccessRequestActions } from "./access-requests";
 import { usePresence, useWorkspace } from "./providers";
 
 type ShareRow = {
@@ -40,6 +42,21 @@ type ShareRow = {
 };
 
 type Candidate = { id: string; name: string; avatarUrl: string | null; kind: "user" | "teamspace" };
+
+type PendingRequest = {
+  id: string;
+  userId: string;
+  name: string;
+  avatarUrl: string | null;
+  message: string | null;
+  guest: boolean;
+  requestedAt: string;
+};
+
+const loadRequests = (pageId: string) =>
+  apiGet<{ requests: PendingRequest[] }>(`/api/pages/${pageId}/access-requests`)
+    .then((r) => r.requests)
+    .catch(() => [] as PendingRequest[]);
 
 const ROLE_OPTIONS = [
   { value: "full", label: "Full access" },
@@ -108,6 +125,8 @@ export function ShareDialog({
   const [tab, setTab] = useState<"share" | "publish">("share");
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [requests, setRequests] = useState<PendingRequest[]>([]);
   const [query, setQuery] = useState("");
   const [listOpen, setListOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -132,12 +151,17 @@ export function ShareDialog({
     setRecent(readRecentPeople(workspace.id));
     void pagePeople(pageId).then(setAround);
     Promise.all([
-      apiGet<{ shares: ShareRow[]; candidates: Candidate[] }>(`/api/pages/${pageId}/shares`),
+      apiGet<{ shares: ShareRow[]; candidates: Candidate[]; private?: boolean }>(
+        `/api/pages/${pageId}/shares`,
+      ),
       apiGet<any>(`/api/pages/${pageId}/publish`).catch(() => null),
+      canShare ? loadRequests(pageId) : Promise.resolve([]),
     ])
-      .then(([s, p]) => {
+      .then(([s, p, r]) => {
         setShares(s.shares);
         setCandidates(s.candidates);
+        setIsPrivate(!!s.private);
+        setRequests(r);
         if (p)
           setPublish({
             slug: p.slug ?? "",
@@ -155,6 +179,11 @@ export function ShareDialog({
   useEffect(() => {
     if (open && !loading && canShare && tab === "share") searchRef.current?.focus();
   }, [open, loading, canShare, tab]);
+
+  const reloadShares = () =>
+    apiGet<{ shares: ShareRow[] }>(`/api/pages/${pageId}/shares`)
+      .then((next) => setShares(next.shares))
+      .catch(() => {});
 
   const setRole = async (row: { subjectType: string; subjectId: string }, role: string) => {
     if (role === "none") {
@@ -313,6 +342,50 @@ export function ShareDialog({
         </div>
       ) : tab === "share" ? (
         <DialogBody className="easel-fade px-4 py-3">
+          {canShare && requests.length ? (
+            <section aria-label="Access requests" className="mb-3">
+              <div className="mb-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
+                {requests.length === 1
+                  ? "1 person is asking for access"
+                  : `${requests.length} people are asking for access`}
+              </div>
+              {requests.map((r) => (
+                <div
+                  key={r.id}
+                  className="-mx-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] px-1 py-1.5"
+                >
+                  <Avatar name={r.name} src={r.avatarUrl} userId={r.userId} size={26} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[14px]">
+                      {r.name}
+                      {r.guest ? (
+                        <span className="text-[12px] text-[var(--text-secondary)]"> · Guest</span>
+                      ) : null}
+                    </div>
+                    {r.message ? (
+                      <div className="line-clamp-2 text-[12px] text-[var(--text-secondary)]">
+                        “{r.message}”
+                      </div>
+                    ) : null}
+                  </div>
+                  <AccessRequestActions
+                    requestId={r.id}
+                    name={r.name}
+                    guest={r.guest}
+                    className="ml-auto"
+                    onResolved={(status) => {
+                      if (status === "pending")
+                        void loadRequests(pageId)
+                          .then(setRequests)
+                          .catch(() => {});
+                      else setRequests((prev) => prev.filter((x) => x.id !== r.id));
+                      void reloadShares();
+                    }}
+                  />
+                </div>
+              ))}
+            </section>
+          ) : null}
           {canShare ? (
             <div className="relative mb-3">
               <Search
@@ -387,21 +460,38 @@ export function ShareDialog({
           <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
             General access
           </div>
-          <div className="mb-3 flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--bg-hover)]">
-              <Globe size={15} className="text-[var(--text-secondary)]" />
-            </span>
-            <span className="flex-1 text-[14px]">Everyone in the workspace</span>
-            <Select
-              value={everyone?.role ?? "none"}
-              onValueChange={(v) => setRole({ subjectType: "everyone", subjectId: "" }, v)}
-              options={ROLE_OPTIONS.map((o) => ({
-                ...o,
-                label: o.value === "none" ? "No access" : o.label,
-              }))}
-              disabled={!canShare}
-            />
-          </div>
+          {isPrivate ? (
+            // A private page opens only for its owner and people added by name, so "Everyone
+            // in the workspace" would promise something that doesn't happen.
+            <div className="mb-3 flex items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)]">
+                <Lock size={15} className="text-[var(--text-secondary)]" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[14px]">Only people invited</div>
+                <div className="text-[12px] text-[var(--text-secondary)]">
+                  This page is private. Move it to a teamspace to share it with everyone.
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="mb-3 flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--bg-hover)]">
+                <Globe size={15} className="text-[var(--text-secondary)]" />
+              </span>
+              <span className="flex-1 text-[14px]">Everyone in the workspace</span>
+              <Select
+                value={everyone?.role ?? "none"}
+                onValueChange={(v) => setRole({ subjectType: "everyone", subjectId: "" }, v)}
+                options={ROLE_OPTIONS.map((o) => ({
+                  ...o,
+                  label: o.value === "none" ? "No access" : o.label,
+                }))}
+                aria-label="Access for everyone in the workspace"
+                disabled={!canShare}
+              />
+            </div>
+          )}
 
           <div className="mb-2 text-[12px] font-medium text-[var(--text-tertiary)]">
             People with access
@@ -472,8 +562,10 @@ export function ShareDialog({
                 </EntriesContextMenu>
               ))}
             {!shares.filter((s) => s.subjectType === "user").length ? (
-              <p className="py-2 text-[13px] text-[var(--text-tertiary)]">
-                Only people with teamspace access can open this page.
+              <p className="py-2 text-[13px] text-[var(--text-secondary)]">
+                {isPrivate
+                  ? "Not shared with anyone yet."
+                  : "Only people with teamspace access can open this page."}
               </p>
             ) : null}
           </div>

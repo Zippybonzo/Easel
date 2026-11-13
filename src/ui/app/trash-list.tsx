@@ -3,6 +3,7 @@
 import { apiDelete, apiPost } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { RotateCcw, Search, Trash2 } from "@/ui/icons";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Button } from "../button";
@@ -13,8 +14,31 @@ import { EntriesContextMenu } from "../menu-entries";
 import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { announceNavigation } from "./nav-intent";
 
-export function TrashList({ pages, autoFocus }: { pages: any[]; autoFocus?: boolean }) {
+const parseIcon = (json: string | null) => {
+  if (!json) return null;
+  try {
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Each row opens its page (read-only, with Restore at the top) so you can check it's the one
+ * before bringing it back, and says where it was.
+ */
+export function TrashList({
+  pages,
+  autoFocus,
+  onOpenPage,
+}: {
+  pages: any[];
+  autoFocus?: boolean;
+  /** After a row's page starts opening, e.g. to close the popover it sits in. */
+  onOpenPage?: () => void;
+}) {
   const { toast } = useToast();
   const confirm = useConfirm();
   const [items, setItems] = useState(pages);
@@ -22,7 +46,12 @@ export function TrashList({ pages, autoFocus }: { pages: any[]; autoFocus?: bool
   const router = useRouter();
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  const filtered = items.filter((p) => (p.title ?? "").toLowerCase().includes(query.toLowerCase()));
+  const needle = query.trim().toLowerCase();
+  const filtered = items.filter(
+    (p) =>
+      (p.title || "Untitled").toLowerCase().includes(needle) ||
+      (p.location ?? "").toLowerCase().includes(needle),
+  );
 
   // The row's own buttons disappear with it, so keyboard focus moves to the next row's
   // Restore (or the previous one, or the search field) instead of falling to the page.
@@ -109,23 +138,39 @@ export function TrashList({ pages, autoFocus }: { pages: any[]; autoFocus?: bool
               },
             ]}
           >
-            <div className="easel-hover group flex min-h-9 items-center gap-2.5 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
-              <PageIcon
-                icon={page.icon_json ? JSON.parse(page.icon_json) : null}
-                size={18}
-                kind={page.kind}
-              />
-              <span className="min-w-0 flex-1 truncate text-[14px]">
-                {page.title || "Untitled"}
-              </span>
-              {page.archived_at ? (
-                <span
-                  className="shrink-0 text-[12px] text-[var(--text-secondary)]"
-                  suppressHydrationWarning
-                >
-                  Deleted {relativeTime(page.archived_at)}
+            <div className="easel-hover group flex min-h-9 items-center gap-1 rounded-[8px] pr-2 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
+              <Link
+                href={`/${page.id}`}
+                prefetch={false}
+                onNavigate={() => {
+                  announceNavigation({
+                    id: page.id,
+                    title: page.title ?? "",
+                    icon: parseIcon(page.icon_json),
+                    kind: page.kind,
+                  });
+                  onOpenPage?.();
+                }}
+                className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch rounded-[8px] py-1.5 pl-2 focus-visible:outline-offset-[-2px]"
+              >
+                <PageIcon icon={parseIcon(page.icon_json)} size={18} kind={page.kind} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px]">{page.title || "Untitled"}</span>
+                  {page.location ? (
+                    <span className="block truncate text-[12px] leading-4 text-[var(--text-secondary)]">
+                      {page.location}
+                    </span>
+                  ) : null}
                 </span>
-              ) : null}
+                {page.archived_at ? (
+                  <span
+                    className="shrink-0 text-[12px] text-[var(--text-secondary)]"
+                    suppressHydrationWarning
+                  >
+                    Deleted {relativeTime(page.archived_at)}
+                  </span>
+                ) : null}
+              </Link>
               <Tooltip label="Restore">
                 <Button
                   size="iconSm"

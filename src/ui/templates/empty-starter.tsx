@@ -1,8 +1,9 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiPost } from "@/lib/fetcher";
+import { apiGet, apiPost } from "@/lib/fetcher";
 import type { DatabaseLayout } from "@/templates/databases";
+import { type TemplateSuggestion, suggestTemplate } from "@/templates/suggest";
 import {
   CalendarDays,
   ClipboardList,
@@ -16,8 +17,10 @@ import {
   MoreHorizontal,
   Table2,
 } from "@/ui/icons";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useWorkspace } from "../app/providers";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "../menu";
+import { PageIcon, type PageIconValue } from "../page-icon";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { openDatabaseTemplates } from "./database-picker";
@@ -64,11 +67,65 @@ function useDock(anchor: React.RefObject<HTMLDivElement | null>) {
   return box;
 }
 
-export function EmptyPageStarter({ pageId }: { pageId: string }) {
+type OwnTemplate = { id: string; title: string; icon: unknown };
+
+let ownTemplates: { at: number; list: Promise<OwnTemplate[]> } | null = null;
+
+/** The workspace's own templates, asked for at most once a minute, not on every empty page. */
+function loadOwnTemplates(): Promise<OwnTemplate[]> {
+  if (!ownTemplates || Date.now() - ownTemplates.at > 60_000)
+    ownTemplates = {
+      at: Date.now(),
+      list: apiGet<{ templates: OwnTemplate[] }>("/api/templates/workspace")
+        .then((r) => r.templates)
+        .catch(() => {
+          ownTemplates = null;
+          return [];
+        }),
+    };
+  return ownTemplates.list;
+}
+
+/** The page's title as it is typed, from the title field's own announcements. */
+function useLiveTitle(pageId: string, initial: string) {
+  const [title, setTitle] = useState(initial);
+  useEffect(() => setTitle(initial), [pageId, initial]);
+  useEffect(() => {
+    const onTitle = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: unknown; title?: unknown } | null>).detail;
+      if (detail?.id === pageId && typeof detail.title === "string") setTitle(detail.title);
+    };
+    window.addEventListener("easel:page-title", onTitle);
+    return () => window.removeEventListener("easel:page-title", onTitle);
+  }, [pageId]);
+  return title;
+}
+
+/** The template the title asks for ("Weekly team meeting" → Meeting notes), if any. */
+function useTitleTemplate(pageId: string, initialTitle: string): TemplateSuggestion | null {
+  const { user } = useWorkspace();
+  const member = user.role !== "guest";
+  const title = useLiveTitle(pageId, initialTitle);
+  const [own, setOwn] = useState<OwnTemplate[]>([]);
+  useEffect(() => {
+    if (!member) return;
+    let cancelled = false;
+    void loadOwnTemplates().then((list) => {
+      if (!cancelled) setOwn(list.filter((t) => t.id !== pageId));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [member, pageId]);
+  return useMemo(() => suggestTemplate(title, own), [title, own]);
+}
+
+export function EmptyPageStarter({ pageId, title = "" }: { pageId: string; title?: string }) {
   const { toast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const anchor = useRef<HTMLDivElement | null>(null);
   const box = useDock(anchor);
+  const suggestion = useTitleTemplate(pageId, title);
 
   const convert = async (layout: DatabaseLayout) => {
     if (busy) return;
@@ -96,6 +153,29 @@ export function EmptyPageStarter({ pageId }: { pageId: string }) {
           Get started with
         </p>
         <div className="-mx-1 flex flex-wrap items-center gap-2 px-1 pb-1">
+          {suggestion ? (
+            <button
+              type="button"
+              className={chipClass}
+              aria-label={`${suggestion.name} template`}
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent(OPEN_TEMPLATES_EVENT, {
+                    detail: { pageId, open: `${suggestion.kind}:${suggestion.id}` },
+                  }),
+                )
+              }
+            >
+              {suggestion.kind === "page" ? (
+                <span className="text-[16px] leading-none text-[var(--emoji-ink)]" aria-hidden>
+                  {suggestion.emoji}
+                </span>
+              ) : (
+                <PageIcon icon={suggestion.icon as PageIconValue} size={16} />
+              )}
+              <span className="max-w-[200px] truncate">{suggestion.name || "Untitled"}</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className={chipClass}

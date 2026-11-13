@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { formatCombo } from "@/lib/keyboard";
 import { Check, ChevronRight } from "@/ui/icons";
 import { menuContentClass, menuItemClass } from "@/ui/menu";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -64,11 +65,14 @@ export function HandleSubMenu({
 export function HandleSubItem({
   icon,
   checked,
+  shortcut,
   onSelect,
   children,
 }: {
   icon?: ReactNode;
   checked?: boolean;
+  /** A key combo in `formatCombo` form, shown at the end of the row. */
+  shortcut?: string;
   onSelect: () => void;
   children: ReactNode;
 }) {
@@ -83,6 +87,11 @@ export function HandleSubItem({
         </span>
       ) : null}
       <span className="min-w-0 flex-1 truncate">{children}</span>
+      {shortcut ? (
+        <span className="ml-3 shrink-0 text-[12px] text-[var(--text-tertiary)]">
+          {formatCombo(shortcut)}
+        </span>
+      ) : null}
       {checked ? (
         <Check
           size={14}

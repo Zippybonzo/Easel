@@ -168,7 +168,8 @@ export function parseDateText(
   return { start: start.iso, ...(end ? { end: end.iso } : {}), hasTime };
 }
 
-const splitList = (text: string) => [
+/** A cell's list of values: "a, b; c" or one per line, each once. */
+export const splitList = (text: string) => [
   ...new Set(
     text
       .split(/\s*[,;\n]\s*/)
@@ -291,7 +292,8 @@ export function planPaste(input: {
   anchor: CellPos;
   selection?: GridRange | null;
   rowIds: string[];
-  properties: PropertyDTO[];
+  /** The property under each column; a gap is a column the paste leaves out. */
+  properties: (PropertyDTO | undefined)[];
   ctx: GridTextCtx;
   allowCreate?: boolean;
   maxNewRows?: number;

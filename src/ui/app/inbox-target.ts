@@ -14,9 +14,23 @@ export function inboxComment(
   return { commentId, threadId: typeof threadId === "string" && threadId ? threadId : null };
 }
 
-/** Where a row opens: the exact comment when there is one, otherwise the page or Home. */
+/** The teamspace a notification without a page is about (a join request, an invite). */
+export function inboxTeamspace(item: Pick<InboxItem, "page_id" | "payload_json">): string | null {
+  if (item.page_id) return null;
+  const payload = parseJsonField(item.payload_json) as { teamspaceId?: unknown } | null;
+  const id = payload && typeof payload === "object" ? payload.teamspaceId : null;
+  return typeof id === "string" && id ? id : null;
+}
+
+/**
+ * Where a row opens: the exact comment when there is one, otherwise the page, the teamspace
+ * it is about, or Home.
+ */
 export function inboxHref(item: Pick<InboxItem, "page_id" | "payload_json">, home: string): string {
-  if (!item.page_id) return home;
+  if (!item.page_id) {
+    const teamspace = inboxTeamspace(item);
+    return teamspace ? `${home}/teamspaces/${encodeURIComponent(teamspace)}` : home;
+  }
   const comment = inboxComment(item);
   if (comment) return `/${item.page_id}#comment-${comment.commentId}`;
   // A mention in the page itself carries the block it's in; the editor scrolls to and flashes it.

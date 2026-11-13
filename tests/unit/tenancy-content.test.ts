@@ -506,6 +506,12 @@ describe("sharing", () => {
 });
 
 describe("access requests", () => {
+  // Requests are for pages the person can't open: abe isn't in this private teamspace.
+  beforeEach(async () => {
+    await seedTeamspace(env, "a-private", { access: "private" });
+    await seedPage(env, "a-hidden", { teamspaceId: "a-private", title: "Hidden" });
+  });
+
   it("only lets members of the page's workspace ask", async () => {
     await expect(requestAccess("a-page", "bea", "let me in")).rejects.toMatchObject({
       status: 404,
@@ -516,7 +522,7 @@ describe("access requests", () => {
   });
 
   it("tells only this workspace's owners and admins", async () => {
-    await requestAccess("a-page", "abe", "please");
+    await requestAccess("a-hidden", "abe", "please");
     const told = env.jobs
       .filter((j) => j.body.type === "notify" && j.body.kind === "access_request")
       .map((j) => j.body.userId)
@@ -525,14 +531,15 @@ describe("access requests", () => {
   });
 
   it("lists and resolves requests through the page", async () => {
-    await requestAccess("a-page", "abe", "please");
+    await requestAccess("a-hidden", "abe", "please");
     await env.DB.prepare(
-      "INSERT INTO access_requests (id, page_id, user_id, status, created_at, updated_at) VALUES ('foreign', 'a-page', 'bea', 'pending', '2026', '2026')",
+      "INSERT INTO access_requests (id, page_id, user_id, status, created_at, updated_at) VALUES ('foreign', 'a-hidden', 'bea', 'pending', '2026', '2026')",
     ).run();
-    const pending = await pendingAccessRequests("a-page");
+    const pending = await pendingAccessRequests("a-hidden");
     expect(pending.map((r) => r.user_id)).toEqual(["abe"]);
     const id = pending[0]!.id;
-    await expect(resolveAccessRequest(id, "granted", "view", "abe")).rejects.toMatchObject({
+    await seedShare(env, "a-hidden", "user", "dee", "view");
+    await expect(resolveAccessRequest(id, "granted", "view", "dee")).rejects.toMatchObject({
       status: 403,
     });
     await expect(resolveAccessRequest("foreign", "granted", "view", "ann")).rejects.toMatchObject({
@@ -540,7 +547,10 @@ describe("access requests", () => {
     });
     await resolveAccessRequest(id, "granted", "comment", "ann");
     expect(
-      await rows(env, "SELECT subject_id, role FROM page_shares WHERE page_id = 'a-page'"),
+      await rows(
+        env,
+        "SELECT subject_id, role FROM page_shares WHERE page_id = 'a-hidden' AND subject_id = 'abe'",
+      ),
     ).toEqual([{ subject_id: "abe", role: "comment" }]);
     expect((await rows(env, "SELECT status FROM access_requests WHERE id = 'foreign'"))[0]).toEqual(
       {

@@ -10,11 +10,13 @@ import { enqueue } from "../queue/producer";
 import type { Job } from "../queue/types";
 import { activeMemberIds } from "../tenancy/workspaces";
 import {
+  ACCESS_REQUEST_REPEAT_WINDOW_MS,
   ASSIGN_DELAY_SECONDS,
   ASSIGN_REPEAT_WINDOW_MS,
   MENTION_DELAY_SECONDS,
   MENTION_REPEAT_WINDOW_MS,
   SHARE_REPEAT_WINDOW_MS,
+  accessRequestRepeatKey,
   addedAssignees,
   assignRepeatKey,
   findMention,
@@ -190,6 +192,31 @@ export async function prepareDeferredNotify(job: NotifyJob): Promise<ReadyNotify
       repeatKey: shareRepeatKey(job.pageId, job.actorId, job.userId),
       repeatWindowMs: SHARE_REPEAT_WINDOW_MS,
     };
+  }
+  if (job.kind === "access_request" && job.pageId && typeof payload.requestId === "string") {
+    // Answered (or the page trashed) before it went out: nothing to ask any more.
+    const open = await first(
+      `SELECT 1 AS ok FROM access_requests a JOIN pages p ON p.id = a.page_id
+       WHERE a.id = ? AND a.page_id = ? AND a.status = 'pending' AND p.archived = 0`,
+      [payload.requestId, job.pageId],
+    );
+    if (!open || !job.actorId) return null;
+    // Asking again reaches each approver at most once a day.
+    return {
+      job,
+      repeatKey: accessRequestRepeatKey(job.pageId, job.actorId, job.userId),
+      repeatWindowMs: ACCESS_REQUEST_REPEAT_WINDOW_MS,
+    };
+  }
+  if (job.kind === "access_granted" && job.pageId && typeof payload.requestId === "string") {
+    // Approve, Undo inside the delay: the requester never hears about it.
+    const still = await first(
+      `SELECT 1 AS ok FROM access_requests a JOIN page_shares s
+         ON s.page_id = a.page_id AND s.subject_type = 'user' AND s.subject_id = a.user_id
+       WHERE a.id = ? AND a.status = 'granted' AND a.user_id = ?`,
+      [payload.requestId, job.userId],
+    );
+    return still ? { job } : null;
   }
   return { job };
 }

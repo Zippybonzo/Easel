@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiPost } from "@/lib/fetcher";
+import { ApiError, apiDelete, apiPost, apiPut } from "@/lib/fetcher";
 import {
   type InboxFilter,
   type InboxItem,
@@ -14,7 +14,16 @@ import {
 } from "@/lib/inbox";
 import { assignmentRole } from "@/lib/inbox-assignment";
 import { workspacePath } from "@/lib/paths";
-import { ArrowUpRight, CheckCheck, ExternalLink, Inbox, Link2, Mail, MailOpen } from "@/ui/icons";
+import {
+  ArrowUpRight,
+  Check,
+  CheckCheck,
+  ExternalLink,
+  Inbox,
+  Link2,
+  Mail,
+  MailOpen,
+} from "@/ui/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
@@ -27,6 +36,15 @@ import { EntriesContextMenu } from "../menu-entries";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import {
+  type AccessRequestStatus,
+  type InboxAccessRequest,
+  type InboxJoinRequest,
+  inboxAccessRequest,
+  inboxJoinRequest,
+  roleLabel,
+} from "./access-request-state";
+import { AccessRequestActions } from "./access-requests";
 import { inboxComment, inboxHref, sameThreadUnread } from "./inbox-target";
 import { useLinkActions } from "./page-actions";
 import { useIntentPrefetch } from "./page-link";
@@ -119,7 +137,13 @@ export function InboxRow({
   const links = useLinkActions();
   const linkRef = useRef<HTMLAnchorElement>(null);
   const role = assignmentRole(item.kind, item.payload_json);
-  const snippet = role ? null : payloadSnippet(item.payload_json);
+  const request = inboxAccessRequest(item);
+  const join = request ? null : inboxJoinRequest(item);
+  const snippet = role
+    ? null
+    : request
+      ? request.message && `“${request.message}”`
+      : payloadSnippet(item.payload_json);
   // A mention or reply opens on its comment: the page opens Comments for a #comment- link.
   const comment = inboxComment(item);
   const href = inboxHref(item, workspacePath(workspace.slug));
@@ -240,6 +264,20 @@ export function InboxRow({
             />
           </span>
         </Link>
+        {request ? (
+          <InboxAccessRequestActions
+            request={request}
+            name={item.global_name || item.username || "Someone"}
+            onAnswered={() => onMarkRead?.(item)}
+          />
+        ) : join && item.actor_id ? (
+          <InboxJoinRequestActions
+            join={join}
+            userId={item.actor_id}
+            name={item.global_name || item.username || "Someone"}
+            onAnswered={() => onMarkRead?.(item)}
+          />
+        ) : null}
         {toggleRead ? (
           <Tooltip label={unread ? "Mark as read" : "Mark as unread"} side="top">
             <button
@@ -257,6 +295,110 @@ export function InboxRow({
         ) : null}
       </div>
     </EntriesContextMenu>
+  );
+}
+
+/**
+ * Approve or deny right in the Inbox. The answer shows in place of the buttons; it comes
+ * from the request as it is now, so a request someone else answered says so too.
+ */
+function InboxAccessRequestActions({
+  request,
+  name,
+  onAnswered,
+}: {
+  request: InboxAccessRequest;
+  name: string;
+  onAnswered: () => void;
+}) {
+  const [state, setState] = useState<{ status: AccessRequestStatus; role: string | null }>({
+    status: request.status,
+    role: null,
+  });
+  if (state.status !== "pending")
+    return (
+      <p className="flex items-center gap-1.5 pb-2 pl-[44px] pr-2 text-[13px] text-[var(--text-secondary)]">
+        {state.status === "granted" ? (
+          <>
+            <Check size={14} aria-hidden />
+            Approved{state.role ? ` · ${roleLabel(state.role)}` : ""}
+          </>
+        ) : (
+          "Denied"
+        )}
+      </p>
+    );
+  return (
+    <AccessRequestActions
+      requestId={request.id}
+      name={name}
+      guest={request.guest}
+      className="pb-2 pl-[44px] pr-2"
+      onResolved={(status, role) => {
+        setState({ status, role });
+        if (status !== "pending") onAnswered();
+      }}
+    />
+  );
+}
+
+/** Add someone who asked to join a closed teamspace, right from the Inbox, with Undo. */
+function InboxJoinRequestActions({
+  join,
+  userId,
+  name,
+  onAnswered,
+}: {
+  join: InboxJoinRequest;
+  userId: string;
+  name: string;
+  onAnswered: () => void;
+}) {
+  const { toast } = useToast();
+  const [member, setMember] = useState(join.member);
+  const [busy, setBusy] = useState(false);
+  const url = `/api/teamspaces/${join.teamspaceId}/members/${userId}`;
+  if (member)
+    return (
+      <p className="flex items-center gap-1.5 pb-2 pl-[44px] pr-2 text-[13px] text-[var(--text-secondary)]">
+        <Check size={14} aria-hidden />
+        In the teamspace
+      </p>
+    );
+  const add = async () => {
+    setBusy(true);
+    try {
+      await apiPut(url, { role: join.role });
+      setMember(true);
+      onAnswered();
+      toast(`Added ${name} to the teamspace`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            void apiDelete(url)
+              .then(() => setMember(false))
+              .catch(() => toast(`Couldn't remove ${name}`, { tone: "error" })),
+        },
+      });
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : `Couldn't add ${name}`, { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex items-center gap-1 pb-2 pl-[44px] pr-2">
+      <Button
+        size="xs"
+        variant="primary"
+        loading={busy}
+        onClick={() => void add()}
+        className="px-2 [@media(pointer:coarse)]:h-9"
+        aria-label={`Add ${name} to the teamspace`}
+      >
+        Add to teamspace
+      </Button>
+    </div>
   );
 }
 

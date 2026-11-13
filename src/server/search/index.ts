@@ -1,9 +1,11 @@
 import type { SessionUser } from "../auth/session";
-import { all, first, raw } from "../db/client";
+import { waitUntil } from "../cf";
+import { all, raw } from "../db/client";
 import { chunked, placeholders } from "../db/in-list";
 import type { WorkspaceRole } from "../db/schema";
 import { filterVisiblePageIds } from "../permissions/resolve";
 import { getMembership, getWorkspaceById, isUsable } from "../tenancy/workspaces";
+import { forgivesTypos, rankByTypos } from "./fuzzy";
 
 export type SearchHit = {
   pageId: string;
@@ -16,6 +18,8 @@ export type SearchHit = {
   lastEditedAt: string | null;
   createdBy: string | null;
   score: number;
+  /** Found by its title despite a typo, not by full-text search. */
+  similar?: boolean;
 };
 
 const MARK_OPEN = "\u0001";
@@ -82,40 +86,57 @@ function propertiesText(json: string | null): string {
   }
 }
 
-export async function indexPage(pageId: string): Promise<void> {
-  const page = await first<PageIndexRow>(
-    `SELECT p.workspace_id, p.title, p.archived, p.properties_cache_json, d.plain_text
-     FROM pages p LEFT JOIN page_documents d ON d.page_id = p.id WHERE p.id = ?`,
-    [pageId],
-  );
-  if (!page || page.archived || !page.workspace_id) return await removeFromIndex(pageId);
+type D1 = ReturnType<typeof raw>;
 
-  const d1 = raw();
-  await d1.batch([
-    d1
-      .prepare(
-        `INSERT INTO search_rowmap (page_id, workspace_id) VALUES (?, ?)
-         ON CONFLICT(page_id) DO UPDATE SET workspace_id = excluded.workspace_id`,
-      )
-      .bind(pageId, page.workspace_id),
-    d1
-      .prepare(
-        "DELETE FROM search_fts WHERE rowid = (SELECT rowid FROM search_rowmap WHERE page_id = ?)",
-      )
-      .bind(pageId),
-    d1
-      .prepare(
-        `INSERT INTO search_fts (rowid, ws, title, plain_text, properties_text)
-         SELECT rowid, ?, ?, ?, ? FROM search_rowmap WHERE page_id = ?`,
-      )
-      .bind(
-        workspaceToken(page.workspace_id),
-        page.title ?? "",
-        page.plain_text ?? "",
-        propertiesText(page.properties_cache_json),
-        pageId,
-      ),
-  ]);
+const indexStatements = (d1: D1, pageId: string, page: PageIndexRow & { workspace_id: string }) => [
+  d1
+    .prepare(
+      `INSERT INTO search_rowmap (page_id, workspace_id) VALUES (?, ?)
+       ON CONFLICT(page_id) DO UPDATE SET workspace_id = excluded.workspace_id`,
+    )
+    .bind(pageId, page.workspace_id),
+  d1
+    .prepare(
+      "DELETE FROM search_fts WHERE rowid = (SELECT rowid FROM search_rowmap WHERE page_id = ?)",
+    )
+    .bind(pageId),
+  d1
+    .prepare(
+      `INSERT INTO search_fts (rowid, ws, title, plain_text, properties_text)
+       SELECT rowid, ?, ?, ?, ? FROM search_rowmap WHERE page_id = ?`,
+    )
+    .bind(
+      workspaceToken(page.workspace_id),
+      page.title ?? "",
+      page.plain_text ?? "",
+      propertiesText(page.properties_cache_json),
+      pageId,
+    ),
+];
+
+export async function indexPage(pageId: string): Promise<void> {
+  await indexPages([pageId]);
+}
+
+/** Indexes (or drops from the index) each page, a slice of pages per round trip. */
+export async function indexPages(pageIds: string[]): Promise<void> {
+  for (const slice of chunked([...new Set(pageIds)], 25)) {
+    const rows = await all<PageIndexRow & { id: string }>(
+      `SELECT p.id, p.workspace_id, p.title, p.archived, p.properties_cache_json, d.plain_text
+       FROM pages p LEFT JOIN page_documents d ON d.page_id = p.id
+       WHERE p.id IN (${placeholders(slice)})`,
+      slice,
+    );
+    const live = new Map<string, PageIndexRow & { workspace_id: string }>();
+    for (const row of rows)
+      if (!row.archived && row.workspace_id)
+        live.set(row.id, row as PageIndexRow & { workspace_id: string });
+    const gone = slice.filter((id) => !live.has(id));
+    if (gone.length) await removePagesFromIndex(gone);
+    if (!live.size) continue;
+    const d1 = raw();
+    await d1.batch([...live].flatMap(([id, page]) => indexStatements(d1, id, page)));
+  }
 }
 
 export async function removeFromIndex(pageId: string): Promise<void> {
@@ -149,6 +170,44 @@ export async function sweepOrphanedIndex(): Promise<number> {
   return orphaned?.meta?.changes ?? 0;
 }
 
+/**
+ * Pages the queue never indexed (a send that failed, a page made while the queue was down) are
+ * missing from search for good. Searching a workspace quietly indexes a batch of them, at most
+ * once every few minutes per workspace and isolate, after the response has gone.
+ */
+const HEAL_BATCH = 100;
+const HEAL_EVERY_MS = 5 * 60_000;
+const healedAt = new Map<string, number>();
+
+export async function indexMissingPages(workspaceId: string, limit = HEAL_BATCH): Promise<number> {
+  const rows = await all<{ id: string }>(
+    `SELECT p.id FROM pages p
+     WHERE p.workspace_id = ? AND p.archived = 0
+       AND NOT EXISTS (SELECT 1 FROM search_rowmap m WHERE m.page_id = p.id)
+     LIMIT ?`,
+    [workspaceId, limit],
+  );
+  await indexPages(rows.map((r) => r.id));
+  return rows.length;
+}
+
+function healIndexSoon(workspaceId: string): void {
+  const now = Date.now();
+  if ((healedAt.get(workspaceId) ?? 0) > now - HEAL_EVERY_MS) return;
+  if (healedAt.size > 1000) healedAt.clear();
+  healedAt.set(workspaceId, now);
+  waitUntil(
+    indexMissingPages(workspaceId)
+      .then((count) => {
+        // A full batch means there are more: the next search carries on.
+        if (count === HEAL_BATCH) healedAt.delete(workspaceId);
+      })
+      .catch((e) => console.error("search index heal", e)),
+  );
+}
+
+export type SearchSort = "relevance" | "edited" | "created";
+
 export type SearchOptions = {
   query: string;
   user: SessionUser | null;
@@ -160,7 +219,21 @@ export type SearchOptions = {
   after?: string | null;
   limit?: number;
   offset?: number;
+  sort?: SearchSort;
+  /** With few full-text results, add titles that match despite a typo (`similar`). */
+  typos?: boolean;
 };
+
+const ORDER_BY: Record<SearchSort, string> = {
+  relevance: "score, m.rowid",
+  edited: "COALESCE(p.last_edited_at, p.created_at) DESC, m.rowid",
+  created: "p.created_at DESC, m.rowid",
+};
+
+/** Fewer full-text results than this and typo-tolerant title matches join them. */
+const TYPO_THRESHOLD = 5;
+const TYPO_SCAN = 2000;
+const TYPO_LIMIT = 8;
 
 type SearchRow = {
   page_id: string;
@@ -195,6 +268,7 @@ export async function searchPages(
 
   const role = await viewerRole(options.user, options.workspaceId);
   if (!role) return { hits: [], nextOffset: null };
+  healIndexSoon(options.workspaceId);
 
   const match = buildMatch(
     options.workspaceId,
@@ -229,7 +303,7 @@ export async function searchPages(
      JOIN search_rowmap m ON m.rowid = search_fts.rowid
      JOIN pages p ON p.id = m.page_id
      WHERE search_fts MATCH ? AND ${conditions.join(" AND ")}
-     ORDER BY score, m.rowid LIMIT ? OFFSET ?`;
+     ORDER BY ${ORDER_BY[options.sort ?? "relevance"] ?? ORDER_BY.relevance} LIMIT ? OFFSET ?`;
 
   const taken: SearchRow[] = [];
   const known = new Map<string, boolean>();
@@ -253,12 +327,29 @@ export async function searchPages(
     if (!more) break;
   }
 
+  const similar =
+    options.typos && offset === 0 && taken.length < TYPO_THRESHOLD && forgivesTypos(options.query)
+      ? await similarTitles(options, conditions.slice(3), params.slice(3), taken, known)
+      : [];
   const paths = await breadcrumbPaths(
     options.user,
     options.workspaceId,
-    taken.map((r) => r.page_id),
+    [...taken, ...similar].map((r) => r.page_id),
     known,
   );
+  const similarHits: SearchHit[] = similar.map((r) => ({
+    pageId: r.page_id,
+    title: r.title || "Untitled",
+    icon: r.icon_json ? JSON.parse(r.icon_json) : null,
+    snippet: "",
+    teamspaceId: r.teamspace_id,
+    kind: r.kind,
+    path: paths.get(r.page_id) ?? [],
+    lastEditedAt: r.last_edited_at,
+    createdBy: r.created_by,
+    score: 0,
+    similar: true,
+  }));
   const hits: SearchHit[] = taken.map((r) => ({
     pageId: r.page_id,
     title: r.title || "Untitled",
@@ -272,7 +363,42 @@ export async function searchPages(
     score: -Number(r.score ?? 0),
   }));
 
-  return { hits, nextOffset: more ? cursor : null };
+  return { hits: [...hits, ...similarHits], nextOffset: more ? cursor : null };
+}
+
+/**
+ * Titles that match the query despite a typo ("meetnig" for "Meeting notes"), under the same
+ * filters, among the most recently edited pages; only pages the viewer can open, and none
+ * that full-text search already found.
+ */
+async function similarTitles(
+  options: SearchOptions,
+  conditions: string[],
+  params: unknown[],
+  taken: SearchRow[],
+  known: Map<string, boolean>,
+): Promise<SearchRow[]> {
+  const found = new Set(taken.map((r) => r.page_id));
+  const rows = await all<SearchRow>(
+    `SELECT p.id AS page_id, p.title, p.icon_json, p.kind, p.teamspace_id, p.last_edited_at,
+            p.created_by, NULL AS snippet, 0 AS score
+     FROM pages p
+     WHERE p.workspace_id = ? AND p.archived = 0 AND p.title IS NOT NULL AND p.title != ''${conditions.map((c) => ` AND ${c}`).join("")}
+     ORDER BY p.last_edited_at DESC LIMIT ?`,
+    [options.workspaceId, ...params, TYPO_SCAN],
+  );
+  const ranked = rankByTypos(
+    rows.filter((r) => !found.has(r.page_id)),
+    options.query,
+    TYPO_LIMIT * 4,
+  );
+  if (!ranked.length) return [];
+  const visible = await filterVisiblePageIds(
+    options.user,
+    ranked.map((r) => r.page_id),
+  );
+  for (const r of ranked) known.set(r.page_id, visible.has(r.page_id));
+  return ranked.filter((r) => visible.has(r.page_id)).slice(0, TYPO_LIMIT);
 }
 
 type Ancestor = { start: string; id: string; title: string; depth: number };

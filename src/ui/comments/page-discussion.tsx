@@ -69,6 +69,18 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
   const send = async (fn: () => Promise<unknown>, failure: string) => {
     if (!(await attempt(fn, failure))) throw new Error(failure);
   };
+  // A resolved thread leaves the page; the toast brings it back.
+  const setResolved = (rootId: string, resolved: boolean) =>
+    attempt(
+      () => apiPost(`/api/comments/${rootId}/resolve`, { pageId, resolved }),
+      resolved ? "Could not resolve the thread" : "Could not reopen the thread",
+    );
+  const resolve = async (rootId: string) => {
+    if (!(await setResolved(rootId, true))) return;
+    toast("Thread resolved", {
+      action: { label: "Undo", onClick: () => void setResolved(rootId, false) },
+    });
+  };
   const post = (body: any[], threadId?: string) =>
     apiPost(`/api/pages/${pageId}/comments`, { body, ...(threadId ? { threadId } : {}) });
 
@@ -127,19 +139,7 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
                     toast("Could not copy the link", { tone: "error" });
                   }
                 }}
-                onToggleResolved={
-                  c.id === root.id
-                    ? () =>
-                        attempt(
-                          () =>
-                            apiPost(`/api/comments/${root.id}/resolve`, {
-                              pageId,
-                              resolved: true,
-                            }),
-                          "Could not resolve the thread",
-                        )
-                    : undefined
-                }
+                onToggleResolved={c.id === root.id ? () => void resolve(root.id) : undefined}
               />
             ))}
             {readOnly ? null : (

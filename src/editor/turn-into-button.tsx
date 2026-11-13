@@ -1,8 +1,13 @@
 "use client";
 
-import { ChevronDown, Type } from "@/ui/icons";
+import { formatCombo, isMac } from "@/lib/keyboard";
+import { ChevronDown, Database, Type } from "@/ui/icons";
+import { useToast } from "@/ui/toast";
 import { useBlockNoteEditor, useComponentsContext, useSelectedBlocks } from "@blocknote/react";
 import { TEXT_TYPES, TURN_INTO, icon, isTurnIntoActive } from "./block-menu";
+import { useEaselEditorContext } from "./blocks/editor-context";
+import { turnIntoCombo } from "./turn-into";
+import { canTurnIntoDatabase, turnIntoDatabase } from "./turn-into-database";
 
 // Replaces BlockNote's BlockTypeSelect. Its shadcn Select pins the list's viewport to the
 // trigger's height, so in the formatting toolbar it opened as an empty 25px sliver. This is
@@ -11,6 +16,8 @@ export function TurnIntoButton() {
   const Components = useComponentsContext()!;
   const editor = useBlockNoteEditor<any, any, any>();
   const blocks = useSelectedBlocks(editor) as any[];
+  const { pageId } = useEaselEditorContext();
+  const { toast } = useToast();
 
   if (!editor.isEditable || !blocks.length || !blocks.every((b) => TEXT_TYPES.has(b.type)))
     return null;
@@ -53,8 +60,22 @@ export function TurnIntoButton() {
             onClick={() => turnInto(type, p)}
           >
             {label}
+            {turnIntoCombo(label, isMac) ? (
+              <span className="ml-auto shrink-0 pl-4 text-[12px] text-[var(--text-tertiary)]">
+                {formatCombo(turnIntoCombo(label, isMac)!)}
+              </span>
+            ) : null}
           </Components.Generic.Menu.Item>
         ))}
+        {pageId && blocks.length > 1 && canTurnIntoDatabase(blocks) ? (
+          <Components.Generic.Menu.Item
+            className="bn-menu-item"
+            icon={icon(Database)}
+            onClick={() => void turnIntoDatabase(editor, blocks, { pageId, toast })}
+          >
+            Database
+          </Components.Generic.Menu.Item>
+        ) : null}
       </Components.Generic.Menu.Dropdown>
     </Components.Generic.Menu.Root>
   );

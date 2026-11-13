@@ -35,6 +35,7 @@ import {
   Trash2,
 } from "@/ui/icons";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../button";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../context-menu";
@@ -127,6 +128,8 @@ export type PageViewProps = {
   };
   document: any[];
   canEdit: boolean;
+  /** Full access: the "Locked" label unlocks the page when clicked. */
+  canLock?: boolean;
   backlinks: { id: string; title: string; icon_json: string | null }[];
   viewId?: string;
   /** The database's schema, rendered on the server so the client need not fetch it first. */
@@ -273,7 +276,7 @@ const PageBody = memo(function PageBody({
 
   const content = (
     <>
-      {showStarter ? <EmptyPageStarter pageId={page.id} /> : null}
+      {showStarter ? <EmptyPageStarter pageId={page.id} title={page.title} /> : null}
       {(() => {
         const body =
           page.kind !== "database" || page.wiki ? (
@@ -406,6 +409,7 @@ export function PageView({
   page,
   document: initialDocument,
   canEdit,
+  canLock = false,
   backlinks,
   viewId,
   database,
@@ -414,6 +418,7 @@ export function PageView({
   // Before the database surface (a lazy chunk) can mount, and idempotent per payload.
   if (database) seedDatabase(database);
   const { toast } = useToast();
+  const router = useRouter();
   const { openPanel } = useShell();
   const [title, setTitle] = useState(page.title);
   const [description, setDescription] = useState(page.description);
@@ -589,6 +594,23 @@ export function PageView({
     }, 500),
     [page.id],
   );
+
+  /** Unlocking from the "Locked" label says so, and Undo locks the page again. */
+  const setLocked = async (locked: boolean) => {
+    try {
+      await apiPatch(`/api/pages/${page.id}`, { locked });
+    } catch (error) {
+      toast(error instanceof Error && error.message ? error.message : "Could not save the change", {
+        tone: "error",
+      });
+      return;
+    }
+    router.refresh();
+    if (!locked)
+      toast("Page unlocked", {
+        action: { label: "Undo", onClick: () => void setLocked(true) },
+      });
+  };
 
   const patch = async (body: Record<string, unknown>) => {
     try {
@@ -969,7 +991,17 @@ export function PageView({
           ) : null}
         </div>
       ) : null}
-      {page.locked ? (
+      {page.locked && canLock ? (
+        <Tooltip label="Locked to prevent edits. Click to unlock">
+          <button
+            type="button"
+            onClick={() => void setLocked(false)}
+            className="easel-hover easel-page-action flex h-[22px] items-center gap-1 rounded-[6px] px-1.5 text-[12px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+          >
+            <Lock size={12} /> Locked
+          </button>
+        </Tooltip>
+      ) : page.locked ? (
         <Tooltip label="This page is locked">
           <span className="easel-page-action flex items-center gap-1 px-1.5 text-[12px]">
             <Lock size={12} /> Locked

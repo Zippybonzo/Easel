@@ -88,6 +88,77 @@ export function sameIds(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
+/** A block as the keyboard walks them: every visible block in reading order, with its parent. */
+export type BlockStop = { id: string; parent: string | null };
+
+/** Drops blocks whose parent (or any ancestor) is also picked: picking a block takes its children. */
+export function outermost(order: readonly BlockStop[], ids: readonly string[]): string[] {
+  const picked = new Set(ids);
+  const parents = new Map(order.map((stop) => [stop.id, stop.parent]));
+  const inside = (id: string) => {
+    const seen = new Set<string>();
+    for (let parent = parents.get(id) ?? null; parent; parent = parents.get(parent) ?? null) {
+      if (picked.has(parent)) return true;
+      if (seen.has(parent)) return false;
+      seen.add(parent);
+    }
+    return false;
+  };
+  return order.filter((stop) => picked.has(stop.id) && !inside(stop.id)).map((stop) => stop.id);
+}
+
+/**
+ * Where ↑ / ↓ take a block selection, as in Notion: the visible block before the first selected
+ * one, or after the last. Null at either end of the page.
+ */
+export function stepSelection(
+  order: readonly BlockStop[],
+  ids: readonly string[],
+  direction: 1 | -1,
+): string | null {
+  if (!ids.length) return null;
+  const index = order.findIndex((stop) => stop.id === ids[direction === 1 ? ids.length - 1 : 0]);
+  if (index < 0) return null;
+  return order[index + direction]?.id ?? null;
+}
+
+/** The blocks from `anchor` to `head` in reading order, for ⇧↑ / ⇧↓ growing or shrinking a selection. */
+export function rangeSelection(
+  order: readonly BlockStop[],
+  anchor: string,
+  head: string,
+): string[] {
+  const a = order.findIndex((stop) => stop.id === anchor);
+  const b = order.findIndex((stop) => stop.id === head);
+  if (a < 0 || b < 0) return [];
+  const [from, to] = a <= b ? [a, b] : [b, a];
+  return outermost(
+    order,
+    order.slice(from, to + 1).map((stop) => stop.id),
+  );
+}
+
+/**
+ * Moves the free end of a selection one step that changes what is selected: stepping into the
+ * children of a block that is already selected changes nothing, so those are passed over.
+ */
+export function extendSelection(
+  order: readonly BlockStop[],
+  anchor: string,
+  head: string,
+  direction: 1 | -1,
+): { head: string; ids: string[] } | null {
+  const before = rangeSelection(order, anchor, head);
+  const start = order.findIndex((stop) => stop.id === head);
+  if (start < 0 || !before.length) return null;
+  for (let index = start + direction; index >= 0 && index < order.length; index += direction) {
+    const next = order[index]!.id;
+    const ids = rangeSelection(order, anchor, next);
+    if (!sameIds(ids, before)) return { head: next, ids };
+  }
+  return null;
+}
+
 type BlockRange = { id: string; from: number; to: number };
 
 type MarqueeState = {
@@ -219,6 +290,81 @@ export function commitBlockSelection(view: EditorView, ids: string[]) {
   if (ranges.length) view.focus();
 }
 
+const BLOCK_SELECTOR = '[data-node-type="blockContainer"][data-id]';
+
+/** Every block the reader can see, in reading order: closed toggles and other tabs hide theirs. */
+function visibleStops(view: EditorView): BlockStop[] {
+  const root = view.dom as HTMLElement;
+  const stops: BlockStop[] = [];
+  for (const block of root.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)) {
+    const id = block.dataset.id;
+    if (!id || block.closest(".bn-editor") !== root || !block.getClientRects().length) continue;
+    const parent = block.parentElement?.closest<HTMLElement>(BLOCK_SELECTOR);
+    stops.push({
+      id,
+      parent: parent && root.contains(parent) ? (parent.dataset.id ?? null) : null,
+    });
+  }
+  return stops;
+}
+
+function revealBlock(view: EditorView, id: string) {
+  view.dom
+    .querySelector(`[data-node-type="blockContainer"][data-id="${CSS.escape(id)}"]`)
+    ?.scrollIntoView({ block: "nearest" });
+}
+
+/** Which end of a keyboard block selection is fixed and which one ⇧↑ / ⇧↓ moves. */
+const ends = new WeakMap<EditorView, { anchor: string; head: string }>();
+
+/**
+ * Selects the block the caret is in (or every block a text selection touches), as Notion's
+ * Escape does, so the keyboard can move, duplicate, delete, indent or turn it into something.
+ */
+export function selectCaretBlocks(editor: any, view: EditorView): string[] {
+  const current = blockSelectionIds(view.state);
+  if (current.length) return current;
+  let ids: string[] = [];
+  try {
+    const picked = editor.getSelection?.()?.blocks;
+    if (Array.isArray(picked) && picked.length) ids = picked.map((block: any) => block.id);
+    else {
+      const block = editor.getTextCursorPosition?.()?.block;
+      if (block?.id) ids = [block.id];
+    }
+  } catch {
+    return [];
+  }
+  if (!ids.length) return [];
+  commitBlockSelection(view, ids);
+  ends.set(view, { anchor: ids[0]!, head: ids[ids.length - 1]! });
+  return blockSelectionIds(view.state);
+}
+
+/** ↑ / ↓ move a block selection to the next visible block; with ⇧ they grow or shrink it. */
+function walkSelection(view: EditorView, ids: string[], direction: 1 | -1, extend: boolean) {
+  const order = visibleStops(view);
+  if (!extend) {
+    const next = stepSelection(order, ids, direction);
+    if (!next) return;
+    commitBlockSelection(view, [next]);
+    ends.set(view, { anchor: next, head: next });
+    revealBlock(view, next);
+    return;
+  }
+  let span = ends.get(view);
+  if (!span || !sameIds(rangeSelection(order, span.anchor, span.head), ids)) {
+    const first = ids[0]!;
+    const last = ids[ids.length - 1]!;
+    span = direction === 1 ? { anchor: first, head: last } : { anchor: last, head: first };
+  }
+  const grown = extendSelection(order, span.anchor, span.head, direction);
+  if (!grown) return;
+  commitBlockSelection(view, grown.ids);
+  ends.set(view, { anchor: span.anchor, head: grown.head });
+  revealBlock(view, grown.head);
+}
+
 export function clearBlockSelection(view: EditorView, collapse?: "start" | "end") {
   if (!blockMarqueeKey.getState(view.state)?.ids.length) return;
   const tr = view.state.tr.setMeta(blockMarqueeKey, { ids: [] } as MarqueeMeta);
@@ -276,9 +422,20 @@ function writeClipboard(editor: any, view: EditorView, event: ClipboardEvent, cu
   return true;
 }
 
+function selectOnEscape(editor: any, view: EditorView, event: KeyboardEvent): boolean {
+  if (event.key !== "Escape" || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey)
+    return false;
+  if (event.isComposing || event.keyCode === 229) return false;
+  // An open slash, @ or emoji menu takes the Escape to close itself.
+  if (editor.suggestionMenus?.shown) return false;
+  return selectCaretBlocks(editor, view).length > 0;
+}
+
 function handleKey(editor: any, view: EditorView, event: KeyboardEvent): boolean {
   const current = blockMarqueeKey.getState(view.state);
-  if (!current?.ids.length || current.preview || event.defaultPrevented) return false;
+  if (event.defaultPrevented) return false;
+  if (!current?.ids.length) return selectOnEscape(editor, view, event);
+  if (current.preview) return false;
   const { key } = event;
   if (MODIFIER_KEYS.has(key)) return false;
   if (event.isComposing || event.keyCode === 229 || key === "Process" || key === "Dead") {
@@ -300,8 +457,15 @@ function handleKey(editor: any, view: EditorView, event: KeyboardEvent): boolean
     if (letter === "z" || letter === "y") clearBlockSelection(view);
     return false;
   }
-  if (key === "Escape" || key === "Enter") {
+  if (key === "Enter") {
     clearBlockSelection(view, "end");
+    return true;
+  }
+  if (key === "Escape") {
+    // The first Escape selected the block; the second lets go of the page, as Notion's does,
+    // so the keyboard always has a way out of the editor.
+    clearBlockSelection(view, "end");
+    (view.dom as HTMLElement).blur();
     return true;
   }
   if (key === "Backspace" || key === "Delete") {
@@ -313,6 +477,10 @@ function handleKey(editor: any, view: EditorView, event: KeyboardEvent): boolean
     if (!view.editable) return true;
     if (event.shiftKey) editor.unnestBlock();
     else editor.nestBlock();
+    return true;
+  }
+  if ((key === "ArrowUp" || key === "ArrowDown") && !event.altKey) {
+    walkSelection(view, current.ids, key === "ArrowDown" ? 1 : -1, event.shiftKey);
     return true;
   }
   if (ARROW_KEYS.has(key)) {

@@ -44,6 +44,7 @@ import {
   rememberScroll,
   serializeScrollMemory,
 } from "./scroll-memory";
+import { OPEN_SHORTCUTS_EVENT } from "./shortcuts-help";
 import { CREATE_PAGE_EVENT, REVEAL_EVENT, Sidebar } from "./sidebar";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
 import { warmEditor } from "./warm";
@@ -61,6 +62,10 @@ const RightPanel = dynamic(() => import("./panels").then((m) => m.RightPanel), {
 const QuickFind = dynamic(() => import("./quick-find").then((m) => m.QuickFind), { ssr: false });
 
 const SettingsDialog = dynamic(() => import("./settings/dialog").then((m) => m.SettingsDialog), {
+  ssr: false,
+});
+
+const ShortcutsHelp = dynamic(() => import("./shortcuts-help").then((m) => m.ShortcutsHelp), {
   ssr: false,
 });
 
@@ -161,6 +166,8 @@ export function Shell({
   const [settingsTab, setSettingsTab] = useState("account");
   const [scrolled, setScrolled] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const shortcutsMounted = useLatch(shortcutsOpen);
   const mainRef = useRef<HTMLElement | null>(null);
   const lastPanel = useRef<PanelKind | null>(null);
   const isMobile = useIsMobile();
@@ -214,6 +221,12 @@ export function Shell({
     };
     window.addEventListener("easel:open-settings", handler as EventListener);
     return () => window.removeEventListener("easel:open-settings", handler as EventListener);
+  }, []);
+
+  useEffect(() => {
+    const open = () => setShortcutsOpen(true);
+    window.addEventListener(OPEN_SHORTCUTS_EVENT, open);
+    return () => window.removeEventListener(OPEN_SHORTCUTS_EVENT, open);
   }, []);
 
   useLayoutEffect(() => {
@@ -400,6 +413,24 @@ export function Shell({
         window.dispatchEvent(new Event(CREATE_PAGE_EVENT));
         return;
       }
+      // "?" too, but only where a key isn't already someone's: not while typing, and not in
+      // a grid, menu or dialog that takes printable keys itself.
+      if (
+        matches(e, "mod+/") ||
+        (e.key === "?" &&
+          !typing &&
+          !e.defaultPrevented &&
+          !e.metaKey &&
+          !e.ctrlKey &&
+          !e.altKey &&
+          !target?.closest?.(
+            "[role='grid'],[role='application'],[role='listbox'],[role='menu'],[role='dialog'],[cmdk-root]",
+          ))
+      ) {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+        return;
+      }
       if (matches(e, "mod+[") && !typing) {
         e.preventDefault();
         history.back();
@@ -528,6 +559,17 @@ export function Shell({
             initialTab={settingsTab}
             onOpenChange={onSettingsOpenChange}
           />
+        </ErrorBoundary>
+      ) : null}
+      {shortcutsMounted ? (
+        <ErrorBoundary
+          label="Keyboard shortcuts"
+          resetKey={shortcutsOpen}
+          fallback={() => (
+            <OverlayCrash label="Keyboard shortcuts" onClose={() => setShortcutsOpen(false)} />
+          )}
+        >
+          <ShortcutsHelp open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         </ErrorBoundary>
       ) : null}
       <Suspense fallback={null}>

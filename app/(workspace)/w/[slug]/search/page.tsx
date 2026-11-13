@@ -7,24 +7,30 @@ import { requireShellContext } from "@/server/tenancy/shell";
 import { Screen } from "@/ui/app/screen";
 import { SearchResults } from "@/ui/app/search-results";
 import { PageChrome } from "@/ui/app/shell";
+import { editedAfter, parseSearchParams } from "@/ui/search/search-params";
 
 export const metadata = { title: "Search" };
 
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; teamspaceId?: string; createdBy?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const auth = await requireShellContext();
-  const { q = "", teamspaceId, createdBy } = await searchParams;
+  const filters = parseSearchParams(await searchParams);
   const [result, members, teamspaces] = await Promise.all([
-    q
+    filters.q.trim()
       ? searchPages({
-          query: q,
+          query: filters.q,
           user: auth.user,
           workspaceId: auth.workspace.id,
-          teamspaceId,
-          createdBy,
+          teamspaceId: filters.teamspaceId || null,
+          createdBy: filters.createdBy || null,
+          titleOnly: filters.titleOnly,
+          kinds: filters.type ? [filters.type] : undefined,
+          after: editedAfter(filters.edited, new Date()),
+          sort: filters.sort,
+          typos: true,
           limit: 30,
         })
       : { hits: [], nextOffset: null },
@@ -42,8 +48,9 @@ export default async function SearchPage({
       />
       <Screen>
         <SearchResults
-          initialQuery={q}
+          initialFilters={filters}
           initialHits={result.hits}
+          initialNextOffset={result.nextOffset}
           members={members.map((m: any) => ({ id: m.id, name: m.global_name || m.username }))}
           teamspaces={teamspaces.map((t) => ({ id: t.id, name: t.name }))}
         />

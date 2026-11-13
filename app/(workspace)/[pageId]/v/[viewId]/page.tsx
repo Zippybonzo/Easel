@@ -114,6 +114,7 @@ export default async function ViewRoute({
         }}
         document={doc?.snapshot_json ? JSON.parse(doc.snapshot_json) : []}
         canEdit={atLeast(level, "edit")}
+        canLock={level === "full"}
         backlinks={[]}
         viewId={viewId}
         database={schema}

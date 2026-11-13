@@ -1,6 +1,6 @@
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { first } from "@/server/db/client";
-import { listShares, removeShare, setShare } from "@/server/db/queries/shares";
+import { listShares, removeShare, setShare, shareScope } from "@/server/db/queries/shares";
 import { listTeamspaces } from "@/server/db/queries/teamspaces";
 import { listMembers } from "@/server/db/queries/workspace";
 import { requirePermission, visibleTeamspaceIds } from "@/server/permissions";
@@ -18,15 +18,21 @@ export const GET = route(async (_request, { params }) => {
   );
   const ctx = await requireWorkspaceContext({ workspaceId: page?.workspace_id });
   const candidatesAllowed = level === "full" && ctx.role !== "guest";
+  const scope = await shareScope(pageId);
+  // Only a teamspace share that does something is offered: the page's own teamspace.
+  const teamspaceIds = scope.teamspaceId
+    ? (await visibleTeamspaceIds(ctx)).filter((id) => id === scope.teamspaceId)
+    : [];
   const [shares, members, teamspaces] = await Promise.all([
     listShares(pageId),
     candidatesAllowed ? listMembers(ctx.workspace.id) : Promise.resolve([]),
-    candidatesAllowed
-      ? listTeamspaces(ctx.workspace.id, await visibleTeamspaceIds(ctx))
+    candidatesAllowed && teamspaceIds.length
+      ? listTeamspaces(ctx.workspace.id, teamspaceIds)
       : Promise.resolve([]),
   ]);
   return json({
     shares,
+    private: scope.private,
     candidates: [
       ...members
         .filter((m) => !m.disabled)

@@ -1,8 +1,10 @@
 import { rateLimited } from "@/lib/errors";
 import { json, route } from "@/server/api/handler";
 import { rateLimit } from "@/server/rate-limit";
-import { searchPages } from "@/server/search";
+import { type SearchSort, searchPages } from "@/server/search";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
+
+const SORTS: SearchSort[] = ["relevance", "edited", "created"];
 
 const number = (value: string | null, fallback: number) => {
   const parsed = Number.parseInt(value ?? "", 10);
@@ -33,6 +35,8 @@ export const GET = route(async (request) => {
       after: url.searchParams.get("after"),
       limit: number(url.searchParams.get("limit"), 25),
       offset: number(url.searchParams.get("offset"), 0),
+      sort: SORTS.find((s) => s === url.searchParams.get("sort")),
+      typos: url.searchParams.get("typos") === "1",
     }),
   );
 });

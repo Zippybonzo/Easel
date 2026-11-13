@@ -40,7 +40,8 @@ const ReadOnlyEditor = dynamic(() => import("@/editor/editor").then((m) => m.Rea
 });
 
 export type TemplateTarget =
-  | { pageId: string }
+  /** `open` starts on one template's preview, such as the one the page's title asks for. */
+  | { pageId: string; open?: string }
   | { parentType: "teamspace" | "page" | "workspace_private"; parentId: string | null };
 
 type WorkspaceTemplate = { id: string; title: string; icon: PageIconValue };
@@ -305,7 +306,7 @@ export function TemplateGallery({
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string>(SUGGESTED);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(("open" in target && target.open) || null);
   const [busy, setBusy] = useState(false);
   const member = user.role !== "guest";
   const workspaceTemplates = useWorkspaceTemplates(member);

@@ -13,11 +13,13 @@ import {
   recordVisit,
   visiblePageTitle,
 } from "@/server/db/queries/pages";
+import { noAccessState } from "@/server/db/queries/shares";
 import { pageDocuments } from "@/server/db/schema";
 import { syncPageFileRefs } from "@/server/files";
 import { atLeast, resolvePagePermission } from "@/server/permissions";
 import { resolveShellWorkspace } from "@/server/tenancy/shell";
 import { pageExtrasOf } from "@/server/wiki/verification";
+import { NoAccess } from "@/ui/app/no-access";
 import { PageView } from "@/ui/app/page-view";
 import { PageChrome } from "@/ui/app/shell";
 import { TrashedBanner } from "@/ui/app/trashed-banner";
@@ -84,7 +86,12 @@ export default async function PageRoute({
     databaseDto,
     rolePromise,
   ]);
-  if (level === "none") notFound();
+  if (level === "none") {
+    // A member who can't open an existing page may ask for it; anything else is "not found".
+    const blocked = user ? await noAccessState(user, pageId) : null;
+    if (blocked) return <NoAccess pageId={pageId} {...blocked} />;
+    notFound();
+  }
   if (!page) notFound();
 
   waitUntil(
@@ -162,6 +169,7 @@ export default async function PageRoute({
         }}
         document={(doc?.snapshotJson ?? []) as any[]}
         canEdit={canEdit}
+        canLock={level === "full" && !trashed}
         backlinks={links}
         database={database}
         extras={extras}

@@ -11,6 +11,7 @@ import {
   ArrowLeftRight,
   Check,
   ChevronsUpDown,
+  Keyboard,
   LayoutTemplate,
   Link2,
   LogOut,
@@ -23,6 +24,7 @@ import {
   UserPlus,
   Users,
 } from "@/ui/icons";
+import { useRouter } from "next/navigation";
 import { type ReactElement, useEffect, useState } from "react";
 import { Avatar } from "../avatar";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../context-menu";
@@ -43,6 +45,7 @@ import { ShowGettingStartedItem } from "../onboarding/getting-started";
 import { Skeleton } from "../skeleton";
 import { useLinkActions } from "./page-actions";
 import { type Theme, useTheme, useWorkspace } from "./providers";
+import { openShortcutsHelp } from "./shortcuts-help";
 
 const openSettingsTab = (tab = "") =>
   window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: tab }));
@@ -159,6 +162,7 @@ const switchTo = (w: SwitcherWorkspace) => window.location.assign(workspacePath(
 export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
   const { user, workspace } = useWorkspace();
   const { preference, setTheme } = useTheme();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const { list, failed, retry } = useWorkspaceList(open);
   const members = useMemberCount(open, workspace.id);
@@ -191,7 +195,8 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
     return () => clearTimeout(id);
   }, []);
 
-  const go = (sub: string) => window.location.assign(workspacePath(workspace.slug, sub));
+  // A client navigation, so Trash and Templates open without reloading the whole app.
+  const go = (sub: string) => router.push(workspacePath(workspace.slug, sub));
 
   return (
     <Menu open={open} onOpenChange={setOpen}>
@@ -257,6 +262,11 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
         <MenuItem icon={<Trash2 size={15} />} onSelect={() => go("trash")}>
           Trash
         </MenuItem>
+        {mobile ? null : (
+          <MenuItem icon={<Keyboard size={15} />} shortcut="mod+/" onSelect={openShortcutsHelp}>
+            Keyboard shortcuts
+          </MenuItem>
+        )}
         <ShowGettingStartedItem />
         <MenuSub>
           <MenuSubTrigger icon={preference === "light" ? <Sun size={15} /> : <Moon size={15} />}>

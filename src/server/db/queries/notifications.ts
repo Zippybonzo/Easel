@@ -2,7 +2,7 @@ import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { desc, eq } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
-import { filterVisiblePageIds } from "../../permissions/resolve";
+import { resolvePagePermissions } from "../../permissions/resolve";
 import { activeMemberIds } from "../../tenancy/workspaces";
 import { all, db, first, run } from "../client";
 import { chunked, placeholders } from "../in-list";
@@ -88,7 +88,7 @@ export async function setPrefs(userId: string, prefs: any): Promise<void> {
 }
 
 /** Notifications whose point is that the person may not be able to open the page yet. */
-const NOTIFY_WITHOUT_ACCESS = new Set<string>(["access_request", "teamspace_invite"]);
+const NOTIFY_WITHOUT_ACCESS = new Set<string>(["teamspace_invite"]);
 
 export async function createNotification(input: {
   userId: string;
@@ -113,8 +113,13 @@ export async function createNotification(input: {
   // Never tell someone about a page they can't open (a private page's form responses, a comment
   // reply after their share was removed): the title, snippet and existence stay with those who can.
   if (input.pageId && !NOTIFY_WITHOUT_ACCESS.has(input.kind)) {
-    const visible = await filterVisiblePageIds({ id: input.userId } as SessionUser, [input.pageId]);
-    if (!visible.has(input.pageId)) return null;
+    const level =
+      (await resolvePagePermissions({ id: input.userId } as SessionUser, [input.pageId])).get(
+        input.pageId,
+      ) ?? "none";
+    if (level === "none") return null;
+    // A request for a page is only for someone who can approve it.
+    if (input.kind === "access_request" && level !== "full") return null;
   }
   const prefs = await getPrefs(input.userId);
   if (prefs.inApp?.[input.kind] === false) return null;
@@ -166,13 +171,117 @@ export async function listNotifications(
     [userId, workspaceId, limit],
   );
   const pageIds = [...new Set(rows.map((r) => r.page_id).filter((id): id is string => !!id))];
-  if (!pageIds.length) return rows;
-  const visible = await filterVisiblePageIds({ id: userId } as SessionUser, pageIds);
-  return rows.map((r) =>
-    r.page_id && !visible.has(r.page_id)
-      ? { ...r, page_title: null, page_icon: null, payload_json: withoutPageText(r.payload_json) }
-      : r,
+  const joins = await joinRequestsFor(
+    rows.filter((r) => r.kind === "access_request" && !r.page_id && r.actor_id),
   );
+  if (!pageIds.length) return joins.size ? rows.map((r) => withJoin(r, joins.get(r.id))) : rows;
+  const levels = await resolvePagePermissions({ id: userId } as SessionUser, pageIds);
+  const requests = await accessRequestsFor(
+    rows.filter((r) => r.kind === "access_request" && levels.get(r.page_id) === "full"),
+  );
+  return rows.map((r) => {
+    if (r.page_id && (levels.get(r.page_id) ?? "none") === "none")
+      return {
+        ...r,
+        page_title: null,
+        page_icon: null,
+        payload_json: withoutPageText(r.payload_json),
+      };
+    const request = r.kind === "access_request" ? requests.get(r.id) : undefined;
+    return request ? { ...r, access_request: request } : withJoin(r, joins.get(r.id));
+  });
+}
+
+/** A request to join a closed teamspace, as it is now: whether they are in it yet. */
+export type InboxJoinRequest = {
+  teamspaceId: string;
+  role: "editor" | "commenter" | "viewer";
+  member: boolean;
+};
+
+const withJoin = (row: any, join: InboxJoinRequest | undefined) =>
+  join ? { ...row, join_request: join } : row;
+
+async function joinRequestsFor(rows: any[]): Promise<Map<string, InboxJoinRequest>> {
+  const out = new Map<string, InboxJoinRequest>();
+  const asked = new Map<string, { teamspaceId: string; userId: string }>();
+  for (const r of rows) {
+    const teamspaceId = parsePayload(r.payload_json).teamspaceId;
+    if (typeof teamspaceId === "string") asked.set(r.id, { teamspaceId, userId: r.actor_id });
+  }
+  const ids = [...new Set([...asked.values()].map((a) => a.teamspaceId))];
+  if (!ids.length) return out;
+  const teamspaces = new Map<string, InboxJoinRequest["role"]>();
+  const members = new Set<string>();
+  for (const slice of chunked(ids)) {
+    for (const t of await all<{ id: string; default_role: InboxJoinRequest["role"] }>(
+      `SELECT id, default_role FROM teamspaces WHERE archived = 0 AND id IN (${placeholders(slice)})`,
+      slice,
+    ))
+      teamspaces.set(t.id, t.default_role);
+    for (const m of await all<{ teamspace_id: string; user_id: string }>(
+      `SELECT teamspace_id, user_id FROM teamspace_members WHERE teamspace_id IN (${placeholders(slice)})`,
+      slice,
+    ))
+      members.add(`${m.teamspace_id}:${m.user_id}`);
+  }
+  for (const [id, { teamspaceId, userId }] of asked) {
+    const role = teamspaces.get(teamspaceId);
+    if (role) out.set(id, { teamspaceId, role, member: members.has(`${teamspaceId}:${userId}`) });
+  }
+  return out;
+}
+
+/** What an approver's inbox shows about a request: as it is now, not as it was asked. */
+export type InboxAccessRequest = {
+  id: string;
+  status: "pending" | "granted" | "denied";
+  message: string | null;
+  guest: boolean;
+};
+
+async function accessRequestsFor(rows: any[]): Promise<Map<string, InboxAccessRequest>> {
+  const out = new Map<string, InboxAccessRequest>();
+  const byNotification = new Map<string, string>();
+  for (const r of rows) {
+    const payload = parsePayload(r.payload_json);
+    if (typeof payload.requestId === "string") byNotification.set(r.id, payload.requestId);
+  }
+  const ids = [...new Set(byNotification.values())];
+  const found = new Map<string, InboxAccessRequest>();
+  for (const slice of chunked(ids))
+    for (const row of await all<{
+      id: string;
+      status: InboxAccessRequest["status"];
+      message: string | null;
+      member_role: string | null;
+    }>(
+      `SELECT a.id, a.status, a.message, m.role AS member_role FROM access_requests a
+       JOIN pages p ON p.id = a.page_id
+       LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = a.user_id
+       WHERE a.id IN (${placeholders(slice)})`,
+      slice,
+    ))
+      found.set(row.id, {
+        id: row.id,
+        status: row.status,
+        message: row.message,
+        guest: row.member_role === "guest",
+      });
+  for (const [notificationId, requestId] of byNotification) {
+    const request = found.get(requestId);
+    if (request) out.set(notificationId, request);
+  }
+  return out;
+}
+
+function parsePayload(stored: unknown): Record<string, unknown> {
+  try {
+    const value = typeof stored === "string" ? JSON.parse(stored) : stored;
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
 }
 
 export async function unreadCount(userId: string, workspaceId: string): Promise<number> {
