@@ -161,17 +161,19 @@ export function MoveToDialog({
   const options = useMemo<Option[]>(() => {
     if (query.trim()) return hits.map((target) => ({ target, group: "pages" as const }));
     const seen = new Set(recents.map(destinationKey));
-    const suggested: Target[] = [
-      ...teamspaces,
-      { kind: "private", id: null, title: "Private pages", icon: null },
-    ];
+    // Where the page already is isn't a move.
+    const suggested = offeredDestinations(
+      [...teamspaces, { kind: "private", id: null, title: "Private pages", icon: null }],
+      current.parent,
+      ids,
+    );
     return [
       ...recents.map((target) => ({ target, group: "recent" as const })),
       ...suggested
         .filter((target) => !seen.has(destinationKey(target)))
         .map((target) => ({ target, group: "suggested" as const })),
     ];
-  }, [query, hits, teamspaces, recents]);
+  }, [query, hits, teamspaces, recents, current, ids]);
 
   // The newest remembered destination is highlighted when it arrives, so Enter repeats it.
   const firstRecent = recents[0] ? destinationKey(recents[0]) : null;

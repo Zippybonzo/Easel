@@ -302,8 +302,9 @@ export function fittingType(texts: string[]): TypeFit | null {
     fit = only ? { type: "number", format: only } : { type: "number" };
   } else if (["number", "date", "email", "url", "phone", "checkbox"].includes(inferred))
     fit = { type: inferred as PropertyTypeId };
-  if (!fit || !values.every((v) => fitsCore(fit.type, v))) return null;
-  return { ...fit, count: values.length };
+  const found = fit;
+  if (!found || !values.every((v) => fitsCore(found.type, v))) return null;
+  return { ...found, count: values.length };
 }
 
 /**
