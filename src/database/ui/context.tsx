@@ -23,6 +23,8 @@ export type DatabaseContextValue = {
   rowById: (id: string) => RowDTO | undefined;
   /** Every row the current view has loaded, read on demand (absent outside a database view). */
   loadedRows?: () => RowDTO[];
+  /** Whether those are every row of the database: no filter, search or paging hides any. */
+  rowsComplete?: () => boolean;
   /** Writes many cells at once, optimistically. */
   writeCells: (updates: { pageId: string; values: Record<string, unknown> }[]) => Promise<unknown>;
   registerPageRefs: (ids: string[]) => void;

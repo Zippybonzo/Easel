@@ -29,6 +29,7 @@ import {
 import { DatabaseTitle } from "./ui/database-title";
 import { RowPeek } from "./ui/row-peek";
 import { SearchHighlightStyle, useSearchHighlight } from "./ui/search-highlight";
+import { allRowsLoaded } from "./ui/suggest";
 import { DatabaseToolbar } from "./ui/toolbar";
 import { urlWithView, viewIdFromLocation } from "./view-url";
 import type { ChartEmbed } from "./views/chart";
@@ -269,6 +270,14 @@ export function DatabaseSurface({
   rowsRef.current = rowIndex;
   const rowById = useCallback((id: string) => rowsRef.current.get(id), []);
   const loadedRows = useCallback(() => [...rowsRef.current.values()], []);
+  const completeRef = useRef(false);
+  completeRef.current = allRowsLoaded({
+    layout: view?.layout,
+    filter: store.localState.filter ?? view?.filter,
+    search: store.localState.search,
+    result: store.result,
+  });
+  const rowsComplete = useCallback(() => completeRef.current, []);
   const write = useRef(store.writeCells);
   write.current = store.writeCells;
   const writeCells = useCallback(
@@ -480,6 +489,7 @@ export function DatabaseSurface({
             reloadRows,
             rowById,
             loadedRows,
+            rowsComplete,
             writeCells,
             registerPageRefs,
             ownerPageId: linked ? (ownerPageId ?? null) : null,

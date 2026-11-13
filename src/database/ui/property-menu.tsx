@@ -38,7 +38,7 @@ import type { PropertyDTO } from "../types";
 import { dataOpsEntries } from "./data-ops/entries";
 import { propertyIcons } from "./layout-meta";
 import { PropertyConfigEditor } from "./property-config";
-import { NUMBER_FORMAT_NAMES, fittingType } from "./suggest";
+import { NUMBER_FORMAT_NAMES, allRowsLoaded, fittingType } from "./suggest";
 
 const DUPLICABLE_WITH_VALUES = new Set([
   "text",
@@ -90,8 +90,16 @@ export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) 
   };
 
   // A text column whose loaded values are all dates, numbers, links… offers that type first.
+  // Only when the view holds every row: "fits all 8 values" must not leave out ones a filter,
+  // a search or paging hides.
+  const complete = allRowsLoaded({
+    layout: view?.layout,
+    filter: store.localState.filter ?? view?.filter,
+    search: store.localState.search,
+    result: store.result,
+  });
   const fit = useMemo(() => {
-    if (property.type !== "text") return null;
+    if (property.type !== "text" || !complete) return null;
     const rows = [...store.rows, ...(store.groups ?? []).flatMap((g) => g.rows ?? [])];
     const seen = new Set<string>();
     const texts: string[] = [];
@@ -100,8 +108,11 @@ export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) 
       seen.add(row.id);
       texts.push(inlineToPlain(row.values[property.id]));
     }
+    // Every column's menu is built on each change, so most text columns, which fit nothing,
+    // are turned away on a first handful before the rest are read.
+    if (texts.length > 60 && !fittingType(texts.filter((t) => t.trim()).slice(0, 40))) return null;
     return fittingType(texts);
-  }, [property.type, property.id, store.rows, store.groups]);
+  }, [property.type, property.id, complete, store.rows, store.groups]);
 
   const convert = async (next: PropertyTypeId, format?: NumberFormat) => {
     if (

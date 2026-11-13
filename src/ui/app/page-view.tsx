@@ -2,7 +2,7 @@
 
 import { seedDatabase } from "@/database/seed";
 import type { DatabaseDTO } from "@/database/types";
-import { splitTitlePaste } from "@/editor/paste-lines";
+import { oneLine, splitTitlePaste } from "@/editor/paste-lines";
 import { cn } from "@/lib/cn";
 import { coverImageUrl } from "@/lib/cover-url";
 import { debounce } from "@/lib/debounce";
@@ -1024,7 +1024,21 @@ export function PageView({
             detail: { pageId: page.id, text: split.body },
             cancelable: true,
           });
-          if (!hasEditor || window.dispatchEvent(claim)) return;
+          // Nobody took the body (the editor isn't ready): every line stays in the title, on one
+          // line, rather than lines pasted into a one-line field.
+          if (!hasEditor || window.dispatchEvent(claim)) {
+            e.preventDefault();
+            insertAtCaret(
+              e.currentTarget,
+              oneLine(e.clipboardData.getData("text/plain")),
+              (next) => {
+                setTitle(next);
+                saveTitle(next);
+                showTitle(next);
+              },
+            );
+            return;
+          }
         }
         e.preventDefault();
         insertAtCaret(e.currentTarget, split.title, (next) => {

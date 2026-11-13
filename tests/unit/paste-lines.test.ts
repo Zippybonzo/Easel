@@ -2,6 +2,7 @@ import { insertLineBlocks } from "@/editor/insert-lines";
 import {
   linkSegments,
   looksLikeMarkdown,
+  oneLine,
   plainLinesToBlocks,
   plainPasteText,
   splitTitlePaste,
@@ -198,6 +199,41 @@ describe("plainLinesToBlocks", () => {
       false,
       true,
     ]);
+  });
+});
+
+describe("indentation as nesting", () => {
+  const depths = (text: string, type?: string) =>
+    plainLinesToBlocks(text, type).map((block) => `${block.text}:${block.depth ?? 0}`);
+
+  it("nests tab-indented lines under the line above", () => {
+    expect(depths("Parent\n\tChild\n\t\tGrand\nNext")).toEqual([
+      "Parent:0",
+      "Child:1",
+      "Grand:2",
+      "Next:0",
+    ]);
+  });
+
+  it("nests indented list items under a list item, tabs or spaces", () => {
+    expect(depths("- a\n  - b\n    - c\n- d")).toEqual(["a:0", "b:1", "c:2", "d:0"]);
+    expect(depths("- a\n\t- b\n\t- c")).toEqual(["a:0", "b:1", "c:1"]);
+  });
+
+  it("leaves space-indented lines under plain text flat", () => {
+    expect(depths("Intro:\n  - a\n  - b")).toEqual(["Intro::0", "a:0", "b:0"]);
+    expect(depths("ls output\n    indented")).toEqual(["ls output:0", "indented:0"]);
+  });
+
+  it("never nests more than one level at a time, and a first line is top level", () => {
+    expect(depths("\t- a\n- b")).toEqual(["a:0", "b:0"]);
+    expect(depths("- a\n\t\t\t- deep")).toEqual(["a:0", "deep:1"]);
+  });
+});
+
+describe("oneLine", () => {
+  it("joins pasted lines with single spaces", () => {
+    expect(oneLine("Team offsite\r\n\n  Friday \n")).toBe("Team offsite Friday");
   });
 });
 
@@ -401,6 +437,43 @@ function paste(state: EditorState, text: string, ids: string[] = []) {
     steps: tr.steps.length,
   };
 }
+
+describe("insertLineBlocks nesting", () => {
+  it("nests indented lines under the one above, as one step, with the caret on the last", () => {
+    const result = paste(
+      stateAt([{ id: "a", text: "" }], "a", 0),
+      "- Plan\n\t- Book venue\n\t\t- Call Sam\n- Next",
+      ["a"],
+    );
+    expect(result.blocks).toEqual([
+      {
+        id: "a",
+        type: "bulletListItem",
+        text: "Plan",
+        children: [
+          {
+            type: "bulletListItem",
+            text: "Book venue",
+            children: [{ type: "bulletListItem", text: "Call Sam" }],
+          },
+        ],
+      },
+      { type: "bulletListItem", text: "Next" },
+    ]);
+    expect(result.caretIn).toBe("Next");
+    expect(result.steps).toBe(1);
+  });
+
+  it("keeps the current block's own nested blocks", () => {
+    const result = paste(
+      stateAt([{ id: "a", text: "Top", children: [{ id: "k", text: "kid" }] }], "a", 3),
+      "\n- x\n\t- y",
+      ["a", "k"],
+    );
+    expect(result.blocks[0]).toMatchObject({ id: "a", text: "Top" });
+    expect(JSON.stringify(result.blocks)).toContain("kid");
+  });
+});
 
 describe("insertLineBlocks", () => {
   it("puts the first line at the caret and the rest after it, caret at the end", () => {

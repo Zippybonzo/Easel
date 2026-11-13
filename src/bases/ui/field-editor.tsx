@@ -632,7 +632,11 @@ export function FieldEditor({
         tableId={tableId}
         type={type}
         config={config}
-        setConfig={setConfig}
+        // Changing a setting is choosing: the name stops steering the type and its settings.
+        setConfig={(next) => {
+          setTypePicked(true);
+          setConfig(next);
+        }}
         fieldId={field?.id ?? null}
       />
       <label>

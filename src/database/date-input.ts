@@ -40,7 +40,11 @@ function dayMonth(text: string, order: DateOrder, now: Date): Day | null {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let date = new Date(today.getFullYear(), m - 1, d);
   if (date.getMonth() !== m - 1) return null;
-  if (date < today) date = new Date(today.getFullYear() + 1, m - 1, d);
+  if (date < today) {
+    date = new Date(today.getFullYear() + 1, m - 1, d);
+    // 29/2 after this leap day has gone: next year has none.
+    if (date.getMonth() !== m - 1) return null;
+  }
   return dayOf(date);
 }
 
@@ -61,6 +65,26 @@ export function parseDayText(
   if (partial) return partial;
   const natural = parseNaturalDate(text, now, order);
   return natural ? dayOf(natural) : null;
+}
+
+const before = (a: Day, b: Day) => a.y * 372 + a.m * 31 + a.d < b.y * 372 + b.m * 31 + b.d;
+
+/**
+ * The day typed into an end-date field: the same reading as `parseDayText`, except that words
+ * and yearless dates which would land before the start ("dec 5" with a start in December of
+ * next year) are read from the start, so a range never runs backwards by accident. A full
+ * date is taken as typed.
+ */
+export function parseDayAfter(
+  input: string,
+  order: DateOrder,
+  start: Day | null,
+  now = new Date(),
+): Day | null {
+  const day = parseDayText(input, order, now);
+  if (!day || !start || !before(day, start)) return day;
+  const anchored = parseDayText(input, order, new Date(start.y, start.m - 1, start.d));
+  return anchored && !before(anchored, start) ? anchored : day;
 }
 
 /**

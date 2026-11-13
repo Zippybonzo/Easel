@@ -2,6 +2,7 @@
 
 import { type Day, describeDay, parseDayText } from "@/database/date-input";
 import { localeDateOrder } from "@/database/properties/date";
+import { DayHint } from "@/database/ui/day-hint";
 import { cn } from "@/lib/cn";
 import { apiPatch, apiPost } from "@/lib/fetcher";
 import { uploadFile } from "@/lib/upload";
@@ -309,15 +310,7 @@ export function DatePicker({
         placeholder={includeTime ? "2026-01-31 14:30" : "2026-01-31"}
         className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
       />
-      <span
-        aria-live="polite"
-        className={cn(
-          "mb-2 block px-0.5 text-[12px] leading-4 text-[var(--text-secondary)]",
-          hint && "mt-1",
-        )}
-      >
-        {hint}
-      </span>
+      <DayHint hint={hint} className="mb-2" />
       <Calendar selected={selected} month={month} onMonthChange={setMonth} onSelect={setDay} />
       {includeTime ? (
         <label className="mt-2 flex items-center justify-between pl-2 text-[14px] text-[var(--text-secondary)]">

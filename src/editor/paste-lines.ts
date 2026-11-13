@@ -257,6 +257,15 @@ export function splitTitlePaste(text: string): { title: string; body: string } |
   return null;
 }
 
+/** Pasted lines as one line of text, for a field that has no room for more. */
+export function oneLine(text: string): string {
+  return text
+    .split(/\r\n?|[\n\u2028\u2029]/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"'`]+/gi;
 
 const count = (text: string, char: string) => text.split(char).length - 1;

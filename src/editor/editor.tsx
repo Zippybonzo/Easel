@@ -363,12 +363,13 @@ function CollaborativeEditor({
           return true;
         }
         // Lines of plain text (a PDF, a terminal, a text file) become a block each.
-        const lines = plainPasteText(event.clipboardData);
+        // A link copied with its line break is still just a link: it gets the link treatment.
+        const url = singlePastedUrl(event.clipboardData?.getData("text/plain"));
+        const lines = url ? null : plainPasteText(event.clipboardData);
         if (lines !== null && pasteLines(ed, lines)) {
           event.preventDefault();
           return true;
         }
-        const url = singlePastedUrl(event.clipboardData?.getData("text/plain"));
         const view = liveView(ed);
         if (!url || !view || !view.state.selection.empty) return defaultPasteHandler();
         const block = ed.getTextCursorPosition().block as any;

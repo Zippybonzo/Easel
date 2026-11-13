@@ -246,8 +246,27 @@ export function PasteUrlMenu({
   const preferredIndex = choices.findIndex((choice) => choice.id === preferred);
   const [active, setActive] = useState(Math.max(preferredIndex, 0));
   const ref = useRef<HTMLDivElement | null>(null);
+  const [said, setSaid] = useState("");
   const state = useRef({ active, choices });
   state.current = { active, choices };
+
+  // The menu never takes focus from the text, so say it's there and what Enter would do.
+  const activeLabel = choices[active]?.label;
+  const opening = useRef(true);
+  useEffect(() => {
+    const first = opening.current;
+    opening.current = false;
+    const timer = setTimeout(
+      () =>
+        setSaid(
+          first
+            ? `${pasted.mentioned ? "Pasted as a mention" : "Link pasted"}. Paste as ${activeLabel}: press Enter, or use the arrow keys to choose another. Escape keeps it as it is.`
+            : `Paste as ${activeLabel}`,
+        ),
+      first ? 300 : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [activeLabel, pasted.mentioned]);
 
   const choose = (choice: Choice) => {
     onClose();
@@ -296,8 +315,11 @@ export function PasteUrlMenu({
         boxShadow: "var(--shadow-popover)",
       }}
     >
+      <div role="status" className="sr-only">
+        {said}
+      </div>
       <div
-        className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]"
+        className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]"
         aria-hidden
       >
         Paste as

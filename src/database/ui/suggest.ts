@@ -260,6 +260,8 @@ const KEYWORDS: [Kind, string][] = [
   ],
 ];
 
+const CONTACT = new Set<Kind>(["email", "phone", "url"]);
+
 const CURRENCY_HINTS: [RegExp, NumberFormat][] = [
   [/£|\bgbp\b|\bpounds?\b/, "currency_gbp"],
   [/€|\beur\b|\beuros?\b/, "currency_eur"],
@@ -290,10 +292,33 @@ export function suggestPropertyType(
     return { type: "checkbox" };
   const known = EXACT[text] ?? EXACT[text.replace(/\s*\(.*\)$/, "")];
   if (known) return resolve(known, text, locale);
-  const words = new Set(text.split(/[^a-z0-9%#$£€¥-]+/).filter(Boolean));
+  const list = text.split(/[^a-z0-9%#$£€¥-]+/).filter(Boolean);
+  const words = new Set(list);
+  // A contact or link word names the type only as the name's noun ("Work email", "Support
+  // phone number"), not as a modifier ("Email opens", "Mobile app", "Website traffic").
+  const contact =
+    /(?:^|[^a-z])(email|e-mail|phone|mobile|telephone)(?: (?:address|number|no))?$/.exec(
+      text.replace(/\s*\(.*\)$/, ""),
+    );
+  if (contact) return { type: /mail/.test(contact[1]!) ? "email" : "phone" };
+  if (
+    /(?:^|[^a-z])(url|urls|link|links|website|site|homepage|linkedin|github|twitter|instagram)(?: (?:url|link|address))?$/.test(
+      text.replace(/\s*\(.*\)$/, ""),
+    )
+  )
+    return { type: "url" };
   if (/[£€¥$]/.test(text)) return resolve(MONEY, text, locale);
-  for (const [kind, list] of KEYWORDS)
-    if (list.split(" ").some((word) => words.has(word))) return resolve(kind, text, locale);
+  // The last word is the thing ("Payment status" is a status, not money); any earlier word
+  // is the fallback ("Price per seat").
+  const matches = (kind: Kind, word: string) =>
+    KEYWORDS.some(([k, keywords]) => k === kind && keywords.split(" ").includes(word));
+  const lastWord = list[list.length - 1];
+  if (lastWord)
+    for (const [kind] of KEYWORDS)
+      if (!CONTACT.has(kind) && matches(kind, lastWord)) return resolve(kind, text, locale);
+  for (const [kind, keywords] of KEYWORDS)
+    if (!CONTACT.has(kind) && keywords.split(" ").some((word) => words.has(word)))
+      return resolve(kind, text, locale);
   if (/ (on|at)$/.test(text)) return { type: "date" };
   return null;
 }

@@ -24,7 +24,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { VerificationCell } from "@/ui/wiki/verification-cell";
 import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import { describeDay, parseDayText } from "../date-input";
+import { type Day, describeDay, parseDayAfter } from "../date-input";
 import {
   datePlaceholder,
   formatDateValue,
@@ -39,6 +39,7 @@ import { statusGroupsOf } from "../types";
 import type { PropertyDTO, RowDTO } from "../types";
 import { nextOptionColor } from "../views/table/new-row";
 import { DatabaseContext, useDatabase } from "./context";
+import { DayHint } from "./day-hint";
 import { NUMBER_FORMAT_NAMES, rankPeople, typedNumberFormat } from "./suggest";
 
 export type CellProps = {
@@ -526,20 +527,32 @@ function NumberCell({ property, row, value, readOnly, onChange }: CellProps) {
   // Optional: read-only previews draw number cells outside any database.
   const database = useContext(DatabaseContext);
   const { toast } = useToast();
-  const [draft, setDraft] = useState(value === null || value === undefined ? "" : String(value));
+  const config = property.config as any;
+  // What editing starts from: the stored number, or "45%" for a percent column, so leaving
+  // the cell untouched can never rescale it.
+  const draftOf = (v: unknown) =>
+    typeof v !== "number"
+      ? ""
+      : config.format === "percent"
+        ? `${Number.parseFloat((v * 100).toPrecision(12))}%`
+        : String(v);
+  const [draft, setDraft] = useState(draftOf(value));
   const [editing, setEditing] = useState(false);
   useEffect(() => {
-    if (!editing) setDraft(value === null || value === undefined ? "" : String(value));
-  }, [value, editing]);
+    if (!editing) setDraft(draftOf(value));
+  }, [value, editing, config.format]);
 
-  const config = property.config as any;
+  // What a collaborator may have changed since this render, for the checks that run later.
+  const latestFormat = useRef<string>(config.format ?? "number");
+  latestFormat.current = config.format ?? "number";
 
   // The first value typed into an untouched column says how the column shows numbers: "45%"
-  // makes it a percent column, "$12" a dollar one, so "45%" never comes back as 0.45.
+  // makes it a percent column, "$12" a dollar one, so "45%" never comes back as 0.45. Only
+  // when the view holds every row, so a filtered view never reformats numbers it cannot see.
   const adoptFormat = async (text: string) => {
     const format = typedNumberFormat(text);
     const rows = database?.loadedRows?.();
-    if (!format || !rows || !database) return;
+    if (!format || !rows || !database || !database.rowsComplete?.()) return;
     if ((config.format ?? "number") !== "number" || (config.showAs ?? "number") !== "number")
       return;
     if (!rows.some((r) => r.id === row.id)) return;
@@ -555,6 +568,8 @@ function NumberCell({ property, row, value, readOnly, onChange }: CellProps) {
       action: {
         label: "Undo",
         onClick: async () => {
+          // Someone chose another format since: leave theirs alone.
+          if (latestFormat.current !== format) return;
           try {
             await apiPatch(`/api/properties/${property.id}`, { config: { format: "number" } });
             refresh();
@@ -598,8 +613,14 @@ function NumberCell({ property, row, value, readOnly, onChange }: CellProps) {
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {
         setEditing(false);
+        if (draft === draftOf(value)) return;
         const parsed = propertyType("number").parse(draft, config);
-        const next = parsed === undefined ? (value ?? null) : parsed;
+        // A percent column reads "45" as 45%, the way "45%" is, not as 4,500%.
+        const said =
+          config.format === "percent" && typeof parsed === "number" && !draft.includes("%")
+            ? parsed / 100
+            : parsed;
+        const next = said === undefined ? (value ?? null) : said;
         if (next === (value ?? null)) return;
         onChange(next);
         if (next !== null && typeof value !== "number") void adoptFormat(draft);
@@ -815,6 +836,11 @@ function SelectCell({
   );
 }
 
+const dayOfIso = (iso: string | null | undefined): Day | null => {
+  const parts = partsOf(iso);
+  return parts && { y: parts.y, m: parts.m, d: parts.d };
+};
+
 /**
  * A date field that also takes what people say ("fri", "tomorrow", "in 2 weeks", "dec 3") and
  * names the day it resolves to under the field while typing, so Enter is never a surprise.
@@ -823,11 +849,14 @@ function DayField({
   ariaLabel,
   order,
   value,
+  after,
   onCommit,
 }: {
   ariaLabel: string;
   order: DateOrder;
   value: string;
+  /** For an end date: the start, so "dec 5" lands after it rather than before. */
+  after?: Day | null;
   onCommit: (text: string) => boolean;
 }) {
   const [hint, setHint] = useState("");
@@ -835,7 +864,8 @@ function DayField({
     <div
       onInput={(e) => {
         const text = (e.target as HTMLInputElement).value;
-        const day = text.trim() && text.trim() !== value ? parseDayText(text, order) : null;
+        const day =
+          text.trim() && text.trim() !== value ? parseDayAfter(text, order, after ?? null) : null;
         setHint(day ? describeDay(day, order) : "");
       }}
       onKeyDown={(e) => {
@@ -853,15 +883,7 @@ function DayField({
           return ok;
         }}
       />
-      <span
-        aria-live="polite"
-        className={cn(
-          "block px-0.5 text-[12px] leading-4 text-[var(--text-secondary)]",
-          hint && "mt-1",
-        )}
-      >
-        {hint}
-      </span>
+      <DayHint hint={hint} />
     </div>
   );
 }
@@ -916,7 +938,7 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
       return true;
     }
     // The locale's numeric format first, then what people say: "fri", "in 2 weeks", "dec 3".
-    const parsed = parseDayText(text, locale.order);
+    const parsed = parseDayAfter(text, locale.order, which === "end" ? dayOfIso(v?.start) : null);
     if (!parsed) return false;
     setPart(which, parsed);
     return true;
@@ -971,6 +993,7 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
               <DayField
                 ariaLabel="End date"
                 order={locale.order}
+                after={dayOfIso(v?.start)}
                 value={formatDateInput(v?.end, locale.order)}
                 onCommit={(text) => commitDate("end", text)}
               />
