@@ -136,7 +136,8 @@ describe("search", () => {
 
   it("never returns another workspace's pages, including to owners and admins", async () => {
     expect((await hitIds("ann", A, "budget")).sort()).toEqual(["a-budget", "a-notes", "a-private"]);
-    expect((await hitIds("amy", A, "budget")).sort()).toEqual(["a-budget", "a-notes", "a-private"]);
+    // ann's private page is hers alone: an admin (or owner) doesn't see it unless it's shared.
+    expect((await hitIds("amy", A, "budget")).sort()).toEqual(["a-budget", "a-notes"]);
     expect((await hitIds("abe", A, "budget")).sort()).toEqual(["a-budget", "a-notes"]);
     expect((await hitIds("bea", B, "budget")).sort()).toEqual(["b-budget", "b-private"]);
     expect((await hitIds("bob", B, "budget")).sort()).toEqual(["b-budget"]);

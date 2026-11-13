@@ -46,6 +46,17 @@ export function computePermission(input: ComputeInput): PermissionLevel {
     );
   if (userShare) return shareRoleToLevel(userShare.role);
 
+  // A private page (and everything beneath it) belongs to whoever made it, whatever their
+  // workspace role: owners and admins see someone else's private page only when it is shared
+  // with them, exactly like members.
+  const privateOwner =
+    page.parentType === "workspace_private"
+      ? page.createdBy
+      : page.privateRoot
+        ? page.privateRoot.createdBy
+        : undefined;
+  if (privateOwner !== undefined) return privateOwner === user.id ? "full" : publicLevel;
+
   if (user.role === "owner") return "full";
 
   if (user.role === "admin") {
@@ -55,14 +66,6 @@ export function computePermission(input: ComputeInput): PermissionLevel {
   }
 
   const everyone = shares.find((s) => s.subjectType === "everyone");
-
-  const privateOwner =
-    page.parentType === "workspace_private"
-      ? page.createdBy
-      : page.privateRoot
-        ? page.privateRoot.createdBy
-        : undefined;
-  if (privateOwner !== undefined) return privateOwner === user.id ? "full" : publicLevel;
 
   const levels: PermissionLevel[] = [];
   const teamspaceOverride = shares.find(

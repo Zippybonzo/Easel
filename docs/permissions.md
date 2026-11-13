@@ -9,16 +9,21 @@ resolver feeds; every row below is covered by `tests/unit/permissions.test.ts`.
 | # | Rule | Result |
 |---|---|---|
 | 1 | An explicit `page_shares` row for this user | that role, overriding everything below |
-| 2 | Workspace `owner` | `full` everywhere |
-| 3 | Workspace `admin` | `full`, unless the page is in a private teamspace and the workspace setting *Admins can open private teamspaces* is off — then their teamspace membership, or `none` |
-| 4 | `guest` | only what is shared with them explicitly or workspace-wide; otherwise `none` |
-| 5 | Page under `workspace_private`, or any sub-page, database or row beneath one | `full` for the creator of the private root page, `none` for everyone else |
+| 2 | `guest` | only what is shared with them explicitly or workspace-wide; otherwise `none` |
+| 3 | Page under `workspace_private`, or any sub-page, database or row beneath one | `full` for the creator of the private root page, `none` for everyone else, workspace owners and admins included |
+| 4 | Workspace `owner` | `full` everywhere else |
+| 5 | Workspace `admin` | `full`, unless the page is in a private teamspace and the workspace setting *Admins can open private teamspaces* is off — then their teamspace membership, or `none` |
 | 6 | Teamspace membership | owner→`full`, editor→`edit`, commenter→`comment`, viewer→`view` |
 | 7 | Non-member, `open` teamspace | the teamspace's default role |
 | 8 | Non-member, `closed` teamspace | `view` |
 | 9 | Non-member, `private` teamspace | `none` |
 | 10 | `page_shares` with `subject_type = 'everyone'` | that role, combined with the above by taking the highest |
 | 11 | Published page, no other rule matched | `view`, including for signed-out visitors |
+
+Private means private: a workspace owner or admin can't open, search, export or see activity
+from someone else's private pages unless that page (or a parent) is shared with them, the same
+as any member. Everything that lists pages goes through `computePermission`, so search, Home,
+Updates, Trash and workspace exports all follow this rule.
 
 A page-level share with `subject_type = 'teamspace'` replaces what that teamspace would
 otherwise grant on this page, which is how "restrict access" works without removing anyone

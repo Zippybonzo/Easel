@@ -175,6 +175,44 @@ describe("permission matrix", () => {
     ).toBe("full");
   });
 
+  it("keeps private pages from owners and admins unless they're shared with them", () => {
+    const privatePage = {
+      id: "p1",
+      parentType: "workspace_private" as const,
+      teamspaceId: null,
+      createdBy: "u2",
+    };
+    const subPage = {
+      id: "p2",
+      parentType: "page" as const,
+      teamspaceId: null,
+      createdBy: "u2",
+      privateRoot: { createdBy: "u2" },
+    };
+    for (const role of ["owner", "admin"] as const) {
+      const user = { id: "u1", role };
+      expect(computePermission(withInput({ user, page: privatePage, teamspace: null }))).toBe(
+        "none",
+      );
+      expect(computePermission(withInput({ user, page: subPage, teamspace: null }))).toBe("none");
+      expect(
+        computePermission(
+          withInput({
+            user,
+            page: privatePage,
+            teamspace: null,
+            shares: [{ subjectType: "user", subjectId: "u1", role: "comment" }],
+          }),
+        ),
+      ).toBe("comment");
+      expect(
+        computePermission(
+          withInput({ user, page: { ...privatePage, createdBy: "u1" }, teamspace: null }),
+        ),
+      ).toBe("full");
+    }
+  });
+
   it("keeps every page under a private root to the root's creator", () => {
     const subPage = {
       id: "p2",

@@ -26,6 +26,7 @@ beforeEach(async () => {
   await seedUser(env, "alice");
   await seedUser(env, "bob");
   await seedUser(env, "ada", "admin");
+  await seedUser(env, "olive", "owner");
   await seedUser(env, "gus", "guest");
   await seedPage(env, "root", { createdBy: "alice" });
   await seedPage(env, "child", { parentType: "page", parentId: "root", createdBy: "alice" });
@@ -50,8 +51,9 @@ describe("sub-pages of private pages", () => {
     expect(await resolvePagePermission(user("bob"), "child")).toBe("none");
   });
 
-  it("keep the documented admin rule", async () => {
-    expect(await resolvePagePermission(user("ada", "admin"), "grandchild")).toBe("full");
+  it("stay private from workspace owners and admins", async () => {
+    expect(await resolvePagePermission(user("ada", "admin"), "grandchild")).toBe("none");
+    expect(await resolvePagePermission(user("olive", "owner"), "grandchild")).toBe("none");
   });
 
   it("cover databases and their rows inside a private page", async () => {
