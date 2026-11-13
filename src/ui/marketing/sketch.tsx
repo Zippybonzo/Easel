@@ -313,21 +313,6 @@ export function LinkChain({ x, y, size = 24 }: { x: number; y: number; size?: nu
   );
 }
 
-/** A hand-drawn wavy underline starting at (x, y), `w` wide. */
-export function Squiggle({
-  x,
-  y,
-  w,
-  amp = 3,
-  stroke,
-}: { x: number; y: number; w: number; amp?: number; stroke?: string }) {
-  const waves = Math.max(1, Math.round(w / 16));
-  const step = w / waves;
-  let d = `M${x} ${y}`;
-  for (let i = 0; i < waves; i++) d += `q${step / 4} ${-amp} ${step / 2} 0t${step / 2} 0`;
-  return <path d={d} stroke={stroke} />;
-}
-
 /** The usual flourish as one piece: a sparkle, a smaller one below right and a dot. */
 export function SparkleCluster({
   x,
