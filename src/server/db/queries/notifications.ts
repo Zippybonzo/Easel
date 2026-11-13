@@ -87,6 +87,9 @@ export async function setPrefs(userId: string, prefs: any): Promise<void> {
     });
 }
 
+/** Notifications whose point is that the person may not be able to open the page yet. */
+const NOTIFY_WITHOUT_ACCESS = new Set<string>(["access_request", "teamspace_invite"]);
+
 export async function createNotification(input: {
   userId: string;
   kind: NotificationKind | string;
@@ -107,6 +110,12 @@ export async function createNotification(input: {
       : null);
   if (!workspaceId) return null;
   if (!(await activeMemberIds(workspaceId, [input.userId])).has(input.userId)) return null;
+  // Never tell someone about a page they can't open (a private page's form responses, a comment
+  // reply after their share was removed): the title, snippet and existence stay with those who can.
+  if (input.pageId && !NOTIFY_WITHOUT_ACCESS.has(input.kind)) {
+    const visible = await filterVisiblePageIds({ id: input.userId } as SessionUser, [input.pageId]);
+    if (!visible.has(input.pageId)) return null;
+  }
   const prefs = await getPrefs(input.userId);
   if (prefs.inApp?.[input.kind] === false) return null;
   const id = newId();
@@ -123,6 +132,22 @@ export async function createNotification(input: {
       createdAt: nowIso(),
     });
   return id;
+}
+
+/** What a notification quotes from a page (comment or mention text, form and page titles). */
+const PAGE_TEXT_KEYS = ["snippet", "title", "message"];
+
+function withoutPageText(stored: unknown): unknown {
+  const parse = typeof stored === "string";
+  try {
+    const payload = parse ? JSON.parse(stored) : stored;
+    if (!payload || typeof payload !== "object") return stored;
+    const rest = { ...(payload as Record<string, unknown>) };
+    for (const key of PAGE_TEXT_KEYS) delete rest[key];
+    return parse ? JSON.stringify(rest) : rest;
+  } catch {
+    return parse ? "{}" : stored;
+  }
 }
 
 export async function listNotifications(
@@ -144,7 +169,9 @@ export async function listNotifications(
   if (!pageIds.length) return rows;
   const visible = await filterVisiblePageIds({ id: userId } as SessionUser, pageIds);
   return rows.map((r) =>
-    r.page_id && !visible.has(r.page_id) ? { ...r, page_title: null, page_icon: null } : r,
+    r.page_id && !visible.has(r.page_id)
+      ? { ...r, page_title: null, page_icon: null, payload_json: withoutPageText(r.payload_json) }
+      : r,
   );
 }
 

@@ -254,6 +254,38 @@ export function parseCellText(property: PropertyDTO, text: string, ctx: GridText
   }
 }
 
+/**
+ * A range copied from a spreadsheet often carries its header line. Dropping it keeps every value
+ * on its own row: otherwise the header cell is skipped in a Number or Date column but its row is
+ * still consumed, which shifts all the values down one. A header is a first line that names the
+ * target properties, or one whose cell is not a valid number/date where every later cell is.
+ */
+export function dropHeaderRow(
+  matrix: string[][],
+  anchorCol: number,
+  properties: PropertyDTO[],
+  ctx: GridTextCtx,
+): string[][] {
+  const first = matrix[0];
+  if (matrix.length < 2 || !first) return matrix;
+  const filled = first.map((t) => t.trim()).filter(Boolean);
+  if (!filled.length) return matrix;
+  const named = first.filter(
+    (t, j) => t.trim() && properties[anchorCol + j]?.name.toLowerCase() === t.trim().toLowerCase(),
+  ).length;
+  if (named >= Math.ceil(filled.length / 2)) return matrix.slice(1);
+  const typed = first.some((t, j) => {
+    const property = properties[anchorCol + j];
+    if (!property || !t.trim() || (property.type !== "number" && property.type !== "date"))
+      return false;
+    if (parseCellText(property, t, ctx).ok) return false;
+    const rest = matrix.slice(1).map((line) => line[j]?.trim() ?? "");
+    const values = rest.filter(Boolean);
+    return values.length > 0 && values.every((v) => parseCellText(property, v, ctx).ok);
+  });
+  return typed ? matrix.slice(1) : matrix;
+}
+
 export function planPaste(input: {
   matrix: string[][];
   anchor: CellPos;

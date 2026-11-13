@@ -126,6 +126,9 @@ export function InboxRow({
   const prefetch = useIntentPrefetch(href);
   const unread = !item.read_at;
   const toggleRead = unread ? onMarkRead : onMarkUnread;
+  // Every row has the same button, so its name says which notification it acts on.
+  const subject = item.page_title || item.global_name || item.username || "notification";
+  const toggleLabel = `${unread ? "Mark as read" : "Mark as unread"}: ${subject}`;
   return (
     <EntriesContextMenu
       entries={[
@@ -241,7 +244,7 @@ export function InboxRow({
           <Tooltip label={unread ? "Mark as read" : "Mark as unread"} side="top">
             <button
               type="button"
-              aria-label={unread ? "Mark as read" : "Mark as unread"}
+              aria-label={toggleLabel}
               onClick={() => toggleRead(item)}
               className={cn(
                 iconButtonClass,

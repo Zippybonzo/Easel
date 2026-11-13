@@ -7,7 +7,12 @@ import { env, waitUntil } from "../cf";
 import { all, first, raw } from "../db/client";
 import { mirrorLegacy } from "../db/queries/workspace";
 import type { MembershipStatusReason } from "../db/schema";
-import { bumpPermissionVersion, requirePermission, resolvePagePermission } from "../permissions";
+import {
+  bumpPermissionVersion,
+  filterVisiblePageIds,
+  requirePermission,
+  resolvePagePermission,
+} from "../permissions";
 import { rank } from "../permissions/types";
 import { enqueue } from "../queue/producer";
 import { requireCanInviteGuests } from "../workspace-policy";
@@ -365,7 +370,7 @@ export type GuestRow = {
   pages: { id: string; title: string; role: string }[];
 };
 
-export async function listGuests(workspaceId: string): Promise<GuestRow[]> {
+export async function listGuests(workspaceId: string, viewer: SessionUser): Promise<GuestRow[]> {
   const [members, shares] = await Promise.all([
     all<any>(
       `SELECT m.user_id, m.joined_at, m.last_active_at, u.username, u.global_name, u.avatar_url,
@@ -386,8 +391,12 @@ export async function listGuests(workspaceId: string): Promise<GuestRow[]> {
       [workspaceId],
     ),
   ]);
+  // A page the viewer can't open (someone's private page shared with a guest) stays unlisted,
+  // owners and admins included.
+  const visible = await filterVisiblePageIds(viewer, [...new Set(shares.map((s) => s.page_id))]);
   const byUser = new Map<string, GuestRow["pages"]>();
   for (const s of shares) {
+    if (!visible.has(s.page_id)) continue;
     const list = byUser.get(s.user_id) ?? [];
     list.push({ id: s.page_id, title: s.title || "Untitled", role: s.role });
     byUser.set(s.user_id, list);

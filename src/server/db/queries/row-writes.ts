@@ -64,8 +64,19 @@ export async function createRow(input: {
   skipAutomations?: boolean;
   /** Bulk callers (imports) publish one resync themselves. */
   skipPublish?: boolean;
+  /**
+   * People added to a person property on creation are notified as if the actor had assigned
+   * them. Only for a person creating a row by hand (the rows API); imports, forms and
+   * automations leave it off.
+   */
+  notifyAssignees?: boolean;
 }): Promise<RowDTO> {
   const row = await insertRow(input);
+  if (input.notifyAssignees && !input.isTemplate && row) {
+    const props = await propertyMap(input.databaseId);
+    const assigned = rowAssignments(row.id, props, {}, row.values, input.actorId);
+    if (assigned) await queueAssignments(input.actorId, [assigned], props);
+  }
   if (!input.isTemplate && !input.skipPublish && row)
     publishRowsUpserted(input.actorId, input.databaseId, [fullRecord(row)]);
   if (!input.isTemplate && !input.skipAutomations && row)

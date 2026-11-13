@@ -50,6 +50,20 @@ beforeEach(async () => {
 const write = { actorId: "u1" };
 
 describe("bases storage (shared driver)", () => {
+  it("creates records in the order given even when their filled columns differ", async () => {
+    const note = await createField(open, tableId, { name: "Note", type: "text" });
+    const rows = [
+      { [nameId]: "a", [note.id]: "x" },
+      { [nameId]: "b" },
+      { [nameId]: "c", [note.id]: "y" },
+      { [nameId]: "d" },
+    ];
+    const ids = await createRecords(open, tableId, rows, write);
+    expect(ids).toEqual([...ids].sort((x, y) => x - y));
+    const page = await queryRecords(open, { tableId, limit: 10 });
+    expect(page.records.map((r) => r.cells[nameId])).toEqual(["a", "b", "c", "d"]);
+  });
+
   it("is a page of kind base, stored in prefixed tables in the main database", async () => {
     const page = env.DB.sqlite
       .prepare("SELECT kind, title FROM pages WHERE id = ?")

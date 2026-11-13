@@ -20,6 +20,7 @@ import { resolveShellWorkspace } from "@/server/tenancy/shell";
 import { pageExtrasOf } from "@/server/wiki/verification";
 import { PageView } from "@/ui/app/page-view";
 import { PageChrome } from "@/ui/app/shell";
+import { TrashedBanner } from "@/ui/app/trashed-banner";
 import { WorkspaceGuard } from "@/ui/app/workspace-guard";
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
@@ -99,7 +100,9 @@ export default async function PageRoute({
     return <BasePageRoute page={page} level={level} ancestors={ancestors} chrome={chrome} />;
   }
 
-  const canEdit = atLeast(level, "edit");
+  // A page in Trash opens read-only, with a banner to restore it or delete it for good.
+  const trashed = !!page.archived;
+  const canEdit = atLeast(level, "edit") && !trashed;
   const extras = await pageExtrasOf(page, level, role);
 
   // The cover is a CSS background, which the browser would only discover after hydration.
@@ -139,6 +142,7 @@ export default async function PageRoute({
           openThreads: chrome.openThreads,
         }}
       />
+      {trashed ? <TrashedBanner pageId={page.id} canManage={level === "full"} /> : null}
       <PageView
         page={{
           id: page.id,

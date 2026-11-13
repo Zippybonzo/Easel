@@ -39,6 +39,6 @@ export const POST = route(async (request, { params }) => {
   );
   if (body.templateId) await requireRowsOf(databaseId, [body.templateId]);
   if (body.values) await requireLinkedValues(user, databaseId, body.values);
-  const row = await createRow({ databaseId, actorId: user.id, ...body });
+  const row = await createRow({ databaseId, actorId: user.id, ...body, notifyAssignees: true });
   return json({ row }, { status: 201 });
 });

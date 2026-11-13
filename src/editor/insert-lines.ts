@@ -6,6 +6,7 @@ import { liveView } from "./live-view";
 import {
   type LineBlock,
   lineToPartialBlock,
+  looksLikeIndentedCode,
   looksLikeMarkdown,
   plainLinesToBlocks,
 } from "./paste-lines";
@@ -20,6 +21,39 @@ export function undoBoundary(editor: any) {
   try {
     yUndoPluginKey.getState(view.state)?.undoManager?.stopCapturing();
   } catch {}
+}
+
+/**
+ * y-prosemirror restores the caret after an undo from positions inside the old text, which a
+ * paste that rebuilds its blocks has replaced: the caret lands in the block after it. So the
+ * paste notes where the caret was (block id and offset) on its undo step, and the undo puts
+ * it back there.
+ */
+const CARET_META = "easel:caret-before";
+const watched = new WeakSet<object>();
+
+function restoreCaretOnUndo(view: any, undoManager: any) {
+  if (watched.has(undoManager)) return;
+  watched.add(undoManager);
+  undoManager.on("stack-item-popped", ({ stackItem, type }: any) => {
+    const caret = type === "undo" ? stackItem.meta.get(CARET_META) : null;
+    if (!caret) return;
+    queueMicrotask(() => {
+      try {
+        const { doc } = view.state;
+        let found = -1;
+        doc.descendants((node: PMNode, pos: number) => {
+          if (found >= 0) return false;
+          if (node.type.name === CONTAINER && node.attrs.id === caret.id) found = pos;
+          return found < 0;
+        });
+        const content = found >= 0 ? doc.nodeAt(found + 1) : null;
+        if (!content?.isTextblock) return;
+        const at = found + 2 + Math.min(caret.offset, content.content.size);
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, at)));
+      } catch {}
+    });
+  });
 }
 
 const CONTAINER = "blockContainer";
@@ -157,13 +191,41 @@ export function insertLineBlocks(
   return true;
 }
 
+/** Indented code goes in as one code block, as typed: indentation and blank lines intact. */
+function pasteCode(editor: any, view: any, text: string): boolean {
+  const code = text.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/^\n+|\s+$/g, "");
+  if (!code) return false;
+  const block = editor.getTextCursorPosition().block;
+  if (!block) return false;
+  const partial = { type: "codeBlock", content: [{ type: "text", text: code, styles: {} }] };
+  undoBoundary(editor);
+  const empty =
+    block.type === "paragraph" &&
+    Array.isArray(block.content) &&
+    block.content.length === 0 &&
+    !block.children?.length;
+  const inserted = empty
+    ? editor.replaceBlocks([block.id], [partial]).insertedBlocks
+    : editor.insertBlocks([partial], block.id, "after");
+  const last = inserted?.[inserted.length - 1];
+  if (last) editor.setTextCursorPosition(last.id, "end");
+  undoBoundary(editor);
+  return true;
+}
+
 /** Pastes multi-line plain text as blocks. False when the caret isn't somewhere it can. */
 export function pasteLines(editor: any, text: string): boolean {
   const view = liveView(editor);
   if (!view || !linesFit(view.state.selection)) return false;
+  if (looksLikeIndentedCode(text) && pasteCode(editor, view, text)) return true;
   const blocks = plainLinesToBlocks(text, view.state.selection.$from.parent.type.name);
   if (!blocks.length) return false;
   undoBoundary(editor);
+  const { $from } = view.state.selection;
+  const caret = {
+    id: $from.node($from.depth - 1).attrs.id as string,
+    offset: $from.parentOffset,
+  };
   const normal = text.replace(/\r\n?/g, "\n");
   const done = editor.transact((tr: Transaction) =>
     insertLineBlocks(tr, blocks, {
@@ -172,6 +234,16 @@ export function pasteLines(editor: any, text: string): boolean {
     }),
   );
   undoBoundary(editor);
+  if (done) {
+    try {
+      const undoManager = yUndoPluginKey.getState(view.state)?.undoManager;
+      const step = undoManager?.undoStack[undoManager.undoStack.length - 1];
+      if (undoManager && step) {
+        step.meta.set(CARET_META, caret);
+        restoreCaretOnUndo(view, undoManager);
+      }
+    } catch {}
+  }
   return done;
 }
 

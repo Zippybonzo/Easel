@@ -13,7 +13,7 @@ import { GRADIENTS, gradientCss } from "@/ui/gradients";
 import { Check, LogOut, Search, UserMinus, UserPlus, Users } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";
 import { useConfirm } from "../confirm";
@@ -650,6 +650,20 @@ function AddMembers({
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Arrow keys walk from the search field down the people you can add and back up again; Tab
+  // and Enter on a focused person work as before.
+  const moveFocus = (from: "search" | HTMLElement, step: 1 | -1) => {
+    const people = [
+      ...(listRef.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []),
+    ];
+    const at = from === "search" ? -1 : people.indexOf(from as HTMLButtonElement);
+    const next = at + step;
+    if (next < 0) searchRef.current?.focus();
+    else people[Math.min(next, people.length - 1)]?.focus();
+  };
 
   useEffect(() => {
     if (open) setRecent(readRecentPeople(workspace.id));
@@ -685,9 +699,15 @@ function AddMembers({
       <PopoverContent align="end" className="w-[min(320px,calc(100vw-24px))] p-1">
         <div className="p-1">
           <Input
+            ref={searchRef}
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowDown") return;
+              e.preventDefault();
+              moveFocus("search", 1);
+            }}
             placeholder="Search people"
             aria-label="Search people"
           />
@@ -695,7 +715,15 @@ function AddMembers({
         <div className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
           New members join as {JOIN_AS[defaultRole] ?? "editors"}
         </div>
-        <div className="easel-scroll max-h-[280px] overflow-y-auto overscroll-contain">
+        <div
+          ref={listRef}
+          className="easel-scroll max-h-[280px] overflow-y-auto overscroll-contain"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            e.preventDefault();
+            moveFocus(e.target as HTMLElement, e.key === "ArrowDown" ? 1 : -1);
+          }}
+        >
           {users === null ? (
             <div className="flex flex-col gap-1 p-1">
               <Skeleton className="h-[30px] w-full" />

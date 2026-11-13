@@ -82,7 +82,7 @@ export function TrashPopover({
           {failed ? (
             <PanelError title="Could not load Trash" onRetry={load} />
           ) : pages ? (
-            <TrashList pages={pages} />
+            <TrashList pages={pages} autoFocus />
           ) : (
             <div className="flex flex-col" aria-hidden>
               <Skeleton className="mb-3 h-8 w-full" radius={8} />

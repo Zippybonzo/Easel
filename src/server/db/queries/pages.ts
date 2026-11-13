@@ -19,7 +19,11 @@ import {
 import { notifyPagesChanged } from "../../collab/pages-changed";
 import { copyPageFileRefs } from "../../files";
 import { descendantPageIds } from "../../permissions/materialise";
-import { filterVisiblePageIds, resolvePagePermission } from "../../permissions/resolve";
+import {
+  bumpPermissionVersion,
+  filterVisiblePageIds,
+  resolvePagePermission,
+} from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
 import { getQuotas, getWorkspaceById } from "../../tenancy/workspaces";
 import { all, db, first } from "../client";
@@ -332,8 +336,13 @@ export async function movePage(
       databaseId,
       sortIndex,
       updatedAt: now,
+      // A private page belongs to its creator alone, so moving someone else's page into your
+      // Private makes it yours: otherwise it would vanish for you (owners and admins included)
+      // and turn up in the author's Private section.
+      ...(target.parentType === "workspace_private" ? { createdBy: actorId } : {}),
     })
     .where(eq(pages.id, pageId));
+  await bumpPermissionVersion();
 
   const descendants = await descendantPageIds(pageId, 20000);
   for (const slice of chunked(descendants))
@@ -405,6 +414,9 @@ export async function archivePage(
   });
   await enqueue({ type: "archive_subtree", pageId, archived, actorId });
   await enqueue({ type: "index_page", pageId });
+  // Rollups in other databases count this row only while it is live.
+  if (target?.parentType === "database" && target.parentId)
+    await enqueue({ type: "recompute", databaseId: target.parentId, pageIds: [pageId], depth: 0 });
   if (target && target.parentType !== "database")
     notifyPagesChanged(target.workspaceId, [pageId], [target.parentId]);
   else if (target?.parentId && !options.quiet) {
@@ -868,28 +880,46 @@ export async function recentPages(userId: string, limit: number, workspaceId: st
  * that changed since your last visit come first (`changed_since_visit`), newest first, then the
  * rest of the latest edits.
  */
+const EDITS_SCAN_LIMIT = 1024;
+
 export async function teammateEdits(userId: string, workspaceId: string, limit: number) {
-  const [changed, latest] = await Promise.all([
-    all<any>(
-      `SELECT p.id, p.title, p.icon_json, p.kind, p.last_edited_at, v.visited_at,
-              COALESCE(u.global_name, u.username) AS editor_name
-       FROM page_visits v JOIN pages p ON p.id = v.page_id
-       JOIN users u ON u.id = p.last_edited_by
-       WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0
-         AND p.last_edited_by != ? AND p.last_edited_at > v.visited_at
-       ORDER BY p.last_edited_at DESC LIMIT ?`,
-      [userId, workspaceId, userId, limit],
-    ),
-    all<any>(
+  const viewer = { id: userId } as SessionUser;
+  const changedRows = await all<any>(
+    `SELECT p.id, p.title, p.icon_json, p.kind, p.last_edited_at, v.visited_at,
+            COALESCE(u.global_name, u.username) AS editor_name
+     FROM page_visits v JOIN pages p ON p.id = v.page_id
+     JOIN users u ON u.id = p.last_edited_by
+     WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0
+       AND p.last_edited_by != ? AND p.last_edited_at > v.visited_at
+     ORDER BY p.last_edited_at DESC LIMIT ?`,
+    [userId, workspaceId, userId, limit],
+  );
+  const changedVisible = await filterVisiblePageIds(viewer, [
+    ...new Set(changedRows.map((r) => r.id)),
+  ]);
+  const changed = changedRows.filter((r) => changedVisible.has(r.id));
+  // Other people's recent edits are often in their own Private pages, which this person can't
+  // open: keep reading older edits until enough visible ones turn up, rather than filtering
+  // a fixed handful and showing an empty list.
+  const latest: any[] = [];
+  let offset = 0;
+  let batch = Math.max(limit * 2, 24);
+  while (latest.length < limit && offset < EDITS_SCAN_LIMIT) {
+    const rows = await all<any>(
       `SELECT p.id, p.title, p.icon_json, p.kind, p.last_edited_at,
               COALESCE(u.global_name, u.username) AS editor_name
        FROM pages p JOIN users u ON u.id = p.last_edited_by
        WHERE p.workspace_id = ? AND p.archived = 0 AND p.last_edited_by != ?
          AND p.last_edited_at IS NOT NULL
-       ORDER BY p.last_edited_at DESC LIMIT ?`,
-      [workspaceId, userId, limit],
-    ),
-  ]);
+       ORDER BY p.last_edited_at DESC, p.id LIMIT ? OFFSET ?`,
+      [workspaceId, userId, batch, offset],
+    );
+    const visible = await filterVisiblePageIds(viewer, [...new Set(rows.map((r) => r.id))]);
+    latest.push(...rows.filter((r) => visible.has(r.id)));
+    if (rows.length < batch) break;
+    offset += batch;
+    batch = Math.min(batch * 2, EDITS_SCAN_LIMIT - offset);
+  }
   return leadWithChanged(changed, latest, limit);
 }
 

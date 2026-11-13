@@ -503,19 +503,20 @@ export async function createRecords(
   const prepared = rows.map((cells) => splitCells(open, tableId, cells));
   const ids: number[] = [];
 
-  // Group link-free rows by their column set so each group is one INSERT shape.
-  const plain = prepared.map((r, i) => ({ r, i })).filter(({ r }) => !r.links.length);
-  const linked = prepared.map((r, i) => ({ r, i })).filter(({ r }) => r.links.length);
+  // Insert in source order: consecutive rows with the same column set share one INSERT, so ids
+  // (and the default row order) follow the order given. Links are added once the ids exist.
   const order: number[] = [];
   const statements: Statement[] = [];
-  const byShape = new Map<string, { r: (typeof prepared)[number]; i: number }[]>();
-  for (const item of plain) {
-    const key = item.r.columns.map(([f]) => f.id).join(",");
-    const list = byShape.get(key) ?? [];
-    list.push(item);
-    byShape.set(key, list);
-  }
-  for (const [, items] of byShape) {
+  const runs: { r: (typeof prepared)[number]; i: number }[][] = [];
+  let runKey = "";
+  prepared.forEach((r, i) => {
+    const key = r.columns.map(([f]) => f.id).join(",");
+    const last = runs[runs.length - 1];
+    if (last && key === runKey) last.push({ r, i });
+    else runs.push([{ r, i }]);
+    runKey = key;
+  });
+  for (const items of runs) {
     const cols = items[0]!.r.columns.map(([f]) => quoteColumn(columnName(f.id)));
     const perRow = cols.length + SYSTEM_PARAMS;
     if (perRow > MAX_PARAMS) throw badRequest("Too many fields in one record");
@@ -543,21 +544,12 @@ export async function createRecords(
   for (const res of results) for (const row of res) idByIndex.set(order[cursor++]!, Number(row.id));
 
   const followUps: Statement[] = [];
-  for (const { r, i } of plain) {
+  prepared.forEach((r, i) => {
     const id = idByIndex.get(i);
-    if (id !== undefined) followUps.push(...fileStatements(open, tableId, id, r.columns));
-  }
-  for (const { r, i } of linked) {
-    const cols = r.columns.map(([f]) => quoteColumn(columnName(f.id)));
-    const res = await open.store.all<{ id: number }>(
-      `INSERT INTO ${t} (${[...cols, `"_created_at"`, `"_updated_at"`, `"_created_by"`, `"_updated_by"`].join(", ")}) VALUES (${new Array(cols.length + SYSTEM_PARAMS).fill("?").join(", ")}) RETURNING "id"`,
-      [...r.columns.map(([, v]) => v), at, at, write.actorId, write.actorId],
-    );
-    const id = Number(res[0]!.id);
-    idByIndex.set(i, id);
+    if (id === undefined) return;
     for (const link of r.links) followUps.push(...linkStatements(open, id, link));
     followUps.push(...fileStatements(open, tableId, id, r.columns));
-  }
+  });
   if (followUps.length) await open.store.batch(followUps);
   for (let i = 0; i < rows.length; i++) {
     const id = idByIndex.get(i);

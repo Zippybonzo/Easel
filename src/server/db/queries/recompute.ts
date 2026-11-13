@@ -387,7 +387,18 @@ async function computeRollups(
   );
   if (relatedProp && relatedProp.databaseId !== prop.databaseId) return settle(() => null);
   const targetDatabaseId = (relatedProp?.configJson as any)?.targetDatabaseId as string | undefined;
-  if (!targetDatabaseId || !targetPropId) return settle((related) => related.length);
+  if (!targetDatabaseId || !targetPropId) {
+    // Count only rows still live: trashed ones stay linked so a restore brings them back.
+    const live = new Set<string>();
+    const ids = [...new Set(pending.flatMap((row) => relatedOf.get(row.id)!))];
+    for (const slice of chunked(ids, 88))
+      for (const r of await all<{ id: string }>(
+        `SELECT id FROM pages WHERE archived = 0 AND id IN (${placeholders(slice)})`,
+        slice,
+      ))
+        live.add(r.id);
+    return settle((related) => related.filter((id) => live.has(id)).length);
+  }
   if (!(await inSameWorkspace(prop.databaseId, targetDatabaseId))) return settle(() => null);
 
   const keyOf = (related: string[]) =>
@@ -421,7 +432,7 @@ async function computeRollups(
   return settle((related) => {
     const cacheKey = keyOf(related);
     if (cache.has(cacheKey)) return cache.get(cacheKey);
-    const targetRows = rowsInLoadOrder(related, byId);
+    const targetRows = rowsInLoadOrder(related, byId).filter((r) => !r.archived);
     const result =
       normalisedFn === "show_original"
         ? targetRows.map((r) =>

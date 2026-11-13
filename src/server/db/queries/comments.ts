@@ -146,8 +146,17 @@ export async function createComment(input: {
     workspaceId,
     participants.map((p) => p.author_id),
   );
+  // A thread's earlier participants who have since lost access to the page hear nothing.
+  const replyViewers = await usersWhoCanView(
+    input.pageId,
+    participants.map((p) => p.author_id).filter((id) => members.has(id)),
+  );
   for (const p of participants)
-    if (!mentions.includes(p.author_id) && members.has(p.author_id))
+    if (
+      !mentions.includes(p.author_id) &&
+      members.has(p.author_id) &&
+      replyViewers.has(p.author_id)
+    )
       await enqueue({
         type: "notify",
         userId: p.author_id,

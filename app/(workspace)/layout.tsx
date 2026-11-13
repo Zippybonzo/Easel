@@ -6,13 +6,18 @@ import { INSPECT_BANNER_HEIGHT, InspectBanner } from "@/ui/app/inspect-banner";
 import { WorkspaceProvider } from "@/ui/app/providers";
 import { Shell } from "@/ui/app/shell";
 import { RememberWorkspace } from "@/ui/auth/last-workspace";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   // The workspace lookup resolves its own session (shared per request), so start it beside the
   // auth check; the path-to-workspace read inside it no longer waits for the session first.
   const [auth, ctx] = await Promise.all([getAuth(), resolveShellWorkspace()]);
-  if (!auth) redirect("/login");
+  if (!auth) {
+    // Keep the page they came for, so signing in lands there instead of on Home.
+    const path = (await headers()).get("x-easel-path") ?? "/";
+    redirect(path === "/" ? "/login" : `/login?redirect=${encodeURIComponent(path)}`);
+  }
   if (!ctx) redirect("/welcome");
 
   const [tree, unread] = await Promise.all([

@@ -21,7 +21,7 @@ import { createDatabase, createProperty } from "../db/queries/properties";
 import { createRow } from "../db/queries/row-writes";
 import { createView, updateView } from "../db/queries/views";
 import { pageDocuments } from "../db/schema";
-import { replaceDocument } from "../durable-objects/client";
+import { forceSnapshot, replaceDocument } from "../durable-objects/client";
 import { blocksToPlainText } from "../durable-objects/yjs-blocks";
 import { syncPageFileRefs } from "../files";
 import { requirePermission } from "../permissions/resolve";
@@ -41,6 +41,9 @@ export async function requireEmptyTarget(user: SessionUser, pageId: string): Pro
   if (page.archived) throw badRequest("This page is in the trash");
   if (page.kind !== "page") throw badRequest("Templates can only be applied to pages");
   if (page.locked) throw forbidden("This page is locked");
+  // What was typed in the last couple of seconds is still in the page's Durable Object, not
+  // yet in D1: without this the page can look empty and the template would replace the text.
+  await forceSnapshot(pageId).catch(() => {});
   if (!isEmptyDocument(await pageSnapshot(pageId)))
     throw conflict("Templates can only be applied to an empty page");
   return page;

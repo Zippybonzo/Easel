@@ -14,7 +14,7 @@ import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 
-export function TrashList({ pages }: { pages: any[] }) {
+export function TrashList({ pages, autoFocus }: { pages: any[]; autoFocus?: boolean }) {
   const { toast } = useToast();
   const confirm = useConfirm();
   const [items, setItems] = useState(pages);
@@ -81,6 +81,7 @@ export function TrashList({ pages }: { pages: any[] }) {
             className="pl-7"
             placeholder="Search pages in Trash"
             aria-label="Search pages in Trash"
+            autoFocus={autoFocus}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />

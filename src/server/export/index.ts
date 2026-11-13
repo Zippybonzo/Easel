@@ -100,6 +100,8 @@ export async function exportDatabaseCsv(
     sorts: view?.sorts ?? [],
     limit: 10000,
     includeAggregations: false,
+    // "Me" filters in a saved view mean whoever exports it.
+    userId: viewer?.id ?? null,
     viewer,
   });
   const visible = view?.visibleProperties

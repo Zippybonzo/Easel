@@ -117,7 +117,10 @@ export function InboxPanel({
       void markRead(item, sameThreadUnread(items ?? [], item));
       const plain =
         event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-      if (plain) onClose();
+      if (!plain) return;
+      // Focus follows the person into what they opened, not back to the sidebar button.
+      onClose({ restoreFocus: false });
+      document.getElementById("easel-main")?.focus({ preventScroll: true });
     },
     [items, markRead, onClose],
   );

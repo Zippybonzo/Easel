@@ -11,6 +11,8 @@ export const loadPublicPage = cache(async (workspaceSlug: string, slug: string) 
   return { ...found, page };
 });
 
+// Only sub-pages that are themselves published: an unpublished child is private, so even its
+// title stays off the public page.
 export type PublicChild = {
   id: string;
   title: string;
@@ -22,7 +24,7 @@ export async function publicChildren(pageId: string, workspaceId: string): Promi
   return all<PublicChild>(
     `SELECT c.id, c.title, c.icon_json, pp.slug
      FROM pages c
-     LEFT JOIN published_pages pp ON pp.page_id = c.id AND pp.workspace_id = c.workspace_id
+     JOIN published_pages pp ON pp.page_id = c.id AND pp.workspace_id = c.workspace_id
      WHERE c.parent_id = ? AND c.parent_type IN ('page','database') AND c.archived = 0
        AND c.workspace_id = ?
      ORDER BY c.sort_index`,

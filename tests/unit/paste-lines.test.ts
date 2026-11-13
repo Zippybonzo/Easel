@@ -1,6 +1,7 @@
 import { insertLineBlocks } from "@/editor/insert-lines";
 import {
   linkSegments,
+  looksLikeIndentedCode,
   looksLikeMarkdown,
   oneLine,
   plainLinesToBlocks,
@@ -244,7 +245,7 @@ describe("looksLikeMarkdown", () => {
       "# Title\nBody",
       "Intro\n## Section\nMore",
       "| a | b |\n| - | - |\n| 1 | 2 |",
-      "> quoted\nreply",
+      "> quoted\n> reply",
       "See [the docs](https://example.com)\nThanks",
       "This is **important**\nreally",
       "Run `pnpm install`\nthen start",
@@ -263,6 +264,8 @@ describe("looksLikeMarkdown", () => {
       "#1 priority\nship it",
       "snake_case_name and __init__.py\nnext",
       "2 * 3 = 6\n4 * 5 = 20",
+      "> app@1.0.0 build\n> next build\nCompiled successfully",
+      "$ pnpm build\n> next build\ndone",
     ])
       expect(looksLikeMarkdown(text), text).toBe(false);
   });
@@ -699,5 +702,16 @@ describe("insertLineBlocks", () => {
     const tr = state.tr;
     expect(insertLineBlocks(tr, plainLinesToBlocks("x\ny"), {})).toBe(false);
     expect(tr.steps).toHaveLength(0);
+  });
+});
+
+describe("looksLikeIndentedCode", () => {
+  it("spots indented code but not prose, outlines or lists", () => {
+    expect(looksLikeIndentedCode("function a() {\n  return 1;\n\n  // x\n}")).toBe(true);
+    expect(looksLikeIndentedCode("def f(x):\n    return x")).toBe(true);
+    expect(looksLikeIndentedCode("Parent\n\tChild\n\t\tGrand")).toBe(false);
+    expect(looksLikeIndentedCode("- a\n  - b {")).toBe(false);
+    expect(looksLikeIndentedCode("Notes:\n  keep this\n  and that")).toBe(false);
+    expect(looksLikeIndentedCode("one line {")).toBe(false);
   });
 });

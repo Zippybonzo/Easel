@@ -9,6 +9,7 @@ export const POST = route(async (request) => {
     request,
     z.object({ ids: z.array(z.string()).max(500).optional() }),
   );
-  await markRead(ctx.user.id, ctx.workspace.id, ids?.length ? ids : undefined);
+  // No `ids` means everything; an empty list means nothing, never everything.
+  await markRead(ctx.user.id, ctx.workspace.id, ids);
   return json({ ok: true });
 });

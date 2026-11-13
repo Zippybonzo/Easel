@@ -1,7 +1,5 @@
 import { nowIso } from "@/lib/time";
-import { eq } from "drizzle-orm";
-import { db, first } from "../client";
-import { users } from "../schema";
+import { first, raw } from "../client";
 
 const MAX_BYTES = 32_000;
 
@@ -20,16 +18,29 @@ export async function readUserPrefs(userId: string): Promise<Record<string, unkn
   }
 }
 
-/** Shallow-merges top-level keys, so each feature owns one key of `users.prefs_json`. */
+/**
+ * Sets top-level keys, so each feature owns one key of `users.prefs_json`. Each key is written
+ * at its own JSON path in one statement: a read-modify-write of the whole object would undo
+ * what another request (a starter page being recorded, a checklist step) saved in between.
+ */
 export async function writeUserPrefs(
   userId: string,
   patch: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const next = { ...(await readUserPrefs(userId)), ...patch };
-  if (JSON.stringify(next).length > MAX_BYTES) return readUserPrefs(userId);
-  await db()
-    .update(users)
-    .set({ prefsJson: next, updatedAt: nowIso() })
-    .where(eq(users.id, userId));
-  return next;
+  const keys = Object.keys(patch);
+  if (!keys.length) return readUserPrefs(userId);
+  const current = await readUserPrefs(userId);
+  if (JSON.stringify({ ...current, ...patch }).length > MAX_BYTES) return current;
+  const sets = keys.map(() => "?, json(?)").join(", ");
+  await raw()
+    .prepare(
+      `UPDATE users SET prefs_json = json_set(COALESCE(prefs_json, '{}'), ${sets}), updated_at = ? WHERE id = ?`,
+    )
+    .bind(
+      ...keys.flatMap((key) => [`$."${key.replaceAll('"', "")}"`, JSON.stringify(patch[key])]),
+      nowIso(),
+      userId,
+    )
+    .run();
+  return readUserPrefs(userId);
 }

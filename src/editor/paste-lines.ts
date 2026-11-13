@@ -193,11 +193,31 @@ export function plainLinesToBlocks(text: string, currentType = "paragraph"): Lin
   return out;
 }
 
+const CODE_SIGNAL =
+  /[{};]\s*$|^\s*(?:def|function|class|if|else|for|while|return|import|const|let|var)\b.*[:({=]\s*$|\)\s*=>/;
+
+/**
+ * Indented code (a function body, a config block) pasted as plain text: lines that sit
+ * indented under another and no list markers, with at least one line that ends like code.
+ * Splitting that into trimmed paragraphs would lose the indentation and blank lines.
+ */
+export function looksLikeIndentedCode(text: string): boolean {
+  const lines = text
+    .replace(/\r\n?|[\u2028\u2029]/g, "\n")
+    .split("\n")
+    .filter((line) => line.trim());
+  if (lines.length < 2) return false;
+  if (lines.some((line) => parseLine(line.trim()).marker)) return false;
+  return (
+    lines.slice(1).some((line) => /^(?: {2,}|\t)\S/.test(line)) &&
+    lines.some((line) => CODE_SIGNAL.test(line))
+  );
+}
+
 const MARKDOWN = [
   /^ {0,3}(?:```|~~~)/m, // fenced code
   /^ {0,3}#{1,6}[ \t]+\S/m, // ATX heading
   /^ {0,3}\|.*\|[ \t]*$/m, // table row
-  /^ {0,3}>[ \t]/m, // block quote
   /^ {0,3}(?:[-*_][ \t]*){3,}$/m, // thematic break
   /^ {0,3}=+[ \t]*$/m, // setext heading underline
   /\[[^\]\n]+\]\([^)\s]+\)/, // [link](url) and images
@@ -205,9 +225,16 @@ const MARKDOWN = [
   /(?:^|[^`\w])`[^`\n]+`(?!\w)/m, // `code`
 ];
 
+// A lone "> next build" line in terminal output is a prompt, not a quote: only text where
+// every line is quoted ("> a", "> b") counts as a block quote.
+function isBlockQuote(text: string): boolean {
+  const lines = text.split(/\r\n?|[\n\u2028\u2029]/).filter((line) => line.trim());
+  return lines.length > 0 && lines.every((line) => /^ {0,3}>(?:[ \t]|$)/.test(line));
+}
+
 /** Text that reads as Markdown keeps going to BlockNote's own Markdown paste. */
 export function looksLikeMarkdown(text: string): boolean {
-  return MARKDOWN.some((pattern) => pattern.test(text));
+  return MARKDOWN.some((pattern) => pattern.test(text)) || isBlockQuote(text);
 }
 
 const RICH_TYPES = new Set([

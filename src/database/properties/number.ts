@@ -80,13 +80,20 @@ export const numberProperty: PropertyCore<NumberConfig, NumberValue> = {
   toNumber: (v) => (v === null || v === undefined || Number.isNaN(v) ? null : v),
   parse: (input) => {
     // "3,50" and "1.234,56" are European decimals; "1,234" stays a thousand.
-    const bare = input.replace(/[\s£$€¥]/g, "").replace(/%$/, "");
+    let text = input.trim();
+    // Accounting negatives: "(4)" and "($1,200)" are -4 and -1200.
+    const accounting = /^\(.*\)$/.test(text);
+    if (accounting) text = text.slice(1, -1);
+    const bare = text.replace(/[\s£$€¥]/g, "").replace(/%$/, "");
     const european = /^[-+]?\d+,\d{1,2}$/.test(bare) || /^[-+]?\d{1,3}(\.\d{3})+,\d+$/.test(bare);
     const cleaned = european ? bare.replace(/\./g, "").replace(",", ".") : bare.replace(/,/g, "");
     if (cleaned === "") return null;
+    // Plain decimals only: Number() alone would accept "0x10", "Infinity" and "0b1".
+    if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(cleaned)) return undefined;
     const n = Number(cleaned);
-    if (Number.isNaN(n)) return undefined;
-    return input.trim().endsWith("%") ? n / 100 : n;
+    if (!Number.isFinite(n)) return undefined;
+    const value = text.endsWith("%") ? n / 100 : n;
+    return accounting ? -value : value;
   },
   validate: (v) => {
     if (v === null || v === undefined || v === "") return { ok: true, value: null };

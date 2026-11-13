@@ -171,6 +171,19 @@ describe("assigning someone tells them", () => {
     expect(notifyJobs("assigned")).toEqual([]);
   });
 
+  it("notifies a person assigned on creation by hand, never the creator", async () => {
+    sent = [];
+    const row = await createRow({
+      databaseId: teamDb,
+      actorId: "alice",
+      values: { [assignee]: ["bob", "alice"] },
+      notifyAssignees: true,
+    });
+    const jobs = notifyJobs("assigned");
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]!.body).toMatchObject({ userId: "bob", pageId: row.id, actorId: "alice" });
+  });
+
   it("sends one notification per person for a bulk edit, opening the database", async () => {
     const a = await createRow({ databaseId: teamDb, actorId: "alice", title: "Fix login" });
     const b = await createRow({ databaseId: teamDb, actorId: "alice", title: "Ship docs" });

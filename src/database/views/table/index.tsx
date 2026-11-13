@@ -97,6 +97,7 @@ import {
   type CellValues,
   type GridTextCtx,
   copyMatrix,
+  dropHeaderRow,
   inverseOf,
   pastedNumberFormats,
   planClear,
@@ -649,11 +650,12 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     });
   };
 
-  const pasteMatrix = async (matrix: string[][]) => {
+  const pasteMatrix = async (pasted: string[][]) => {
     if (!resolved || readOnly) return;
     const section = sectionMap.get(resolved.section);
     if (!section) return;
     const anchor = { r: resolved.range.r0, c: resolved.range.c0 };
+    const matrix = dropHeaderRow(pasted, anchor.c, visibleProps, textCtx);
     const plan = planPaste({
       matrix,
       anchor,

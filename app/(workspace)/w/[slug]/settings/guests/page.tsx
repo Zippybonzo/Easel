@@ -9,7 +9,7 @@ export default async function GuestsPage() {
   const auth = await requireShellContext();
   if (!isWorkspaceAdmin(auth)) return <GuestsSettings canManage={false} />;
   const [guests, seats] = await Promise.all([
-    listGuests(auth.workspace.id),
+    listGuests(auth.workspace.id, auth.user),
     seatUsage(auth.workspace.id),
   ]);
   return <GuestsSettings guests={guests} seats={seats} canManage />;
