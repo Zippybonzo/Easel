@@ -893,7 +893,6 @@ export async function teammateEdits(userId: string, workspaceId: string, limit: 
   return leadWithChanged(changed, latest, limit);
 }
 
-
 export async function toggleFavorite(userId: string, pageId: string): Promise<boolean> {
   const existing = await db().query.pageFavorites.findFirst({
     where: and(eq(pageFavorites.userId, userId), eq(pageFavorites.pageId, pageId)),

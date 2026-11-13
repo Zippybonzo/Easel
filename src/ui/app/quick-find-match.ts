@@ -11,7 +11,8 @@ const termsOf = (query: string) => [
   ...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean)),
 ];
 
-const isWordStart = (title: string, at: number) => at === 0 || !/[\p{L}\p{N}]/u.test(title[at - 1]!);
+const isWordStart = (title: string, at: number) =>
+  at === 0 || !/[\p{L}\p{N}]/u.test(title[at - 1]!);
 
 /** 0 when the title starts with the query, 1 when every term starts a word, 2 otherwise. */
 export function titleRank(title: string, query: string): number | null {

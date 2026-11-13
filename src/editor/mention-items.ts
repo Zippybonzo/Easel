@@ -171,11 +171,11 @@ export async function atMenuItems(
     },
   }));
   const links = pages.map((hit) => pageItem(editor, hit, "Link to page"));
-  // "@tomorrow" or "@next friday" means a date, so Enter should insert it. A name that starts
-  // the same way ("@tom" with a Tom in the workspace) still wins.
+  // "@tomorrow", "@next friday" or "@remind me friday" means a date, so Enter should insert it.
+  // A name that starts the same way ("@tom" with a Tom in the workspace) still wins.
   const meansDate =
     dates.length > 0 &&
-    !!parseNaturalDate(query) &&
+    (!!parseNaturalDate(query) || /^remind\b/i.test(query.trim())) &&
     !ranked.some((u) => matchQuality(u, query) === "word");
   return meansDate ? [...dates, ...people, ...links] : [...people, ...links, ...dates];
 }

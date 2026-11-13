@@ -223,11 +223,11 @@ export function Shell({
   // Where you were on each screen. Back and Forward (and a reload) return you there; any other
   // navigation starts at the top.
   const scrollMemory = useRef<ScrollMemory | null>(null);
-  const memory = useCallback(
-    () =>
-      (scrollMemory.current ??= parseScrollMemory(readStorage(SCROLL_MEMORY_KEY, "session"))),
-    [],
-  );
+  const memory = useCallback(() => {
+    if (!scrollMemory.current)
+      scrollMemory.current = parseScrollMemory(readStorage(SCROLL_MEMORY_KEY, "session"));
+    return scrollMemory.current;
+  }, []);
   const persistScroll = useCallback(() => {
     if (scrollMemory.current)
       writeStorage(SCROLL_MEMORY_KEY, serializeScrollMemory(scrollMemory.current), "session");
@@ -295,7 +295,8 @@ export function Shell({
         stop();
       else frame = requestAnimationFrame(step);
     };
-    for (const type of inputs) window.addEventListener(type, stop, { capture: true, passive: true });
+    for (const type of inputs)
+      window.addEventListener(type, stop, { capture: true, passive: true });
     frame = requestAnimationFrame(step);
     return stop;
   }, [pathname]);

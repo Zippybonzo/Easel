@@ -2,6 +2,7 @@
 
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
 import type { MenuInput } from "@/lib/menu-entries";
+import { inlineToPlain } from "@/lib/rich-text";
 import { useConfirm } from "@/ui/confirm";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { Icon } from "@/ui/icon";
@@ -27,14 +28,17 @@ import {
 } from "@/ui/menu";
 import { ContextMenuEntries, MenuEntries } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { convertibleTypes, isDestructive } from "../convert";
+import type { NumberFormat } from "../properties/number";
 import { propertyRegistry } from "../properties/registry";
+import type { PropertyTypeId } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
 import type { PropertyDTO } from "../types";
 import { dataOpsEntries } from "./data-ops/entries";
 import { propertyIcons } from "./layout-meta";
 import { PropertyConfigEditor } from "./property-config";
+import { NUMBER_FORMAT_NAMES, fittingType } from "./suggest";
 
 const DUPLICABLE_WITH_VALUES = new Set([
   "text",
@@ -85,35 +89,73 @@ export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) 
     }
   };
 
+  // A text column whose loaded values are all dates, numbers, links… offers that type first.
+  const fit = useMemo(() => {
+    if (property.type !== "text") return null;
+    const rows = [...store.rows, ...(store.groups ?? []).flatMap((g) => g.rows ?? [])];
+    const seen = new Set<string>();
+    const texts: string[] = [];
+    for (const row of rows) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      texts.push(inlineToPlain(row.values[property.id]));
+    }
+    return fittingType(texts);
+  }, [property.type, property.id, store.rows, store.groups]);
+
+  const convert = async (next: PropertyTypeId, format?: NumberFormat) => {
+    if (
+      isDestructive(property.type, next) &&
+      !(await confirm({
+        title: `Change “${property.name}” to ${propertyRegistry[next].label}?`,
+        description: "Values that do not fit the new type are lost.",
+        confirmLabel: "Change type",
+      }))
+    )
+      return;
+    try {
+      await apiPost(`/api/properties/${property.id}/convert`, { type: next });
+      // "45%" converts to 0.45, so a column of percents or prices keeps showing them that way.
+      if (format) await apiPatch(`/api/properties/${property.id}`, { config: { format } });
+      refresh();
+      toast(
+        `Changed to ${propertyRegistry[next].label}${format ? `, shown as ${NUMBER_FORMAT_NAMES[format]}` : ""}`,
+      );
+    } catch (e) {
+      fail("Could not change the property type")(e);
+    }
+  };
+
+  const typeItem = (next: PropertyTypeId): MenuInput => ({
+    type: "item",
+    label: propertyRegistry[next].label,
+    icon: <Icon name={propertyIcons[next] ?? "Square"} size={15} />,
+    onSelect: () => void convert(next),
+  });
+
   const type: MenuInput = {
     type: "sub",
     label: `Type: ${propertyRegistry[property.type].label}`,
     icon: <Icon name={propertyIcons[property.type] ?? "Square"} size={15} />,
-    entries: convertibleTypes(property.type).map(
-      (next): MenuInput => ({
+    entries: [
+      fit && {
         type: "item",
-        label: propertyRegistry[next].label,
-        icon: <Icon name={propertyIcons[next] ?? "Square"} size={15} />,
-        onSelect: async () => {
-          if (
-            isDestructive(property.type, next) &&
-            !(await confirm({
-              title: `Change “${property.name}” to ${propertyRegistry[next].label}?`,
-              description: "Values that do not fit the new type are lost.",
-              confirmLabel: "Change type",
-            }))
-          )
-            return;
-          try {
-            await apiPost(`/api/properties/${property.id}/convert`, { type: next });
-            refresh();
-            toast(`Changed to ${propertyRegistry[next].label}`);
-          } catch (e) {
-            fail("Could not change the property type")(e);
-          }
-        },
-      }),
-    ),
+        label: (
+          <span className="flex items-baseline justify-between gap-3">
+            <span>{propertyRegistry[fit.type].label}</span>
+            <span className="text-[12px] text-[var(--text-secondary)]">
+              {fit.count === 1 ? "fits its 1 value" : `fits all ${fit.count} values`}
+            </span>
+          </span>
+        ),
+        icon: <Icon name={propertyIcons[fit.type] ?? "Square"} size={15} />,
+        onSelect: () => void convert(fit.type, fit.format),
+      },
+      fit && { type: "separator" },
+      ...convertibleTypes(property.type)
+        .filter((next) => next !== fit?.type)
+        .map(typeItem),
+    ],
   };
 
   const manage: MenuInput[] = [

@@ -2,6 +2,7 @@
 
 import { seedDatabase } from "@/database/seed";
 import type { DatabaseDTO } from "@/database/types";
+import { splitTitlePaste } from "@/editor/paste-lines";
 import { cn } from "@/lib/cn";
 import { coverImageUrl } from "@/lib/cover-url";
 import { debounce } from "@/lib/debounce";
@@ -203,6 +204,12 @@ function caretOnLastLine(el: HTMLTextAreaElement): boolean {
   const last = marker.offsetTop + lineHeight * 1.5 > mirror.scrollHeight;
   mirror.remove();
   return last;
+}
+
+/** Puts text in at a field's caret the way typing does, so the field's own undo takes it back. */
+function insertAtCaret(el: HTMLTextAreaElement, text: string, fallback: (value: string) => void) {
+  if (document.activeElement === el && document.execCommand?.("insertText", false, text)) return;
+  fallback(el.value.slice(0, el.selectionStart) + text + el.value.slice(el.selectionEnd));
 }
 
 type PageBodyProps = {
@@ -1005,6 +1012,26 @@ export function PageView({
           e.preventDefault();
           window.dispatchEvent(new CustomEvent("easel:focus-editor-start"));
         }
+      }}
+      onPaste={(e) => {
+        if (!editable) return;
+        const split = splitTitlePaste(e.clipboardData.getData("text/plain"));
+        if (!split) return;
+        // Pasted lines: the first is the title and the rest starts the page, in the editor
+        // (which takes the caret once the title has its line). Without one, paste as usual.
+        if (split.body) {
+          const claim = new CustomEvent("easel:paste-into-body", {
+            detail: { pageId: page.id, text: split.body },
+            cancelable: true,
+          });
+          if (!hasEditor || window.dispatchEvent(claim)) return;
+        }
+        e.preventDefault();
+        insertAtCaret(e.currentTarget, split.title, (next) => {
+          setTitle(next);
+          saveTitle(next);
+          showTitle(next);
+        });
       }}
     />
   );

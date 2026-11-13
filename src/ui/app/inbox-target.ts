@@ -3,7 +3,9 @@ import { type InboxItem, parseJsonField } from "@/lib/inbox";
 /** The comment a mention or reply notification is about, when it carries one. */
 export type InboxComment = { commentId: string; threadId: string | null };
 
-export function inboxComment(item: Pick<InboxItem, "page_id" | "payload_json">): InboxComment | null {
+export function inboxComment(
+  item: Pick<InboxItem, "page_id" | "payload_json">,
+): InboxComment | null {
   if (!item.page_id) return null;
   const payload = parseJsonField(item.payload_json);
   if (!payload || typeof payload !== "object") return null;

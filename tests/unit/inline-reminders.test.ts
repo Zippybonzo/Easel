@@ -50,6 +50,14 @@ const block = (id: string, content: unknown[]) => ({
 const remind = (userId: string, reminder: string, date = "2026-09-30") =>
   dateMention({ date, reminder, remindUser: userId });
 
+const todo = (id: string, checked: boolean, content: unknown[], children: unknown[] = []) => ({
+  id,
+  type: "checkListItem",
+  props: { checked },
+  content,
+  children,
+});
+
 async function indexPage(pageId: string, blocks: any[]) {
   const reminders: any[] = [];
   extractBlockIndex(blocks, reminders);
@@ -198,6 +206,25 @@ describe("reminder extraction", () => {
     expect(many).toHaveLength(MAX_PAGE_REMINDERS);
   });
 
+  it("skips the reminders of a ticked to-do, not its nested blocks or open ones", () => {
+    const reminders: any[] = [];
+    const entries = extractBlockIndex(
+      [
+        todo(
+          "done",
+          true,
+          [remind("abe", at(HOUR)), { type: "mention", props: { kind: "page", id: "a-page" } }],
+          [block("child", [remind("ann", at(HOUR))])],
+        ),
+        todo("open", false, [remind("abe", at(2 * HOUR))]),
+      ] as any,
+      reminders,
+    );
+    expect(reminders.map((r) => r.blockId).sort()).toEqual(["child", "open"]);
+    // A done to-do still links to the pages it mentions.
+    expect(entries.map((e) => e.blockId)).toContain("done:a-page");
+  });
+
   it("leaves the block index output unchanged", () => {
     const blocks = [block("b1", [remind("abe", at(HOUR))])] as any;
     expect(extractBlockIndex(blocks, [])).toEqual(extractBlockIndex(blocks));
@@ -242,6 +269,18 @@ describe("reminder indexing", () => {
       block("b1", [dateMention({ date: "2026-09-30", reminder: "", remindUser: "" })]),
     ]);
     expect(await stored("a-page")).toHaveLength(0);
+  });
+
+  it("drops the row when the to-do is ticked and brings it back when unticked", async () => {
+    const mention = remind("abe", at(HOUR));
+    await indexPage("a-page", [todo("t1", false, [mention])]);
+    expect(await stored("a-page")).toHaveLength(1);
+    await indexPage("a-page", [todo("t1", true, [mention])]);
+    expect(await stored("a-page")).toHaveLength(0);
+    await indexPage("a-page", [todo("t1", false, [mention])]);
+    expect(await stored("a-page")).toEqual([
+      expect.objectContaining({ block_id: "t1", remind_at: at(HOUR), sent_at: null }),
+    ]);
   });
 
   it("does not touch other pages when one is saved", async () => {
@@ -415,6 +454,32 @@ describe("sending", () => {
     await sendInlineReminders(NOW);
     expect(await digest("abe")).toBeNull();
     expect(await notificationsFor("abe")).toHaveLength(1);
+  });
+
+  it("does not remind about a to-do that was ticked off", async () => {
+    await indexPage("a-page", [todo("t1", false, [remind("abe", at(-HOUR))])]);
+    await indexPage("a-page", [todo("t1", true, [remind("abe", at(-HOUR))])]);
+    expect(await sendInlineReminders(NOW)).toBe(0);
+    expect(await notificationsFor("abe")).toHaveLength(0);
+  });
+
+  it("does not send again after a fired to-do is ticked and unticked", async () => {
+    const open = [todo("t1", false, [remind("abe", at(-HOUR))])];
+    await indexPage("a-page", open);
+    expect(await sendInlineReminders(NOW)).toBe(1);
+    await indexPage("a-page", [todo("t1", true, [remind("abe", at(-HOUR))])]);
+    await indexPage("a-page", open);
+    expect((await stored("a-page"))[0]!.sent_at).toBeNull();
+    expect(await sendInlineReminders(NOW + HOUR)).toBe(0);
+    expect(await notificationsFor("abe")).toHaveLength(1);
+    expect((await stored("a-page"))[0]!.sent_at).not.toBeNull();
+  });
+
+  it("still reminds once a to-do ticked before it fired is unticked", async () => {
+    const open = [todo("t1", false, [remind("abe", at(-HOUR))])];
+    await indexPage("a-page", [todo("t1", true, [remind("abe", at(-HOUR))])]);
+    await indexPage("a-page", open);
+    expect(await sendInlineReminders(NOW)).toBe(1);
   });
 
   it("runs from the hourly reminder sweep", async () => {

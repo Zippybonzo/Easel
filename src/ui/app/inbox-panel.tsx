@@ -17,8 +17,8 @@ import { Skeleton } from "../skeleton";
 import { Tooltip } from "../tooltip";
 import { headerButtonClass } from "./header-button";
 import { InboxRow, useInboxActions } from "./inbox-list";
-import { sameThreadUnread } from "./inbox-target";
 import { loadInbox, patchInbox, patchInboxUnread, readInbox, subscribeInbox } from "./inbox-store";
+import { sameThreadUnread } from "./inbox-target";
 import { useWorkspace } from "./providers";
 
 export { warmInbox } from "./inbox-store";

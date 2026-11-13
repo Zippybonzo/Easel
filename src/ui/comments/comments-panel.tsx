@@ -133,7 +133,9 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
     // A comment from the URL counts only if it is in the thread asked for (the URL can still
     // name an older comment when an editor mark asks for another thread).
     const comment = focus.comment
-      ? comments.find((c) => c.id === focus.comment && (!focus.thread || c.threadId === focus.thread))
+      ? comments.find(
+          (c) => c.id === focus.comment && (!focus.thread || c.threadId === focus.thread),
+        )
       : undefined;
     if (!comment && focus.comment && !focus.fresh) return;
     const thread = comment?.threadId ?? focus.thread;

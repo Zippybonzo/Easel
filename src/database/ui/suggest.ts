@@ -100,12 +100,11 @@ export type TypeSuggestion = { type: PropertyTypeId; config?: { format: NumberFo
 const EURO_REGIONS = new Set(
   "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" "),
 );
+// Only the currencies the property's format menu offers.
 const REGION_CURRENCY: Record<string, NumberFormat> = {
   US: "currency_usd",
   GB: "currency_gbp",
   JP: "currency_jpy",
-  CA: "currency_cad",
-  AU: "currency_aud",
 };
 
 const regionOf = (locale: string): string => {
@@ -124,20 +123,14 @@ export function localeCurrency(locale: string = viewerLocale()): NumberFormat {
 }
 
 /** The number format a typed value spells out ("45%", "$12", "€3,50"), or null for none. */
-export function typedNumberFormat(
-  text: string,
-  locale: string = viewerLocale(),
-): NumberFormat | null {
+export function typedNumberFormat(text: string): NumberFormat | null {
   const s = text.trim();
   if (/\d\s*%$/.test(s)) return "percent";
   if (!/\d/.test(s)) return null;
   if (s.includes("£")) return "currency_gbp";
   if (s.includes("€")) return "currency_eur";
   if (s.includes("¥")) return "currency_jpy";
-  if (s.includes("$")) {
-    const region = regionOf(locale);
-    return region === "CA" ? "currency_cad" : region === "AU" ? "currency_aud" : "currency_usd";
-  }
+  if (s.includes("$")) return "currency_usd";
   return null;
 }
 
@@ -148,8 +141,6 @@ export const NUMBER_FORMAT_NAMES: Partial<Record<NumberFormat, string>> = {
   currency_usd: "dollars",
   currency_eur: "euros",
   currency_jpy: "yen",
-  currency_cad: "Canadian dollars",
-  currency_aud: "Australian dollars",
 };
 
 const MONEY = "money";
@@ -251,8 +242,6 @@ const CURRENCY_HINTS: [RegExp, NumberFormat][] = [
   [/£|\bgbp\b|\bpounds?\b/, "currency_gbp"],
   [/€|\beur\b|\beuros?\b/, "currency_eur"],
   [/¥|\bjpy\b|\byen\b/, "currency_jpy"],
-  [/\bcad\b/, "currency_cad"],
-  [/\baud\b/, "currency_aud"],
   [/\$|\busd\b|\bdollars?\b/, "currency_usd"],
 ];
 

@@ -552,8 +552,7 @@ export function extractBlockIndex(
   };
   const walkInline = (content: any, blockId: string, remind: boolean) => {
     if (!content) return;
-    if (Array.isArray(content))
-      return content.forEach((node) => walkInline(node, blockId, remind));
+    if (Array.isArray(content)) return content.forEach((node) => walkInline(node, blockId, remind));
     if (content.type === "tableContent")
       return (content.rows ?? []).forEach((row: any) =>
         (row?.cells ?? []).forEach((cell: any) =>

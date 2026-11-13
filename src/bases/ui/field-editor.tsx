@@ -25,6 +25,7 @@ import { ROLLUP_FNS, STORED_TYPES } from "../types";
 import type { BaseField, FieldConfig, FieldType, SelectOption } from "../types";
 import { useBase } from "./context";
 import { FIELD_GROUPS, FIELD_META } from "./meta";
+import { suggestFieldType } from "./suggest-field";
 
 const label = "mb-1 block text-[12px] font-medium text-[var(--text-secondary)]";
 /** A `Select` as tall as the inputs it sits beside, with the chevron at the far end. */
@@ -536,6 +537,8 @@ export function FieldEditor({
   const [config, setConfig] = useState<FieldConfig>(field?.config ?? {});
   const [description, setDescription] = useState(field?.config.description ?? "");
   const [busy, setBusy] = useState(false);
+  // A new field's type follows its name ("Due date" is a date) until someone picks one.
+  const [typePicked, setTypePicked] = useState(!!field);
   const typeChanged = !!field && type !== field.type;
   const lossy = typeChanged && STORED_TYPES.has(field!.type) && !STORED_TYPES.has(type);
   const disabled = useMemo(
@@ -601,13 +604,21 @@ export function FieldEditor({
         value={name}
         placeholder={field ? "Field name" : FIELD_META[type].label}
         maxLength={120}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setName(e.target.value);
+          if (typePicked) return;
+          const next = suggestFieldType(e.target.value) ?? { type: "text" as const, config: {} };
+          if (next.type === type && JSON.stringify(next.config) === JSON.stringify(config)) return;
+          setType(next.type);
+          setConfig(next.config);
+        }}
         aria-label="Field name"
       />
       <TypePicker
         value={type}
         disabled={disabled}
         onChange={(t) => {
+          setTypePicked(true);
           setType(t);
           if (t !== type)
             setConfig(

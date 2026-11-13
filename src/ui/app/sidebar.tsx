@@ -97,7 +97,9 @@ import {
   type MoveTarget,
   SidebarDndProvider,
   insideClass,
+  leftElement,
   useSidebarDnd,
+  useSpringOpen,
   zoneFromEvent,
 } from "./sidebar-dnd";
 import { updateSidebarPrefs, useSidebarPrefs } from "./sidebar-prefs";
@@ -2083,6 +2085,10 @@ function TeamspaceRow({
   const prefetch = usePrefetchOnIntent(href);
   const tsOver = drag.over?.id === ts.id && drag.dragging !== ts.id ? drag.over.zone : null;
   useToggleAll(section, setOpen);
+  const spring = useSpringOpen(
+    () => setOpen(true),
+    () => setOpen(false),
+  );
 
   const menu = (variant: "context" | "dropdown") => (
     <TeamspaceMenuBody
@@ -2108,7 +2114,7 @@ function TeamspaceRow({
 
   return (
     <SectionContext.Provider value={section}>
-      <div>
+      <div ref={spring.wrapperRef}>
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
@@ -2135,10 +2141,15 @@ function TeamspaceRow({
                 if (!draggingId) return;
                 e.preventDefault();
                 hover(headerId, "inside");
+                spring.arm(!open);
               }}
-              onDragLeave={() => leave(headerId)}
+              onDragLeave={(e) => {
+                leave(headerId);
+                if (leftElement(e, rowRef.current)) spring.cancel();
+              }}
               onDrop={(e) => {
                 e.preventDefault();
+                spring.cancel();
                 if (drag.dragging) {
                   drag.drop(ts.id);
                   return;
@@ -2572,6 +2583,12 @@ const TreeItem = memo(function TreeItem({
     } else if (open) setOpen(false);
   });
 
+  // Holding a page over the middle of a closed row opens it, so it can be dropped deeper.
+  const spring = useSpringOpen(
+    () => void expand(),
+    () => setOpen(false),
+  );
+
   // An ancestor of the open page opens itself; the open page's row scrolls into view.
   const revealed = useRevealed(node.id);
   useEffect(() => {
@@ -2655,6 +2672,7 @@ const TreeItem = memo(function TreeItem({
   const onDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    spring.cancel();
     if (!draggingId || draggingId === node.id) return end();
     const inside = zone === "inside";
     const target: MoveTarget = inside
@@ -2708,7 +2726,7 @@ const TreeItem = memo(function TreeItem({
   const pageIcon = <PageIcon icon={node.icon} size={15} kind={node.kind} />;
 
   return (
-    <div>
+    <div ref={spring.wrapperRef}>
       <Popover open={renaming} onOpenChange={setRenaming}>
         <ContextMenu>
           <ContextMenuTrigger asChild>
@@ -2730,9 +2748,14 @@ const TreeItem = memo(function TreeItem({
                   if (!draggingId || draggingId === node.id || !rowRef.current) return;
                   e.preventDefault();
                   e.stopPropagation();
-                  hover(node.id, zoneFromEvent(e, rowRef.current, true));
+                  const zoneHere = zoneFromEvent(e, rowRef.current, true);
+                  hover(node.id, zoneHere);
+                  spring.arm(zoneHere === "inside" && expandable && !open);
                 }}
-                onDragLeave={() => leave(node.id)}
+                onDragLeave={(e) => {
+                  leave(node.id);
+                  if (leftElement(e, rowRef.current)) spring.cancel();
+                }}
                 onDrop={onDrop}
                 data-active={active || undefined}
                 className={cn(

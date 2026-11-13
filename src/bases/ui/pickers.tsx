@@ -1,11 +1,13 @@
 "use client";
 
+import { type Day, describeDay, parseDayText } from "@/database/date-input";
+import { localeDateOrder } from "@/database/properties/date";
 import { cn } from "@/lib/cn";
 import { apiPatch, apiPost } from "@/lib/fetcher";
 import { uploadFile } from "@/lib/upload";
 import { Avatar } from "@/ui/avatar";
 import { Chip } from "@/ui/chip";
-import { Calendar, partsOf, useCalendarMonth } from "@/ui/date-picker";
+import { Calendar, type DateOrder, partsOf, useCalendarMonth } from "@/ui/date-picker";
 import { Check, FileText, Loader2, Plus, Search, Upload, X } from "@/ui/icons";
 import { Switch } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
@@ -232,6 +234,37 @@ export function UserPicker({
   );
 }
 
+/** The order a field writes numeric dates in, so "3/12" means what its format shows. */
+function dateOrderOf(field: BaseField): DateOrder {
+  const format = field.config.dateFormat ?? "local";
+  if (format === "us") return "mdy";
+  if (format === "eu") return "dmy";
+  if (format === "iso") return "ymd";
+  return localeDateOrder();
+}
+
+const dayOfStored = (stored: string): Day => ({
+  y: Number(stored.slice(0, 4)),
+  m: Number(stored.slice(5, 7)),
+  d: Number(stored.slice(8, 10)),
+});
+
+/**
+ * What typed text means. Anything with a year ("2026-01-31", "31/01/26", a spreadsheet serial)
+ * goes through the strict reader as before; words and yearless dates ("fri", "in 2 weeks",
+ * "dec 3", "3/12") are the day people mean, where the loose reader put "dec 3" in 2001.
+ */
+function readDate(text: string, order: DateOrder): { value: string } | { day: Day } | null {
+  const s = text.trim();
+  const dated = /\d{4}/.test(s) || /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2}\b/.test(s);
+  const strict = dated ? normaliseDate(s, false) : null;
+  if (strict) return { value: strict };
+  const day = parseDayText(s, order);
+  if (day) return { day };
+  const loose = normaliseDate(s, false);
+  return loose ? { value: loose } : null;
+}
+
 export function DatePicker({
   field,
   value,
@@ -256,6 +289,10 @@ export function DatePicker({
     onChange(local.toISOString());
   };
   const selected = value ? (value.length === 10 ? `${value}T00:00:00Z` : value) : null;
+  const order = dateOrderOf(field);
+  const typed = text.trim() && text !== (value ? formatDateValue(field, value) : "");
+  const said = typed ? readDate(text, order) : null;
+  const hint = said ? describeDay("day" in said ? said.day : dayOfStored(said.value), order) : "";
   return (
     <div className="w-[268px] p-2">
       <input
@@ -264,13 +301,23 @@ export function DatePicker({
         onKeyDown={(e) => {
           if (e.key !== "Enter") return;
           e.preventDefault();
-          const parsed = normaliseDate(text, includeTime);
-          if (parsed || !text.trim()) onChange(parsed);
+          if (!text.trim()) onChange(null);
+          else if (said && "day" in said) setDay(said.day);
+          else if (said) onChange(normaliseDate(text, includeTime));
         }}
         aria-label="Date"
         placeholder={includeTime ? "2026-01-31 14:30" : "2026-01-31"}
-        className="mb-2 h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
+        className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] tabular-nums shadow-[inset_0_0_0_1px_var(--border)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]"
       />
+      <span
+        aria-live="polite"
+        className={cn(
+          "mb-2 block px-0.5 text-[12px] leading-4 text-[var(--text-secondary)]",
+          hint && "mt-1",
+        )}
+      >
+        {hint}
+      </span>
       <Calendar selected={selected} month={month} onMonthChange={setMonth} onSelect={setDay} />
       {includeTime ? (
         <label className="mt-2 flex items-center justify-between pl-2 text-[14px] text-[var(--text-secondary)]">

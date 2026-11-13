@@ -64,12 +64,15 @@ import { singlePastedUrl } from "./embed-url";
 import { type EmojiItem, emojiItems } from "./emoji-items";
 import { createFilePanel } from "./file-panel";
 import { createFloatingComposer } from "./floating-composer";
+import { pasteAtTop, pasteLines, undoBoundary } from "./insert-lines";
 import { guardDetachedView, liveView } from "./live-view";
 import { markdownShortcutsExtension } from "./markdown-shortcuts";
 import { atMenuItems, pageLinkItems } from "./mention-items";
 import { canIndentBlock, inFirstTableCell, indentBlocks, indentSelection } from "./nesting";
 import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
-import { PasteUrlMenu, type PastedUrl } from "./paste-url-menu";
+import { plainPasteText } from "./paste-lines";
+import { pageToMention } from "./paste-url";
+import { PasteUrlMenu, type PastedUrl, mentionPastedPage } from "./paste-url-menu";
 import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
 import { type SlashItem, buildSlashItems, filterSlashItems } from "./slash-menu";
 import { EmojiMenu, type MentionItem, MentionMenu, SlashMenu } from "./suggestion-menu";
@@ -359,6 +362,12 @@ function CollaborativeEditor({
           event.preventDefault();
           return true;
         }
+        // Lines of plain text (a PDF, a terminal, a text file) become a block each.
+        const lines = plainPasteText(event.clipboardData);
+        if (lines !== null && pasteLines(ed, lines)) {
+          event.preventDefault();
+          return true;
+        }
         const url = singlePastedUrl(event.clipboardData?.getData("text/plain"));
         const view = liveView(ed);
         if (!url || !view || !view.state.selection.empty) return defaultPasteHandler();
@@ -368,15 +377,26 @@ function CollaborativeEditor({
         event.preventDefault();
         const from = view.state.selection.from;
         ed.insertInlineContent([{ type: "link", href: url, content: url }] as any);
-        const coords = view.coordsAtPos(Math.min(from + url.length, view.state.doc.content.size));
-        setPastedUrl({
+        const pasted: PastedUrl = {
           url,
           from,
           to: from + url.length,
           blockId: block.id,
-          left: coords.left,
-          top: coords.bottom,
-        });
+          left: 0,
+          top: 0,
+        };
+        // A link to one of the workspace's own pages becomes its mention at once, as its own
+        // undo step: ⌘Z (or "URL" in the menu) gives the link back.
+        const mentionId = pageToMention(url, location.origin);
+        if (mentionId) {
+          undoBoundary(ed);
+          if (mentionPastedPage(ed, pasted, mentionId)) pasted.mentioned = mentionId;
+          undoBoundary(ed);
+        }
+        const coords = view.coordsAtPos(
+          pasted.mentioned ? from : Math.min(from + url.length, view.state.doc.content.size),
+        );
+        setPastedUrl({ ...pasted, left: coords.left, top: coords.bottom });
         return true;
       },
       tables: { headers: true, cellBackgroundColor: true, cellTextColor: true, splitCells: true },
@@ -433,6 +453,18 @@ function CollaborativeEditor({
       editor.setTextCursorPosition(firstBlock, "start");
     };
     window.addEventListener("easel:focus-editor-start", focusStart);
+    // Lines pasted into the page title past its first line land at the top of the body. The
+    // event is claimed at once so the title knows it was taken, and filled in after the title
+    // has its line, when the caret moves here.
+    const pasteIntoBody = (event: Event) => {
+      const detail = (event as CustomEvent<{ pageId?: string; text?: string } | null>).detail;
+      if (detail?.pageId !== pageId || typeof detail.text !== "string") return;
+      if (!editor.isEditable || !liveView(editor)) return;
+      event.preventDefault();
+      const text = detail.text;
+      queueMicrotask(() => void pasteAtTop(editor, text).catch(() => {}));
+    };
+    window.addEventListener("easel:paste-into-body", pasteIntoBody);
     const hash = location.hash.startsWith("#block-") ? location.hash.slice(7) : "";
     if (hash) {
       requestAnimationFrame(() => {
@@ -445,8 +477,11 @@ function CollaborativeEditor({
         setTimeout(() => el.classList.remove("easel-block-flash"), 2000);
       });
     }
-    return () => window.removeEventListener("easel:focus-editor-start", focusStart);
-  }, [editor]);
+    return () => {
+      window.removeEventListener("easel:focus-editor-start", focusStart);
+      window.removeEventListener("easel:paste-into-body", pasteIntoBody);
+    };
+  }, [editor, pageId]);
 
   const slashItems = useMemo(
     () =>

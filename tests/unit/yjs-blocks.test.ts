@@ -850,6 +850,26 @@ describe("derived data", () => {
     expect(extractBlockIndex(blocks).find((e) => e.blockId === "img")?.refFileId).toBe(fileId);
   });
 
+  it("collects no reminders from a ticked to-do as the editor stores it", () => {
+    const reminder = mention({
+      kind: "date",
+      date: "2026-10-01",
+      reminder: "2026-10-01T09:00:00.000Z",
+      remindUser: "u1",
+    });
+    const doc = prosemirrorToYDoc(
+      toPmDoc([
+        { id: "done", type: "checkListItem", props: { checked: true }, content: [reminder] },
+        { id: "open", type: "checkListItem", props: { checked: false }, content: [reminder] },
+        { id: "note", type: "paragraph", content: [reminder] },
+      ]),
+      "document",
+    );
+    const reminders: any[] = [];
+    extractBlockIndex(yDocToBlocks(doc), reminders);
+    expect(reminders.map((r) => r.blockId)).toEqual(["open", "note"]);
+  });
+
   it("derives plain text from the canonical table shape", () => {
     const plain = blocksToPlainText(
       yDocToBlocks(blocksToYDoc([block({ type: "table", content: tableContent })])),

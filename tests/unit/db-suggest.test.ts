@@ -173,26 +173,24 @@ describe("locale money", () => {
     expect(localeCurrency("en-US")).toBe("currency_usd");
     expect(localeCurrency("fr-FR")).toBe("currency_eur");
     expect(localeCurrency("ja-JP")).toBe("currency_jpy");
-    expect(localeCurrency("en-CA")).toBe("currency_cad");
     expect(localeCurrency("hi-IN")).toBe("currency_gbp");
   });
 });
 
 describe("number format from a typed value", () => {
   it("reads percent and currency symbols", () => {
-    expect(typedNumberFormat("45%", "en-GB")).toBe("percent");
-    expect(typedNumberFormat("12.5 %", "en-GB")).toBe("percent");
-    expect(typedNumberFormat("£1,200", "en-US")).toBe("currency_gbp");
-    expect(typedNumberFormat("3,50€", "en-GB")).toBe("currency_eur");
-    expect(typedNumberFormat("¥500", "en-GB")).toBe("currency_jpy");
-    expect(typedNumberFormat("$12", "en-US")).toBe("currency_usd");
-    expect(typedNumberFormat("$12", "en-AU")).toBe("currency_aud");
+    expect(typedNumberFormat("45%")).toBe("percent");
+    expect(typedNumberFormat("12.5 %")).toBe("percent");
+    expect(typedNumberFormat("£1,200")).toBe("currency_gbp");
+    expect(typedNumberFormat("3,50€")).toBe("currency_eur");
+    expect(typedNumberFormat("¥500")).toBe("currency_jpy");
+    expect(typedNumberFormat("$12")).toBe("currency_usd");
   });
 
   it("leaves plain numbers alone", () => {
-    expect(typedNumberFormat("45", "en-GB")).toBeNull();
-    expect(typedNumberFormat("1,200.5", "en-GB")).toBeNull();
-    expect(typedNumberFormat("$", "en-GB")).toBeNull();
+    expect(typedNumberFormat("45")).toBeNull();
+    expect(typedNumberFormat("1,200.5")).toBeNull();
+    expect(typedNumberFormat("$")).toBeNull();
   });
 });
 

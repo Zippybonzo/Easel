@@ -3,7 +3,7 @@
 import { viewLinkFromUrl } from "@/database/view-tabs";
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
-import { AtSign, Bookmark, Database, Link2, PanelTop } from "@/ui/icons";
+import { AtSign, Bookmark, Database, Image as ImageIcon, Link2, PanelTop } from "@/ui/icons";
 import { TextSelection } from "@tiptap/pm/state";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -11,6 +11,7 @@ import { useEaselEditorContext } from "./blocks/editor-context";
 import { createLinkedView } from "./blocks/linked-view";
 import { canEmbed, embedHeight, internalPageId, linkLabel, providerOf } from "./embed-url";
 import { liveView } from "./live-view";
+import { isImageUrl } from "./paste-url";
 
 export type PastedUrl = {
   url: string;
@@ -19,9 +20,11 @@ export type PastedUrl = {
   blockId: string;
   left: number;
   top: number;
+  /** Set when the link was turned into a mention of this page as it was pasted. */
+  mentioned?: string;
 };
 
-type Choice = "dismiss" | "mention" | "bookmark" | "embed" | "linked";
+type Choice = "url" | "mention" | "bookmark" | "embed" | "linked" | "image";
 
 type LinkedTarget = { databaseId: string; viewId: string | null; title: string };
 
@@ -42,11 +45,74 @@ function linkRange(editor: any, pasted: PastedUrl): { from: number; to: number }
   return found;
 }
 
+function mentionRange(editor: any, pasted: PastedUrl): { from: number; to: number } | null {
+  const view = liveView(editor);
+  if (!view || !pasted.mentioned) return null;
+  const { doc } = view.state;
+  const isPasted = (node: any) =>
+    node?.type.name === "mention" &&
+    node.attrs.kind === "page" &&
+    node.attrs.id === pasted.mentioned;
+  if (pasted.from < doc.content.size && isPasted(doc.nodeAt(pasted.from)))
+    return { from: pasted.from, to: pasted.from + 1 };
+  let found: { from: number; to: number } | null = null;
+  doc.descendants((node: any, pos: number) => {
+    if (found) return false;
+    if (isPasted(node)) found = { from: pos, to: pos + node.nodeSize };
+    return !found;
+  });
+  return found;
+}
+
+/** Where the paste is now: the link, or the mention it became. */
+const pastedRange = (editor: any, pasted: PastedUrl) =>
+  pasted.mentioned ? mentionRange(editor, pasted) : linkRange(editor, pasted);
+
 function removeLink(editor: any, pasted: PastedUrl): boolean {
-  const range = linkRange(editor, pasted);
+  const range = pastedRange(editor, pasted);
   if (!range) return false;
   editor.transact((tr: any) => tr.delete(range.from, range.to));
   return true;
+}
+
+/**
+ * Turns a just-pasted link to one of the workspace's pages into a mention of it, in one step of
+ * its own so ⌘Z gives the URL back. False when the link can no longer be found.
+ */
+export function mentionPastedPage(editor: any, pasted: PastedUrl, pageId: string): boolean {
+  const range = linkRange(editor, pasted);
+  if (!range) return false;
+  editor.transact((tr: any) => {
+    tr.delete(range.from, range.to);
+    tr.setSelection(TextSelection.create(tr.doc, range.from));
+    editor.insertInlineContent([
+      {
+        type: "mention",
+        props: {
+          kind: "page",
+          id: pageId,
+          label: "",
+          date: "",
+          reminder: "",
+          remindUser: "",
+          url: "",
+        },
+      },
+    ]);
+  });
+  return true;
+}
+
+/** "URL" after a paste became a mention: the link goes back where the mention is. */
+function restoreUrl(editor: any, pasted: PastedUrl) {
+  const range = mentionRange(editor, pasted);
+  if (!range) return;
+  editor.transact((tr: any) => {
+    const { schema } = tr.doc.type;
+    const link = schema.marks.link.create({ href: pasted.url });
+    tr.replaceWith(range.from, range.to, schema.text(pasted.url, [link]));
+    tr.setSelection(TextSelection.create(tr.doc, range.from + pasted.url.length));
+  });
 }
 
 function placeBlock(editor: any, pasted: PastedUrl, block: any) {
@@ -89,7 +155,8 @@ async function applyChoice(
   choice: Choice,
   linked?: { target: LinkedTarget; pageId: string | null },
 ) {
-  if (choice === "dismiss") return;
+  if (choice === "url") return pasted.mentioned ? restoreUrl(editor, pasted) : undefined;
+  if (choice === "mention" && pasted.mentioned) return;
   if (choice === "linked" && linked) {
     try {
       return await placeLinkedView(editor, pasted, linked.target, linked.pageId);
@@ -99,6 +166,8 @@ async function applyChoice(
   }
   if (choice === "bookmark")
     return placeBlock(editor, pasted, { type: "bookmark", props: { url: pasted.url } });
+  if (choice === "image")
+    return placeBlock(editor, pasted, { type: "image", props: { url: pasted.url } });
   if (choice === "embed") {
     const provider = providerOf(pasted.url) ?? "";
     return placeBlock(editor, pasted, {
@@ -135,6 +204,7 @@ export function PasteUrlMenu({
 }) {
   const pageId = internalPageId(pasted.url, location.origin);
   const embeddable = !pageId && canEmbed(pasted.url, location.origin);
+  const image = !pageId && isImageUrl(pasted.url, location.origin);
   const { pageId: hostPageId } = useEaselEditorContext();
   const [target, setTarget] = useState<LinkedTarget | null>(null);
 
@@ -161,16 +231,20 @@ export function PasteUrlMenu({
       label: pageId ? (target ? "Mention database" : "Mention page") : "Mention",
       icon: <AtSign size={15} />,
     },
-    { id: "dismiss", label: "URL", icon: <Link2 size={15} /> },
+    { id: "url", label: "URL", icon: <Link2 size={15} /> },
     ...(target
       ? [{ id: "linked" as const, label: "Create linked view", icon: <Database size={15} /> }]
       : []),
     ...(pageId
       ? []
       : [{ id: "bookmark" as const, label: "Bookmark", icon: <Bookmark size={15} /> }]),
+    ...(image ? [{ id: "image" as const, label: "Image", icon: <ImageIcon size={15} /> }] : []),
     ...(embeddable ? [{ id: "embed" as const, label: "Embed", icon: <PanelTop size={15} /> }] : []),
   ];
-  const [active, setActive] = useState(1);
+  // What's already there, or the likeliest next step, is the one Enter takes.
+  const preferred: Choice = pasted.mentioned ? "mention" : image ? "image" : "url";
+  const preferredIndex = choices.findIndex((choice) => choice.id === preferred);
+  const [active, setActive] = useState(Math.max(preferredIndex, 0));
   const ref = useRef<HTMLDivElement | null>(null);
   const state = useRef({ active, choices });
   state.current = { active, choices };

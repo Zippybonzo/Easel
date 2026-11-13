@@ -32,7 +32,9 @@ export function parseMoveRecents(raw: string | null): MoveDestination[] {
     if (!Array.isArray(parsed)) return EMPTY;
     const list = parsed
       .filter(isDestination)
-      .map((d) => (d.kind === "page" ? { ...d, path: typeof d.path === "string" ? d.path : "" } : d));
+      .map((d) =>
+        d.kind === "page" ? { ...d, path: typeof d.path === "string" ? d.path : "" } : d,
+      );
     return list.length ? list.slice(0, MAX_MOVE_RECENTS) : EMPTY;
   } catch {
     return EMPTY;
@@ -45,10 +47,7 @@ export function withDestination(
   destination: MoveDestination,
 ): MoveDestination[] {
   const key = destinationKey(destination);
-  return [destination, ...list.filter((d) => destinationKey(d) !== key)].slice(
-    0,
-    MAX_MOVE_RECENTS,
-  );
+  return [destination, ...list.filter((d) => destinationKey(d) !== key)].slice(0, MAX_MOVE_RECENTS);
 }
 
 export function withoutDestination(

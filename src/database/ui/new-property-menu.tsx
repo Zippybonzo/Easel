@@ -6,7 +6,7 @@ import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { propertyRegistry, propertyTypeGroups } from "../properties/registry";
 import type { PropertyTypeId } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
@@ -30,7 +30,6 @@ export function NewPropertyMenu({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [nameFocused, setNameFocused] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
   const typed = name.trim();
   // The name says what the property holds: "Due date" is a date, "Budget" money.
   const suggestion = useMemo(() => (typed ? suggestPropertyType(typed) : null), [typed]);
@@ -67,10 +66,7 @@ export function NewPropertyMenu({
       >
         {propertyRegistry[type].label}
         {format ? (
-          <span className="text-[var(--text-secondary)]">
-            {" "}
-            · {format === "percent" ? "Percent" : `In ${NUMBER_FORMAT_NAMES[format]}`}
-          </span>
+          <span className="text-[var(--text-secondary)]"> · {NUMBER_FORMAT_NAMES[format]}</span>
         ) : null}
       </MenuItem>
     );
@@ -85,17 +81,10 @@ export function NewPropertyMenu({
       }}
     >
       <MenuTrigger asChild>{children}</MenuTrigger>
-      <MenuContent
-        align="end"
-        className="w-[240px]"
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          inputRef.current?.focus();
-        }}
-      >
+      <MenuContent align="end" className="w-[240px]">
         <div className="px-1 pb-1.5 pt-1">
           <Input
-            ref={inputRef}
+            autoFocus
             aria-label="Property name"
             placeholder="Property name"
             value={name}
