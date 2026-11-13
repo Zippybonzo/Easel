@@ -123,8 +123,9 @@ pnpm db:seed
 pnpm dev
 ```
 
-`pnpm dev` runs Next.js with Miniflare-backed bindings, so D1, R2, KV, Queues and Durable
-Objects all work locally.
+`pnpm dev` runs Next.js with Miniflare-backed bindings, so D1, R2, KV and Queues work locally.
+Durable Objects don't run under `next dev`, so the realtime editor never syncs there; use
+`pnpm preview` (the real Worker on `:8787`) to work on anything inside a page's body.
 
 ### 6. Deploy
 

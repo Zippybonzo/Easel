@@ -105,6 +105,26 @@ triggers in one go.
 Point your domain at the Worker in the Cloudflare dashboard (Workers & Pages → easel →
 Settings → Domains & Routes) and make sure it matches `APP_URL`.
 
+### Next.js 16
+
+Easel runs on Next.js 16 with `@opennextjs/cloudflare` 1.20.17 or later (the first release that
+supports it). Three choices are deliberate:
+
+- **webpack, not Turbopack.** Next 16 builds with Turbopack by default; the `dev` and `build`
+  scripts pass `--webpack` because `next.config.ts` configures webpack to load
+  `@cf-wasm/photon`'s WebAssembly for image variants.
+- **`middleware.ts`, not `proxy.ts`.** Next 16 deprecates `middleware.ts` in favour of
+  `proxy.ts`, but `proxy.ts` only runs on the Node.js runtime, which OpenNext describes as
+  experimental on Workers. `middleware.ts` keeps the edge runtime OpenNext supports, so the
+  deprecation warning in the build log is expected.
+- **Dev bindings only for the dev server.** `initOpenNextCloudflareForDev` runs only in the
+  `phase-development-server` phase. Under Next 16 the build process otherwise looks like dev to
+  OpenNext, and `wrangler.jsonc`'s remote bindings would demand a Cloudflare API token just to
+  compile.
+
+`pnpm typecheck` runs `tsc` with a 6 GB heap: once a build has generated route types under
+`.next/`, the program no longer fits in Node's default.
+
 ## 7. First sign-in
 
 Open `https://<your domain>/login` and sign in with Discord. **The first person to sign in

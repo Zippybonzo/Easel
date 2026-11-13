@@ -1,5 +1,6 @@
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -10,9 +11,10 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "8mb" },
     optimizePackageImports: ["lucide-react", "date-fns", "recharts"],
   },
-  eslint: { ignoreDuringBuilds: true },
   typescript: { ignoreBuildErrors: process.env.EASEL_SKIP_BUILD_TYPECHECK === "1" },
   serverExternalPackages: ["@cf-wasm/photon", "pdfjs-dist"],
+  // Next 16 builds with Turbopack by default; Easel stays on webpack (`--webpack` in the dev and
+  // build scripts) because this config loads @cf-wasm/photon's WebAssembly for image variants.
   webpack: (config) => {
     config.experiments = { ...config.experiments, asyncWebAssembly: true, layers: true };
     return config;
@@ -34,8 +36,13 @@ const nextConfig: NextConfig = {
   },
 };
 
-initOpenNextCloudflareForDev(
-  process.env.WRANGLER_CONFIG ? { configPath: process.env.WRANGLER_CONFIG } : undefined,
-);
-
-export default nextConfig;
+// Wires `next dev` to local bindings. Only for the dev server: under Next 16 the build process
+// also looks like dev to OpenNext, and wrangler.jsonc's remote bindings would then need a
+// Cloudflare API token just to compile.
+export default function config(phase: string): NextConfig {
+  if (phase === PHASE_DEVELOPMENT_SERVER)
+    void initOpenNextCloudflareForDev(
+      process.env.WRANGLER_CONFIG ? { configPath: process.env.WRANGLER_CONFIG } : undefined,
+    );
+  return nextConfig;
+}
