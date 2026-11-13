@@ -1,3 +1,4 @@
+import { cn } from "@/lib/cn";
 import { ArrowLeft } from "@/ui/icons";
 import type { ReactNode } from "react";
 import { AuthIllustration } from "./illustration";
@@ -18,11 +19,14 @@ export function AuthShell({ children, arrive = true }: { children: ReactNode; ar
         Easel home
       </a>
       <div className="flex items-center justify-center px-6 py-16">
-        <div className={`w-full max-w-[360px]${arrive ? " easel-arrive" : ""}`}>{children}</div>
+        <div className={cn("w-full max-w-[360px]", arrive && "easel-arrive")}>{children}</div>
       </div>
       <aside
         aria-hidden
-        className={`hidden flex-col items-center justify-center gap-8 border-l border-[var(--border)] bg-[var(--bg-secondary)] px-12 py-16 lg:flex${arrive ? " easel-arrive" : ""}`}
+        className={cn(
+          "hidden flex-col items-center justify-center gap-8 border-l border-[var(--border)] bg-[var(--bg-secondary)] px-12 py-16 lg:flex",
+          arrive && "easel-arrive",
+        )}
       >
         <AuthIllustration className="w-full max-w-[460px]" />
         <p className="max-w-[340px] text-balance text-center text-[22px] font-semibold leading-snug">

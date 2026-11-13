@@ -300,7 +300,7 @@ function WorkspaceRow({ w }: { w: SwitcherWorkspace }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-medium leading-[20px]">{w.name}</span>
         <span
-          className={`block text-[13px] leading-[18px] text-[var(--text-secondary)]${open ? " truncate" : ""}`}
+          className={`block text-[13px] leading-[18px] text-[var(--text-secondary)] ${open ? "truncate" : ""}`}
         >
           {open ? `/${w.slug}` : note}
         </span>

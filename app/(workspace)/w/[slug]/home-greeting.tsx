@@ -42,7 +42,7 @@ export function HomeGreeting({
   return (
     <div className="mb-8 text-center">
       <h1
-        className={`text-[28px] font-bold leading-[1.2] tracking-[-0.01em] [text-wrap:balance]${hour === null ? " invisible" : ""}`}
+        className={`text-[28px] font-bold leading-[1.2] tracking-[-0.01em] [text-wrap:balance] ${hour === null ? "invisible" : ""}`}
       >
         {greetingFor(hour ?? 12)}, {name}
       </h1>
