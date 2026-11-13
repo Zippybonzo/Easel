@@ -6,8 +6,11 @@
 
 export const SCROLL_MEMORY_KEY = "easel-scroll";
 export const SCROLL_MEMORY_LIMIT = 60;
-/** How long a restore waits for a page that renders late (editor, database rows) to grow. */
-export const RESTORE_WINDOW_MS = 1000;
+/**
+ * How long a restore waits for a page that renders late (editor, database rows) to grow. Any
+ * scroll, click or key press ends the wait at once, so this can allow for a cold fetch.
+ */
+export const RESTORE_WINDOW_MS = 2000;
 
 export type ScrollMemory = Map<string, number>;
 

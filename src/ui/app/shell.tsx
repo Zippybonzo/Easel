@@ -278,7 +278,7 @@ export function Shell({
     main.scrollTo({ top: clampScroll(target, main.scrollHeight, main.clientHeight) });
     if (!target || canReach(target, main.scrollHeight, main.clientHeight)) return;
     // Pages and databases render late: keep reaching for the spot each frame until the page is
-    // tall enough, for up to a second, and give way the moment the person scrolls, clicks or types.
+    // tall enough (RESTORE_WINDOW_MS), and give way the moment the person scrolls, clicks or types.
     const started = performance.now();
     const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     let frame = 0;

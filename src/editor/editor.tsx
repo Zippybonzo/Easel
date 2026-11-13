@@ -729,7 +729,10 @@ function CollaborativeEditor({
                     triggerCharacter="@"
                     suggestionMenuComponent={MentionMenu}
                     getItems={async (query): Promise<MentionItem[]> =>
-                      atMenuItems(editor, query, user.id)
+                      atMenuItems(editor, query, user.id, {
+                        pageId,
+                        awareness: provider?.awareness ?? null,
+                      })
                     }
                   />
                   <SuggestionMenuController<(query: string) => Promise<EmojiItem[]>>

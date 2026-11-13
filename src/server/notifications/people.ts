@@ -187,11 +187,10 @@ async function readyAssignment(job: NotifyJob): Promise<ReadyNotify | null> {
   const propertyIds = (job.payload.propertyIds as unknown[]).filter(
     (id): id is string => typeof id === "string",
   );
-  const rowIds = (
-    Array.isArray(job.payload.rowIds) ? (job.payload.rowIds as unknown[]) : [job.pageId]
-  )
-    .filter((id): id is string => typeof id === "string")
-    .slice(0, 200);
+  const listed = (
+    Array.isArray(job.payload.rowIds) ? job.payload.rowIds : [job.pageId]
+  ) as unknown[];
+  const rowIds = listed.filter((id): id is string => typeof id === "string").slice(0, 200);
   if (!propertyIds.length || !rowIds.length || !job.actorId) return null;
 
   const held = new Map<string, { title: string; databaseId: string | null }>();
