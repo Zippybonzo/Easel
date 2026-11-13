@@ -6,7 +6,7 @@ import { Icon } from "@/ui/icon";
 import { Input } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { propertyRegistry, propertyTypeGroups } from "../properties/registry";
 import type { PropertyTypeId } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
@@ -30,6 +30,7 @@ export function NewPropertyMenu({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [nameFocused, setNameFocused] = useState(false);
+  const targetId = useId();
   const typed = name.trim();
   // The name says what the property holds: "Due date" is a date, "Budget" money.
   const suggestion = useMemo(() => (typed ? suggestPropertyType(typed) : null), [typed]);
@@ -59,6 +60,7 @@ export function NewPropertyMenu({
     return (
       <MenuItem
         key={`${type}${format ?? ""}`}
+        id={isTarget ? targetId : undefined}
         icon={<Icon name={propertyIcons[type] ?? "Square"} size={15} />}
         shortcut={isTarget ? "Enter" : undefined}
         className={cn(isTarget && enterTargetClass)}
@@ -86,6 +88,8 @@ export function NewPropertyMenu({
           <Input
             autoFocus
             aria-label="Property name"
+            // Says which type Enter makes, as the highlighted row shows it.
+            aria-describedby={target ? targetId : undefined}
             placeholder="Property name"
             value={name}
             maxLength={120}

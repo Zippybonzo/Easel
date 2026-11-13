@@ -1092,7 +1092,7 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
   const [rankIds, setRankIds] = useState<string[]>([]);
   // The highlighted row: the top match while typing, moved with the arrow keys.
   const [active, setActive] = useState(0);
-  const navigated = useRef(false);
+  const [navigated, setNavigated] = useState(false);
   const listId = useId();
   const listRef = useRef<HTMLDivElement | null>(null);
   const selected = (value as string[]) ?? [];
@@ -1111,7 +1111,7 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
   const optionId = (i: number) => `${listId}-${i}`;
 
   useEffect(() => {
-    navigated.current = false;
+    setNavigated(false);
     setActive(0);
   }, [query]);
 
@@ -1147,6 +1147,8 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
       const uses = (loadedRows?.() ?? []).map((r) => r.values[property.id]);
       setRankIds(rankPeople(members, currentUserId, uses).map((m) => m.id));
       setQuery("");
+      setNavigated(false);
+      setActive(0);
     }
     setOpen(next);
   };
@@ -1164,7 +1166,7 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
     if (single) setOpen(false);
   };
 
-  const highlighted = !!q || navigated.current;
+  const highlighted = !!q || navigated;
 
   return (
     <Popover open={open} onOpenChange={changeOpen}>
@@ -1193,10 +1195,11 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
             onKeyDown={(e) => {
               if ((e.key === "ArrowDown" || e.key === "ArrowUp") && matches.length) {
                 e.preventDefault();
-                navigated.current = true;
-                setActive(
-                  (i) => (i + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length,
-                );
+                const down = e.key === "ArrowDown";
+                // Nothing shown highlighted yet: the first press lands on the first (or last) row.
+                if (!highlighted) setActive(down ? 0 : matches.length - 1);
+                else setActive((i) => (i + (down ? 1 : matches.length - 1)) % matches.length);
+                setNavigated(true);
                 return;
               }
               if (e.key !== "Enter" || !highlighted) return;

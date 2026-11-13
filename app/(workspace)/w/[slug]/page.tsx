@@ -1,4 +1,5 @@
 import { changedSinceVisit, shortAgo, shortName } from "@/lib/changed-since";
+import { cn } from "@/lib/cn";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import { fileSrc } from "@/lib/upload";
@@ -55,13 +56,13 @@ function coverStyle(raw: string | null): React.CSSProperties | undefined {
 
 export const metadata = { title: "Home" };
 
-/** Someone else edited the page after your last visit. The words beside it say who and when. */
-function ChangedDot() {
+/** Someone else edited the page after your last visit. The words with it say who and when. */
+function ChangedDot({ className }: { className?: string }) {
   return (
     <span
       role="img"
       aria-label="Changed since your last visit"
-      className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+      className={cn("h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]", className)}
     />
   );
 }
@@ -223,6 +224,11 @@ export default async function HomePage() {
                         style={style}
                         aria-hidden
                       />
+                      {/* On the cover strip, ringed so it reads on any cover, which leaves the
+                          whole footer for who edited and when. */}
+                      {changed ? (
+                        <ChangedDot className="absolute right-3 top-3 h-2 w-2 ring-2 ring-[var(--bg-primary)]" />
+                      ) : null}
                       <div className="absolute left-4 top-[28px]">
                         <PageIcon icon={parse(page.icon_json)} size={26} kind={page.kind} />
                       </div>
@@ -231,10 +237,14 @@ export default async function HomePage() {
                           {page.title || "Untitled"}
                         </span>
                         {changed ? (
-                          <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-                            <ChangedDot />
-                            <span className="truncate">
-                              {shortName(page.editor_name)} edited · {shortAgo(page.last_edited_at)}
+                          // A long name gives way before the time does.
+                          <span
+                            className="flex min-w-0 text-[12px] text-[var(--text-secondary)]"
+                            title={`${page.editor_name} edited this ${relativeTime(page.last_edited_at)}, since your last visit`}
+                          >
+                            <span className="truncate">{shortName(page.editor_name)}</span>
+                            <span className="shrink-0 whitespace-pre">
+                              {` edited ${shortAgo(page.last_edited_at)}`}
                             </span>
                           </span>
                         ) : (
