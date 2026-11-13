@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { Avatar } from "@/ui/avatar";
 import { AlarmClock, CalendarDays, Plus } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
-import type { SuggestionMenuProps } from "@blocknote/react";
+import { type SuggestionMenuProps, useBlockNoteEditor } from "@blocknote/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EmojiItem } from "./emoji-items";
 import type { SlashItem } from "./slash-menu";
@@ -30,6 +30,71 @@ function MentionIcon({ item }: { item: MentionItem }) {
     return <AlarmClock size={16} className="text-[var(--text-secondary)]" />;
   if (item.kind === "new-page") return <Plus size={16} className="text-[var(--text-secondary)]" />;
   return <PageIcon icon={item.pageIcon ?? null} size={16} kind={item.pageKind ?? "page"} />;
+}
+
+/**
+ * The highlighted row of a suggestion menu, moved by the pointer and the arrow keys alike.
+ *
+ * BlockNote keeps the highlighted index to itself and only moves it on arrow keys, so pointing
+ * at a row lit nothing up, and pressing Down afterwards carried on from wherever the keyboard
+ * last was. The menu now owns the index: hovering a row highlights it, the arrows continue
+ * from there, and Enter picks it. The keys are caught on the window during capture, before
+ * BlockNote's own listener on the editor sees them.
+ */
+function useMenuNavigation<T>(items: T[], onItemClick: ((item: T) => void) | undefined) {
+  const editor = useBlockNoteEditor<any, any, any>();
+  const [active, setActive] = useState(0);
+
+  // New results (the query changed) start from the top, as BlockNote's did. BlockNote fetches
+  // a fresh array whenever the editor re-renders, so compare what is in the list, not the array.
+  const signature = items
+    .map((item: any) => item?.key ?? item?.id ?? `${item?.kind ?? ""}:${item?.title ?? ""}`)
+    .join("\u0000");
+  const [seen, setSeen] = useState(signature);
+  if (seen !== signature) {
+    setSeen(signature);
+    setActive(0);
+  }
+
+  const latest = useRef({ items, active, onItemClick });
+  latest.current = { items, active, onItemClick };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const root = editor?.domElement;
+      if (!root || !(event.target instanceof Node) || !root.contains(event.target)) return;
+      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+      const { items: list, active: index, onItemClick: pick } = latest.current;
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown" && event.key !== "Enter") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!list.length) return;
+      if (event.key === "Enter") {
+        const item = list[Math.min(index, list.length - 1)];
+        if (item !== undefined) pick?.(item);
+        return;
+      }
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive((index + step + list.length) % list.length);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [editor]);
+
+  // Only a real pointer move selects a row. When the arrows scroll the list under a resting
+  // pointer, the browser reports the pointer entering the row now beneath it; that must not
+  // take the highlight back from the keyboard.
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const hover = (index: number) => ({
+    onMouseMove: (event: React.MouseEvent) => {
+      const last = pointer.current;
+      pointer.current = { x: event.clientX, y: event.clientY };
+      if (last && last.x === event.clientX && last.y === event.clientY) return;
+      if (index !== latest.current.active) setActive(index);
+    },
+  });
+
+  return { active: items.length ? Math.min(active, items.length - 1) : undefined, hover };
 }
 
 function useScrollIntoView(selectedIndex: number | undefined) {
@@ -92,13 +157,8 @@ function SlashPreview({
   );
 }
 
-export function SlashMenu({
-  items: rawItems,
-  loadingState,
-  selectedIndex,
-  onItemClick,
-}: SuggestionMenuProps<SlashItem>) {
-  const items = rawItems;
+export function SlashMenu({ items, loadingState, onItemClick }: SuggestionMenuProps<SlashItem>) {
+  const { active: selectedIndex, hover } = useMenuNavigation(items, onItemClick);
   const listRef = useScrollIntoView(selectedIndex);
   const groups: { group: string; items: { item: SlashItem; index: number }[] }[] = [];
   items.forEach((item, index) => {
@@ -149,6 +209,7 @@ export function SlashMenu({
                     index === selectedIndex && "bg-[var(--bg-hover)]",
                   )}
                   onMouseDown={(e) => e.preventDefault()}
+                  {...hover(index)}
                   onClick={() => onItemClick?.(item)}
                 >
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-secondary)]">
@@ -177,12 +238,8 @@ export function SlashMenu({
   );
 }
 
-export function EmojiMenu({
-  items,
-  loadingState,
-  selectedIndex,
-  onItemClick,
-}: SuggestionMenuProps<EmojiItem>) {
+export function EmojiMenu({ items, loadingState, onItemClick }: SuggestionMenuProps<EmojiItem>) {
+  const { active: selectedIndex, hover } = useMenuNavigation(items, onItemClick);
   const listRef = useScrollIntoView(selectedIndex);
   if (!items.length && loadingState !== "loading-initial") return null;
   return (
@@ -216,6 +273,7 @@ export function EmojiMenu({
               index === selectedIndex && "bg-[var(--bg-hover)]",
             )}
             onMouseDown={(e) => e.preventDefault()}
+            {...hover(index)}
             onClick={() => onItemClick?.(item)}
           >
             <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[18px] leading-none text-[var(--emoji-ink)]">
@@ -232,12 +290,11 @@ export function EmojiMenu({
 }
 
 export function MentionMenu({
-  items: rawItems,
+  items,
   loadingState,
-  selectedIndex,
   onItemClick,
 }: SuggestionMenuProps<MentionItem>) {
-  const items = rawItems;
+  const { active: selectedIndex, hover } = useMenuNavigation(items, onItemClick);
   const listRef = useScrollIntoView(selectedIndex);
   return (
     <div className="easel-suggestion-menu w-[320px] overflow-hidden rounded-[12px] bg-[var(--bg-primary)] easel-popper">
@@ -267,6 +324,7 @@ export function MentionMenu({
                 index === selectedIndex && "bg-[var(--bg-hover)]",
               )}
               onMouseDown={(e) => e.preventDefault()}
+              {...hover(index)}
               onClick={() => onItemClick?.(item)}
             >
               <span className="flex h-5 w-5 shrink-0 items-center justify-center">
