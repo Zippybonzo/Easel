@@ -3,6 +3,7 @@ import { newId, slugify } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
 import { sessionUserById } from "../../files";
+import { SHARE_DELAY_SECONDS } from "../../notifications/deferred";
 import { bumpPermissionVersion, requirePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
 import {
@@ -81,15 +82,20 @@ export async function setShare(
   await enqueue({ type: "materialise_shares", pageId });
   await bumpPermissionVersion(subjectType === "user" ? subjectId : undefined);
   if (subjectType !== "user") await bumpPermissionVersion();
+  // Held back a moment and dropped if the share is gone by then, so "Shared with Kit · Undo"
+  // takes it back before Kit hears about it.
   if (subjectType === "user")
-    await enqueue({
-      type: "notify",
-      userId: subjectId,
-      kind: "page_shared",
-      pageId,
-      actorId,
-      payload: { role },
-    });
+    await enqueue(
+      {
+        type: "notify",
+        userId: subjectId,
+        kind: "page_shared",
+        pageId,
+        actorId,
+        payload: { role },
+      },
+      SHARE_DELAY_SECONDS,
+    );
 }
 
 export async function removeShare(

@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPut } from "@/lib/fetcher";
+import { rankPeople, readRecentPeople, rememberPickedPerson } from "@/lib/rank-people";
 import {
   MAX_PINNED,
   type TeamspaceColor,
@@ -643,10 +644,16 @@ function AddMembers({
   defaultRole: string;
   onAdd: (id: string, name: string) => Promise<void>;
 }) {
+  const { workspace, user } = useWorkspace();
   const [open, setOpen] = useState(false);
   const [users, setUsers] = useState<WorkspaceUser[] | null>(null);
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState<string | null>(null);
+  const [recent, setRecent] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (open) setRecent(readRecentPeople(workspace.id));
+  }, [open, workspace.id]);
 
   useEffect(() => {
     if (!open || users) return;
@@ -655,15 +662,18 @@ function AddMembers({
       .catch(() => setUsers([]));
   }, [open, users]);
 
+  // Best match and your recent picks first, people already here after everyone you could add.
   const candidates = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (users ?? []).filter(
-      (u) =>
-        !u.guest &&
-        (u.status ?? "active") === "active" &&
-        (!q || u.name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q)),
+    const ranked = rankPeople(
+      (users ?? []).filter((u) => !u.guest && (u.status ?? "active") === "active"),
+      query,
+      { me: user.id, recent },
     );
-  }, [users, query]);
+    return [
+      ...ranked.filter((u) => !existing.has(u.id)),
+      ...ranked.filter((u) => existing.has(u.id)),
+    ];
+  }, [users, query, user.id, recent, existing]);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -701,6 +711,7 @@ function AddMembers({
                   disabled={member || adding === u.id}
                   onClick={async () => {
                     setAdding(u.id);
+                    rememberPickedPerson(workspace.id, u.id);
                     await onAdd(u.id, u.name);
                     setAdding(null);
                   }}

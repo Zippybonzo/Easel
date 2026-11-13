@@ -1,8 +1,10 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { rankPeople, readRecentPeople, rememberPickedPerson } from "@/lib/rank-people";
 import { ArrowUp, Loader2 } from "@/ui/icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useOptionalWorkspace } from "../app/providers";
 import { Avatar } from "../avatar";
 import { Tooltip } from "../tooltip";
 import {
@@ -19,6 +21,7 @@ export type Member = { id: string; name: string; username: string; avatarUrl: st
 
 export function Composer({
   members,
+  participants,
   initialBody,
   placeholder = "Add a comment…",
   autoFocus,
@@ -28,6 +31,8 @@ export function Composer({
   className,
 }: {
   members: Member[];
+  /** Everyone who has written in this thread; the @ suggestions list them first. */
+  participants?: readonly string[];
   initialBody?: any[];
   placeholder?: string;
   autoFocus?: boolean;
@@ -45,14 +50,24 @@ export function Composer({
   const ref = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<number | null>(null);
 
+  const scope = useOptionalWorkspace();
+  const workspaceId = scope?.workspace.id ?? null;
+  const me = scope?.user.id ?? null;
   const trigger = activeMentionQuery(draft.text, caret);
+  const suggesting = !!trigger;
+  // Read when the suggestions open, not on every keystroke, so the order holds while typing.
+  const recent = useMemo(
+    () => (suggesting ? readRecentPeople(workspaceId) : []),
+    [suggesting, workspaceId],
+  );
   const matches = useMemo(() => {
     if (!trigger) return [];
-    const q = trigger.query.toLowerCase();
-    return members
-      .filter((m) => !q || m.name.toLowerCase().includes(q) || m.username.toLowerCase().includes(q))
-      .slice(0, 6);
-  }, [members, trigger?.query, trigger?.start]);
+    return rankPeople(members, trigger.query, {
+      me,
+      thread: participants,
+      recent,
+    }).slice(0, 6);
+  }, [members, participants, me, recent, trigger?.query, trigger?.start]);
 
   useEffect(() => {
     if (autoFocus) {
@@ -77,6 +92,7 @@ export function Composer({
   const pick = (person: Member) => {
     if (!trigger) return;
     const next = insertMention(draft, trigger.start, caret, { id: person.id, label: person.name });
+    rememberPickedPerson(workspaceId, person.id);
     pendingCaret.current = next.caret;
     setDraft(next.draft);
     setCaret(next.caret);

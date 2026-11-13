@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { prefersReducedMotion } from "@/lib/motion";
 import type { CommentDTO } from "@/server/db/queries/comments";
 import { Check, MessageSquare, RotateCcw } from "@/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +23,19 @@ import {
 } from "./compose-request";
 import { Composer, type Member } from "./composer";
 import { type ThreadFilter, filterThreads, groupThreads } from "./draft";
+
+/** The comment a `#comment-…` link points at, if the URL has one. */
+const commentInUrl = () =>
+  typeof location !== "undefined" && location.hash.startsWith("#comment-")
+    ? location.hash.slice(9) || null
+    : null;
+
+/**
+ * What the panel should bring into view once its comments are there: a comment from the URL, a
+ * thread someone asked for (the editor's comment marks, the Inbox), or both. `fresh` is false
+ * while a reload is on its way, so a reply that is newer than the list is waited for.
+ */
+type FocusTarget = { comment: string | null; thread: string | null; fresh: boolean };
 
 const FILTERS: { id: ThreadFilter; label: string }[] = [
   { id: "open", label: "Open" },
@@ -44,14 +58,23 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
     quote: string;
     nonce: number;
   } | null>(null);
-  const [focusThread, setFocusThread] = useState<string | null>(null);
+  const [focus, setFocus] = useState<FocusTarget | null>(() => {
+    const comment = commentInUrl();
+    return comment ? { comment, thread: null, fresh: true } : null;
+  });
 
   useEffect(() => {
     const handle = (request: CommentRequest | null) => {
       if (!request || request.pageId !== pageId) return;
-      if (request.kind === "compose")
+      if (request.kind === "compose") {
         setCompose({ blockId: request.blockId, quote: request.quote, nonce: Date.now() });
-      else setFocusThread(request.threadId);
+        return;
+      }
+      // Opened from a link to one comment (the Inbox): look again, since a reply that just
+      // arrived may be newer than the list on screen.
+      const comment = commentInUrl();
+      setFocus({ comment, thread: request.threadId, fresh: !comment });
+      if (comment) window.dispatchEvent(new Event("easel:comments-changed"));
     };
     handle(takePendingComment(pageId));
     const listener = () => handle(takePendingComment(pageId));
@@ -66,9 +89,11 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
           loadedRef.current = true;
           setLoadFailed(false);
           setComments(r.comments);
+          setFocus((prev) => (prev && !prev.fresh ? { ...prev, fresh: true } : prev));
         })
         .catch(() => {
           if (!loadedRef.current) setLoadFailed(true);
+          setFocus((prev) => (prev && !prev.fresh ? { ...prev, fresh: true } : prev));
         }),
     [pageId],
   );
@@ -104,35 +129,30 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
   };
 
   useEffect(() => {
-    if (!comments || !location.hash.startsWith("#comment-")) return;
-    const id = location.hash.slice(9);
-    const target = comments.find((c) => c.id === id);
-    if (!target) return;
-    if (target.resolved) setFilter("all");
+    if (!comments || !focus) return;
+    // A comment from the URL counts only if it is in the thread asked for (the URL can still
+    // name an older comment when an editor mark asks for another thread).
+    const comment = focus.comment
+      ? comments.find((c) => c.id === focus.comment && (!focus.thread || c.threadId === focus.thread))
+      : undefined;
+    if (!comment && focus.comment && !focus.fresh) return;
+    const thread = comment?.threadId ?? focus.thread;
+    const root = thread ? comments.find((c) => c.threadId === thread) : undefined;
+    if (!comment && !root) return;
+    setFocus(null);
+    if ((comment ?? root)!.resolved) setFilter("all");
+    const id = comment ? `comment-${comment.id}` : `thread-${thread}`;
+    // Arriving on a page with the link scrolls straight there; a request from the page you're
+    // on glides, unless motion is reduced.
+    const behavior: ScrollBehavior = focus.thread && !prefersReducedMotion() ? "smooth" : "auto";
     requestAnimationFrame(() => {
-      const el = document.getElementById(`comment-${id}`);
+      const el = document.getElementById(id);
       if (!el) return;
-      el.scrollIntoView({ block: "center" });
+      el.scrollIntoView({ block: "center", behavior });
       el.classList.add("easel-comment-flash");
       setTimeout(() => el.classList.remove("easel-comment-flash"), 2000);
     });
-  }, [comments]);
-
-  useEffect(() => {
-    if (!comments || !focusThread) return;
-    const root = comments.find((c) => c.threadId === focusThread);
-    if (!root) return;
-    if (root.resolved) setFilter("all");
-    const id = focusThread;
-    setFocusThread(null);
-    requestAnimationFrame(() => {
-      const el = document.getElementById(`thread-${id}`);
-      if (!el) return;
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
-      el.classList.add("easel-comment-flash");
-      setTimeout(() => el.classList.remove("easel-comment-flash"), 2000);
-    });
-  }, [comments, focusThread]);
+  }, [comments, focus]);
 
   const threads = useMemo(() => groupThreads(comments ?? []), [comments]);
   const list = useMemo(() => filterThreads(threads, filter), [threads, filter]);

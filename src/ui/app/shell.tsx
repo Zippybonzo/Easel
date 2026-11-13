@@ -27,6 +27,7 @@ import { HistoryHost } from "../history/history-host";
 import { useToast } from "../toast";
 import { useLatch } from "../use-latch";
 import { useInternalLinkRouting } from "./internal-links";
+import { setOnScreenTrail } from "./move-undo";
 import { clearNavigation, peekNavigation, useNavIntent } from "./nav-intent";
 import { NavProgress } from "./nav-progress";
 import type { PanelKind } from "./panels";
@@ -219,11 +220,84 @@ export function Shell({
     setCollapsed(readStorage("easel-sidebar-collapsed") === "1");
   }, []);
 
+  // Where you were on each screen. Back and Forward (and a reload) return you there; any other
+  // navigation starts at the top.
+  const scrollMemory = useRef<ScrollMemory | null>(null);
+  const memory = useCallback(
+    () =>
+      (scrollMemory.current ??= parseScrollMemory(readStorage(SCROLL_MEMORY_KEY, "session"))),
+    [],
+  );
+  const persistScroll = useCallback(() => {
+    if (scrollMemory.current)
+      writeStorage(SCROLL_MEMORY_KEY, serializeScrollMemory(scrollMemory.current), "session");
+  }, []);
+  const restoreKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    const here = () => location.pathname + location.search;
+    const entry = performance.getEntriesByType?.("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    if (entry?.type === "reload" || entry?.type === "back_forward") restoreKey.current = here();
+    const onPop = () => {
+      restoreKey.current = here();
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") persistScroll();
+    };
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("pagehide", persistScroll);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("pagehide", persistScroll);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [persistScroll]);
+
+  const onMainScroll = (e: React.UIEvent<HTMLElement>) => {
+    const top = e.currentTarget.scrollTop;
+    setScrolled(top > 8);
+    // While a page is on its way in, the one you're leaving is scrolled up under the pending
+    // overlay; that isn't where you were.
+    if (!peekNavigation()) rememberScroll(memory(), location.pathname + location.search, top);
+  };
+
   useEffect(() => {
     window.dispatchEvent(new Event("easel:navigate"));
     setScrolled(false);
     setMobileNavOpen(false);
-    mainRef.current?.scrollTo({ top: 0 });
+    const main = mainRef.current;
+    if (!main) return;
+    const key = location.pathname + location.search;
+    const restoring = restoreKey.current === key && !hashTakesOver(location.hash);
+    restoreKey.current = null;
+    persistScroll();
+    const target = restoring ? (memory().get(key) ?? 0) : 0;
+    main.scrollTo({ top: clampScroll(target, main.scrollHeight, main.clientHeight) });
+    if (!target || canReach(target, main.scrollHeight, main.clientHeight)) return;
+    // Pages and databases render late: keep reaching for the spot each frame until the page is
+    // tall enough, for up to a second, and give way the moment the person scrolls, clicks or types.
+    const started = performance.now();
+    const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    let frame = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      for (const type of inputs) window.removeEventListener(type, stop, true);
+    };
+    const step = () => {
+      main.scrollTo({ top: clampScroll(target, main.scrollHeight, main.clientHeight) });
+      if (
+        canReach(target, main.scrollHeight, main.clientHeight) ||
+        performance.now() - started > RESTORE_WINDOW_MS
+      )
+        stop();
+      else frame = requestAnimationFrame(step);
+    };
+    for (const type of inputs) window.addEventListener(type, stop, { capture: true, passive: true });
+    frame = requestAnimationFrame(step);
+    return stop;
   }, [pathname]);
 
   useEffect(() => {
@@ -377,7 +451,7 @@ export function Shell({
               ref={mainRef}
               id="easel-main"
               tabIndex={-1}
-              onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}
+              onScroll={onMainScroll}
               className="easel-touch-scroll relative min-w-0 flex-1 overflow-y-auto outline-none easel-scroll"
             >
               <ErrorBoundary
@@ -466,6 +540,7 @@ export function PageChrome({
   useEffect(() => {
     setBreadcrumbs(breadcrumbs);
     setPageMeta(meta);
+    setOnScreenTrail(breadcrumbs.map((b) => b.id));
     // The sidebar opens every ancestor of the page you're on, so the tree always shows where
     // you are however you got here (search, a link, a mention, the back button).
     window.dispatchEvent(
@@ -474,6 +549,7 @@ export function PageChrome({
     return () => {
       setPageMeta(null);
       setBreadcrumbs([]);
+      setOnScreenTrail([]);
     };
   }, [JSON.stringify(breadcrumbs), JSON.stringify(meta)]);
   return null;

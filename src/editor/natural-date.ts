@@ -1,4 +1,4 @@
-import { parseDateInput, parseTimeInput } from "@/ui/date-picker";
+import { type DateOrder, parseDateInput, parseTimeInput } from "@/ui/date-picker";
 
 export type DateSuggestion = {
   key: string;
@@ -80,7 +80,12 @@ function relative(amount: number, unit: string, today: Date): Date | null {
   return days === undefined ? null : addDays(today, amount * days);
 }
 
-export function parseNaturalDate(input: string, now: Date = new Date()): Date | null {
+/** `order` reads numeric dates ("3/12/2026") the way a database's locale writes them. */
+export function parseNaturalDate(
+  input: string,
+  now: Date = new Date(),
+  order?: DateOrder,
+): Date | null {
   const text = input.trim().toLowerCase().replace(/[,]+/g, " ").replace(/\s+/g, " ");
   if (!text) return null;
   const today = startOfDay(now);
@@ -110,7 +115,7 @@ export function parseNaturalDate(input: string, now: Date = new Date()): Date | 
     }
   }
 
-  const absolute = parseDateInput(text);
+  const absolute = parseDateInput(text, order);
   if (absolute) return new Date(absolute.y, absolute.m - 1, absolute.d);
 
   const dayMonth = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]+\.?)(?: (\d{4}))?$/.exec(text);

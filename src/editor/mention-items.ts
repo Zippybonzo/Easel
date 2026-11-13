@@ -1,11 +1,23 @@
 "use client";
 
-import { apiGet, apiPost } from "@/lib/fetcher";
-import { dateSuggestions, formatLongDate, parseIsoDay } from "./natural-date";
+import { apiGet, apiPost, workspaceHeaders } from "@/lib/fetcher";
+import { pagePeople } from "@/lib/page-people";
+import {
+  matchQuality,
+  rankPeople,
+  readRecentPeople,
+  rememberPickedPerson,
+} from "@/lib/rank-people";
+import type { Awareness } from "y-protocols/awareness";
+import { dateSuggestions, formatLongDate, parseIsoDay, parseNaturalDate } from "./natural-date";
 import type { MentionItem } from "./suggestion-menu";
 
 type Hit = { pageId: string; title: string; icon: unknown; kind: "page" | "database" };
 type Recent = { id: string; title: string; icon_json: string | null; kind?: string };
+type Member = { id: string; name: string; username?: string; avatarUrl: string | null };
+
+/** The page the editor is on, and who else has it open. */
+export type MentionContext = { pageId: string; awareness?: Awareness | null };
 
 const parseIcon = (raw: string | null) => {
   if (!raw) return null;
@@ -22,20 +34,28 @@ function insertMention(editor: any, props: Record<string, string>) {
   editor.insertInlineContent([{ type: "mention", props: { ...blankProps, ...props } }, " "]);
 }
 
-async function findPages(query: string, limit: number): Promise<Hit[]> {
+/**
+ * Recent pages or title matches, leaving out the page you're on: linking a page to itself is
+ * never what's meant, so the first recent is the page you came from (as in Quick find).
+ */
+async function findPages(query: string, limit: number, hereId?: string | null): Promise<Hit[]> {
+  const notHere = (hit: Hit) => hit.pageId !== hereId;
   if (!query.trim()) {
     const recent = await apiGet<Recent[]>("/api/pages/recent").catch(() => [] as Recent[]);
-    return recent.slice(0, limit).map((r) => ({
-      pageId: r.id,
-      title: r.title,
-      icon: parseIcon(r.icon_json),
-      kind: r.kind === "database" ? "database" : "page",
-    }));
+    return recent
+      .map((r) => ({
+        pageId: r.id,
+        title: r.title,
+        icon: parseIcon(r.icon_json),
+        kind: (r.kind === "database" ? "database" : "page") as Hit["kind"],
+      }))
+      .filter(notHere)
+      .slice(0, limit);
   }
   const res = await apiGet<{ hits: Hit[] }>(
-    `/api/search?q=${encodeURIComponent(query)}&limit=${limit}&titleOnly=1`,
+    `/api/search?q=${encodeURIComponent(query)}&limit=${limit + 1}&titleOnly=1`,
   ).catch(() => ({ hits: [] as Hit[] }));
-  return res.hits;
+  return res.hits.filter(notHere).slice(0, limit);
 }
 
 const pageItem = (editor: any, hit: Hit, group?: string): MentionItem => ({
@@ -47,24 +67,92 @@ const pageItem = (editor: any, hit: Hit, group?: string): MentionItem => ({
   onItemClick: () => insertMention(editor, { kind: "page", id: hit.pageId, label: hit.title }),
 });
 
+const MEMBERS_TTL_MS = 60_000;
+let membersCache: { key: string; at: number; value: Promise<Member[]> } | null = null;
+
+/** Everyone in the workspace, fetched once a minute and ranked here on every keystroke. */
+function workspaceMembers(): Promise<Member[]> {
+  const key = workspaceHeaders()["x-easel-workspace"] ?? "";
+  if (membersCache && membersCache.key === key && Date.now() - membersCache.at < MEMBERS_TTL_MS)
+    return membersCache.value;
+  const value = apiGet<{ users: Member[] }>("/api/members")
+    .then((r) => r.users ?? [])
+    .catch(() => {
+      membersCache = null;
+      return [] as Member[];
+    });
+  membersCache = { key, at: Date.now(), value };
+  return value;
+}
+
+/** People with this page open in another tab or on another device, other than you. */
+function presentPeople(awareness: Awareness | null | undefined, me: string): Set<string> {
+  const out = new Set<string>();
+  try {
+    awareness?.getStates().forEach((state: any) => {
+      const id = state?.user?.id;
+      if (typeof id === "string" && id !== me) out.add(id);
+    });
+  } catch {}
+  return out;
+}
+
+/** People already @-mentioned in the open document (fresher than the stored snapshot). */
+function mentionedHere(editor: any): string[] {
+  const out = new Set<string>();
+  try {
+    editor.prosemirrorState.doc.descendants((node: any) => {
+      if (node.type.name === "mention" && node.attrs?.kind === "user" && node.attrs?.id)
+        out.add(node.attrs.id);
+    });
+  } catch {}
+  return [...out];
+}
+
+/**
+ * Tells the server who was just mentioned where. It waits a minute and only notifies them if
+ * the mention is still in the page by then, so a mis-pick and Backspace sends nothing.
+ */
+function announceMention(editor: any, pageId: string, userId: string) {
+  let blockId: string | undefined;
+  try {
+    blockId = editor.getTextCursorPosition().block?.id;
+  } catch {}
+  if (!blockId) return;
+  void apiPost(`/api/pages/${pageId}/mentions`, { userId, blockId }).catch(() => {});
+}
+
 export async function atMenuItems(
   editor: any,
   query: string,
   userId: string,
+  context?: MentionContext,
 ): Promise<MentionItem[]> {
-  const [members, pages] = await Promise.all([
-    apiGet<{ users: { id: string; name: string; avatarUrl: string | null }[] }>(
-      `/api/members?q=${encodeURIComponent(query)}`,
-    ).catch(() => ({ users: [] })),
-    findPages(query, query.trim() ? 6 : 3),
+  const pageId = context?.pageId ?? null;
+  const workspaceId = workspaceHeaders()["x-easel-workspace"] ?? null;
+  const [members, pages, around] = await Promise.all([
+    workspaceMembers(),
+    findPages(query, query.trim() ? 6 : 3, pageId),
+    pagePeople(pageId),
   ]);
-  const people: MentionItem[] = members.users.slice(0, 6).map((u) => ({
+  const ranked = rankPeople(members, query, {
+    me: userId,
+    present: presentPeople(context?.awareness, userId),
+    involved: [...around.involved, ...mentionedHere(editor)],
+    sharedWith: around.sharedWith,
+    recent: readRecentPeople(workspaceId),
+  });
+  const people: MentionItem[] = ranked.slice(0, 6).map((u) => ({
     title: u.name,
     kind: "user",
     group: "People",
     userId: u.id,
     avatarUrl: u.avatarUrl,
-    onItemClick: () => insertMention(editor, { kind: "user", id: u.id, label: u.name }),
+    onItemClick: () => {
+      insertMention(editor, { kind: "user", id: u.id, label: u.name });
+      rememberPickedPerson(workspaceId, u.id);
+      if (pageId && u.id !== userId) announceMention(editor, pageId, u.id);
+    },
   }));
   const dates: MentionItem[] = dateSuggestions(query).map((d) => ({
     title: d.title,
@@ -82,7 +170,14 @@ export async function atMenuItems(
       });
     },
   }));
-  return [...people, ...pages.map((hit) => pageItem(editor, hit, "Link to page")), ...dates];
+  const links = pages.map((hit) => pageItem(editor, hit, "Link to page"));
+  // "@tomorrow" or "@next friday" means a date, so Enter should insert it. A name that starts
+  // the same way ("@tom" with a Tom in the workspace) still wins.
+  const meansDate =
+    dates.length > 0 &&
+    !!parseNaturalDate(query) &&
+    !ranked.some((u) => matchQuality(u, query) === "word");
+  return meansDate ? [...dates, ...people, ...links] : [...people, ...links, ...dates];
 }
 
 export async function pageLinkItems(
@@ -90,7 +185,7 @@ export async function pageLinkItems(
   query: string,
   context: { pageId: string },
 ): Promise<MentionItem[]> {
-  const pages = await findPages(query, 8);
+  const pages = await findPages(query, 8, context.pageId);
   const items = pages.map((hit) => pageItem(editor, hit, query.trim() ? "Pages" : "Recent"));
   const title = query.trim();
   if (title)

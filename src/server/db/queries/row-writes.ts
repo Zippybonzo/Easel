@@ -16,6 +16,12 @@ import {
 } from "../../collab/database";
 import { publishDatabaseDelta } from "../../collab/publish";
 import { fileAccess, filesById } from "../../files";
+import {
+  type RowAssignments,
+  personValuesBefore,
+  queueAssignments,
+  rowAssignments,
+} from "../../notifications/people";
 import { filterVisiblePageIds, requirePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
 import { activeMemberIds } from "../../tenancy/workspaces";
@@ -134,6 +140,11 @@ export async function updateRowValues(
     props?: Map<string, PropertyDTO>;
     /** Bulk callers publish once themselves. */
     quiet?: boolean;
+    /**
+     * Bulk callers collect who was assigned here and notify each person once for all rows;
+     * otherwise each newly assigned person is notified for this row.
+     */
+    assignments?: RowAssignments[];
   } = {},
 ): Promise<RowDTO | null> {
   const page =
@@ -142,10 +153,17 @@ export async function updateRowValues(
       : await db().query.pages.findFirst({ where: eq(pages.id, pageId) });
   if (!page?.databaseId) return null;
   const props = loaded.props ?? (await propertyMap(page.databaseId));
-  await setPropertyValues(pageId, page.databaseId, values, actorId, {
+  const isTemplate = !!page.propertiesCacheJson?.__is_template;
+  const peopleBefore = isTemplate ? null : await personValuesBefore(pageId, values, props);
+  const { applied } = await setPropertyValues(pageId, page.databaseId, values, actorId, {
     props,
     previousCache: page.propertiesCacheJson ?? null,
   });
+  const assigned = rowAssignments(pageId, props, peopleBefore, applied, actorId);
+  if (assigned) {
+    if (loaded.assignments) loaded.assignments.push(assigned);
+    else await queueAssignments(actorId, [assigned], props);
+  }
   await enqueue({ type: "index_page", pageId });
   const row = (await loadRowsWithProps([pageId], page.databaseId, props))[0] ?? null;
   if (row && !loaded.quiet && !page.propertiesCacheJson?.__is_template)
@@ -161,8 +179,9 @@ export async function bulkUpdateRows(
   let n = 0;
   const changed: ReturnType<typeof changedRecord>[] = [];
   let databaseId: string | null = null;
+  const assignments: RowAssignments[] = [];
   for (const pageId of pageIds) {
-    const updated = await updateRowValues(pageId, values, actorId, { quiet: true });
+    const updated = await updateRowValues(pageId, values, actorId, { quiet: true, assignments });
     if (updated) {
       n++;
       changed.push(changedRecord(updated, Object.keys(values)));
@@ -176,6 +195,8 @@ export async function bulkUpdateRows(
     }
   }
   if (databaseId) publishRowsUpserted(actorId, databaseId, changed);
+  if (databaseId && assignments.length)
+    await queueAssignments(actorId, assignments, await propertyMap(databaseId));
   return n;
 }
 

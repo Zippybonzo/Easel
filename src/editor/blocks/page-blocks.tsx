@@ -13,6 +13,7 @@ import { createReactBlockSpec } from "@blocknote/react";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEaselEditorContext } from "./editor-context";
 
 type PageRef = {
   id: string;
@@ -169,6 +170,9 @@ function PageSearchPicker({
   const [results, setResults] = useState<PageHit[]>([]);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  // The page this block is on is never the one to link, so the first recent is the page you
+  // came from (as in Quick find).
+  const { pageId: hereId } = useEaselEditorContext();
 
   const search = useMemo(
     () =>
@@ -177,12 +181,14 @@ function PageSearchPicker({
           apiGet<{ id: string; title: string; icon_json: string | null }[]>("/api/pages/recent")
             .then((recent) => {
               setResults(
-                recent.map((r) => ({
-                  id: r.id,
-                  title: r.title,
-                  icon: r.icon_json ? JSON.parse(r.icon_json) : null,
-                  kind: "page" as const,
-                })),
+                recent
+                  .filter((r) => r.id !== hereId)
+                  .map((r) => ({
+                    id: r.id,
+                    title: r.title,
+                    icon: r.icon_json ? JSON.parse(r.icon_json) : null,
+                    kind: "page" as const,
+                  })),
               );
               setFailed(false);
             })
@@ -198,7 +204,9 @@ function PageSearchPicker({
         )
           .then((r) => {
             setResults(
-              r.hits.map((h) => ({ id: h.pageId, title: h.title, icon: h.icon, kind: h.kind })),
+              r.hits
+                .filter((h) => h.pageId !== hereId)
+                .map((h) => ({ id: h.pageId, title: h.title, icon: h.icon, kind: h.kind })),
             );
             setFailed(false);
           })
@@ -208,7 +216,7 @@ function PageSearchPicker({
           })
           .finally(() => setLoading(false));
       }, 200),
-    [],
+    [hereId],
   );
 
   useEffect(() => {

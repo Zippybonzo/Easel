@@ -1,6 +1,9 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
+import { type PagePeople, pagePeople } from "@/lib/page-people";
+import { rankPeople, readRecentPeople, rememberPickedPerson } from "@/lib/rank-people";
 import { relativeTime } from "@/lib/time";
 import { useIsMobile } from "@/lib/use-media-query";
 import {
@@ -15,7 +18,7 @@ import {
   UserMinus,
   UserPlus,
 } from "@/ui/icons";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";
 import { Dialog, DialogBody, DialogContent } from "../dialog";
@@ -25,7 +28,7 @@ import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
-import { useWorkspace } from "./providers";
+import { usePresence, useWorkspace } from "./providers";
 
 type ShareRow = {
   subjectType: "user" | "teamspace" | "everyone" | "public";
@@ -49,11 +52,13 @@ const ROLE_OPTIONS = [
 function ShareShell({
   open,
   onOpenChange,
+  onEscapeKeyDown,
   anchor,
   children,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
   anchor?: ReactNode;
   children: ReactNode;
 }) {
@@ -61,7 +66,12 @@ function ShareShell({
     return (
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>{anchor}</PopoverTrigger>
-        <PopoverContent align="end" sideOffset={6} className="w-[480px] overflow-hidden p-0">
+        <PopoverContent
+          align="end"
+          sideOffset={6}
+          className="w-[480px] overflow-hidden p-0"
+          onEscapeKeyDown={onEscapeKeyDown}
+        >
           {children}
         </PopoverContent>
       </Popover>
@@ -70,7 +80,9 @@ function ShareShell({
     <>
       {anchor}
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent maxWidth={480}>{children}</DialogContent>
+        <DialogContent maxWidth={480} onEscapeKeyDown={onEscapeKeyDown}>
+          {children}
+        </DialogContent>
       </Dialog>
     </>
   );
@@ -91,11 +103,19 @@ export function ShareDialog({
 }) {
   const mobile = useIsMobile();
   const { toast } = useToast();
-  const { user: viewer } = useWorkspace();
+  const { user: viewer, workspace } = useWorkspace();
+  const presence = usePresence();
   const [tab, setTab] = useState<"share" | "publish">("share");
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [query, setQuery] = useState("");
+  const [listOpen, setListOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [around, setAround] = useState<PagePeople>({ involved: [], sharedWith: [] });
+  const [recent, setRecent] = useState<string[]>([]);
+  const adding = useRef(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
   const [loading, setLoading] = useState(true);
   const [publish, setPublish] = useState<{
     slug: string;
@@ -109,6 +129,8 @@ export function ShareDialog({
     if (!open) return;
     markOnboardingStep("share");
     setLoading(true);
+    setRecent(readRecentPeople(workspace.id));
+    void pagePeople(pageId).then(setAround);
     Promise.all([
       apiGet<{ shares: ShareRow[]; candidates: Candidate[] }>(`/api/pages/${pageId}/shares`),
       apiGet<any>(`/api/pages/${pageId}/publish`).catch(() => null),
@@ -140,16 +162,92 @@ export function ShareDialog({
     setShares(next.shares);
   };
 
-  const filtered = candidates.filter(
-    (c) =>
-      c.name.toLowerCase().includes(query.toLowerCase()) &&
-      !shares.some((s) => s.subjectId === c.id),
-  );
+  // Who you most likely mean: people on the page now, mentioned or commenting in it, and your
+  // last picks, never yourself. An empty field suggests the top five.
+  const suggestions = useMemo(() => {
+    const available = candidates.filter(
+      (c) =>
+        !shares.some((s) => s.subjectId === c.id) && !(c.kind === "user" && c.id === viewer.id),
+    );
+    const q = query.trim();
+    const people = rankPeople(
+      available.filter((c) => c.kind === "user"),
+      q,
+      {
+        present: presence.filter((p) => p.pageId === pageId).map((p) => p.userId),
+        involved: around.involved,
+        recent,
+      },
+    );
+    if (!q) return people.slice(0, 5);
+    const teams = available.filter(
+      (c) => c.kind === "teamspace" && c.name.toLowerCase().includes(q.toLowerCase()),
+    );
+    return [...people, ...teams].slice(0, 20);
+  }, [candidates, shares, viewer.id, query, presence, pageId, around, recent]);
+  const highlighted = Math.min(active, Math.max(suggestions.length - 1, 0));
+  const showList = listOpen && suggestions.length > 0;
+
+  const add = async (c: Candidate) => {
+    if (adding.current) return;
+    adding.current = true;
+    const row = { subjectType: c.kind, subjectId: c.id };
+    try {
+      await setRole(row, "edit");
+      if (c.kind === "user") {
+        rememberPickedPerson(workspace.id, c.id);
+        setRecent(readRecentPeople(workspace.id));
+      }
+      setQuery("");
+      setActive(0);
+      toast(`Shared with ${c.name}`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            void setRole(row, "none").catch(() =>
+              toast(`Couldn't remove ${c.name}`, { tone: "error" }),
+            ),
+        },
+      });
+    } catch (e) {
+      toast((e as Error).message || `Couldn't share with ${c.name}`, { tone: "error" });
+    } finally {
+      adding.current = false;
+      searchRef.current?.focus();
+    }
+  };
+
+  const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!showList) {
+        setListOpen(true);
+        return;
+      }
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((highlighted + step + suggestions.length) % suggestions.length);
+    } else if (e.key === "Enter" && showList) {
+      e.preventDefault();
+      const pick = suggestions[highlighted];
+      if (pick) void add(pick);
+    }
+  };
 
   const everyone = shares.find((s) => s.subjectType === "everyone");
 
   return (
-    <ShareShell open={open} onOpenChange={onOpenChange} anchor={mobile ? undefined : anchor}>
+    <ShareShell
+      open={open}
+      onOpenChange={onOpenChange}
+      anchor={mobile ? undefined : anchor}
+      onEscapeKeyDown={(e) => {
+        // The first Escape closes the suggestions; the next one closes the dialog.
+        if (!showList) return;
+        e.preventDefault();
+        setListOpen(false);
+      }}
+    >
       <div
         role="tablist"
         aria-label="Sharing"
@@ -216,29 +314,61 @@ export function ShareDialog({
                 className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
               />
               <Input
+                ref={searchRef}
                 placeholder="Search people and teamspaces…"
+                aria-label="Search people and teamspaces"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={showList}
+                aria-controls={showList ? listId : undefined}
+                aria-activedescendant={showList ? `${listId}-${highlighted}` : undefined}
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActive(0);
+                  setListOpen(true);
+                }}
+                onFocus={() => setListOpen(true)}
+                onBlur={() => setListOpen(false)}
+                onKeyDown={onSearchKey}
                 className="pl-7"
               />
-              {query && filtered.length ? (
+              {showList ? (
                 <div
+                  id={listId}
+                  role="listbox"
+                  aria-label={query.trim() ? "People and teamspaces" : "Suggested people"}
                   className="easel-scroll easel-fade absolute inset-x-0 top-9 z-10 max-h-56 overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1"
                   style={{ boxShadow: "var(--shadow-popover)" }}
                 >
-                  {filtered.slice(0, 20).map((c) => (
+                  {!query.trim() ? (
+                    <div
+                      className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]"
+                      aria-hidden
+                    >
+                      Suggested
+                    </div>
+                  ) : null}
+                  {suggestions.map((c, i) => (
                     <button
                       type="button"
                       key={c.id}
-                      className="easel-hover flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left hover:bg-[var(--bg-hover)]"
-                      onClick={async () => {
-                        await setRole({ subjectType: c.kind, subjectId: c.id }, "edit");
-                        setQuery("");
-                      }}
+                      id={`${listId}-${i}`}
+                      role="option"
+                      aria-selected={i === highlighted}
+                      tabIndex={-1}
+                      className={cn(
+                        "easel-hover flex h-8 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 text-left",
+                        i === highlighted && "bg-[var(--bg-hover)]",
+                      )}
+                      // Keep focus in the field, so the next person is one keystroke away.
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseMove={() => i !== highlighted && setActive(i)}
+                      onClick={() => void add(c)}
                     >
                       <Avatar name={c.name} src={c.avatarUrl} userId={c.id} size={20} />
                       <span className="truncate text-[14px]">{c.name}</span>
-                      <span className="ml-auto text-[12px] capitalize text-[var(--text-tertiary)]">
+                      <span className="ml-auto text-[12px] capitalize text-[var(--text-secondary)]">
                         {c.kind === "user" ? "Person" : c.kind}
                       </span>
                     </button>

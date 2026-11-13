@@ -21,6 +21,8 @@ export type DatabaseContextValue = {
   reloadRows: () => Promise<void>;
   /** A row the current view has loaded. Stable, so reading it does not re-render anything. */
   rowById: (id: string) => RowDTO | undefined;
+  /** Every row the current view has loaded, read on demand (absent outside a database view). */
+  loadedRows?: () => RowDTO[];
   /** Writes many cells at once, optimistically. */
   writeCells: (updates: { pageId: string; values: Record<string, unknown> }[]) => Promise<unknown>;
   registerPageRefs: (ids: string[]) => void;

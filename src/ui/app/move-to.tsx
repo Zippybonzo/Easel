@@ -1,18 +1,43 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiGet, apiPost } from "@/lib/fetcher";
+import { ApiError, apiGet } from "@/lib/fetcher";
 import { Lock, Search } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent } from "../dialog";
 import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
+import {
+  type MoveDestination,
+  destinationKey,
+  forgetDestination,
+  offeredDestinations,
+  rememberDestination,
+  useMoveRecents,
+} from "./move-recents";
+import { type MadeMove, type MoveParent, announceMoves, requestMove, undoMoves } from "./move-undo";
+import { useOptionalWorkspace } from "./providers";
 
-type Target =
-  | { kind: "teamspace"; id: string; title: string; icon: any }
-  | { kind: "private"; id: null; title: string; icon: null }
-  | { kind: "page"; id: string; title: string; icon: any; path: string };
+type Target = MoveDestination;
+type Option = { target: Target; group: "recent" | "suggested" | "pages" };
+
+const GROUP_LABELS: Record<Option["group"], string> = {
+  recent: "Recent",
+  suggested: "Suggested",
+  pages: "Pages",
+};
+
+const parentOf = (target: Target): MoveParent => ({
+  parentType:
+    target.kind === "private"
+      ? "workspace_private"
+      : target.kind === "teamspace"
+        ? "teamspace"
+        : "page",
+  parentId: target.id,
+});
 
 export function MoveToDialog({
   pageId,
@@ -30,9 +55,18 @@ export function MoveToDialog({
 }) {
   const ids = useMemo(() => pageIds ?? (pageId ? [pageId] : []), [pageIds, pageId]);
   const key = ids.join(",");
+  const router = useRouter();
+  const workspaceId = useOptionalWorkspace()?.workspace.id ?? "";
+  const remembered = useMoveRecents(workspaceId);
   const [query, setQuery] = useState("");
   const [teamspaces, setTeamspaces] = useState<Target[]>([]);
   const [hits, setHits] = useState<Target[]>([]);
+  // Where the page is now, so the remembered destinations leave it out. Until it is known (one
+  // page) they wait, so Enter can't land on a move to where the page already is.
+  const [current, setCurrent] = useState<{ known: boolean; parent: MoveParent | null }>({
+    known: false,
+    parent: null,
+  });
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -66,6 +100,32 @@ export function MoveToDialog({
   }, [open]);
 
   useEffect(() => {
+    if (!open) return;
+    if (ids.length !== 1) {
+      setCurrent({ known: true, parent: null });
+      return;
+    }
+    let live = true;
+    setCurrent({ known: false, parent: null });
+    apiGet<{ page: { parentType: MoveParent["parentType"]; parentId: string | null } }>(
+      `/api/pages/${ids[0]}`,
+    )
+      .then((r) => {
+        if (live)
+          setCurrent({
+            known: true,
+            parent: { parentType: r.page.parentType, parentId: r.page.parentId },
+          });
+      })
+      .catch(() => {
+        if (live) setCurrent({ known: true, parent: null });
+      });
+    return () => {
+      live = false;
+    };
+  }, [open, key]);
+
+  useEffect(() => {
     const q = query.trim();
     if (!q) {
       setHits([]);
@@ -93,37 +153,74 @@ export function MoveToDialog({
     return () => clearTimeout(timer);
   }, [query, key]);
 
-  const options = useMemo<Target[]>(() => {
-    if (query.trim()) return hits;
-    return [...teamspaces, { kind: "private", id: null, title: "Private pages", icon: null }];
-  }, [query, hits, teamspaces]);
+  const recents = useMemo(
+    () => (current.known ? offeredDestinations(remembered, current.parent, ids) : []),
+    [remembered, current, ids],
+  );
+
+  const options = useMemo<Option[]>(() => {
+    if (query.trim()) return hits.map((target) => ({ target, group: "pages" as const }));
+    const seen = new Set(recents.map(destinationKey));
+    const suggested: Target[] = [
+      ...teamspaces,
+      { kind: "private", id: null, title: "Private pages", icon: null },
+    ];
+    return [
+      ...recents.map((target) => ({ target, group: "recent" as const })),
+      ...suggested
+        .filter((target) => !seen.has(destinationKey(target)))
+        .map((target) => ({ target, group: "suggested" as const })),
+    ];
+  }, [query, hits, teamspaces, recents]);
+
+  // The newest remembered destination is highlighted when it arrives, so Enter repeats it.
+  const firstRecent = recents[0] ? destinationKey(recents[0]) : null;
+  useEffect(() => {
+    if (firstRecent && !query.trim()) setActive(0);
+  }, [firstRecent]);
 
   const move = async (target: Target) => {
     if (busy) return;
     setBusy(true);
-    const moved: string[] = [];
+    const destination = parentOf(target);
+    const made: MadeMove[] = [];
     try {
       for (const id of ids) {
-        await apiPost(`/api/pages/${id}/move`, {
-          parentType:
-            target.kind === "private"
-              ? "workspace_private"
-              : target.kind === "teamspace"
-                ? "teamspace"
-                : "page",
-          parentId: target.id,
-        });
-        moved.push(id);
+        const result = await requestMove(id, destination);
+        made.push({ id, from: result.from, to: destination });
       }
-      window.dispatchEvent(new Event("easel:sidebar-refresh"));
-      toast(
-        ids.length > 1
-          ? `Moved ${ids.length} pages to ${target.title}`
-          : `Moved to ${target.title}`,
-      );
+      rememberDestination(workspaceId, target);
+      announceMoves(made, () => router.refresh());
+      const name = target.kind === "private" ? "Private" : target.title;
+      const undo = async () => {
+        try {
+          await undoMoves(made);
+        } catch (error) {
+          toast(
+            error instanceof Error && error.message
+              ? error.message
+              : made.length > 1
+                ? "Couldn't move the pages back"
+                : "Couldn't move the page back",
+            { tone: "error" },
+          );
+        }
+        announceMoves(made, () => router.refresh());
+        // The caller reloads what it shows (a database's rows), now with them back.
+        onMoved?.(made.map((m) => m.id));
+      };
+      toast(made.length > 1 ? `Moved ${made.length} pages to ${name}` : `Moved to ${name}`, {
+        action: { label: "Undo", onClick: () => void undo() },
+      });
       onOpenChange(false);
     } catch (error) {
-      if (moved.length) window.dispatchEvent(new Event("easel:sidebar-refresh"));
+      if (made.length) announceMoves(made, () => router.refresh());
+      // A destination that is gone or closed to you now is not worth offering again.
+      if (
+        error instanceof ApiError &&
+        (error.details as { destination?: boolean } | undefined)?.destination
+      )
+        forgetDestination(workspaceId, target);
       toast(
         error instanceof Error && error.message
           ? error.message
@@ -133,7 +230,7 @@ export function MoveToDialog({
         { tone: "error" },
       );
     } finally {
-      if (moved.length) onMoved?.(moved);
+      if (made.length) onMoved?.(made.map((m) => m.id));
       setBusy(false);
     }
   };
@@ -172,7 +269,7 @@ export function MoveToDialog({
                 setActive((i) => Math.max(0, i - 1));
               } else if (e.key === "Enter" && options[active]) {
                 e.preventDefault();
-                void move(options[active]!);
+                void move(options[active]!.target);
               }
             }}
             placeholder={ids.length > 1 ? `Move ${ids.length} pages to…` : "Move page to…"}
@@ -188,36 +285,49 @@ export function MoveToDialog({
             busy && "opacity-60",
           )}
         >
-          <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
-            {query.trim() ? "Pages" : "Suggested"}
-          </div>
-          {options.map((option, index) => (
-            <button
-              key={`${option.kind}:${option.id ?? "private"}`}
-              type="button"
-              data-index={index}
-              disabled={busy}
-              onMouseEnter={() => setActive(index)}
-              onClick={() => void move(option)}
-              className={cn(
-                "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] active:bg-[var(--bg-active)]",
-                index === active && "bg-[var(--bg-hover)]",
-              )}
-            >
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-                {option.kind === "private" ? (
-                  <Lock size={15} className="text-[var(--text-secondary)]" aria-hidden />
-                ) : (
-                  <PageIcon icon={option.icon} size={16} />
-                )}
-              </span>
-              <span className="min-w-0 truncate">{option.title}</span>
-              {option.kind === "page" && option.path ? (
-                <span className="ml-auto max-w-[50%] shrink-0 truncate pl-3 text-[12px] text-[var(--text-tertiary)]">
-                  {option.path}
-                </span>
+          {options.map(({ target: option, group }, index) => (
+            <Fragment key={`${group}:${destinationKey(option)}`}>
+              {index === 0 || options[index - 1]!.group !== group ? (
+                <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
+                  {GROUP_LABELS[group]}
+                </div>
               ) : null}
-            </button>
+              <button
+                type="button"
+                data-index={index}
+                disabled={busy}
+                onMouseEnter={() => setActive(index)}
+                onClick={() => void move(option)}
+                className={cn(
+                  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] active:bg-[var(--bg-active)]",
+                  index === active && "bg-[var(--bg-hover)]",
+                )}
+              >
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                  {option.kind === "private" ? (
+                    <Lock size={15} className="text-[var(--text-secondary)]" aria-hidden />
+                  ) : (
+                    <PageIcon icon={option.icon as any} size={16} />
+                  )}
+                </span>
+                <span className="min-w-0 truncate">{option.title}</span>
+                {option.kind === "page" && option.path ? (
+                  <span className="ml-auto max-w-[50%] shrink-0 truncate pl-3 text-[12px] text-[var(--text-tertiary)]">
+                    {option.path}
+                  </span>
+                ) : null}
+                {index === active && group === "recent" && index === 0 ? (
+                  <span
+                    className={cn(
+                      "shrink-0 pl-3 text-[12px] text-[var(--text-secondary)] [@media(pointer:coarse)]:hidden",
+                      !(option.kind === "page" && option.path) && "ml-auto",
+                    )}
+                  >
+                    ↵
+                  </span>
+                ) : null}
+              </button>
+            </Fragment>
           ))}
           {query.trim() && !options.length ? (
             <div className="px-2 py-3 text-[13px] text-[var(--text-secondary)]">

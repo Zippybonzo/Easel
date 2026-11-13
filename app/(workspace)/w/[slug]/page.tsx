@@ -1,3 +1,4 @@
+import { changedSinceVisit, shortAgo, shortName } from "@/lib/changed-since";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import { fileSrc } from "@/lib/upload";
@@ -53,6 +54,17 @@ function coverStyle(raw: string | null): React.CSSProperties | undefined {
 }
 
 export const metadata = { title: "Home" };
+
+/** Someone else edited the page after your last visit. The words beside it say who and when. */
+function ChangedDot() {
+  return (
+    <span
+      role="img"
+      aria-label="Changed since your last visit"
+      className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+    />
+  );
+}
 
 /** A zone the runtime knows, from the viewer's cookie, or null so the client decides. */
 function viewerZone(raw: string | undefined): string | null {
@@ -193,6 +205,7 @@ export default async function HomePage() {
               <RecentRail count={recent.length}>
                 {recent.map((page: any) => {
                   const style = coverStyle(page.cover_json);
+                  const changed = changedSinceVisit(page, auth.user.id);
                   return (
                     <PageLink
                       key={page.id}
@@ -217,9 +230,18 @@ export default async function HomePage() {
                         <span className="line-clamp-2 text-[14px] font-semibold leading-[1.3]">
                           {page.title || "Untitled"}
                         </span>
-                        <span className="text-[12px] text-[var(--text-secondary)]">
-                          {relativeTime(page.visited_at)}
-                        </span>
+                        {changed ? (
+                          <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+                            <ChangedDot />
+                            <span className="truncate">
+                              {shortName(page.editor_name)} edited · {shortAgo(page.last_edited_at)}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-[12px] text-[var(--text-secondary)]">
+                            {relativeTime(page.visited_at)}
+                          </span>
+                        )}
                       </div>
                     </PageLink>
                   );
@@ -298,7 +320,8 @@ export default async function HomePage() {
                     <span className="min-w-0 flex-1 truncate text-[14px]">
                       {page.title || "Untitled"}
                     </span>
-                    <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">
+                    <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+                      {page.changed_since_visit ? <ChangedDot /> : null}
                       {page.editor_name} · {relativeTime(page.last_edited_at)}
                     </span>
                   </PageLink>

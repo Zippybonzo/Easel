@@ -15,18 +15,22 @@ import {
 import { workspacePath } from "@/lib/paths";
 import { ArrowUpRight, CheckCheck, ExternalLink, Inbox, Link2, Mail, MailOpen } from "@/ui/icons";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button, iconButtonClass } from "../button";
+import { requestComment } from "../comments/compose-request";
 import { Timestamp } from "../comments/timestamp";
 import { EmptyState } from "../empty-state";
 import { EntriesContextMenu } from "../menu-entries";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { inboxComment, inboxHref, sameThreadUnread } from "./inbox-target";
 import { useLinkActions } from "./page-actions";
 import { useIntentPrefetch } from "./page-link";
 import { useWorkspace } from "./providers";
+import { useShell } from "./shell";
 
 const LABELS: Record<string, string> = {
   mention: "mentioned you",
@@ -63,16 +67,18 @@ export function useInboxActions(
     setUnreadCount(0);
   }, [apply, setUnreadCount, toast]);
 
+  /** Marks the item read, and `also` (other unread items, such as the rest of its thread). */
   const markRead = useCallback(
-    async (item: InboxItem) => {
-      if (item.read_at) return;
+    async (item: InboxItem, also: readonly string[] = []) => {
+      const ids = [...(item.read_at ? [] : [item.id]), ...also];
+      if (!ids.length) return;
       try {
-        await apiPost("/api/notifications/read", { ids: [item.id] });
+        await apiPost("/api/notifications/read", { ids });
       } catch {
         return;
       }
-      apply([item.id]);
-      setUnreadCount(Math.max(0, unreadRef.current - 1));
+      apply(ids);
+      setUnreadCount(Math.max(0, unreadRef.current - ids.length));
     },
     [apply, setUnreadCount],
   );
@@ -107,10 +113,14 @@ export function InboxRow({
   onMarkUnread?: (item: InboxItem) => void;
 }) {
   const { workspace } = useWorkspace();
+  const { openPanel } = useShell();
+  const pathname = usePathname();
   const links = useLinkActions();
   const linkRef = useRef<HTMLAnchorElement>(null);
   const snippet = payloadSnippet(item.payload_json);
-  const href = item.page_id ? `/${item.page_id}` : workspacePath(workspace.slug);
+  // A mention or reply opens on its comment: the page opens Comments for a #comment- link.
+  const comment = inboxComment(item);
+  const href = inboxHref(item, workspacePath(workspace.slug));
   const prefetch = useIntentPrefetch(href);
   const unread = !item.read_at;
   const toggleRead = unread ? onMarkRead : onMarkUnread;
@@ -160,7 +170,28 @@ export function InboxRow({
           href={href}
           prefetch={false}
           {...prefetch}
-          onClick={(event) => onOpen(item, event)}
+          onClick={(event) => {
+            onOpen(item, event);
+            const plain =
+              event.button === 0 &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.shiftKey &&
+              !event.altKey;
+            if (!plain || !comment || !item.page_id || pathname.split("/")[1] !== item.page_id)
+              return;
+            // The page is already open, so following the link would only change the hash:
+            // open Comments on that comment instead.
+            event.preventDefault();
+            if (location.hash !== `#comment-${comment.commentId}`)
+              history.pushState(null, "", href);
+            openPanel("comments");
+            requestComment({
+              kind: "focus",
+              pageId: item.page_id,
+              threadId: comment.threadId ?? comment.commentId,
+            });
+          }}
           className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
         >
           <Avatar
@@ -276,7 +307,7 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
           <InboxRow
             key={n.id}
             item={n}
-            onOpen={(item) => void markRead(item)}
+            onOpen={(item) => void markRead(item, sameThreadUnread(items, item))}
             onMarkRead={(item) => void markRead(item)}
             onMarkUnread={(item) => void markUnread(item)}
           />

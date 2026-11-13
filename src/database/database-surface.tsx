@@ -268,6 +268,7 @@ export function DatabaseSurface({
   const rowsRef = useRef(rowIndex);
   rowsRef.current = rowIndex;
   const rowById = useCallback((id: string) => rowsRef.current.get(id), []);
+  const loadedRows = useCallback(() => [...rowsRef.current.values()], []);
   const write = useRef(store.writeCells);
   write.current = store.writeCells;
   const writeCells = useCallback(
@@ -478,6 +479,7 @@ export function DatabaseSurface({
             refresh,
             reloadRows,
             rowById,
+            loadedRows,
             writeCells,
             registerPageRefs,
             ownerPageId: linked ? (ownerPageId ?? null) : null,

@@ -146,6 +146,7 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
               <div className="mt-1 pl-8">
                 <Composer
                   members={members}
+                  participants={thread.map((c) => c.authorId)}
                   placeholder="Reply…"
                   onSubmit={(body) => send(() => post(body, root.threadId), "Could not reply")}
                 />

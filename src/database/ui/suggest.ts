@@ -1,3 +1,8 @@
+import { inferType } from "@/bases/infer";
+import { viewerLocale } from "../properties/date";
+import type { NumberFormat } from "../properties/number";
+import { propertyType } from "../properties/registry";
+import type { PropertyTypeId } from "../properties/registry.types";
 import type { FilterGroup, PropertyDTO, SortSpec, ViewDTO } from "../types";
 
 type Prop = Pick<PropertyDTO, "id" | "type" | "name">;
@@ -88,4 +93,248 @@ export function newViewNote(view: ViewLike, properties: Prop[]): string | null {
     default:
       return null;
   }
+}
+
+export type TypeSuggestion = { type: PropertyTypeId; config?: { format: NumberFormat } };
+
+const EURO_REGIONS = new Set(
+  "AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" "),
+);
+const REGION_CURRENCY: Record<string, NumberFormat> = {
+  US: "currency_usd",
+  GB: "currency_gbp",
+  JP: "currency_jpy",
+  CA: "currency_cad",
+  AU: "currency_aud",
+};
+
+const regionOf = (locale: string): string => {
+  try {
+    return new Intl.Locale(locale).maximize().region ?? "";
+  } catch {
+    return "";
+  }
+};
+
+/** The money format a locale most likely means; pounds, as the templates use, otherwise. */
+export function localeCurrency(locale: string = viewerLocale()): NumberFormat {
+  const region = regionOf(locale);
+  if (EURO_REGIONS.has(region)) return "currency_eur";
+  return REGION_CURRENCY[region] ?? "currency_gbp";
+}
+
+/** The number format a typed value spells out ("45%", "$12", "€3,50"), or null for none. */
+export function typedNumberFormat(
+  text: string,
+  locale: string = viewerLocale(),
+): NumberFormat | null {
+  const s = text.trim();
+  if (/\d\s*%$/.test(s)) return "percent";
+  if (!/\d/.test(s)) return null;
+  if (s.includes("£")) return "currency_gbp";
+  if (s.includes("€")) return "currency_eur";
+  if (s.includes("¥")) return "currency_jpy";
+  if (s.includes("$")) {
+    const region = regionOf(locale);
+    return region === "CA" ? "currency_cad" : region === "AU" ? "currency_aud" : "currency_usd";
+  }
+  return null;
+}
+
+/** "Showing as percent", "Showing as dollars": what a format change did, for its toast. */
+export const NUMBER_FORMAT_NAMES: Partial<Record<NumberFormat, string>> = {
+  percent: "percent",
+  currency_gbp: "pounds",
+  currency_usd: "dollars",
+  currency_eur: "euros",
+  currency_jpy: "yen",
+  currency_cad: "Canadian dollars",
+  currency_aud: "Australian dollars",
+};
+
+const MONEY = "money";
+const PERCENT = "percent";
+type Kind = PropertyTypeId | typeof MONEY | typeof PERCENT;
+
+/** Property names the database templates use, and close cousins, with the type they have. */
+const EXACT: Record<string, Kind> = {};
+const exact = (kind: Kind, names: string) => {
+  for (const name of names.split(",")) EXACT[name.trim()] = kind;
+};
+exact(
+  "person",
+  "owner, owners, assignee, assignees, assigned to, account owner, attendees, hiring manager, interviewer, interviewers, reviewer, reviewers, approver, paid by, travellers, travelers, participants, people, host, organizer, organiser, dri",
+);
+exact(
+  MONEY,
+  "budget, price, cost, costs, amount, salary, expected salary, unit cost, value, revenue, fee, fees, spend, expense, expenses, income",
+);
+exact(
+  PERCENT,
+  "progress, probability, grade, current grade, weight, completion, percent, percentage",
+);
+exact(
+  "url",
+  "website, url, link, links, linkedin, course page, event page, job posting, recording, spec, homepage, site",
+);
+exact("email", "email, e-mail, email address, contact email, mail");
+exact("phone", "phone, phone number, mobile, telephone, tel");
+exact(
+  "date",
+  "due, due date, deadline, date, dates, start date, end date, start, end, applied on, close date, finished, started, follow-up, interview date, last contacted, last cooked, last restocked, publish date, review by, target date, birthday, date of birth, when, timeline, launch date, scheduled",
+);
+exact(
+  "multi_select",
+  "tags, labels, topics, skills, keywords, genre, genres, channel, channels, diet, days, environment, meal, task type",
+);
+exact(
+  "select",
+  "priority, category, type, kind, severity, quarter, size, effort, effort level, impact, confidence, difficulty, cuisine, industry, lead source, method, mood, term, work mode, level, tier, campaign, content type, need or want, health",
+);
+exact("status", "status, state, stage, phase");
+exact(
+  "checkbox",
+  "done, complete, completed, archived, approved, paid, booked, packed, favorite, favourite, recurring, follow-up sent, active",
+);
+exact(
+  "files",
+  "files, file, attachments, attachment, assets, photo, photos, image, images, screenshot, screenshots, receipt, receipts, cv, resume, documents, logo, cover",
+);
+exact(
+  "number",
+  "quantity, qty, count, capacity, servings, credits, in stock, stock, reorder level, requests, registered, points, story points, estimate, hours, minutes, age, score, number",
+);
+exact("place", "address, venue, place");
+exact("text", "notes, summary, description, comments, author, role, location");
+exact("created_time", "created, created at, created time, created on, date created");
+exact(
+  "last_edited_time",
+  "updated, updated at, last edited, last edited time, last updated, last modified, modified",
+);
+exact("created_by", "created by, reported by");
+exact("last_edited_by", "last edited by, updated by, modified by");
+exact("unique_id", "id");
+
+/** Words in a name that give its type away, checked in this order. */
+const KEYWORDS: [Kind, string][] = [
+  ["email", "email e-mail"],
+  ["phone", "phone mobile telephone"],
+  ["url", "url urls link links website site homepage linkedin github twitter instagram"],
+  ["date", "date dates deadline due birthday dob when start starts end ends scheduled"],
+  [
+    MONEY,
+    "price prices cost costs budget amount salary revenue fee fees spend expense expenses income payment mrr arr",
+  ],
+  [PERCENT, "progress percent percentage % probability completion"],
+  [
+    "person",
+    "owner owners assignee assignees assigned reviewer reviewers approver interviewer manager attendee attendees participant participants member members people who",
+  ],
+  [
+    "files",
+    "file files attachment attachments image images photo photos picture pictures screenshot screenshots receipt receipts document documents cv resume logo",
+  ],
+  ["place", "address venue"],
+  ["status", "status state stage phase"],
+  ["multi_select", "tags labels topics skills keywords genres channels platforms categories"],
+  [
+    "select",
+    "priority category type kind level severity size tier quarter effort impact department",
+  ],
+  [
+    "number",
+    "count number qty quantity total points score estimate hours minutes min mins days weeks age rank #",
+  ],
+];
+
+const CURRENCY_HINTS: [RegExp, NumberFormat][] = [
+  [/£|\bgbp\b|\bpounds?\b/, "currency_gbp"],
+  [/€|\beur\b|\beuros?\b/, "currency_eur"],
+  [/¥|\bjpy\b|\byen\b/, "currency_jpy"],
+  [/\bcad\b/, "currency_cad"],
+  [/\baud\b/, "currency_aud"],
+  [/\$|\busd\b|\bdollars?\b/, "currency_usd"],
+];
+
+const resolve = (kind: Kind, name: string, locale: string): TypeSuggestion => {
+  if (kind === PERCENT) return { type: "number", config: { format: "percent" } };
+  if (kind !== MONEY) return { type: kind };
+  const named = CURRENCY_HINTS.find(([pattern]) => pattern.test(name))?.[1];
+  return { type: "number", config: { format: named ?? localeCurrency(locale) } };
+};
+
+/**
+ * The property type a name asks for: the names the database templates use first ("Owner" is a
+ * person, "Budget" money, "Progress" a percent, "Due" a date), then giveaway words ("Launch
+ * date", "Price per seat"), and anything phrased as a question ("Shipped?") is a checkbox.
+ * Null when the name says nothing about its type.
+ */
+export function suggestPropertyType(
+  name: string,
+  locale: string = viewerLocale(),
+): TypeSuggestion | null {
+  const text = name.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!text) return null;
+  if (text.endsWith("?") || /^(is|has|have|can|should|did|was|were|needs?) /.test(text))
+    return { type: "checkbox" };
+  const known = EXACT[text] ?? EXACT[text.replace(/\s*\(.*\)$/, "")];
+  if (known) return resolve(known, text, locale);
+  const words = new Set(text.split(/[^a-z0-9%#$£€¥-]+/).filter(Boolean));
+  if (/[£€¥$]/.test(text)) return resolve(MONEY, text, locale);
+  for (const [kind, list] of KEYWORDS)
+    if (list.split(" ").some((word) => words.has(word))) return resolve(kind, text, locale);
+  if (/ (on|at)$/.test(text)) return { type: "date" };
+  return null;
+}
+
+export type TypeFit = { type: PropertyTypeId; format?: NumberFormat; count: number };
+
+const fitsCore = (type: PropertyTypeId, text: string): boolean => {
+  const core = propertyType(type);
+  if (type === "url" || type === "email" || type === "phone") return core.validate(text, {}).ok;
+  const parsed = core.parse(text, core.defaultConfig());
+  return parsed !== undefined && parsed !== null;
+};
+
+/**
+ * The type every non-empty value of a text column already is (dates, numbers, links, emails,
+ * phones, yes/no), so the column can become it. Read the way imports read columns
+ * (`inferType`), then checked against the parse the conversion runs, so no value is lost.
+ */
+export function fittingType(texts: string[]): TypeFit | null {
+  const values = texts.map((t) => t.trim()).filter(Boolean);
+  if (!values.length) return null;
+  const inferred = inferType(values).type;
+  let fit: Omit<TypeFit, "count"> | null = null;
+  if (inferred === "percent") fit = { type: "number", format: "percent" };
+  else if (inferred === "currency") {
+    const formats = new Set(values.map((v) => typedNumberFormat(v)));
+    const only = formats.size === 1 ? [...formats][0] : null;
+    fit = only ? { type: "number", format: only } : { type: "number" };
+  } else if (["number", "date", "email", "url", "phone", "checkbox"].includes(inferred))
+    fit = { type: inferred as PropertyTypeId };
+  if (!fit || !values.every((v) => fitsCore(fit.type, v))) return null;
+  return { ...fit, count: values.length };
+}
+
+/**
+ * The people a person picker lists, in the order someone most likely wants: you, then the
+ * people this property already names most often in the loaded rows, then everyone else as
+ * they were.
+ */
+export function rankPeople<M extends { id: string }>(
+  members: M[],
+  meId: string | null | undefined,
+  values: unknown[],
+): M[] {
+  const uses = new Map<string, number>();
+  for (const value of values)
+    if (Array.isArray(value))
+      for (const id of new Set(value))
+        if (typeof id === "string") uses.set(id, (uses.get(id) ?? 0) + 1);
+  const rank = (m: M) => (m.id === meId ? Number.POSITIVE_INFINITY : (uses.get(m.id) ?? 0));
+  return members
+    .map((m, index) => ({ m, index, score: rank(m) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(({ m }) => m);
 }

@@ -23,6 +23,7 @@ import {
 import { processFile } from "../files/variants";
 import { handleWebhookJob } from "../integrations/webhooks";
 import { type DigestItem, queueDiscordDm, readDigest, sendScheduledDm } from "../notifications/dm";
+import { prepareDeferredNotify } from "../notifications/people";
 import { materialiseShares } from "../permissions/materialise";
 import { filterVisiblePageIds, resolvePagePermission } from "../permissions/resolve";
 import { indexPage } from "../search";
@@ -156,8 +157,12 @@ async function workspaceIsActive(workspaceId: string): Promise<boolean> {
   return !!ws && isUsable(ws);
 }
 
-async function handleNotify(job: Extract<Job, { type: "notify" }>): Promise<void> {
-  if (job.kind === "__flush") return flushDigest(job.userId);
+async function handleNotify(queued: Extract<Job, { type: "notify" }>): Promise<void> {
+  if (queued.kind === "__flush") return flushDigest(queued.userId);
+  const ready = await prepareDeferredNotify(queued);
+  if (!ready) return;
+  if (ready.repeatKey && !(await dedupeOk(ready.repeatKey, ready.repeatWindowMs ?? 0))) return;
+  const job = ready.job;
   const pageWorkspace = await pageWorkspaceId(job.pageId);
   if (job.workspaceId && pageWorkspace && pageWorkspace !== job.workspaceId) return;
   const workspaceId = job.workspaceId ?? pageWorkspace;

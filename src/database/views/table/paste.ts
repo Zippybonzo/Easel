@@ -1,5 +1,6 @@
 import { inlineToPlain, plainToInline } from "@/lib/rich-text";
-import { parseDateInput } from "@/ui/date-picker";
+import { type DateOrder, parseDateInput } from "@/ui/date-picker";
+import { parseDayText } from "../../date-input";
 import { zonedMidnight } from "../../properties/_util";
 import { type DateValue, formatDateValue } from "../../properties/date";
 import { propertyType } from "../../properties/registry";
@@ -87,10 +88,21 @@ const WEEKDAY_PREFIX = /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/i;
 
 type DatePoint = { iso: string; hasTime: boolean };
 
-const parseDay = (text: string) =>
-  parseDateInput(text.trim().replace(WEEKDAY_PREFIX, "").replace(/,$/, ""));
+const parseDay = (text: string, order: DateOrder) =>
+  parseDateInput(text.trim().replace(WEEKDAY_PREFIX, "").replace(/,$/, ""), order);
 
-function parseDatePoint(input: string, timezone?: string | null): DatePoint | null {
+/**
+ * What people type rather than spreadsheets write: "fri", "tomorrow", "in 2 weeks", "dec 3".
+ * The time pattern leaves "tomorrow at 3pm" as "tomorrow a", so a trailing "a"/"at" goes.
+ */
+const parseSaid = (text: string, order: DateOrder) =>
+  parseDayText(text.replace(/\s+at?$/i, ""), order);
+
+function parseDatePoint(
+  input: string,
+  timezone?: string | null,
+  order: DateOrder = "dmy",
+): DatePoint | null {
   const text = input.trim().replace(/\s+/g, " ");
   if (!text) return null;
 
@@ -101,13 +113,13 @@ function parseDatePoint(input: string, timezone?: string | null): DatePoint | nu
     return { iso: at.toISOString(), hasTime: !midnight };
   }
 
-  const day = parseDay(text);
+  const day = parseDay(text, order);
   if (day)
     return { iso: new Date(Date.UTC(day.y, day.m - 1, day.d)).toISOString(), hasTime: false };
 
   const tail = TIME_TAIL.exec(text);
   if (tail && (tail[3] !== undefined || tail[4])) {
-    const date = parseDay(tail[1] ?? "");
+    const date = parseDay(tail[1] ?? "", order) ?? parseSaid(tail[1] ?? "", order);
     let hh = Number(tail[2]);
     const mm = Number(tail[3] ?? 0);
     const meridiem = tail[4]?.toLowerCase();
@@ -128,16 +140,25 @@ function parseDatePoint(input: string, timezone?: string | null): DatePoint | nu
       hasTime: false,
     };
   }
+
+  const said = parseSaid(text, order);
+  if (said)
+    return { iso: new Date(Date.UTC(said.y, said.m - 1, said.d)).toISOString(), hasTime: false };
   return null;
 }
 
-export function parseDateText(text: string, timezone?: string | null): DateValue | undefined {
+/** `order` reads numeric dates the way the property is set to show them (day first unless set). */
+export function parseDateText(
+  text: string,
+  timezone?: string | null,
+  order: DateOrder = "dmy",
+): DateValue | undefined {
   const trimmed = text.trim();
   if (!trimmed) return null;
   const parts = trimmed.split(RANGE_SPLIT).filter(Boolean);
-  const start = parseDatePoint(parts[0] ?? "", timezone);
+  const start = parseDatePoint(parts[0] ?? "", timezone, order);
   if (!start) return undefined;
-  const end = parts[1] ? parseDatePoint(parts[1], timezone) : null;
+  const end = parts[1] ? parseDatePoint(parts[1], timezone, order) : null;
   if (parts[1] && !end) return undefined;
   const hasTime = start.hasTime || !!end?.hasTime;
   return { start: start.iso, ...(end ? { end: end.iso } : {}), hasTime };
@@ -181,7 +202,10 @@ export function parseCellText(property: PropertyDTO, text: string, ctx: GridText
         value: [...new Set(splitList(trimmed).map((name) => optionRef(property, name)))],
       };
     case "date": {
-      const value = parseDateText(trimmed, ctx.timezone);
+      const format = property.config?.dateFormat;
+      const order =
+        format === "month_day_year" ? "mdy" : format === "year_month_day" ? "ymd" : "dmy";
+      const value = parseDateText(trimmed, ctx.timezone, order);
       return value === undefined ? { ok: false } : { ok: true, value };
     }
     case "person": {

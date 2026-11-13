@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiGet, apiPost } from "@/lib/fetcher";
+import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { inlineToPlain, plainToInline } from "@/lib/rich-text";
 import { fileSrc, uploadFile } from "@/lib/upload";
 import { Avatar } from "@/ui/avatar";
@@ -9,10 +9,10 @@ import { Chip } from "@/ui/chip";
 import {
   Calendar,
   DateField,
+  type DateOrder,
   formatDateInput,
   formatTimeInput,
   isoFrom,
-  parseDateInput,
   parseTimeInput,
   partsOf,
   useCalendarMonth,
@@ -23,7 +23,8 @@ import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { VerificationCell } from "@/ui/wiki/verification-cell";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { describeDay, parseDayText } from "../date-input";
 import {
   datePlaceholder,
   formatDateValue,
@@ -37,7 +38,8 @@ import { formatUniqueId } from "../properties/unique_id";
 import { statusGroupsOf } from "../types";
 import type { PropertyDTO, RowDTO } from "../types";
 import { nextOptionColor } from "../views/table/new-row";
-import { useDatabase } from "./context";
+import { DatabaseContext, useDatabase } from "./context";
+import { NUMBER_FORMAT_NAMES, rankPeople, typedNumberFormat } from "./suggest";
 
 export type CellProps = {
   property: PropertyDTO;
@@ -520,7 +522,10 @@ function NumberMeter({
   );
 }
 
-function NumberCell({ property, value, readOnly, onChange }: CellProps) {
+function NumberCell({ property, row, value, readOnly, onChange }: CellProps) {
+  // Optional: read-only previews draw number cells outside any database.
+  const database = useContext(DatabaseContext);
+  const { toast } = useToast();
   const [draft, setDraft] = useState(value === null || value === undefined ? "" : String(value));
   const [editing, setEditing] = useState(false);
   useEffect(() => {
@@ -528,6 +533,40 @@ function NumberCell({ property, value, readOnly, onChange }: CellProps) {
   }, [value, editing]);
 
   const config = property.config as any;
+
+  // The first value typed into an untouched column says how the column shows numbers: "45%"
+  // makes it a percent column, "$12" a dollar one, so "45%" never comes back as 0.45.
+  const adoptFormat = async (text: string) => {
+    const format = typedNumberFormat(text);
+    const rows = database?.loadedRows?.();
+    if (!format || !rows || !database) return;
+    if ((config.format ?? "number") !== "number" || (config.showAs ?? "number") !== "number")
+      return;
+    if (!rows.some((r) => r.id === row.id)) return;
+    if (rows.some((r) => r.id !== row.id && typeof r.values[property.id] === "number")) return;
+    const { refresh } = database;
+    try {
+      await apiPatch(`/api/properties/${property.id}`, { config: { format } });
+    } catch {
+      return;
+    }
+    refresh();
+    toast(`Showing as ${NUMBER_FORMAT_NAMES[format] ?? "number"}`, {
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          try {
+            await apiPatch(`/api/properties/${property.id}`, { config: { format: "number" } });
+            refresh();
+          } catch (e) {
+            toast((e as Error).message || "Could not change the number format", {
+              tone: "error",
+            });
+          }
+        },
+      },
+    });
+  };
   if (
     !editing &&
     (config.showAs === "bar" || config.showAs === "ring") &&
@@ -561,7 +600,9 @@ function NumberCell({ property, value, readOnly, onChange }: CellProps) {
         setEditing(false);
         const parsed = propertyType("number").parse(draft, config);
         const next = parsed === undefined ? (value ?? null) : parsed;
-        if (next !== (value ?? null)) onChange(next);
+        if (next === (value ?? null)) return;
+        onChange(next);
+        if (next !== null && typeof value !== "number") void adoptFormat(draft);
       }}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
     />
@@ -774,6 +815,57 @@ function SelectCell({
   );
 }
 
+/**
+ * A date field that also takes what people say ("fri", "tomorrow", "in 2 weeks", "dec 3") and
+ * names the day it resolves to under the field while typing, so Enter is never a surprise.
+ */
+function DayField({
+  ariaLabel,
+  order,
+  value,
+  onCommit,
+}: {
+  ariaLabel: string;
+  order: DateOrder;
+  value: string;
+  onCommit: (text: string) => boolean;
+}) {
+  const [hint, setHint] = useState("");
+  return (
+    <div
+      onInput={(e) => {
+        const text = (e.target as HTMLInputElement).value;
+        const day = text.trim() && text.trim() !== value ? parseDayText(text, order) : null;
+        setHint(day ? describeDay(day, order) : "");
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setHint("");
+      }}
+      onBlur={() => setHint("")}
+    >
+      <DateField
+        ariaLabel={ariaLabel}
+        placeholder={datePlaceholder(order)}
+        value={value}
+        onCommit={(text) => {
+          const ok = onCommit(text);
+          if (ok) setHint("");
+          return ok;
+        }}
+      />
+      <span
+        aria-live="polite"
+        className={cn(
+          "block px-0.5 text-[12px] leading-4 text-[var(--text-secondary)]",
+          hint && "mt-1",
+        )}
+      >
+        {hint}
+      </span>
+    </div>
+  );
+}
+
 function DateCell({ property, value, readOnly, onChange }: CellProps) {
   const config = property.config as any;
   const [open, setOpen] = useState(false);
@@ -823,7 +915,8 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
       else onChange({ ...(v ?? {}), end: null });
       return true;
     }
-    const parsed = parseDateInput(text, locale.order);
+    // The locale's numeric format first, then what people say: "fri", "in 2 weeks", "dec 3".
+    const parsed = parseDayText(text, locale.order);
     if (!parsed) return false;
     setPart(which, parsed);
     return true;
@@ -853,9 +946,9 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
       <PopoverContent className="w-[290px] p-3">
         <div className="flex gap-1.5">
           <div className="flex-1">
-            <DateField
+            <DayField
               ariaLabel="Start date"
-              placeholder={datePlaceholder(locale.order)}
+              order={locale.order}
               value={formatDateInput(v?.start, locale.order)}
               onCommit={(text) => commitDate("start", text)}
             />
@@ -875,9 +968,9 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
         {hasRange ? (
           <div className="mt-1.5 flex gap-1.5">
             <div className="flex-1">
-              <DateField
+              <DayField
                 ariaLabel="End date"
-                placeholder={datePlaceholder(locale.order)}
+                order={locale.order}
                 value={formatDateInput(v?.end, locale.order)}
                 onCommit={(text) => commitDate("end", text)}
               />
@@ -992,11 +1085,41 @@ function DateCell({ property, value, readOnly, onChange }: CellProps) {
 }
 
 function PersonCell({ property, value, readOnly, onChange }: CellProps) {
-  const { members } = useDatabase();
+  const { members, currentUserId, loadedRows } = useDatabase();
   const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  // The picker's order, fixed when it opens so nobody moves under the pointer while it's open.
+  const [rankIds, setRankIds] = useState<string[]>([]);
+  // The highlighted row: the top match while typing, moved with the arrow keys.
+  const [active, setActive] = useState(0);
+  const navigated = useRef(false);
+  const listId = useId();
+  const listRef = useRef<HTMLDivElement | null>(null);
   const selected = (value as string[]) ?? [];
   const single = property.config?.limit === "single";
   const computed = ["created_by", "last_edited_by"].includes(property.type);
+
+  const ranked = useMemo(() => {
+    const at = new Map(rankIds.map((id, i) => [id, i]));
+    return members
+      .map((m, i) => ({ m, key: at.get(m.id) ?? rankIds.length + i }))
+      .sort((a, b) => a.key - b.key)
+      .map(({ m }) => m);
+  }, [members, rankIds]);
+  const q = query.trim().toLowerCase();
+  const matches = ranked.filter((m) => m.name.toLowerCase().includes(q));
+  const optionId = (i: number) => `${listId}-${i}`;
+
+  useEffect(() => {
+    navigated.current = false;
+    setActive(0);
+  }, [query]);
+
+  useEffect(() => {
+    listRef.current
+      ?.querySelector<HTMLElement>(`[id="${CSS.escape(optionId(active))}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   const content = selected.length ? (
     <span className="flex flex-wrap items-center gap-1">
@@ -1019,8 +1142,16 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
 
   if (readOnly || computed) return <span className={cellBase}>{content}</span>;
 
-  const matches = members.filter((m) => m.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const pick = (id: string) =>
+  const changeOpen = (next: boolean) => {
+    if (next) {
+      const uses = (loadedRows?.() ?? []).map((r) => r.values[property.id]);
+      setRankIds(rankPeople(members, currentUserId, uses).map((m) => m.id));
+      setQuery("");
+    }
+    setOpen(next);
+  };
+
+  const pick = (id: string) => {
     onChange(
       single
         ? selected[0] === id
@@ -1030,9 +1161,13 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
           ? selected.filter((s) => s !== id)
           : [...selected, id],
     );
+    if (single) setOpen(false);
+  };
+
+  const highlighted = !!q || navigated.current;
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button type="button" className={cn(cellBase, "text-left")}>
           {content}
@@ -1042,33 +1177,68 @@ function PersonCell({ property, value, readOnly, onChange }: CellProps) {
         <div className="border-b border-[var(--border)] p-2">
           <Input
             autoFocus
+            role="combobox"
             aria-label="Search people"
+            aria-expanded
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              matches.length && highlighted
+                ? optionId(Math.min(active, matches.length - 1))
+                : undefined
+            }
             placeholder="Search for a person…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key !== "Enter" || matches.length !== 1) return;
+              if ((e.key === "ArrowDown" || e.key === "ArrowUp") && matches.length) {
+                e.preventDefault();
+                navigated.current = true;
+                setActive(
+                  (i) => (i + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length,
+                );
+                return;
+              }
+              if (e.key !== "Enter" || !highlighted) return;
               e.preventDefault();
-              pick(matches[0]!.id);
+              const person = matches[active];
+              if (!person) return;
+              pick(person.id);
+              setQuery("");
             }}
           />
         </div>
-        <div className="max-h-[280px] overflow-y-auto easel-scroll p-1">
+        <div
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          aria-label={property.name}
+          aria-multiselectable={!single || undefined}
+          className="max-h-[280px] overflow-y-auto easel-scroll p-1"
+        >
           {matches.length ? null : (
             <p className={pickerEmptyClass}>
-              {query.trim() ? `No people match “${query.trim()}”.` : "No people to choose from."}
+              {q ? `No people match “${query.trim()}”.` : "No people to choose from."}
             </p>
           )}
-          {matches.map((m) => (
+          {matches.map((m, i) => (
             <button
               type="button"
               key={m.id}
-              aria-pressed={selected.includes(m.id)}
+              id={optionId(i)}
+              role="option"
+              tabIndex={-1}
+              aria-selected={selected.includes(m.id)}
+              data-active={highlighted && i === active ? "" : undefined}
               className={pickerRowClass}
               onClick={() => pick(m.id)}
+              onMouseMove={() => setActive(i)}
             >
               <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={20} />
               <span className="truncate">{m.name}</span>
+              {m.id === currentUserId ? (
+                <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">You</span>
+              ) : null}
               {selected.includes(m.id) ? (
                 <Check size={14} className="ml-auto shrink-0 text-[var(--text-secondary)]" />
               ) : null}

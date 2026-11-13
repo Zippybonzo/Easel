@@ -32,13 +32,12 @@ const WEIGHT = { thread: 40, present: 16, involved: 12, sharedWith: 8 } as const
 const RECENT_WEIGHTS = [10, 8, 6, 4, 2];
 export const RECENT_PEOPLE_LIMIT = RECENT_WEIGHTS.length;
 
-const fold = (text: string): string =>
-  text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+const fold = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-const words = (text: string): string[] => fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const words = (text: string): string[] =>
+  fold(text)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
 
 /**
  * How well a person matches a query: every typed word starts a word of their name or username
@@ -57,30 +56,36 @@ export function matchQuality(person: RankablePerson, query: string): MatchQualit
   return null;
 }
 
-/** Boost from the people around the page; higher means more likely the person you mean. */
-export function personBoost(id: string, signals: PeopleSignals = {}): number {
+type SignalSets = {
+  thread: Set<string>;
+  present: Set<string>;
+  involved: Set<string>;
+  sharedWith: Set<string>;
+  recent: readonly string[];
+};
+
+const signalSets = (signals: PeopleSignals): SignalSets => ({
+  thread: new Set(signals.thread ?? []),
+  present: new Set(signals.present ?? []),
+  involved: new Set(signals.involved ?? []),
+  sharedWith: new Set(signals.sharedWith ?? []),
+  recent: (signals.recent ?? []).slice(0, RECENT_WEIGHTS.length),
+});
+
+function boostOf(id: string, sets: SignalSets): number {
   let score = 0;
-  const has = (list: Iterable<string> | undefined) => !!list && setOf(list).has(id);
-  if (has(signals.thread)) score += WEIGHT.thread;
-  if (has(signals.present)) score += WEIGHT.present;
-  if (has(signals.involved)) score += WEIGHT.involved;
-  if (has(signals.sharedWith)) score += WEIGHT.sharedWith;
-  const recentAt = (signals.recent ?? []).slice(0, RECENT_WEIGHTS.length).indexOf(id);
+  if (sets.thread.has(id)) score += WEIGHT.thread;
+  if (sets.present.has(id)) score += WEIGHT.present;
+  if (sets.involved.has(id)) score += WEIGHT.involved;
+  if (sets.sharedWith.has(id)) score += WEIGHT.sharedWith;
+  const recentAt = sets.recent.indexOf(id);
   if (recentAt >= 0) score += RECENT_WEIGHTS[recentAt]!;
   return score;
 }
 
-const sets = new WeakMap<object, Set<string>>();
-function setOf(list: Iterable<string>): Set<string> {
-  if (list instanceof Set) return list as Set<string>;
-  const key = list as unknown as object;
-  let found = sets.get(key);
-  if (!found) {
-    found = new Set(list);
-    sets.set(key, found);
-  }
-  return found;
-}
+/** Boost from the people around the page; higher means more likely the person you mean. */
+export const personBoost = (id: string, signals: PeopleSignals = {}): number =>
+  boostOf(id, signalSets(signals));
 
 /**
  * The people matching `query`, best first. Pure and stable: equal people keep their input
@@ -91,6 +96,7 @@ export function rankPeople<T extends RankablePerson>(
   query: string,
   signals: PeopleSignals = {},
 ): T[] {
+  const sets = signalSets(signals);
   const scored: { person: T; me: number; tier: number; boost: number; index: number }[] = [];
   people.forEach((person, index) => {
     const quality = matchQuality(person, query);
@@ -99,7 +105,7 @@ export function rankPeople<T extends RankablePerson>(
       person,
       me: signals.me && person.id === signals.me ? 1 : 0,
       tier: quality === "word" ? 0 : 1,
-      boost: personBoost(person.id, signals),
+      boost: boostOf(person.id, sets),
       index,
     });
   });

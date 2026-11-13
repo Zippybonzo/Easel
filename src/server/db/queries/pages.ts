@@ -1,3 +1,4 @@
+import { leadWithChanged } from "@/lib/changed-since";
 import { AppError, badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import type { PageStyle } from "@/lib/page-style";
@@ -846,28 +847,52 @@ export async function recordVisit(userId: string, pageId: string): Promise<void>
   ]);
 }
 
+/**
+ * The pages a person visited most recently, with who last edited each and when, so Home can say
+ * "Sam edited · 2h ago" when someone else changed a page after your last look.
+ */
 export async function recentPages(userId: string, limit: number, workspaceId: string) {
   return all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.cover_json, p.kind, p.teamspace_id, v.visited_at
+    `SELECT p.id, p.title, p.icon_json, p.cover_json, p.kind, p.teamspace_id, v.visited_at,
+            p.last_edited_at, p.last_edited_by, COALESCE(u.global_name, u.username) AS editor_name
      FROM page_visits v JOIN pages p ON p.id = v.page_id
+     LEFT JOIN users u ON u.id = p.last_edited_by
      WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0
      ORDER BY v.visited_at DESC LIMIT ?`,
     [userId, workspaceId, limit],
   );
 }
 
-/** Pages other people edited most recently, newest first, with the editor's display name. */
+/**
+ * Pages other people edited most recently, with the editor's display name. Pages you visited
+ * that changed since your last visit come first (`changed_since_visit`), newest first, then the
+ * rest of the latest edits.
+ */
 export async function teammateEdits(userId: string, workspaceId: string, limit: number) {
-  return all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.kind, p.last_edited_at,
-            COALESCE(u.global_name, u.username) AS editor_name
-     FROM pages p JOIN users u ON u.id = p.last_edited_by
-     WHERE p.workspace_id = ? AND p.archived = 0 AND p.last_edited_by != ?
-       AND p.last_edited_at IS NOT NULL
-     ORDER BY p.last_edited_at DESC LIMIT ?`,
-    [workspaceId, userId, limit],
-  );
+  const [changed, latest] = await Promise.all([
+    all<any>(
+      `SELECT p.id, p.title, p.icon_json, p.kind, p.last_edited_at, v.visited_at,
+              COALESCE(u.global_name, u.username) AS editor_name
+       FROM page_visits v JOIN pages p ON p.id = v.page_id
+       JOIN users u ON u.id = p.last_edited_by
+       WHERE v.user_id = ? AND p.workspace_id = ? AND p.archived = 0
+         AND p.last_edited_by != ? AND p.last_edited_at > v.visited_at
+       ORDER BY p.last_edited_at DESC LIMIT ?`,
+      [userId, workspaceId, userId, limit],
+    ),
+    all<any>(
+      `SELECT p.id, p.title, p.icon_json, p.kind, p.last_edited_at,
+              COALESCE(u.global_name, u.username) AS editor_name
+       FROM pages p JOIN users u ON u.id = p.last_edited_by
+       WHERE p.workspace_id = ? AND p.archived = 0 AND p.last_edited_by != ?
+         AND p.last_edited_at IS NOT NULL
+       ORDER BY p.last_edited_at DESC LIMIT ?`,
+      [workspaceId, userId, limit],
+    ),
+  ]);
+  return leadWithChanged(changed, latest, limit);
 }
+
 
 export async function toggleFavorite(userId: string, pageId: string): Promise<boolean> {
   const existing = await db().query.pageFavorites.findFirst({

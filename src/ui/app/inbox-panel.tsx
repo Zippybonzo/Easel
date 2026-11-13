@@ -17,6 +17,7 @@ import { Skeleton } from "../skeleton";
 import { Tooltip } from "../tooltip";
 import { headerButtonClass } from "./header-button";
 import { InboxRow, useInboxActions } from "./inbox-list";
+import { sameThreadUnread } from "./inbox-target";
 import { loadInbox, patchInbox, patchInboxUnread, readInbox, subscribeInbox } from "./inbox-store";
 import { useWorkspace } from "./providers";
 
@@ -113,12 +114,12 @@ export function InboxPanel({
 
   const openItem = useCallback(
     (item: InboxItem, event: React.MouseEvent) => {
-      void markRead(item);
+      void markRead(item, sameThreadUnread(items ?? [], item));
       const plain =
         event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
       if (plain) onClose();
     },
-    [markRead, onClose],
+    [items, markRead, onClose],
   );
 
   if (!present) return null;

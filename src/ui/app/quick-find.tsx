@@ -43,6 +43,7 @@ import { useToast } from "../toast";
 import { type NavIntent, announceNavigation } from "./nav-intent";
 import { PageContextMenu } from "./page-actions";
 import { resolveTheme, useTheme, useWorkspace } from "./providers";
+import { matchRecents } from "./quick-find-match";
 
 type RecentItem = {
   id: string;
@@ -127,6 +128,10 @@ export function QuickFind({
   const [teamspaces, setTeamspaces] = useState<Teamspace[]>([]);
   const previewCache = useRef<PreviewCache>(new Map());
   const [target, setTarget] = useState<{ pageId: string; blockId: string } | null>(null);
+  // Set once the person moves the highlight themselves (arrows, pointer); search results that
+  // arrive afterwards leave it where they put it.
+  const userMoved = useRef(false);
+  const localIds = useRef<string[]>([]);
   // Radix only hands focus back to a Dialog trigger, and quick find opens from a shortcut, so
   // it remembers where focus was (often the caret in a page title) and returns it there.
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -191,11 +196,22 @@ export function QuickFind({
           if (requestId !== searchRequest.current) return;
           setHits(res.hits);
           setSearchFailed(false);
-          setValue(res.hits[0] ? `page:${res.hits[0].pageId}` : "action:create-from-query");
+          // A recent page that matched while you typed is already highlighted; keep it, and
+          // keep wherever you moved the highlight yourself.
+          const local = localIds.current;
+          setValue((current) => {
+            if (userMoved.current) return current;
+            if (local[0])
+              return current.startsWith("page:") && local.includes(current.slice(5))
+                ? current
+                : `page:${local[0]}`;
+            const first = res.hits[0];
+            return first ? `page:${first.pageId}` : "action:create-from-query";
+          });
         } catch {
           if (requestId !== searchRequest.current) return;
           setHits([]);
-          setValue("");
+          setValue((current) => (localIds.current.length ? current : ""));
           setSearchFailed(true);
         } finally {
           if (requestId === searchRequest.current) setLoading(false);
@@ -206,12 +222,33 @@ export function QuickFind({
 
   useEffect(() => () => search.cancel(), [search]);
 
+  // Pages you visited recently that match what you typed, shown at once above the server's
+  // results. Filters the recents can't answer (creator, edit date) leave them out.
+  const local = useMemo(() => {
+    if (!query.trim() || filters.createdBy || filters.after) return [];
+    return matchRecents(
+      recent.filter(
+        (r) =>
+          (!filters.kind || (r.kind ?? "page") === filters.kind) &&
+          (!filters.teamspace || r.teamspace_id === filters.teamspace.id),
+      ),
+      query,
+    );
+  }, [query, recent, filters]);
+  localIds.current = local.map((r) => r.id);
+  const firstLocal = local[0]?.id;
+
   useEffect(() => {
+    userMoved.current = false;
     const requestId = ++searchRequest.current;
     setLoading(!!query.trim());
     setSearchFailed(false);
     search(query, filters, requestId);
   }, [query, filters, search]);
+
+  useEffect(() => {
+    if (firstLocal && !userMoved.current) setValue(`page:${firstLocal}`);
+  }, [firstLocal]);
 
   const retrySearch = useCallback(() => {
     const requestId = ++searchRequest.current;
@@ -275,16 +312,22 @@ export function QuickFind({
     return { id: selectedPageId, title: "", icon: null, kind: "page" };
   }, [selectedPageId, hits, recent, teamspaceNames]);
 
+  // The server's results, less the recent pages already listed above them.
+  const serverHits = useMemo(() => {
+    const shown = new Set(local.map((r) => r.id));
+    return shown.size ? hits.filter((hit) => !shown.has(hit.pageId)) : hits;
+  }, [hits, local]);
+
   const grouped = useMemo(() => {
     const buckets = new Map<string, SearchHit[]>();
-    for (const hit of hits) {
+    for (const hit of serverHits) {
       const key = bucketFor(hit.lastEditedAt);
       const list = buckets.get(key);
       if (list) list.push(hit);
       else buckets.set(key, [hit]);
     }
     return [...buckets.entries()];
-  }, [hits]);
+  }, [serverHits]);
 
   const activeFilterCount =
     (filters.titleOnly ? 1 : 0) +
@@ -325,6 +368,11 @@ export function QuickFind({
               }}
               onKeyDown={(e) => {
                 if (e.defaultPrevented) return;
+                if (
+                  ["ArrowDown", "ArrowUp", "Home", "End", "PageDown", "PageUp"].includes(e.key) ||
+                  (e.ctrlKey && ["n", "p", "j", "k"].includes(e.key))
+                )
+                  userMoved.current = true;
                 if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
                   e.preventDefault();
                   openContextMenuAt(
@@ -507,8 +555,10 @@ export function QuickFind({
 
               <div className="flex min-h-0 flex-1">
                 <Command.List
-                  className="easel-scroll min-w-0 flex-1 overflow-y-auto p-1.5 transition-opacity duration-[var(--dur-hover)] ease-[var(--ease-out)]"
-                  style={{ opacity: searching && loading && hits.length ? 0.5 : 1 }}
+                  className="easel-scroll min-w-0 flex-1 overflow-y-auto p-1.5"
+                  onPointerMove={() => {
+                    userMoved.current = true;
+                  }}
                 >
                   <Command.Empty className="flex flex-col items-center gap-2 px-3 py-10 text-center text-[13px] text-[var(--text-secondary)]">
                     {searchFailed ? (
@@ -546,8 +596,49 @@ export function QuickFind({
                     </Command.Group>
                   ) : null}
 
+                  {searching && local.length ? (
+                    <Command.Group heading="Recently visited" className={groupClass}>
+                      {local.map((r) => (
+                        <ResultRow
+                          key={r.id}
+                          id={r.id}
+                          title={r.title}
+                          icon={parseIcon(r.icon_json)}
+                          kind={r.kind ?? "page"}
+                          crumb={crumbFor(
+                            r.teamspace_id ? teamspaceNames.get(r.teamspace_id) : undefined,
+                            [],
+                          )}
+                          query={query}
+                          onOpenChange={onOpenChange}
+                          onSelect={() =>
+                            openPage({
+                              id: r.id,
+                              title: r.title ?? "",
+                              icon: parseIcon(r.icon_json),
+                              kind: r.kind,
+                            })
+                          }
+                        />
+                      ))}
+                      {searchFailed ? (
+                        <div className="px-2 py-2">
+                          <ErrorNotice compact title="Search failed" onRetry={retrySearch} />
+                        </div>
+                      ) : null}
+                    </Command.Group>
+                  ) : null}
+
                   {grouped.map(([bucket, list]) => (
-                    <Command.Group key={bucket} heading={bucket} className={groupClass}>
+                    <Command.Group
+                      key={bucket}
+                      heading={bucket}
+                      className={cn(
+                        groupClass,
+                        "transition-opacity duration-[var(--dur-hover)] ease-[var(--ease-out)]",
+                      )}
+                      style={{ opacity: searching && loading ? 0.5 : 1 }}
+                    >
                       {list.map((hit) => (
                         <ResultRow
                           key={hit.pageId}
@@ -577,7 +668,7 @@ export function QuickFind({
 
                   {searching && !searchFailed && !(loading && !hits.length) ? (
                     <>
-                      {!hits.length && !loading ? (
+                      {!hits.length && !local.length && !loading ? (
                         <p className="px-2 pb-1 pt-3 text-[13px] text-[var(--text-secondary)]">
                           No results for “{query.trim()}”
                         </p>
@@ -585,7 +676,8 @@ export function QuickFind({
                       <Command.Group
                         className={cn(
                           groupClass,
-                          hits.length > 0 && "mt-1 border-t border-[var(--border)] pt-1",
+                          (hits.length > 0 || local.length > 0) &&
+                            "mt-1 border-t border-[var(--border)] pt-1",
                         )}
                       >
                         <ActionItem

@@ -1,9 +1,25 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiPost } from "@/lib/fetcher";
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useToast } from "../toast";
+import {
+  type MadeMove,
+  type MoveResult,
+  announceMoves,
+  requestMove,
+  sameParent,
+  undoMoves,
+} from "./move-undo";
 
 export type DropZone = "before" | "after" | "inside";
 
@@ -25,6 +41,8 @@ type SidebarDndValue = DragState & {
   hover: (id: string, zone: DropZone) => void;
   leave: (id: string) => void;
   drop: (target: MoveTarget) => Promise<boolean>;
+  /** Where the last drag was dropped (null when it was cancelled). */
+  lastDropTarget: () => Element | null;
 };
 
 const SidebarDndContext = createContext<SidebarDndValue>({
@@ -36,6 +54,7 @@ const SidebarDndContext = createContext<SidebarDndValue>({
   hover: () => {},
   leave: () => {},
   drop: async () => false,
+  lastDropTarget: () => null,
 });
 
 export const useSidebarDnd = () => useContext(SidebarDndContext);
@@ -48,6 +67,7 @@ export function SidebarDndProvider({
   onMoved: () => void | Promise<void>;
 }) {
   const { toast } = useToast();
+  const router = useRouter();
   const [state, setState] = useState<DragState>({
     draggingId: null,
     overId: null,
@@ -55,10 +75,24 @@ export function SidebarDndProvider({
   });
   const draggingRef = useRef<string | null>(null);
   draggingRef.current = state.draggingId;
+  const dropTarget = useRef<Element | null>(null);
 
   const begin = useCallback((id: string) => {
+    dropTarget.current = null;
     setState({ draggingId: id, overId: null, zone: null });
   }, []);
+
+  // Remember where a drop lands (before any row's own handler runs), so rows that opened while
+  // the page was dragged over them can close again when it went somewhere else.
+  const dragging = !!state.draggingId;
+  useEffect(() => {
+    if (!dragging) return;
+    const onDrop = (event: DragEvent) => {
+      dropTarget.current = event.target instanceof Element ? event.target : null;
+    };
+    document.addEventListener("drop", onDrop, true);
+    return () => document.removeEventListener("drop", onDrop, true);
+  }, [dragging]);
 
   const end = useCallback(() => {
     setState({ draggingId: null, overId: null, zone: null });
@@ -79,8 +113,9 @@ export function SidebarDndProvider({
       const pageId = draggingRef.current;
       setState({ draggingId: null, overId: null, zone: null });
       if (!pageId) return false;
+      let result: MoveResult;
       try {
-        await apiPost(`/api/pages/${pageId}/move`, target);
+        result = await requestMove(pageId, target);
       } catch {
         toast("Couldn't move the page", { tone: "error" });
         return false;
@@ -88,18 +123,98 @@ export function SidebarDndProvider({
       try {
         await onMoved();
       } catch {}
+      const to = { parentType: target.parentType, parentId: target.parentId };
+      // Reordering among siblings needs no word; a new parent gets the same toast as Move to.
+      if (result.from && !sameParent(result.from, to)) {
+        const made: MadeMove[] = [{ id: pageId, from: result.from, to }];
+        announceMoves(made, () => router.refresh());
+        const undo = async () => {
+          try {
+            await undoMoves(made);
+          } catch (error) {
+            toast(
+              error instanceof Error && error.message
+                ? error.message
+                : "Couldn't move the page back",
+              { tone: "error" },
+            );
+          }
+          try {
+            await onMoved();
+          } catch {}
+          announceMoves(made, () => router.refresh());
+        };
+        toast(`Moved to ${result.to.title}`, {
+          action: { label: "Undo", onClick: () => void undo() },
+        });
+      }
       return true;
     },
-    [onMoved, toast],
+    [onMoved, router, toast],
   );
 
+  const lastDropTarget = useCallback(() => dropTarget.current, []);
+
   const value = useMemo(
-    () => ({ ...state, begin, end, hover, leave, drop }),
-    [state, begin, end, hover, leave, drop],
+    () => ({ ...state, begin, end, hover, leave, drop, lastDropTarget }),
+    [state, begin, end, hover, leave, drop, lastDropTarget],
   );
 
   return <SidebarDndContext.Provider value={value}>{children}</SidebarDndContext.Provider>;
 }
+
+/** How long a closed row waits under a dragged page before it opens. */
+export const SPRING_OPEN_MS = 600;
+
+/**
+ * Lets a closed row open while a page is held over its middle, so you can drop deep into the
+ * tree without letting go. Rows opened this way close again if the page lands somewhere else.
+ * `wrapperRef` goes on the element holding the row and its children.
+ */
+export function useSpringOpen(open: () => void, close: () => void) {
+  const { draggingId, lastDropTarget } = useSidebarDnd();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openedByDrag = useRef(false);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const actions = useRef({ open, close });
+  actions.current = { open, close };
+
+  const cancel = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  }, []);
+
+  /** Call on every drag-over: `armed` when the page is over the middle of a closed row. */
+  const arm = useCallback(
+    (armed: boolean) => {
+      if (!armed) return cancel();
+      if (timer.current) return;
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        openedByDrag.current = true;
+        actions.current.open();
+      }, SPRING_OPEN_MS);
+    },
+    [cancel],
+  );
+
+  useEffect(() => {
+    if (draggingId) return;
+    cancel();
+    if (!openedByDrag.current) return;
+    openedByDrag.current = false;
+    const landed = lastDropTarget();
+    if (!landed || !wrapperRef.current?.contains(landed)) actions.current.close();
+  }, [draggingId, cancel, lastDropTarget]);
+
+  useEffect(() => cancel, [cancel]);
+
+  return { wrapperRef, arm, cancel };
+}
+
+/** Whether a dragleave really left `element`, rather than moving onto one of its children. */
+export const leftElement = (event: React.DragEvent, element: HTMLElement | null) =>
+  !(event.relatedTarget instanceof Node && element?.contains(event.relatedTarget));
 
 export function zoneFromEvent(
   event: React.DragEvent,
