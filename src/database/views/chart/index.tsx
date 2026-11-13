@@ -10,12 +10,13 @@ import { SkeletonChain } from "@/ui/reveal";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import { aggregationLabels } from "../../types";
 import type { ChartOptions } from "../../types";
 import { useDatabase } from "../../ui/context";
 import { FilterEditor } from "../../ui/filter-editor";
+import { chartDefaults } from "../dashboard/config";
 import { ChartCanvas, type ChartData, formatValue, hasChartData } from "./chart-canvas";
 import { ChartSettingsPanel } from "./chart-settings";
 import { CHART_HEIGHTS, CHART_TYPES } from "./chart-types";
@@ -119,6 +120,29 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
       cancelled = true;
     };
   }, [database?.pageId, view?.id, filterKey, optionsKey, attempt]);
+
+  // A chart whose property was deleted (or never set) picks the most telling one left, the way a
+  // new dashboard chart does, instead of collapsing into a single "All" bar.
+  const xMissing =
+    !!database &&
+    options.chartType !== "number" &&
+    !database.properties.some((p) => p.id === options.xAxis?.propertyId);
+  const healed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!xMissing || readOnly || !database || !view || healed.current === view.id) return;
+    healed.current = view.id;
+    const picked = chartDefaults(
+      database.properties.filter((p) => p.type !== "title"),
+      options.chartType === "line" ? "line" : options.chartType === "donut" ? "donut" : "bar",
+    ).xAxis;
+    if (!picked.propertyId) return;
+    void updateView({
+      options: {
+        ...options,
+        xAxis: { ...options.xAxis, propertyId: picked.propertyId, bucket: picked.bucket },
+      },
+    });
+  }, [xMissing, readOnly, view?.id]);
 
   if (!database || !view) return null;
 

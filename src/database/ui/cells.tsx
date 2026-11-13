@@ -940,6 +940,7 @@ function FilesCell({ value, readOnly, onChange }: CellProps) {
               target="_blank"
               rel="noopener noreferrer"
               className="max-w-[120px] truncate text-[12px] underline decoration-[var(--text-quaternary)] underline-offset-2"
+              title={file?.name}
             >
               {file?.name ?? "File"}
             </a>
@@ -1098,7 +1099,10 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
           className="flex items-center gap-1 rounded-[3px] bg-[var(--bg-hover)] px-1 text-[12px]"
         >
           <PageIcon icon={pageRefs.get(id)?.icon} size={14} />
-          <span className="max-w-[140px] truncate underline decoration-[var(--text-quaternary)] underline-offset-2">
+          <span
+            className="max-w-[140px] truncate underline decoration-[var(--text-quaternary)] underline-offset-2"
+            title={pageRefs.get(id)?.title || undefined}
+          >
             {pageRefs.get(id)?.title ?? "Untitled"}
           </span>
         </span>

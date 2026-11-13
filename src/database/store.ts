@@ -1012,6 +1012,9 @@ export function useDatabaseData(databaseId: string, options: DatabaseDataOptions
       }
       const { view, localState } = live.current;
       const current = resultRef.current;
+      // A quiet reload or a live update can bring the new row in before this request returns;
+      // adding it again would show it twice (and break React's keys).
+      if (current?.rows.some((row) => row.id === created.row.id)) return created.row;
       if (current && !current.groups && !(view?.sorts.length || localState.sorts?.length)) {
         const rows = [...current.rows];
         const at = index === undefined ? rows.length : Math.min(index, rows.length);

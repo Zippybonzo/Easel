@@ -91,7 +91,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                   openRow(row.id);
                 }}
                 // The shadow is a class, not an inline style, so hover and the rings can add to it.
-                className="easel-row-in flex cursor-pointer flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 has-[input:focus]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)] has-[input:focus]:ring-[var(--accent-ring)]"
+                className="easel-row-in flex cursor-pointer flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)] has-[input:focus]:shadow-[var(--shadow-focus)]"
                 style={
                   selection.selected.has(row.id)
                     ? { backgroundImage: "linear-gradient(var(--accent-bg), var(--accent-bg))" }
