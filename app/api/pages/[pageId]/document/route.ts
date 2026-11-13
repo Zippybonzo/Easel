@@ -3,6 +3,7 @@ import { json, parseBody, requireAuthContext, route } from "@/server/api/handler
 import { getAuth } from "@/server/auth/current-user";
 import { waitUntil } from "@/server/cf";
 import { db } from "@/server/db/client";
+import { requireNotTrashed } from "@/server/db/queries/pages";
 import { pageDocuments } from "@/server/db/schema";
 import { replaceDocument } from "@/server/durable-objects/client";
 import { syncPageFileRefs } from "@/server/files";
@@ -33,6 +34,7 @@ export const PUT = route(async (request, { params }) => {
   const { pageId } = await params;
   const { user } = await requireAuthContext();
   await requirePermission(user, pageId, "edit");
+  await requireNotTrashed(pageId);
   const { blocks } = await parseBody(request, z.object({ blocks: z.array(z.any()) }));
   await replaceDocument(pageId, blocks, user.id);
   await syncPageFileRefs(pageId, { blocks }, user);

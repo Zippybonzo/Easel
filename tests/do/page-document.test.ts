@@ -13,7 +13,7 @@ const MESSAGE_CUSTOM = 5;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS workspace (id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'active')`,
-  `CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, workspace_id TEXT, last_edited_at TEXT, last_edited_by TEXT, updated_at TEXT, icon_json TEXT, cover_json TEXT, description TEXT)`,
+  `CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, workspace_id TEXT, last_edited_at TEXT, last_edited_by TEXT, updated_at TEXT, icon_json TEXT, cover_json TEXT, description TEXT, archived INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS page_versions (id TEXT PRIMARY KEY, page_id TEXT NOT NULL, snapshot_json TEXT, properties_json TEXT, title TEXT, icon_json TEXT, cover_json TEXT, description TEXT, plain_text TEXT, created_by TEXT, created_at TEXT NOT NULL, reason TEXT NOT NULL DEFAULT 'interval')`,
   `CREATE TABLE IF NOT EXISTS property_values (page_id TEXT NOT NULL, property_id TEXT NOT NULL, value_json TEXT, PRIMARY KEY (page_id, property_id))`,
   `CREATE TABLE IF NOT EXISTS page_documents (page_id TEXT PRIMARY KEY, snapshot_json TEXT, yjs_state BLOB, plain_text TEXT, snapshot_version TEXT, updated_at TEXT)`,
@@ -302,6 +302,7 @@ describe("PageDocument durable object", () => {
     for (const [id, title] of [
       ["page-sync", "Sync"],
       ["page-readonly", "Read only"],
+      ["page-trashed", "Trashed"],
       ["page-restore", "Restore"],
     ])
       await env.DB.prepare(
@@ -355,6 +356,37 @@ describe("PageDocument durable object", () => {
       .bind("page-readonly")
       .first<{ plain_text: string }>();
     expect(row?.plain_text ?? "").not.toContain("viewer should not write");
+    socket.close();
+  });
+
+  it("drops an editor's updates while the page is in Trash, and says so", async () => {
+    const socket = await connect("page-trashed", "edit");
+    const denied = new Promise<string>((resolve) => {
+      socket.addEventListener("message", (event) => {
+        const data = event.data;
+        if (typeof data === "string") return;
+        const decoder = decoding.createDecoder(new Uint8Array(data as ArrayBuffer));
+        if (decoding.readVarUint(decoder) === MESSAGE_AUTH) {
+          decoding.readVarUint(decoder);
+          resolve(decoding.readVarString(decoder));
+        }
+      });
+    });
+    await stubFor("page-trashed").fetch("https://do/archived", {
+      method: "POST",
+      body: JSON.stringify({ archived: true }),
+      headers: { "content-type": "application/json" },
+    });
+
+    const doc = new Y.Doc();
+    appendParagraph(doc, "typed after trashing");
+    socket.send(syncUpdate(doc));
+
+    const reason = await Promise.race([
+      denied,
+      new Promise<string>((r) => setTimeout(() => r("timeout"), 4000)),
+    ]);
+    expect(reason).toContain("Trash");
     socket.close();
   });
 

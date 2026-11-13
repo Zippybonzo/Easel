@@ -11,7 +11,14 @@ export const NO_ACCESS_TITLE = "No access";
 
 const PAGE_WORKSPACE_TTL_MS = 60_000;
 
-export type PageRef = { id: string; title: string; icon?: any; noAccess?: true };
+export type PageRef = {
+  id: string;
+  title: string;
+  icon?: any;
+  noAccess?: true;
+  /** In Trash: relations keep the link (a restore brings it back) but don't show it. */
+  archived?: true;
+};
 export type FileRef = { id: string; name: string; mime: string; noAccess?: true };
 
 export async function workspaceOfPage(pageId: string | null | undefined): Promise<string | null> {
@@ -111,8 +118,13 @@ export async function fetchPages(
   const readable = visible ? unique.filter((id) => visible.has(id)) : unique;
   if (workspaceId !== null)
     for (const slice of chunked(readable, workspaceId ? 89 : 90)) {
-      const rows = await all<{ id: string; title: string; icon_json: string | null }>(
-        `SELECT id, title, icon_json FROM pages WHERE ${workspaceId ? "workspace_id = ? AND " : ""}id IN (${placeholders(slice)})`,
+      const rows = await all<{
+        id: string;
+        title: string;
+        icon_json: string | null;
+        archived: number;
+      }>(
+        `SELECT id, title, icon_json, archived FROM pages WHERE ${workspaceId ? "workspace_id = ? AND " : ""}id IN (${placeholders(slice)})`,
         workspaceId ? [workspaceId, ...slice] : slice,
       );
       for (const r of rows)
@@ -120,6 +132,7 @@ export async function fetchPages(
           id: r.id,
           title: r.title || "Untitled",
           icon: r.icon_json ? JSON.parse(r.icon_json) : null,
+          ...(r.archived ? { archived: true as const } : {}),
         });
     }
   if (visible)

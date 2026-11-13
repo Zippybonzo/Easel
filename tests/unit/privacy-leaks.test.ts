@@ -182,3 +182,31 @@ describe("marking notifications read", () => {
     expect((await listNotifications("bob", "ws-default", true)).length).toBe(0);
   });
 });
+
+describe("pages in Trash", () => {
+  it("refuse edits through the API and open read-only over the socket", async () => {
+    const { PATCH } = await import("@app/api/pages/[pageId]/route");
+    const { PUT } = await import("@app/api/pages/[pageId]/document/route");
+    const { admitPageSocket } = await import("@/server/ws");
+    await seedPage(env, "gone", { createdBy: "alice", archived: true });
+    await seedPage(env, "live", { createdBy: "alice" });
+    signIn("alice");
+    expect((await call(PATCH, { params: { pageId: "gone" }, body: { title: "x" } })).status).toBe(
+      409,
+    );
+    expect((await call(PUT, { params: { pageId: "gone" }, body: { blocks: [] } })).status).toBe(
+      409,
+    );
+    expect((await call(PATCH, { params: { pageId: "live" }, body: { title: "x" } })).status).toBe(
+      200,
+    );
+    expect(await admitPageSocket({ id: "alice" }, "gone")).toMatchObject({
+      ok: true,
+      readOnly: true,
+    });
+    expect(await admitPageSocket({ id: "alice" }, "live")).toMatchObject({
+      ok: true,
+      readOnly: false,
+    });
+  });
+});

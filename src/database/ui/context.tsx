@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 import type { DatabaseDTO, PropertyDTO, RowDTO } from "../types";
 
 export type DatabaseMember = { id: string; name: string; avatarUrl: string | null };
-export type PageRefLite = { id: string; title: string; icon: any };
+export type PageRefLite = { id: string; title: string; icon: any; archived?: true };
 export type FileRefLite = { id: string; name: string; mime: string };
 
 export type DatabaseContextValue = {

@@ -24,6 +24,7 @@ export const relationProperty: PropertyCore<RelationConfig, RelationValue> = {
   isEmpty: (v) => !v || v.length === 0,
   toText: (v, _cfg, ctx) =>
     (v ?? [])
+      .filter((id) => !ctx?.pages?.get(id)?.archived)
       .map((id) => ctx?.pages?.get(id)?.title ?? "")
       .filter(Boolean)
       .join(", "),
@@ -46,7 +47,10 @@ export const relationProperty: PropertyCore<RelationConfig, RelationValue> = {
   },
   serialise: (v, _cfg, ctx) => ({
     json: v ?? [],
-    text: (v ?? []).map((id) => ctx?.pages?.get(id)?.title ?? id).join(", "),
+    text: (v ?? [])
+      .filter((id) => !ctx?.pages?.get(id)?.archived)
+      .map((id) => ctx?.pages?.get(id)?.title ?? id)
+      .join(", "),
     number: (v ?? []).length,
     date: null,
     dateEnd: null,

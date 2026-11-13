@@ -5,10 +5,11 @@ import { all, db } from "../db/client";
 import { chunked } from "../db/in-list";
 import { loadProperties } from "../db/queries/database";
 import { loadView } from "../db/queries/database";
-import { lookupContext } from "../db/queries/lookup";
+import { lookupContext, workspaceOfPage } from "../db/queries/lookup";
 import { loadRows, queryRows } from "../db/queries/rows";
 import { pageDocuments, pages } from "../db/schema";
 import { filterVisiblePageIds } from "../permissions/resolve";
+import { getWorkspaceById } from "../tenancy/workspaces";
 import { rowsToCsv } from "./csv";
 import { blocksToHtml, esc, pageToHtml } from "./html";
 import { type Block, pageToMarkdown } from "./markdown";
@@ -91,9 +92,13 @@ export async function exportDatabaseCsv(
   databaseId: string,
   viewId: string | null,
   viewer: SessionUser | null,
+  options: { timezone?: string } = {},
 ): Promise<{ name: string; content: string }> {
   const props = await loadProperties(databaseId);
   const view = viewId ? await loadView(viewId) : null;
+  // Date filters such as "This week" mean the same days they show in the view.
+  const workspaceId = view?.filter ? await workspaceOfPage(databaseId) : null;
+  const workspace = workspaceId ? await getWorkspaceById(workspaceId) : null;
   const result = await queryRows({
     databaseId,
     filter: view?.filter ?? null,
@@ -103,6 +108,8 @@ export async function exportDatabaseCsv(
     // "Me" filters in a saved view mean whoever exports it.
     userId: viewer?.id ?? null,
     viewer,
+    timezone: options.timezone,
+    weekStart: workspace?.settingsJson.startWeekOn,
   });
   const visible = view?.visibleProperties
     ? props.filter((p) => view.visibleProperties!.includes(p.id) || p.type === "title")

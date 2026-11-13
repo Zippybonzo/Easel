@@ -107,9 +107,16 @@ describe("CSV export of a view filtered to me", () => {
       values: { [who.id]: ["bob"] },
     });
     const view = await createView({ databaseId, layout: "table", actorId: "alice" });
-    await updateView(view.id, {
-      filter: { op: "and", conditions: [{ property: who.id, operator: "contains", value: "@me" }] },
-    });
+    await updateView(
+      view.id,
+      {
+        filter: {
+          op: "and",
+          conditions: [{ property: who.id, operator: "contains", value: "@me" }],
+        },
+      },
+      "alice",
+    );
     const { sessionUserById } = await import("@/server/files");
     const viewer = await sessionUserById("alice");
     const csv = await exportDatabaseCsv(databaseId, view.id, viewer);

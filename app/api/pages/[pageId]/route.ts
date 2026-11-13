@@ -3,7 +3,13 @@ import { compactPageStyle, resolvePageStyle, zPageStyle } from "@/lib/page-style
 import { zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
-import { archivePage, getPage, requirePage, updatePage } from "@/server/db/queries/pages";
+import {
+  archivePage,
+  getPage,
+  requireNotTrashed,
+  requirePage,
+  updatePage,
+} from "@/server/db/queries/pages";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import { setPageLock } from "@/server/durable-objects/client";
 import { syncPageFileRefs } from "@/server/files";
@@ -44,6 +50,7 @@ export const PATCH = route(async (request, { params }) => {
   const { pageId } = await params;
   const { user } = await requireAuthContext();
   const level = await requirePermission(user, pageId, "edit");
+  await requireNotTrashed(pageId);
   const patch = await parseBody(request, patchBody);
   if (patch.locked !== undefined && level !== "full")
     throw forbidden("Only people with full access can lock a page");

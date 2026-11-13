@@ -556,20 +556,8 @@ export function ShareDialog({
                   }}
                 />
               </label>
-              <label className="flex items-center justify-between text-[14px]">
-                Allow duplicate as template
-                <Switch
-                  checked={publish.allowDuplicate}
-                  onCheckedChange={async (v) => {
-                    setPublish((p) => ({ ...p, allowDuplicate: v }));
-                    await apiPost(`/api/pages/${pageId}/publish`, {
-                      slug: publish.slug,
-                      allowSearchEngines: publish.allowSearchEngines,
-                      allowDuplicate: v,
-                    });
-                  }}
-                />
-              </label>
+              {/* No "Allow duplicate as template" switch: public pages have no Duplicate button
+                  yet, so it would promise something that doesn't happen. The stored flag is kept. */}
             </div>
           ) : null}
         </DialogBody>

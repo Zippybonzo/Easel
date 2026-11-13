@@ -681,7 +681,11 @@ function TopbarImpl({
                       <MenuItem onSelect={printPage}>PDF</MenuItem>
                       {page.kind === "database" ? (
                         <MenuItem
-                          onSelect={() => window.open(`/api/databases/${page.id}/export.csv`)}
+                          onSelect={() =>
+                            window.open(
+                              `/api/databases/${page.id}/export.csv?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`,
+                            )
+                          }
                         >
                           CSV
                         </MenuItem>

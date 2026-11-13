@@ -3,13 +3,13 @@ import { SESSION_COOKIE } from "./auth/constants";
 import { type SessionUser, readSession, toSessionUser } from "./auth/session";
 import { type EaselEnv, env, runWithEnv } from "./cf";
 import { admitRoom } from "./collab/rooms";
-import { db } from "./db/client";
+import { db, first } from "./db/client";
 import { workspaceOfPage } from "./db/queries/lookup";
 import { users } from "./db/schema";
 import { pageDocStub, presenceStub, roomStub } from "./durable-objects/client";
 import { resolvePagePermission } from "./permissions";
 import { activeRoleIn } from "./permissions/targets";
-import { type PermissionLevel, atLeast } from "./permissions/types";
+import { type PermissionLevel, atLeast, lowest } from "./permissions/types";
 
 const readCookie = (request: Request, name: string): string | null => {
   const header = request.headers.get("cookie");
@@ -39,11 +39,16 @@ export async function admitPageSocket(
   if (!(await activeRoleIn(user, workspaceId))) return REFUSED;
   const level = await resolvePagePermission(user as SessionUser, pageId);
   if (level === "none") return REFUSED;
+  // A page in Trash opens read-only: the connection stays, but its edits are dropped.
+  const trashed = !!(await first("SELECT 1 AS ok FROM pages WHERE id = ? AND archived = 1", [
+    pageId,
+  ]));
+  const effective: PermissionLevel = trashed ? lowest(level, "view") : level;
   return {
     ok: true,
-    level,
+    level: effective,
     workspaceId,
-    readOnly: !atLeast(level, "edit"),
+    readOnly: !atLeast(effective, "edit"),
   };
 }
 

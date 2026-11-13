@@ -43,6 +43,14 @@ export async function setPageLock(pageId: string, locked: boolean): Promise<void
   });
 }
 
+export async function setPageArchived(pageId: string, archived: boolean): Promise<void> {
+  await pageDocStub(pageId).fetch("https://do/archived", {
+    method: "POST",
+    body: JSON.stringify({ archived }),
+    headers: { "content-type": "application/json" },
+  });
+}
+
 export async function forceSnapshot(pageId: string): Promise<void> {
   await pageDocStub(pageId).fetch(`https://do/snapshot?pageId=${pageId}`);
 }

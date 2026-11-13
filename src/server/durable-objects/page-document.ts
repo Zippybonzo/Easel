@@ -104,6 +104,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
   private bytesSinceCompact = 0;
   private dirty = false;
   private locked = false;
+  // Set while the page is in Trash, so tabs that were open before it was trashed stop writing.
+  private archived = false;
   private seeded = false;
   private lastVersionAt = 0;
   private hadEditors = false;
@@ -153,6 +155,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
         "lastVersionAt",
         "dirty",
         "locked",
+        "archived",
         "seeded",
         "occupiedAt",
       ]);
@@ -161,6 +164,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       this.lastVersionAt = (meta.get("lastVersionAt") as number | undefined) ?? 0;
       this.dirty = (meta.get("dirty") as boolean | undefined) ?? false;
       this.locked = (meta.get("locked") as boolean | undefined) ?? false;
+      this.archived = (meta.get("archived") as boolean | undefined) ?? false;
       this.seeded = (meta.get("seeded") as boolean | undefined) ?? false;
       this.alarmAt = (await this.ctx.storage.getAlarm()) ?? 0;
     });
@@ -190,11 +194,17 @@ export class PageDocument extends DurableObject<EaselEnv> {
     if (Date.now() - (attachment.memberCheckedAt ?? 0) < MEMBERSHIP_RECHECK_MS) return true;
     if (!this.pageId || attachment.userId === "anonymous") return false;
     const row = await this.env.DB.prepare(
-      "SELECT m.status AS status FROM pages p JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = ? WHERE p.id = ?",
+      "SELECT m.status AS status, p.archived AS archived FROM pages p JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = ? WHERE p.id = ?",
     )
       .bind(attachment.userId, this.pageId)
-      .first<{ status: string }>();
+      .first<{ status: string; archived: number }>();
     if (row?.status !== "active") return false;
+    // Catches pages trashed along with a parent, which get no direct signal.
+    const archived = row.archived === 1;
+    if (archived !== this.archived) {
+      this.archived = archived;
+      await this.ctx.storage.put("archived", archived);
+    }
     ws.serializeAttachment({ ...attachment, memberCheckedAt: Date.now() } satisfies Attachment);
     return true;
   }
@@ -518,6 +528,12 @@ export class PageDocument extends DurableObject<EaselEnv> {
       this.releaseDoc();
       return Response.json({ ok: true });
     }
+    if (url.pathname.endsWith("/archived")) {
+      const body = (await request.json()) as { archived: boolean };
+      this.archived = body.archived;
+      await this.ctx.storage.put("archived", body.archived);
+      return Response.json({ ok: true });
+    }
     if (url.pathname.endsWith("/lock")) {
       const body = (await request.json()) as { locked: boolean };
       this.locked = body.locked;
@@ -620,7 +636,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
       return;
     }
 
-    const readOnly = !attachment || !["edit", "full"].includes(attachment.role) || this.locked;
+    const readOnly =
+      !attachment || !["edit", "full"].includes(attachment.role) || this.locked || this.archived;
 
     switch (messageType) {
       case MESSAGE_SYNC: {
@@ -633,7 +650,14 @@ export class PageDocument extends DurableObject<EaselEnv> {
           return;
         if (readOnly && syncType !== syncProtocol.messageYjsSyncStep1) {
           if (syncType === syncProtocol.messageYjsUpdate)
-            this.sendDenied(ws, this.locked ? "This page is locked" : "You have view-only access");
+            this.sendDenied(
+              ws,
+              this.archived
+                ? "This page is in Trash. Restore it to edit."
+                : this.locked
+                  ? "This page is locked"
+                  : "You have view-only access",
+            );
           return;
         }
         const encoder = encoding.createEncoder();

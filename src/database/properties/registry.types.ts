@@ -141,7 +141,7 @@ export type PropertyCore<Config = any, Value = any> = {
 
 export type LookupCtx = {
   users?: Map<string, { id: string; name: string; avatarUrl?: string | null }>;
-  pages?: Map<string, { id: string; title: string; icon?: any }>;
+  pages?: Map<string, { id: string; title: string; icon?: any; archived?: true }>;
   files?: Map<string, { id: string; name: string; mime: string }>;
   options?: SelectOptionDTO[];
   property?: PropertyDTO;

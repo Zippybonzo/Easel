@@ -1430,6 +1430,8 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
   const [results, setResults] = useState<{ id: string; title: string; icon: any }[]>([]);
   const [loaded, setLoaded] = useState(false);
   const ids = (value as string[]) ?? [];
+  // Rows in Trash stay linked, so a restore brings them back, but they aren't shown.
+  const shown = ids.filter((id) => !pageRefs.get(id)?.archived);
 
   useEffect(() => registerPageRefs(ids), [ids.join(",")]);
 
@@ -1454,9 +1456,9 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
     };
   }, [open, query, property.config?.targetDatabaseId]);
 
-  const content = ids.length ? (
+  const content = shown.length ? (
     <span className="flex flex-wrap gap-1">
-      {ids.map((id) => (
+      {shown.map((id) => (
         <span
           key={id}
           className="flex items-center gap-1 rounded-[3px] bg-[var(--bg-hover)] px-1 text-[12px]"

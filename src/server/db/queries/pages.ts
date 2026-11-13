@@ -10,6 +10,7 @@ import { cache } from "react";
 import { recordPageView } from "../../analytics";
 import type { SessionUser } from "../../auth/session";
 import { localGet, localSet } from "../../cache/local";
+import { env, waitUntil } from "../../cf";
 import {
   changedRecord,
   publishResync,
@@ -17,6 +18,7 @@ import {
   publishRowsLazily,
 } from "../../collab/database";
 import { notifyPagesChanged } from "../../collab/pages-changed";
+import { setPageArchived } from "../../durable-objects/client";
 import { copyPageFileRefs } from "../../files";
 import { descendantPageIds } from "../../permissions/materialise";
 import {
@@ -24,7 +26,7 @@ import {
   filterVisiblePageIds,
   resolvePagePermission,
 } from "../../permissions/resolve";
-import { enqueue } from "../../queue/producer";
+import { enqueue, enqueueMany } from "../../queue/producer";
 import { getQuotas, getWorkspaceById } from "../../tenancy/workspaces";
 import { all, db, first } from "../client";
 import { chunked } from "../in-list";
@@ -142,6 +144,12 @@ export async function assertPageCapacity(workspaceId: string, adding = 1): Promi
       { quota: "pages", limit: maxPages },
     );
   localSet(key, count + adding, PAGE_COUNT_TTL_MS);
+}
+
+/** A page in Trash is read-only until it is restored. */
+export async function requireNotTrashed(pageId: string): Promise<void> {
+  if ((await requirePage(pageId)).archived)
+    throw new AppError("conflict", "This page is in Trash. Restore it to edit.");
 }
 
 export async function createPage(input: CreatePageInput): Promise<PageRow> {
@@ -414,6 +422,11 @@ export async function archivePage(
   });
   await enqueue({ type: "archive_subtree", pageId, archived, actorId });
   await enqueue({ type: "index_page", pageId });
+  // Tabs already open on this page stop (or resume) writing; new ones are admitted read-only.
+  if (env().PAGE_DOC)
+    waitUntil(
+      setPageArchived(pageId, archived).catch((e) => console.error("archive signal failed", e)),
+    );
   // Rollups in other databases count this row only while it is live.
   if (target?.parentType === "database" && target.parentId)
     await enqueue({ type: "recompute", databaseId: target.parentId, pageIds: [pageId], depth: 0 });
@@ -444,6 +457,9 @@ export async function archiveSubtree(
       })
       .where(inArray(pages.id, slice));
   }
+  // Sub-pages leave search with the parent and come back with it on restore.
+  for (const slice of chunked(ids, 100))
+    await enqueueMany(slice.map((id) => ({ type: "index_page" as const, pageId: id })));
   return ids.length;
 }
 

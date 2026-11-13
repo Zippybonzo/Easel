@@ -166,7 +166,7 @@ describe("public page urls", () => {
     ).toContain("Roadmap");
   });
 
-  it("links children to their own public url and leaves the rest as text", async () => {
+  it("links published children and keeps unpublished ones, titles included, off the page", async () => {
     await seedPage(env, "a-kid", {
       parentType: "page",
       parentId: "a-road",
@@ -186,7 +186,7 @@ describe("public page urls", () => {
     });
     const hrefs = hrefsOf(tree);
     expect(hrefs).toEqual(["/p/easel/kid"]);
-    expect(textsOf(tree)).toContain("Private kid");
+    expect(textsOf(tree)).not.toContain("Private kid");
   });
 
   it("returns the public path when publishing", async () => {
