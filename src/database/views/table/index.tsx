@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiPost } from "@/lib/fetcher";
+import { apiPatch, apiPost } from "@/lib/fetcher";
 import { dragDropAnimation } from "@/lib/motion";
 import { ChevronDown, ChevronRight, GripVertical, Plus } from "@/ui/icons";
 import {
@@ -38,6 +38,7 @@ import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { orderedSelection, spanInBand } from "../../ui/marquee";
 import { type RowAction, deleteRows } from "../../ui/row-operations";
+import { NUMBER_FORMAT_NAMES } from "../../ui/suggest";
 import { pressedOn, stickyTopFor, useMarquee } from "../../ui/use-marquee";
 import { useRowActions } from "../../ui/use-row-actions";
 import { GroupCount, GroupLabel, newRowClass } from "../shared";
@@ -97,6 +98,7 @@ import {
   type GridTextCtx,
   copyMatrix,
   inverseOf,
+  pastedNumberFormats,
   planClear,
   planPaste,
 } from "./paste";
@@ -168,8 +170,16 @@ const columnWidth = (property: PropertyDTO, view: ViewDTO | null): number =>
 
 export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolean }) {
   const { database, view, rows, groups, aggregations, updateView } = store;
-  const { readOnly, openRow, members, pageRefs, fileRefs, updateValue, currentUserId } =
-    useDatabase();
+  const {
+    readOnly,
+    openRow,
+    members,
+    pageRefs,
+    fileRefs,
+    updateValue,
+    currentUserId,
+    rowsComplete,
+  } = useDatabase();
   const { toast } = useToast();
   const rowActions = useRowActions();
   const gridId = useId();
@@ -660,8 +670,21 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       toast("Nothing here can take that paste");
       return;
     }
+    // A plain Number column that gets its first "45%" or "$12" by paste shows that way, as typing does.
+    const adopt =
+      rowsComplete?.() && !section.hasMore
+        ? pastedNumberFormats(matrix, anchor.c, visibleProps, section.rows, plan)
+        : [];
     try {
       const { created } = await write(plan.updates, plan.creates);
+      const adopted: string[] = [];
+      for (const { property, format } of adopt) {
+        try {
+          await apiPatch(`/api/properties/${property.id}`, { config: { format } });
+          adopted.push(`${property.name} as ${NUMBER_FORMAT_NAMES[format] ?? "number"}`);
+        } catch {}
+      }
+      if (adopted.length) store.refresh();
       const lastRow =
         plan.range.r1 < section.rows.length
           ? section.rows[plan.range.r1]?.id
@@ -682,6 +705,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
         created.length ? `${created.length} new ${created.length === 1 ? "row" : "rows"}` : "",
         plan.skipped ? `${plan.skipped} skipped` : "",
         truncated ? "load all rows to paste further" : "",
+        adopted.length ? `showing ${adopted.join(", ")}` : "",
       ].filter(Boolean);
       toast(
         `Pasted ${cells} ${cells === 1 ? "cell" : "cells"}${notes.length ? ` · ${notes.join(" · ")}` : ""}`,

@@ -1,5 +1,5 @@
 import { describeDay, parseDayText } from "@/database/date-input";
-import { parseCellText, parseDateText } from "@/database/views/table/paste";
+import { parseCellText, parseDateText, pastedNumberFormats } from "@/database/views/table/paste";
 import { describe, expect, it } from "vitest";
 
 // Friday 13 November 2026, mid-morning.
@@ -100,5 +100,28 @@ describe("pasting dates into a default-format column", () => {
     expect(parseCellText(dmy, "3/4/2026", ctx)).toMatchObject({
       value: { start: "2026-04-03T00:00:00.000Z" },
     });
+  });
+});
+
+describe("pasted percent and money in a plain Number column", () => {
+  const num = {
+    id: "n",
+    type: "number",
+    name: "Share",
+    config: { format: "number", showAs: "number" },
+  } as any;
+  const row = (id: string, v: unknown = null) => ({ id, values: { n: v } }) as any;
+  it("adopts the typed format when nothing else holds a number", () => {
+    const rows = [row("a"), row("b")];
+    const plan = { updates: [{ pageId: "a", values: { n: 0.4 } }] };
+    expect(pastedNumberFormats([["Share"], ["40%"], ["5%"]], 0, [num], rows, plan)).toEqual([
+      { property: num, format: "percent" },
+    ]);
+  });
+  it("leaves a column alone that already has numbers, mixed formats or bare numbers", () => {
+    const plan = { updates: [] };
+    expect(pastedNumberFormats([["40%"]], 0, [num], [row("a", 3)], plan)).toEqual([]);
+    expect(pastedNumberFormats([["40%"], ["$5"]], 0, [num], [row("a")], plan)).toEqual([]);
+    expect(pastedNumberFormats([["40%"], ["5"]], 0, [num], [row("a")], plan)).toEqual([]);
   });
 });

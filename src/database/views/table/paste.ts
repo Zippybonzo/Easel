@@ -3,9 +3,11 @@ import { type DateOrder, parseDateInput } from "@/ui/date-picker";
 import { parseDayText } from "../../date-input";
 import { zonedMidnight } from "../../properties/_util";
 import { type DateValue, formatDateValue } from "../../properties/date";
+import type { NumberFormat } from "../../properties/number";
 import { propertyType } from "../../properties/registry";
 import type { LookupCtx } from "../../properties/registry.types";
 import type { PropertyDTO, RowDTO } from "../../types";
+import { typedNumberFormat } from "../../ui/suggest";
 import { type CellPos, type GridRange, tileMatrix } from "./grid";
 
 export type GridMember = { id: string; name: string; username?: string | null };
@@ -315,6 +317,43 @@ export function planPaste(input: {
     skipped,
     range: { r0: input.anchor.r, r1: lastRow, c0: input.anchor.c, c1: lastCol },
   };
+}
+
+/**
+ * Plain Number columns whose first value is arriving as "45%" or "$12": they should show that
+ * way. Only when nothing outside the paste already holds a number, so existing data keeps
+ * its format. `rows` are every row of the section; `plan` says which ones the paste replaces.
+ */
+export function pastedNumberFormats(
+  matrix: string[][],
+  anchorCol: number,
+  properties: PropertyDTO[],
+  rows: RowDTO[],
+  plan: Pick<PastePlan, "updates">,
+): { property: PropertyDTO; format: NumberFormat }[] {
+  const out: { property: PropertyDTO; format: NumberFormat }[] = [];
+  const replaced = new Set(plan.updates.map((u) => u.pageId));
+  matrix[0]?.forEach((_, j) => {
+    const property = properties[anchorCol + j];
+    if (!property || property.type !== "number") return;
+    const config = property.config ?? {};
+    if ((config.format ?? "number") !== "number" || (config.showAs ?? "number") !== "number")
+      return;
+    if (rows.some((r) => !replaced.has(r.id) && typeof r.values[property.id] === "number")) return;
+    // A header line ("Amount") is not a number and says nothing; a bare "12" beside "45%" means
+    // the column is mixed, so it stays plain.
+    const formats = new Set(
+      matrix
+        .map((line) => line[j]?.trim())
+        .filter(
+          (t): t is string => !!t && typeof propertyType("number").parse(t, config) === "number",
+        )
+        .map(typedNumberFormat),
+    );
+    const [only] = formats;
+    if (formats.size === 1 && only) out.push({ property, format: only });
+  });
+  return out;
 }
 
 export function planClear(input: {
