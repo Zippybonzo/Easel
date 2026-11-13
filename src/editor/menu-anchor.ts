@@ -16,13 +16,15 @@ const EDGE = 8;
 export function blockMenuAnchor(
   block: Box,
   text: Box | null,
-  viewport: { width: number; height: number },
+  viewport: { width: number; height: number; left?: number },
   menu = { width: 240, height: 360 },
 ): { x: number; y: number } {
   const height = Math.min(menu.height, viewport.height * 0.7);
   const top = Math.min(Math.max(block.top, EDGE), viewport.height - EDGE - 40);
+  // `left` is where the page's own area starts, so the menu never lands on the sidebar.
   const leftX = block.left - GAP - menu.width;
-  if (leftX >= EDGE && top + height <= viewport.height) return { x: leftX, y: top };
+  if (leftX >= (viewport.left ?? 0) + EDGE && top + height <= viewport.height)
+    return { x: leftX, y: top };
 
   const rightX = Math.min(text?.right ?? block.right, block.right) + GAP;
   if (rightX + menu.width <= viewport.width - EDGE && top + height <= viewport.height) {

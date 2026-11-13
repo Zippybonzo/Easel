@@ -9,6 +9,15 @@ describe("blockMenuAnchor", () => {
     expect(a).toEqual({ x: 500 - 10 - 240, y: 200 });
   });
 
+  it("doesn't open over the sidebar: a short line gets it on its right instead", () => {
+    const a = blockMenuAnchor(
+      { left: 406, top: 300, right: 1114, bottom: 330 },
+      { left: 406, top: 300, right: 446, bottom: 330 },
+      { width: 1280, height: 800, left: 240 },
+    );
+    expect(a).toEqual({ x: 456, y: 300 });
+  });
+
   it("opens right of a short line when the left is cramped", () => {
     const a = blockMenuAnchor(
       { left: 100, top: 200, right: 700, bottom: 230 },

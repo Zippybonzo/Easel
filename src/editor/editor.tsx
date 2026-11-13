@@ -666,6 +666,7 @@ function CollaborativeEditor({
     const at = blockMenuAnchor(whole, text, {
       width: window.innerWidth,
       height: window.innerHeight,
+      left: document.getElementById("easel-main")?.getBoundingClientRect().left ?? 0,
     });
     anchor.dispatchEvent(
       new MouseEvent("contextmenu", {

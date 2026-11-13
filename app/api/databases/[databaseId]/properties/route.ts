@@ -27,10 +27,10 @@ export const POST = route(async (request, { params }) => {
   const { databaseId } = await params;
   const { user } = await requireAuthContext();
   await requirePermission(user, databaseId, "edit");
-  const raw = await request
+  const raw = (await request
     .clone()
     .json()
-    .catch(() => null);
+    .catch(() => null)) as { properties?: unknown } | null;
   if (raw && Array.isArray(raw.properties)) {
     // Several at once (a pasted sheet's columns): created in order, all or none.
     const { properties: list } = await parseBody(

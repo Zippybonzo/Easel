@@ -1004,7 +1004,7 @@ export function PageView({
             }}
             type="button"
             onClick={() => void setLocked(false)}
-            className="easel-hover easel-page-action flex h-[22px] items-center gap-1 rounded-[6px] px-1.5 text-[12px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+            className="easel-hover easel-page-action order-first -ml-1.5 flex h-[22px] items-center gap-1 rounded-[6px] px-1.5 text-[12px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
           >
             <Lock size={12} /> Locked
           </button>
@@ -1015,7 +1015,7 @@ export function PageView({
             ref={(el) => {
               lockedRef.current = el;
             }}
-            className="easel-page-action flex items-center gap-1 px-1.5 text-[12px]"
+            className="easel-page-action order-first -ml-1.5 flex items-center gap-1 px-1.5 text-[12px]"
           >
             <Lock size={12} /> Locked
           </span>
