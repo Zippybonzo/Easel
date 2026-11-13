@@ -95,7 +95,7 @@ export function MenuItem({
     <DropdownMenu.Item
       className={cn(
         menuItemClass,
-        destructive ? "text-[var(--danger)]" : "text-[var(--text-primary)]",
+        destructive ? "text-[var(--danger-text)]" : "text-[var(--text-primary)]",
         className,
       )}
       data-danger={destructive ? "" : undefined}
@@ -214,7 +214,7 @@ export function MenuRadioItem({
 
 export function MenuLabel({ children }: { children: ReactNode }) {
   return (
-    <DropdownMenu.Label className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+    <DropdownMenu.Label className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
       {children}
     </DropdownMenu.Label>
   );

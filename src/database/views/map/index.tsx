@@ -1,6 +1,8 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { apiPost } from "@/lib/fetcher";
+import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ChevronDown, Loader2, MapPin, MapPinOff, Maximize, X } from "@/ui/icons";
 import {
@@ -12,6 +14,7 @@ import {
   MenuTrigger,
 } from "@/ui/menu";
 import { PageIcon } from "@/ui/page-icon";
+import { useToast } from "@/ui/toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
@@ -54,6 +57,11 @@ export function MapView({ store }: { store: DatabaseStore }) {
   const [showUnlocated, setShowUnlocated] = useState(false);
   const fitted = useRef<string | null>(null);
   const interacted = useRef(false);
+  // The pin a keyboard opened its card from, so closing the card puts focus back on it.
+  const opener = useRef<HTMLElement | null>(null);
+  const [cardFocus, setCardFocus] = useState(false);
+  const [addingPlace, setAddingPlace] = useState(false);
+  const { toast } = useToast();
 
   const placeProperties = useMemo(
     () => (database?.properties ?? []).filter((p) => p.type === "place"),
@@ -159,24 +167,64 @@ export function MapView({ store }: { store: DatabaseStore }) {
     [visiblePoints, viewport?.zoom],
   );
 
+  const closeCard = useCallback(() => {
+    setSelected(null);
+    setCardFocus(false);
+    const pin = opener.current;
+    opener.current = null;
+    if (pin?.isConnected && document.activeElement?.closest("[data-pin-card]")) pin.focus();
+  }, []);
+
   useEffect(() => {
     if (!selected) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelected(null);
+      if (event.key === "Escape") closeCard();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected]);
+  }, [selected, closeCard]);
 
   if (!database || !view) return null;
+
+  // The obvious next step, taken in one click: make the Place property and map by it.
+  const addPlaceProperty = async () => {
+    setAddingPlace(true);
+    try {
+      const { property } = await apiPost<{ property: PropertyDTO }>(
+        `/api/databases/${database.pageId}/properties`,
+        { name: "Place", type: "place" },
+      );
+      await store.updateView({ options: { placeProperty: property.id } });
+      await store.refresh();
+    } catch (e) {
+      toast((e as Error).message || "Couldn’t add a Place property", { tone: "error" });
+      setAddingPlace(false);
+    }
+  };
 
   if (!placeProperty)
     return (
       <EmptyState
         compact
         icon={<MapPin size={16} />}
-        title="No place property"
-        description="Add a Place property to this database to see its rows on a map."
+        title="Nothing to map yet"
+        description={
+          readOnly
+            ? "Rows show up here as pins once this database has a Place property."
+            : "Pins come from a Place property. Add one, then give each row a location."
+        }
+        action={
+          readOnly ? undefined : (
+            <Button
+              size="sm"
+              variant="outline"
+              loading={addingPlace}
+              onClick={() => void addPlaceProperty()}
+            >
+              <MapPin size={14} aria-hidden /> Add a Place property
+            </Button>
+          )
+        }
       />
     );
 
@@ -192,6 +240,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
       setSelected([cluster.points[0]!.id]);
       return;
     }
+    opener.current = null;
     const target = fitBounds(cluster.points, viewport.width, viewport.height, {
       padding: 90,
       maxZoom: MAX_ZOOM,
@@ -204,6 +253,13 @@ export function MapView({ store }: { store: DatabaseStore }) {
     } else {
       setSelected(cluster.points.map((p) => p.id));
     }
+  };
+
+  const openPin = (id: string, event: React.MouseEvent<HTMLButtonElement>) => {
+    // detail is 0 for a click made with Enter or Space: that card takes focus.
+    opener.current = event.detail === 0 ? event.currentTarget : null;
+    setCardFocus(event.detail === 0);
+    setSelected([id]);
   };
 
   const total = store.total;
@@ -247,7 +303,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
         {loadingMore ? (
           <Loader2
             size={14}
-            className="easel-spin mx-1.5 text-[var(--text-tertiary)]"
+            className="easel-spin mx-1.5 text-[var(--text-secondary)]"
             aria-label="Loading rows"
           />
         ) : loadFailed ? (
@@ -277,7 +333,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
           )}
         >
           <MapPinOff size={14} aria-hidden /> No location
-          <span className="tabular-nums text-[var(--text-tertiary)]">
+          <span className="tabular-nums text-[var(--text-secondary)]">
             {unlocated.length.toLocaleString("en-GB")}
             {hasMore ? "+" : ""}
           </span>
@@ -285,7 +341,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
       </div>
 
       {capped && total > PIN_CAP ? (
-        <div className="text-[12px] text-[var(--text-tertiary)]">
+        <div className="text-[12px] text-[var(--text-secondary)]">
           Showing the first {PIN_CAP.toLocaleString("en-GB")} pins of{" "}
           {total.toLocaleString("en-GB")} rows.
         </div>
@@ -299,7 +355,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
           description="Rows with a location show up here as pins."
         />
       ) : (
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-sm:flex-col">
           <div className="relative min-w-0 flex-1">
             <SlippyMap
               viewport={viewport}
@@ -325,7 +381,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
                         data-map-control
                         aria-label={`${cluster.count} rows, zoom in`}
                         onClick={() => onClusterClick(cluster)}
-                        className="easel-hover absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--accent-fill)] text-[13px] font-medium tabular-nums text-white outline-none ring-4 ring-[var(--accent-bg)] focus-visible:ring-[var(--accent-ring)]"
+                        className="easel-hover absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--accent-fill)] text-[13px] font-medium tabular-nums text-white ring-4 ring-[var(--accent-bg)] focus-visible:outline-offset-4"
                         style={{ left: at.x, top: at.y }}
                       >
                         {cluster.count}
@@ -338,7 +394,7 @@ export function MapView({ store }: { store: DatabaseStore }) {
                         active={selected?.includes(cluster.points[0]!.id) ?? false}
                         x={at.x}
                         y={at.y}
-                        onClick={() => setSelected([cluster.points[0]!.id])}
+                        onClick={(event) => openPin(cluster.points[0]!.id, event)}
                       />
                     );
                   })
@@ -353,8 +409,9 @@ export function MapView({ store }: { store: DatabaseStore }) {
                   y={anchor.y}
                   width={size.width}
                   height={size.height}
+                  autoFocus={cardFocus}
                   onOpen={(id) => openRow(id)}
-                  onClose={() => setSelected(null)}
+                  onClose={closeCard}
                   onChange={(rowId, propertyId, value) => updateValue(rowId, propertyId, value)}
                 />
               ) : null}
@@ -373,10 +430,10 @@ export function MapView({ store }: { store: DatabaseStore }) {
           {showUnlocated ? (
             <aside
               aria-label="Rows with no location"
-              className="flex max-h-[min(70vh,600px)] min-h-[320px] w-[240px] shrink-0 flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)]"
+              className="flex max-h-[min(70vh,600px)] min-h-[320px] w-[240px] shrink-0 flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] max-sm:max-h-[320px] max-sm:min-h-0 max-sm:w-full"
               style={{ boxShadow: "var(--shadow-card)" }}
             >
-              <div className="flex h-9 shrink-0 items-center gap-1.5 pl-3 pr-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+              <div className="flex h-9 shrink-0 items-center gap-1.5 pl-3 pr-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
                 No location
                 <span className="tabular-nums">{unlocated.length.toLocaleString("en-GB")}</span>
                 <button
@@ -438,7 +495,7 @@ function PropertyPicker({
           type="button"
           className={cn(toolbarButtonClass, "disabled:cursor-default disabled:opacity-100")}
         >
-          <span className="text-[var(--text-tertiary)]">{label}</span>
+          <span className="text-[var(--text-secondary)]">{label}</span>
           <span className="max-w-[140px] truncate text-[var(--text-primary)]">
             {value?.name ?? "None"}
           </span>
@@ -478,7 +535,7 @@ function Pin({
   active: boolean;
   x: number;
   y: number;
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const fill = pinColor(color);
   const pin = (
@@ -494,7 +551,8 @@ function Pin({
       style={{ left: x, top: y }}
     >
       <span
-        className="flex h-[30px] w-[30px] items-center justify-center rounded-full border-2 border-white text-white transition-transform duration-[var(--dur-fade)] group-hover:scale-110 group-focus-visible:scale-110 group-focus-visible:ring-2 group-focus-visible:ring-[var(--accent-ring)]"
+        // The ring is an outline: the pin's inline shadow would hide a ring utility.
+        className="flex h-[30px] w-[30px] items-center justify-center rounded-full border-2 border-white text-white outline-[var(--accent)] transition-transform duration-[var(--dur-fade)] group-hover:scale-110 group-focus-visible:scale-110 group-focus-visible:outline-2 group-focus-visible:outline-offset-2"
         style={{
           background: fill,
           boxShadow: "rgba(15, 15, 15, 0.25) 0 2px 6px",
@@ -527,10 +585,12 @@ function PinCard({
   y,
   width,
   height,
+  autoFocus,
   onOpen,
   onClose,
   onChange,
 }: {
+  autoFocus?: boolean;
   rows: RowDTO[];
   database: PropertyDTO[];
   visibleIds: string[];
@@ -548,12 +608,19 @@ function PinCard({
   );
   const left = Math.min(Math.max(8, x - CARD_WIDTH / 2), Math.max(8, width - CARD_WIDTH - 8));
   const placeAbove = y > 190 || y > height / 2;
+  const card = useRef<HTMLDivElement | null>(null);
+  const first = rows[0]?.id;
+  useEffect(() => {
+    if (autoFocus && first) card.current?.querySelector<HTMLElement>("[data-open-row]")?.focus();
+  }, [autoFocus, first]);
   return (
     <div
+      ref={card}
       role="dialog"
-      aria-label="Row details"
+      aria-label={rows.length === 1 ? rows[0]!.title || "Untitled" : `${rows.length} rows here`}
       data-map-control
       data-map-scroll
+      data-pin-card
       className="easel-scroll absolute z-20 max-h-[300px] cursor-default overflow-y-auto rounded-[12px] bg-[var(--bg-primary)] p-1"
       style={{
         width: CARD_WIDTH,
@@ -603,6 +670,7 @@ function PinCard({
               ) : null}
               <button
                 type="button"
+                data-open-row
                 onClick={() => onOpen(row.id)}
                 className="easel-hover easel-press mt-2 flex h-7 w-full items-center justify-center rounded-[8px] bg-[var(--bg-hover)] text-[14px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-active)]"
               >

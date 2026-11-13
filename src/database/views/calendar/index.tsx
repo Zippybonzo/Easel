@@ -26,7 +26,7 @@ import { EntriesContextMenu } from "@/ui/menu-entries";
 import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import { useDatabase } from "../../ui/context";
 import { RowContextMenu } from "../../ui/row-context-menu";
@@ -40,8 +40,21 @@ const HEADER_HEIGHT = 28;
 const MAX_LANES = 3;
 const MIN_MONTH_LANES = 2;
 const NO_END = "__none";
+// Arrow keys on a focused event move it, as dragging does: a day sideways, a week up or down.
+const KEY_DAYS: Record<string, number> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -7,
+  ArrowDown: 7,
+};
 
 const startOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+// Days are UTC midnights (how all-day dates are stored), so today is the viewer's own date
+// written that way, not the UTC date, which is a day off for part of every day.
+const localToday = () => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+};
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -49,8 +62,9 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, updateView, createRow, setDateWindow } = store;
   const { openRow, updateValue, readOnly } = useDatabase();
   const { workspace } = useWorkspace();
-  const [cursor, setCursor] = useState(() => new Date());
+  const [cursor, setCursor] = useState(localToday);
   const [overflowDay, setOverflowDay] = useState<string | null>(null);
+  const hintId = useId();
 
   const dateProperty = useMemo(
     () =>
@@ -130,7 +144,12 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
       Math.min(MAX_LANES, Math.max(0, ...layoutWeek(weekDays, rows, spans).map((s) => s.lane + 1))),
     ),
   );
-  const today = dayKey(new Date());
+  const today = dayKey(localToday());
+  // A page made on a day opens at once, so it can be named straight away.
+  const newOn = async (key: string) => {
+    const row = await createRow({ [dateProperty.id]: { start: `${key}T00:00:00.000Z` } });
+    if (row) openRow(row.id);
+  };
   const eventsOn = (day: Date) => {
     const n = dayNumber(day.toISOString());
     return rows.filter((r) => {
@@ -139,6 +158,8 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
     });
   };
 
+  // Created and edited times can be shown on a calendar but not moved.
+  const movable = !readOnly && dateProperty.type === "date";
   const moveEvent = async (rowId: string, fromDay: number, toDay: number) => {
     const row = rows.find((r) => r.id === rowId);
     const delta = toDay - fromDay;
@@ -152,6 +173,11 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
 
   return (
     <div className="flex flex-col">
+      <span id={hintId} hidden>
+        {movable
+          ? "Press Enter to open it. The left and right arrows move it by a day, up and down by a week."
+          : "Press Enter to open it."}
+      </span>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="min-w-0 truncate text-[16px] font-semibold">
           {cursor.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}
@@ -176,7 +202,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
           <button
             type="button"
             className={toolbarButtonClass}
-            onClick={() => setCursor(new Date())}
+            onClick={() => setCursor(localToday())}
           >
             Today
           </button>
@@ -271,7 +297,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
             {shownLabels.map((d) => (
               <div
                 key={d}
-                className="px-2 pb-1.5 text-right text-[12px] text-[var(--text-tertiary)]"
+                className="px-2 pb-1.5 text-right text-[12px] text-[var(--text-secondary)]"
               >
                 {DAY_LABELS[d]}
               </div>
@@ -324,23 +350,28 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                             type: "item",
                             label: `New page on ${dayLabel}`,
                             icon: <CalendarPlus size={15} />,
-                            onSelect: () =>
-                              createRow({ [dateProperty.id]: { start: `${key}T00:00:00.000Z` } }),
+                            onSelect: () => void newOn(key),
                           },
                           { type: "separator" },
                           {
                             type: "item",
                             label: "Go to today",
                             icon: <CalendarDays size={15} />,
-                            onSelect: () => setCursor(new Date()),
+                            onSelect: () => setCursor(localToday()),
                           },
                         ]}
                       >
                         <div
                           className={cn(
-                            "group border-b border-r border-[var(--border)] p-1 last:border-r-0",
+                            // A container, so its “+” can step aside when the day is too narrow for it.
+                            "group @container border-b border-r border-[var(--border)] p-1 last:border-r-0",
                             weekend && "bg-[color-mix(in_srgb,var(--bg-sidebar)_50%,transparent)]",
                           )}
+                          // Double-clicking an empty part of a day makes a page on it (the “+” does too).
+                          onDoubleClick={(e) => {
+                            if (readOnly || (e.target as HTMLElement).closest("button")) return;
+                            void newOn(key);
+                          }}
                           onDragOver={(e) => e.preventDefault()}
                           onDrop={async (e) => {
                             e.preventDefault();
@@ -356,26 +387,23 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                                 type="button"
                                 className={cn(
                                   iconButtonSmClass,
-                                  "easel-hover-reveal text-[var(--text-tertiary)]",
+                                  "easel-hover-reveal text-[var(--text-tertiary)] @max-[44px]:hidden",
                                 )}
-                                onClick={() =>
-                                  createRow({
-                                    [dateProperty.id]: { start: `${key}T00:00:00.000Z` },
-                                  })
-                                }
+                                onClick={() => void newOn(key)}
                                 aria-label={`New page on ${dayLabel}`}
                               >
                                 <Plus size={14} />
                               </button>
                             ) : null}
                             <span
+                              aria-current={key === today ? "date" : undefined}
                               className={cn(
                                 "ml-auto flex h-5 min-w-5 items-center justify-center rounded-full text-[13px] tabular-nums",
                                 key === today
                                   ? "bg-[var(--danger-fill)] px-1 font-medium text-white"
                                   : inMonth
-                                    ? "text-[var(--text-secondary)]"
-                                    : "text-[var(--text-tertiary)]",
+                                    ? "text-[var(--text-primary)]"
+                                    : "text-[var(--text-secondary)]",
                               )}
                             >
                               {day.getUTCDate()}
@@ -389,6 +417,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                               <PopoverTrigger asChild>
                                 <button
                                   type="button"
+                                  aria-label={`+${hiddenCount} more on ${dayLabel}`}
                                   className="easel-hover absolute rounded-[4px] px-1.5 py-0.5 text-left text-[12px] font-medium tabular-nums text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
                                   style={{
                                     top: HEADER_HEIGHT + MAX_LANES * LANE_HEIGHT,
@@ -429,7 +458,24 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                       <RowContextMenu key={`${s.row.id}:${weekKey}`} rowId={s.row.id}>
                         <button
                           type="button"
-                          draggable={!readOnly}
+                          data-event={s.row.id}
+                          draggable={movable}
+                          aria-describedby={hintId}
+                          onKeyDown={(e) => {
+                            const delta = KEY_DAYS[e.key];
+                            if (!movable || !delta || e.altKey || e.metaKey || e.ctrlKey) return;
+                            const span = spans.get(s.row.id);
+                            if (!span) return;
+                            e.preventDefault();
+                            void moveEvent(s.row.id, span.start, span.start + delta);
+                            // Into another week it is another element: keep the focus on the event.
+                            const id = s.row.id;
+                            requestAnimationFrame(() =>
+                              document
+                                .querySelector<HTMLElement>(`[data-event="${CSS.escape(id)}"]`)
+                                ?.focus(),
+                            );
+                          }}
                           onDragStart={(e) => {
                             const rect = e.currentTarget.getBoundingClientRect();
                             const cell = rect.width / s.colSpan;
@@ -443,7 +489,7 @@ export function CalendarView({ store }: { store: DatabaseStore }) {
                           onClick={() => openRow(s.row.id)}
                           className={cn(
                             "pointer-events-auto absolute flex h-[22px] items-center gap-1 bg-[var(--bg-primary)] px-1.5 text-left text-[13px] text-[var(--text-primary)] shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--accent-ring)]",
-                            readOnly ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
+                            movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
                             s.continuesBefore ? "rounded-l-none" : "rounded-l-[4px]",
                             s.continuesAfter ? "rounded-r-none" : "rounded-r-[4px]",
                           )}

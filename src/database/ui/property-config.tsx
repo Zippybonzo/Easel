@@ -6,7 +6,7 @@ import { Button, iconButtonSmClass } from "@/ui/button";
 import { Chip, Dot } from "@/ui/chip";
 import { ColorGrid } from "@/ui/color-picker";
 import { useConfirm } from "@/ui/confirm";
-import { GripVertical, MoreHorizontal, Plus, Trash2 } from "@/ui/icons";
+import { ArrowDown, ArrowUp, GripVertical, MoreHorizontal, Plus, Trash2 } from "@/ui/icons";
 import { Input, Select, Switch } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -50,14 +50,15 @@ const fieldSelectClass =
 const switchRowClass = "flex min-h-[30px] items-center justify-between gap-3 text-[14px]";
 
 const addRowClass =
-  "easel-hover flex h-7 w-full items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]";
+  "easel-hover flex h-7 w-full items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 
+/** A label over its control; a real <label>, so the select or field inside is named by it. */
 function ConfigField({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="px-0.5 text-[12px] font-medium text-[var(--text-tertiary)]">{label}</span>
+    <label className="flex flex-col gap-1">
+      <span className="px-0.5 text-[12px] font-medium text-[var(--text-secondary)]">{label}</span>
       {children}
-    </div>
+    </label>
   );
 }
 
@@ -352,6 +353,30 @@ function OptionsEditor({ property, store }: { property: PropertyDTO; store: Data
     }
   };
 
+  // The alternative to dragging an option: one place up or down, or (status) another group.
+  const moveOption = (option: SelectOptionDTO, by: -1 | 1) => {
+    const list = optionsIn(isStatus ? (option.group ?? groups[0]!.id) : groups[0]!.id);
+    const from = list.findIndex((o) => o.id === option.id);
+    const to = from + by;
+    if (from < 0 || to < 0 || to >= list.length) return;
+    const siblings = list.filter((o) => o.id !== option.id);
+    const before = siblings[to - 1]?.sortIndex;
+    const after = siblings[to]?.sortIndex;
+    const sortIndex =
+      before === undefined
+        ? (after ?? 0) - 1024
+        : after === undefined
+          ? before + 1024
+          : (before + after) / 2;
+    void patchOption(option.id, { sortIndex });
+  };
+
+  const regroupOption = (option: SelectOptionDTO, groupId: string) => {
+    const list = optionsIn(groupId);
+    const last = list[list.length - 1]?.sortIndex ?? 0;
+    void patchOption(option.id, { group: groupId, sortIndex: last + 1024 });
+  };
+
   const onDragEnd = async (event: DragEndEvent) => {
     setDragging(null);
     const activeId = String(event.active.id);
@@ -391,7 +416,10 @@ function OptionsEditor({ property, store }: { property: PropertyDTO; store: Data
             showHeader={isStatus}
             options={optionsIn(group.id)}
             property={property}
+            groups={isStatus ? groups : undefined}
             onPatchOption={patchOption}
+            onMoveOption={moveOption}
+            onRegroupOption={regroupOption}
             onAdd={(name) => addOption(group.id, name)}
             onRename={(name) =>
               saveGroups(groups.map((g) => (g.id === group.id ? { ...g, name } : g)))
@@ -501,7 +529,10 @@ function OptionGroup({
   showHeader,
   options,
   property,
+  groups,
   onPatchOption,
+  onMoveOption,
+  onRegroupOption,
   onAdd,
   onRename,
   onRecolor,
@@ -512,7 +543,10 @@ function OptionGroup({
   showHeader: boolean;
   options: SelectOptionDTO[];
   property: PropertyDTO;
+  groups?: StatusGroup[];
   onPatchOption: (optionId: string, body: Record<string, unknown>) => Promise<void>;
+  onMoveOption: (option: SelectOptionDTO, by: -1 | 1) => void;
+  onRegroupOption: (option: SelectOptionDTO, groupId: string) => void;
   onAdd: (name: string) => void;
   onRename: (name: string) => void;
   onRecolor: (color: string) => void;
@@ -532,7 +566,7 @@ function OptionGroup({
             data-bare
             aria-label="Group name"
             defaultValue={group.name}
-            className="min-w-0 flex-1 bg-transparent text-[12px] font-medium text-[var(--text-secondary)] outline-none"
+            className="h-6 min-w-0 flex-1 rounded-[4px] bg-transparent px-1 text-[12px] font-medium text-[var(--text-secondary)] outline-none focus:bg-[var(--bg-input)] focus:shadow-[var(--shadow-focus)]"
             onBlur={(e) => {
               const value = e.target.value.trim();
               if (value && value !== group.name) onRename(value);
@@ -540,7 +574,7 @@ function OptionGroup({
             }}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
-          <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]">
+          <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-secondary)]">
             {options.length}
           </span>
           <Menu>
@@ -575,12 +609,18 @@ function OptionGroup({
       ) : null}
 
       <SortableContext items={options.map((o) => o.id)} strategy={verticalListSortingStrategy}>
-        {options.map((option) => (
+        {options.map((option, index) => (
           <SortableOption
             key={option.id}
             option={option}
             property={property}
+            groupId={group.id}
+            groups={groups}
+            first={index === 0}
+            last={index === options.length - 1}
             onPatch={onPatchOption}
+            onMove={(by) => onMoveOption(option, by)}
+            onRegroup={(groupId) => onRegroupOption(option, groupId)}
             onDelete={() => onDeleteOption(option)}
           />
         ))}
@@ -621,12 +661,24 @@ function OptionGroup({
 function SortableOption({
   option,
   property,
+  groupId,
+  groups,
+  first,
+  last,
   onPatch,
+  onMove,
+  onRegroup,
   onDelete,
 }: {
   option: SelectOptionDTO;
   property: PropertyDTO;
+  groupId: string;
+  groups?: StatusGroup[];
+  first: boolean;
+  last: boolean;
   onPatch: (optionId: string, body: Record<string, unknown>) => Promise<void>;
+  onMove: (by: -1 | 1) => void;
+  onRegroup: (groupId: string) => void;
   onDelete: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -673,12 +725,46 @@ function SortableOption({
             }}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
+          {groups && groups.length > 1 ? (
+            <div className="mt-2">
+              <ConfigField label="Group">
+                <Select
+                  className={fieldSelectClass}
+                  value={groupId}
+                  onValueChange={onRegroup}
+                  options={groups.map((g) => ({ value: g.id, label: g.name }))}
+                />
+              </ConfigField>
+            </div>
+          ) : null}
           <div className="mt-2">
             <ColorGrid
               value={option.color}
               onSelect={(color) => void onPatch(option.id, { color })}
             />
           </div>
+          {first && last ? null : (
+            <div className="mt-1 flex gap-1 border-t border-[var(--border)] pt-2">
+              <Button
+                size="sm"
+                variant="subtle"
+                className="flex-1"
+                disabled={first}
+                onClick={() => onMove(-1)}
+              >
+                <ArrowUp size={14} /> Move up
+              </Button>
+              <Button
+                size="sm"
+                variant="subtle"
+                className="flex-1"
+                disabled={last}
+                onClick={() => onMove(1)}
+              >
+                <ArrowDown size={14} /> Move down
+              </Button>
+            </div>
+          )}
         </PopoverContent>
       </Popover>
       <button

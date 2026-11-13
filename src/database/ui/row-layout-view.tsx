@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 import { type RowLayout, type RowLayoutSection, sectionLabel } from "../row-layout";
 
 /**
@@ -27,6 +27,9 @@ export function RowLayoutView({
   className?: string;
 }) {
   const [tab, setTab] = useState<string | null>(null);
+  const idBase = useId();
+  const tabId = (id: string) => `${idBase}-tab-${id}`;
+  const panelId = (id: string) => `${idBase}-panel-${id}`;
   const tabbed = layout.structure === "tabbed" && layout.sections.length > 1;
   const activeTab =
     tabbed && layout.sections.some((s) => s.id === tab) ? tab : (layout.sections[0]?.id ?? null);
@@ -40,7 +43,7 @@ export function RowLayoutView({
     return (
       <>
         {section.title && !tabbed ? (
-          <h3 className="mb-1 px-1.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+          <h3 className="mb-1 px-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
             {section.title}
           </h3>
         ) : null}
@@ -62,16 +65,40 @@ export function RowLayoutView({
             role="tablist"
             aria-label="Page sections"
             className="mb-4 flex flex-wrap gap-0.5 border-b border-[var(--border)] pb-2"
+            onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+              // Arrow keys, Home and End move between tabs; Tab moves on to the open panel.
+              const ids = layout.sections.map((s) => s.id);
+              const at = ids.indexOf(activeTab ?? "");
+              const next =
+                event.key === "ArrowRight"
+                  ? ids[(at + 1) % ids.length]
+                  : event.key === "ArrowLeft"
+                    ? ids[(at - 1 + ids.length) % ids.length]
+                    : event.key === "Home"
+                      ? ids[0]
+                      : event.key === "End"
+                        ? ids[ids.length - 1]
+                        : undefined;
+              if (!next) return;
+              event.preventDefault();
+              setTab(next);
+              document.getElementById(tabId(next))?.focus();
+            }}
           >
             {layout.sections.map((section) => {
               if (section.type === "properties") groupIndex++;
               const selected = section.id === activeTab;
+              const label = sectionLabel(section, groupIndex);
               return (
                 <button
                   key={section.id}
+                  id={tabId(section.id)}
                   type="button"
                   role="tab"
                   aria-selected={selected}
+                  aria-controls={panelId(section.id)}
+                  tabIndex={selected ? 0 : -1}
+                  title={label}
                   onClick={() => setTab(section.id)}
                   className={cn(
                     "easel-hover h-7 max-w-full truncate rounded-[8px] px-2 text-[14px] font-medium",
@@ -80,7 +107,7 @@ export function RowLayoutView({
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
                   )}
                 >
-                  {sectionLabel(section, groupIndex)}
+                  {label}
                 </button>
               );
             })}
@@ -93,7 +120,9 @@ export function RowLayoutView({
           return (
             <div
               key={section.id}
+              id={tabbed ? panelId(section.id) : undefined}
               role={tabbed ? "tabpanel" : undefined}
+              aria-labelledby={tabbed ? tabId(section.id) : undefined}
               hidden={hidden}
               className={section.type === "content" ? undefined : "mb-6"}
             >

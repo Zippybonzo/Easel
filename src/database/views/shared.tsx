@@ -2,13 +2,16 @@
 
 import { cn } from "@/lib/cn";
 import { chipVar } from "@/lib/colors";
+import { inlineToPlain, plainToInline } from "@/lib/rich-text";
 import { Chip } from "@/ui/chip";
+import { useRef } from "react";
 import type { PropertyDTO, RowDTO } from "../types";
 import { PropertyCell } from "../ui/cells";
+import { useDatabase } from "../ui/context";
 
 /** The quiet “+ New” that ends a list of rows or cards; each layout adds its own height. */
 export const newRowClass =
-  "easel-hover flex items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]";
+  "easel-hover flex items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
 
 /** Small text buttons in a layout's own toolbar (timeline, calendar, map, feed). */
 export const toolbarButtonClass =
@@ -47,7 +50,7 @@ export function GroupLabel({
 
 export function GroupCount({ count, suffix = "" }: { count: number; suffix?: string }) {
   return (
-    <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]">
+    <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-secondary)]">
       {count.toLocaleString("en-GB")}
       {suffix}
     </span>
@@ -90,5 +93,99 @@ export function CardProperty({
       />
       {checkbox ? <span className="truncate">{property.name}</span> : null}
     </span>
+  );
+}
+
+/**
+ * The values that put a new row in the group with `key`, so “New” under a group adds to that
+ * group. Groups that are ranges (dates, numbers, text initials) have no single value to give.
+ */
+export function groupValues(
+  property: PropertyDTO | undefined,
+  key: string,
+): Record<string, unknown> {
+  if (!property) return {};
+  switch (property.type) {
+    case "select":
+    case "status":
+      return { [property.id]: key || null };
+    case "multi_select":
+    case "person":
+      return { [property.id]: key ? [key] : [] };
+    case "checkbox":
+      return { [property.id]: key === "true" };
+    default:
+      return {};
+  }
+}
+
+/**
+ * A row's title as the view should show it: the server's `title`, or the title cell's value
+ * while a rename is still on its way, so a card never flashes “Untitled” after it is named.
+ */
+export function rowTitle(row: RowDTO, titlePropertyId: string | undefined): string {
+  if (row.title) return row.title;
+  const pending = titlePropertyId ? row.values[titlePropertyId] : undefined;
+  return pending ? inlineToPlain(pending) : "";
+}
+
+/** Focuses the card or row for `rowId` once it has re-rendered (cards move when they change). */
+export function focusRow(rowId: string) {
+  requestAnimationFrame(() => {
+    const host = document.querySelector<HTMLElement>(`[data-marquee-id="${CSS.escape(rowId)}"]`);
+    const target = host?.matches("[tabindex='0']")
+      ? host
+      : host?.querySelector<HTMLElement>("[data-row-main]");
+    target?.focus({ preventScroll: true });
+  });
+}
+
+/**
+ * The title of a card or row that was just added, typed in place as in Notion. Enter, Escape or
+ * leaving the field keeps what was typed (an empty name stays “Untitled”); the keys hand focus
+ * back to the card, so the next arrow or Enter carries on from there.
+ */
+export function NewTitle({
+  rowId,
+  onDone,
+  className,
+}: {
+  rowId: string;
+  onDone: () => void;
+  className?: string;
+}) {
+  const { database, updateValue } = useDatabase();
+  const done = useRef(false);
+  const finish = (text: string, refocus: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const title = text.replace(/\s+/g, " ").trim();
+    if (title) void updateValue(rowId, database.titlePropertyId, plainToInline(title));
+    onDone();
+    if (refocus) focusRow(rowId);
+  };
+  return (
+    <input
+      autoFocus
+      data-bare
+      aria-label="Name"
+      placeholder="Untitled"
+      autoComplete="off"
+      className={cn(
+        "min-w-0 flex-1 bg-transparent font-medium outline-none placeholder:text-[var(--text-tertiary)] [@media(pointer:coarse)]:text-[16px]",
+        className,
+      )}
+      // The card around it drags, opens and selects; typing here must do none of that.
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter" || e.key === "Escape") {
+          e.preventDefault();
+          finish(e.currentTarget.value, true);
+        }
+      }}
+      onBlur={(e) => finish(e.currentTarget.value, false)}
+    />
   );
 }

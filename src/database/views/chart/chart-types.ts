@@ -7,3 +7,6 @@ export const CHART_TYPES = [
   { type: "donut", label: "Donut", Icon: PieChart },
   { type: "number", label: "Number", Icon: Hash },
 ] as const;
+
+/** Plot heights, here too so a loading wireframe can match them without loading recharts. */
+export const CHART_HEIGHTS = { small: 220, medium: 320, large: 460 };

@@ -7,17 +7,25 @@ import { GripVertical, List, Plus } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useToast } from "@/ui/toast";
 import {
+  type Announcements,
   DndContext,
   type DragEndEvent,
+  KeyboardSensor,
   PointerSensor,
+  type UniqueIdentifier,
   closestCenter,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { type MouseEvent, useMemo, useRef } from "react";
+import { type MouseEvent, useCallback, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { hasCardValue } from "../../ui/cells";
@@ -26,13 +34,38 @@ import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import type { RowAction } from "../../ui/row-operations";
 import { useViewSelection } from "../../ui/use-view-selection";
-import { CardProperty, GroupCount, GroupLabel, newRowClass } from "../shared";
+import { CardProperty, GroupCount, GroupLabel, NewTitle, newRowClass, rowTitle } from "../shared";
+
+const reorderInstructions =
+  "To reorder, press Space or Enter, move with the up and down arrows, then press Space again to drop, or Escape to put it back.";
 
 export function ListView({ store }: { store: DatabaseStore }) {
   const { database, view, rows, groups, createRow } = store;
   const { openRow, readOnly, updateValue } = useDatabase();
   const { toast } = useToast();
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  // The row waiting for its name after “New”, typed in place.
+  const [naming, setNaming] = useState<string | null>(null);
+  const endNaming = useCallback(() => setNaming(null), []);
+  const titles = useRef(rows);
+  titles.current = groups ? groups.flatMap((g) => g.rows ?? []) : rows;
+  const announcements = useMemo<Announcements>(() => {
+    const titleOf = (id: UniqueIdentifier) =>
+      titles.current.find((r) => r.id === String(id))?.title || "Untitled";
+    const place = (over: { data: { current?: Record<string, any> } } | null) => {
+      const sortable = over?.data.current?.sortable;
+      return sortable ? `, ${sortable.index + 1} of ${sortable.items.length}` : "";
+    };
+    return {
+      onDragStart: ({ active }) => `Picked up ${titleOf(active.id)}${place(active)}.`,
+      onDragOver: ({ active, over }) => (over ? `${titleOf(active.id)}${place(over)}.` : undefined),
+      onDragEnd: ({ active, over }) => `Dropped ${titleOf(active.id)}${place(over)}.`,
+      onDragCancel: ({ active }) => `${titleOf(active.id)} was put back.`,
+    };
+  }, []);
 
   const sideProps = useMemo(() => {
     if (!database || !view) return [];
@@ -85,29 +118,44 @@ export function ListView({ store }: { store: DatabaseStore }) {
     }
   };
 
+  // Each group sorts on its own, so a row (dragged or carried by the keyboard) stays in its group.
   const renderRows = (list: RowDTO[]) => (
-    <SortableContext
-      items={list.map((r) => r.id)}
-      strategy={verticalListSortingStrategy}
-      disabled={!sortable}
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      modifiers={[restrictToVerticalAxis]}
+      accessibility={{
+        announcements,
+        screenReaderInstructions: { draggable: reorderInstructions },
+      }}
+      onDragEnd={onDragEnd}
     >
-      {list.map((row) => (
-        <ListRow
-          key={row.id}
-          row={row}
-          sideProps={sideProps}
-          sortable={sortable}
-          icons={view?.options.pageIcons !== false}
-          selected={selection.selected.has(row.id)}
-          onOpen={(e) => {
-            if (!selection.pick(e, row.id)) openRow(row.id);
-          }}
-          getSelection={selection.getSelection}
-          onRowsChanged={selection.onRowsChanged}
-          onChange={(propertyId, value) => updateValue(row.id, propertyId, value)}
-        />
-      ))}
-    </SortableContext>
+      <SortableContext
+        items={list.map((r) => r.id)}
+        strategy={verticalListSortingStrategy}
+        disabled={!sortable}
+      >
+        {list.map((row) => (
+          <ListRow
+            key={row.id}
+            row={row}
+            title={rowTitle(row, database.titlePropertyId)}
+            sideProps={sideProps}
+            sortable={sortable}
+            icons={view?.options.pageIcons !== false}
+            selected={selection.selected.has(row.id)}
+            naming={naming === row.id}
+            endNaming={endNaming}
+            onOpen={(e) => {
+              if (!selection.pick(e, row.id)) openRow(row.id);
+            }}
+            getSelection={selection.getSelection}
+            onRowsChanged={selection.onRowsChanged}
+            onChange={(propertyId, value) => updateValue(row.id, propertyId, value)}
+          />
+        ))}
+      </SortableContext>
+    </DndContext>
   );
 
   if (empty)
@@ -121,70 +169,73 @@ export function ListView({ store }: { store: DatabaseStore }) {
     );
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={[restrictToVerticalAxis]}
-      onDragEnd={onDragEnd}
-    >
-      <div ref={rootRef} className="relative flex flex-col outline-none" {...selection.rootProps}>
-        {selection.bar}
-        {groups
-          ? groups.map((group) => (
-              <div key={group.key} className="mb-4">
-                <div className="mb-1 flex h-7 items-center gap-1.5 px-1">
-                  <GroupLabel label={group.label} color={group.color} status={statusGroups} />
-                  <GroupCount count={group.count} />
-                </div>
-                {renderRows(group.rows ?? [])}
-                {group.nextCursor ? (
-                  <LoadMore
-                    onLoad={() => store.loadMoreGroup(group.key)}
-                    loading={store.loadingMore}
-                  />
-                ) : null}
+    <div ref={rootRef} className="relative flex flex-col outline-none" {...selection.rootProps}>
+      {selection.bar}
+      {groups
+        ? groups.map((group) => (
+            <div key={group.key} className="mb-4">
+              <div className="mb-1 flex h-7 items-center gap-1.5 px-1">
+                <GroupLabel label={group.label} color={group.color} status={statusGroups} />
+                <GroupCount count={group.count} />
               </div>
-            ))
-          : renderRows(rows)}
-        {!groups && store.hasMore ? (
-          <LoadMore onLoad={store.loadMore} loading={store.loadingMore} />
-        ) : null}
-        {!readOnly ? (
-          <button
-            type="button"
-            // The plus sits under the page icons of the rows above.
-            className={cn(newRowClass, "h-8", sortable ? "pl-[26px]" : "pl-[14px]")}
-            onClick={() => createRow()}
-          >
-            <Plus size={14} aria-hidden /> New
-          </button>
-        ) : null}
-      </div>
-    </DndContext>
+              {renderRows(group.rows ?? [])}
+              {group.nextCursor ? (
+                <LoadMore
+                  onLoad={() => store.loadMoreGroup(group.key)}
+                  loading={store.loadingMore}
+                />
+              ) : null}
+            </div>
+          ))
+        : renderRows(rows)}
+      {!groups && store.hasMore ? (
+        <LoadMore onLoad={store.loadMore} loading={store.loadingMore} />
+      ) : null}
+      {!readOnly ? (
+        <button
+          type="button"
+          // The plus sits under the page icons of the rows above.
+          className={cn(newRowClass, "h-8", sortable ? "pl-[26px]" : "pl-[14px]")}
+          onClick={async () => {
+            const row = await createRow();
+            if (row) setNaming(row.id);
+          }}
+        >
+          <Plus size={14} aria-hidden /> New
+        </button>
+      ) : null}
+    </div>
   );
 }
 
 function ListRow({
   row,
+  title,
   sideProps,
   sortable,
   icons,
   selected,
+  naming,
+  endNaming,
   onOpen,
   getSelection,
   onRowsChanged,
   onChange,
 }: {
   row: RowDTO;
+  title: string;
   sideProps: PropertyDTO[];
   sortable: boolean;
   icons: boolean;
   selected: boolean;
+  naming: boolean;
+  endNaming: () => void;
   onOpen: (e: MouseEvent) => void;
   getSelection: () => string[];
   onRowsChanged: (ids: string[], action: RowAction) => void;
   onChange: (propertyId: string, value: unknown) => void;
 }) {
+  const { openRow } = useDatabase();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: row.id,
     disabled: !sortable,
@@ -197,7 +248,7 @@ function ListRow({
         data-marquee-id={row.id}
         style={{ transform: CSS.Transform.toString(transform), transition }}
         className={cn(
-          "easel-hover easel-row-in group flex w-full items-center gap-1 rounded-[8px] pr-2",
+          "easel-hover easel-row-in group flex w-full items-center gap-1 rounded-[8px] pr-2 has-[input:focus]:ring-2 has-[input:focus]:ring-[var(--accent-ring)]",
           selected
             ? "bg-[var(--accent-bg)]"
             : "hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]",
@@ -208,7 +259,7 @@ function ListRow({
           <button
             type="button"
             className="easel-hover-reveal flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)] active:cursor-grabbing"
-            aria-label={`Reorder ${row.title || "Untitled"}`}
+            aria-label={`Reorder ${title || "Untitled"}`}
             {...attributes}
             {...listeners}
           >
@@ -217,20 +268,32 @@ function ListRow({
         ) : (
           <span className="w-1 shrink-0" />
         )}
-        <button
-          type="button"
+        {/* A button in all but name: the properties inside it draw their own (inert) buttons. */}
+        <div
+          role="button"
+          tabIndex={0}
+          data-row-main=""
           onClick={onOpen}
-          className="easel-list-row-main flex min-h-[34px] min-w-0 flex-1 items-center gap-2 px-1 py-1 text-left"
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+            e.preventDefault();
+            openRow(row.id);
+          }}
+          className="easel-list-row-main flex min-h-[34px] min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[8px] px-1 py-1 text-left focus-visible:outline-offset-[-2px]"
         >
           {icons ? <PageIcon icon={row.icon} size={18} /> : null}
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-[14px] font-medium",
-              !row.title && "text-[var(--text-tertiary)]",
-            )}
-          >
-            {row.title || "Untitled"}
-          </span>
+          {naming ? (
+            <NewTitle rowId={row.id} onDone={endNaming} className="text-[14px]" />
+          ) : (
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-[14px] font-medium",
+                !title && "text-[var(--text-tertiary)]",
+              )}
+            >
+              {title || "Untitled"}
+            </span>
+          )}
           <span className="flex shrink-0 items-center gap-3">
             {sideProps
               .filter((property) => hasCardValue(property, row.values[property.id]))
@@ -244,7 +307,7 @@ function ListRow({
                 />
               ))}
           </span>
-        </button>
+        </div>
       </div>
     </RowContextMenu>
   );

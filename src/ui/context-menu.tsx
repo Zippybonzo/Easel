@@ -136,7 +136,7 @@ const itemClass = (destructive?: boolean, className?: string) =>
   cn(
     menuItemClass,
     "group",
-    destructive ? "text-[var(--danger)]" : "text-[var(--text-primary)]",
+    destructive ? "text-[var(--danger-text)]" : "text-[var(--text-primary)]",
     className,
   );
 
@@ -253,7 +253,7 @@ export function ContextMenuRadioItem({
 
 export function ContextMenuLabel({ children }: { children: ReactNode }) {
   return (
-    <ContextMenuPrimitive.Label className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+    <ContextMenuPrimitive.Label className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
       {children}
     </ContextMenuPrimitive.Label>
   );

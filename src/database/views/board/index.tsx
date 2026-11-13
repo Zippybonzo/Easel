@@ -35,11 +35,16 @@ import { PageIcon } from "@/ui/page-icon";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import {
+  type Announcements,
   DndContext,
   type DragEndEvent,
+  type DragMoveEvent,
   DragOverlay,
   type DragStartEvent,
+  type KeyboardCoordinateGetter,
+  KeyboardSensor,
   PointerSensor,
+  type UniqueIdentifier,
   closestCorners,
   useSensor,
   useSensors,
@@ -47,9 +52,18 @@ import {
 import { useDndMonitor, useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { type MouseEvent, memo, useMemo, useRef, useState } from "react";
+import { type MouseEvent, memo, useCallback, useMemo, useRef, useState } from "react";
 import { aggregationShortLabel, formatAggregation } from "../../aggregate";
-import { COLUMN_PREFIX, droppedBelow } from "../../board-move";
+import {
+  COLUMN_PREFIX,
+  type CardSlot,
+  type ColumnCards,
+  type SlotStep,
+  dropForSlot,
+  droppedBelow,
+  homeSlot,
+  nextSlot,
+} from "../../board-move";
 import { boardGroupableTypes } from "../../groups";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
@@ -62,7 +76,16 @@ import { RowContextMenu } from "../../ui/row-context-menu";
 import type { RowAction } from "../../ui/row-operations";
 import { useScrollEdges } from "../../ui/use-scroll-edges";
 import { useViewSelection } from "../../ui/use-view-selection";
-import { CardProperty, GroupCount, GroupLabel, newRowClass } from "../shared";
+import {
+  CardProperty,
+  GroupCount,
+  GroupLabel,
+  NewTitle,
+  focusRow,
+  groupValues,
+  newRowClass,
+  rowTitle,
+} from "../shared";
 
 type CardSelection = {
   selected: ReadonlySet<string>;
@@ -75,12 +98,101 @@ type CardSelection = {
 const columnReveal =
   "opacity-0 group-hover/column:opacity-100 group-focus-within/column:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
 
+/** Where a card being moved to another column will land: in front of or after a card, or at the end. */
+type DropSlot = { columnKey: string; overId: string | null; below: boolean };
+
+const KEY_STEPS: Record<string, SlotStep> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+};
+// Space picks a card up and drops it; Enter is left to open the card, as a click does.
+const KEYBOARD_CODES = { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter", "Tab"] };
+
+// The gap opening under a card carried into another column eases in; closing it is instant, so a
+// drop (which puts the real card there in the same frame) never jumps.
+const GAP_EASE = "transform var(--dur-fade) var(--ease-out)";
+const CARD_GAP = 8;
+
+const sameSlot = (a: DropSlot | null, b: DropSlot | null) =>
+  a === b ||
+  (!!a && !!b && a.columnKey === b.columnKey && a.overId === b.overId && a.below === b.below);
+
 export function BoardView({ store }: { store: DatabaseStore }) {
   const { database, view, groups, rows, updateView, refresh, hiddenGroups } = store;
   const { readOnly } = useDatabase();
   const { toast } = useToast();
   const [dragging, setDragging] = useState<RowDTO | null>(null);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  // The card waiting for its name after “New”, typed in place.
+  const [naming, setNaming] = useState<string | null>(null);
+  const endNaming = useCallback(() => setNaming(null), []);
+  // Where a card carried into another column will land: that column opens a gap of its height.
+  const [slot, setSlot] = useState<DropSlot | null>(null);
+  const [heldHeight, setHeldHeight] = useState(0);
+  const slotRef = useRef<DropSlot | null>(null);
+  // The board as the keyboard walks it, and the card it is carrying (if the drag started there).
+  const board = useRef<ColumnCards[]>([]);
+  const held = useRef<{ rowId: string; fromKey: string; at: CardSlot } | null>(null);
+  const keyboard = useMemo(
+    () => ({
+      keyboardCodes: KEYBOARD_CODES,
+      // Arrows step from slot to slot (see `nextSlot`) and the card is drawn over the place it
+      // will land, so the column it is over and the gap in its own column follow it exactly.
+      coordinateGetter: ((event, { context }) => {
+        const step = KEY_STEPS[event.code];
+        const hold = held.current;
+        if (!step || !hold) return;
+        event.preventDefault();
+        const next = nextSlot(board.current, hold.rowId, hold.at, step);
+        if (!next) return;
+        const drop = dropForSlot(board.current, hold.rowId, hold.fromKey, next);
+        const target = context.droppableRects.get(
+          drop.overId ?? `${COLUMN_PREFIX}${next.columnKey}`,
+        );
+        const card = context.collisionRect;
+        if (!target || !card) return;
+        hold.at = next;
+        if (!drop.overId) return { x: target.left + 4, y: target.top + 4 };
+        // Over the gap the column opens: where the card it goes in front of was, or past the last.
+        if (drop.below) return { x: target.left, y: target.top + target.height + CARD_GAP };
+        const shift = (target.height - card.height) / 2;
+        return { x: target.left, y: target.top + Math.min(0, shift) - 1 };
+      }) satisfies KeyboardCoordinateGetter,
+    }),
+    [],
+  );
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, keyboard),
+  );
+  const lookup = useRef({ rows, groups });
+  lookup.current = { rows, groups };
+  const announcements = useMemo<Announcements>(() => {
+    const titleOf = (id: UniqueIdentifier) =>
+      lookup.current.rows.find((r) => r.id === String(id))?.title || "Untitled";
+    const labelOf = (key: unknown) =>
+      lookup.current.groups?.find((g) => g.key === key)?.label ?? "this group";
+    const where = (id: UniqueIdentifier, overKey: unknown) => {
+      const hold = held.current;
+      if (!hold) return labelOf(overKey);
+      const column = board.current.find((c) => c.key === hold.at.columnKey);
+      const count = (column?.cards.filter((c) => c !== String(id)).length ?? 0) + 1;
+      return `${labelOf(hold.at.columnKey)}, ${hold.at.index + 1} of ${count}`;
+    };
+    return {
+      onDragStart: ({ active }) => `Picked up ${titleOf(active.id)}.`,
+      onDragOver: ({ active, over }) =>
+        over
+          ? `${titleOf(active.id)}: ${where(active.id, over.data.current?.columnKey)}.`
+          : undefined,
+      onDragEnd: ({ active, over }) =>
+        over
+          ? `Dropped ${titleOf(active.id)} in ${where(active.id, over.data.current?.columnKey)}.`
+          : `${titleOf(active.id)} was put back.`,
+      onDragCancel: ({ active }) => `${titleOf(active.id)} was put back.`,
+    };
+  }, []);
 
   const groupProperty = useMemo(
     () => database?.properties.find((p) => p.id === view?.group?.propertyId),
@@ -176,8 +288,50 @@ export function BoardView({ store }: { store: DatabaseStore }) {
   const columns = (groups ?? []).filter(
     (g) => !(view.options.hideEmptyGroups || view.group?.hideEmpty) || g.count > 0,
   );
+  board.current = columns
+    .filter((g) => !view.group?.collapsed?.includes(g.key))
+    .map((g) => ({ key: g.key, cards: (g.rows ?? []).map((r) => r.id) }));
+  const sorted = !!(view.sorts.length || store.localState.sorts?.length);
+
+  const showSlot = (next: DropSlot | null) => {
+    if (sameSlot(slotRef.current, next)) return;
+    slotRef.current = next;
+    setSlot(next);
+  };
+  const trackSlot = (event: DragMoveEvent) => {
+    const { active, over } = event;
+    const fromKey = active.data.current?.columnKey;
+    let next: DropSlot | null = null;
+    const hold = held.current;
+    if (hold) {
+      const drop = dropForSlot(board.current, hold.rowId, hold.fromKey, hold.at);
+      next = { columnKey: drop.toKey, overId: drop.overId, below: drop.below };
+    } else if (over && typeof over.data.current?.columnKey === "string") {
+      const overId = String(over.id);
+      next = {
+        columnKey: over.data.current.columnKey,
+        overId: overId.startsWith(COLUMN_PREFIX) ? null : overId,
+        below: droppedBelow(active.rect.current.translated, over.rect),
+      };
+    }
+    // Its own column opens a gap where it will go; a sorted view decides the place itself.
+    showSlot(next && next.columnKey !== fromKey && !sorted ? next : null);
+  };
+  const endHold = () => {
+    held.current = null;
+    showSlot(null);
+  };
+
   const onDragEnd = (event: DragEndEvent) => {
     setDragging(null);
+    const hold = held.current;
+    endHold();
+    if (hold) {
+      if (readOnly) return;
+      void store.moveCard(dropForSlot(board.current, hold.rowId, hold.fromKey, hold.at));
+      focusRow(hold.rowId);
+      return;
+    }
     const { active, over } = event;
     if (!over || readOnly) return;
     const fromKey = active.data.current?.columnKey;
@@ -197,14 +351,34 @@ export function BoardView({ store }: { store: DatabaseStore }) {
     <DndContext
       sensors={sensors}
       collisionDetection={closestCorners}
+      accessibility={{
+        announcements,
+        screenReaderInstructions: {
+          draggable: readOnly
+            ? "Press Enter to open this card."
+            : "Press Enter to open this card. To move it, press Space, then use the up and down arrows to change its place and the left and right arrows to move it to another group. Press Space again to drop it, or Escape to put it back.",
+        },
+      }}
       onDragStart={(e: DragStartEvent) => {
         const row = rows.find((r) => r.id === String(e.active.id)) ?? null;
         setDragging(row);
+        const fromKey = e.active.data.current?.columnKey;
+        const at =
+          row && e.activatorEvent instanceof KeyboardEvent && typeof fromKey === "string"
+            ? homeSlot(board.current, row.id, fromKey)
+            : null;
+        held.current = row && at ? { rowId: row.id, fromKey: fromKey as string, at } : null;
         const rect = e.active.rect.current.initial;
+        // The gap a column opens for it is the card's own height (measured before it lifts).
+        const node = scrollerRef.current?.querySelector(
+          `[data-marquee-id="${globalThis.CSS.escape(String(e.active.id))}"]`,
+        );
+        setHeldHeight(node?.getBoundingClientRect().height ?? rect?.height ?? 0);
         if (row && rect)
           announceDrag(scrollerRef.current, { rowId: row.id, title: row.title, rect });
       }}
       onDragMove={(e) => {
+        trackSlot(e);
         // Collaborators watch the card travel; the room coalesces these to ten a second.
         const rect = e.active.rect.current.translated;
         const row = rect ? rows.find((r) => r.id === String(e.active.id)) : null;
@@ -218,6 +392,9 @@ export function BoardView({ store }: { store: DatabaseStore }) {
       onDragCancel={() => {
         announceDrag(scrollerRef.current, null);
         setDragging(null);
+        const hold = held.current;
+        endHold();
+        if (hold) focusRow(hold.rowId);
       }}
     >
       <div className="relative">
@@ -237,6 +414,11 @@ export function BoardView({ store }: { store: DatabaseStore }) {
               cardProps={cardProps}
               cardLook={cardLook}
               selection={cardSelection}
+              slot={slot?.columnKey === column.key ? slot : null}
+              gapHeight={heldHeight}
+              naming={naming}
+              onNaming={setNaming}
+              endNaming={endNaming}
             />
           ))}
           {hiddenGroups.length ? (
@@ -281,6 +463,11 @@ function BoardColumn({
   cardProps,
   cardLook,
   selection,
+  slot,
+  gapHeight,
+  naming,
+  onNaming,
+  endNaming,
 }: {
   column: GroupResult;
   store: DatabaseStore;
@@ -288,6 +475,11 @@ function BoardColumn({
   cardProps: PropertyDTO[];
   cardLook: CardLook;
   selection: CardSelection;
+  slot: DropSlot | null;
+  gapHeight: number;
+  naming: string | null;
+  onNaming: (rowId: string) => void;
+  endNaming: () => void;
 }) {
   const { view, updateView, createRow } = store;
   const { readOnly } = useDatabase();
@@ -317,6 +509,15 @@ function BoardColumn({
       },
     });
   };
+  // A card carried in from another column opens a gap where it will land (see `planBoardMove`).
+  const cards = column.rows ?? [];
+  const gap = slot && gapHeight ? gapHeight + CARD_GAP : 0;
+  const landsAt = !slot?.overId
+    ? cards.length
+    : (() => {
+        const at = cards.findIndex((r) => r.id === slot.overId);
+        return at < 0 ? cards.length : at + (slot.below ? 1 : 0);
+      })();
   const calculation = calculationOf(view, store.database?.properties ?? []);
   const calculated = calculation
     ? calculation.property
@@ -371,9 +572,18 @@ function BoardColumn({
     }
   };
 
-  const newCard = () => createRow({ [groupProperty.id]: valueForKey(groupProperty, column.key) });
+  // The new card lands in this group with its name ready to type, as in Notion.
+  const newCard = async () => {
+    const row = await createRow(groupValues(groupProperty, column.key));
+    if (row) onNaming(row.id);
+  };
   const entries: MenuInput[] = [
-    !readOnly && { type: "item", label: "New card", icon: <Plus size={15} />, onSelect: newCard },
+    !readOnly && {
+      type: "item",
+      label: "New card",
+      icon: <Plus size={15} />,
+      onSelect: () => void newCard(),
+    },
     !readOnly &&
       option && {
         type: "item",
@@ -564,7 +774,7 @@ function BoardColumn({
                 <button
                   type="button"
                   className={cn(iconButtonSmClass, columnReveal)}
-                  onClick={newCard}
+                  onClick={() => void newCard()}
                   aria-label={`New card in ${column.label}`}
                 >
                   <Plus size={14} />
@@ -594,7 +804,7 @@ function BoardColumn({
           items={(column.rows ?? []).map((r) => r.id)}
           strategy={verticalListSortingStrategy}
         >
-          {(column.rows ?? []).map((row) => (
+          {cards.map((row, i) => (
             <SortableCard
               key={row.id}
               row={row}
@@ -603,9 +813,14 @@ function BoardColumn({
               look={cardLook}
               selected={selection.selected.has(row.id)}
               selection={selection}
+              shift={gap && i >= landsAt ? gap : 0}
+              naming={naming === row.id}
+              endNaming={endNaming}
             />
           ))}
         </SortableContext>
+        {/* Room for the cards that slid down to make the gap, so the column grows with them. */}
+        {gap ? <div aria-hidden className="shrink-0" style={{ height: gapHeight }} /> : null}
         {column.nextCursor ? (
           <LoadMore
             onLoad={() => store.loadMoreGroup(column.key)}
@@ -614,7 +829,7 @@ function BoardColumn({
           />
         ) : null}
         {!readOnly ? (
-          <button type="button" className={cn(newRowClass, "h-8")} onClick={newCard}>
+          <button type="button" className={cn(newRowClass, "h-8")} onClick={() => void newCard()}>
             <Plus size={14} aria-hidden /> New
           </button>
         ) : null}
@@ -694,7 +909,7 @@ function HiddenGroups({
 }) {
   return (
     <div className="flex w-[220px] shrink-0 flex-col gap-0.5">
-      <div className="flex h-8 items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+      <div className="flex h-8 items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
         Hidden groups
       </div>
       {hidden.map((g) => (
@@ -728,12 +943,6 @@ function HiddenGroups({
   );
 }
 
-function valueForKey(property: PropertyDTO, key: string): unknown {
-  if (property.type === "multi_select" || property.type === "person") return key ? [key] : [];
-  if (property.type === "checkbox") return key === "true";
-  return key || null;
-}
-
 type CardLook = { preview: string; fitImage: boolean; large: boolean; icons: boolean };
 
 function SortableCard({
@@ -743,6 +952,9 @@ function SortableCard({
   look,
   selected,
   selection,
+  shift,
+  naming,
+  endNaming,
 }: {
   row: RowDTO;
   columnKey: string;
@@ -750,13 +962,17 @@ function SortableCard({
   look: CardLook;
   selected: boolean;
   selection: CardSelection;
+  shift: number;
+  naming: boolean;
+  endNaming: () => void;
 }) {
-  const { readOnly } = useDatabase();
+  const { readOnly, openRow } = useDatabase();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: row.id,
     data: { columnKey },
     disabled: readOnly,
   });
+  const { onKeyDown: pickUp, ...press } = listeners ?? {};
   return (
     <RowContextMenu
       rowId={row.id}
@@ -768,16 +984,32 @@ function SortableCard({
         data-marquee-id={row.id}
         data-selected={selected || undefined}
         onClickCapture={(e) => selection.pick(e, row.id)}
-        className="easel-row-in rounded-[8px] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
+        className="easel-row-in rounded-[8px] data-[selected]:ring-2 data-[state=open]:ring-2 has-[input:focus]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)] has-[input:focus]:ring-[var(--accent-ring)]"
         style={{
-          transform: CSS.Transform.toString(transform),
-          transition,
+          transform: shift ? `translate3d(0, ${shift}px, 0)` : CSS.Transform.toString(transform),
+          transition: shift ? GAP_EASE : transition,
           opacity: isDragging ? 0.4 : 1,
         }}
         {...attributes}
-        {...listeners}
+        {...press}
+        onKeyDown={(e) => {
+          pickUp?.(e);
+          if (e.defaultPrevented || e.target !== e.currentTarget || isDragging) return;
+          // Enter opens the card as a click does; Space picks it up (or opens it when it can't move).
+          if (e.key === "Enter" || (readOnly && e.key === " ")) {
+            e.preventDefault();
+            openRow(row.id);
+          }
+        }}
       >
-        <Card row={row} cardProps={cardProps} look={look} selected={selected} />
+        <Card
+          row={row}
+          cardProps={cardProps}
+          look={look}
+          selected={selected}
+          naming={naming}
+          endNaming={endNaming}
+        />
       </div>
     </RowContextMenu>
   );
@@ -789,14 +1021,19 @@ const Card = memo(function Card({
   look,
   dragging,
   selected,
+  naming,
+  endNaming,
 }: {
   row: RowDTO;
   cardProps: PropertyDTO[];
   look: CardLook;
   dragging?: boolean;
   selected?: boolean;
+  naming?: boolean;
+  endNaming?: () => void;
 }) {
-  const { openRow, updateValue } = useDatabase();
+  const { database, openRow, updateValue } = useDatabase();
+  const title = rowTitle(row, database.titlePropertyId);
   const { preview, fitImage, large, icons } = look;
   const coverFileId =
     preview !== "none" && preview !== "cover"
@@ -834,14 +1071,18 @@ const Card = memo(function Card({
           {icons ? (
             <PageIcon icon={row.icon} size={16} fallback={false} className="mt-0.5" />
           ) : null}
-          <span
-            className={cn(
-              "min-w-0 flex-1 break-words text-[14px] font-medium leading-[20px]",
-              !row.title && "text-[var(--text-tertiary)]",
-            )}
-          >
-            {row.title || "Untitled"}
-          </span>
+          {naming && endNaming ? (
+            <NewTitle rowId={row.id} onDone={endNaming} className="text-[14px] leading-[20px]" />
+          ) : (
+            <span
+              className={cn(
+                "min-w-0 flex-1 break-words text-[14px] font-medium leading-[20px]",
+                !title && "text-[var(--text-tertiary)]",
+              )}
+            >
+              {title || "Untitled"}
+            </span>
+          )}
         </div>
         {shownProps.length ? (
           <div className="mt-1.5 flex flex-col gap-1">

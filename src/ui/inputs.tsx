@@ -78,15 +78,21 @@ export function Switch({
   onCheckedChange,
   disabled,
   id,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
 }: {
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
   disabled?: boolean;
   id?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
 }) {
   return (
     <SwitchPrimitive.Root
       id={id}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
       checked={checked}
       disabled={disabled}
       onCheckedChange={onCheckedChange}
@@ -104,6 +110,9 @@ export function Select({
   placeholder,
   className,
   disabled,
+  id,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
 }: {
   value: string;
   onValueChange: (v: string) => void;
@@ -111,10 +120,16 @@ export function Select({
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  id?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
 }) {
   return (
     <SelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectPrimitive.Trigger
+        id={id}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         className={cn(
           "easel-hover flex h-7 min-w-0 items-center gap-1 rounded-[8px] px-2 text-[14px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)] data-[placeholder]:text-[var(--text-tertiary)] disabled:pointer-events-none disabled:opacity-40",
           className,

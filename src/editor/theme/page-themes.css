@@ -486,12 +486,6 @@
   }
 }
 
-@container easel-db (max-width: 400px) {
-  .easel-db-surface [aria-label="Search"] {
-    display: none;
-  }
-}
-
 /* ------------------------------------------------------------------ *
  * Page themes: shared knobs.
  * ------------------------------------------------------------------ */

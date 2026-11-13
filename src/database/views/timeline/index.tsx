@@ -13,6 +13,7 @@ import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Tooltip } from "@/ui/tooltip";
 import {
+  Fragment,
   memo,
   useCallback,
   useEffect,
@@ -30,7 +31,7 @@ import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import { GroupCount, GroupLabel, newRowClass, toolbarButtonClass } from "../shared";
-import { dayOf, isWeekend, isoForDay, nowPosition, todayDay } from "./dates";
+import { dayOf, isoForDay, nowPosition, todayDay } from "./dates";
 import {
   BAR_HEIGHT,
   type DateProps,
@@ -91,6 +92,13 @@ type Drag = {
 
 type Ghost = { rowId: string; day: number; top: number };
 
+/** A bar's dates as its accessible name reads them: “Nov 18” or “Nov 18 to Nov 22”. */
+const datesOf = (span: Span) => {
+  const first = Math.floor(span.start);
+  const last = Math.max(first, Math.ceil(span.end) - 1);
+  return last > first ? `${shortDate(first)} to ${shortDate(last)}` : shortDate(first);
+};
+
 const openTrigger =
   "data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
 
@@ -100,6 +108,7 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
   const { workspace } = useWorkspace();
   const isMobile = useIsMobile();
   const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const barHintId = `${markerId}-bar-hint`;
 
   const tz = useMemo(() => viewerTimezone(), []);
   const today = useMemo(() => todayDay(new Date(), tz), [tz]);
@@ -429,6 +438,8 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
   const dragRef = useRef<Drag | null>(null);
   const [ghost, setGhost] = useState<Ghost | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  // A tap on an undated row's lane (touch has no hover to show the ghost bar first).
+  const tap = useRef<{ rowId: string; day: number; x: number; y: number } | null>(null);
   const edgeScroll = useRef<{
     speed: number;
     frame: number | null;
@@ -517,15 +528,28 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
     [undated, updateValues, store.reloadRows],
   );
 
+  /** The undated row under a point in the lane, and the day there. */
+  const undatedAt = (clientX: number, clientY: number) => {
+    const point = localPoint(clientX, clientY);
+    const index = indexAt(offsets, point.y);
+    const item = index >= 0 ? items[index] : undefined;
+    if (item?.kind !== "row" || spans.has(item.row.id)) return null;
+    return { row: item.row, index, day: Math.floor(range.start + point.x / dayWidth) };
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
+    if (target.closest("[data-undated]")) return;
     const bar = target.closest<HTMLElement>("[data-bar]");
     if (!bar) {
       if (ghost && !readOnly && dateProps) {
         const row = rowIndex.get(ghost.rowId)?.row;
         if (row) commitDates(row, { [dateProps.dateId]: dateForDay(ghost.day) });
         setGhost(null);
+      } else if (e.pointerType !== "mouse" && !readOnly && dateProps) {
+        const hit = undatedAt(e.clientX, e.clientY);
+        tap.current = hit ? { rowId: hit.row.id, day: hit.day, x: e.clientX, y: e.clientY } : null;
       }
       setSelected(null);
       return;
@@ -561,22 +585,29 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
       if (dragRef.current?.moved) checkEdge(e.clientX, e.clientY);
       return;
     }
-    if (readOnly || !dateProps) return;
-    const point = localPoint(e.clientX, e.clientY);
-    const index = indexAt(offsets, point.y);
-    const item = index >= 0 ? items[index] : undefined;
-    if (
-      item?.kind === "row" &&
-      !spans.has(item.row.id) &&
-      !(e.target as HTMLElement).closest("[data-bar]")
-    ) {
-      const day = Math.floor(range.start + point.x / dayWidth);
-      if (ghost?.rowId !== item.row.id || ghost.day !== day)
-        setGhost({ rowId: item.row.id, day, top: offsets[index]! });
+    if (readOnly || !dateProps || e.pointerType !== "mouse") return;
+    const hit = (e.target as HTMLElement).closest("[data-bar], [data-undated]")
+      ? null
+      : undatedAt(e.clientX, e.clientY);
+    if (hit) {
+      if (ghost?.rowId !== hit.row.id || ghost.day !== hit.day)
+        setGhost({ rowId: hit.row.id, day: hit.day, top: offsets[hit.index]! });
     } else if (ghost) setGhost(null);
   };
 
   const finishDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const pending = tap.current;
+    tap.current = null;
+    // A tap (not a scroll) on an undated row's lane schedules it on that day.
+    if (
+      pending &&
+      !cancelled &&
+      dateProps &&
+      Math.hypot(e.clientX - pending.x, e.clientY - pending.y) < 8
+    ) {
+      const row = rowIndex.get(pending.rowId)?.row;
+      if (row) commitDates(row, { [dateProps.dateId]: dateForDay(pending.day) });
+    }
     const current = dragRef.current;
     stopEdgeScroll();
     if (!current) return;
@@ -633,6 +664,10 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
       entry.row,
       applyDrag(entry.row, dateProps, e.shiftKey ? "end" : "move", step, tz, span),
     );
+    // Keep a bar moved from the keyboard in view as it walks off the edge.
+    const moved = e.target as HTMLElement;
+    if (moved.dataset.bar)
+      requestAnimationFrame(() => moved.scrollIntoView({ block: "nearest", inline: "nearest" }));
   };
 
   const toggleGroup = (key: string, collapse: boolean) => {
@@ -722,6 +757,13 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
 
   return (
     <div className="flex flex-col">
+      <span id={barHintId} hidden>
+        {readOnly
+          ? "Press Enter to open it."
+          : `Press Enter to open it. The left and right arrows move it by ${
+              zoom.snapDays === 7 ? "a week" : "a day"
+            }; with Shift they move its end.`}
+      </span>
       <div className="mb-2 flex items-center justify-end gap-0.5">
         <Popover>
           <Tooltip label="Jump to date">
@@ -1000,20 +1042,42 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                 const index = visible.from + i;
                 const geometry = geometryOf(item.row.id);
                 if (!geometry) {
-                  if (ghost?.rowId !== item.row.id) return null;
-                  return (
+                  const title = item.row.title || "Untitled";
+                  // Without the table beside it, an undated row would be a blank lane: name it at
+                  // the left edge (it opens the page), and hovering the lane offers a date to click.
+                  const label = showTable ? null : (
                     <div
-                      key={`ghost:${item.row.id}`}
-                      className="pointer-events-none absolute flex items-center rounded-[8px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-hover)] px-2 text-[12px] tabular-nums text-[var(--text-secondary)]"
-                      style={{
-                        left: (ghost.day - range.start) * dayWidth,
-                        top: barTop(index),
-                        width: Math.max(dayWidth, 24),
-                        height: BAR_HEIGHT,
-                      }}
+                      key={`undated:${item.row.id}`}
+                      className="pointer-events-none absolute left-0 z-[7]"
+                      style={{ top: offsets[index], height: ROW_HEIGHT, width: contentWidth }}
                     >
-                      {dayWidth >= 60 ? shortDate(ghost.day) : null}
+                      <button
+                        type="button"
+                        data-undated=""
+                        onClick={() => openRow(item.row.id)}
+                        className="easel-hover pointer-events-auto sticky left-0 flex h-full max-w-[min(280px,70%)] items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-offset-[-2px]"
+                      >
+                        <PageIcon icon={item.row.icon} size={14} fallback={false} />
+                        <span className="truncate">{title}</span>
+                      </button>
                     </div>
+                  );
+                  if (ghost?.rowId !== item.row.id) return label;
+                  return (
+                    <Fragment key={`ghost:${item.row.id}`}>
+                      {label}
+                      <div
+                        className="pointer-events-none absolute flex items-center rounded-[8px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-hover)] px-2 text-[12px] tabular-nums text-[var(--text-secondary)]"
+                        style={{
+                          left: (ghost.day - range.start) * dayWidth,
+                          top: barTop(index),
+                          width: Math.max(dayWidth, 24),
+                          height: BAR_HEIGHT,
+                        }}
+                      >
+                        {dayWidth >= 60 ? shortDate(ghost.day) : null}
+                      </div>
+                    </Fragment>
                   );
                 }
                 const { x, width, span } = geometry;
@@ -1037,6 +1101,9 @@ export function TimelineView({ store }: { store: DatabaseStore }) {
                     readOnly={readOnly}
                     linkable={!!dependencyProperty && !readOnly}
                     stickyLeft={panelWidth}
+                    dates={datesOf(span)}
+                    hintId={barHintId}
+                    onSelect={setSelected}
                     onRowsChanged={undated.reload}
                     startLabel={
                       draggingRow === item.row.id ? shortDate(Math.floor(span.start)) : null
@@ -1165,7 +1232,7 @@ const TimelineHeader = memo(function TimelineHeader({
           <div
             key={cell.key}
             className={cn(
-              "absolute flex items-center text-[12px] tabular-nums text-[var(--text-tertiary)]",
+              "absolute flex items-center text-[12px] tabular-nums text-[var(--text-secondary)]",
               spec.bottom === "day" ? "justify-center" : "pl-1.5",
             )}
             style={{
@@ -1181,7 +1248,6 @@ const TimelineHeader = memo(function TimelineHeader({
                   "truncate px-1 leading-[20px]",
                   isToday &&
                     "min-w-5 rounded-full bg-[var(--danger-fill)] text-center font-medium text-white",
-                  spec.bottom === "day" && isWeekend(cell.start) && !isToday && "opacity-70",
                 )}
               >
                 {cellLabel(spec.bottom, cell.start, zoom)}
@@ -1244,6 +1310,9 @@ const Bar = memo(function Bar({
   readOnly,
   linkable,
   stickyLeft,
+  dates,
+  hintId,
+  onSelect,
   onRowsChanged,
   startLabel,
   endLabel,
@@ -1260,6 +1329,9 @@ const Bar = memo(function Bar({
   readOnly: boolean;
   linkable: boolean;
   stickyLeft: number;
+  dates: string;
+  hintId: string;
+  onSelect: (rowId: string | null) => void;
   onRowsChanged: () => void;
   startLabel: string | null;
   endLabel: string | null;
@@ -1271,7 +1343,20 @@ const Bar = memo(function Bar({
     <RowContextMenu rowId={rowId} onChanged={onRowsChanged} longPress={false}>
       <div
         data-bar={rowId}
-        className={cn("group/bar absolute z-10", !readOnly && "touch-none", dragging && "z-20")}
+        // A tab stop of its own: focus selects it, and the lane's keys (Enter, arrows) act on it.
+        role="button"
+        tabIndex={0}
+        aria-label={`${title}, ${dates}`}
+        aria-describedby={hintId}
+        onFocus={() => onSelect(rowId)}
+        onBlur={(e) => {
+          if (!(e.relatedTarget as HTMLElement | null)?.closest?.("[data-bar]")) onSelect(null);
+        }}
+        className={cn(
+          "group/bar absolute z-10 rounded-[8px]",
+          !readOnly && "touch-none",
+          dragging && "z-20",
+        )}
         style={{ left: x, top: y, width, height: BAR_HEIGHT }}
       >
         <div

@@ -7,6 +7,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/contex
 import { Icon } from "@/ui/icon";
 import {
   ArrowDown,
+  ArrowLeftRight,
   ArrowLeftToLine,
   ArrowRightToLine,
   ArrowUp,
@@ -23,7 +24,7 @@ import { MenuSeparator } from "@/ui/menu";
 import { ContextMenuEntries, MenuEntries } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
-import { type ReactNode, forwardRef, useRef, useState } from "react";
+import { type ReactNode, type RefObject, forwardRef, useRef, useState } from "react";
 import { aggregationShortLabel } from "../../aggregate";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
@@ -33,6 +34,7 @@ import { propertyIcons } from "../../ui/layout-meta";
 import { NewPropertyMenu } from "../../ui/new-property-menu";
 import { PropertyMenu, usePropertyEntries } from "../../ui/property-menu";
 import { type ColumnLayout, gutterClass, gutterStyle, stickyStyle } from "./cell";
+import { contentWidth } from "./dom";
 import { ADD_COLUMN_WIDTH } from "./layout";
 import { type TableOptions, tableOptions, wrapPatch } from "./options";
 
@@ -164,7 +166,15 @@ function ColumnHeader({
   const [resizing, setResizing] = useState(false);
   const [editing, setEditing] = useState(false);
   const editRequested = useRef(false);
+  const headerRef = useRef<HTMLDivElement | null>(null);
   const { readOnly } = useDatabase();
+
+  // Double-clicking the edge fits the column to what it shows, as in a spreadsheet.
+  const fit = () => {
+    const grid = headerRef.current?.closest("[role=grid]");
+    if (!grid || readOnly) return;
+    setWidth(store, property.id, contentWidth(grid, property.id));
+  };
 
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -205,6 +215,7 @@ function ColumnHeader({
     <ContextMenu>
       <ContextMenuTrigger asChild disabled={readOnly}>
         <div
+          ref={headerRef}
           data-col={property.id}
           className={cn(
             "group/col relative flex shrink-0 items-center px-1",
@@ -227,6 +238,8 @@ function ColumnHeader({
                 wrap={wrap}
                 store={store}
                 properties={properties}
+                width={width}
+                headerRef={headerRef}
               />
             }
           >
@@ -244,8 +257,12 @@ function ColumnHeader({
             </button>
           </PropertyMenu>
           <div
-            onPointerDown={startResize}
-            className="absolute -right-[5px] top-0 z-20 flex h-full w-[9px] cursor-col-resize justify-center"
+            onPointerDown={readOnly ? undefined : startResize}
+            onDoubleClick={fit}
+            className={cn(
+              "absolute -right-[5px] top-0 z-20 flex h-full w-[9px] justify-center",
+              !readOnly && "cursor-col-resize",
+            )}
             role="separator"
             aria-orientation="vertical"
             aria-label={`Resize ${property.name}`}
@@ -272,6 +289,8 @@ function ColumnHeader({
           wrap={wrap}
           store={store}
           properties={properties}
+          width={width}
+          headerRef={headerRef}
           onEdit={() => {
             editRequested.current = true;
             setEditing(true);
@@ -282,21 +301,8 @@ function ColumnHeader({
   );
 }
 
-function ColumnContextMenuBody({
-  property,
-  index,
-  wrap,
-  store,
-  properties,
-  onEdit,
-}: {
-  property: PropertyDTO;
-  index: number;
-  wrap: boolean;
-  store: DatabaseStore;
-  properties: PropertyDTO[];
-  onEdit: () => void;
-}) {
+function ColumnContextMenuBody({ onEdit, ...props }: ColumnEntryProps & { onEdit: () => void }) {
+  const { property, store } = props;
   const entries = usePropertyEntries(property, store);
   const { toast } = useToast();
   if (!store.view || !store.database) return null;
@@ -306,11 +312,7 @@ function ColumnContextMenuBody({
         { type: "item", label: "Edit property", icon: <Pencil size={15} />, onSelect: onEdit },
         { type: "separator" },
         ...columnEntries({
-          property,
-          index,
-          wrap,
-          store,
-          properties,
+          ...props,
           onError: (message) => toast(message, { tone: "error" }),
         }),
         { type: "separator" },
@@ -323,21 +325,38 @@ function ColumnContextMenuBody({
   );
 }
 
+type ColumnEntryProps = {
+  property: PropertyDTO;
+  index: number;
+  wrap: boolean;
+  store: DatabaseStore;
+  properties: PropertyDTO[];
+  width: number;
+  headerRef: RefObject<HTMLDivElement | null>;
+};
+
+const WIDTHS = [
+  { value: "120", label: "Narrow" },
+  { value: "180", label: "Medium" },
+  { value: "280", label: "Wide" },
+  { value: "400", label: "Extra wide" },
+];
+
+const setWidth = (store: DatabaseStore, propertyId: string, width: number) =>
+  store.updateView({
+    options: { columnWidths: { ...(store.view?.options.columnWidths ?? {}), [propertyId]: width } },
+  });
+
 function columnEntries({
   property,
   index,
   wrap,
   store,
   properties,
+  width,
+  headerRef,
   onError,
-}: {
-  property: PropertyDTO;
-  index: number;
-  wrap: boolean;
-  store: DatabaseStore;
-  properties: PropertyDTO[];
-  onError: (message: string) => void;
-}): MenuInput[] {
+}: ColumnEntryProps & { onError: (message: string) => void }): MenuInput[] {
   const { view, database, updateView, refresh } = store;
   if (!view || !database) return [];
   const options: TableOptions = tableOptions(view);
@@ -425,6 +444,28 @@ function columnEntries({
       onChange: (on) => updateView({ options: wrapPatch(options, property.id, on) }),
     },
     {
+      type: "sub",
+      label: "Width",
+      icon: <ArrowLeftRight size={15} />,
+      entries: [
+        {
+          type: "item",
+          label: "Fit to content",
+          onSelect: () => {
+            const grid = headerRef.current?.closest("[role=grid]");
+            if (grid) setWidth(store, property.id, contentWidth(grid, property.id));
+          },
+        },
+        { type: "separator" },
+        {
+          type: "radios",
+          value: String(width),
+          onChange: (next) => setWidth(store, property.id, Number(next)),
+          options: WIDTHS,
+        },
+      ],
+    },
+    {
       type: "item",
       label: frozenHere ? "Unfreeze columns" : "Freeze up to column",
       icon: frozenHere ? <PinOff size={15} /> : <Pin size={15} />,
@@ -446,13 +487,7 @@ function columnEntries({
   ];
 }
 
-function ColumnMenuExtras(props: {
-  property: PropertyDTO;
-  index: number;
-  wrap: boolean;
-  store: DatabaseStore;
-  properties: PropertyDTO[];
-}) {
+function ColumnMenuExtras(props: ColumnEntryProps) {
   const { toast } = useToast();
   return (
     <>

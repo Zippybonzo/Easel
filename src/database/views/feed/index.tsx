@@ -107,6 +107,12 @@ export function FeedView({ store }: { store: DatabaseStore }) {
     }
   };
 
+  // A feed is read for what pages say, so a new post opens at once, ready for its title.
+  const newPost = async () => {
+    const created = await createRow();
+    if (created) openRow(created.id);
+  };
+
   const authorOf = (row: RowDTO) => {
     const id = time === "edited" ? (row.lastEditedBy ?? row.createdBy) : row.createdBy;
     return members.find((m) => m.id === id);
@@ -121,8 +127,8 @@ export function FeedView({ store }: { store: DatabaseStore }) {
         description="Pages added to this database show up here, with the start of what they say."
         action={
           !readOnly ? (
-            <Button variant="outline" size="sm" onClick={() => createRow()}>
-              <Plus size={14} aria-hidden /> New
+            <Button variant="outline" size="sm" onClick={() => void newPost()}>
+              <Plus size={14} aria-hidden /> New post
             </Button>
           ) : undefined
         }
@@ -138,7 +144,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
               type="button"
               className={cn(toolbarButtonClass, "disabled:cursor-default disabled:opacity-100")}
             >
-              <span className="text-[var(--text-tertiary)]">Time</span>
+              <span className="text-[var(--text-secondary)]">Time</span>
               <span className="text-[var(--text-primary)]">
                 {time === "edited" ? "Last edited" : "Created"}
               </span>
@@ -261,7 +267,7 @@ export function FeedView({ store }: { store: DatabaseStore }) {
       {store.hasMore ? <LoadMore onLoad={store.loadMore} loading={store.loadingMore} /> : null}
 
       {!readOnly ? (
-        <button type="button" className={cn(newRowClass, "h-8")} onClick={() => createRow()}>
+        <button type="button" className={cn(newRowClass, "h-8")} onClick={() => void newPost()}>
           <Plus size={14} aria-hidden /> New
         </button>
       ) : null}

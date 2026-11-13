@@ -4,9 +4,7 @@ import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
 import { addShortcut, removeShortcut, singularLabel, useShortcuts } from "@/ui/app/shortcuts";
-import { iconButtonSmClass } from "@/ui/button";
 import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
-import { Chip } from "@/ui/chip";
 import { useConfirm } from "@/ui/confirm";
 import {
   ArrowDownUp,
@@ -16,21 +14,34 @@ import {
   LayoutTemplate,
   ListFilter,
   Maximize2,
+  MoreHorizontal,
   Pencil,
   Pin,
   Plus,
   Trash2,
+  X,
 } from "@/ui/icons";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuTrigger,
+  menuItemClass,
+} from "@/ui/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useCallback, useEffect, useState } from "react";
 import { formatOperand } from "../filter-labels";
-import { propertyType } from "../properties/registry";
 import { filterOperatorLabels, unaryOperators } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
+import type { FilterGroup } from "../types";
 import { AddViewButton } from "./add-view";
 import { AutomationsButton } from "./automations";
 import { useDatabase } from "./context";
@@ -40,7 +51,7 @@ import { FilterEditor } from "./filter-editor";
 import type { LayoutId } from "./layout-meta";
 import { RowLayoutDialog } from "./row-layout-dialog";
 import { SortEditor } from "./sort-editor";
-import { ViewSettingsButton } from "./view-settings";
+import { type SettingsPanel, ViewSettingsButton } from "./view-settings";
 import { ViewTabs } from "./view-tabs";
 
 const toolbarIconClass =
@@ -70,6 +81,9 @@ export function DatabaseToolbar({
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPanel, setSettingsPanel] = useState<SettingsPanel | undefined>();
+  const [freshViewId, setFreshViewId] = useState<string | null>(null);
+  const freshHandled = useCallback(() => setFreshViewId(null), []);
 
   useEffect(() => {
     const open = (e: Event) => {
@@ -88,14 +102,22 @@ export function DatabaseToolbar({
 
   return (
     <div className="flex flex-col gap-1">
-      <div className={cn("flex items-center gap-3", compact ? "min-h-8" : "min-h-9")}>
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-x-3 gap-y-1",
+          compact ? "min-h-8" : "min-h-9",
+        )}
+      >
         <ViewTabs
           store={store}
           compact={compact}
           canEdit={!readOnly}
           ownerPageId={ownerPageId}
-          onEditView={(viewId) => {
+          freshViewId={freshViewId}
+          onFreshHandled={freshHandled}
+          onEditView={(viewId, panel) => {
             if (viewId !== view.id) setViewId(viewId);
+            setSettingsPanel(panel);
             requestAnimationFrame(() => setSettingsOpen(true));
           }}
           onManageCalendar={setFeedViewId}
@@ -107,14 +129,20 @@ export function DatabaseToolbar({
                 allowSources={!linked}
                 linked={linked}
                 onCreateView={onCreateView}
-                onCreated={(id) => setViewId(id)}
+                onCreated={(id) => {
+                  setViewId(id);
+                  setFreshViewId(id);
+                }}
               />
             )
           }
         />
 
-        {presence ? <div className="flex shrink-0 items-center pr-1">{presence}</div> : null}
-        <div className="flex shrink-0 items-center gap-0.5">
+        {/* Hidden while nobody else is here, so an empty slot takes no room from the tabs. */}
+        {presence ? (
+          <div className="flex shrink-0 items-center pr-1 empty:hidden">{presence}</div>
+        ) : null}
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <Popover open={filterOpen} onOpenChange={setFilterOpen}>
             <Tooltip
               label={filterCount ? `Filter · ${filterCount} active` : "Filter"}
@@ -127,7 +155,7 @@ export function DatabaseToolbar({
                   className={cn(
                     toolbarIconClass,
                     filterCount &&
-                      "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)] data-[state=open]:text-[var(--accent)]",
+                      "w-auto gap-1 px-1.5 text-[var(--accent-text)] hover:text-[var(--accent-text)] data-[state=open]:text-[var(--accent-text)]",
                     !rowTools && "hidden",
                   )}
                 >
@@ -141,7 +169,7 @@ export function DatabaseToolbar({
             <PopoverContent
               align="end"
               collisionPadding={16}
-              className="w-[min(420px,var(--radix-popover-content-available-width))] p-0"
+              className="w-[min(460px,var(--radix-popover-content-available-width))] p-0"
             >
               <FilterEditor store={store} />
             </PopoverContent>
@@ -156,7 +184,7 @@ export function DatabaseToolbar({
                   className={cn(
                     toolbarIconClass,
                     sortCount &&
-                      "w-auto gap-1 px-1.5 text-[var(--accent)] hover:text-[var(--accent)] data-[state=open]:text-[var(--accent)]",
+                      "w-auto gap-1 px-1.5 text-[var(--accent-text)] hover:text-[var(--accent-text)] data-[state=open]:text-[var(--accent-text)]",
                     !rowTools && "hidden",
                   )}
                 >
@@ -203,7 +231,11 @@ export function DatabaseToolbar({
             inline={inline}
             linked={linked}
             open={settingsOpen}
-            onOpenChange={setSettingsOpen}
+            startPanel={settingsPanel}
+            onOpenChange={(open) => {
+              setSettingsOpen(open);
+              if (!open) setSettingsPanel(undefined);
+            }}
             onOpenFilter={() => setFilterOpen(true)}
             onOpenSort={() => setSortOpen(true)}
             onSubscribe={() => setFeedViewId(view.id)}
@@ -225,7 +257,7 @@ export function DatabaseToolbar({
 
       <div key={view.id} className="easel-collapse-rows" data-open={filterCount > 0 && rowTools}>
         <div className="min-h-0 overflow-hidden">
-          <FilterChips store={store} />
+          <FilterChips store={store} onEdit={() => setFilterOpen(true)} />
         </div>
       </div>
     </div>
@@ -359,20 +391,22 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
             </div>
           ) : templates.length ? (
             templates.map((t) => (
-              <MenuItem
-                key={t.id}
-                className="pr-1"
-                onSelect={() => store.createRow({}, undefined, t.id)}
-              >
-                <span className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="truncate">{t.title || "Untitled template"}</span>
-                  {t.id === defaultTemplateId ? (
-                    <span className="shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1 text-[11px] leading-[16px] text-[var(--text-secondary)]">
-                      Default
-                    </span>
-                  ) : null}
-                </span>
+              <div key={t.id} className="flex items-center gap-0.5">
+                <MenuItem
+                  className="min-w-0 flex-1"
+                  onSelect={() => store.createRow({}, undefined, t.id)}
+                >
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="truncate">{t.title || "Untitled template"}</span>
+                    {t.id === defaultTemplateId ? (
+                      <span className="shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1 text-[11px] leading-[16px] text-[var(--text-secondary)]">
+                        Default
+                      </span>
+                    ) : null}
+                  </span>
+                </MenuItem>
                 <TemplateActions
+                  title={t.title || "Untitled template"}
                   isDefault={t.id === defaultTemplateId}
                   onToggleDefault={() => void setDefault(t.id === defaultTemplateId ? null : t.id)}
                   inSidebar={shortcuts.some(
@@ -383,7 +417,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
                   onDuplicate={() => void duplicateTemplate(t.id)}
                   onDelete={() => void deleteTemplate(t.id, t.title)}
                 />
-              </MenuItem>
+              </div>
             ))
           ) : null}
           <MenuSeparator />
@@ -425,9 +459,12 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   );
 }
 
-const templateActionClass = cn(iconButtonSmClass, "text-[var(--text-tertiary)]");
-
+/**
+ * A template's own actions, in a sub-menu off its "…" so the arrow keys reach them like any
+ * other menu row (and the pointer gets one target instead of five small ones).
+ */
 function TemplateActions({
+  title,
   isDefault,
   onToggleDefault,
   inSidebar,
@@ -436,6 +473,7 @@ function TemplateActions({
   onDuplicate,
   onDelete,
 }: {
+  title: string;
   isDefault: boolean;
   onToggleDefault: () => void;
   inSidebar: boolean;
@@ -444,106 +482,102 @@ function TemplateActions({
   onDuplicate: () => void;
   onDelete: () => void;
 }) {
-  const stop = (e: React.MouseEvent, run: () => void) => {
-    e.preventDefault();
-    e.stopPropagation();
-    run();
-  };
   return (
-    <span className="ml-auto flex shrink-0 items-center">
-      <button
-        type="button"
-        aria-label={isDefault ? "Remove as default template" : "Set as default template"}
-        aria-pressed={isDefault}
-        title={isDefault ? "Remove as default" : "Set as default"}
+    <MenuSub>
+      <DropdownMenu.SubTrigger
+        aria-label={`Options for ${title}`}
         className={cn(
-          templateActionClass,
-          isDefault && "text-[var(--accent)] hover:text-[var(--accent)]",
+          menuItemClass,
+          "w-7 shrink-0 justify-center px-0 text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)]",
         )}
-        onClick={(e) => stop(e, onToggleDefault)}
       >
-        <Bookmark size={14} />
-      </button>
-      <button
-        type="button"
-        aria-label={inSidebar ? "Remove from sidebar" : "Add to sidebar"}
-        aria-pressed={inSidebar}
-        title={inSidebar ? "Remove from sidebar" : "Add to sidebar"}
-        className={cn(
-          templateActionClass,
-          inSidebar && "text-[var(--accent)] hover:text-[var(--accent)]",
-        )}
-        onClick={(e) => stop(e, onToggleSidebar)}
-      >
-        <Pin size={14} />
-      </button>
-      <button
-        type="button"
-        aria-label="Edit template"
-        title="Edit"
-        className={templateActionClass}
-        onClick={(e) => stop(e, onEdit)}
-      >
-        <Pencil size={14} />
-      </button>
-      <button
-        type="button"
-        aria-label="Duplicate template"
-        title="Duplicate"
-        className={templateActionClass}
-        onClick={(e) => stop(e, onDuplicate)}
-      >
-        <Copy size={14} />
-      </button>
-      <button
-        type="button"
-        aria-label="Delete template"
-        title="Delete"
-        className={cn(templateActionClass, "hover:text-[var(--danger)]")}
-        onClick={(e) => stop(e, onDelete)}
-      >
-        <Trash2 size={14} />
-      </button>
-    </span>
+        <MoreHorizontal size={15} />
+      </DropdownMenu.SubTrigger>
+      <MenuSubContent className="w-[230px]">
+        <MenuItem icon={<Bookmark size={15} />} onSelect={onToggleDefault}>
+          {isDefault ? "Remove as default" : "Set as default"}
+        </MenuItem>
+        <MenuItem icon={<Pin size={15} />} onSelect={onToggleSidebar}>
+          {inSidebar ? "Remove from sidebar" : "Add to sidebar"}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem icon={<Pencil size={15} />} onSelect={onEdit}>
+          Edit template
+        </MenuItem>
+        <MenuItem icon={<Copy size={15} />} onSelect={onDuplicate}>
+          Duplicate
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem icon={<Trash2 size={15} />} destructive onSelect={onDelete}>
+          Delete
+        </MenuItem>
+      </MenuSubContent>
+    </MenuSub>
   );
 }
 
-function FilterChips({ store }: { store: DatabaseStore }) {
-  const { database, view, updateView, members } = store;
+/** A rule as it reads on its chip: "Status is not Done", or just "Priority" until a value is picked. */
+function chipLabel(
+  condition: { property: string; operator: string; value?: unknown },
+  store: DatabaseStore,
+): string | null {
+  const property = store.database?.properties.find((p) => p.id === condition.property);
+  if (!property) return null;
+  const unary = (unaryOperators as string[]).includes(condition.operator);
+  const value = unary ? "" : formatOperand(property, condition.value, store.members);
+  if (!unary && !value) return property.name;
+  const operator = (
+    (filterOperatorLabels as Record<string, string>)[condition.operator] ?? condition.operator
+  ).toLowerCase();
+  return unary ? `${property.name} ${operator}` : `${property.name} ${operator} ${value}`;
+}
+
+function FilterChips({ store, onEdit }: { store: DatabaseStore; onEdit: () => void }) {
+  const { database, view, updateView } = store;
+  const { toast } = useToast();
   if (!database || !view?.filter?.conditions?.length) return null;
+  const filter: FilterGroup = view.filter;
+
+  const remove = (index: number, label: string) => {
+    const before = filter;
+    void updateView({
+      filter: { ...filter, conditions: filter.conditions.filter((_, i) => i !== index) },
+    });
+    toast(`Removed “${label}”`, {
+      action: { label: "Undo", onClick: () => void updateView({ filter: before }, view.id) },
+    });
+  };
+
   return (
     <div className="flex flex-wrap items-center gap-1 py-1">
-      {view.filter.conditions.map((condition, index) => {
-        if ("conditions" in condition)
-          return (
-            <Chip key={index} color="blue">
-              Group of {condition.conditions.length}
-            </Chip>
-          );
-        const property = database.properties.find((p) => p.id === condition.property);
-        if (!property) return null;
-        const core = propertyType(property.type);
-        const operatorLabel =
-          (filterOperatorLabels as Record<string, string>)[condition.operator] ??
-          condition.operator;
-        const valueLabel = (unaryOperators as string[]).includes(condition.operator)
-          ? ""
-          : formatOperand(property, condition.value, members);
+      {filter.conditions.map((condition, index) => {
+        const label =
+          "conditions" in condition
+            ? `Advanced filter, ${condition.conditions.length} ${condition.conditions.length === 1 ? "rule" : "rules"}`
+            : chipLabel(condition, store);
+        if (!label) return null;
         return (
-          <Chip
+          <span
             key={index}
-            color="default"
-            onRemove={() =>
-              updateView({
-                filter: {
-                  ...view.filter!,
-                  conditions: view.filter!.conditions.filter((_, i) => i !== index),
-                },
-              })
-            }
+            className="inline-flex h-6 min-w-0 max-w-full items-center rounded-full bg-[var(--accent-bg)] text-[13px] text-[var(--text-primary)]"
           >
-            {property.name} {operatorLabel.toLowerCase()} {valueLabel}
-          </Chip>
+            <button
+              type="button"
+              title={label}
+              onClick={onEdit}
+              className="easel-hover h-full min-w-0 truncate rounded-l-full pl-2.5 pr-1 hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px]"
+            >
+              {label}
+            </button>
+            <button
+              type="button"
+              aria-label={`Remove filter: ${label}`}
+              onClick={() => remove(index, label)}
+              className="easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:outline-offset-[-2px]"
+            >
+              <X size={14} />
+            </button>
+          </span>
         );
       })}
     </div>

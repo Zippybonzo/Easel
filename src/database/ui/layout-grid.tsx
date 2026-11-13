@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { Icon } from "@/ui/icon";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { type LayoutId, layoutIcons, layoutLabels, layoutOrder } from "./layout-meta";
 
 export type GridOption<T extends string> = { id: T; label: string; icon: ReactNode };
@@ -33,6 +33,9 @@ export function LayoutGrid<T extends string = LayoutId>({
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const items = options ?? (viewOptions as unknown as GridOption<T>[]);
+  // One tab stop for the whole grid (the chosen layout, else the first); arrows move within it.
+  const selectedIndex = items.findIndex((item) => item.id === value);
+  const [stop, setStop] = useState(selectedIndex >= 0 ? selectedIndex : 0);
 
   const move = (from: number, delta: number) => {
     const next = Math.max(0, Math.min(items.length - 1, from + delta));
@@ -57,6 +60,8 @@ export function LayoutGrid<T extends string = LayoutId>({
             type="button"
             role="option"
             aria-selected={selected}
+            tabIndex={index === stop ? 0 : -1}
+            onFocus={() => setStop(index)}
             disabled={off}
             autoFocus={autoFocus && (value ? selected : index === 0)}
             data-layout={layout}
@@ -70,10 +75,12 @@ export function LayoutGrid<T extends string = LayoutId>({
               e.preventDefault();
             }}
             className={cn(
-              "easel-hover flex h-[62px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[8px] px-0.5 text-[13px] outline-none",
-              "hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40",
+              "easel-hover flex h-[62px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-[8px] px-0.5 text-[13px]",
+              // Options in menus show focus as a highlight; these are reached with Tab too, so
+              // they take the ring, inset because the panel clips.
+              "hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)] focus-visible:outline-solid active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40",
               selected
-                ? "bg-[var(--accent-bg)] text-[var(--accent)] shadow-[inset_0_0_0_1.5px_var(--accent)] hover:bg-[var(--accent-bg)]"
+                ? "bg-[var(--accent-bg)] text-[var(--accent-text)] shadow-[inset_0_0_0_1.5px_var(--accent)] hover:bg-[var(--accent-bg)]"
                 : "text-[var(--text-primary)]",
             )}
           >

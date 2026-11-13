@@ -24,7 +24,7 @@ import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { VerificationCell } from "@/ui/wiki/verification-cell";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   datePlaceholder,
   formatDateValue,
@@ -37,6 +37,7 @@ import { isPropertyValueEmpty, propertyType } from "../properties/registry";
 import { formatUniqueId } from "../properties/unique_id";
 import { statusGroupsOf } from "../types";
 import type { PropertyDTO, RowDTO } from "../types";
+import { nextOptionColor } from "../views/table/new-row";
 import { useDatabase } from "./context";
 
 export type CellProps = {
@@ -124,7 +125,7 @@ const multilineBase = "flex min-h-[24px] w-full items-start gap-1 text-[14px] ou
 
 // Rows inside the cell pickers share the menu row's metrics.
 const pickerRowClass =
-  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)]";
+  "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] data-[active]:bg-[var(--bg-hover)]";
 
 const pickerEmptyClass = "px-2 py-1.5 text-[13px] leading-[18px] text-[var(--text-secondary)]";
 
@@ -411,6 +412,11 @@ function SelectCell({
   const { toast } = useToast();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  // The highlighted row: the best match while typing, moved with the arrow keys.
+  const [active, setActive] = useState(0);
+  const navigated = useRef(false);
+  const listId = useId();
+  const listRef = useRef<HTMLDivElement | null>(null);
   const chipVariant = property.type === "status" ? "status" : "tag";
   const selected = multiple ? ((value as string[]) ?? []) : value ? [value as string] : [];
   const options = property.options ?? [];
@@ -421,7 +427,10 @@ function SelectCell({
     const name = query.trim();
     if (!name) return;
     try {
-      await apiPost(`/api/properties/${property.id}/options`, { name });
+      await apiPost(`/api/properties/${property.id}/options`, {
+        name,
+        color: nextOptionColor(options),
+      });
     } catch (e) {
       toast((e as Error).message || "Could not create the option", { tone: "error" });
       return;
@@ -453,6 +462,32 @@ function SelectCell({
           ),
         }))
       : [{ group: "all", label: "", options: filtered }];
+  // Display order, so the arrows and Enter follow what is on screen.
+  const flat = grouped.flatMap((g) => g.options);
+  const canCreate = !!query.trim() && !exact;
+  const count = flat.length + (canCreate ? 1 : 0);
+  const optionId = (i: number) => `${listId}-${i}`;
+
+  // Typing highlights the exact match, else the first that contains the words, else Create,
+  // so Enter picks the option you meant instead of making a near-duplicate.
+  useEffect(() => {
+    navigated.current = false;
+    setActive(exact ? Math.max(0, flat.indexOf(exact)) : 0);
+  }, [query]);
+
+  useEffect(() => {
+    listRef.current
+      ?.querySelector<HTMLElement>(`[id="${CSS.escape(optionId(active))}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  const pickActive = () => {
+    const option = flat[active];
+    if (option) {
+      toggle(option.id);
+      setQuery("");
+    } else if (canCreate) void create();
+  };
 
   return (
     <Popover open={open} onOpenChange={readOnly ? undefined : setOpen}>
@@ -476,26 +511,43 @@ function SelectCell({
         <div className="border-b border-[var(--border)] p-2">
           <Input
             autoFocus
+            role="combobox"
             aria-label="Search options"
+            aria-expanded
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              count && (query.trim() || navigated.current) ? optionId(active) : undefined
+            }
             placeholder={options.length ? "Search for an option…" : "Type to create an option…"}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key !== "Enter" || !query.trim()) return;
+              if ((e.key === "ArrowDown" || e.key === "ArrowUp") && count) {
+                e.preventDefault();
+                navigated.current = true;
+                setActive((i) => (i + (e.key === "ArrowDown" ? 1 : count - 1)) % count);
+                return;
+              }
+              if (e.key !== "Enter" || (!query.trim() && !navigated.current)) return;
               e.preventDefault();
-              if (exact) {
-                toggle(exact.id);
-                setQuery("");
-              } else void create();
+              pickActive();
             }}
           />
         </div>
-        <div className="max-h-[280px] overflow-y-auto easel-scroll p-1">
+        <div
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          aria-label={property.name}
+          aria-multiselectable={multiple || undefined}
+          className="max-h-[280px] overflow-y-auto easel-scroll p-1"
+        >
           {grouped.map((group) =>
             group.options.length ? (
               <div key={group.group}>
                 {group.label ? (
-                  <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+                  <div className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
                     {group.label}
                   </div>
                 ) : null}
@@ -503,9 +555,18 @@ function SelectCell({
                   <button
                     type="button"
                     key={option.id}
-                    aria-pressed={selected.includes(option.id)}
+                    id={optionId(flat.indexOf(option))}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={selected.includes(option.id)}
+                    data-active={
+                      (query.trim() || navigated.current) && flat.indexOf(option) === active
+                        ? ""
+                        : undefined
+                    }
                     className={pickerRowClass}
                     onClick={() => toggle(option.id)}
+                    onMouseMove={() => setActive(flat.indexOf(option))}
                   >
                     <Chip color={option.color} variant={chipVariant}>
                       {option.name}
@@ -518,10 +579,23 @@ function SelectCell({
               </div>
             ) : null,
           )}
-          {query.trim() && !exact ? (
-            <button type="button" className={pickerRowClass} onClick={() => void create()}>
+          {canCreate ? (
+            <button
+              type="button"
+              id={optionId(flat.length)}
+              role="option"
+              tabIndex={-1}
+              aria-selected={false}
+              data-active={active === flat.length ? "" : undefined}
+              className={pickerRowClass}
+              onClick={() => void create()}
+              onMouseMove={() => setActive(flat.length)}
+            >
               <Plus size={15} className="shrink-0 text-[var(--text-secondary)]" />
-              <span className="truncate">Create “{query.trim()}”</span>
+              <span className="shrink-0 text-[var(--text-secondary)]">Create</span>
+              <Chip color={nextOptionColor(options)} variant={chipVariant}>
+                {query.trim()}
+              </Chip>
             </button>
           ) : null}
           {!options.length && !query.trim() ? (
@@ -1274,7 +1348,7 @@ function PlaceCell({ value, readOnly, onChange }: CellProps) {
         {place ? (
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2 text-[13px]">
             <a
-              className="text-[var(--accent)] hover:underline"
+              className="text-[var(--accent-text)] hover:underline"
               href={`https://www.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lng}#map=15/${place.lat}/${place.lng}`}
               target="_blank"
               rel="noopener noreferrer"

@@ -1,9 +1,24 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { Icon } from "@/ui/icon";
-import { ArrowDownUp, Copy, Database, Filter, Layers, Trash2 } from "@/ui/icons";
+import {
+  ArrowDown,
+  ArrowDownUp,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Columns2,
+  Copy,
+  Database,
+  Filter,
+  Layers,
+  Move,
+  Trash2,
+} from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
+import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useRef, useState } from "react";
 import { boardGroupableTypes, groupableTypes } from "../../groups";
 import { sourceDatabase, sourceTitle } from "../../sources";
@@ -25,17 +40,25 @@ import {
   SectionLabel,
   SettingRow,
   ToggleRow,
+  rowClass,
 } from "../../ui/settings-rows";
 import { SortEditor } from "../../ui/sort-editor";
 import { ChartSettingsPanel } from "../chart/chart-settings";
 import {
+  DASHBOARD_UNITS,
   MAX_TITLE,
+  MIN_WIDGET_UNITS,
+  type NudgeDirection,
   type WidgetPreset,
   asSource,
   convertWidget,
+  locateWidget,
+  normalizeRow,
+  nudgeWidget,
   numberAggregations,
   presetOf,
   retargetWidget,
+  setWidgetWidth,
   widgetDisplayTitle,
 } from "./config";
 import { useDashboard } from "./context";
@@ -78,11 +101,14 @@ export function WidgetSettings({
   panel,
   onPanel,
   onClose,
+  narrow,
 }: {
   widget: DashboardWidget;
   panel: SettingsPanel;
   onPanel: (panel: SettingsPanel) => void;
   onClose: () => void;
+  /** Rows stack on a narrow dashboard, so widths don't apply. */
+  narrow?: boolean;
 }) {
   const api = useDashboard();
   const { container, sources, readOnly } = api;
@@ -199,6 +225,8 @@ export function WidgetSettings({
       {readOnly ? null : (
         <>
           <Divider />
+          <PlacementRows widget={widget} narrow={narrow} />
+          <Divider />
           <SettingRow
             icon={<Copy size={15} />}
             label="Duplicate widget"
@@ -221,6 +249,107 @@ export function WidgetSettings({
         </>
       )}
     </div>
+  );
+}
+
+const NUDGES: { direction: NudgeDirection; label: string; icon: React.ReactNode }[] = [
+  { direction: "left", label: "Move left", icon: <ArrowLeft size={14} /> },
+  { direction: "up", label: "Move up", icon: <ArrowUp size={14} /> },
+  { direction: "down", label: "Move down", icon: <ArrowDown size={14} /> },
+  { direction: "right", label: "Move right", icon: <ArrowRight size={14} /> },
+];
+
+const WIDTHS = [
+  { units: 3, label: "Quarter" },
+  { units: 4, label: "Third" },
+  { units: 6, label: "Half" },
+  { units: 8, label: "Two thirds" },
+  { units: 9, label: "Three quarters" },
+];
+
+/**
+ * A widget that changes rows remounts with its settings reopened, so the button just pressed is
+ * gone; focus goes back to the same button (or the nearest one still enabled) once it is.
+ */
+function refocusNudge(widgetId: string, direction: NudgeDirection) {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-nudge]")].filter(
+        (b) => b.dataset.nudge?.startsWith(`${widgetId}:`),
+      );
+      const same = buttons.find((b) => b.dataset.nudge === `${widgetId}:${direction}`);
+      const target = same && !same.disabled ? same : buttons.find((b) => !b.disabled);
+      if (target && document.activeElement !== target) target.focus();
+    }),
+  );
+}
+
+/**
+ * Move and width controls: what dragging a widget or its resize handle does, for anyone who
+ * can't or would rather not drag.
+ */
+function PlacementRows({ widget, narrow }: { widget: DashboardWidget; narrow?: boolean }) {
+  const api = useDashboard();
+  const at = locateWidget(api.config, widget.id);
+  if (!at) return null;
+  const row = api.config.rows[at.rowIndex]!;
+  const shared = row.widgets.length > 1 && !narrow;
+  const width = shared ? (normalizeRow(row).widgets[at.index]?.width ?? 0) : DASHBOARD_UNITS;
+  const max = DASHBOARD_UNITS - MIN_WIDGET_UNITS * (row.widgets.length - 1);
+  const widths = WIDTHS.filter((w) => w.units <= max);
+  const choices = widths.some((w) => w.units === width)
+    ? widths
+    : [...widths, { units: width, label: `${width} of ${DASHBOARD_UNITS}` }].sort(
+        (a, b) => a.units - b.units,
+      );
+
+  return (
+    <>
+      <div className={cn(rowClass, "hover:bg-transparent")} role="group" aria-label="Move widget">
+        <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
+          <Move size={15} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">Move</span>
+        <span className="-mr-1 flex shrink-0 items-center gap-px">
+          {NUDGES.map(({ direction, label, icon }) => {
+            const blocked = nudgeWidget(api.config, widget.id, direction) === api.config;
+            return (
+              <Tooltip key={direction} label={label}>
+                <button
+                  type="button"
+                  aria-label={label}
+                  disabled={blocked}
+                  data-nudge={`${widget.id}:${direction}`}
+                  onClick={() => {
+                    api.update((d) => nudgeWidget(d, widget.id, direction));
+                    refocusNudge(widget.id, direction);
+                  }}
+                  className="easel-hover easel-press flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] active:bg-[var(--bg-active)] disabled:pointer-events-none disabled:opacity-40"
+                >
+                  {icon}
+                </button>
+              </Tooltip>
+            );
+          })}
+        </span>
+      </div>
+      {shared ? (
+        <ChoiceRow
+          icon={<Columns2 size={15} />}
+          label="Width"
+          value={String(width)}
+          options={choices.map((w) => ({ value: String(w.units), label: w.label }))}
+          onChange={(value) =>
+            api.update((d) => {
+              const where = locateWidget(d, widget.id);
+              if (!where) return d;
+              const next = setWidgetWidth(d.rows[where.rowIndex]!, where.index, Number(value));
+              return { ...d, rows: d.rows.map((r, i) => (i === where.rowIndex ? next : r)) };
+            })
+          }
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -312,7 +441,7 @@ function NumberSettings({ widget, database }: { widget: DashboardWidget; databas
         disabled={api.readOnly}
         onChange={(on) => set({ compare: on ? "total" : "none" })}
       />
-      <p className="px-2 pb-1 pt-0.5 text-[12px] leading-[16px] text-[var(--text-tertiary)]">
+      <p className="px-2 pb-1 pt-0.5 text-[12px] leading-[16px] text-[var(--text-secondary)]">
         Calculated over every row that matches the widget’s filter.
       </p>
     </div>

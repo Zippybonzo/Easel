@@ -26,7 +26,7 @@ import {
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
 import { viewerTimezone } from "../../properties/date";
 import { propertyType } from "../../properties/registry";
@@ -47,16 +47,19 @@ import {
   type GridHandlers,
   type RowState,
   TableRow,
+  cellDomId,
   gutterClass,
   gutterStyle,
   stickyStyle,
 } from "./cell";
 import { clipboardMatrix, serialiseHTML, serialiseTSV } from "./clipboard";
 import {
+  focusPast,
   inPopper,
   isTextField,
   isWindow,
   onTitleText,
+  openContextMenu,
   scrollHostBy,
   scrollParentOf,
   viewportOf,
@@ -70,6 +73,7 @@ import {
   moveKeyOf,
   movePos,
   rangeOf,
+  samePos,
   toggleRowSelection,
 } from "./grid";
 import { TableHeader } from "./header";
@@ -82,9 +86,11 @@ import {
   NARROW_TABLE_QUERY,
   buildItems,
   buildSections,
+  fitFrozen,
   frozenCount,
   itemSizes,
 } from "./layout";
+import { valuesForFilter } from "./new-row";
 import { tableOptions, wrapOf } from "./options";
 import {
   type CellValues,
@@ -94,7 +100,7 @@ import {
   planClear,
   planPaste,
 } from "./paste";
-import { useColumnWindow, useRowWindow } from "./use-window";
+import { useColumnWindow, useElementWidth, useRowWindow } from "./use-window";
 import { prefixOffsets, scrollToReveal, stickyLefts } from "./virtual";
 
 const ROW_HEIGHTS = { small: 33, medium: 44, large: 60 };
@@ -115,6 +121,10 @@ const TYPE_TO_EDIT = new Set([
   "relation",
 ]);
 const CLICK_TOGGLES = new Set(["checkbox", "button"]);
+const DRAG_INSTRUCTIONS = {
+  draggable:
+    "Drag to move the row. Without dragging, press Enter for the row menu, which has Move up and Move down.",
+};
 // Like Notion, these open their picker on the first click instead of selecting first.
 const OPEN_ON_CLICK = new Set([
   "select",
@@ -158,9 +168,11 @@ const columnWidth = (property: PropertyDTO, view: ViewDTO | null): number =>
 
 export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolean }) {
   const { database, view, rows, groups, aggregations, updateView } = store;
-  const { readOnly, openRow, members, pageRefs, fileRefs, updateValue } = useDatabase();
+  const { readOnly, openRow, members, pageRefs, fileRefs, updateValue, currentUserId } =
+    useDatabase();
   const { toast } = useToast();
   const rowActions = useRowActions();
+  const gridId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -175,6 +187,11 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   const drag = useRef<{ section: string } | null>(null);
   const pendingEdit = useRef(false);
   const caretX = useRef<number | null>(null);
+  // Where the keyboard was last, so focus coming back to the grid picks up there.
+  const lastSel = useRef<Selection | null>(null);
+  // A row just added from this table, whose title takes the caret once it renders.
+  const pendingNew = useRef<{ id: string; section: string } | null>(null);
+  const [pendingTick, setPendingTick] = useState(0);
   const [collapsedLocal, setCollapsedLocal] = useState<Set<string> | null>(null);
   const collapsed = useMemo(
     () => collapsedLocal ?? new Set(view?.group?.collapsed ?? []),
@@ -210,12 +227,18 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   );
   const anyWrap = wrapFlags.some(Boolean);
   const titleId = database?.properties.find((p) => p.type === "title")?.id ?? null;
-  const frozen = frozenCount(
-    visibleProps.map((p) => p.id),
-    options.frozenPropertyId,
-    titleId,
-  );
   const gutter = useGutterWidth();
+  const scrollerWidth = useElementWidth(scrollerRef, !!database && !!view);
+  const frozen = fitFrozen(
+    widths,
+    frozenCount(
+      visibleProps.map((p) => p.id),
+      options.frozenPropertyId,
+      titleId,
+    ),
+    gutter,
+    scrollerWidth,
+  );
   const lefts = useMemo(() => stickyLefts(widths, frozen, gutter), [widths, frozen, gutter]);
   const colOffsets = useMemo(() => prefixOffsets(widths), [widths]);
   const colWin = useColumnWindow(scrollerRef, headerRef, widths, frozen);
@@ -234,8 +257,21 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       measured: anyWrap,
       lines,
       icons,
+      idPrefix: gridId,
     }),
-    [visibleProps, widths, lefts, frozen, colWin, wrapFlags, rowHeight, anyWrap, lines, icons],
+    [
+      visibleProps,
+      widths,
+      lefts,
+      frozen,
+      colWin,
+      wrapFlags,
+      rowHeight,
+      anyWrap,
+      lines,
+      icons,
+      gridId,
+    ],
   );
 
   const sections = useMemo(
@@ -253,6 +289,9 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     [sections],
   );
   const colIndex = useMemo(() => new Map(visibleProps.map((p, i) => [p.id, i])), [visibleProps]);
+  /** The rows sharing a section (group) with `rowId`, in display order. */
+  const sectionRows = (rowId: string): RowDTO[] =>
+    sections.find((s) => rowIndex.get(s.key)?.has(rowId))?.rows ?? [];
 
   const items = useMemo(
     () => buildItems({ sections, groups, collapsed, canCreate: !readOnly }),
@@ -431,6 +470,41 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     const fc = visibleProps[focus.c];
     if (!a || !f || !ac || !fc) return;
     setSel({ section, anchorRow: a.id, anchorCol: ac.id, focusRow: f.id, focusCol: fc.id });
+  };
+
+  useEffect(() => {
+    if (sel) lastSel.current = sel;
+  }, [sel]);
+
+  /** The cell the keyboard was last on, if its row and column are still shown. */
+  const lastResolved = (): Resolved | null => {
+    const prev = lastSel.current;
+    if (!prev) return null;
+    const r = rowIndex.get(prev.section)?.get(prev.anchorRow);
+    const c = colIndex.get(prev.anchorCol);
+    if (r === undefined || c === undefined || (groups && collapsed.has(prev.section))) return null;
+    const pos = { r, c };
+    return { section: prev.section, anchor: pos, focus: pos, range: rangeOf(pos, pos) };
+  };
+
+  /**
+   * Focus arrived on the grid from the keyboard, or an arrow was pressed with no cell active:
+   * go back to the last cell (moving from it, for an arrow), or start at the first one.
+   */
+  const enterGrid = (key?: MoveKey) => {
+    const last = lastResolved();
+    if (last) {
+      if (key) move(key, false, false, last);
+      else {
+        select(last.section, last.anchor);
+        reveal(last.section, last.anchor);
+      }
+      return;
+    }
+    const first = sections.find((s) => s.rows.length && !(groups && collapsed.has(s.key)));
+    if (!first || !visibleProps.length) return;
+    select(first.key, { r: 0, c: 0 });
+    reveal(first.key, { r: 0, c: 0 });
   };
 
   const neighbourSection = (section: string, direction: 1 | -1): GridSection | null => {
@@ -646,11 +720,67 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       toast(e.message || "Those rows could not be updated", { tone: "error" }),
     );
 
-  const addBelow = (row: RowDTO, section: string) => {
-    if (groups) return void store.createRow(groupValues(section));
-    const at = rows.findIndex((r) => r.id === row.id);
-    void store.createRow({}, at < 0 ? undefined : at + 1);
+  /**
+   * Adds a row the way the person means it: it starts with whatever keeps it in this view
+   * (the group it was added to, the values the filter asks for), lands where the view puts
+   * it, and its title takes the caret as soon as it is on screen.
+   */
+  const createAndEdit = async (section: string, index?: number) => {
+    if (readOnly || !database) return;
+    const values = {
+      ...valuesForFilter(
+        store.localState.filter ?? view?.filter,
+        database.properties,
+        currentUserId,
+      ),
+      ...groupValues(section),
+    };
+    const row = await store.createRow(values, groups ? undefined : index);
+    if (!row) return;
+    pendingNew.current = { id: row.id, section };
+    setPendingTick((n) => n + 1);
   };
+
+  const addBelow = (row: RowDTO, section: string) => {
+    const at = rows.findIndex((r) => r.id === row.id);
+    void createAndEdit(section, at < 0 ? undefined : at + 1);
+  };
+
+  useEffect(() => {
+    const pending = pendingNew.current;
+    if (!pending || !titleId) return;
+    const titleCol = colIndex.get(titleId);
+    const found = sections.find((s) => rowIndex.get(s.key)?.has(pending.id));
+    if (found && titleCol !== undefined && !(groups && collapsed.has(found.key))) {
+      pendingNew.current = null;
+      const pos = { r: rowIndex.get(found.key)!.get(pending.id)!, c: titleCol };
+      clearRows();
+      cancelEdit.current = false;
+      setSel({
+        section: found.key,
+        anchorRow: pending.id,
+        anchorCol: titleId,
+        focusRow: pending.id,
+        focusCol: titleId,
+      });
+      setEditing({ rowId: pending.id, colId: titleId, initial: null });
+      reveal(found.key, pos);
+      return;
+    }
+    // Not on screen: past rows that are still to load, or outside the view's filter.
+    const timer = setTimeout(() => {
+      if (pendingNew.current?.id !== pending.id) return;
+      pendingNew.current = null;
+      const beyond = sectionMap.get(pending.section)?.hasMore;
+      toast(
+        beyond
+          ? "New row added after the rows loaded so far"
+          : "New row added, but this view’s filter hides it",
+        { action: { label: "Open", onClick: () => openRow(pending.id) } },
+      );
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [pendingTick, rowIndex]);
 
   const latest = useRef({
     commit: (_rowId: string, _propertyId: string, _value: unknown) => {},
@@ -660,6 +790,9 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     openRow,
     selection: () => [] as string[],
     rowsChanged: (_ids: string[], _action: RowAction) => {},
+    canMove: (_rowId: string, _dir: -1 | 1) => false as boolean,
+    moveRow: (_rowId: string, _dir: -1 | 1) => {},
+    menuClosed: () => {},
   });
   latest.current = {
     commit: (rowId, propertyId, value) => {
@@ -689,7 +822,26 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
         for (const id of ids) next.delete(id);
         return next;
       });
-      if (action === "delete") setSel(null);
+      if (action === "delete") {
+        pushUndo({ restore: [], created: [], deleted: ids });
+        setSel(null);
+      }
+    },
+    canMove: (rowId, dir) => {
+      const list = sectionRows(rowId);
+      const at = list.findIndex((r) => r.id === rowId);
+      return at >= 0 && !!list[at + dir];
+    },
+    moveRow: (rowId, dir) => {
+      const list = sectionRows(rowId);
+      const over = list[list.findIndex((r) => r.id === rowId) + dir];
+      if (over) void reorder(rowId, over.id);
+    },
+    // A menu opened from the keyboard hands focus back to the grid, unless what it ran
+    // (a peek, a dialog, an editor) has taken focus somewhere else.
+    menuClosed: () => {
+      const active = document.activeElement;
+      if (!active || active === document.body || inPopper(active)) focusRoot();
     },
   };
   const handlers = useMemo<GridHandlers>(
@@ -701,6 +853,9 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       openRow: (rowId) => latest.current.openRow(rowId),
       selection: () => latest.current.selection(),
       rowsChanged: (ids, action) => latest.current.rowsChanged(ids, action),
+      canMove: (rowId, dir) => latest.current.canMove(rowId, dir),
+      moveRow: (rowId, dir) => latest.current.moveRow(rowId, dir),
+      menuClosed: () => latest.current.menuClosed(),
       measure: anyWrap ? measure : undefined,
       takeCaretX: () => {
         const x = caretX.current;
@@ -872,9 +1027,35 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     if (enter || e.key === "Tab") {
       e.preventDefault();
       e.stopPropagation();
+      // Enter on the last title of a list you are typing down adds the next row, as in a list.
+      const section = resolved ? sectionMap.get(resolved.section) : undefined;
+      const next =
+        enter &&
+        !readOnly &&
+        editing.colId === titleId &&
+        !!section &&
+        !section.hasMore &&
+        section.rows[section.rows.length - 1]?.id === editing.rowId &&
+        !!field.value.trim();
       field.blur();
       finishEdit(e.key === "Tab" ? (e.shiftKey ? "ShiftTab" : "Tab") : null);
+      if (next && section) void createAndEdit(section.key);
     }
+  };
+
+  /** Opens the row menu of the active cell, or of the first ticked row, from the keyboard. */
+  const openRowMenu = (): boolean => {
+    const firstPicked = allIds.find((id) => selected.has(id));
+    const node = resolved
+      ? cellNode(sel!.anchorRow, sel!.anchorCol)
+      : firstPicked
+        ? (rootRef.current?.querySelector<HTMLElement>(
+            `[data-row-id="${CSS.escape(firstPicked)}"] [data-cell]`,
+          ) ?? null)
+        : null;
+    if (!node) return false;
+    openContextMenu(node);
+    return true;
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -904,6 +1085,14 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       return;
     }
     if (mod && key === "z" && !e.shiftKey) {
+      const top = undoStack.current[undoStack.current.length - 1];
+      // Nothing of the grid's own to undo: the newest toast's Undo takes the shortcut instead.
+      if (!top) return;
+      // A delete's toast carries its own Undo, which also closes that toast.
+      if (top.deleted?.length) {
+        undoStack.current.pop();
+        return;
+      }
       e.preventDefault();
       void undo();
       return;
@@ -914,10 +1103,21 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       setSelected(new Set(allIds));
       return;
     }
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      if (openRowMenu()) e.preventDefault();
+      return;
+    }
+    // Ticked rows win over the active cell: Delete removes the rows (with an Undo).
+    if (selected.size && !mod && (e.key === "Backspace" || e.key === "Delete")) {
+      e.preventDefault();
+      void deleteSelected();
+      return;
+    }
+    const moveKey = moveKeyOf(e);
     if (!resolved) {
-      if (selected.size && !mod && (e.key === "Backspace" || e.key === "Delete")) {
+      if (moveKey && moveKey !== "Tab" && moveKey !== "ShiftTab" && !mod) {
         e.preventDefault();
-        void deleteSelected();
+        enterGrid(moveKey === "Enter" || moveKey === "ShiftEnter" ? undefined : moveKey);
       }
       return;
     }
@@ -926,14 +1126,39 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       startEdit(null);
       return;
     }
-    const moveKey = moveKeyOf(e);
     if (moveKey) {
+      const count = sectionMap.get(resolved.section)?.rows.length ?? 0;
+      const tab = moveKey === "Tab" || moveKey === "ShiftTab";
+      // Tab past the last cell (or Shift+Tab before the first) leaves the grid instead of
+      // sticking there, so the keyboard is never trapped in the table.
+      if (
+        tab &&
+        samePos(movePos(resolved.anchor, moveKey, count, visibleProps.length), resolved.anchor)
+      ) {
+        if (rootRef.current && focusPast(rootRef.current, moveKey === "Tab")) e.preventDefault();
+        return;
+      }
       e.preventDefault();
       const extend = e.shiftKey && moveKey !== "ShiftTab" && moveKey !== "ShiftEnter";
       move(moveKey, extend, mod);
       return;
     }
     if (mod || e.altKey) return;
+    if (e.key === " ") {
+      e.preventDefault();
+      const row = sectionMap.get(resolved.section)?.rows[resolved.anchor.r];
+      const property = visibleProps[resolved.anchor.c];
+      if (!row || !property) return;
+      // Shift+Space ticks the row, as in a spreadsheet; Space presses a checkbox or button,
+      // and opens the row anywhere else.
+      if (e.shiftKey) {
+        setSelected((prev) => toggleRowSelection(allIds, prev, row.id, rowAnchor.current, false));
+        rowAnchor.current = row.id;
+        setSel(null);
+      } else if (CLICK_TOGGLES.has(property.type)) startEdit(null);
+      else openRow(row.id);
+      return;
+    }
     if (e.key === "Backspace" || e.key === "Delete") {
       e.preventDefault();
       void clearRange();
@@ -1027,26 +1252,34 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
 
   const sortable = !readOnly && !(view?.sorts.length ?? 0) && !editing;
 
-  const onDragEnd = async (event: DragEndEvent) => {
-    setDragging(null);
-    if (!database || !view) return;
-    const activeId = String(event.active.id);
-    const overId = event.over?.id ? String(event.over.id) : null;
-    if (!overId || overId === activeId) return;
+  /** Moves `activeId` to where `overId` is, in the manual order of its group or table. */
+  const reorder = async (activeId: string, overId: string) => {
+    if (!database || !view || overId === activeId) return;
     const group = groups?.find((g) => (g.rows ?? []).some((r) => r.id === activeId));
     const list = groups ? (group?.rows ?? []) : rows;
     const from = list.findIndex((r) => r.id === activeId);
     const to = list.findIndex((r) => r.id === overId);
     if (from < 0 || to < 0) return;
-    await apiPost("/api/rows/reorder", {
-      databaseId: database.pageId,
-      pageId: activeId,
-      beforeId: from < to ? (list[to + 1]?.id ?? null) : overId,
-      afterId: from < to ? overId : (list[to - 1]?.id ?? null),
-      groupKey: group?.key ?? null,
-      viewId: view.id,
-    });
+    try {
+      await apiPost("/api/rows/reorder", {
+        databaseId: database.pageId,
+        pageId: activeId,
+        beforeId: from < to ? (list[to + 1]?.id ?? null) : overId,
+        afterId: from < to ? overId : (list[to - 1]?.id ?? null),
+        groupKey: group?.key ?? null,
+        viewId: view.id,
+      });
+    } catch (e) {
+      toast((e as Error).message || "The row could not be moved", { tone: "error" });
+      return;
+    }
     await store.reloadRows();
+  };
+
+  const onDragEnd = async (event: DragEndEvent) => {
+    setDragging(null);
+    const overId = event.over?.id ? String(event.over.id) : null;
+    if (overId) await reorder(String(event.active.id), overId);
   };
 
   if (!database || !view) return null;
@@ -1103,7 +1336,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
               if (!readOnly && view.group)
                 updateView({ group: { ...view.group, collapsed: [...next] } });
             }}
-            onCreate={() => void store.createRow(groupValues(item.group.key))}
+            onCreate={() => void createAndEdit(item.group.key)}
           />
         );
       case "load":
@@ -1135,7 +1368,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
               // Icon and label line up with the page icons and titles of the rows above.
               className={cn(newRowClass, "sticky h-full gap-2 pr-3")}
               style={{ left: "var(--table-gutter, 64px)" }}
-              onClick={() => void store.createRow(groupValues(item.section))}
+              onClick={() => void createAndEdit(item.section)}
             >
               <Plus size={14} aria-hidden /> New
             </button>
@@ -1158,21 +1391,42 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       onDragStart={(e: DragStartEvent) => setDragging(rowById.get(String(e.active.id)) ?? null)}
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragging(null)}
+      accessibility={{ screenReaderInstructions: DRAG_INSTRUCTIONS }}
     >
       <div
         ref={rootRef}
         data-hang={hang || undefined}
         data-selecting={selected.size ? "" : undefined}
         className={cn(
-          "group/table relative w-full outline-none [--table-gutter:64px] max-sm:[--table-gutter:0px] max-sm:[&_[data-gutter]>*]:hidden",
+          "group/table relative w-full [--table-gutter:64px] max-sm:[--table-gutter:0px] max-sm:[&_[data-gutter]>*]:hidden",
+          // The active cell's own ring shows where the keyboard is; with no cell active (rows
+          // ticked, or after Escape) the grid's own ring does, outside its sticky cells.
+          resolved && "outline-none",
           hang &&
             "lg:ml-[calc(min(64px,var(--editor-gutter))*-1)] lg:w-[calc(100%_+_min(64px,var(--editor-gutter)))]",
         )}
         role="grid"
+        aria-label={database.title || "Untitled"}
         aria-rowcount={store.total}
         aria-colcount={visibleProps.length}
         aria-multiselectable
-        tabIndex={-1}
+        aria-activedescendant={
+          sel && resolved && !editing ? cellDomId(gridId, sel.anchorRow, sel.anchorCol) : undefined
+        }
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the grid is a composite widget that owns keyboard focus
+        tabIndex={0}
+        onFocus={(e) => {
+          // Arriving from outside by keyboard lands on a cell, as in a spreadsheet.
+          if (e.target !== e.currentTarget || sel || editing || selected.size) return;
+          const from = e.relatedTarget as Node | null;
+          if (from && e.currentTarget.contains(from)) return;
+          if (e.currentTarget.matches(":focus-visible")) enterGrid();
+        }}
+        onContextMenu={(e) => {
+          // The menu key or Shift+F10 on the grid opens the active row's menu.
+          if (e.target !== e.currentTarget) return;
+          if (openRowMenu()) e.preventDefault();
+        }}
         onKeyDownCapture={onKeyDownCapture}
         onKeyDown={onKeyDown}
         onMouseDown={onMouseDown}

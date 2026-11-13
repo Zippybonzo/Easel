@@ -3,6 +3,8 @@
 import { apiPatch, apiPost } from "@/lib/fetcher";
 import { Icon } from "@/ui/icon";
 import {
+  ArrowLeft,
+  ArrowRight,
   CalendarDays,
   Check,
   Copy,
@@ -60,6 +62,9 @@ export function ViewMenuContent({
   canEdit,
   ownerPageId,
   isLast,
+  onMove,
+  position = 0,
+  count = 1,
   onRename,
   onPickSource,
   onEdit,
@@ -72,6 +77,10 @@ export function ViewMenuContent({
   canEdit: boolean;
   ownerPageId?: string | null;
   isLast: boolean;
+  /** Moves the view one place along the tabs: the alternative to dragging it. */
+  onMove?: (by: -1 | 1) => void;
+  position?: number;
+  count?: number;
   onRename: () => void;
   onPickSource: () => void;
   onEdit: () => void;
@@ -226,6 +235,24 @@ export function ViewMenuContent({
       {canEdit ? (
         <>
           <MenuSeparator />
+          {onMove ? (
+            <>
+              <MenuItem
+                icon={<ArrowLeft size={15} />}
+                disabled={position <= 0}
+                onSelect={() => onMove(-1)}
+              >
+                Move left
+              </MenuItem>
+              <MenuItem
+                icon={<ArrowRight size={15} />}
+                disabled={position >= count - 1}
+                onSelect={() => onMove(1)}
+              >
+                Move right
+              </MenuItem>
+            </>
+          ) : null}
           <MenuItem icon={<Copy size={15} />} onSelect={() => void duplicate()}>
             Duplicate view
           </MenuItem>

@@ -5,53 +5,65 @@ import { Button, iconButtonSmClass } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Plus, Trash2 } from "@/ui/icons";
 import { Select } from "@/ui/inputs";
+import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { sortLabel } from "../sorts";
 import type { DatabaseStore } from "../store";
 import { propertyIcons } from "./layout-meta";
+import { suggestSort } from "./suggest";
 
 export function SortEditor({ store }: { store: DatabaseStore }) {
   const { database, view, updateView } = store;
+  const { toast } = useToast();
   if (!database || !view) return null;
   const sorts = view.sorts ?? [];
 
   return (
     <div className="flex flex-col">
-      <div className="max-h-[300px] overflow-y-auto easel-scroll p-2">
+      <div className="max-h-[300px] overflow-y-auto overscroll-contain easel-scroll p-2">
         {sorts.length ? (
           sorts.map((sort, index) => {
             const property = database.properties.find((p) => p.id === sort.property);
             return (
               <div key={index} className="mb-1 flex items-center gap-1">
-                <Select
-                  className="w-[150px] shrink-0 overflow-hidden"
-                  value={sort.property}
-                  onValueChange={(v) =>
-                    updateView({
-                      sorts: sorts.map((s, i) => (i === index ? { ...s, property: v } : s)),
-                    })
-                  }
-                  options={database.properties.map((p) => ({
-                    value: p.id,
-                    label: p.name,
-                    icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
-                  }))}
-                />
-                <Select
-                  className="min-w-0 flex-1"
-                  value={sort.direction}
-                  onValueChange={(v) =>
-                    updateView({
-                      sorts: sorts.map((s, i) =>
-                        i === index ? { ...s, direction: v as "asc" | "desc" } : s,
-                      ),
-                    })
-                  }
-                  options={[
-                    { value: "asc", label: property ? sortLabel(property, "asc") : "Ascending" },
-                    { value: "desc", label: property ? sortLabel(property, "desc") : "Descending" },
-                  ]}
-                />
+                <label className="flex w-[150px] min-w-0 shrink-0">
+                  <span className="sr-only">Sort by</span>
+                  <Select
+                    className="w-full overflow-hidden"
+                    value={sort.property}
+                    onValueChange={(v) =>
+                      updateView({
+                        sorts: sorts.map((s, i) => (i === index ? { ...s, property: v } : s)),
+                      })
+                    }
+                    options={database.properties.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                      icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+                    }))}
+                  />
+                </label>
+                <label className="flex min-w-0 flex-1">
+                  <span className="sr-only">Order</span>
+                  <Select
+                    className="w-full"
+                    value={sort.direction}
+                    onValueChange={(v) =>
+                      updateView({
+                        sorts: sorts.map((s, i) =>
+                          i === index ? { ...s, direction: v as "asc" | "desc" } : s,
+                        ),
+                      })
+                    }
+                    options={[
+                      { value: "asc", label: property ? sortLabel(property, "asc") : "Ascending" },
+                      {
+                        value: "desc",
+                        label: property ? sortLabel(property, "desc") : "Descending",
+                      },
+                    ]}
+                  />
+                </label>
                 <Tooltip label="Remove sort">
                   <button
                     type="button"
@@ -60,7 +72,7 @@ export function SortEditor({ store }: { store: DatabaseStore }) {
                       "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]",
                     )}
                     onClick={() => updateView({ sorts: sorts.filter((_, i) => i !== index) })}
-                    aria-label="Remove sort"
+                    aria-label={property ? `Remove sort by ${property.name}` : "Remove sort"}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -78,12 +90,15 @@ export function SortEditor({ store }: { store: DatabaseStore }) {
         <Button
           size="sm"
           variant="subtle"
+          // Starts on the likeliest sort (soonest date, priority, newest first) rather than the
+          // first column, so it is usually right without opening the menus.
           onClick={() => {
-            const property =
-              database.properties.find((p) => !sorts.some((s) => s.property === p.id)) ??
-              database.properties[0];
-            if (!property) return;
-            updateView({ sorts: [...sorts, { property: property.id, direction: "asc" }] });
+            const next =
+              suggestSort(database.properties, sorts) ??
+              (database.properties[0]
+                ? { property: database.properties[0].id, direction: "asc" as const }
+                : null);
+            if (next) updateView({ sorts: [...sorts, next] });
           }}
         >
           <Plus size={14} /> Add sort
@@ -93,7 +108,16 @@ export function SortEditor({ store }: { store: DatabaseStore }) {
             size="sm"
             variant="danger"
             className="ml-auto"
-            onClick={() => updateView({ sorts: [] })}
+            onClick={() => {
+              const before = sorts;
+              updateView({ sorts: [] });
+              toast("Sorts deleted", {
+                action: {
+                  label: "Undo",
+                  onClick: () => void updateView({ sorts: before }, view.id),
+                },
+              });
+            }}
           >
             Delete all
           </Button>

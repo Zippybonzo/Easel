@@ -12,7 +12,7 @@ import { useWorkspace } from "@/ui/app/providers";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorBoundary, ErrorNotice } from "@/ui/error-boundary";
-import { AlertTriangle, Loader2, Lock, Search } from "@/ui/icons";
+import { AlertTriangle, ListFilter, Loader2, Lock, Search } from "@/ui/icons";
 import { RevealOnReady, SkeletonChain } from "@/ui/reveal";
 import { DatabaseSkeleton, DatabaseViewSkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
@@ -32,10 +32,66 @@ import { SearchHighlightStyle, useSearchHighlight } from "./ui/search-highlight"
 import { DatabaseToolbar } from "./ui/toolbar";
 import { urlWithView, viewIdFromLocation } from "./view-url";
 import type { ChartEmbed } from "./views/chart";
+import { CHART_HEIGHTS } from "./views/chart/chart-types";
+import { ChartViewSkeleton } from "./views/chart/skeleton";
+import { describeFilter } from "./views/dashboard/format";
+import { DashboardSkeleton } from "./views/dashboard/skeleton";
+import { MapViewSkeleton } from "./views/map/skeleton";
 import { TableView } from "./views/table";
 
 /** Mirrors the table view's row heights so its wireframe lines up with the rows it covers. */
 const TABLE_ROW_HEIGHTS = { small: 33, medium: 44, large: 60 } as const;
+
+/**
+ * The wireframe a view shows while it loads, the same size as what replaces it. The insight
+ * layouts draw their own (the map's box, the dashboard's saved widgets, the chart's plot); the
+ * rest use the shared ones.
+ */
+function ViewSkeleton({
+  view,
+  rows,
+  embedded,
+}: {
+  view: ViewDTO;
+  rows: number;
+  embedded?: boolean;
+}) {
+  switch (view.layout) {
+    case "map":
+      return <MapViewSkeleton />;
+    case "dashboard":
+      return <DashboardSkeleton dashboard={view.options.dashboard} />;
+    case "chart":
+      return (
+        <ChartViewSkeleton
+          height={CHART_HEIGHTS[view.options.height ?? "medium"]}
+          toolbar={!embedded}
+        />
+      );
+  }
+  return (
+    <DatabaseViewSkeleton
+      layout={view.layout}
+      rows={rows}
+      rowHeight={TABLE_ROW_HEIGHTS[view.options.rowHeight ?? "small"]}
+    />
+  );
+}
+
+/** Layouts that list rows, where a filter can leave nothing to show. */
+const FILTERABLE_LAYOUTS = new Set(["table", "list", "gallery", "board", "feed", "map"]);
+/** Of those, the ones whose own empty state says nothing useful about a filter. */
+const REPLACED_WHEN_FILTERED = new Set(["feed", "map"]);
+
+const countConditions = (filter: { conditions?: unknown[] } | null | undefined): number =>
+  (filter?.conditions ?? []).reduce<number>(
+    (n, c) =>
+      n +
+      (c && typeof c === "object" && "conditions" in c
+        ? countConditions(c as { conditions?: unknown[] })
+        : 1),
+    0,
+  );
 
 type LayoutProps = {
   view: ViewDTO;
@@ -113,10 +169,7 @@ const layoutReady = (layout: string) => loadedLayouts.has(layout) || !layoutLoad
 
 function LayoutView({ view, store, inline, chartEmbed }: LayoutProps) {
   const Layout = loadedLayouts.get(view.layout);
-  if (!Layout)
-    return layoutLoaders[view.layout] ? (
-      <DatabaseViewSkeleton layout={view.layout} rows={4} />
-    ) : null;
+  if (!Layout) return layoutLoaders[view.layout] ? <ViewSkeleton view={view} rows={4} /> : null;
   return <Layout view={view} store={store} inline={inline} chartEmbed={chartEmbed} />;
 }
 
@@ -460,7 +513,10 @@ export function DatabaseSurface({
         ) : (
           <AlertTriangle size={15} className="shrink-0 text-[var(--text-tertiary)]" />
         )}
-        <span className="min-w-0 flex-1">{error}</span>
+        <span className="min-w-0 flex-1 [text-wrap:pretty]">
+          {error}
+          {store.accessDenied ? ". Ask someone with access to share it with you." : null}
+        </span>
         {store.accessDenied ? null : (
           <Button
             size="sm"
@@ -497,6 +553,53 @@ export function DatabaseSurface({
     }
   };
 
+  // Filtered down to nothing: say which filter did it and offer the way back out.
+  const activeFilter = store.localState.filter ?? view.filter;
+  const filterCount = countConditions(activeFilter);
+  const filteredOut =
+    filterCount > 0 &&
+    !searchQuery &&
+    FILTERABLE_LAYOUTS.has(view.layout) &&
+    !!store.result &&
+    store.resultViewId === view.id &&
+    store.total === 0 &&
+    !store.hasMore &&
+    !store.queryError;
+  const filterWords = describeFilter(activeFilter, database.properties);
+  const filteredMessage =
+    filterCount === 1 && filterWords
+      ? `No rows match “${filterWords}”.`
+      : `No rows match ${filterCount === 1 ? "this filter" : `these ${filterCount} filters`}.`;
+  const clearLabel = filterCount === 1 ? "Clear filter" : "Clear filters";
+  const clearFilters = () => {
+    const before = { view: view.filter ?? null, local: store.localState.filter };
+    const viewId = view.id;
+    if (before.local) store.setLocalState((s) => ({ ...s, filter: undefined }));
+    if (before.view) void store.updateView({ filter: null });
+    toast(filterCount === 1 ? "Filter cleared" : "Filters cleared", {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (before.local) store.setLocalState((s) => ({ ...s, filter: before.local }));
+          if (before.view) void store.updateView({ filter: before.view }, viewId);
+        },
+      },
+    });
+  };
+  const filterNotice =
+    filteredOut && !readOnly && !REPLACED_WHEN_FILTERED.has(view.layout) ? (
+      <div
+        role="status"
+        className="mb-2 flex min-h-8 items-center gap-2 rounded-[8px] bg-[var(--bg-hover)] py-1 pl-3 pr-1 text-[13px] text-[var(--text-secondary)]"
+      >
+        <ListFilter size={14} aria-hidden className="shrink-0" />
+        <span className="min-w-0 flex-1 [text-wrap:pretty]">{filteredMessage}</span>
+        <Button size="xs" variant="subtle" className="shrink-0" onClick={clearFilters}>
+          {clearLabel}
+        </Button>
+      </div>
+    ) : null;
+
   const queryNotice = store.queryError ? (
     <div className="mb-2">
       <ErrorNotice
@@ -515,10 +618,26 @@ export function DatabaseSurface({
         you.
       </span>
     </div>
-  ) : store.queryError && !store.result ? null : searchQuery &&
-    store.result &&
-    store.total === 0 &&
-    view.layout !== "form" ? (
+  ) : store.queryError && !store.result ? null : filteredOut &&
+    (readOnly || REPLACED_WHEN_FILTERED.has(view.layout)) ? (
+    <EmptyState
+      compact
+      icon={<ListFilter size={16} />}
+      title={filteredMessage}
+      description={
+        readOnly
+          ? "Rows hidden by this view’s filters don’t show here."
+          : `Clear the ${filterCount === 1 ? "filter" : "filters"} to see every row again.`
+      }
+      action={
+        readOnly ? undefined : (
+          <Button size="sm" variant="outline" onClick={clearFilters}>
+            {clearLabel}
+          </Button>
+        )
+      }
+    />
+  ) : searchQuery && store.result && store.total === 0 && view.layout !== "form" ? (
     <div data-search-ignore>
       <EmptyState
         compact
@@ -538,6 +657,7 @@ export function DatabaseSurface({
     </div>
   ) : (
     <ErrorBoundary resetKey={`${view.id}:${view.layout}:${view.databaseId}`} label="This view">
+      {filterNotice}
       <LayoutView
         view={view}
         store={store}
@@ -616,13 +736,7 @@ export function DatabaseSurface({
             <RevealOnReady
               ready={!awaitingRows || !!previous}
               maxCoverMs={4000}
-              skeleton={
-                <DatabaseViewSkeleton
-                  layout={view.layout}
-                  rows={inline ? 4 : 8}
-                  rowHeight={TABLE_ROW_HEIGHTS[view.options.rowHeight ?? "small"]}
-                />
-              }
+              skeleton={<ViewSkeleton view={view} rows={inline ? 4 : 8} embedded={chartOnly} />}
             >
               {body}
             </RevealOnReady>

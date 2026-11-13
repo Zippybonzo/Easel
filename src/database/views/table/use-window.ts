@@ -140,3 +140,19 @@ const sameWindow = (a: ColumnWindow, b: ColumnWindow) =>
   a.before === b.before &&
   a.after === b.after &&
   a.virtual === b.virtual;
+
+/** The element's inner width, kept current as it resizes; null until it has been measured. */
+export function useElementWidth(ref: RefObject<HTMLElement | null>, ready: boolean): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!ready || !node) return;
+    const measure = () => setWidth(node.clientWidth || null);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [ref, ready]);
+  return width;
+}

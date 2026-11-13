@@ -90,6 +90,7 @@ export function FormulaEditor({
           keymap.of([...defaultKeymap, ...historyKeymap]),
           cmPlaceholder('prop("Price") * prop("Quantity")'),
           EditorView.lineWrapping,
+          EditorView.contentAttributes.of({ "aria-label": "Formula" }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) setExpression(update.state.doc.toString());
           }),
@@ -118,7 +119,7 @@ export function FormulaEditor({
       />
       {!compiled.ok ? (
         <p
-          className="mt-1.5 flex items-start gap-1.5 text-[12px] leading-[16px] text-[var(--danger)] [text-wrap:pretty]"
+          className="mt-1.5 flex items-start gap-1.5 text-[12px] leading-[16px] text-[var(--danger-text)] [text-wrap:pretty]"
           aria-live="polite"
         >
           <AlertCircle size={14} className="mt-px shrink-0" />

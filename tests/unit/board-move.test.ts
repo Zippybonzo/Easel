@@ -1,8 +1,12 @@
 import {
+  type ColumnCards,
   applyBoardMove,
   columnKeysOf,
+  dropForSlot,
   dropValue,
   droppedBelow,
+  homeSlot,
+  nextSlot,
   planBoardMove,
   undoOf,
 } from "@/database/board-move";
@@ -372,5 +376,68 @@ describe("undoOf", () => {
   it("has nothing to restore when the card is not in its source column", () => {
     const move = plan({ rowId: "a", toKey: "doing", overId: "y" })!;
     expect(undoOf(resultOf([group("todo", [])]), move)).toBeNull();
+  });
+});
+
+describe("keyboard moves", () => {
+  const columns: ColumnCards[] = board().map((g) => ({
+    key: g.key,
+    cards: (g.rows ?? []).map((r) => r.id),
+  }));
+  const landing = (drop: ReturnType<typeof dropForSlot>) => {
+    const move = planBoardMove(board(), status, drop, { sorted: false });
+    if (!move) return null;
+    const after = applyBoardMove(resultOf(board()), move);
+    return Object.fromEntries(
+      (after.groups ?? []).map((g) => [g.key, (g.rows ?? []).map((r) => r.id)]),
+    );
+  };
+
+  it("starts where the card is", () => {
+    expect(homeSlot(columns, "c", "todo")).toEqual({ columnKey: "todo", index: 2 });
+    expect(homeSlot(columns, "zz", "todo")).toBeNull();
+  });
+
+  it("steps up and down its own column and stops at the ends", () => {
+    const at = homeSlot(columns, "b", "todo")!;
+    expect(nextSlot(columns, "b", at, "up")).toEqual({ columnKey: "todo", index: 0 });
+    expect(nextSlot(columns, "b", { columnKey: "todo", index: 0 }, "up")).toBeNull();
+    expect(nextSlot(columns, "b", { columnKey: "todo", index: 3 }, "down")).toBeNull();
+  });
+
+  it("jumps sideways at the same height, or to the end of a shorter column", () => {
+    const at = homeSlot(columns, "d", "todo")!;
+    expect(nextSlot(columns, "d", at, "right")).toEqual({ columnKey: "doing", index: 2 });
+    expect(nextSlot(columns, "d", { columnKey: "doing", index: 2 }, "right")).toEqual({
+      columnKey: "done",
+      index: 0,
+    });
+    expect(nextSlot(columns, "d", { columnKey: "done", index: 0 }, "right")).toBeNull();
+    expect(nextSlot(columns, "n1", { columnKey: "", index: 0 }, "left")).toBeNull();
+  });
+
+  it("drops where the slot says, in its own column", () => {
+    expect(
+      landing(dropForSlot(columns, "a", "todo", { columnKey: "todo", index: 2 }))?.todo,
+    ).toEqual(["b", "c", "a", "d"]);
+    expect(
+      landing(dropForSlot(columns, "d", "todo", { columnKey: "todo", index: 0 }))?.todo,
+    ).toEqual(["d", "a", "b", "c"]);
+    expect(landing(dropForSlot(columns, "b", "todo", { columnKey: "todo", index: 1 }))).toBeNull();
+  });
+
+  it("drops where the slot says, in another column", () => {
+    expect(
+      landing(dropForSlot(columns, "a", "todo", { columnKey: "doing", index: 0 }))?.doing,
+    ).toEqual(["a", "x", "y"]);
+    expect(
+      landing(dropForSlot(columns, "a", "todo", { columnKey: "doing", index: 1 }))?.doing,
+    ).toEqual(["x", "a", "y"]);
+    expect(
+      landing(dropForSlot(columns, "a", "todo", { columnKey: "doing", index: 2 }))?.doing,
+    ).toEqual(["x", "y", "a"]);
+    expect(
+      landing(dropForSlot(columns, "a", "todo", { columnKey: "done", index: 0 }))?.done,
+    ).toEqual(["a"]);
   });
 });

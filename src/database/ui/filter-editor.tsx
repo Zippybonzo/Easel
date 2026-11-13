@@ -5,8 +5,9 @@ import { Button, iconButtonSmClass } from "@/ui/button";
 import { Icon } from "@/ui/icon";
 import { Plus, Trash2 } from "@/ui/icons";
 import { Input, Select } from "@/ui/inputs";
+import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { propertyType } from "../properties/registry";
 import {
   type FilterOperator,
@@ -18,11 +19,30 @@ import type { DatabaseStore } from "../store";
 import type { FilterCondition, FilterGroup, PropertyDTO } from "../types";
 import { useDatabase } from "./context";
 import { propertyIcons } from "./layout-meta";
+import { suggestFilterProperty } from "./suggest";
 
 const removeButtonClass = cn(
   iconButtonSmClass,
   "text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]",
 );
+
+/** A control whose name is not on screen: the label is for screen readers only. */
+function Labelled({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className={cn("flex min-w-0", className)}>
+      <span className="sr-only">{label}</span>
+      {children}
+    </label>
+  );
+}
 
 const RELATIVE_DATES = [
   "today",
@@ -45,6 +65,7 @@ const RELATIVE_DATES = [
 
 export function FilterEditor({ store }: { store: DatabaseStore }) {
   const { database, view, updateView } = store;
+  const { toast } = useToast();
   const [picking, setPicking] = useState(false);
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const [settled, setSettled] = useState(false);
@@ -83,6 +104,7 @@ export function FilterEditor({ store }: { store: DatabaseStore }) {
     return (
       <PropertyPicker
         properties={filterable}
+        suggested={suggestFilterProperty(filterable, view)}
         onPick={addCondition}
         onAdvanced={filter.conditions.length ? undefined : addGroup}
         onBack={filter.conditions.length ? () => setPicking(false) : undefined}
@@ -91,7 +113,10 @@ export function FilterEditor({ store }: { store: DatabaseStore }) {
 
   return (
     <div className="flex flex-col">
-      <div className="max-h-[360px] overflow-y-auto easel-scroll p-2" data-settled={settled}>
+      <div
+        className="max-h-[360px] overflow-y-auto overscroll-contain easel-scroll p-2"
+        data-settled={settled}
+      >
         {filter.conditions.map((condition, index) => (
           <ConditionRow
             key={index}
@@ -129,7 +154,16 @@ export function FilterEditor({ store }: { store: DatabaseStore }) {
           size="sm"
           variant="danger"
           className="ml-auto"
-          onClick={() => setFilter({ op: "and", conditions: [] })}
+          onClick={() => {
+            const before = filter;
+            setFilter({ op: "and", conditions: [] });
+            toast("Filters deleted", {
+              action: {
+                label: "Undo",
+                onClick: () => void updateView({ filter: before }, view.id),
+              },
+            });
+          }}
         >
           Delete all
         </Button>
@@ -140,22 +174,30 @@ export function FilterEditor({ store }: { store: DatabaseStore }) {
 
 function PropertyPicker({
   properties,
+  suggested,
   onPick,
   onAdvanced,
   onBack,
 }: {
   properties: PropertyDTO[];
+  /** The likely choice: listed first and highlighted, so Enter takes it. */
+  suggested?: PropertyDTO;
   onPick: (property: PropertyDTO) => void;
   onAdvanced?: () => void;
   onBack?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const listId = useId();
   const needle = query.trim().toLowerCase();
+  const ordered = suggested
+    ? [suggested, ...properties.filter((p) => p.id !== suggested.id)]
+    : properties;
   const matches = needle
     ? properties.filter((p) => p.name.toLowerCase().includes(needle))
-    : properties;
+    : ordered;
   const current = Math.min(active, Math.max(0, matches.length - 1));
+  const optionId = (i: number) => `${listId}-${i}`;
 
   return (
     <div className="flex flex-col">
@@ -165,6 +207,11 @@ function PropertyPicker({
           value={query}
           placeholder="Filter by…"
           aria-label="Filter by property"
+          role="combobox"
+          aria-expanded
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={matches.length ? optionId(current) : undefined}
           onChange={(e) => {
             setQuery(e.target.value);
             setActive(0);
@@ -186,16 +233,19 @@ function PropertyPicker({
         />
       </div>
       <div
+        id={listId}
         role="listbox"
         aria-label="Properties"
-        className="max-h-[300px] overflow-y-auto easel-scroll p-1 pt-0"
+        className="max-h-[300px] overflow-y-auto overscroll-contain easel-scroll p-1 pt-0"
       >
         {matches.length ? (
           matches.map((p, i) => (
             <button
               key={p.id}
+              id={optionId(i)}
               type="button"
               role="option"
+              tabIndex={-1}
               aria-selected={i === current}
               onMouseMove={() => setActive(i)}
               onClick={() => onPick(p)}
@@ -207,7 +257,10 @@ function PropertyPicker({
               <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
                 <Icon name={propertyIcons[p.type] ?? "Square"} size={15} />
               </span>
-              <span className="truncate">{p.name}</span>
+              <span className="min-w-0 flex-1 truncate">{p.name}</span>
+              {!needle && p.id === suggested?.id ? (
+                <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">Suggested</span>
+              ) : null}
             </button>
           ))
         ) : (
@@ -259,15 +312,17 @@ export function ConditionRow({
     index === 0 ? (
       <span className="w-[68px] shrink-0 px-2 text-[14px] text-[var(--text-secondary)]">Where</span>
     ) : index === 1 ? (
-      <Select
-        className="w-[68px] shrink-0"
-        value={conjunction}
-        onValueChange={(v) => onConjunctionChange(v as "and" | "or")}
-        options={[
-          { value: "and", label: "And" },
-          { value: "or", label: "Or" },
-        ]}
-      />
+      <Labelled label="Match rules with" className="w-[68px] shrink-0">
+        <Select
+          className="w-full"
+          value={conjunction}
+          onValueChange={(v) => onConjunctionChange(v as "and" | "or")}
+          options={[
+            { value: "and", label: "And" },
+            { value: "or", label: "Or" },
+          ]}
+        />
+      </Labelled>
     ) : (
       <span className="w-[68px] shrink-0 px-2 text-[14px] capitalize text-[var(--text-secondary)]">
         {conjunction}
@@ -339,61 +394,96 @@ export function ConditionRow({
 
   const property = properties.find((p) => p.id === condition.property);
   const core = property ? propertyType(property.type) : null;
+  const hasOperand = !!property && !unaryOperators.includes(condition.operator as FilterOperator);
 
+  // On a phone-width popover the value moves to a second line under the property and
+  // condition, instead of being squeezed to a sliver beside them.
   return (
-    <div className="easel-row-in mb-1 flex items-center gap-1 [&_button]:whitespace-nowrap">
+    <div className="easel-row-in mb-1 flex flex-wrap items-center gap-1 [&_button]:whitespace-nowrap">
       {prefix}
-      <Select
-        className="w-[116px] shrink-0 overflow-hidden"
-        value={condition.property}
-        onValueChange={(v) => {
-          const next = properties.find((p) => p.id === v)!;
-          onChange({
-            property: v,
-            operator: propertyType(next.type).filterOperators[0] ?? "is",
-            value: defaultOperand(next),
-          });
-        }}
-        options={properties.map((p) => ({
-          value: p.id,
-          label: p.name,
-          icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
-        }))}
-      />
-      <Select
-        className="w-[100px] shrink-0 overflow-hidden"
-        value={condition.operator}
-        onValueChange={(v) => onChange({ ...condition, operator: v })}
-        options={(core?.filterOperators ?? []).map((op) => ({
-          value: op,
-          label: filterOperatorLabels[op],
-        }))}
-      />
-      {property && !unaryOperators.includes(condition.operator as FilterOperator) ? (
-        <OperandInput
-          property={property}
-          value={condition.value}
-          autoFocus={autoFocus}
-          onChange={(value) => onChange({ ...condition, value })}
+      <Labelled label="Property" className="w-[116px] shrink-0 max-sm:w-auto max-sm:flex-1">
+        <Select
+          className="w-full overflow-hidden"
+          value={condition.property}
+          onValueChange={(v) => {
+            const next = properties.find((p) => p.id === v)!;
+            onChange({
+              property: v,
+              operator: propertyType(next.type).filterOperators[0] ?? "is",
+              value: defaultOperand(next),
+            });
+          }}
+          options={properties.map((p) => ({
+            value: p.id,
+            label: p.name,
+            icon: <Icon name={propertyIcons[p.type] ?? "Square"} size={14} />,
+          }))}
         />
-      ) : (
-        <span className="flex-1" />
-      )}
-      <Tooltip label="Remove filter">
-        <button
-          type="button"
-          className={removeButtonClass}
-          onClick={onRemove}
-          aria-label="Remove filter"
-        >
-          <Trash2 size={14} />
-        </button>
-      </Tooltip>
+      </Labelled>
+      <Labelled label="Condition" className="w-[100px] shrink-0 max-sm:w-auto max-sm:flex-1">
+        <Select
+          className="w-full overflow-hidden"
+          value={condition.operator}
+          onValueChange={(v) => onChange({ ...condition, operator: v })}
+          options={(core?.filterOperators ?? []).map((op) => ({
+            value: op,
+            label: filterOperatorLabels[op],
+          }))}
+        />
+      </Labelled>
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 items-center justify-end gap-1",
+          hasOperand && "max-sm:basis-full max-sm:pl-[72px]",
+        )}
+      >
+        {hasOperand && property ? (
+          <OperandInput
+            property={property}
+            value={condition.value}
+            autoFocus={autoFocus}
+            onChange={(value) => onChange({ ...condition, value })}
+          />
+        ) : null}
+        <Tooltip label="Remove filter">
+          <button
+            type="button"
+            className={removeButtonClass}
+            onClick={onRemove}
+            aria-label={property ? `Remove filter on ${property.name}` : "Remove filter"}
+          >
+            <Trash2 size={14} />
+          </button>
+        </Tooltip>
+      </div>
     </div>
   );
 }
 
-export function OperandInput({
+/**
+ * The value side of a rule. With `autoFocus` (a rule just added) its first control takes focus,
+ * whether that is a text field or a choice, so the next keystroke picks the value.
+ */
+export function OperandInput(props: {
+  property: PropertyDTO;
+  value: unknown;
+  onChange: (value: unknown) => void;
+  autoFocus?: boolean;
+}) {
+  const wrap = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const root = wrap.current;
+    if (!props.autoFocus || !root || root.contains(document.activeElement)) return;
+    root.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
+  }, [props.autoFocus]);
+  return (
+    <span ref={wrap} className="flex min-w-0 flex-1">
+      <OperandControl {...props} />
+    </span>
+  );
+}
+
+function OperandControl({
   property,
   value,
   onChange,
@@ -406,13 +496,15 @@ export function OperandInput({
 }) {
   if (["select", "status", "multi_select"].includes(property.type))
     return (
-      <Select
-        className="min-w-0 flex-1 overflow-hidden"
-        value={String(value ?? "")}
-        onValueChange={onChange}
-        options={(property.options ?? []).map((o) => ({ value: o.id, label: o.name }))}
-        placeholder="Select an option"
-      />
+      <Labelled label="Value" className="flex-1">
+        <Select
+          className="w-full overflow-hidden"
+          value={String(value ?? "")}
+          onValueChange={onChange}
+          options={(property.options ?? []).map((o) => ({ value: o.id, label: o.name }))}
+          placeholder="Choose…"
+        />
+      </Labelled>
     );
 
   if (["person", "created_by", "last_edited_by"].includes(property.type))
@@ -420,25 +512,29 @@ export function OperandInput({
 
   if (property.type === "verification")
     return (
-      <Select
-        className="min-w-0 flex-1"
-        value={String(value ?? "verified")}
-        onValueChange={onChange}
-        options={verificationStatuses.map((s) => ({ value: s.id, label: s.label }))}
-      />
+      <Labelled label="Value" className="flex-1">
+        <Select
+          className="w-full"
+          value={String(value ?? "verified")}
+          onValueChange={onChange}
+          options={verificationStatuses.map((s) => ({ value: s.id, label: s.label }))}
+        />
+      </Labelled>
     );
 
   if (property.type === "checkbox")
     return (
-      <Select
-        className="min-w-0 flex-1"
-        value={value === true ? "true" : "false"}
-        onValueChange={(v) => onChange(v === "true")}
-        options={[
-          { value: "true", label: "Checked" },
-          { value: "false", label: "Unchecked" },
-        ]}
-      />
+      <Labelled label="Value" className="flex-1">
+        <Select
+          className="w-full"
+          value={value === true ? "true" : "false"}
+          onValueChange={(v) => onChange(v === "true")}
+          options={[
+            { value: "true", label: "Checked" },
+            { value: "false", label: "Unchecked" },
+          ]}
+        />
+      </Labelled>
     );
 
   if (["date", "created_time", "last_edited_time"].includes(property.type)) {
@@ -446,20 +542,22 @@ export function OperandInput({
       typeof value === "object" && value && "kind" in value ? (value as any).kind : "exact";
     return (
       <span className="flex min-w-0 flex-1 gap-1">
-        <Select
-          className="min-w-0 flex-1"
-          value={kind}
-          onValueChange={(v) =>
-            onChange(v === "exact" ? new Date().toISOString().slice(0, 10) : { kind: v })
-          }
-          options={[
-            { value: "exact", label: "Exact date" },
-            ...RELATIVE_DATES.map((k) => ({
-              value: k,
-              label: k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()),
-            })),
-          ]}
-        />
+        <Labelled label="Date" className="flex-1">
+          <Select
+            className="w-full"
+            value={kind}
+            onValueChange={(v) =>
+              onChange(v === "exact" ? new Date().toISOString().slice(0, 10) : { kind: v })
+            }
+            options={[
+              { value: "exact", label: "Exact date" },
+              ...RELATIVE_DATES.map((k) => ({
+                value: k,
+                label: k.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()),
+              })),
+            ]}
+          />
+        </Labelled>
         {kind === "exact" ? (
           <Input
             type="date"
@@ -512,17 +610,19 @@ function PersonOperand({
   const others = members.filter((m) => m.id !== currentUserId);
   const known = value === "@me" || members.some((m) => m.id === value);
   return (
-    <Select
-      className="min-w-0 flex-1"
-      value={String(value ?? "@me")}
-      placeholder="Select a person"
-      onValueChange={onChange}
-      options={[
-        { value: "@me", label: "Me" },
-        ...others.map((m) => ({ value: m.id, label: m.name })),
-        ...(known || !value ? [] : [{ value: String(value), label: "Former member" }]),
-      ]}
-    />
+    <Labelled label="Person" className="flex-1">
+      <Select
+        className="w-full"
+        value={String(value ?? "@me")}
+        placeholder="Select a person"
+        onValueChange={onChange}
+        options={[
+          { value: "@me", label: "Me" },
+          ...others.map((m) => ({ value: m.id, label: m.name })),
+          ...(known || !value ? [] : [{ value: String(value), label: "Former member" }]),
+        ]}
+      />
+    </Labelled>
   );
 }
 

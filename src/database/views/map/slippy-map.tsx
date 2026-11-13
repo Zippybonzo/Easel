@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -66,6 +67,7 @@ export function SlippyMap({
   const gesture = useRef({ moved: 0, pinch: 0, lastWheel: 0, wheelAcc: 0 });
   const [dragging, setDragging] = useState(false);
   const dark = useDarkTiles();
+  const hintId = useId();
 
   useEffect(() => {
     const node = ref.current;
@@ -193,6 +195,7 @@ export function SlippyMap({
       ref={ref}
       role="application"
       aria-label="Map"
+      aria-describedby={hintId}
       {...{ tabIndex: 0 }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -208,7 +211,8 @@ export function SlippyMap({
         );
       }}
       className={cn(
-        "relative select-none overflow-hidden rounded-[12px] bg-[var(--bg-secondary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]",
+        // The native focus ring: a ring utility is a box-shadow, which the card shadow overrode.
+        "relative select-none overflow-hidden rounded-[12px] bg-[var(--bg-secondary)] focus-visible:outline-offset-2",
         dragging ? "cursor-grabbing" : "cursor-grab",
         className,
       )}
@@ -238,6 +242,9 @@ export function SlippyMap({
           />
         ))}
       </div>
+      <span id={hintId} hidden>
+        Arrow keys move the map, plus and minus zoom in and out.
+      </span>
       {children}
       <div
         data-map-control
@@ -248,7 +255,7 @@ export function SlippyMap({
           type="button"
           aria-label="Zoom in"
           onClick={() => zoomBy(1)}
-          className="easel-hover flex h-8 w-8 items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+          className="easel-hover flex h-8 w-8 items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] active:bg-[var(--bg-active)]"
         >
           <Plus size={15} />
         </button>
@@ -256,7 +263,7 @@ export function SlippyMap({
           type="button"
           aria-label="Zoom out"
           onClick={() => zoomBy(-1)}
-          className="easel-hover flex h-8 w-8 items-center justify-center border-t border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
+          className="easel-hover flex h-8 w-8 items-center justify-center border-t border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] active:bg-[var(--bg-active)]"
         >
           <Minus size={15} />
         </button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ErrorNotice } from "@/ui/error-boundary";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
+import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useLatch } from "@/ui/use-latch";
 import { useSortable } from "@dnd-kit/sortable";
@@ -29,13 +31,13 @@ import { useWidgetData } from "./data";
 import { describeFilter, formatFigure, shareOf } from "./format";
 import { MiniView } from "./mini-view";
 import { presetMeta } from "./presets";
+import { WIDGET_CHART_HEIGHTS } from "./skeleton";
 import { useInView } from "./use-in-view";
 import { type SettingsPanel, WidgetSettings, panelWidth } from "./widget-settings";
 
-export const WIDGET_CHART_HEIGHTS = { small: 168, medium: 232, large: 340 };
-
+// The toolbar is tight, so the focus ring sits inside each button rather than over its neighbours.
 const toolButton =
-  "easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:bg-[var(--bg-hover)] focus-visible:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
+  "easel-hover flex h-6 w-6 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] hover:text-[var(--text-secondary)] focus-visible:bg-[var(--bg-hover)] focus-visible:text-[var(--text-secondary)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]";
 
 export function WidgetCard({
   widget,
@@ -102,11 +104,17 @@ export function WidgetCard({
       )}
     >
       <header className="flex h-[38px] shrink-0 items-center gap-1.5 pl-3.5 pr-2 pt-1">
-        <h3 className="min-w-0 truncate text-[14px] font-medium leading-[20px] text-[var(--text-primary)]">
+        <h3
+          className="min-w-0 truncate text-[14px] font-medium leading-[20px] text-[var(--text-primary)]"
+          title={title}
+        >
           {title}
         </h3>
         {showSource ? (
-          <span className="min-w-0 shrink-[2] truncate text-[12px] text-[var(--text-tertiary)]">
+          <span
+            className="min-w-0 shrink-[2] truncate text-[12px] text-[var(--text-secondary)]"
+            title={sourceTitle(source)}
+          >
             {sourceTitle(source)}
           </span>
         ) : null}
@@ -174,6 +182,7 @@ export function WidgetCard({
             <WidgetSettings
               widget={widget}
               panel={panel}
+              narrow={narrow}
               onPanel={setPanel}
               onClose={() => {
                 api.setEditing(null);
@@ -308,7 +317,8 @@ function ChartBody({
       </div>
     );
   const data = entry.data?.kind === "chart" ? entry.data.chart : null;
-  if (!hasChartData(data))
+  if (!hasChartData(data)) {
+    const filter = describeFilter(widget.filter, database.properties);
     return (
       <div className="flex flex-1 items-center justify-center" style={{ minHeight: height }}>
         <EmptyState
@@ -316,10 +326,16 @@ function ChartBody({
           className="py-4"
           icon={<BarChart3 size={16} />}
           title="Nothing to chart yet"
-          description="No rows match this widget’s filter."
+          description={
+            filter
+              ? `No rows match this widget’s filter (${filter}).`
+              : `Rows added to ${database.title || "this database"} show up here.`
+          }
+          action={filter && !api.readOnly ? <ClearWidgetFilter widget={widget} /> : undefined}
         />
       </div>
     );
+  }
   return (
     <div
       className={cn(
@@ -337,6 +353,30 @@ function ChartBody({
       />
       <Refreshing show={entry.refreshing} />
     </div>
+  );
+}
+
+/** Drops a widget's filter, with an Undo that puts it back. */
+function ClearWidgetFilter({ widget }: { widget: DashboardWidget }) {
+  const api = useDashboard();
+  const { toast } = useToast();
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => {
+        const previous = widget.filter ?? null;
+        api.updateWidget(widget.id, (w) => ({ ...w, filter: null }));
+        toast("Filter cleared", {
+          action: {
+            label: "Undo",
+            onClick: () => api.updateWidget(widget.id, (w) => ({ ...w, filter: previous })),
+          },
+        });
+      }}
+    >
+      Clear filter
+    </Button>
   );
 }
 

@@ -39,8 +39,6 @@ export type ChartDisplay = Pick<
   "groupBy" | "orientation" | "showDataLabels" | "showLegend" | "gridLines" | "smoothLines"
 > & { chartType: ChartOptions["chartType"] };
 
-export const CHART_HEIGHTS = { small: 220, medium: 320, large: 460 };
-
 // Tick labels are the category names and values, so they take the readable secondary colour.
 const axisTick = { fontSize: 12, fill: "var(--text-secondary)" } as const;
 const axisLine = { stroke: "var(--border)" } as const;
@@ -82,12 +80,17 @@ export function ChartCanvas({
   xLabel?: string;
   compact?: boolean;
 }) {
+  // What the chart shows, as its accessible name and the caption of the table behind it.
+  const label =
+    options.chartType === "donut"
+      ? `${measureLabel}${xLabel ? ` by ${xLabel}` : ""}, donut chart`
+      : `${measureLabel}${xLabel ? ` by ${xLabel}` : ""}, ${options.chartType === "line" ? "line" : "bar"} chart`;
   // Recharts wants one object per category, keyed by series id — labels can repeat
   // (two "Empty" buckets, say) so they are never safe to use as data keys.
   const rows = useMemo(
     () =>
       data.categories.map((category, i) => {
-        const entry: Record<string, unknown> = { name: category };
+        const entry: Record<string, unknown> = { name: category, index: i };
         for (const series of data.series) entry[series.key] = series.points[i]?.y ?? 0;
         return entry;
       }),
@@ -114,7 +117,7 @@ export function ChartCanvas({
           angle: vertical ? -90 : 0,
           // Kept inside the axis band: a negative offset pushed the x title under the SVG's edge.
           offset: vertical ? 10 : 4,
-          style: { fontSize: 12, fill: "var(--text-tertiary)", textAnchor: "middle" as const },
+          style: { fontSize: 12, fill: "var(--text-secondary)", textAnchor: "middle" as const },
         }
       : undefined;
   const donutTotal = donutSlices.reduce((sum, slice) => sum + slice.value, 0);
@@ -140,171 +143,288 @@ export function ChartCanvas({
   const wholeNumbers = data.series.every((s) => s.points.every((p) => Number.isInteger(p.y)));
 
   return (
-    <ResponsiveContainer width="100%" height={height}>
-      {options.chartType === "line" ? (
-        <LineChart data={rows} margin={margin}>
-          {options.gridLines !== false ? (
-            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-          ) : null}
-          <XAxis
-            dataKey="name"
-            tick={axisTick}
-            axisLine={axisLine}
-            tickLine={false}
-            tickMargin={8}
-            height={showXTitle ? 44 : 30}
-            label={axisTitle(xLabel, false)}
-          />
-          <YAxis
-            tick={axisTick}
-            axisLine={false}
-            tickLine={false}
-            tickFormatter={formatTick}
-            allowDecimals={!wholeNumbers}
-            width={valueAxisWidth}
-            label={axisTitle(measureLabel, true)}
-          />
-          <Tooltip
-            content={<ChartTooltip measureLabel={measureLabel} />}
-            cursor={{ stroke: "var(--border-strong)", strokeWidth: 1 }}
-          />
-          {options.showLegend !== false ? <Legend content={<ChartLegend />} /> : null}
-          {data.series.map((series) => (
-            <Line
-              key={series.key}
-              dataKey={series.key}
-              name={series.label}
-              stroke={series.color}
-              strokeWidth={2}
-              dot={false}
-              activeDot={{ r: 3.5, strokeWidth: 2, stroke: "var(--bg-primary)" }}
-              type={options.smoothLines ? "monotone" : "linear"}
+    <>
+      <ResponsiveContainer width="100%" height={height}>
+        {options.chartType === "line" ? (
+          <LineChart data={rows} margin={margin} accessibilityLayer title={label}>
+            {options.gridLines !== false ? (
+              <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+            ) : null}
+            <XAxis
+              dataKey="name"
+              tick={axisTick}
+              axisLine={axisLine}
+              tickLine={false}
+              tickMargin={8}
+              height={showXTitle ? 50 : 30}
+              label={axisTitle(xLabel, false)}
             />
-          ))}
-        </LineChart>
-      ) : options.chartType === "donut" ? (
-        <PieChart margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
-          <Tooltip
-            content={<ChartTooltip measureLabel={measureLabel} total={donutTotal} slice />}
-          />
-          {options.showLegend !== false ? <Legend content={<ChartLegend />} /> : null}
-          <Pie
-            data={donutSlices}
-            dataKey="value"
-            nameKey="name"
-            innerRadius="58%"
-            outerRadius="82%"
-            paddingAngle={donutSlices.filter((s) => s.value > 0).length > 1 ? 1.5 : 0}
-            stroke="var(--bg-primary)"
-            strokeWidth={1}
-            labelLine={false}
-            label={options.showDataLabels ? renderSliceLabel : false}
-            isAnimationActive={false}
-          >
-            {donutSlices.map((slice, i) => (
-              <Cell key={`${slice.name}-${i}`} fill={slice.fill} />
+            <YAxis
+              tick={axisTick}
+              axisLine={false}
+              tickLine={false}
+              tickFormatter={formatTick}
+              allowDecimals={!wholeNumbers}
+              width={valueAxisWidth}
+              label={axisTitle(measureLabel, true)}
+            />
+            <Tooltip
+              content={<ChartTooltip measureLabel={measureLabel} />}
+              cursor={{ stroke: "var(--border-strong)", strokeWidth: 1 }}
+            />
+            {options.showLegend !== false ? <Legend content={<ChartLegend />} /> : null}
+            {data.series.map((series) => (
+              <Line
+                key={series.key}
+                dataKey={series.key}
+                name={series.label}
+                stroke={series.color}
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 3.5, strokeWidth: 2, stroke: "var(--bg-primary)" }}
+                type={options.smoothLines ? "monotone" : "linear"}
+              />
             ))}
-          </Pie>
-        </PieChart>
-      ) : (
-        <BarChart
-          data={rows}
-          layout={horizontal ? "vertical" : "horizontal"}
-          margin={margin}
-          barCategoryGap="28%"
-        >
-          {options.gridLines !== false ? (
-            <CartesianGrid
-              stroke="var(--border)"
-              strokeDasharray="3 3"
-              vertical={horizontal}
-              horizontal={!horizontal}
+          </LineChart>
+        ) : options.chartType === "donut" ? (
+          <PieChart margin={{ top: 8, right: 8, bottom: 0, left: 8 }} title={label}>
+            <Tooltip
+              content={<ChartTooltip measureLabel={measureLabel} total={donutTotal} slice />}
             />
-          ) : null}
-          {horizontal
-            ? [
-                <XAxis
-                  key="axis1"
-                  type="number"
-                  tick={axisTick}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={formatTick}
-                  allowDecimals={!wholeNumbers}
-                  height={compact ? 28 : 44}
-                  label={axisTitle(measureLabel, false)}
-                />,
-                <YAxis
-                  key="axis2"
-                  type="category"
-                  dataKey="name"
-                  width={compact ? 96 : 120}
-                  tick={axisTick}
-                  axisLine={axisLine}
-                  tickLine={false}
-                  tickMargin={8}
-                />,
-              ]
-            : [
-                <XAxis
-                  key="axis3"
-                  dataKey="name"
-                  tick={axisTick}
-                  axisLine={axisLine}
-                  tickLine={false}
-                  tickMargin={8}
-                  height={showXTitle ? 44 : 30}
-                  label={axisTitle(xLabel, false)}
-                />,
-                <YAxis
-                  key="axis4"
-                  tick={axisTick}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={formatTick}
-                  allowDecimals={!wholeNumbers}
-                  width={valueAxisWidth}
-                  label={axisTitle(measureLabel, true)}
-                />,
-              ]}
-          <Tooltip
-            content={<ChartTooltip measureLabel={measureLabel} showTotal={stacked} />}
-            cursor={{ fill: "var(--bg-hover)" }}
-          />
-          {options.showLegend !== false && !colorByCategory ? (
-            <Legend content={<ChartLegend />} payload={categoryPayload} />
-          ) : null}
-          {data.series.map((series, i) => (
-            <Bar
-              key={series.key}
-              dataKey={series.key}
-              name={series.label}
-              fill={series.color}
-              stackId={options.groupBy?.stacked ? "stack" : undefined}
-              radius={barRadius(options, i === data.series.length - 1)}
-              maxBarSize={64}
+            {options.showLegend !== false ? <Legend content={<ChartLegend />} /> : null}
+            <Pie
+              data={donutSlices}
+              dataKey="value"
+              nameKey="name"
+              innerRadius="58%"
+              outerRadius="82%"
+              paddingAngle={donutSlices.filter((s) => s.value > 0).length > 1 ? 1.5 : 0}
+              stroke="var(--bg-primary)"
+              strokeWidth={1}
+              labelLine={false}
+              label={options.showDataLabels ? renderSliceLabel : false}
+              isAnimationActive={false}
             >
-              {colorByCategory
-                ? rows.map((_, index) => (
-                    <Cell key={index} fill={data.categoryColors?.[index] ?? series.color} />
-                  ))
-                : null}
-              {options.showDataLabels ? (
-                <LabelList
-                  dataKey={series.key}
-                  position={horizontal ? "right" : "top"}
-                  fontSize={11}
-                  fill="var(--text-secondary)"
-                  formatter={(value: any) =>
-                    typeof value === "number" && value !== 0 ? formatValue(value) : ""
+              {donutSlices.map((slice, i) => (
+                <Cell key={`${slice.name}-${i}`} fill={slice.fill} />
+              ))}
+            </Pie>
+          </PieChart>
+        ) : (
+          <BarChart
+            data={rows}
+            layout={horizontal ? "vertical" : "horizontal"}
+            margin={margin}
+            barCategoryGap="28%"
+            accessibilityLayer
+            title={label}
+          >
+            {options.gridLines !== false ? (
+              <CartesianGrid
+                stroke="var(--border)"
+                strokeDasharray="3 3"
+                vertical={horizontal}
+                horizontal={!horizontal}
+              />
+            ) : null}
+            {horizontal
+              ? [
+                  <XAxis
+                    key="axis1"
+                    type="number"
+                    tick={axisTick}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={formatTick}
+                    allowDecimals={!wholeNumbers}
+                    height={compact ? 28 : 44}
+                    label={axisTitle(measureLabel, false)}
+                  />,
+                  <YAxis
+                    key="axis2"
+                    type="category"
+                    dataKey="name"
+                    width={compact ? 96 : 120}
+                    tick={<CategoryTick side="left" room={(compact ? 96 : 120) - 8} />}
+                    {...(colorByCategory ? { interval: 0 } : {})}
+                    axisLine={axisLine}
+                    tickLine={false}
+                    tickMargin={8}
+                  />,
+                ]
+              : [
+                  <XAxis
+                    key="axis3"
+                    dataKey="name"
+                    tick={<CategoryTick side="bottom" />}
+                    // Coloured by category with no legend, so every bar keeps its name.
+                    {...(colorByCategory ? { interval: 0 } : {})}
+                    axisLine={axisLine}
+                    tickLine={false}
+                    tickMargin={8}
+                    height={showXTitle ? 50 : 30}
+                    label={axisTitle(xLabel, false)}
+                  />,
+                  <YAxis
+                    key="axis4"
+                    tick={axisTick}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={formatTick}
+                    allowDecimals={!wholeNumbers}
+                    width={valueAxisWidth}
+                    label={axisTitle(measureLabel, true)}
+                  />,
+                ]}
+            <Tooltip
+              content={
+                <ChartTooltip
+                  measureLabel={measureLabel}
+                  showTotal={stacked}
+                  swatch={
+                    colorByCategory
+                      ? (index) => data.categoryColors?.[index] ?? data.series[0]?.color
+                      : undefined
                   }
                 />
-              ) : null}
-            </Bar>
-          ))}
-        </BarChart>
-      )}
-    </ResponsiveContainer>
+              }
+              cursor={{ fill: "var(--bg-hover)" }}
+            />
+            {options.showLegend !== false && !colorByCategory ? (
+              <Legend content={<ChartLegend />} payload={categoryPayload} />
+            ) : null}
+            {data.series.map((series, i) => (
+              <Bar
+                key={series.key}
+                dataKey={series.key}
+                name={series.label}
+                fill={series.color}
+                stackId={options.groupBy?.stacked ? "stack" : undefined}
+                radius={barRadius(options, i === data.series.length - 1)}
+                maxBarSize={64}
+              >
+                {colorByCategory
+                  ? rows.map((_, index) => (
+                      <Cell key={index} fill={data.categoryColors?.[index] ?? series.color} />
+                    ))
+                  : null}
+                {options.showDataLabels ? (
+                  <LabelList
+                    dataKey={series.key}
+                    position={horizontal ? "right" : "top"}
+                    fontSize={11}
+                    fill="var(--text-secondary)"
+                    formatter={(value: any) =>
+                      typeof value === "number" && value !== 0 ? formatValue(value) : ""
+                    }
+                  />
+                ) : null}
+              </Bar>
+            ))}
+          </BarChart>
+        )}
+      </ResponsiveContainer>
+      <ChartTable
+        data={data}
+        label={label}
+        xLabel={xLabel}
+        measureLabel={measureLabel}
+        donut={options.chartType === "donut"}
+      />
+    </>
+  );
+}
+
+/**
+ * The numbers behind the chart as a table for screen readers, so nothing depends on seeing the
+ * bars or telling their colours apart. Arrow keys on the focused chart also step through the
+ * tooltips.
+ */
+function ChartTable({
+  data,
+  label,
+  xLabel,
+  measureLabel,
+  donut,
+}: {
+  data: ChartData;
+  label: string;
+  xLabel?: string;
+  measureLabel: string;
+  donut?: boolean;
+}) {
+  const columns = donut || data.series.length === 1 ? null : data.series;
+  return (
+    <table className="sr-only">
+      <caption>{label}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{xLabel || "Group"}</th>
+          {columns ? (
+            columns.map((s) => (
+              <th key={s.key} scope="col">
+                {s.label || "Empty"}
+              </th>
+            ))
+          ) : (
+            <th scope="col">{measureLabel}</th>
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {data.categories.map((category, i) => (
+          <tr key={`${category}-${i}`}>
+            <th scope="row">{category || "Empty"}</th>
+            {columns ? (
+              columns.map((s) => <td key={s.key}>{formatValue(s.points[i]?.y ?? 0)}</td>)
+            ) : (
+              <td>{formatValue(data.series.reduce((sum, s) => sum + (s.points[i]?.y ?? 0), 0))}</td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * A category name under (or beside) its bar, shortened to the room it has so none are dropped,
+ * with the full name on hover; the tooltip and the table behind the chart carry it too.
+ */
+function CategoryTick({
+  x,
+  y,
+  payload,
+  width,
+  visibleTicksCount,
+  side,
+  room,
+}: {
+  x?: number;
+  y?: number;
+  payload?: { value?: unknown };
+  width?: number;
+  visibleTicksCount?: number;
+  side: "bottom" | "left";
+  room?: number;
+}) {
+  const name = String(payload?.value ?? "") || "Empty";
+  const space = room ?? (width ?? 0) / Math.max(1, visibleTicksCount ?? 1) - 6;
+  // About 6.6px per character at 12px Inter.
+  const fits = Math.max(3, Math.floor(space / 6.6));
+  const shown = name.length > fits ? `${name.slice(0, fits - 1).trimEnd()}…` : name;
+  return (
+    <text
+      x={x}
+      y={y}
+      dy={side === "bottom" ? "0.71em" : "0.355em"}
+      textAnchor={side === "bottom" ? "middle" : "end"}
+      fontSize={12}
+      fill="var(--text-secondary)"
+    >
+      <title>{name}</title>
+      {shown}
+    </text>
   );
 }
 
@@ -366,11 +486,14 @@ function ChartTooltip({
   total,
   slice,
   showTotal,
+  swatch,
 }: {
   active?: boolean;
   payload?: any[];
   label?: unknown;
   measureLabel: string;
+  /** Bars coloured by category: the swatch matches the bar, not the series. */
+  swatch?: (index: number) => string | undefined;
   /** Donut only: the sum of every slice, for the share of total. */
   total?: number;
   slice?: boolean;
@@ -385,6 +508,9 @@ function ChartTooltip({
       value: Number(entry.value) || 0,
       color: entry.color ?? entry.payload?.color ?? entry.payload?.fill,
     }));
+  const categoryIndex = swatch ? (payload[0]?.payload?.index as number | undefined) : undefined;
+  if (swatch && categoryIndex !== undefined && entries[0])
+    entries[0].color = swatch(categoryIndex) ?? entries[0].color;
   if (!entries.length) return null;
 
   const heading = slice ? entries[0]!.name : String(label ?? "");
@@ -442,7 +568,7 @@ function TooltipRow({
       <span className="truncate text-white/60">{name}</span>
       <span className="ml-auto shrink-0 font-medium tabular-nums">
         {value}
-        {hint ? <span className="ml-1.5 font-normal text-white/45">{hint}</span> : null}
+        {hint ? <span className="ml-1.5 font-normal text-white/60">{hint}</span> : null}
       </span>
     </div>
   );

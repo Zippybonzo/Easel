@@ -170,7 +170,7 @@ function Bar({
       }}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <span className="shrink-0 whitespace-nowrap px-1.5 font-medium tabular-nums text-[var(--accent)]">
+      <span className="shrink-0 whitespace-nowrap px-1.5 font-medium tabular-nums text-[var(--accent-text)]">
         {ids.length} selected
       </span>
       {quick.length ? (

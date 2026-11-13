@@ -59,6 +59,7 @@ export function RowPeek({
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const asideRef = useRef<HTMLElement | null>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
   const index = rows.findIndex((r) => r.id === pageId);
   const [fetched, setFetched] = useState<RowDTO | null>(null);
   const fetchedRef = useRef(fetched);
@@ -140,6 +141,33 @@ export function RowPeek({
   const title = row?.title ?? detached?.title ?? "";
   const icon = row?.icon ?? detached?.icon ?? null;
   const isTemplate = !loadedRow && !!fetched?.isTemplate;
+
+  // The side peek is not a dialog, but it is where the person just went: focus moves into it
+  // (it is portalled to the end of the page, far from the row in tab order) and goes back to
+  // the table, or whatever opened it, when it closes. Centre and phone peeks are dialogs,
+  // which do the same themselves.
+  useEffect(() => {
+    if (mode !== "side" || isMobile) return;
+    const aside = asideRef.current;
+    const active = window.document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active !== window.document.body &&
+      !aside?.contains(active)
+    )
+      returnTo.current = active.closest<HTMLElement>("[role=grid]") ?? active;
+    // The panel itself, not its Close button, whose tooltip would take the first Escape.
+    aside?.focus({ preventScroll: true });
+  }, [mode, isMobile]);
+
+  useEffect(() => {
+    if (!closing) return;
+    const back = returnTo.current;
+    const active = window.document.activeElement;
+    const stranded =
+      !active || active === window.document.body || !!asideRef.current?.contains(active);
+    if (back?.isConnected && stranded) back.focus({ preventScroll: true });
+  }, [closing]);
 
   useEffect(() => {
     if (mode !== "side" || isMobile) return;
@@ -316,10 +344,25 @@ export function RowPeek({
       ref={asideRef}
       data-state={closing ? "closed" : "open"}
       aria-label={title || "Untitled"}
+      tabIndex={-1}
       className="easel-peek fixed right-0 top-0 z-40 h-dvh w-[min(720px,50vw)] border-l border-[var(--border)] bg-[var(--bg-primary)]"
       style={{ boxShadow: "var(--shadow-popover)" }}
       // React events still bubble along the component tree into the host editor's handlers.
-      onKeyDown={(e) => e.stopPropagation()}
+      // Stopping them also keeps them from the window listener above, so Escape is handled
+      // here too: with focus in the peek, it closes the peek unless a field or menu has it.
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        const target = e.target as HTMLElement;
+        if (
+          e.key === "Escape" &&
+          !e.defaultPrevented &&
+          !isMobile &&
+          !target.closest(
+            "input, textarea, [contenteditable='true'], [data-radix-popper-content-wrapper], [role='dialog'], [role='menu'], [role='listbox']",
+          )
+        )
+          onClose();
+      }}
       onKeyUp={(e) => e.stopPropagation()}
       onPaste={(e) => e.stopPropagation()}
       onCopy={(e) => e.stopPropagation()}

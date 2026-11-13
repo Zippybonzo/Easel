@@ -6,7 +6,9 @@ import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { AlertTriangle, ArrowUpRight, BarChart3, ListFilter, Settings2 } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { DatabaseViewSkeleton } from "@/ui/skeleton";
+import { SkeletonChain } from "@/ui/reveal";
+import { Skeleton } from "@/ui/skeleton";
+import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useEffect, useState } from "react";
 import type { DatabaseStore } from "../../store";
@@ -14,15 +16,10 @@ import { aggregationLabels } from "../../types";
 import type { ChartOptions } from "../../types";
 import { useDatabase } from "../../ui/context";
 import { FilterEditor } from "../../ui/filter-editor";
-import {
-  CHART_HEIGHTS,
-  ChartCanvas,
-  type ChartData,
-  formatValue,
-  hasChartData,
-} from "./chart-canvas";
+import { ChartCanvas, type ChartData, formatValue, hasChartData } from "./chart-canvas";
 import { ChartSettingsPanel } from "./chart-settings";
-import { CHART_TYPES } from "./chart-types";
+import { CHART_HEIGHTS, CHART_TYPES } from "./chart-types";
+import { ChartViewSkeleton } from "./skeleton";
 
 // The last data each chart drew, so returning to a chart redraws it at once and then refreshes.
 const chartCache = new Map<string, ChartData | null>();
@@ -84,6 +81,7 @@ function EmbedTitle({
 export function ChartView({ store, embed }: { store: DatabaseStore; embed?: ChartEmbed }) {
   const { database, view, updateView } = store;
   const { readOnly } = useDatabase();
+  const { toast } = useToast();
   const [data, setData] = useState<ChartData | null>(() =>
     view ? (chartCache.get(view.id) ?? null) : null,
   );
@@ -131,6 +129,13 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
   const filterCount = countConditions(view.filter);
   const setOptions = (patch: Partial<ChartOptions>) =>
     updateView({ options: { ...options, ...patch } });
+  const clearFilter = () => {
+    const previous = view.filter ?? null;
+    void updateView({ filter: null });
+    toast(filterCount === 1 ? "Filter cleared" : "Filters cleared", {
+      action: { label: "Undo", onClick: () => void updateView({ filter: previous }) },
+    });
+  };
 
   const settings = (
     <ChartSettingsPanel
@@ -174,7 +179,11 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
                   <PopoverTrigger asChild>
                     <button type="button" aria-label="Filter" className={embedButton}>
                       <ListFilter size={14} />
-                      {filterCount ? <span className="tabular-nums">{filterCount}</span> : null}
+                      {filterCount ? (
+                        <span className="tabular-nums text-[var(--text-secondary)]">
+                          {filterCount}
+                        </span>
+                      ) : null}
                     </button>
                   </PopoverTrigger>
                 </Tooltip>
@@ -214,7 +223,7 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
           ) : null}
         </div>
       </div>
-      <div className="truncate text-[12px] text-[var(--text-tertiary)]">
+      <div className="truncate text-[12px] text-[var(--text-secondary)]">
         {[
           chartType === "number" ? measureLabel : `${measureLabel}${xLabel ? ` by ${xLabel}` : ""}`,
           filterCount ? `${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : null,
@@ -249,7 +258,7 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
           <PopoverContent className="w-[300px] p-1">{settings}</PopoverContent>
         </Popover>
         {data ? (
-          <span className="ml-auto flex min-w-0 items-center gap-1 text-[12px] text-[var(--text-tertiary)]">
+          <span className="ml-auto flex min-w-0 items-center gap-1 text-[12px] text-[var(--text-secondary)]">
             <span className="truncate">{measureLabel}</span>
             <span className="font-medium tabular-nums text-[var(--text-primary)]">
               {formatValue(data.total)}
@@ -259,9 +268,17 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
       </div>
 
       {loading ? (
-        <div style={{ height }} aria-busy>
-          <DatabaseViewSkeleton layout="chart" />
-        </div>
+        // Continues the surface's wireframe rather than restarting its fade, so nothing blinks.
+        <SkeletonChain>
+          {chartType === "number" ? (
+            <div className="flex flex-col items-start gap-3 py-8">
+              <Skeleton className="h-[52px] w-[140px]" radius={8} />
+              <Skeleton className="h-[12px] w-[72px]" />
+            </div>
+          ) : (
+            <ChartViewSkeleton height={height} toolbar={false} />
+          )}
+        </SkeletonChain>
       ) : failed ? (
         <div className="flex items-center justify-center" style={{ height }}>
           <EmptyState
@@ -284,8 +301,15 @@ export function ChartView({ store, embed }: { store: DatabaseStore; embed?: Char
             title="Nothing to chart yet"
             description={
               filterCount
-                ? "No rows match this chart’s filter."
+                ? `No rows match this chart’s ${filterCount === 1 ? "filter" : `${filterCount} filters`}.`
                 : "Add some rows, or pick a different property in chart settings."
+            }
+            action={
+              filterCount && !readOnly ? (
+                <Button variant="outline" size="sm" onClick={clearFilter}>
+                  Clear {filterCount === 1 ? "filter" : "filters"}
+                </Button>
+              ) : undefined
             }
           />
         </div>

@@ -10,18 +10,27 @@ import { ViewIcon, viewIconString, viewIconValue } from "./view-icon";
 
 export function ViewRenameContent({
   view,
+  note,
+  onAdjust,
   onName,
   onIcon,
   onDone,
+  onReturnFocus,
 }: {
   view: ViewDTO;
+  /** What a new view picked for itself ("Grouped by Status"), with a way to change it. */
+  note?: string | null;
+  onAdjust?: () => void;
   onName: (name: string) => void;
   onIcon: (icon: string | null) => void;
   onDone: () => void;
+  /** Where focus goes when the popover closes by keyboard (Enter or Escape). */
+  onReturnFocus?: () => void;
 }) {
   const [name, setName] = useState(view.name);
   const [picking, setPicking] = useState(false);
   const committed = useRef(false);
+  const outside = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const commit = () => {
@@ -41,9 +50,16 @@ export function ViewRenameContent({
         inputRef.current?.focus();
         inputRef.current?.select();
       }}
-      onInteractOutside={commit}
+      onInteractOutside={() => {
+        outside.current = true;
+        commit();
+      }}
       onEscapeKeyDown={() => {
         committed.current = true;
+      }}
+      onCloseAutoFocus={(e) => {
+        e.preventDefault();
+        if (!outside.current) onReturnFocus?.();
       }}
       onContextMenu={(e) => e.stopPropagation()}
     >
@@ -99,6 +115,25 @@ export function ViewRenameContent({
           className="h-8"
         />
       </div>
+      {note ? (
+        <p className="flex items-center gap-1 px-0.5 pt-1.5 text-[12px] leading-[16px] text-[var(--text-secondary)]">
+          <span className="min-w-0 truncate">{note}</span>
+          {onAdjust ? (
+            <button
+              type="button"
+              onClick={() => {
+                commit();
+                // Focus moves on to the settings panel, not back to the tab.
+                outside.current = true;
+                onAdjust();
+              }}
+              className="easel-hover shrink-0 rounded-[4px] px-1 font-medium text-[var(--text-secondary)] underline decoration-[var(--text-quaternary)] underline-offset-2 hover:text-[var(--text-primary)]"
+            >
+              Change
+            </button>
+          ) : null}
+        </p>
+      ) : null}
     </PopoverContent>
   );
 }

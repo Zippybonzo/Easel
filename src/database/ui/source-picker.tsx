@@ -68,7 +68,7 @@ export function SourcePicker({
 
   return (
     <div className="flex flex-col">
-      <div className="flex h-[34px] items-center px-3 pt-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+      <div className="flex h-[34px] items-center px-3 pt-1 text-[12px] font-medium text-[var(--text-secondary)]">
         {title}
       </div>
       <div className="mx-2 mb-1 flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
@@ -102,7 +102,7 @@ export function SourcePicker({
         ref={listRef}
         role="listbox"
         aria-label="Data sources"
-        className="easel-scroll max-h-[300px] overflow-y-auto px-1 pb-1"
+        className="easel-scroll max-h-[300px] overflow-y-auto overscroll-contain px-1 pb-1"
       >
         {shown.map((db, index) => {
           const crumb = breadcrumbOf(db);
@@ -126,7 +126,7 @@ export function SourcePicker({
                   {db.title}
                 </span>
                 {crumb ? (
-                  <span className="truncate text-[12px] leading-[16px] text-[var(--text-tertiary)]">
+                  <span className="truncate text-[12px] leading-[16px] text-[var(--text-secondary)]">
                     {crumb}
                   </span>
                 ) : null}
@@ -171,7 +171,7 @@ export function SourceThenLayout({
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{picked.title}</span>
         {busy ? <Loader2 size={14} className="easel-spin text-[var(--text-tertiary)]" /> : null}
       </div>
-      <div className="px-1.5 pb-1 pt-0.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+      <div className="px-1.5 pb-1 pt-0.5 text-[12px] font-medium text-[var(--text-secondary)]">
         Choose a layout
       </div>
       <LayoutGrid

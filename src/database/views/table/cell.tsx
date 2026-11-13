@@ -23,6 +23,7 @@ import {
   focusWithin,
   inPopper,
   isTextField,
+  openContextMenu,
   placeCaretAt,
   setFieldValue,
 } from "./dom";
@@ -40,7 +41,12 @@ export type ColumnLayout = {
   measured: boolean;
   lines: boolean;
   icons: boolean;
+  /** Unique per table on the page, for the active cell's `aria-activedescendant`. */
+  idPrefix: string;
 };
+
+export const cellDomId = (prefix: string, rowId: string, colId: string) =>
+  `${prefix}-${rowId}-${colId}`;
 
 export type GridHandlers = {
   commit: (rowId: string, propertyId: string, value: unknown) => void;
@@ -55,6 +61,11 @@ export type GridHandlers = {
   measure?: (rowId: string, node: HTMLElement | null) => void;
   /** Where the click that opened a title for editing landed, so the caret goes there. */
   takeCaretX?: () => number | null;
+  /** Whether the row can move one place up (-1) or down (1) in the manual order. */
+  canMove: (rowId: string, dir: -1 | 1) => boolean;
+  moveRow: (rowId: string, dir: -1 | 1) => void;
+  /** A row menu closed; focus goes back to the grid if nothing else took it. */
+  menuClosed: () => void;
 };
 
 export type RowState = {
@@ -134,6 +145,7 @@ export const TableRow = memo(function TableRow({
         wrap={layout.wrap[i]!}
         lines={layout.lines}
         icons={layout.icons}
+        id={cellDomId(layout.idPrefix, row.id, property.id)}
         active={state.activeCol === i}
         inRange={i >= state.rangeC0 && i <= state.rangeC1}
         editing={state.editingCol === i}
@@ -157,6 +169,15 @@ export const TableRow = memo(function TableRow({
       native={state.editingCol >= 0}
       getSelection={handlers.selection}
       onChanged={handlers.rowsChanged}
+      onClosed={handlers.menuClosed}
+      reorder={
+        sortable
+          ? {
+              canMove: (dir) => handlers.canMove(row.id, dir),
+              move: (dir) => handlers.moveRow(row.id, dir),
+            }
+          : undefined
+      }
     >
       <div
         ref={(node) => {
@@ -203,7 +224,7 @@ export const TableRow = memo(function TableRow({
             </Tooltip>
           ) : null}
           {sortable ? (
-            <Tooltip label="Drag to move">
+            <Tooltip label="Drag to move" description="Click to open the menu">
               <button
                 type="button"
                 className={cn(
@@ -211,9 +232,13 @@ export const TableRow = memo(function TableRow({
                   "flex h-6 w-[18px] cursor-grab items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] active:cursor-grabbing",
                   isDragging && "opacity-100",
                 )}
-                aria-label={`Reorder ${row.title || "Untitled"}`}
+                aria-label={`Move or open the menu for ${row.title || "Untitled"}`}
                 {...attributes}
                 {...listeners}
+                // The grid is one tab stop; the keyboard reaches this menu with Shift+F10.
+                tabIndex={-1}
+                // A click without a drag opens the row menu, which can also move the row.
+                onClick={(e) => openContextMenu(e.currentTarget)}
               >
                 <GripVertical size={14} />
               </button>
@@ -231,7 +256,11 @@ export const TableRow = memo(function TableRow({
             }}
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <Checkbox checked={selected} onCheckedChange={() => {}} aria-label="Select row" />
+            <Checkbox
+              checked={selected}
+              onCheckedChange={() => {}}
+              aria-label={`Select ${row.title || "Untitled"}`}
+            />
           </span>
         </div>
         {cells}
@@ -251,6 +280,7 @@ function GridCell({
   wrap,
   lines,
   icons,
+  id,
   active,
   inRange,
   editing,
@@ -267,6 +297,7 @@ function GridCell({
   wrap: boolean;
   lines: boolean;
   icons: boolean;
+  id: string;
   active: boolean;
   inRange: boolean;
   editing: boolean;
@@ -334,6 +365,7 @@ function GridCell({
         editing && "z-[7]",
       )}
       style={{ width, ...(left !== undefined ? stickyStyle(left) : {}) }}
+      id={id}
       role="gridcell"
       aria-selected={active || inRange || undefined}
     >

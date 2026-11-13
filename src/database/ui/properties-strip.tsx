@@ -77,7 +77,7 @@ export function PropertiesStrip({
           <NewPropertyMenu store={store}>
             <button
               type="button"
-              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-secondary)]"
+              className="easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)] data-[state=open]:text-[var(--text-primary)]"
             >
               <Plus size={15} className="shrink-0" /> Add a property
             </button>
@@ -86,7 +86,7 @@ export function PropertiesStrip({
             <button
               type="button"
               aria-expanded={showHidden}
-              className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[14px] tabular-nums text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[14px] tabular-nums text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               onClick={() => setShowHidden((v) => !v)}
             >
               {showHidden ? <ChevronDown size={14} /> : <ChevronRight size={14} />}

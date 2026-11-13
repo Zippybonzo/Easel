@@ -165,3 +165,63 @@ export function undoOf(result: QueryResult, move: BoardMove): BoardMove | null {
     reorder: false,
   };
 }
+
+/** A board column as the keyboard sees it: its key and its cards' ids, top to bottom. */
+export type ColumnCards = { key: string; cards: string[] };
+
+/** Where a card held from the keyboard sits: a column and its place among that column's other cards. */
+export type CardSlot = { columnKey: string; index: number };
+
+export type SlotStep = "up" | "down" | "left" | "right";
+
+const others = (column: ColumnCards, rowId: string) => column.cards.filter((id) => id !== rowId);
+
+/** Where a card picked up from the keyboard starts: its own place in its own column. */
+export function homeSlot(columns: ColumnCards[], rowId: string, fromKey: string): CardSlot | null {
+  const column = columns.find((c) => c.key === fromKey);
+  const index = column?.cards.indexOf(rowId) ?? -1;
+  return column && index >= 0 ? { columnKey: fromKey, index } : null;
+}
+
+/**
+ * The next place for a card held from the keyboard: up and down step through its column, left
+ * and right jump to the neighbouring column at the same height (or its end, if it is shorter).
+ * Returns null at an edge.
+ */
+export function nextSlot(
+  columns: ColumnCards[],
+  rowId: string,
+  at: CardSlot,
+  step: SlotStep,
+): CardSlot | null {
+  const position = columns.findIndex((c) => c.key === at.columnKey);
+  const column = columns[position];
+  if (!column) return null;
+  if (step === "up") return at.index > 0 ? { ...at, index: at.index - 1 } : null;
+  if (step === "down")
+    return at.index < others(column, rowId).length ? { ...at, index: at.index + 1 } : null;
+  const target = columns[position + (step === "left" ? -1 : 1)];
+  if (!target) return null;
+  return { columnKey: target.key, index: Math.min(at.index, others(target, rowId).length) };
+}
+
+/**
+ * The drop that puts the card at `slot`, in the shape a pointer drop takes: within its own
+ * column the card takes the place of the one it lands on; in another column it goes in front of
+ * the card at that place, or after the last one.
+ */
+export function dropForSlot(
+  columns: ColumnCards[],
+  rowId: string,
+  fromKey: string,
+  slot: CardSlot,
+): CardDrop {
+  const column = columns.find((c) => c.key === slot.columnKey);
+  const base = { rowId, fromKey, toKey: slot.columnKey };
+  if (!column) return { ...base, overId: null, below: false };
+  if (slot.columnKey === fromKey)
+    return { ...base, overId: column.cards[slot.index] ?? null, below: false };
+  const rest = others(column, rowId);
+  if (slot.index < rest.length) return { ...base, overId: rest[slot.index]!, below: false };
+  return { ...base, overId: rest[rest.length - 1] ?? null, below: rest.length > 0 };
+}

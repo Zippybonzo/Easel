@@ -379,7 +379,81 @@ export function moveWidget(
     "newRowAt" in target && removedRowGone && target.newRowAt > at.rowIndex
       ? { newRowAt: target.newRowAt - 1 }
       : target;
-  return placeWidget(without, widget, adjusted, makeId);
+  const placed = placeWidget(without, widget, adjusted, makeId);
+  // No room for a new row: leave the widget where it was rather than dropping it.
+  return placed === without ? dashboard : placed;
+}
+
+export type NudgeDirection = "left" | "right" | "up" | "down";
+
+/**
+ * One step of the keyboard- and menu-friendly alternative to dragging a widget. Left and right
+ * swap it with its neighbour; up and down first lift it onto a row of its own, then join the
+ * next row over (or pass it when that row is full). Returns the same dashboard when the widget
+ * cannot go that way, so callers can disable the control.
+ */
+export function nudgeWidget(
+  dashboard: DashboardOptions,
+  widgetId: string,
+  direction: NudgeDirection,
+  makeId: () => string = newId,
+): DashboardOptions {
+  const at = locateWidget(dashboard, widgetId);
+  if (!at) return dashboard;
+  const row = dashboard.rows[at.rowIndex]!;
+  const alone = row.widgets.length === 1;
+  if (direction === "left" || direction === "right") {
+    const index = at.index + (direction === "left" ? -1 : 1);
+    if (index < 0 || index >= row.widgets.length) return dashboard;
+    return moveWidget(dashboard, widgetId, { rowId: row.id, index }, makeId);
+  }
+  const up = direction === "up";
+  if (!alone)
+    return moveWidget(dashboard, widgetId, { newRowAt: at.rowIndex + (up ? 0 : 1) }, makeId);
+  const next = dashboard.rows[at.rowIndex + (up ? -1 : 1)];
+  if (!next) return dashboard;
+  if (next.widgets.length < MAX_WIDGETS_PER_ROW)
+    return moveWidget(
+      dashboard,
+      widgetId,
+      { rowId: next.id, index: up ? next.widgets.length : 0 },
+      makeId,
+    );
+  return moveWidget(dashboard, widgetId, { newRowAt: at.rowIndex + (up ? -1 : 2) }, makeId);
+}
+
+/**
+ * Sets one widget's width (in twelfths) by handing the difference to the rest of its row, in
+ * proportion to their widths, without letting any drop below the minimum. The menu alternative
+ * to dragging the resize handle.
+ */
+export function setWidgetWidth(row: DashboardRow, index: number, units: number): DashboardRow {
+  const normal = normalizeRow(row);
+  const count = normal.widgets.length;
+  if (count < 2 || !normal.widgets[index]) return normal;
+  const max = DASHBOARD_UNITS - MIN_WIDGET_UNITS * (count - 1);
+  const width = Math.max(MIN_WIDGET_UNITS, Math.min(max, Math.round(units)));
+  if (width === normal.widgets[index]!.width) return normal;
+  const others = normal.widgets.flatMap((w, i) => (i === index ? [] : [i]));
+  const spare = DASHBOARD_UNITS - width - MIN_WIDGET_UNITS * others.length;
+  const weights = others.map((i) => normal.widgets[i]!.width!);
+  const total = weights.reduce((sum, w) => sum + w, 0) || 1;
+  const exact = weights.map((w) => (spare * w) / total);
+  const shares = exact.map(Math.floor);
+  let left = spare - shares.reduce((sum, s) => sum + s, 0);
+  const byRemainder = exact
+    .map((value, i) => ({ i, rest: value - Math.floor(value) }))
+    .sort((a, b) => b.rest - a.rest);
+  for (const { i } of byRemainder) {
+    if (left <= 0) break;
+    shares[i]! += 1;
+    left -= 1;
+  }
+  const widths = new Map(others.map((i, k) => [i, MIN_WIDGET_UNITS + shares[k]!]));
+  return {
+    ...normal,
+    widgets: normal.widgets.map((w, i) => ({ ...w, width: i === index ? width : widths.get(i) })),
+  };
 }
 
 export function resizeAt(row: DashboardRow, leftIndex: number, delta: number): DashboardRow {

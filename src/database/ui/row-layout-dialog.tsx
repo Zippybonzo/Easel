@@ -6,6 +6,8 @@ import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import { Icon } from "@/ui/icon";
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronsRight,
   EyeOff,
@@ -131,7 +133,15 @@ function placeProperty(
 
 const EMPTY_PREVIEW = "__empty";
 
-const settingsLabelClass = "text-[12px] font-medium text-[var(--text-tertiary)]";
+const settingsLabelClass = "text-[12px] font-medium text-[var(--text-secondary)]";
+
+/** Moves one id a step within a list, or returns the list as it was at either end. */
+function stepIn<T>(list: T[], item: T, step: -1 | 1): T[] {
+  const from = list.indexOf(item);
+  const to = from + step;
+  if (from < 0 || to < 0 || to >= list.length) return list;
+  return arrayMove(list, from, to);
+}
 
 const newGroupId = () => `group-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -159,6 +169,8 @@ export function RowLayoutDialog({
   const [layout, setLayout] = useState<RowLayout>(() =>
     normalizeRowLayout(database.rowLayout, database.properties),
   );
+  // What was saved when the editor opened, so closing can tell whether work would be lost.
+  const [opened] = useState(() => JSON.stringify(layout));
   const [saving, setSaving] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const [templates, setTemplates] = useState<{ id: string; title: string; icon_json?: string }[]>(
@@ -267,6 +279,21 @@ export function RowLayoutDialog({
       pendingTarget.current = null;
       toast((e as Error).message || "Could not create the property", { tone: "error" });
     }
+  };
+
+  // Closing with changes not yet applied asks first: an arrangement can take a while to build.
+  const requestClose = async () => {
+    if (saving) return;
+    if (
+      JSON.stringify(layout) !== opened &&
+      !(await confirm({
+        title: "Discard your layout changes?",
+        description: "They haven’t been applied to the pages in this database.",
+        confirmLabel: "Discard changes",
+      }))
+    )
+      return;
+    onClose();
   };
 
   const save = async (reset: boolean) => {
@@ -411,6 +438,33 @@ export function RowLayoutDialog({
               </button>
             </MenuTrigger>
             <MenuContent align="end" className="w-[210px]">
+              {listOf(layout, container).length > 1 ? (
+                <>
+                  <MenuItem
+                    icon={<ArrowUp size={15} />}
+                    disabled={listOf(layout, container)[0] === property.id}
+                    onSelect={() =>
+                      setLayout((l) =>
+                        withList(l, container, stepIn(listOf(l, container), property.id, -1)),
+                      )
+                    }
+                  >
+                    Move up
+                  </MenuItem>
+                  <MenuItem
+                    icon={<ArrowDown size={15} />}
+                    disabled={listOf(layout, container).at(-1) === property.id}
+                    onSelect={() =>
+                      setLayout((l) =>
+                        withList(l, container, stepIn(listOf(l, container), property.id, 1)),
+                      )
+                    }
+                  >
+                    Move down
+                  </MenuItem>
+                  <MenuSeparator />
+                </>
+              ) : null}
               <MenuLabel>Move to</MenuLabel>
               {groups.map((g, i) =>
                 g.id === container ? null : (
@@ -477,15 +531,15 @@ export function RowLayoutDialog({
             return p ? [propertyRow(p, section.id)] : [];
           })
         ) : (
-          <p className="rounded-[8px] border border-dashed border-[var(--border-strong)] px-3 py-3 text-center text-[13px] text-[var(--text-tertiary)]">
-            Drag properties here
+          <p className="rounded-[8px] border border-dashed border-[var(--border-strong)] px-3 py-3 text-center text-[13px] text-[var(--text-secondary)]">
+            Drag properties here, or add one below
           </p>
         )}
         {addPropertyPicker(
           section.id,
           <button
             type="button"
-            className="easel-hover mt-1 flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] data-[state=open]:bg-[var(--bg-hover)]"
+            className="easel-hover mt-1 flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] data-[state=open]:bg-[var(--bg-hover)]"
           >
             <Plus size={15} /> Add property
           </button>,
@@ -499,7 +553,7 @@ export function RowLayoutDialog({
     previewRow?.title || templates.find((t) => t.id === previewId)?.title || "Untitled";
 
   return (
-    <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
+    <DialogPrimitive.Root open onOpenChange={(open) => !open && void requestClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="easel-overlay fixed inset-0 z-50 bg-[var(--bg-overlay)]" />
         <DialogPrimitive.Content
@@ -547,7 +601,12 @@ export function RowLayoutDialog({
               </Menu>
             </div>
             <div className="flex items-center justify-end gap-2">
-              <Button variant="subtle" size="sm" onClick={onClose} disabled={saving}>
+              <Button
+                variant="subtle"
+                size="sm"
+                onClick={() => void requestClose()}
+                disabled={saving}
+              >
                 Cancel
               </Button>
               <Button variant="primary" size="sm" loading={saving} onClick={() => void save(false)}>
@@ -566,11 +625,15 @@ export function RowLayoutDialog({
           >
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 lg:flex-row lg:overflow-hidden">
               {/* Canvas + panel */}
-              <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[12px] border-2 border-[var(--accent)] bg-[var(--bg-primary)]">
-                <div className="easel-scroll min-w-0 flex-1 overflow-y-auto px-4 py-6 sm:px-10">
+              {/* Below lg the canvas keeps a usable height; on phones it and the side panel
+                  stack and the whole editor scrolls as one, so nothing is squeezed or hidden. */}
+              <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[12px] border-2 border-[var(--accent)] bg-[var(--bg-primary)] max-lg:min-h-[min(72vh,640px)] max-sm:min-h-0 max-sm:flex-none max-sm:flex-col max-sm:overflow-visible">
+                <div className="easel-scroll min-w-0 flex-1 overflow-y-auto px-4 py-6 max-sm:overflow-visible sm:px-10">
                   <div className="mx-auto max-w-[760px]">
                     <LayoutCard label="Heading">
-                      <p className="mb-1 text-[13px] text-[var(--text-tertiary)]">↙ No backlinks</p>
+                      <p className="mb-1 text-[13px] text-[var(--text-secondary)]">
+                        ↙ No backlinks
+                      </p>
                       <p className="text-[32px] font-bold leading-tight">
                         {previewRow?.title || (
                           <span className="text-[var(--text-quaternary)]">{previewTitle}</span>
@@ -629,6 +692,20 @@ export function RowLayoutDialog({
                                     ? undefined
                                     : () => removeSection(section.id)
                                 }
+                                onMove={(step) =>
+                                  setLayout((l) => ({
+                                    ...l,
+                                    sections: stepIn(
+                                      l.sections,
+                                      l.sections.find((s) => s.id === section.id)!,
+                                      step,
+                                    ),
+                                  }))
+                                }
+                                canMove={{
+                                  up: index > 0,
+                                  down: index < layout.sections.length - 1,
+                                }}
                               >
                                 {sectionBody(section)}
                               </LayoutCard>
@@ -648,11 +725,12 @@ export function RowLayoutDialog({
                 {/* Side panel */}
                 <div
                   className={cn(
-                    "hidden shrink-0 flex-col border-l border-[var(--border)] transition-[width] sm:flex",
-                    panelOpen ? "w-[300px]" : "w-11",
+                    "flex shrink-0 flex-col border-[var(--border)] transition-[width] max-sm:border-t sm:border-l",
+                    panelOpen ? "sm:w-[300px]" : "sm:w-11",
                   )}
                 >
-                  <div className="flex h-11 shrink-0 items-center px-2">
+                  <p className={cn(settingsLabelClass, "px-4 pb-2 pt-4 sm:hidden")}>Side panel</p>
+                  <div className="flex h-11 shrink-0 items-center px-2 max-sm:hidden">
                     <Tooltip label={panelOpen ? "Collapse side panel" : "Expand side panel"}>
                       <button
                         type="button"
@@ -666,13 +744,13 @@ export function RowLayoutDialog({
                     </Tooltip>
                   </div>
                   {panelOpen ? (
-                    <div className="easel-scroll flex-1 overflow-y-auto px-3 pb-4">
+                    <div className="easel-scroll flex-1 overflow-y-auto px-3 pb-4 max-sm:overflow-visible">
                       <div className="mb-3 flex justify-center">
                         {addPropertyPicker(
                           PANEL,
                           <button
                             type="button"
-                            className="easel-hover easel-press flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent-bg)] px-3 text-[14px] font-medium text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)]"
+                            className="easel-hover easel-press flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent-bg)] px-3 text-[14px] font-medium text-[var(--accent-text)] shadow-[inset_0_0_0_1px_var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_18%,transparent)]"
                           >
                             <Plus size={15} /> Add to panel
                           </button>,
@@ -687,9 +765,9 @@ export function RowLayoutDialog({
                         ) : (
                           <div
                             className={cn(
-                              "flex h-40 items-center justify-center rounded-[12px] border border-dashed border-[var(--border-strong)] px-4 text-center text-[13px] text-[var(--text-tertiary)] [text-wrap:balance]",
+                              "flex h-40 items-center justify-center rounded-[12px] border border-dashed border-[var(--border-strong)] px-4 text-center text-[13px] text-[var(--text-secondary)] [text-wrap:balance]",
                               dragging?.startsWith("p:") &&
-                                "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent)]",
+                                "border-[var(--accent)] bg-[var(--accent-bg)] text-[var(--accent-text)]",
                             )}
                           >
                             Drag properties here to show them beside every page
@@ -772,7 +850,7 @@ export function RowLayoutDialog({
                         <button
                           type="button"
                           aria-label={`Show ${p.name}`}
-                          className="easel-hover flex h-6 shrink-0 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+                          className="easel-hover flex h-6 shrink-0 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
                           onClick={() =>
                             setLayout((l) =>
                               placeProperty(
@@ -788,7 +866,7 @@ export function RowLayoutDialog({
                       </div>
                     ))
                 ) : (
-                  <p className="text-[13px] text-[var(--text-tertiary)]">
+                  <p className="text-[13px] text-[var(--text-secondary)]">
                     Every property is on the page.
                   </p>
                 )}
@@ -888,6 +966,8 @@ function LayoutCard({
   lifted,
   onRename,
   onRemove,
+  onMove,
+  canMove,
   children,
 }: {
   label: string;
@@ -895,6 +975,9 @@ function LayoutCard({
   lifted?: boolean;
   onRename?: (title: string) => void;
   onRemove?: () => void;
+  /** The menu alternative to dragging the section. */
+  onMove?: (step: -1 | 1) => void;
+  canMove?: { up: boolean; down: boolean };
   children: ReactNode;
 }) {
   const [renaming, setRenaming] = useState(false);
@@ -905,7 +988,7 @@ function LayoutCard({
         lifted && "shadow-[var(--shadow-popover)]",
       )}
     >
-      <div className="flex h-10 items-center gap-1.5 bg-[var(--accent-bg)] px-2 text-[14px] font-medium text-[var(--accent)]">
+      <div className="flex h-10 items-center gap-1.5 bg-[var(--accent-bg)] px-2 text-[14px] font-medium text-[var(--accent-text)]">
         {handle ? (
           <button
             type="button"
@@ -948,7 +1031,7 @@ function LayoutCard({
         ) : (
           <span className="min-w-0 flex-1 truncate">{label}</span>
         )}
-        {onRename || onRemove ? (
+        {onRename || onRemove || onMove ? (
           <Menu>
             <MenuTrigger asChild>
               <button
@@ -965,7 +1048,25 @@ function LayoutCard({
                   Rename
                 </MenuItem>
               ) : null}
-              {onRename && onRemove ? <MenuSeparator /> : null}
+              {onMove ? (
+                <>
+                  <MenuItem
+                    icon={<ArrowUp size={15} />}
+                    disabled={!canMove?.up}
+                    onSelect={() => onMove(-1)}
+                  >
+                    Move up
+                  </MenuItem>
+                  <MenuItem
+                    icon={<ArrowDown size={15} />}
+                    disabled={!canMove?.down}
+                    onSelect={() => onMove(1)}
+                  >
+                    Move down
+                  </MenuItem>
+                </>
+              ) : null}
+              {onRemove ? <MenuSeparator /> : null}
               {onRemove ? (
                 <MenuItem icon={<Trash2 size={15} />} destructive onSelect={onRemove}>
                   Remove from layout
@@ -1049,7 +1150,7 @@ function AddPropertyPicker({
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="w-[300px] p-0">
         <div className="p-2">
-          <p className="mb-1.5 px-1 pt-0.5 text-[12px] font-medium text-[var(--text-tertiary)]">
+          <p className="mb-1.5 px-1 pt-0.5 text-[12px] font-medium text-[var(--text-secondary)]">
             {title}
           </p>
           <label className="flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--bg-input)] px-2 shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
@@ -1076,7 +1177,7 @@ function AddPropertyPicker({
         <div className="easel-scroll max-h-[360px] overflow-y-auto px-1 pb-1">
           {existing.length ? (
             <>
-              <p className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+              <p className="flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
                 Use an existing property
               </p>
               {existing.map((p) => (
@@ -1091,7 +1192,7 @@ function AddPropertyPicker({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] leading-[20px]">{p.name}</span>
-                    <span className="block truncate text-[12px] leading-[16px] text-[var(--text-tertiary)]">
+                    <span className="block truncate text-[12px] leading-[16px] text-[var(--text-secondary)]">
                       {whereIs(p)}
                     </span>
                   </span>
@@ -1101,7 +1202,7 @@ function AddPropertyPicker({
           ) : null}
           {types.length ? (
             <>
-              <p className="mt-1 flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-tertiary)]">
+              <p className="mt-1 flex h-[26px] items-center px-2 text-[12px] font-medium text-[var(--text-secondary)]">
                 Create a new property
               </p>
               {types.map((t) => (

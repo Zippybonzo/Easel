@@ -27,6 +27,7 @@ export const rangeHeight = (range: GridRange) => range.r1 - range.r0 + 1;
 export const rangeWidth = (range: GridRange) => range.c1 - range.c0 + 1;
 export const rangeCells = (range: GridRange) => rangeHeight(range) * rangeWidth(range);
 export const isSingleCell = (range: GridRange) => range.r0 === range.r1 && range.c0 === range.c1;
+export const samePos = (a: CellPos, b: CellPos) => a.r === b.r && a.c === b.c;
 
 export const clampPos = (pos: CellPos, rows: number, cols: number): CellPos => ({
   r: Math.max(0, Math.min(rows - 1, pos.r)),

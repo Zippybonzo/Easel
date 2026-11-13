@@ -14,6 +14,7 @@ export function Chip({
   children,
   color = "default",
   onRemove,
+  removeLabel,
   className,
   size = "md",
   variant = "tag",
@@ -21,6 +22,8 @@ export function Chip({
   children: ReactNode;
   color?: string;
   onRemove?: () => void;
+  /** Names the remove button; defaults to "Remove <text>" when the chip's content is text. */
+  removeLabel?: string;
   className?: string;
   size?: "sm" | "md";
   variant?: "tag" | "status";
@@ -51,14 +54,16 @@ export function Chip({
       {onRemove ? (
         <button
           type="button"
-          aria-label="Remove"
-          className="shrink-0 opacity-50 transition-opacity hover:opacity-100"
+          aria-label={
+            removeLabel ?? (typeof children === "string" ? `Remove ${children}` : "Remove")
+          }
+          className="easel-tap-target -mr-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
           onClick={(e) => {
             e.stopPropagation();
             onRemove();
           }}
         >
-          <X size={11} />
+          <X size={14} />
         </button>
       ) : null}
     </span>

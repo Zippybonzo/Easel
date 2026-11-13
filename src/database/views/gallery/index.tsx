@@ -7,7 +7,7 @@ import { FadeImage } from "@/ui/fade-image";
 import { gradientCss } from "@/ui/gradients";
 import { LayoutGrid, Plus } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { hasCardValue } from "../../ui/cells";
@@ -15,7 +15,7 @@ import { useDatabase } from "../../ui/context";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import { useViewSelection } from "../../ui/use-view-selection";
-import { CardProperty, GroupCount, GroupLabel, newRowClass } from "../shared";
+import { CardProperty, GroupCount, GroupLabel, NewTitle, newRowClass, rowTitle } from "../shared";
 
 const HEIGHTS = { small: 120, medium: 180, large: 260 };
 
@@ -29,6 +29,9 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
     return database.properties.filter((p) => ids.includes(p.id) && p.type !== "title");
   }, [database, view]);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // The card waiting for its name after “New”, typed in place.
+  const [naming, setNaming] = useState<string | null>(null);
+  const endNaming = useCallback(() => setNaming(null), []);
   const order = useMemo(
     () => (groups ? groups.flatMap((g) => (g.rows ?? []).map((r) => r.id)) : rows.map((r) => r.id)),
     [rows, groups],
@@ -43,12 +46,12 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
   });
 
   if (!database || !view) return null;
-  const statusGroups =
-    database.properties.find((p) => p.id === view.group?.propertyId)?.type === "status";
+  const groupProperty = database.properties.find((p) => p.id === view.group?.propertyId);
+  const statusGroups = groupProperty?.type === "status";
   const coverHeight = HEIGHTS[view.options.cardSize ?? "medium"];
   const preview = view.options.cardPreview ?? "cover";
 
-  const renderCards = (list: RowDTO[], more?: () => void, hasMore?: boolean) => (
+  const renderCards = (list: RowDTO[], more?: () => void, hasMore?: boolean, groupKey?: string) => (
     <>
       <div
         className="grid gap-3 sm:gap-4"
@@ -65,6 +68,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                 ? ((row.values[preview] as string[]) ?? [])[0]
                 : undefined;
           const shownProps = cardProps.filter((p) => hasCardValue(p, row.values[p.id]));
+          const title = rowTitle(row, database.titlePropertyId);
           return (
             <RowContextMenu
               key={row.id}
@@ -72,15 +76,22 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
               getSelection={selection.getSelection}
               onChanged={selection.onRowsChanged}
             >
-              <button
-                type="button"
+              {/* A button in all but name: the properties inside it draw their own (inert) buttons. */}
+              <div
+                role="button"
+                tabIndex={0}
                 data-marquee-id={row.id}
                 data-selected={selection.selected.has(row.id) || undefined}
                 onClick={(e) => {
                   if (!selection.pick(e, row.id)) openRow(row.id);
                 }}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+                  e.preventDefault();
+                  openRow(row.id);
+                }}
                 // The shadow is a class, not an inline style, so hover and the rings can add to it.
-                className="easel-row-in flex flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)]"
+                className="easel-row-in flex cursor-pointer flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] text-left shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-card-hover)] data-[selected]:ring-2 data-[state=open]:ring-2 has-[input:focus]:ring-2 data-[selected]:ring-[var(--accent-ring)] data-[state=open]:ring-[var(--accent-ring)] has-[input:focus]:ring-[var(--accent-ring)]"
                 style={
                   selection.selected.has(row.id)
                     ? { backgroundImage: "linear-gradient(var(--accent-bg), var(--accent-bg))" }
@@ -117,14 +128,22 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                     {view.options.pageIcons !== false ? (
                       <PageIcon icon={row.icon} size={16} fallback={false} className="mt-0.5" />
                     ) : null}
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 break-words text-[14px] font-medium leading-[20px]",
-                        !row.title && "text-[var(--text-tertiary)]",
-                      )}
-                    >
-                      {row.title || "Untitled"}
-                    </span>
+                    {naming === row.id ? (
+                      <NewTitle
+                        rowId={row.id}
+                        onDone={endNaming}
+                        className="text-[14px] leading-[20px]"
+                      />
+                    ) : (
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 break-words text-[14px] font-medium leading-[20px]",
+                          !title && "text-[var(--text-tertiary)]",
+                        )}
+                      >
+                        {title || "Untitled"}
+                      </span>
+                    )}
                   </div>
                   {shownProps.length ? (
                     <div className="mt-1.5 flex flex-col gap-1">
@@ -139,7 +158,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
                     </div>
                   ) : null}
                 </div>
-              </button>
+              </div>
             </RowContextMenu>
           );
         })}
@@ -150,7 +169,13 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
               newRowClass,
               "min-h-[120px] justify-center rounded-[12px] border border-dashed border-[var(--border-strong)]",
             )}
-            onClick={() => createRow()}
+            onClick={async () => {
+              // “New” under a group adds to that group.
+              const row = await createRow(
+                groupKey === undefined ? {} : groupValues(groupProperty, groupKey),
+              );
+              if (row) setNaming(row.id);
+            }}
           >
             <Plus size={14} aria-hidden /> New
           </button>
@@ -182,6 +207,7 @@ export function GalleryView({ store }: { store: DatabaseStore }) {
               group.rows ?? [],
               () => store.loadMoreGroup(group.key),
               !!group.nextCursor,
+              group.key,
             )}
           </div>
         ))}

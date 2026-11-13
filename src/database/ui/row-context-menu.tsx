@@ -13,6 +13,8 @@ import {
 } from "@/ui/context-menu";
 import { Icon } from "@/ui/icon";
 import {
+  ArrowDown,
+  ArrowUp,
   CopyPlus,
   CornerUpRight,
   ExternalLink,
@@ -44,6 +46,12 @@ const AFTER_MENU_MS = 120;
 
 type Point = { x: number; y: number };
 
+/** Moving the row one place in its view's manual order, without dragging it. */
+export type RowReorder = {
+  canMove: (dir: -1 | 1) => boolean;
+  move: (dir: -1 | 1) => void;
+};
+
 /**
  * The right-click menu for one page in a database, shared by every view that
  * draws individual rows. It wraps the row's own element (`asChild`, so no extra
@@ -57,6 +65,8 @@ export function RowContextMenu({
   onChanged,
   native,
   longPress = true,
+  reorder,
+  onClosed,
 }: {
   rowId: string;
   /** The element that represents the row. It must forward its ref and props. */
@@ -69,6 +79,10 @@ export function RowContextMenu({
   native?: boolean;
   /** Open on a touch long-press. Turn off where a press already starts a drag. */
   longPress?: boolean;
+  /** Adds Move up and Move down, the alternative to dragging the row. */
+  reorder?: RowReorder;
+  /** The menu closed; lets the view take focus back when the menu was opened from a key. */
+  onClosed?: () => void;
 }) {
   const [targets, setTargets] = useState<string[]>([rowId]);
   const [editing, setEditing] = useState<{ property: PropertyDTO; ids: string[] } | null>(null);
@@ -104,10 +118,20 @@ export function RowContextMenu({
         >
           {children}
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent
+          onCloseAutoFocus={
+            onClosed
+              ? (event) => {
+                  event.preventDefault();
+                  onClosed();
+                }
+              : undefined
+          }
+        >
           <RowMenuItems
             rowId={rowId}
             targets={targets}
+            reorder={reorder}
             onChanged={onChanged}
             onEdit={(property, ids) =>
               setTimeout(() => setEditing({ property, ids }), AFTER_MENU_MS)
@@ -186,12 +210,14 @@ function RowEditor({
 function RowMenuItems({
   rowId,
   targets,
+  reorder,
   onChanged,
   onEdit,
   onMove,
 }: {
   rowId: string;
   targets: string[];
+  reorder?: RowReorder;
   onChanged?: (ids: string[], action: RowAction) => void;
   onEdit: (property: PropertyDTO, ids: string[]) => void;
   onMove: (ids: string[]) => void;
@@ -263,6 +289,24 @@ function RowMenuItems({
           >
             {many ? `Duplicate ${ids.length} rows` : "Duplicate"}
           </ContextMenuItem>
+          {reorder && !many ? (
+            <>
+              <ContextMenuItem
+                icon={<ArrowUp size={15} />}
+                disabled={!reorder.canMove(-1)}
+                onSelect={() => reorder.move(-1)}
+              >
+                Move up
+              </ContextMenuItem>
+              <ContextMenuItem
+                icon={<ArrowDown size={15} />}
+                disabled={!reorder.canMove(1)}
+                onSelect={() => reorder.move(1)}
+              >
+                Move down
+              </ContextMenuItem>
+            </>
+          ) : null}
           <ContextMenuItem icon={<CornerUpRight size={15} />} onSelect={() => onMove(ids)}>
             Move to
           </ContextMenuItem>

@@ -18,13 +18,14 @@ import {
 import { restrictToHorizontalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { sourceById, sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
 import type { ViewDTO } from "../types";
 import { fitTabs, moveView, orderViews } from "../view-tabs";
 import { changeViewSource } from "./source-actions";
 import { SourcePicker } from "./source-picker";
+import { newViewNote } from "./suggest";
 import { ViewIcon } from "./view-icon";
 import { ViewMenuContent } from "./view-menu";
 import { ViewRenameContent } from "./view-rename";
@@ -33,18 +34,25 @@ const GAP = 4;
 const ADD_WIDTH = 28;
 const COLLAPSE_BELOW = 240;
 
+// The tab row clips its overflow, so the focus ring is drawn inside the tab.
 const tabClass = (compact: boolean) =>
   cn(
-    "flex shrink-0 select-none items-center whitespace-nowrap font-medium outline-none",
+    "flex shrink-0 select-none items-center whitespace-nowrap font-medium focus-visible:outline-offset-[-2px]",
     compact
       ? "h-7 gap-1.5 rounded-[8px] px-2 text-[14px]"
       : "h-8 gap-1.5 rounded-[8px] px-2.5 text-[14px]",
   );
 
-function TabFace({ view, compact }: { view: ViewDTO; compact: boolean }) {
+function TabFace({ view, compact, fresh }: { view: ViewDTO; compact: boolean; fresh?: boolean }) {
   return (
     <>
-      <ViewIcon view={view} size={16} className="shrink-0" />
+      {fresh ? (
+        <span className="easel-conjure flex shrink-0">
+          <ViewIcon view={view} size={16} />
+        </span>
+      ) : (
+        <ViewIcon view={view} size={16} className="shrink-0" />
+      )}
       <span className={cn("truncate leading-none", compact ? "max-w-[180px]" : "max-w-[220px]")}>
         {view.name || "Untitled"}
       </span>
@@ -58,6 +66,8 @@ export function ViewTabs({
   canEdit,
   ownerPageId,
   addButton,
+  freshViewId,
+  onFreshHandled,
   onEditView,
   onManageCalendar,
 }: {
@@ -66,7 +76,10 @@ export function ViewTabs({
   canEdit: boolean;
   ownerPageId?: string | null;
   addButton: ReactNode;
-  onEditView: (viewId: string) => void;
+  /** A view just created here: its tab conjures in and opens with the name ready to type. */
+  freshViewId?: string | null;
+  onFreshHandled?: () => void;
+  onEditView: (viewId: string, panel?: "layout") => void;
   onManageCalendar: (viewId: string) => void;
 }) {
   const { container, view: current, setViewId, updateView, refresh } = store;
@@ -74,7 +87,11 @@ export function ViewTabs({
   const confirm = useConfirm();
   const views = useMemo(() => orderViews(container?.views ?? []), [container?.views]);
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [popover, setPopover] = useState<{ id: string; kind: "rename" | "source" } | null>(null);
+  const [popover, setPopover] = useState<{
+    id: string;
+    kind: "rename" | "source";
+    fresh?: boolean;
+  } | null>(null);
   const [widths, setWidths] = useState<number[]>([]);
   const [moreWidth, setMoreWidth] = useState(0);
   const [available, setAvailable] = useState(Number.POSITIVE_INFINITY);
@@ -118,6 +135,26 @@ export function ViewTabs({
   const overflow = hidden.map((i) => views[i]!);
   // On a phone-width toolbar the tabs fold into one chip naming the open view, as in Notion.
   const folded = Number.isFinite(available) && available < COLLAPSE_BELOW && views.length > 1;
+  const wanted =
+    Math.min(COLLAPSE_BELOW, widths.length ? widths.reduce((sum, w) => sum + w + GAP, 0) : 120) +
+    (addButton ? ADD_WIDTH + GAP : 0);
+  const freshShown = !!freshViewId && !folded && shown.some((v) => v.id === freshViewId);
+
+  // Like a new page's title, a new view opens with its name selected, ready to type over.
+  useEffect(() => {
+    if (!freshViewId) return;
+    if (folded) {
+      onFreshHandled?.();
+      return;
+    }
+    if (!freshShown || !canEdit) return;
+    const frame = requestAnimationFrame(() => {
+      setMenuFor(null);
+      setPopover({ id: freshViewId, kind: "rename", fresh: true });
+      onFreshHandled?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [freshViewId, freshShown, folded, canEdit, onFreshHandled]);
 
   if (!container || !current) return null;
 
@@ -155,6 +192,15 @@ export function ViewTabs({
     }
   };
 
+  // The menu's single-pointer (and keyboard) alternative to dragging a tab.
+  const step = (target: ViewDTO, by: -1 | 1) => {
+    const index = views.findIndex((v) => v.id === target.id);
+    const neighbour = views[index + by];
+    if (!neighbour) return;
+    const moved = moveView(views, target.id, neighbour.id);
+    if (moved) void updateView({ sortIndex: moved.sortIndex }, target.id);
+  };
+
   const retarget = async (target: ViewDTO, sourceId: string) => {
     try {
       await changeViewSource(target.id, sourceId);
@@ -169,12 +215,18 @@ export function ViewTabs({
     const src = sourceById(container, v.databaseId);
     return src ? `${v.name} · ${sourceTitle(src)}` : v.name;
   };
+  // A name long enough to be cut off in its tab keeps the whole of it in the native tooltip.
+  const longName = (v: ViewDTO) => (v.name.length > 24 ? v.name : undefined);
 
   return (
     <div
       ref={outerRef}
       data-view-tabs=""
+      // Asks for the room its tabs need (up to the width where they would fold into one chip).
+      // When the row can't give it, the toolbar wraps the tools onto their own line (phones,
+      // narrow columns) instead of crushing the tabs under them.
       className="relative flex min-w-0 flex-1 items-center overflow-x-clip"
+      style={{ minWidth: `min(100%, ${wanted}px)` }}
     >
       <DndContext
         sensors={sensors}
@@ -202,7 +254,8 @@ export function ViewTabs({
                 active={v.id === current.id}
                 compact={compact}
                 draggable={canEdit && !container.locked}
-                title={titleOf(v)}
+                title={titleOf(v) ?? longName(v)}
+                fresh={freshViewId === v.id || (popover?.id === v.id && popover.fresh === true)}
                 menuOpen={menuFor === v.id}
                 renaming={popover?.id === v.id}
                 tabRef={(node) => {
@@ -219,9 +272,14 @@ export function ViewTabs({
                 }}
                 onContextMenu={() => openMenu(v.id)}
                 onHover={() => void store.prefetchView(v.id)}
-                onArrow={(step) => {
+                onArrow={(to) => {
                   const index = shown.findIndex((x) => x.id === v.id);
-                  const next = shown[(index + step + shown.length) % shown.length];
+                  const next =
+                    to === "first"
+                      ? shown[0]
+                      : to === "last"
+                        ? shown[shown.length - 1]
+                        : shown[(index + to + shown.length) % shown.length];
                   if (next) tabRefs.current.get(next.id)?.focus();
                 }}
                 menu={
@@ -246,6 +304,13 @@ export function ViewTabs({
                       canEdit={canEdit}
                       ownerPageId={ownerPageId}
                       isLast={views.length <= 1}
+                      onMove={
+                        canEdit && !container.locked && views.length > 1
+                          ? (by) => step(v, by)
+                          : undefined
+                      }
+                      position={views.findIndex((x) => x.id === v.id)}
+                      count={views.length}
                       onRename={() => {
                         handoff.current = () => setPopover({ id: v.id, kind: "rename" });
                       }}
@@ -275,9 +340,21 @@ export function ViewTabs({
                   popover?.id !== v.id ? null : popover.kind === "rename" ? (
                     <ViewRenameContent
                       view={v}
+                      note={
+                        popover.fresh && store.database
+                          ? newViewNote(v, store.database.properties)
+                          : null
+                      }
+                      onAdjust={() => {
+                        setPopover(null);
+                        onEditView(v.id, "layout");
+                      }}
                       onName={(name) => void updateView({ name }, v.id)}
                       onIcon={(icon) => void updateView({ icon }, v.id)}
                       onDone={() => setPopover(null)}
+                      onReturnFocus={() =>
+                        tabRefs.current.get(v.id)?.focus({ preventScroll: true })
+                      }
                     />
                   ) : (
                     <PopoverContent align="start" sideOffset={6} className="w-[380px] p-0">
@@ -338,6 +415,7 @@ function SortableTab({
   compact,
   draggable,
   title,
+  fresh,
   menuOpen,
   renaming,
   tabRef,
@@ -354,13 +432,14 @@ function SortableTab({
   compact: boolean;
   draggable: boolean;
   title?: string;
+  fresh?: boolean;
   menuOpen: boolean;
   renaming: boolean;
   tabRef: (node: HTMLButtonElement | null) => void;
   onClick: () => void;
   onContextMenu: () => void;
   onHover: () => void;
-  onArrow: (step: 1 | -1) => void;
+  onArrow: (to: 1 | -1 | "first" | "last") => void;
   menu: ReactNode;
   rename: ReactNode;
   onRenameOpenChange: (open: boolean) => void;
@@ -406,6 +485,9 @@ function SortableTab({
               } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
                 e.preventDefault();
                 onArrow(e.key === "ArrowRight" ? 1 : -1);
+              } else if (e.key === "Home" || e.key === "End") {
+                e.preventDefault();
+                onArrow(e.key === "Home" ? "first" : "last");
               }
             }}
             className={cn(
@@ -418,7 +500,7 @@ function SortableTab({
               isDragging && "cursor-grabbing bg-[var(--bg-active)] shadow-[var(--shadow-card)]",
             )}
           >
-            <TabFace view={view} compact={compact} />
+            <TabFace view={view} compact={compact} fresh={fresh} />
           </button>
           {menu}
         </div>

@@ -1,5 +1,6 @@
 import type { DashboardOptions, DashboardWidget, PropertyDTO } from "@/database/types";
 import {
+  MAX_ROWS,
   MAX_WIDGETS,
   balanceWidths,
   cleanFilter,
@@ -9,9 +10,11 @@ import {
   duplicateWidget,
   insertWidget,
   moveWidget,
+  nudgeWidget,
   parseDashboard,
   removeWidget,
   resizeAt,
+  setWidgetWidth,
   starterDashboard,
   starterWidgets,
   trustDashboard,
@@ -301,6 +304,60 @@ describe("dashboard layout operations", () => {
     expect(resizeAt(row, 0, 10).widgets.map((w) => w.width)).toEqual([10, 2]);
     expect(resizeAt(row, 0, -10).widgets.map((w) => w.width)).toEqual([2, 10]);
     expect(resizeAt(row, 1, 3)).toBe(row);
+  });
+
+  it("nudges a widget along its row and between rows without dragging", () => {
+    const start = dashboard(
+      [numberWidget({ id: "a" }), numberWidget({ id: "b" })],
+      [numberWidget({ id: "c" })],
+    );
+    const ids = (d: DashboardOptions) => d.rows.map((r) => r.widgets.map((w) => w.id));
+    expect(ids(nudgeWidget(start, "a", "right", id))).toEqual([["b", "a"], ["c"]]);
+    expect(nudgeWidget(start, "a", "left", id)).toBe(start);
+    expect(nudgeWidget(start, "b", "right", id)).toBe(start);
+    // Sharing a row, up and down first give the widget a row of its own.
+    expect(ids(nudgeWidget(start, "b", "up", id))).toEqual([["b"], ["a"], ["c"]]);
+    expect(ids(nudgeWidget(start, "a", "down", id))).toEqual([["b"], ["a"], ["c"]]);
+    // Alone, it joins the next row over: at the end going up, at the start going down.
+    expect(ids(nudgeWidget(start, "c", "up", id))).toEqual([["a", "b", "c"]]);
+    expect(nudgeWidget(start, "c", "down", id)).toBe(start);
+    const lone = dashboard([numberWidget({ id: "x" })], [numberWidget({ id: "y" })]);
+    expect(ids(nudgeWidget(lone, "x", "down", id))).toEqual([["x", "y"]]);
+    expect(nudgeWidget(lone, "x", "up", id)).toBe(lone);
+  });
+
+  it("passes a full row when nudging a lone widget past it", () => {
+    const start = dashboard(
+      [numberWidget({ id: "e" })],
+      ["a", "b", "c", "d"].map((w) => numberWidget({ id: w })),
+    );
+    const down = nudgeWidget(start, "e", "down", id);
+    expect(down.rows.map((r) => r.widgets.map((w) => w.id))).toEqual([["a", "b", "c", "d"], ["e"]]);
+    const back = nudgeWidget(down, "e", "up", id);
+    expect(back.rows.map((r) => r.widgets.map((w) => w.id))).toEqual([["e"], ["a", "b", "c", "d"]]);
+  });
+
+  it("never drops a widget when there is no room for another row", () => {
+    const rows = Array.from({ length: MAX_ROWS }, (_, r) => [numberWidget({ id: `r${r}` })]);
+    rows[0]!.push(numberWidget({ id: "extra" }));
+    const full = dashboard(...rows);
+    expect(nudgeWidget(full, "extra", "down", id)).toBe(full);
+    expect(moveWidget(full, "extra", { newRowAt: 3 }, id)).toBe(full);
+  });
+
+  it("sets a widget's width from a menu, sharing the rest of the row", () => {
+    const pair = dashboard([numberWidget({ id: "a" }), numberWidget({ id: "b" })]).rows[0]!;
+    expect(setWidgetWidth(pair, 0, 8).widgets.map((w) => w.width)).toEqual([8, 4]);
+    expect(setWidgetWidth(pair, 1, 12).widgets.map((w) => w.width)).toEqual([2, 10]);
+    const three = dashboard(["a", "b", "c"].map((w) => numberWidget({ id: w }))).rows[0]!;
+    const wide = setWidgetWidth(three, 1, 6).widgets.map((w) => w.width);
+    expect(wide).toEqual([3, 6, 3]);
+    const narrow = setWidgetWidth(three, 0, 2).widgets.map((w) => w.width);
+    expect(narrow.reduce((s, w) => s + (w ?? 0), 0)).toBe(12);
+    expect(narrow[0]).toBe(2);
+    expect(Math.min(...(narrow as number[]))).toBeGreaterThanOrEqual(2);
+    const solo = dashboard([numberWidget({ id: "z" })]).rows[0]!;
+    expect(setWidgetWidth(solo, 0, 6).widgets[0]!.width).toBe(12);
   });
 });
 

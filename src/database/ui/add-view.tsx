@@ -10,7 +10,7 @@ import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
 import { LayoutGrid } from "./layout-grid";
@@ -38,10 +38,20 @@ export function AddViewButton({
 }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("pick");
-  const finish = (viewId: string | null) => {
+  // A created view takes focus (its name opens for editing), so the "+" must not take it back.
+  const created = useRef(false);
+  const done = (viewId: string) => {
+    created.current = true;
     setOpen(false);
     setStep("pick");
-    if (viewId) onCreated(viewId);
+    onCreated(viewId);
+  };
+  const finish = (viewId: string | null) => {
+    if (viewId) done(viewId);
+    else {
+      setOpen(false);
+      setStep("pick");
+    }
   };
 
   return (
@@ -61,10 +71,17 @@ export function AddViewButton({
       </Tooltip>
       <PopoverContent
         align="start"
-        className={step === "other-source" ? "w-[380px] p-0" : "w-[380px] p-1.5"}
+        className={cn(
+          "overscroll-contain",
+          step === "other-source" ? "w-[380px] p-0" : "w-[380px] p-1.5",
+        )}
         onOpenAutoFocus={(e) => {
+          created.current = false;
           if (step === "pick") return;
           e.preventDefault();
+        }}
+        onCloseAutoFocus={(e) => {
+          if (created.current) e.preventDefault();
         }}
       >
         {step === "pick" ? (
@@ -81,25 +98,9 @@ export function AddViewButton({
             onCreate={async (db, layout) => finish(await onCreateView(layout, db.id))}
           />
         ) : step === "new-source" ? (
-          <NewSource
-            store={store}
-            onBack={() => setStep("pick")}
-            onDone={(viewId) => {
-              setOpen(false);
-              setStep("pick");
-              onCreated(viewId);
-            }}
-          />
+          <NewSource store={store} onBack={() => setStep("pick")} onDone={done} />
         ) : (
-          <LinkSource
-            store={store}
-            onBack={() => setStep("pick")}
-            onDone={(viewId) => {
-              setOpen(false);
-              setStep("pick");
-              onCreated(viewId);
-            }}
-          />
+          <LinkSource store={store} onBack={() => setStep("pick")} onDone={done} />
         )}
       </PopoverContent>
     </Popover>
@@ -140,7 +141,7 @@ function PickLayout({
   return (
     <div className="flex flex-col">
       <div className="flex h-[30px] items-center justify-between gap-2 px-2">
-        <span className="text-[12px] font-medium text-[var(--text-tertiary)]">Add a new view</span>
+        <span className="text-[12px] font-medium text-[var(--text-secondary)]">Add a new view</span>
         {busy ? <Loader2 size={14} className="easel-spin text-[var(--text-tertiary)]" /> : null}
       </div>
       {choices.length > 1 ? (

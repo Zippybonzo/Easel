@@ -6,8 +6,9 @@ import { Switch } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import type { ReactNode } from "react";
 
+// Rows sit flush in a clipping panel, so the focus ring is inset, as on sidebar rows.
 export const rowClass =
-  "easel-hover flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)] outline-none hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] disabled:pointer-events-none disabled:opacity-40";
+  "easel-hover flex h-[30px] w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-offset-[-2px] disabled:pointer-events-none disabled:opacity-40";
 
 export function PanelHeader({
   title,
@@ -47,7 +48,7 @@ export function PanelHeader({
 
 export function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-[26px] items-center px-2 pt-1 text-[12px] font-medium text-[var(--text-tertiary)]">
+    <div className="flex h-[26px] items-center px-2 pt-1 text-[12px] font-medium text-[var(--text-secondary)]">
       {children}
     </div>
   );
@@ -66,6 +67,8 @@ export function SettingRow({
   destructive,
   disabled,
   trailing,
+  selected,
+  panel,
 }: {
   icon?: ReactNode;
   label: ReactNode;
@@ -75,19 +78,25 @@ export function SettingRow({
   destructive?: boolean;
   disabled?: boolean;
   trailing?: ReactNode;
+  /** One choice of several: announced as pressed, and drawn with the trailing check. */
+  selected?: boolean;
+  /** The sub-panel this row opens, so focus can come back to it. */
+  panel?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={cn(rowClass, destructive && "text-[var(--danger)]")}
+      aria-pressed={selected === undefined ? undefined : selected}
+      data-panel={panel}
+      className={cn(rowClass, destructive && "text-[var(--danger-text)]")}
     >
       {icon ? (
         <span
           className={cn(
             "flex w-4 shrink-0 items-center justify-center",
-            destructive ? "text-[var(--danger)]" : "text-[var(--text-secondary)]",
+            destructive ? "text-[var(--danger-text)]" : "text-[var(--text-secondary)]",
           )}
         >
           {icon}
@@ -120,22 +129,17 @@ export function ToggleRow({
   onChange: (next: boolean) => void;
   disabled?: boolean;
 }) {
+  // A label, so the whole row toggles the switch and the switch is named by the row's text.
   return (
-    <div
-      role="presentation"
-      onClick={() => !disabled && onChange(!checked)}
-      className={cn(rowClass, "cursor-pointer", disabled && "pointer-events-none opacity-40")}
-    >
+    <label className={cn(rowClass, "cursor-pointer", disabled && "pointer-events-none opacity-40")}>
       {icon ? (
         <span className="flex w-4 shrink-0 items-center justify-center text-[var(--text-secondary)]">
           {icon}
         </span>
       ) : null}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-        <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} />
-      </span>
-    </div>
+      <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} />
+    </label>
   );
 }
 

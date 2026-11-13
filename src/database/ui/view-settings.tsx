@@ -18,6 +18,7 @@ import {
   Filter,
   Layers,
   Link2,
+  Loader2,
   Lock,
   MoreHorizontal,
   Pencil,
@@ -36,11 +37,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { boardGroupableTypes, groupableTypes } from "../groups";
 import { sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
-import type { DataSourceDTO, ViewDTO, ViewOptions } from "../types";
+import type { DataSourceDTO, PropertyDTO, ViewDTO, ViewOptions } from "../types";
 import {
   MAX_WIDGETS,
   compactDashboard,
@@ -65,6 +66,8 @@ import {
 import { changeViewSource, removeDataSource, renameDataSource } from "./source-actions";
 import { ViewIcon, viewIconString, viewIconValue } from "./view-icon";
 import { viewUrl } from "./view-menu";
+
+export type SettingsPanel = Panel;
 
 type Panel =
   | "main"
@@ -102,6 +105,7 @@ export function ViewSettingsButton({
   onOpenSort,
   onSubscribe,
   open: controlledOpen,
+  startPanel,
   onOpenChange,
 }: {
   store: DatabaseStore;
@@ -112,6 +116,8 @@ export function ViewSettingsButton({
   onOpenSort: () => void;
   onSubscribe: () => void;
   open?: boolean;
+  /** The panel to open on, for a caller that knows what the person wants to change. */
+  startPanel?: Panel;
   onOpenChange?: (open: boolean) => void;
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
@@ -122,6 +128,31 @@ export function ViewSettingsButton({
   };
   const [panel, setPanel] = useState<Panel>("main");
   const handoff = useRef<(() => void) | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const lastPanel = useRef<Panel>("main");
+
+  useEffect(() => {
+    if (open && startPanel) setPanel(startPanel);
+  }, [open, startPanel]);
+
+  // The row that opened a panel goes away with it, so focus would fall to the page. Put it on
+  // the new panel's first control instead (its Back button), and back on that row on return.
+  useEffect(() => {
+    const from = lastPanel.current;
+    lastPanel.current = panel;
+    if (!open || from === panel) return;
+    const frame = requestAnimationFrame(() => {
+      const root = contentRef.current;
+      if (!root) return;
+      const active = document.activeElement;
+      if (active && active !== root && root.contains(active)) return;
+      const target =
+        (panel === "main" ? root.querySelector<HTMLElement>(`[data-panel="${from}"]`) : null) ??
+        root.querySelector<HTMLElement>("button:not([disabled]), input:not([disabled])");
+      target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [panel, open]);
 
   const close = () => {
     setOpen(false);
@@ -149,8 +180,13 @@ export function ViewSettingsButton({
       </Tooltip>
       <PopoverContent
         align="end"
-        className="w-[316px] p-1"
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="w-[316px] overscroll-contain p-1"
+        // Focus the panel itself rather than the name field, so nothing gets typed into the
+        // name by accident and Tab goes straight to the first control.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          contentRef.current?.focus({ preventScroll: true });
+        }}
         onCloseAutoFocus={(e) => {
           const next = handoff.current;
           if (!next) return;
@@ -159,54 +195,61 @@ export function ViewSettingsButton({
           requestAnimationFrame(next);
         }}
       >
-        {panel === "main" ? (
-          <MainPanel
-            store={store}
-            linked={linked}
-            onPanel={setPanel}
-            onClose={close}
-            onOpenFilter={() => handOver(onOpenFilter)}
-            onOpenSort={() => handOver(onOpenSort)}
-            onSubscribe={() => handOver(onSubscribe)}
-          />
-        ) : panel === "layout" ? (
-          <LayoutPanel
-            store={store}
-            inline={inline}
-            onBack={() => setPanel("main")}
-            onClose={close}
-          />
-        ) : panel === "properties" ? (
-          <PropertiesPanel store={store} onBack={() => setPanel("main")} onClose={close} />
-        ) : panel === "group" || panel === "subGroup" ? (
-          <GroupPanel store={store} field={panel} onBack={() => setPanel("main")} onClose={close} />
-        ) : panel === "sources" ? (
-          <SourcesPanel
-            store={store}
-            linked={linked}
-            onBack={() => setPanel("main")}
-            onClose={close}
-            onPanel={setPanel}
-          />
-        ) : panel === "new-source" ? (
-          <NewSource
-            store={store}
-            onBack={() => setPanel("sources")}
-            onDone={(viewId) => {
-              close();
-              store.setViewId(viewId);
-            }}
-          />
-        ) : (
-          <LinkSource
-            store={store}
-            onBack={() => setPanel("sources")}
-            onDone={(viewId) => {
-              close();
-              store.setViewId(viewId);
-            }}
-          />
-        )}
+        <div ref={contentRef} tabIndex={-1} className="outline-none">
+          {panel === "main" ? (
+            <MainPanel
+              store={store}
+              linked={linked}
+              onPanel={setPanel}
+              onClose={close}
+              onOpenFilter={() => handOver(onOpenFilter)}
+              onOpenSort={() => handOver(onOpenSort)}
+              onSubscribe={() => handOver(onSubscribe)}
+            />
+          ) : panel === "layout" ? (
+            <LayoutPanel
+              store={store}
+              inline={inline}
+              onBack={() => setPanel("main")}
+              onClose={close}
+            />
+          ) : panel === "properties" ? (
+            <PropertiesPanel store={store} onBack={() => setPanel("main")} onClose={close} />
+          ) : panel === "group" || panel === "subGroup" ? (
+            <GroupPanel
+              store={store}
+              field={panel}
+              onBack={() => setPanel("main")}
+              onClose={close}
+            />
+          ) : panel === "sources" ? (
+            <SourcesPanel
+              store={store}
+              linked={linked}
+              onBack={() => setPanel("main")}
+              onClose={close}
+              onPanel={setPanel}
+            />
+          ) : panel === "new-source" ? (
+            <NewSource
+              store={store}
+              onBack={() => setPanel("sources")}
+              onDone={(viewId) => {
+                close();
+                store.setViewId(viewId);
+              }}
+            />
+          ) : (
+            <LinkSource
+              store={store}
+              onBack={() => setPanel("sources")}
+              onDone={(viewId) => {
+                close();
+                store.setViewId(viewId);
+              }}
+            />
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   );
@@ -303,6 +346,7 @@ function MainPanel({
         icon={<Icon name={layoutIcons[view.layout]} size={15} />}
         label="Layout"
         value={layoutLabels[view.layout]}
+        panel="layout"
         onClick={() => onPanel("layout")}
       />
       {NO_PROPERTIES.has(view.layout) ? null : (
@@ -310,6 +354,7 @@ function MainPanel({
           icon={<Settings2 size={15} />}
           label="Property visibility"
           value={`${shownCount} shown`}
+          panel="properties"
           onClick={() => onPanel("properties")}
         />
       )}
@@ -340,6 +385,7 @@ function MainPanel({
           icon={<Layers size={15} />}
           label="Group"
           value={groupName("group")}
+          panel="group"
           onClick={() => onPanel("group")}
         />
       ) : null}
@@ -348,6 +394,7 @@ function MainPanel({
           icon={<Layers size={15} />}
           label="Sub-group"
           value={groupName("subGroup")}
+          panel="subGroup"
           onClick={() => onPanel("subGroup")}
         />
       ) : null}
@@ -357,6 +404,7 @@ function MainPanel({
           icon={<Database size={15} />}
           label="Data source"
           value={source ? sourceTitle(source) : container.title}
+          panel="sources"
           onClick={() => onPanel("sources")}
         />
       ) : null}
@@ -838,7 +886,7 @@ function PropertiesPanel({
         {shown.length > 1 && !readOnly ? (
           <button
             type="button"
-            className="easel-hover flex h-6 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+            className="easel-hover flex h-6 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
             onClick={() =>
               updateView({
                 visibleProperties: database.properties
@@ -864,7 +912,7 @@ function PropertiesPanel({
             {readOnly ? null : (
               <button
                 type="button"
-                className="easel-hover flex h-6 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)]"
+                className="easel-hover flex h-6 items-center rounded-[8px] px-1.5 text-[12px] font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
                 onClick={() =>
                   updateView({ visibleProperties: database.properties.map((p) => p.id) })
                 }
@@ -912,8 +960,10 @@ function GroupPanel({
   onBack: () => void;
   onClose: () => void;
 }) {
-  const { database, view, updateView } = store;
+  const { database, view, updateView, refresh } = store;
   const { readOnly } = useDatabase();
+  const { toast } = useToast();
+  const [adding, setAdding] = useState(false);
   if (!database || !view) return null;
   const current = view[field];
   const allowed =
@@ -934,6 +984,7 @@ function GroupPanel({
           label="None"
           chevron={false}
           disabled={readOnly}
+          selected={!current}
           onClick={() => pick(null)}
           trailing={!current ? <Check size={14} className="text-[var(--text-secondary)]" /> : null}
         />
@@ -945,6 +996,7 @@ function GroupPanel({
           label={p.name}
           chevron={false}
           disabled={readOnly}
+          selected={current?.propertyId === p.id}
           onClick={() => pick({ propertyId: p.id })}
           trailing={
             current?.propertyId === p.id ? (
@@ -954,9 +1006,34 @@ function GroupPanel({
         />
       ))}
       {candidates.length ? null : (
-        <p className="px-2 py-1.5 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
-          Add a select, status or person property to group by it.
-        </p>
+        <>
+          <p className="px-2 py-1.5 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
+            Group by a status, select or person property. There isn’t one yet.
+          </p>
+          {readOnly ? null : (
+            <SettingRow
+              icon={adding ? <Loader2 size={15} className="easel-spin" /> : <Plus size={15} />}
+              label="Add a Status property and group by it"
+              chevron={false}
+              disabled={adding}
+              onClick={async () => {
+                setAdding(true);
+                try {
+                  const res = await apiPost<{ property: PropertyDTO }>(
+                    `/api/databases/${database.pageId}/properties`,
+                    { name: "Status", type: "status" },
+                  );
+                  await refresh();
+                  pick({ propertyId: res.property.id });
+                } catch (e) {
+                  toast((e as Error).message || "Could not add the property", { tone: "error" });
+                } finally {
+                  setAdding(false);
+                }
+              }}
+            />
+          )}
+        </>
       )}
       {current ? (
         <>
@@ -1073,31 +1150,27 @@ function SourcesPanel({
             />
           </div>
         ) : (
+          // The source and its "…" are siblings, not a button inside a button.
           <div
             key={source.id}
-            className={cn(
-              rowClass,
-              "group/source pr-1",
-              (!canSwitch || !source.accessible) && "cursor-default",
-            )}
-            role={canSwitch && source.accessible ? "button" : undefined}
-            tabIndex={canSwitch && source.accessible ? 0 : undefined}
-            aria-current={source.id === view.databaseId ? "true" : undefined}
-            onClick={() => void switchTo(source)}
-            onKeyDown={(e) => {
-              if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-              e.preventDefault();
-              void switchTo(source);
-            }}
+            className="easel-hover group/source flex h-[30px] min-w-0 items-center gap-1 rounded-[8px] pr-1 hover:bg-[var(--bg-hover)]"
           >
-            <PageIcon icon={source.icon} size={16} kind="database" />
-            <span className="min-w-0 flex-1 truncate">{sourceTitle(source)}</span>
-            {source.origin === "linked" ? (
-              <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">Linked</span>
-            ) : null}
-            {source.id === view.databaseId ? (
-              <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
-            ) : null}
+            <button
+              type="button"
+              disabled={!canSwitch || !source.accessible}
+              aria-current={source.id === view.databaseId ? "true" : undefined}
+              onClick={() => void switchTo(source)}
+              className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] pl-2 text-left text-[14px] text-[var(--text-primary)] focus-visible:outline-offset-[-2px] disabled:cursor-default"
+            >
+              <PageIcon icon={source.icon} size={16} kind="database" />
+              <span className="min-w-0 flex-1 truncate">{sourceTitle(source)}</span>
+              {source.origin === "linked" ? (
+                <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">Linked</span>
+              ) : null}
+              {source.id === view.databaseId ? (
+                <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
+              ) : null}
+            </button>
             {readOnly || linked ? null : (
               <SourceMenu
                 source={source}
@@ -1130,7 +1203,7 @@ function SourcesPanel({
           />
         </>
       )}
-      <p className="px-2 pb-1.5 pt-1 text-[12px] leading-[16px] text-[var(--text-tertiary)]">
+      <p className="px-2 pb-1.5 pt-1 text-[12px] leading-[16px] text-[var(--text-secondary)]">
         Each data source keeps its own properties and pages. Views pick which one they show.
       </p>
     </div>

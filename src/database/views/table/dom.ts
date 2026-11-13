@@ -119,3 +119,73 @@ export function placeCaretAt(field: HTMLInputElement | HTMLTextAreaElement, clie
     field.setSelectionRange(offset, offset);
   } catch {}
 }
+
+/**
+ * Opens the right-click menu of whatever `node` belongs to, as a right-click on it would,
+ * below its left edge. Used for the keyboard (Shift+F10, the menu key) and for the row
+ * handle, which opens the menu on a plain click as in Notion.
+ */
+export function openContextMenu(node: Element) {
+  const rect = node.getBoundingClientRect();
+  node.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX: Math.round(rect.left),
+      clientY: Math.round(rect.bottom),
+    }),
+  );
+}
+
+const TABBABLE =
+  "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1']), [contenteditable='true']";
+
+/**
+ * Moves focus to the first tab stop after `root` (or the last one before it), skipping
+ * everything inside it, the way Tab leaves a composite widget such as a grid.
+ */
+export function focusPast(root: HTMLElement, forward: boolean): boolean {
+  const all = [...document.querySelectorAll<HTMLElement>(TABBABLE)].filter(
+    (el) =>
+      el.tabIndex >= 0 &&
+      !root.contains(el) &&
+      !el.contains(root) &&
+      !el.closest("[inert], [aria-hidden=true]") &&
+      el.getClientRects().length > 0,
+  );
+  const target = forward
+    ? all.find((el) => root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+    : [...all]
+        .reverse()
+        .find((el) => root.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
+  target?.focus();
+  return !!target;
+}
+
+/**
+ * The width column `colId` needs to show its header and every rendered cell in full: the
+ * laid-out extent of each one's contents (truncated text still lays out at full length)
+ * plus the padding around it, rounded up and kept between `min` and `max`.
+ */
+export function contentWidth(grid: Element, colId: string, min = 80, max = 640): number {
+  let needed = 0;
+  const range = document.createRange();
+  for (const node of grid.querySelectorAll<HTMLElement>(`[data-col="${CSS.escape(colId)}"]`)) {
+    const inner = node.matches("[data-cell]")
+      ? node.querySelector<HTMLElement>("[data-cell-content]")
+      : node.querySelector<HTMLElement>("button");
+    if (!inner) continue;
+    range.selectNodeContents(inner);
+    const extent = range.getBoundingClientRect().width;
+    if (!extent) continue;
+    const style = getComputedStyle(inner);
+    const padding =
+      node.getBoundingClientRect().width -
+      inner.getBoundingClientRect().width +
+      Number.parseFloat(style.paddingLeft || "0") +
+      Number.parseFloat(style.paddingRight || "0");
+    needed = Math.max(needed, extent + padding);
+  }
+  return Math.min(max, Math.max(min, Math.ceil(needed + 2)));
+}

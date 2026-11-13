@@ -171,6 +171,20 @@ describe("clustering", () => {
     expect(high).toHaveLength(4);
   });
 
+  it("joins markers that would overlap across a grid cell edge", () => {
+    // About a pixel apart at zoom 4, either side of the cell edge at x = 47 * 44.
+    const edge = [
+      { id: "p", lat: 0, lng: 1.7 },
+      { id: "q", lat: 0, lng: 1.8 },
+    ];
+    const clusters = clusterPoints(edge, 4, 44);
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0]!.count).toBe(2);
+    expect(clusters[0]!.key.startsWith("c:")).toBe(true);
+    // Far apart they stay separate.
+    expect(clusterPoints([edge[0]!, far], 4)).toHaveLength(2);
+  });
+
   it("gives clusters a centroid and stable keys", () => {
     const cluster = clusterPoints(near, 3).find((c) => c.count === 3)!;
     expect(cluster.lat).toBeCloseTo(51.5001, 4);

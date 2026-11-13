@@ -1,3 +1,4 @@
+import { notionColors } from "@/lib/colors";
 import { plainToInline } from "@/lib/rich-text";
 import { isPendingCondition } from "../../filters";
 import type { FilterCondition, FilterGroup, PropertyDTO } from "../../types";
@@ -61,4 +62,26 @@ export function valuesForFilter(
   };
   visit(filter);
   return out;
+}
+
+const OPTION_COLORS = notionColors.filter((c) => c !== "default");
+
+/**
+ * The colour a new select option gets: one the property's options use least (so a new
+ * option never looks like an old one while a colour is free), counting from where the
+ * usual cycle would be, so options made one after another still step through the palette.
+ */
+export function nextOptionColor(options: readonly { color?: string | null }[]): string {
+  const uses = new Map<string, number>(OPTION_COLORS.map((c) => [c, 0]));
+  for (const option of options) {
+    const count = option.color ? uses.get(option.color) : undefined;
+    if (count !== undefined) uses.set(option.color!, count + 1);
+  }
+  const start = options.length % OPTION_COLORS.length;
+  let best = OPTION_COLORS[start]!;
+  for (let i = 1; i < OPTION_COLORS.length; i++) {
+    const color = OPTION_COLORS[(start + i) % OPTION_COLORS.length]!;
+    if (uses.get(color)! < uses.get(best)!) best = color;
+  }
+  return best;
 }

@@ -19,11 +19,11 @@ export function clusterPoints(points: MapPoint[], zoom: number, cellSize = 44): 
     if (bucket) bucket.push(point);
     else cells.set(key, [point]);
   }
-  const clusters: Cluster[] = [];
+  const cellClusters: Cluster[] = [];
   for (const [key, bucket] of cells) {
     const lat = bucket.reduce((sum, p) => sum + p.lat, 0) / bucket.length;
     const lng = bucket.reduce((sum, p) => sum + p.lng, 0) / bucket.length;
-    clusters.push({
+    cellClusters.push({
       key: bucket.length === 1 ? bucket[0]!.id : `c:${key}`,
       lat,
       lng,
@@ -31,7 +31,34 @@ export function clusterPoints(points: MapPoint[], zoom: number, cellSize = 44): 
       points: bucket,
     });
   }
-  return clusters;
+  return mergeCrowded(cellClusters, zoom, cellSize * 0.8);
+}
+
+/**
+ * Grid cells split points that sit either side of a cell edge, so two markers can land on top
+ * of each other and hide each other's counts. Any closer than `gap` pixels join the larger.
+ */
+function mergeCrowded(clusters: Cluster[], zoom: number, gap: number): Cluster[] {
+  const ordered = [...clusters].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+  const merged: (Cluster & { x: number; y: number })[] = [];
+  for (const cluster of ordered) {
+    const at = project(cluster.lat, cluster.lng, zoom);
+    const host = merged.find((m) => Math.hypot(m.x - at.x, m.y - at.y) < gap);
+    if (!host) {
+      merged.push({ ...cluster, ...at });
+      continue;
+    }
+    const count = host.count + cluster.count;
+    host.lat = (host.lat * host.count + cluster.lat * cluster.count) / count;
+    host.lng = (host.lng * host.count + cluster.lng * cluster.count) / count;
+    host.points = [...host.points, ...cluster.points];
+    host.count = count;
+    if (!host.key.startsWith("c:")) host.key = `c:${host.key}`;
+    const moved = project(host.lat, host.lng, zoom);
+    host.x = moved.x;
+    host.y = moved.y;
+  }
+  return merged.map(({ x: _x, y: _y, ...cluster }) => cluster);
 }
 
 export const PIN_COLORS: Record<string, string> = {
