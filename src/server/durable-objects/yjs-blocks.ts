@@ -550,13 +550,14 @@ export function extractBlockIndex(
     seen.add(entry.blockId);
     out.push(entry);
   };
-  const walkInline = (content: any, blockId: string) => {
+  const walkInline = (content: any, blockId: string, remind: boolean) => {
     if (!content) return;
-    if (Array.isArray(content)) return content.forEach((node) => walkInline(node, blockId));
+    if (Array.isArray(content))
+      return content.forEach((node) => walkInline(node, blockId, remind));
     if (content.type === "tableContent")
       return (content.rows ?? []).forEach((row: any) =>
         (row?.cells ?? []).forEach((cell: any) =>
-          walkInline(Array.isArray(cell) ? cell : cell?.content, blockId),
+          walkInline(Array.isArray(cell) ? cell : cell?.content, blockId, remind),
         ),
       );
     if (content.type === "mention" && content.props?.kind === "page" && text(content.props?.id))
@@ -566,8 +567,8 @@ export function extractBlockIndex(
         refPageId: content.props.id,
       });
     if (reminders && content.type === "mention" && content.props?.kind === "date")
-      return collectReminder(reminders, blockId, content.props);
-    if (content.content) walkInline(content.content, blockId);
+      return remind ? collectReminder(reminders, blockId, content.props) : undefined;
+    if (content.content) walkInline(content.content, blockId, remind);
   };
   const walk = (list: BlockJson[]) => {
     for (const block of list ?? []) {
@@ -592,7 +593,12 @@ export function extractBlockIndex(
         INDEXED_BLOCKS.has(block.type)
       )
         add(entry);
-      walkInline(block.content, block.id);
+      // A ticked to-do is done, so its own reminders stop (their rows are dropped on save).
+      // Unticking brings the same mention key back, and the send dedupe stops a second send.
+      const done =
+        block.type === "checkListItem" &&
+        (block.props?.checked === true || block.props?.checked === "true");
+      walkInline(block.content, block.id, !done);
       if (block.children?.length) walk(block.children);
     }
   };

@@ -32,6 +32,17 @@ import { NavProgress } from "./nav-progress";
 import type { PanelKind } from "./panels";
 import { PendingPage } from "./pending-page";
 import { resolveTheme, useTheme, useWorkspace } from "./providers";
+import {
+  RESTORE_WINDOW_MS,
+  SCROLL_MEMORY_KEY,
+  type ScrollMemory,
+  canReach,
+  clampScroll,
+  hashTakesOver,
+  parseScrollMemory,
+  rememberScroll,
+  serializeScrollMemory,
+} from "./scroll-memory";
 import { CREATE_PAGE_EVENT, REVEAL_EVENT, Sidebar } from "./sidebar";
 import { type BreadcrumbEntry, type PageMeta, Topbar } from "./topbar";
 import { warmEditor } from "./warm";
