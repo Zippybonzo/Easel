@@ -413,7 +413,9 @@ export function QuickFind({
               <p className="sr-only" role="status" aria-live="polite">
                 {searching && !loading && !searchFailed
                   ? local.length + serverHits.length
-                    ? `${local.length + serverHits.length} results`
+                    ? new Intl.PluralRules("en").select(local.length + serverHits.length) === "one"
+                      ? "1 result"
+                      : `${local.length + serverHits.length} results`
                     : "No results"
                   : ""}
               </p>
