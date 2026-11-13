@@ -72,6 +72,32 @@ export function itemIndexOfRow(items: GridItem[], rowId: string): number {
   return items.findIndex((item) => item.kind === "row" && item.key === rowId);
 }
 
+/** The most of the table's visible width that frozen columns may cover. */
+export const FROZEN_SHARE = 0.5;
+
+/**
+ * Frozen columns only help while there is room to scroll the others past them. On a phone a
+ * 280px title would cover the whole table, so columns stop being frozen, from the right, once
+ * they would take more than `FROZEN_SHARE` of the visible width. `viewport` is null until it
+ * has been measured.
+ */
+export function fitFrozen(
+  widths: readonly number[],
+  frozen: number,
+  gutter: number,
+  viewport: number | null,
+): number {
+  let count = Math.min(frozen, widths.length);
+  if (!viewport || count <= 0) return count;
+  let width = gutter;
+  for (let i = 0; i < count; i++) width += widths[i]!;
+  while (count > 0 && width > viewport * FROZEN_SHARE) {
+    count--;
+    width -= widths[count]!;
+  }
+  return count;
+}
+
 export function frozenCount(
   propertyIds: string[],
   frozenPropertyId: string | null | undefined,
