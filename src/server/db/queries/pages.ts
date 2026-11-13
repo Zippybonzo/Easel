@@ -981,6 +981,7 @@ export async function upcomingPages(
 ): Promise<{ id: string; title: string; icon_json: string | null; value_date: string }[]> {
   type Upcoming = { id: string; title: string; icon_json: string | null; value_date: string };
   const out: Upcoming[] = [];
+  const seen = new Set<string>();
   let offset = 0;
   let batch = limit * 8;
   while (out.length < limit && offset < UPCOMING_SCAN_LIMIT) {
@@ -994,7 +995,13 @@ export async function upcomingPages(
       workspaceId ? [from, to, workspaceId, batch, offset] : [from, to, batch, offset],
     );
     const visible = await filterVisiblePageIds(user, [...new Set(rows.map((r) => r.id))]);
-    out.push(...rows.filter((r) => visible.has(r.id)));
+    // One line per page, at its nearest date (rows come date first): a row with two date
+    // properties in range isn't listed twice.
+    for (const r of rows) {
+      if (!visible.has(r.id) || seen.has(r.id)) continue;
+      seen.add(r.id);
+      out.push(r);
+    }
     if (rows.length < batch) break;
     offset += batch;
     batch = Math.min(batch * 2, UPCOMING_SCAN_LIMIT - offset);

@@ -24,6 +24,23 @@ export type Thread = {
   metadata?: unknown;
 };
 
+/** What the comments API says about a posted comment: who it mentions that can't open the page. */
+export type PostedComment = { cantOpen?: string[]; canShare?: boolean };
+
+/** Id and name of every person @-mentioned in a comment body, to name them in a notice. */
+export function mentionedPeople(body: unknown): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = [];
+  const walk = (n: any) => {
+    if (!n) return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (n.type === "mention" && n.props?.kind === "user" && n.props?.id)
+      out.push({ id: n.props.id, name: String(n.props.label ?? "Someone") });
+    if (n.content) walk(n.content);
+  };
+  walk(body);
+  return out;
+}
+
 export class EaselThreadStore {
   private pageId: string;
   private userId: string;
@@ -34,6 +51,8 @@ export class EaselThreadStore {
     this.load().catch(() => {});
   };
   anchorBlock: () => string | null = () => null;
+  /** Told after a comment is posted, with whoever it mentions that can't open the page. */
+  onPosted: ((posted: PostedComment, people: { id: string; name: string }[]) => void) | null = null;
 
   constructor(pageId: string, userId: string) {
     this.pageId = pageId;
@@ -110,20 +129,27 @@ export class EaselThreadStore {
   }
 
   async createThread(options: { initialComment: { body: any }; metadata?: any }): Promise<Thread> {
-    const created = await apiPost<{ comment: any }>(`/api/pages/${this.pageId}/comments`, {
-      body: commentBodyToInline(options.initialComment.body),
-      blockId: options.metadata?.blockId ?? this.anchorBlock(),
-      markId: options.metadata?.markId ?? null,
-    });
+    const inline = commentBodyToInline(options.initialComment.body);
+    const created = await apiPost<{ comment: any } & PostedComment>(
+      `/api/pages/${this.pageId}/comments`,
+      {
+        body: inline,
+        blockId: options.metadata?.blockId ?? this.anchorBlock(),
+        markId: options.metadata?.markId ?? null,
+      },
+    );
+    this.onPosted?.(created, mentionedPeople(inline));
     await this.load();
     return this.cache.get(created.comment.threadId)!;
   }
 
   async addComment(options: { comment: { body: any }; threadId: string }): Promise<ThreadComment> {
-    await apiPost(`/api/pages/${this.pageId}/comments`, {
+    const inline = commentBodyToInline(options.comment.body);
+    const posted = await apiPost<PostedComment>(`/api/pages/${this.pageId}/comments`, {
       threadId: options.threadId,
-      body: commentBodyToInline(options.comment.body),
+      body: inline,
     });
+    this.onPosted?.(posted, mentionedPeople(inline));
     await this.load();
     return this.cache.get(options.threadId)!.comments.slice(-1)[0]!;
   }

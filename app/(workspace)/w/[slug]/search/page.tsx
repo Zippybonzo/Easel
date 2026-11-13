@@ -7,7 +7,7 @@ import { requireShellContext } from "@/server/tenancy/shell";
 import { Screen } from "@/ui/app/screen";
 import { SearchResults } from "@/ui/app/search-results";
 import { PageChrome } from "@/ui/app/shell";
-import { editedAfter, parseSearchParams } from "@/ui/search/search-params";
+import { editedAfter, parseSearchParams, searchQueryString } from "@/ui/search/search-params";
 
 export const metadata = { title: "Search" };
 
@@ -48,6 +48,9 @@ export default async function SearchPage({
       />
       <Screen>
         <SearchResults
+          // A new address (quick find's "See all results", Back to an earlier search) starts a
+          // fresh screen; typing here only rewrites the address in place.
+          key={searchQueryString(filters)}
           initialFilters={filters}
           initialHits={result.hits}
           initialNextOffset={result.nextOffset}

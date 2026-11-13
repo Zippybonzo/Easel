@@ -29,6 +29,15 @@ export type ColumnPlan = {
   titleName: string | null;
 };
 
+const DEFAULT_STATUS = ["not started", "in progress", "done"];
+
+/** A fresh table's own Status column: still the three starter options, nothing chosen yet. */
+export const isStarterStatus = (property: PropertyDTO): boolean => {
+  if (property.type !== "status") return false;
+  const names = (property.options ?? []).map((o) => o.name.trim().toLowerCase());
+  return names.length === 3 && DEFAULT_STATUS.every((n) => names.includes(n));
+};
+
 export const isNewColumn = (target: ColumnTarget | undefined): target is NewColumn =>
   !!target && !("id" in target);
 
@@ -213,6 +222,16 @@ export function planColumns(input: {
   const width = Math.max(0, ...body.map((line) => line.length), header?.length ?? 0);
   const targets = Array.from({ length: width }, (_, j): ColumnTarget => {
     const property = visible[anchorCol + j];
+    // Into an untouched table, a column of anything but the starter statuses is a column of
+    // its own; it doesn't pour its words into Status as options.
+    if (property && input.fresh && j > 0 && isStarterStatus(property)) {
+      const values = columnOf(body, j)
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const known = new Set((property.options ?? []).map((o) => o.name.trim().toLowerCase()));
+      if (values.length && !values.every((v) => known.has(v.toLowerCase())))
+        return newColumn(header?.[j] ?? "", columnOf(body, j));
+    }
     return property ?? newColumn(header?.[j] ?? "", columnOf(body, j));
   });
   return { body, header, targets, byName: false, titleName: null };

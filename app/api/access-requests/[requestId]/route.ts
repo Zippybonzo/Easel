@@ -14,7 +14,11 @@ export const PATCH = route(async (request, { params }) => {
     z.object({
       status: z.enum(["granted", "denied", "pending"]),
       role: z.enum(["full", "edit", "comment", "view"]).default("edit"),
+      /** With `pending` (Undo): the answer being undone. */
+      undoing: z.enum(["granted", "denied"]).optional(),
     }),
   );
-  return json(await resolveAccessRequest(requestId, body.status, body.role ?? "edit", user.id));
+  return json(
+    await resolveAccessRequest(requestId, body.status, body.role ?? "edit", user.id, body.undoing),
+  );
 });

@@ -34,12 +34,15 @@ export async function visibleUpdates(
   const limit = options.limit ?? 100;
   const teamspaces = new Set(await visibleTeamspaceIds(ctx));
   const entries: UpdateEntry[] = [];
-  let cursor = options.before ?? null;
+  // The cursor is "<time>|<id>": the last entry read, so same-instant entries aren't skipped.
+  const [startTime, startId] = (options.before ?? "").split("|");
+  let cursor: string | null = startTime || null;
+  let cursorId: string | null = startId || null;
   let scanned = 0;
   let batch = limit;
   let exhausted = false;
   while (entries.length < limit && scanned < SCAN_LIMIT) {
-    const rows = await workspaceActivity(ctx.workspace.id, batch, cursor);
+    const rows = await workspaceActivity(ctx.workspace.id, batch, cursor, cursorId);
     scanned += rows.length;
     const visible = await filterVisiblePageIds(ctx.user, [
       ...new Set(rows.map((a: any) => a.page_id).filter(Boolean)),
@@ -48,6 +51,7 @@ export async function visibleUpdates(
     for (const a of rows) {
       consumed++;
       cursor = a.created_at;
+      cursorId = a.id;
       const canSee = a.page_id
         ? visible.has(a.page_id)
         : a.teamspace_id
@@ -75,5 +79,8 @@ export async function visibleUpdates(
     }
     batch = Math.min(batch * 2, 500);
   }
-  return { entries, nextBefore: exhausted || !cursor ? null : cursor };
+  return {
+    entries,
+    nextBefore: exhausted || !cursor ? null : cursorId ? `${cursor}|${cursorId}` : cursor,
+  };
 }

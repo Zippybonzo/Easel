@@ -201,7 +201,9 @@ export async function prepareDeferredNotify(job: NotifyJob): Promise<ReadyNotify
       [payload.requestId, job.pageId],
     );
     if (!open || !job.actorId) return null;
-    // Asking again reaches each approver at most once a day.
+    // Asking again after an answer is news (the old item was dealt with); asking again while
+    // waiting reaches each approver at most once a day.
+    if (payload.reopened) return { job };
     return {
       job,
       repeatKey: accessRequestRepeatKey(job.pageId, job.actorId, job.userId),

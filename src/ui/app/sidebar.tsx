@@ -92,6 +92,7 @@ const shortcutLabel = (s: Shortcut) =>
   s.templateId === null && s.label.startsWith("New ")
     ? `New ${singularLabel(s.label.slice(4))}`
     : s.label;
+import { EMPTY_SEARCH, searchQueryString } from "../search/search-params";
 import {
   DropIndicator,
   type MoveTarget,
@@ -2313,6 +2314,7 @@ function TeamspaceMenuBody({
 }) {
   const { user, workspace } = useWorkspace();
   const links = useLinkActions();
+  const router = useRouter();
   const member = !!ts.role;
 
   const leave = async () => {
@@ -2349,6 +2351,15 @@ function TeamspaceMenuBody({
       label: "New from template",
       icon: <LayoutTemplate size={15} />,
       onSelect: () => openTemplates({ parentType: "teamspace", parentId: ts.id }),
+    },
+    {
+      type: "item",
+      label: `Search in ${ts.name}`,
+      icon: <Search size={15} />,
+      onSelect: () =>
+        router.push(
+          `${workspacePath(workspace.slug, "search")}${searchQueryString({ ...EMPTY_SEARCH, teamspaceId: ts.id })}`,
+        ),
     },
     { type: "separator" },
     {
@@ -2930,11 +2941,13 @@ function RenamePopover({
     window.dispatchEvent(new CustomEvent("easel:page-meta", { detail: { id: node.id, title } }));
     try {
       await apiPatch(`/api/pages/${node.id}`, { title });
-    } catch {
+    } catch (e) {
       window.dispatchEvent(
         new CustomEvent("easel:page-meta", { detail: { id: node.id, title: node.title } }),
       );
-      toast("Couldn't rename the page", { tone: "error" });
+      // A locked page says so ("Unlock it to make changes"); anything else stays generic.
+      const message = (e as Error).message ?? "";
+      toast(/locked/i.test(message) ? message : "Couldn't rename the page", { tone: "error" });
     }
   };
 

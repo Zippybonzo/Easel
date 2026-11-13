@@ -126,6 +126,7 @@ export function ShareDialog({
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [isPrivate, setIsPrivate] = useState(false);
+  const [ownTeamspace, setOwnTeamspace] = useState<string | null>(null);
   const [requests, setRequests] = useState<PendingRequest[]>([]);
   const [query, setQuery] = useState("");
   const [listOpen, setListOpen] = useState(false);
@@ -151,9 +152,12 @@ export function ShareDialog({
     setRecent(readRecentPeople(workspace.id));
     void pagePeople(pageId).then(setAround);
     Promise.all([
-      apiGet<{ shares: ShareRow[]; candidates: Candidate[]; private?: boolean }>(
-        `/api/pages/${pageId}/shares`,
-      ),
+      apiGet<{
+        shares: ShareRow[];
+        candidates: Candidate[];
+        private?: boolean;
+        teamspaceId?: string | null;
+      }>(`/api/pages/${pageId}/shares`),
       apiGet<any>(`/api/pages/${pageId}/publish`).catch(() => null),
       canShare ? loadRequests(pageId) : Promise.resolve([]),
     ])
@@ -161,6 +165,7 @@ export function ShareDialog({
         setShares(s.shares);
         setCandidates(s.candidates);
         setIsPrivate(!!s.private);
+        setOwnTeamspace(s.teamspaceId ?? null);
         setRequests(r);
         if (p)
           setPublish({
@@ -177,7 +182,10 @@ export function ShareDialog({
   // The field only exists once the lists have loaded, so the dialog's own focus lands on a tab:
   // move it to the search field, and Share, type a name, Enter works without the mouse.
   useEffect(() => {
-    if (open && !loading && canShare && tab === "share") searchRef.current?.focus();
+    // Not on a touch screen, where it would raise the keyboard over the list. Focus alone doesn't
+    // open the suggestions: they would cover who is asking and who already has access.
+    if (open && !loading && canShare && tab === "share" && !matchMedia("(pointer: coarse)").matches)
+      searchRef.current?.focus();
   }, [open, loading, canShare, tab]);
 
   const reloadShares = () =>
@@ -195,6 +203,32 @@ export function ShareDialog({
     }
     const next = await apiGet<{ shares: ShareRow[] }>(`/api/pages/${pageId}/shares`);
     setShares(next.shares);
+  };
+
+  // Changing or removing someone from their row. A removal can be taken back from the toast;
+  // a failure says so instead of leaving the row looking changed.
+  const changeAccess = async (s: ShareRow, role: string) => {
+    const row = { subjectType: s.subjectType, subjectId: s.subjectId };
+    const who = s.name ?? "them";
+    try {
+      await setRole(row, role);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : `Couldn't change access for ${who}`, {
+        tone: "error",
+      });
+      void reloadShares();
+      return;
+    }
+    if (role === "none")
+      toast(`Removed ${who}`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            void setRole(row, s.role).catch(() =>
+              toast(`Couldn't give ${who} access back`, { tone: "error" }),
+            ),
+        },
+      });
   };
 
   // Who you most likely mean: people on the page now, mentioned or commenting in it, and your
@@ -298,7 +332,7 @@ export function ShareDialog({
             className={`easel-hover relative flex h-9 items-center px-1.5 text-[14px] font-medium capitalize ${
               tab === t
                 ? "text-[var(--text-primary)]"
-                : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
             onClick={() => setTab(t)}
           >
@@ -412,7 +446,7 @@ export function ShareDialog({
                   setActive(0);
                   setListOpen(true);
                 }}
-                onFocus={() => setListOpen(true)}
+                onClick={() => setListOpen(true)}
                 onBlur={() => setListOpen(false)}
                 onKeyDown={onSearchKey}
                 className="pl-7"
@@ -517,11 +551,7 @@ export function ShareDialog({
                           {
                             type: "radios",
                             value: s.role,
-                            onChange: (role) =>
-                              void setRole(
-                                { subjectType: s.subjectType, subjectId: s.subjectId },
-                                role,
-                              ),
+                            onChange: (role) => void changeAccess(s, role),
                             options: ROLE_OPTIONS.filter((o) => o.value !== "none"),
                           },
                         ],
@@ -532,11 +562,7 @@ export function ShareDialog({
                         label: "Remove access",
                         icon: <UserMinus size={15} />,
                         danger: true,
-                        onSelect: () =>
-                          void setRole(
-                            { subjectType: s.subjectType, subjectId: s.subjectId },
-                            "none",
-                          ),
+                        onSelect: () => void changeAccess(s, "none"),
                       },
                   ]}
                 >
@@ -550,16 +576,20 @@ export function ShareDialog({
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[14px]">{s.name ?? s.subjectId}</div>
                       {s.inherited ? (
-                        <div className="text-[12px] text-[var(--text-tertiary)]">
+                        <div className="text-[12px] text-[var(--text-secondary)]">
                           Inherited from a parent page
+                        </div>
+                      ) : s.subjectType === "teamspace" && s.subjectId !== ownTeamspace ? (
+                        // Left over from before the page moved: it opens nothing here.
+                        <div className="text-[12px] text-[var(--text-secondary)]">
+                          Doesn't apply to this page
                         </div>
                       ) : null}
                     </div>
                     <Select
                       value={s.role}
-                      onValueChange={(v) =>
-                        setRole({ subjectType: s.subjectType, subjectId: s.subjectId }, v)
-                      }
+                      onValueChange={(v) => void changeAccess(s, v)}
+                      aria-label={`Access for ${s.name ?? "this person"}`}
                       options={ROLE_OPTIONS}
                       disabled={!canShare || s.inherited}
                     />
@@ -797,7 +827,7 @@ function GuestInvites({ pageId }: { pageId: string }) {
                     {INVITE_ROLES.find((r) => r.value === i.role)?.label}
                     {i.targetDiscordId ? ` · for ${i.targetDiscordId}` : ""}
                   </div>
-                  <div className="text-[12px] text-[var(--text-tertiary)]">
+                  <div className="text-[12px] text-[var(--text-secondary)]">
                     Used {i.uses} of {i.maxUses} · expires {relativeTime(i.expiresAt)}
                   </div>
                 </div>

@@ -1,5 +1,6 @@
 import {
   followQuestionName,
+  followQuestionType,
   questionPropertyName,
   uniqueQuestionName,
 } from "@/forms/question-name";
@@ -108,5 +109,23 @@ describe("question names", () => {
   it("counts up past names that are taken", () => {
     expect(uniqueQuestionName("Email", [])).toBe("Email");
     expect(uniqueQuestionName("Email", ["email", "Email 2"])).toBe("Email 3");
+  });
+});
+
+describe("followQuestionType", () => {
+  const suggest = (name: string) =>
+    /email/i.test(name) ? { type: "email" } : /budget/i.test(name) ? { type: "number" } : null;
+  const base = { property: { type: "text" }, createdHere: true, suggest };
+
+  it("turns a fresh short answer asking for an email into Email", () => {
+    expect(followQuestionType({ ...base, text: "Your email" })).toBe("email");
+  });
+  it("leaves other types, other words, and older properties alone", () => {
+    expect(followQuestionType({ ...base, text: "Budget" })).toBeNull();
+    expect(followQuestionType({ ...base, text: "Anything else?" })).toBeNull();
+    expect(followQuestionType({ ...base, text: "Your email", createdHere: false })).toBeNull();
+    expect(
+      followQuestionType({ ...base, text: "Your email", property: { type: "select" } }),
+    ).toBeNull();
   });
 });

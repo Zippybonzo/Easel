@@ -5,16 +5,22 @@ import { relativeTime } from "@/lib/time";
 import { RotateCcw, Search, Trash2 } from "@/ui/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "../button";
 import { useConfirm } from "../confirm";
 import { EmptyState } from "../empty-state";
-import { Input } from "../inputs";
+import { Input, Select } from "../inputs";
 import { EntriesContextMenu } from "../menu-entries";
 import { PageIcon } from "../page-icon";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { announceNavigation } from "./nav-intent";
+import {
+  NO_TRASH_FILTERS,
+  type TrashFilters,
+  matchesTrashFilters,
+  trashFilterOptions,
+} from "./trash-filter";
 
 const parseIcon = (json: string | null) => {
   if (!json) return null;
@@ -43,15 +49,24 @@ export function TrashList({
   const confirm = useConfirm();
   const [items, setItems] = useState(pages);
   const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState<TrashFilters>(NO_TRASH_FILTERS);
   const router = useRouter();
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const needle = query.trim().toLowerCase();
+  const options = useMemo(() => trashFilterOptions(items), [items]);
+  // A filter whose choice just left Trash (its last page was restored) stops applying.
+  const active: TrashFilters = {
+    by: options.by.some((o) => o.value === filters.by) ? filters.by : "",
+    place: options.place.some((o) => o.value === filters.place) ? filters.place : "",
+  };
   const filtered = items.filter(
     (p) =>
-      (p.title || "Untitled").toLowerCase().includes(needle) ||
-      (p.location ?? "").toLowerCase().includes(needle),
+      matchesTrashFilters(p, active) &&
+      ((p.title || "Untitled").toLowerCase().includes(needle) ||
+        (p.location ?? "").toLowerCase().includes(needle)),
   );
+  const narrowed = !!(active.by || active.place);
 
   // The row's own buttons disappear with it, so keyboard focus moves to the next row's
   // Restore (or the previous one, or the search field) instead of falling to the page.
@@ -116,6 +131,30 @@ export function TrashList({
           />
         </div>
       ) : null}
+      {options.by.length || options.place.length ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {options.by.length ? (
+            <Select
+              className="border border-[var(--border-strong)] data-[placeholder]:text-[var(--text-secondary)]"
+              aria-label="Deleted by"
+              value={active.by}
+              onValueChange={(by) => setFilters({ ...active, by })}
+              placeholder="Deleted by"
+              options={[{ value: "", label: "Anyone" }, ...options.by]}
+            />
+          ) : null}
+          {options.place.length ? (
+            <Select
+              className="border border-[var(--border-strong)] data-[placeholder]:text-[var(--text-secondary)]"
+              aria-label="Teamspace"
+              value={active.place}
+              onValueChange={(place) => setFilters({ ...active, place })}
+              placeholder="In teamspace"
+              options={[{ value: "", label: "Everywhere" }, ...options.place]}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       {filtered.length ? (
         filtered.map((page) => (
@@ -138,7 +177,7 @@ export function TrashList({
               },
             ]}
           >
-            <div className="easel-hover group flex min-h-9 items-center gap-1 rounded-[8px] pr-2 hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
+            <div className="easel-hover group flex min-h-9 items-center gap-1 rounded-[8px] pr-2 [@media(pointer:coarse)]:min-h-[52px] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]">
               <Link
                 href={`/${page.id}`}
                 prefetch={false}
@@ -175,7 +214,7 @@ export function TrashList({
                 <Button
                   size="iconSm"
                   variant="subtle"
-                  className="easel-hover-reveal"
+                  className="easel-hover-reveal [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                   data-restore
                   aria-label={`Restore ${page.title || "Untitled"}`}
                   onClick={() => void restore(page)}
@@ -187,7 +226,7 @@ export function TrashList({
                 <Button
                   size="iconSm"
                   variant="danger"
-                  className="easel-hover-reveal"
+                  className="easel-hover-reveal [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                   aria-label={`Delete ${page.title || "Untitled"} permanently`}
                   onClick={() => void purge(page)}
                 >
@@ -200,11 +239,24 @@ export function TrashList({
       ) : (
         <EmptyState
           icon={<Trash2 size={16} />}
-          title={query.trim() ? `Nothing in Trash matches “${query}”` : "Trash is empty"}
-          description={
+          title={
             query.trim()
+              ? `Nothing in Trash matches “${query}”`
+              : narrowed
+                ? "Nothing in Trash matches these filters"
+                : "Trash is empty"
+          }
+          description={
+            query.trim() || narrowed
               ? undefined
               : "When you delete a page it waits here, in case you change your mind."
+          }
+          action={
+            narrowed ? (
+              <Button variant="outline" size="sm" onClick={() => setFilters(NO_TRASH_FILTERS)}>
+                Clear filters
+              </Button>
+            ) : undefined
           }
         />
       )}

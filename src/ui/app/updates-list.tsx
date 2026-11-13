@@ -9,7 +9,7 @@ import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { Clock } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useToast } from "../toast";
 import { PageLink } from "./page-link";
 import { groupUpdates } from "./updates-feed";
@@ -41,6 +41,8 @@ export function UpdatesList({
   const [entries, setEntries] = useState(initial);
   const [nextBefore, setNextBefore] = useState(initialNextBefore);
   const [loading, setLoading] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const groups = useMemo(
     () => groupUpdates(entries, new Date(now), timeZone),
     [entries, now, timeZone],
@@ -53,11 +55,25 @@ export function UpdatesList({
       const res = await apiGet<{ entries: UpdateEntry[]; nextBefore: string | null }>(
         `/api/workspace/updates?before=${encodeURIComponent(nextBefore)}`,
       );
+      const seen = new Set(entries.map((e) => e.id));
+      const fresh = res.entries.filter((e) => !seen.has(e.id));
       setEntries((current) => {
-        const seen = new Set(current.map((e) => e.id));
-        return [...current, ...res.entries.filter((e) => !seen.has(e.id))];
+        const known = new Set(current.map((e) => e.id));
+        return [...current, ...fresh.filter((e) => !known.has(e.id))];
       });
       setNextBefore(res.nextBefore);
+      setAnnouncement(
+        fresh.length
+          ? `${fresh.length} older ${fresh.length === 1 ? "update" : "updates"} loaded${res.nextBefore ? "" : ", that's everything"}`
+          : "No older updates",
+      );
+      // Keyboard focus carries on into the new entries, as if the list had always been longer.
+      if (fresh[0])
+        requestAnimationFrame(() =>
+          rootRef.current
+            ?.querySelector<HTMLElement>(`[data-entry="${fresh[0]!.id}"] a`)
+            ?.focus({ preventScroll: false }),
+        );
     } catch {
       toast("Couldn't load older updates", { tone: "error" });
     } finally {
@@ -75,7 +91,10 @@ export function UpdatesList({
     );
 
   return (
-    <>
+    <div ref={rootRef}>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       {groups.map(([label, rows], index) => (
         <section key={`${label}-${index}`} className="mb-6">
           <h2 className="mb-1 px-2 text-[12px] font-medium text-[var(--text-secondary)]">
@@ -87,7 +106,7 @@ export function UpdatesList({
               const [before, after] = template.split("{page}");
               const icon = parseIcon(a.page_icon);
               return (
-                <li key={a.id} className="flex items-start gap-2.5 px-2 py-1.5">
+                <li key={a.id} data-entry={a.id} className="flex items-start gap-2.5 px-2 py-1.5">
                   <span className="flex h-6 shrink-0 items-center">
                     <Avatar
                       name={a.name || "Easel"}
@@ -144,6 +163,6 @@ export function UpdatesList({
           </Button>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

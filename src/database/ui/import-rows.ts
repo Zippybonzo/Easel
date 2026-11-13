@@ -70,16 +70,17 @@ export async function importRows(
     for (const property of made) await apiDelete(`/api/properties/${property.id}`).catch(() => {});
   };
   try {
-    for (const target of columns.targets) {
-      if (isNewColumn(target)) {
-        const { property } = await apiPost<{ property: PropertyDTO }>(
+    const wanted = columns.targets.filter(isNewColumn);
+    const { properties: newProps } = wanted.length
+      ? await apiPost<{ properties: PropertyDTO[] }>(
           `/api/databases/${database.pageId}/properties`,
-          target,
-        );
-        made.push(property);
-        lane.push(property);
-      } else lane.push(target ?? undefined);
-    }
+          { properties: wanted },
+        )
+      : { properties: [] };
+    made.push(...newProps);
+    let next = 0;
+    for (const target of columns.targets)
+      lane.push(isNewColumn(target) ? newProps[next++] : (target ?? undefined));
     const plan = planPaste({
       matrix: columns.body,
       anchor: { r: 0, c: 0 },

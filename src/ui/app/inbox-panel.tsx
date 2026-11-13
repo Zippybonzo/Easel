@@ -189,7 +189,9 @@ export function InboxPanel({
             type="button"
             aria-label="Mark all as read"
             disabled={!hasUnread}
-            onClick={() => void markAllRead()}
+            onClick={() =>
+              void markAllRead((items ?? []).filter((i) => !i.read_at).map((i) => i.id))
+            }
             className={headerButtonClass({})}
           >
             <CheckCheck size={16} />

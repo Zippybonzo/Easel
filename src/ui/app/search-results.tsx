@@ -163,7 +163,19 @@ export function SearchResults({
     start(filters);
   }, [filters, start]);
 
-  const update = (patch: Partial<SearchFilters>) => setFilters((f) => ({ ...f, ...patch }));
+  // Enter while the results are still catching up with what you typed waits for them, then
+  // opens the top one: never the stale list the last keystroke left behind.
+  const openWhenReady = useRef(false);
+  useEffect(() => {
+    if (loading || !openWhenReady.current) return;
+    openWhenReady.current = false;
+    listRef.current?.querySelector<HTMLElement>("[data-result]")?.click();
+  }, [loading, hits]);
+
+  const update = (patch: Partial<SearchFilters>) => {
+    openWhenReady.current = false;
+    setFilters((f) => ({ ...f, ...patch }));
+  };
 
   const showMore = async () => {
     if (nextOffset === null || loadingMore) return;
@@ -210,8 +222,13 @@ export function SearchResults({
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
     const links = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-result]") ?? [])];
-    if (!links.length) return;
     const inField = e.target instanceof HTMLInputElement;
+    if (e.key === "Enter" && inField && loading && query && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      openWhenReady.current = true;
+      return;
+    }
+    if (!links.length) return;
     const at = links.indexOf(e.target as HTMLElement);
     if (e.key === "Enter" && inField && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -468,7 +485,11 @@ export function SearchResults({
       ) : !query ? (
         <EmptyState
           icon={<Search size={16} />}
-          title="Search your workspace"
+          title={
+            filters.teamspaceId && teamspaceNames.get(filters.teamspaceId)
+              ? `Search ${teamspaceNames.get(filters.teamspaceId)}`
+              : "Search your workspace"
+          }
           description="Results appear as you type. Filter by teamspace, author, type or date."
         />
       ) : null}

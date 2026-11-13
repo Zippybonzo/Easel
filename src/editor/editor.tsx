@@ -42,6 +42,7 @@ import { useTheme } from "@/ui/app/providers";
 import { useShell } from "@/ui/app/shell";
 import { Button } from "@/ui/button";
 import { requestComment } from "@/ui/comments/compose-request";
+import { useMentionAccessNote } from "@/ui/comments/mention-access";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -70,6 +71,7 @@ import { pasteAtTop, pasteLines, undoBoundary } from "./insert-lines";
 import { guardDetachedView, liveView } from "./live-view";
 import { markdownShortcutsExtension } from "./markdown-shortcuts";
 import { atMenuItems, pageLinkItems } from "./mention-items";
+import { type Box, blockMenuAnchor, unionBox } from "./menu-anchor";
 import { REMINDER_HINT, needsReminderHint } from "./natural-date";
 import { canIndentBlock, inFirstTableCell, indentBlocks, indentSelection } from "./nesting";
 import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
@@ -319,6 +321,22 @@ function CollaborativeEditor({
   const { openPanel } = useShell();
   const { theme } = useTheme();
   const { toast } = useToast();
+  // A comment that @-mentions someone who can't open the page says so, and offers to share it.
+  const mentioned = useRef<{ id: string; name: string }[]>([]);
+  const noteAccess = useMentionAccessNote(pageId, mentioned.current);
+  const noteAccessRef = useRef(noteAccess);
+  noteAccessRef.current = noteAccess;
+  useEffect(() => {
+    threadStore.onPosted = (posted, people) => {
+      for (const person of people) {
+        if (!mentioned.current.some((m) => m.id === person.id)) mentioned.current.push(person);
+      }
+      noteAccessRef.current(posted);
+    };
+    return () => {
+      threadStore.onPosted = null;
+    };
+  }, [threadStore]);
   const [pastedUrl, setPastedUrl] = useState<PastedUrl | null>(null);
   const closePasteMenu = useCallback(() => setPastedUrl(null), []);
   const editorContext = useMemo(
@@ -616,21 +634,46 @@ function CollaborativeEditor({
   const openBlockMenu = (): boolean => {
     const view = liveView(editor);
     if (!view) return false;
-    const [first] = selectCaretBlocks(editor, view);
+    const ids = selectCaretBlocks(editor, view);
+    const [first] = ids;
     if (!first) return false;
-    const block = view.dom.querySelector(
-      `[data-node-type="blockContainer"][data-id="${CSS.escape(first)}"]`,
-    );
+    const containers = ids
+      .map((id) =>
+        view.dom.querySelector(`[data-node-type="blockContainer"][data-id="${CSS.escape(id)}"]`),
+      )
+      .filter((el): el is Element => !!el);
+    const block = containers[0];
     const anchor = block?.querySelector(".bn-block-content") ?? block;
-    if (!anchor) return false;
-    const box = anchor.getBoundingClientRect();
+    if (!block || !anchor) return false;
+    const rect = (el: Element): Box => {
+      const r = (el.querySelector(".bn-block-content") ?? el).getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    };
+    const whole = unionBox(containers.map(rect));
+    if (!whole) return false;
+    // Where the first block's text really ends, so a short line leaves room on its right.
+    let text: Box | null = null;
+    const inline = anchor.querySelector(".bn-inline-content");
+    if (inline && containers.length === 1) {
+      const range = document.createRange();
+      range.selectNodeContents(inline);
+      text = unionBox(
+        Array.from(range.getClientRects())
+          .filter((r) => r.width > 0)
+          .map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })),
+      );
+    }
+    const at = blockMenuAnchor(whole, text, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
     anchor.dispatchEvent(
       new MouseEvent("contextmenu", {
         bubbles: true,
         cancelable: true,
         button: 2,
-        clientX: box.left,
-        clientY: box.top + Math.min(box.height, 24),
+        clientX: at.x,
+        clientY: at.y,
       }),
     );
     return true;

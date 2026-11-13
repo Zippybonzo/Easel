@@ -1,4 +1,5 @@
 import { forbidden, notFound } from "@/lib/errors";
+import { patchBlockedByLock } from "@/lib/page-lock";
 import { compactPageStyle, resolvePageStyle, zPageStyle } from "@/lib/page-style";
 import { zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
@@ -54,6 +55,10 @@ export const PATCH = route(async (request, { params }) => {
   const patch = await parseBody(request, patchBody);
   if (patch.locked !== undefined && level !== "full")
     throw forbidden("Only people with full access can lock a page");
+  // A locked page keeps its title, icon, cover, description and look as well as its content.
+  // Unlocking (alone or with other changes) is the way back in.
+  if (patchBlockedByLock((await requirePage(pageId)).locked, patch))
+    throw forbidden("This page is locked. Unlock it to make changes");
   const page = await updatePage(
     pageId,
     {

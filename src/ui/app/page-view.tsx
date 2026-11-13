@@ -70,6 +70,7 @@ import { PageDiscussion } from "./page-modules/discussion";
 import { type DocHeading, TocInline, TocRail, useDocumentHeadings } from "./page-modules/toc";
 import { useWorkspace } from "./providers";
 import { useShell } from "./shell";
+import { useLockedNudge } from "./use-locked-nudge";
 
 const PageLayoutPanel = dynamic(
   () => import("./page-layout-panel").then((m) => m.PageLayoutPanel),
@@ -482,6 +483,10 @@ export function PageView({
   useEffect(() => autosize(titleRef.current), [title]);
 
   const editable = canEdit && !page.locked;
+  const lockedRef = useRef<HTMLElement | null>(null);
+  useLockedNudge(page.locked, articleRef, lockedRef);
+  /** Lock covers the page itself: title, description, icon, cover and look as well as the body. */
+  const dressable = editable;
   const hasEditor = page.kind !== "database" || !!page.wiki;
 
   useEffect(() => {
@@ -759,7 +764,7 @@ export function PageView({
 
   const coverElement = cover ? (
     <ContextMenu>
-      <ContextMenuTrigger asChild disabled={!canEdit || repositioning}>
+      <ContextMenuTrigger asChild disabled={!dressable || repositioning}>
         <div
           ref={coverRef}
           onPointerDown={startReposition}
@@ -775,7 +780,7 @@ export function PageView({
               Drag image to reposition
             </div>
           ) : null}
-          {canEdit || credit ? (
+          {dressable || credit ? (
             <div
               className="easel-cover-controls absolute bottom-3 right-0 z-[2] flex flex-wrap items-center justify-end gap-1 px-[var(--editor-gutter)] opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover:opacity-100 data-[active=true]:opacity-100 [@media(pointer:coarse)]:opacity-100"
               data-active={repositioning || coverMenuOpen}
@@ -810,7 +815,7 @@ export function PageView({
               ) : (
                 <>
                   {credit ? <CoverCreditLink credit={credit} /> : null}
-                  {canEdit ? (
+                  {dressable ? (
                     <>
                       <Popover open={coverMenuOpen} onOpenChange={setCoverMenuOpen}>
                         <PopoverTrigger asChild>
@@ -884,8 +889,8 @@ export function PageView({
   const iconElement = icon ? (
     <Popover open={iconPickerOpen} onOpenChange={setIconPickerOpen}>
       <ContextMenu>
-        <ContextMenuTrigger asChild disabled={!canEdit}>
-          <PopoverTrigger asChild disabled={!canEdit}>
+        <ContextMenuTrigger asChild disabled={!dressable}>
+          <PopoverTrigger asChild disabled={!dressable}>
             <button
               ref={iconButtonRef}
               type="button"
@@ -953,17 +958,17 @@ export function PageView({
     <div className={PAGE_ACTIONS_CLASS}>
       {canEdit ? (
         <div className="-ml-1.5 flex flex-wrap items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/page:opacity-100 has-[[data-state=open]]:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(pointer:coarse)]:opacity-100">
-          {!icon && header !== "minimal" ? (
+          {dressable && !icon && header !== "minimal" ? (
             <PageAction icon={<Smile size={15} />} data-tour="icon" onClick={conjureIcon}>
               Add icon
             </PageAction>
           ) : null}
-          {!cover ? (
+          {dressable && !cover ? (
             <PageAction icon={<ImagePlus size={15} />} onClick={conjureCover}>
               Add cover
             </PageAction>
           ) : null}
-          {!showDescription && !frameStyle.descriptionHidden ? (
+          {dressable && !showDescription && !frameStyle.descriptionHidden ? (
             <PageAction icon={<Info size={15} />} onClick={openDescription}>
               Add description
             </PageAction>
@@ -977,7 +982,7 @@ export function PageView({
           >
             Add comment
           </PageAction>
-          {isPage ? (
+          {dressable && isPage ? (
             <PageAction
               icon={<LayoutTemplate size={15} />}
               aria-expanded={layoutOpen}
@@ -994,6 +999,9 @@ export function PageView({
       {page.locked && canLock ? (
         <Tooltip label="Locked to prevent edits. Click to unlock">
           <button
+            ref={(el) => {
+              lockedRef.current = el;
+            }}
             type="button"
             onClick={() => void setLocked(false)}
             className="easel-hover easel-page-action flex h-[22px] items-center gap-1 rounded-[6px] px-1.5 text-[12px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
@@ -1003,7 +1011,12 @@ export function PageView({
         </Tooltip>
       ) : page.locked ? (
         <Tooltip label="This page is locked">
-          <span className="easel-page-action flex items-center gap-1 px-1.5 text-[12px]">
+          <span
+            ref={(el) => {
+              lockedRef.current = el;
+            }}
+            className="easel-page-action flex items-center gap-1 px-1.5 text-[12px]"
+          >
             <Lock size={12} /> Locked
           </span>
         </Tooltip>
@@ -1142,7 +1155,7 @@ export function PageView({
           headings={headings}
         />
       </PageFrame>
-      {layoutOpen && canEdit && isPage ? (
+      {layoutOpen && dressable && isPage ? (
         <PageLayoutPanel
           page={{
             id: page.id,

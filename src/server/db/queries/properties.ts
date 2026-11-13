@@ -37,6 +37,9 @@ const OPTION_COLORS = [
   "red",
 ];
 
+/** Options a select starts with get real colours (no grey) when none are given. */
+const FIRST_SELECT_COLORS = ["blue", "green", "orange", "purple", "pink", "yellow", "red", "brown"];
+
 export async function createDatabase(input: {
   pageId?: string;
   parentType: "teamspace" | "page" | "database" | "workspace_private";
@@ -208,7 +211,11 @@ export async function createProperty(input: {
           id: newId(),
           propertyId: id,
           name: o.name,
-          color: o.color ?? OPTION_COLORS[i % OPTION_COLORS.length]!,
+          color:
+            o.color ??
+            (input.type === "select" || input.type === "multi_select"
+              ? FIRST_SELECT_COLORS[i % FIRST_SELECT_COLORS.length]!
+              : OPTION_COLORS[i % OPTION_COLORS.length]!),
           sortIndex: (i + 1) * 1024,
           group: o.group ?? (input.type === "status" ? "todo" : null),
           createdAt: now,

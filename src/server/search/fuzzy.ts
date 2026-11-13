@@ -70,6 +70,10 @@ export function wordCost(term: string, word: string): number | null {
   if (word.startsWith(term)) return 0;
   const max = allowedEdits(term);
   if (!max) return null;
+  // Every letter of the typed word that the title word doesn't have at all costs an edit
+  // (a swap can't make one), so most unrelated words are ruled out without the slow part.
+  let absent = 0;
+  for (const letter of term) if (!word.includes(letter) && ++absent > max) return null;
   let best = editDistance(term, word, max);
   const length = [...term].length;
   const letters = [...word];

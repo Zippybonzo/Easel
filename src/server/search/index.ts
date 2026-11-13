@@ -291,7 +291,7 @@ export async function searchPages(
     params.push(...kinds);
   }
   if (options.after) {
-    conditions.push("p.updated_at >= ?");
+    conditions.push("COALESCE(p.last_edited_at, p.created_at) >= ?");
     params.push(options.after);
   }
 
@@ -384,7 +384,7 @@ async function similarTitles(
             p.created_by, NULL AS snippet, 0 AS score
      FROM pages p
      WHERE p.workspace_id = ? AND p.archived = 0 AND p.title IS NOT NULL AND p.title != ''${conditions.map((c) => ` AND ${c}`).join("")}
-     ORDER BY p.last_edited_at DESC LIMIT ?`,
+     ORDER BY COALESCE(p.last_edited_at, p.created_at) DESC LIMIT ?`,
     [options.workspaceId, ...params, TYPO_SCAN],
   );
   const ranked = rankByTypos(

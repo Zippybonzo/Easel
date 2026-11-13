@@ -355,6 +355,7 @@ export async function requestAccess(
   const existing = await latestAccessRequest(pageId, userId);
   let requestId: string;
   let requestedAt = now;
+  const reopened = !!existing && existing.status !== "pending";
   if (existing?.status === "pending") {
     requestId = existing.id;
     requestedAt = existing.created_at;
@@ -388,7 +389,12 @@ export async function requestAccess(
       kind: "access_request",
       pageId,
       actorId: userId,
-      payload: note ? { requestId, message: note } : { requestId },
+      payload: {
+        requestId,
+        ...(note ? { message: note } : {}),
+        // Asking again after an answer is news, so it isn't held to the once-a-day rule.
+        ...(reopened ? { reopened: true } : {}),
+      },
     });
   return { status: "pending", requestId, requestedAt };
 }
@@ -398,6 +404,8 @@ export type AccessRequestResolution = {
   role: ShareRole | null;
   /** Approving changed nothing: the person could already open the page with that role. */
   alreadyHadAccess?: boolean;
+  /** Someone else answered first (an approval stands over a late Deny; an Undo of an answer that was replaced does nothing). */
+  alreadyAnswered?: boolean;
 };
 
 /**
@@ -410,6 +418,8 @@ export async function resolveAccessRequest(
   status: AccessRequestStatus,
   role: ShareRole,
   actorId: string,
+  /** For `pending` (Undo): the answer being undone. If the request has since been answered differently, nothing changes. */
+  undoing?: "granted" | "denied",
 ): Promise<AccessRequestResolution> {
   const req = await db().query.accessRequests.findFirst({
     where: eq(accessRequests.id, requestId),
@@ -423,7 +433,20 @@ export async function resolveAccessRequest(
       .set({ status: next, updatedAt: nowIso() })
       .where(eq(accessRequests.id, requestId));
 
+  // The request is dealt with for everyone who was asked, not only the one who answered:
+  // their Inbox items go read (and unread again if the answer is undone).
+  const markAnswered = (read: boolean) =>
+    run(
+      read
+        ? `UPDATE notifications SET read_at = ? WHERE kind = 'access_request'
+           AND page_id = ? AND actor_id = ? AND read_at IS NULL`
+        : `UPDATE notifications SET read_at = NULL WHERE kind = 'access_request'
+           AND page_id = ? AND actor_id = ? AND read_at IS NOT NULL AND created_at >= ?`,
+      read ? [nowIso(), req.pageId, req.userId] : [req.pageId, req.userId, req.createdAt],
+    );
   if (status === "pending") {
+    if (undoing && req.status !== undoing)
+      return { status: req.status, role: null, alreadyAnswered: true };
     if (req.status === "granted") {
       const direct = await first(
         "SELECT 1 AS ok FROM page_shares WHERE page_id = ? AND subject_type = 'user' AND subject_id = ? AND inherited = 0",
@@ -432,18 +455,15 @@ export async function resolveAccessRequest(
       if (direct) await removeShare(req.pageId, "user", req.userId);
     }
     await setStatus("pending");
+    await markAnswered(false);
     return { status: "pending", role: null };
   }
-  // Answered, wherever it was answered from: the approver's own Inbox item is done with.
-  const markAnswered = () =>
-    run(
-      `UPDATE notifications SET read_at = ? WHERE user_id = ? AND kind = 'access_request'
-       AND page_id = ? AND actor_id = ? AND read_at IS NULL`,
-      [nowIso(), actorId, req.pageId, req.userId],
-    );
   if (status === "denied") {
+    // Someone approved while this approver's list was open: the approval stands.
+    if (req.status === "granted")
+      return { status: "granted", role: null, alreadyHadAccess: true, alreadyAnswered: true };
     await setStatus("denied");
-    await markAnswered();
+    await markAnswered(true);
     return { status: "denied", role: null };
   }
 
@@ -467,7 +487,7 @@ export async function resolveAccessRequest(
     );
   }
   await setStatus("granted");
-  await markAnswered();
+  await markAnswered(true);
   return { status: "granted", role: given, alreadyHadAccess };
 }
 

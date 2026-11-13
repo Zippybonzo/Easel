@@ -142,3 +142,19 @@ describe("formulas and rollups follow a person's edit in the same request", () =
     expect(recomputeJobs()).toHaveLength(1);
   });
 });
+
+describe("a new row starts with its constant formulas", () => {
+  it("computes a formula that reads nothing, on a row created with no values", async () => {
+    const db = await make("Constants");
+    const two = await createProperty({
+      databaseId: db,
+      name: "Two",
+      type: "formula",
+      config: { expression: "1 + 1" },
+      actorId: "alice",
+    });
+    const row = await createRow({ databaseId: db, actorId: "alice" });
+    expect(row.values[two.id]).toBe(2);
+    expect(recomputeJobs()).toHaveLength(0);
+  });
+});

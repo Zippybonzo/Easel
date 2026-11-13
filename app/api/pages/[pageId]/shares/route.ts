@@ -33,6 +33,7 @@ export const GET = route(async (_request, { params }) => {
   return json({
     shares,
     private: scope.private,
+    teamspaceId: scope.teamspaceId,
     candidates: [
       ...members
         .filter((m) => !m.disabled)

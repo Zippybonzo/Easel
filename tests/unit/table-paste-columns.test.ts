@@ -285,3 +285,48 @@ describe("importing a file", () => {
     expect(plan.targets[1]).toEqual({ name: "Notes", type: "text" });
   });
 });
+
+describe("an untouched starter Status", () => {
+  const starter = {
+    ...status,
+    options: [{ name: "Not started" }, { name: "In progress" }, { name: "Done" }],
+  } as unknown as PropertyDTO;
+  const plan = (matrix: string[][], isFresh = true) =>
+    planColumns({
+      matrix,
+      anchorCol: 0,
+      visible: [name, starter],
+      all: [name, starter],
+      append: true,
+      fresh: isFresh,
+      ctx,
+    });
+
+  it("doesn't take a column of other words as options", () => {
+    const { targets } = plan([
+      ["Acme", "Lead"],
+      ["Globex", "Won"],
+      ["Initech", "Lead"],
+    ]);
+    expect(isNewColumn(targets[1])).toBe(true);
+  });
+
+  it("still takes a column of its own statuses", () => {
+    const { targets } = plan([
+      ["a", "Done"],
+      ["b", "In progress"],
+    ]);
+    expect(targets[1]).toBe(starter);
+  });
+
+  it("is left alone once the table has rows", () => {
+    const { targets } = plan(
+      [
+        ["Acme", "Lead"],
+        ["Globex", "Won"],
+      ],
+      false,
+    );
+    expect(targets[1]).toBe(starter);
+  });
+});

@@ -312,6 +312,8 @@ export function WorkspaceProvider({
 const PRESENCE_NAVIGATE_DEBOUNCE_MS = 1500;
 
 function currentPageId(): string | null {
+  // The no-access screen marks <html>: someone who can't open a page is never shown as on it.
+  if (document.documentElement.hasAttribute("data-no-access")) return null;
   const match = /^\/([0-9A-HJKMNP-TV-Z]{26})/.exec(location.pathname);
   return match?.[1] ?? null;
 }

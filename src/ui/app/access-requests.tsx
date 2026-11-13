@@ -18,10 +18,15 @@ type Resolution = {
   status: AccessRequestStatus;
   role: ApproveRole | null;
   alreadyHadAccess?: boolean;
+  alreadyAnswered?: boolean;
 };
 
-const patch = (requestId: string, status: AccessRequestStatus, role?: ApproveRole) =>
-  apiPatch<Resolution>(`/api/access-requests/${requestId}`, { status, role });
+const patch = (
+  requestId: string,
+  status: AccessRequestStatus,
+  role?: ApproveRole,
+  undoing?: "granted" | "denied",
+) => apiPatch<Resolution>(`/api/access-requests/${requestId}`, { status, role, undoing });
 
 /**
  * Approve (with a role) or deny someone's request for a page, in place: in an Inbox item
@@ -45,9 +50,13 @@ export function AccessRequestActions({
   const [role, setRole] = useState<ApproveRole>(DEFAULT_APPROVE_ROLE);
   const [busy, setBusy] = useState<"granted" | "denied" | null>(null);
 
-  const undo = (what: string) => () =>
-    void patch(requestId, "pending")
-      .then(() => onResolved("pending", null))
+  const undo = (what: string, undoing: "granted" | "denied") => () =>
+    void patch(requestId, "pending", undefined, undoing)
+      .then((res) => {
+        // Someone answered it differently since: leave their answer, and show it.
+        if (res.alreadyAnswered) toast(`Someone else already answered ${name}'s request`);
+        onResolved(res.status, res.role);
+      })
       .catch(() => toast(`Couldn't undo ${what}`, { tone: "error" }));
 
   const resolve = async (status: "granted" | "denied") => {
@@ -55,14 +64,20 @@ export function AccessRequestActions({
     try {
       const res = await patch(requestId, status, role);
       onResolved(res.status, res.role);
-      if (status === "denied")
+      if (res.alreadyAnswered)
+        toast(
+          res.status === "granted"
+            ? `${name}'s request was already approved`
+            : `${name}'s request was already answered`,
+        );
+      else if (status === "denied")
         toast(`Denied ${name}'s request`, {
-          action: { label: "Undo", onClick: undo("denying") },
+          action: { label: "Undo", onClick: undo("denying", "denied") },
         });
       else if (res.alreadyHadAccess) toast(`${name} can already open this page`);
       else
         toast(approvedSentence(name, res.role ?? role), {
-          action: { label: "Undo", onClick: undo("approving") },
+          action: { label: "Undo", onClick: undo("approving", "granted") },
         });
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn't answer the request", { tone: "error" });

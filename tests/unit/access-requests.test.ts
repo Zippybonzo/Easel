@@ -158,19 +158,23 @@ describe("asking for a page", () => {
     ]);
     expect((await inbox("alice")).length).toBe(1);
 
-    // Denied, then asked again the same day: pending again, but no second notification.
+    // Denied, then asked again: pending again, and the approver hears it, because their old
+    // item was dealt with.
     await resolveAccessRequest((first as any).requestId, "denied", "edit", "alice");
     expect((await noAccessState({ id: "kit" } as any, "secret"))?.request?.status).toBe("denied");
     await requestAccess("secret", "kit");
     await deliver("access_request");
     expect(await rows(env, "SELECT status FROM access_requests")).toEqual([{ status: "pending" }]);
-    expect((await inbox("alice")).length).toBe(1);
+    expect((await inbox("alice")).length).toBe(2);
 
-    // A day later it reaches them again.
-    await env.DB.prepare("UPDATE jobs_dedup SET expires_at = '2000-01-01T00:00:00.000Z'").run();
+    // Asking again while it is still waiting stays quiet for a day, then reaches them again.
     await requestAccess("secret", "kit");
     await deliver("access_request");
     expect((await inbox("alice")).length).toBe(2);
+    await env.DB.prepare("UPDATE jobs_dedup SET expires_at = '2000-01-01T00:00:00.000Z'").run();
+    await requestAccess("secret", "kit");
+    await deliver("access_request");
+    expect((await inbox("alice")).length).toBe(3);
   });
 
   it("is refused for someone who can already open the page, a non-member, or a trashed page", async () => {
@@ -282,6 +286,60 @@ describe("answering a request", () => {
       "SELECT read_at FROM notifications WHERE user_id = 'alice'",
     );
     expect(note!.read_at).not.toBeNull();
+  });
+
+  it("lets an approval stand over a late Deny from someone with a stale list", async () => {
+    await resolveAccessRequest(requestId, "granted", "edit", "alice");
+    await seedShare(env, "secret", "user", "bob", "full");
+    await levelChanged();
+    const late = await resolveAccessRequest(requestId, "denied", "edit", "bob");
+    expect(late).toMatchObject({ status: "granted", alreadyAnswered: true });
+    expect(await rows(env, "SELECT status FROM access_requests")).toEqual([{ status: "granted" }]);
+    expect(await rows(env, "SELECT role FROM page_shares WHERE subject_id = 'kit'")).toEqual([
+      { role: "edit" },
+    ]);
+  });
+
+  it("undoes only the answer it gave", async () => {
+    await resolveAccessRequest(requestId, "denied", "edit", "alice");
+    await resolveAccessRequest(requestId, "granted", "view", "alice");
+    // Undoing the earlier Deny must not take back the approval that replaced it.
+    const stale = await resolveAccessRequest(requestId, "pending", "edit", "alice", "denied");
+    expect(stale).toMatchObject({ status: "granted", alreadyAnswered: true });
+    expect(await rows(env, "SELECT role FROM page_shares WHERE subject_id = 'kit'")).toEqual([
+      { role: "view" },
+    ]);
+    const undone = await resolveAccessRequest(requestId, "pending", "edit", "alice", "granted");
+    expect(undone).toEqual({ status: "pending", role: null });
+    expect(await rows(env, "SELECT * FROM page_shares WHERE subject_id = 'kit'")).toEqual([]);
+  });
+
+  it("clears the item for every approver, and brings it back on Undo", async () => {
+    await seedShare(env, "secret", "user", "bob", "full");
+    await levelChanged();
+    await requestAccess("secret", "kit");
+    await deliver("access_request");
+    const unread = async () =>
+      (
+        await rows<{ user_id: string; read_at: string | null }>(
+          env,
+          "SELECT user_id, read_at FROM notifications WHERE kind = 'access_request' ORDER BY user_id",
+        )
+      ).map((n) => [n.user_id, n.read_at === null]);
+    expect(await unread()).toEqual([
+      ["alice", true],
+      ["bob", true],
+    ]);
+    await resolveAccessRequest(requestId, "denied", "edit", "alice");
+    expect(await unread()).toEqual([
+      ["alice", false],
+      ["bob", false],
+    ]);
+    await resolveAccessRequest(requestId, "pending", "edit", "alice", "denied");
+    expect(await unread()).toEqual([
+      ["alice", true],
+      ["bob", true],
+    ]);
   });
 
   it("denies quietly", async () => {

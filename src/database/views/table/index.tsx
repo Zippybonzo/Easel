@@ -703,15 +703,21 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     const made: PropertyDTO[] = [];
     const lane: (PropertyDTO | undefined)[] = columns.byName ? [] : [...visibleProps];
     try {
-      for (const [j, target] of columns.targets.entries()) {
-        if (isNewColumn(target)) {
-          const { property } = await apiPost<{ property: PropertyDTO }>(
+      // One request for all the new columns, so a wide sheet is as quick as a narrow one.
+      const wanted = columns.targets.flatMap((target, j) =>
+        isNewColumn(target) ? [{ j, target }] : [],
+      );
+      const { properties: created } = wanted.length
+        ? await apiPost<{ properties: PropertyDTO[] }>(
             `/api/databases/${database.pageId}/properties`,
-            target,
-          );
-          made.push(property);
-          lane[anchor.c + j] = property;
-        } else lane[anchor.c + j] = target ?? undefined;
+            { properties: wanted.map((w) => w.target) },
+          )
+        : { properties: [] };
+      made.push(...created);
+      for (const [j, target] of columns.targets.entries()) {
+        const at = wanted.findIndex((w) => w.j === j);
+        if (at >= 0) lane[anchor.c + j] = created[at];
+        else lane[anchor.c + j] = (target as PropertyDTO | null) ?? undefined;
       }
     } catch (e) {
       for (const property of made)

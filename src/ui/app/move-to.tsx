@@ -143,7 +143,7 @@ export function MoveToDialog({
     const timer = setTimeout(() => {
       apiGet<{
         hits: { pageId: string; title: string; icon: any; path: { title: string }[] }[];
-      }>(`/api/search?q=${encodeURIComponent(q)}&limit=12&titleOnly=1&types=page`)
+      }>(`/api/search?q=${encodeURIComponent(q)}&limit=12&titleOnly=1&types=page&typos=1`)
         .then((r) => {
           if (live)
             setHits(

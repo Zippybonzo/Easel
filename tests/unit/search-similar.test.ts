@@ -49,7 +49,8 @@ afterEach(() => setEnvOverride(null));
 
 describe("typo-tolerant search", () => {
   it("finds titles despite a typo, marked as similar", async () => {
-    expect(await find("abe", "meetnig")).toEqual([
+    // Equal edits keep the most recently edited first; both are brand new here, so any order.
+    expect((await find("abe", "meetnig")).sort()).toEqual([
       ["mine", true],
       ["shared", true],
     ]);

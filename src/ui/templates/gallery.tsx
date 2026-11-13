@@ -369,7 +369,9 @@ export function TemplateGallery({
   const finish = async (pageId: string) => {
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
     onDone?.();
-    if ("pageId" in target) window.location.reload();
+    // The open editor receives the new body live from the page's Durable Object; a refresh brings
+    // the title, icon and cover that came with the template, without reloading the whole app.
+    if ("pageId" in target) router.refresh();
     else router.push(`/${pageId}`);
   };
 

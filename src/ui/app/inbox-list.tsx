@@ -74,16 +74,34 @@ export function useInboxActions(
   const unreadRef = useRef(unreadCount);
   unreadRef.current = unreadCount;
 
-  const markAllRead = useCallback(async () => {
-    try {
-      await apiPost("/api/notifications/read", {});
-    } catch {
-      toast("Couldn't mark notifications as read", { tone: "error" });
-      return;
-    }
-    apply();
-    setUnreadCount(0);
-  }, [apply, setUnreadCount, toast]);
+  /** `unread` are the items showing as unread now, so the toast can bring them back. */
+  const markAllRead = useCallback(
+    async (unread: readonly string[] = []) => {
+      try {
+        await apiPost("/api/notifications/read", {});
+      } catch {
+        toast("Couldn't mark notifications as read", { tone: "error" });
+        return;
+      }
+      apply();
+      setUnreadCount(0);
+      const ids = unread.slice(0, 500);
+      if (!ids.length) return;
+      toast(ids.length === 1 ? "Marked 1 notification as read" : `Marked ${ids.length} as read`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            void apiPost("/api/notifications/unread", { ids })
+              .then(() => {
+                applyUnread?.(ids);
+                setUnreadCount(unreadRef.current + ids.length);
+              })
+              .catch(() => toast("Couldn't mark them as unread again", { tone: "error" })),
+        },
+      });
+    },
+    [apply, applyUnread, setUnreadCount, toast],
+  );
 
   /** Marks the item read, and `also` (other unread items, such as the rest of its thread). */
   const markRead = useCallback(
@@ -455,7 +473,7 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
           variant="subtle"
           className="ml-auto"
           disabled={!unreadTotal}
-          onClick={() => void markAllRead()}
+          onClick={() => void markAllRead(items.filter((i) => !i.read_at).map((i) => i.id))}
         >
           <CheckCheck size={14} aria-hidden />
           Mark all as read

@@ -76,10 +76,13 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
   const [value, setValue] = useState(prefs);
   const [otherOpen, setOtherOpen] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const zone = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     zone.current = browserZone();
+    return () => clearTimeout(savedTimer.current);
   }, []);
 
   const save = async (next: any) => {
@@ -95,7 +98,10 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
         digestHour: next.digestHour ?? 9,
         ...(timezone ? { timezone } : {}),
       });
-      toast("Saved");
+      // A toggle is its own confirmation; a quiet note beside the page says it stuck.
+      clearTimeout(savedTimer.current);
+      setSaved(true);
+      savedTimer.current = setTimeout(() => setSaved(false), 1800);
     } catch (error) {
       setValue(before);
       toast(error instanceof ApiError ? error.message : "Could not save", { tone: "error" });
@@ -123,6 +129,13 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
 
   return (
     <>
+      <div role="status" className="pointer-events-none sticky top-2 z-10 flex h-0 justify-end">
+        {saved ? (
+          <span className="rounded-full bg-[var(--bg-primary)] px-2.5 py-0.5 text-[12px] text-[var(--text-secondary)] shadow-[var(--shadow-popover)]">
+            Saved
+          </span>
+        ) : null}
+      </div>
       <SettingsSection title="In Easel" description="What shows up in your inbox.">
         {KINDS.map((kind) => (
           <SettingsRow

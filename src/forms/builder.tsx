@@ -3,11 +3,11 @@
 import type { DatabaseStore } from "@/database/store";
 import type { PropertyDTO } from "@/database/types";
 import { propertyIcons } from "@/database/ui/layout-meta";
+import { suggestPropertyType } from "@/database/ui/suggest";
 import { createFilePanel } from "@/editor/file-panel";
 import { pasteFiles, shouldPasteAsFiles } from "@/editor/paste-files";
 import { type SlashItem, filterSlashItems } from "@/editor/slash-menu";
 import { SlashMenu } from "@/editor/suggestion-menu";
-import { debounce } from "@/lib/debounce";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { uploadFile } from "@/lib/upload";
 import { Button } from "@/ui/button";
@@ -25,8 +25,9 @@ import {
 } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createOrderedSaver } from "./ordered-save";
 import { QuestionBlock, newQuestionBlock, prefersLongAnswer } from "./question-block";
-import { followQuestionName } from "./question-name";
+import { followQuestionName, followQuestionType } from "./question-name";
 import { FormResponses } from "./responses";
 import { FormRuntime } from "./runtime";
 import { type FormQuestionRef, FormSchemaProvider } from "./schema-context";
@@ -40,6 +41,12 @@ const TAB_CLASS =
 const MENU_ROW_CLASS =
   "easel-hover flex min-h-[30px] w-full items-center gap-2 rounded-[8px] px-2 text-left text-[14px] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]";
 const MENU_LABEL_CLASS = "px-2 pb-1 pt-1.5 text-[12px] font-medium text-[var(--text-tertiary)]";
+
+const RETYPE_LABEL: Record<string, string> = {
+  email: "an email",
+  phone: "a phone number",
+  url: "a link",
+};
 
 type NewQuestionKind = {
   key: string;
@@ -137,17 +144,25 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
   toastRef.current = toast;
   const save = useMemo(
     () =>
-      debounce(async (document: any[]) => {
-        try {
-          await apiPatch(`/api/forms/${viewId}`, { document });
-        } catch {
+      createOrderedSaver(
+        (document: any[]) => apiPatch(`/api/forms/${viewId}`, { document }),
+        800,
+        () =>
           toastRef.current("Couldn’t save the form. Check your connection, then edit again.", {
             tone: "error",
-          });
-        }
-      }, 800),
+          }),
+      ),
     [viewId],
   );
+  // Leaving the builder (or the tab) sends the last edit instead of dropping it.
+  useEffect(() => {
+    const onHide = () => void save.flush();
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      void save.flush();
+    };
+  }, [save]);
 
   const copyLink = async () => {
     try {
@@ -160,7 +175,7 @@ export function FormBuilder({ viewId, store }: { viewId: string; store: Database
 
   const onDocumentChange = (document: any[]) => {
     setDoc(document);
-    save(document);
+    save.save(document);
   };
 
   const updateSettings = async (settings: Record<string, unknown>) => {
@@ -279,12 +294,15 @@ function BuilderCanvas({
   const [extraProperties, setExtraProperties] = useState<PropertyDTO[]>([]);
   // Names given to properties here as their questions were typed, ahead of the next load.
   const [renamed, setRenamed] = useState<Map<string, string>>(() => new Map());
+  // Types a question's words gave its property here ("Your email" asks for an Email).
+  const [retyped, setRetyped] = useState<Map<string, string>>(() => new Map());
   const properties = useMemo(() => {
     const known = new Set(form.properties.map((p) => p.id));
-    return [...form.properties, ...extraProperties.filter((p) => !known.has(p.id))].map((p) =>
-      renamed.has(p.id) ? { ...p, name: renamed.get(p.id)! } : p,
-    );
-  }, [form.properties, extraProperties, renamed]);
+    return [...form.properties, ...extraProperties.filter((p) => !known.has(p.id))].map((p) => {
+      const named = renamed.has(p.id) ? { ...p, name: renamed.get(p.id)! } : p;
+      return retyped.has(p.id) ? ({ ...named, type: retyped.get(p.id)! } as PropertyDTO) : named;
+    });
+  }, [form.properties, extraProperties, renamed, retyped]);
 
   const sections = useMemo(() => splitSections(doc), [doc]);
 
@@ -323,6 +341,10 @@ function BuilderCanvas({
   // ("Question 2" becomes "Your email"), so responses read well as a table.
   const createdHere = useRef(new Set<string>());
   const seenText = useRef(new Map<string, string>());
+  const declinedRetype = useRef(new Set<string>());
+  const renameChain = useRef(new Map<string, Promise<unknown>>());
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const propertiesRef = useRef(properties);
   propertiesRef.current = properties;
   const questionTexts = useMemo(() => {
@@ -357,17 +379,62 @@ function BuilderCanvas({
           createdHere: createdHere.current.has(property.id),
           others: all.filter((p) => p.id !== property.id).map((p) => p.name),
         });
-        if (!name) continue;
-        setRenamed((prev) => new Map(prev).set(property.id, name));
-        apiPatch(`/api/properties/${property.id}`, { name })
-          .then(() => store.refresh())
-          .catch(() =>
-            setRenamed((prev) => {
-              const next = new Map(prev);
-              next.delete(property.id);
-              return next;
-            }),
-          );
+        const retype = declinedRetype.current.has(property.id)
+          ? null
+          : followQuestionType({
+              text: question.text,
+              property,
+              createdHere: createdHere.current.has(property.id),
+              suggest: (n) => suggestPropertyType(n),
+            });
+        // One property's requests go out in order, so the last words typed are the name kept.
+        const chained = (run: () => Promise<unknown>) => {
+          const next = (renameChain.current.get(property.id) ?? Promise.resolve())
+            .catch(() => {})
+            .then(run);
+          renameChain.current.set(property.id, next);
+          return next;
+        };
+        if (name) {
+          setRenamed((prev) => new Map(prev).set(property.id, name));
+          chained(() => apiPatch(`/api/properties/${property.id}`, { name }))
+            .then(() => store.refresh())
+            .catch(() =>
+              setRenamed((prev) => {
+                const next = new Map(prev);
+                next.delete(property.id);
+                return next;
+              }),
+            );
+        }
+        if (retype) {
+          const setType = (type: string) =>
+            setRetyped((prev) => new Map(prev).set(property.id, type));
+          setType(retype);
+          chained(() => apiPost(`/api/properties/${property.id}/convert`, { type: retype }))
+            .then(() => {
+              store.refresh();
+              toastRef.current(`Now asks for ${RETYPE_LABEL[retype]}`, {
+                action: {
+                  label: "Undo",
+                  onClick: () => {
+                    declinedRetype.current.add(property.id);
+                    setType("text");
+                    chained(() =>
+                      apiPost(`/api/properties/${property.id}/convert`, { type: "text" }),
+                    ).then(() => store.refresh());
+                  },
+                },
+              });
+            })
+            .catch(() =>
+              setRetyped((prev) => {
+                const next = new Map(prev);
+                next.delete(property.id);
+                return next;
+              }),
+            );
+        }
       }
     }, 600);
     return () => clearTimeout(timer);

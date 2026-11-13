@@ -31,6 +31,7 @@ import { databases, pages, propertyValues } from "../schema";
 import { loadProperties, propertyMap } from "./database";
 import { filesInWorkspace, inSameWorkspace, workspaceOfPage } from "./lookup";
 import { archivePage, createPage, duplicatePage } from "./pages";
+import { dependentsOf, recomputeNow } from "./recompute";
 import { loadRow, loadRowsWithProps, requireRowsOf } from "./rows";
 import { setPropertyValues } from "./values";
 
@@ -142,6 +143,19 @@ async function insertRow(input: Parameters<typeof createRow>[0]): Promise<RowDTO
       // rollups) at once; imports leave it to the queue.
       inline: !input.skipPublish && !input.isTemplate,
     });
+
+  // A formula or rollup that reads nothing this row was given (`1 + 1`, a rollup over no
+  // links) still has its value from the start, rather than after the first edit.
+  if (!input.skipPublish && !input.isTemplate) {
+    const computed = props.filter((p) => p.type === "formula" || p.type === "rollup");
+    if (computed.length) {
+      const covered = new Set(dependentsOf(dbRow?.depGraphJson ?? {}, Object.keys(initial)));
+      if (computed.some((p) => !covered.has(p.id)))
+        await recomputeNow([{ databaseId: input.databaseId, pageIds: [page.id] }], {
+          inline: true,
+        });
+    }
+  }
 
   return (await loadRow(page.id, input.databaseId))!;
 }

@@ -13,6 +13,7 @@ import { useWorkspace } from "./providers";
 import { WorkspaceGuard } from "./workspace-guard";
 
 const NOTE_MAX = 500;
+const PENDING_POLL_MS = 15000;
 
 type Outcome =
   | { status: "pending"; requestId: string; requestedAt: string }
@@ -43,15 +44,36 @@ export function NoAccess({
   const copy = noAccessCopy(view);
   const Icon = view.kind === "pending" ? Clock : Lock;
 
-  // Once someone approves, coming back to the tab opens the page.
+  // A refresh that finds the request answered (denied) updates the screen.
+  const stored = request ? `${request.status}:${request.updatedAt}` : null;
+  useEffect(() => {
+    if (stored) setView(noAccessView(request));
+  }, [stored]);
+
+  // Presence never lists someone on a page they can't open: tell the announcer (providers.tsx)
+  // this isn't a page they are on, and let it announce again once the page opens.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-no-access", "");
+    window.dispatchEvent(new Event("easel:navigate"));
+    return () => {
+      root.removeAttribute("data-no-access");
+      window.dispatchEvent(new Event("easel:navigate"));
+    };
+  }, []);
+
+  // Once someone approves, the page opens by itself: on coming back to the tab, and every so
+  // often while it is in view (a refresh that finds no change renders the same screen).
   useEffect(() => {
     if (view.kind !== "pending") return;
     const check = () => {
       if (document.visibilityState === "visible") router.refresh();
     };
+    const timer = setInterval(check, PENDING_POLL_MS);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
     return () => {
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
     };

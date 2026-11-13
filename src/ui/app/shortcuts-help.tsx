@@ -37,7 +37,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     title: "In search",
     rows: [
       { label: "Next or previous result", keys: [["↓"], ["↑"]] },
-      { label: "Step through the results", keys: [["Mod", "K"]] },
+      { label: "Step down, or up with Shift", keys: [["Mod", "K"]] },
       { label: "Open", keys: [["Enter"]] },
       { label: "Open in a new tab", keys: [["Mod", "Enter"]] },
       { label: "Look inside the highlighted page", keys: [["→"]] },
@@ -76,6 +76,8 @@ const GROUPS: { title: string; rows: Row[] }[] = [
         ],
       },
       { label: "Edit the selected block", keys: [["Enter"]] },
+      { label: "Select every block", keys: [["Mod", "A"]] },
+      { label: "Delete the selected blocks", keys: [["Backspace"]] },
       {
         label: "Move blocks up or down",
         keys: [

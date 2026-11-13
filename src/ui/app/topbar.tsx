@@ -220,14 +220,16 @@ function TopbarImpl({
   );
 
   const patch = async (body: Record<string, unknown>) => {
-    if (!page) return;
+    if (!page) return false;
     try {
       await apiPatch(`/api/pages/${page.id}`, body);
       router.refresh();
+      return true;
     } catch (error) {
       toast(error instanceof Error && error.message ? error.message : "Could not update the page", {
         tone: "error",
       });
+      return false;
     }
   };
 
@@ -494,7 +496,7 @@ function TopbarImpl({
                   // The longest menu in the app: let it use the whole window before it scrolls.
                   style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)" }}
                 >
-                  {page.canEdit ? (
+                  {page.canEdit && !page.locked ? (
                     <div
                       role="group"
                       aria-label="Font"
@@ -606,25 +608,38 @@ function TopbarImpl({
                   {page.canEdit ? (
                     <>
                       <MenuSeparator />
-                      <MenuCheckboxItem
-                        checked={page.smallText}
-                        onCheckedChange={(v) => patch({ smallText: v })}
-                        icon={<Type size={15} />}
-                      >
-                        Small text
-                      </MenuCheckboxItem>
-                      <MenuCheckboxItem
-                        checked={page.fullWidth}
-                        onCheckedChange={(v) => patch({ fullWidth: v })}
-                        icon={<PanelRight size={15} />}
-                      >
-                        Full width
-                      </MenuCheckboxItem>
+                      {/* A locked page keeps its look too, so these wait for the unlock. */}
+                      {page.locked ? null : (
+                        <>
+                          <MenuCheckboxItem
+                            checked={page.smallText}
+                            onCheckedChange={(v) => patch({ smallText: v })}
+                            icon={<Type size={15} />}
+                          >
+                            Small text
+                          </MenuCheckboxItem>
+                          <MenuCheckboxItem
+                            checked={page.fullWidth}
+                            onCheckedChange={(v) => patch({ fullWidth: v })}
+                            icon={<PanelRight size={15} />}
+                          >
+                            Full width
+                          </MenuCheckboxItem>
+                        </>
+                      )}
                       {/* Only full access can lock or unlock; anyone else got an error. */}
                       {page.canShare ? (
                         <MenuCheckboxItem
                           checked={page.locked}
-                          onCheckedChange={(v) => patch({ locked: v })}
+                          onCheckedChange={async (v) => {
+                            if (!(await patch({ locked: v }))) return;
+                            toast(v ? "Page locked" : "Page unlocked", {
+                              action: {
+                                label: "Undo",
+                                onClick: () => void patch({ locked: !v }),
+                              },
+                            });
+                          }}
                           icon={<Lock size={15} />}
                         >
                           Lock page
@@ -635,7 +650,7 @@ function TopbarImpl({
                   {page.canEdit ? (
                     <>
                       <MenuSeparator />
-                      {page.kind === "page" ? (
+                      {page.kind === "page" && !page.locked ? (
                         <>
                           <MenuItem
                             icon={<LayoutTemplate size={15} />}

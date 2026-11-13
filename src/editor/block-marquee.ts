@@ -428,6 +428,10 @@ function selectOnEscape(editor: any, view: EditorView, event: KeyboardEvent): bo
   if (event.isComposing || event.keyCode === 229) return false;
   // An open slash, @ or emoji menu takes the Escape to close itself.
   if (editor.suggestionMenus?.shown) return false;
+  // So do the formatting toolbar over selected text, the link popover and the file panel: the
+  // first Escape closes what is open, the next one selects the block.
+  if (editor.formattingToolbar?.shown || editor.linkToolbar?.shown || editor.filePanel?.shown)
+    return false;
   return selectCaretBlocks(editor, view).length > 0;
 }
 
