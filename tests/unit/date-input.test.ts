@@ -85,3 +85,20 @@ describe("pasting dates people say", () => {
     expect(parseCellText(prop(), "30/09/2026", ctx)).toMatchObject({ ok: true });
   });
 });
+
+describe("pasting dates into a default-format column", () => {
+  const ctx = { members: [], timezone: "UTC", dateOrder: "mdy" as const };
+  const prop = { id: "d", type: "date", name: "Date", config: {} } as any;
+  it("reads numeric dates in the viewer's order", () => {
+    expect(parseCellText(prop, "3/4/2026", ctx)).toEqual({
+      ok: true,
+      value: { start: "2026-03-04T00:00:00.000Z", hasTime: false },
+    });
+  });
+  it("lets the column's own format win", () => {
+    const dmy = { ...prop, config: { dateFormat: "day_month_year" } };
+    expect(parseCellText(dmy, "3/4/2026", ctx)).toMatchObject({
+      value: { start: "2026-04-03T00:00:00.000Z" },
+    });
+  });
+});

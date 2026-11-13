@@ -15,6 +15,8 @@ export type GridTextCtx = {
   pages?: Map<string, { id: string; title: string }>;
   files?: Map<string, { id: string; name: string; mime: string }>;
   timezone?: string | null;
+  /** How the viewer writes numeric dates, for date columns left on the default format. */
+  dateOrder?: DateOrder;
 };
 
 export type CellValues = { pageId: string; values: Record<string, unknown> };
@@ -203,8 +205,14 @@ export function parseCellText(property: PropertyDTO, text: string, ctx: GridText
       };
     case "date": {
       const format = property.config?.dateFormat;
-      const order =
-        format === "month_day_year" ? "mdy" : format === "year_month_day" ? "ymd" : "dmy";
+      const order: DateOrder =
+        format === "month_day_year"
+          ? "mdy"
+          : format === "year_month_day"
+            ? "ymd"
+            : format === "day_month_year"
+              ? "dmy"
+              : (ctx.dateOrder ?? "dmy");
       const value = parseDateText(trimmed, ctx.timezone, order);
       return value === undefined ? { ok: false } : { ok: true, value };
     }

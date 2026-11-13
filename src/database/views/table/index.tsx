@@ -28,7 +28,7 @@ import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
-import { viewerTimezone } from "../../properties/date";
+import { localeDateOrder, viewerTimezone } from "../../properties/date";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
 import type { AggregationId, GroupResult, PropertyDTO, RowDTO, ViewDTO } from "../../types";
@@ -411,6 +411,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
       pages: pageRefs,
       files: fileRefs,
       timezone: viewerTimezone(),
+      dateOrder: localeDateOrder(),
     }),
     [members, pageRefs, fileRefs],
   );

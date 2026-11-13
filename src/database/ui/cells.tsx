@@ -552,19 +552,15 @@ function NumberCell({ property, row, value, readOnly, onChange }: CellProps) {
   const adoptFormat = async (text: string) => {
     const format = typedNumberFormat(text);
     const rows = database?.loadedRows?.();
-    console.log("ADOPT", format, !!rows, !!database, database?.rowsComplete?.(), config.format, config.showAs);
     if (!format || !rows || !database || !database.rowsComplete?.()) return;
     if ((config.format ?? "number") !== "number" || (config.showAs ?? "number") !== "number")
       return;
-    console.log("ADOPT2", rows.some((r) => r.id === row.id), row.id, rows.map((r) => r.id + ":" + String(r.values[property.id])).join(","));
     if (!rows.some((r) => r.id === row.id)) return;
     if (rows.some((r) => r.id !== row.id && typeof r.values[property.id] === "number")) return;
     const { refresh } = database;
     try {
       await apiPatch(`/api/properties/${property.id}`, { config: { format } });
-      console.log("ADOPT3 ok");
-    } catch (e) {
-      console.log("ADOPT3 fail", String(e));
+    } catch {
       return;
     }
     refresh();
