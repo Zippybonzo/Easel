@@ -58,6 +58,11 @@ export type ElementConfig = {
   format?: "plain" | "currency" | "percent";
   /** list / kanban / detail */
   fieldIds?: string[];
+  /**
+   * Set only inside a published snapshot: `fieldIds` is then the whole list, even when empty,
+   * rather than "none picked, use the defaults". Never stored on a draft.
+   */
+  frozen?: boolean;
   stackFieldId?: string | null;
   /** list: a search box, sorting by a column, rows per page, and the order records start in */
   searchable?: boolean;

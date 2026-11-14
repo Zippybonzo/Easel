@@ -57,7 +57,8 @@ function clean(layout: InterfaceLayout): InterfaceLayout {
     y: Math.max(0, Math.min(500, Math.round(e.y))),
     w: Math.max(1, Math.min(GRID_COLUMNS, Math.round(e.w))),
     h: Math.max(1, Math.min(40, Math.round(e.h))),
-    config: e.config ?? {},
+    // `frozen` belongs to published snapshots only.
+    config: { ...(e.config ?? {}), frozen: undefined },
   }));
   for (const e of elements) if (e.x + e.w > GRID_COLUMNS) e.x = GRID_COLUMNS - e.w;
   const out: InterfaceLayout = { elements };

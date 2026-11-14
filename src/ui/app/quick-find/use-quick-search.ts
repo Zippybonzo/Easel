@@ -38,7 +38,7 @@ export function useQuickSearch(open: boolean) {
   const [homeFailed, setHomeFailed] = useState(false);
   const homeRequest = useRef(0);
 
-  const loadHome = useCallback(() => {
+  const loadHome = useCallback((retry = 1) => {
     const id = ++homeRequest.current;
     setHomeFailed(false);
     apiGet<{ recent: HomeItem[]; favorites: HomeItem[] }>("/api/search/home")
@@ -48,6 +48,11 @@ export function useQuickSearch(open: boolean) {
       })
       .catch(() => {
         if (id !== homeRequest.current) return;
+        // One quiet retry covers a blip (a deploy, a dropped connection) before saying so.
+        if (retry > 0) {
+          setTimeout(() => id === homeRequest.current && loadHome(retry - 1), 1500);
+          return;
+        }
         setHomeFailed(true);
         setHome((current) => current ?? { recent: [], favorites: [] });
       });

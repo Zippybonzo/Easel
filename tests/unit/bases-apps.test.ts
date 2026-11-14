@@ -293,6 +293,45 @@ describe("publishing", () => {
     expect(Object.keys(after.body.records[0].cells).sort()).toEqual([f.name, f.secret].sort());
   });
 
+  it("does not show a field added after publishing until the app is published again", async () => {
+    // A list with automatic columns and a detail showing "every field".
+    const all = await listInterfaces(open, appId);
+    for (const p of all)
+      await updateInterface(open, p.id, {
+        layout: {
+          ...p.layout,
+          elements: p.layout.elements.map((e) =>
+            e.id === EL.list || e.id === EL.detail
+              ? { ...e, config: { ...e.config, fieldIds: [] } }
+              : e,
+          ),
+        },
+      });
+    await publishApp(open, appId);
+    const added = await createField(open, tableId, {
+      name: "Salary band",
+      type: "single_select",
+      config: { options: [{ id: "a", name: "Band A", color: "red" }] },
+    });
+    as(null);
+    const list = await query(EL.list);
+    const detail = await query(EL.detail, { recordId: rec.laptop });
+    for (const res of [list, detail]) {
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(res.body)).not.toContain(added.id);
+    }
+    expect(Object.keys(detail.body.record.cells)).toContain(f.secret);
+    const shell = JSON.stringify((await call(boot.GET, { params: { token } })).body);
+    expect(shell).not.toContain("Salary band");
+    const reopened = await openBase((await getBaseById(open.base.id))!, "manage", "user-olivia");
+    expect((await getApp(reopened, appId)).dirty).toBe(true);
+    await publishApp(reopened, appId);
+    as(null);
+    expect(JSON.stringify((await query(EL.detail, { recordId: rec.laptop })).body)).toContain(
+      added.id,
+    );
+  });
+
   it("only lets people who manage the base create and publish apps", async () => {
     as("user-kit");
     const params = { baseId: open.base.id, appId };

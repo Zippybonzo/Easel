@@ -193,7 +193,7 @@ export function buildStarter(
       const last = options.find((o) => FINISHED.test(o.name.trim())) ?? options[options.length - 1];
       if (select && last && options.length > 1) {
         side.push(
-          el("button", 8, row, 4, 2, {
+          el("button", 8, row, 4, 1, {
             action: "update",
             sourceElementId: PAGE_RECORD,
             values: { [select.id]: last.id },
@@ -202,10 +202,10 @@ export function buildStarter(
             done: `Marked as ${lowerFirst(last.name)}`,
           }),
         );
-        row += 2;
+        row += 1;
       }
       side.push(
-        el("button", 8, row, 4, 2, {
+        el("button", 8, row, 4, 1, {
           action: "delete",
           sourceElementId: PAGE_RECORD,
           label: `Delete ${lowerFirst(one)}`,

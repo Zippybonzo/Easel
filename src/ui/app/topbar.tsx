@@ -181,7 +181,9 @@ function TopbarImpl({
   const shareMounted = useLatch(shareOpen);
   const moveMounted = useLatch(moveOpen);
   const [wordCount, setWordCount] = useState<number | null>(null);
-  const [liveTitle, setLiveTitle] = useState<{ id: string; title: string } | null>(null);
+  const [liveTitle, setLiveTitle] = useState<{ id: string; title: string; at: string } | null>(
+    null,
+  );
 
   useEffect(() => setFavorite(page?.favorite ?? false), [page?.favorite, page?.id]);
 
@@ -219,11 +221,17 @@ function TopbarImpl({
     const onTitle = (event: Event) => {
       const detail = (event as CustomEvent<{ id?: unknown; title?: unknown } | null>).detail;
       if (!detail || typeof detail.id !== "string" || typeof detail.title !== "string") return;
-      setLiveTitle({ id: detail.id, title: detail.title });
+      setLiveTitle({ id: detail.id, title: detail.title, at: new Date().toISOString() });
     };
     window.addEventListener("easel:page-title", onTitle);
     return () => window.removeEventListener("easel:page-title", onTitle);
   }, []);
+
+  // Renaming is an edit: "Edited 2 hours ago" turns to "just now" as you type, not after a reload.
+  const lastEditedAt =
+    liveTitle && liveTitle.id === pageId && liveTitle.title !== page?.title
+      ? liveTitle.at
+      : (page?.lastEditedAt ?? null);
 
   const crumbs = useMemo(
     () =>
@@ -420,8 +428,8 @@ function TopbarImpl({
         </nav>
 
         <div className="flex shrink-0 items-center gap-0.5">
-          {page?.lastEditedAt ? (
-            <Tooltip label={`Last edited ${relativeTime(page.lastEditedAt)}`}>
+          {lastEditedAt ? (
+            <Tooltip label={`Last edited ${relativeTime(lastEditedAt)}`}>
               <span
                 className={cn(
                   "mr-1 hidden px-1 text-[12px] text-[var(--tb-text)] lg:inline",
@@ -429,7 +437,7 @@ function TopbarImpl({
                 )}
                 suppressHydrationWarning
               >
-                Edited {relativeTime(page.lastEditedAt)}
+                Edited {relativeTime(lastEditedAt)}
               </span>
             </Tooltip>
           ) : null}
@@ -758,7 +766,7 @@ function TopbarImpl({
                       </MenuItem>
                     </MenuSubContent>
                   </MenuSub>
-                  {wordCount !== null || page.lastEditedAt ? (
+                  {wordCount !== null || lastEditedAt ? (
                     <>
                       <MenuSeparator />
                       <div className="px-2 pb-1 pt-0.5 text-[12px] leading-[18px] text-[var(--text-tertiary)]">
@@ -767,9 +775,9 @@ function TopbarImpl({
                             {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
                           </div>
                         ) : null}
-                        {page.lastEditedAt ? (
+                        {lastEditedAt ? (
                           <div suppressHydrationWarning>
-                            Last edited {relativeTime(page.lastEditedAt)}
+                            Last edited {relativeTime(lastEditedAt)}
                           </div>
                         ) : null}
                       </div>

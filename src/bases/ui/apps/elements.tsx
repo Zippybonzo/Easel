@@ -956,7 +956,7 @@ function FilterElement({ el }: { el: PublicElement }) {
     );
   else control = <TextFilter label={el.title || field.name} value={current} onChange={set} />;
   return (
-    <div className="flex h-full flex-col justify-center gap-1 px-1">
+    <div className="flex h-full flex-col justify-end gap-1 px-1 pb-1">
       <span className="truncate text-[12px] font-medium text-[var(--text-secondary)]">
         {el.title || field.name}
       </span>
@@ -1012,8 +1012,9 @@ function ButtonElement({ el }: { el: PublicElement }) {
   const style = { background: chipVar(el.color ?? "blue") };
   const className = "h-9 max-w-full px-4";
   // A button placed against the right edge of the page hugs that edge.
+  // Sits on the bottom edge of its cell, level with a filter control placed beside it.
   const row = cn(
-    "flex h-full items-center px-1",
+    "flex h-full items-end px-1 pb-1",
     el.x > 0 && el.x + el.w >= GRID_COLUMNS && "md:justify-end",
   );
   const label = <span className="truncate">{el.label}</span>;

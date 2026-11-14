@@ -98,6 +98,7 @@ function draftOf(
     pages.filter((p) => p.appId === row.id),
     forms,
     open.schema.views,
+    open.schema,
   );
 }
 

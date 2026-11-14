@@ -404,7 +404,10 @@ function RequestRow({
         <div className="truncate text-[15px] font-medium leading-[20px]">
           {r.name} <span className="font-normal text-[var(--text-secondary)]">/w/{r.slug}</span>
         </div>
-        <div className="text-[13px] leading-[18px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+        <div
+          suppressHydrationWarning
+          className="text-[13px] leading-[18px] text-[var(--text-secondary)] [overflow-wrap:anywhere]"
+        >
           {r.status === "pending"
             ? `Waiting for approval · sent ${relativeTime(r.createdAt)}${r.guildName ? ` · ${r.guildName}` : ""}`
             : `Declined${r.reviewNote ? `: “${r.reviewNote}”` : ""}`}

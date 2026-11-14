@@ -123,11 +123,17 @@ export type AppSchema = { tables: BaseTable[]; fields: BaseField[] };
 const DATA_TYPES = new Set<ElementType>(["number", "chart", "list", "kanban", "filter"]);
 const RECORD_SOURCES = new Set<ElementType>(["list", "kanban"]);
 
+/**
+ * `freeze` (the base's tables and fields) writes out the fields each list, kanban and detail
+ * shows where its settings say "the defaults". A published app is built this way, so a field
+ * added to a table later is not in the app until someone publishes again.
+ */
 export function buildAppDef(
   app: { name: string; icon: string | null },
   pages: { id: string; name: string; position: number; layout: InterfaceLayout }[],
   forms: { id: string; tableId: string; name: string; config: FormConfig }[],
   views: BaseView[],
+  freeze?: AppSchema,
 ): AppDef {
   const ordered = [...pages].sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1));
   const def: AppDef = {
@@ -163,6 +169,19 @@ export function buildAppDef(
           sorts: view.config.sorts ?? [],
         };
     }
+  if (freeze)
+    for (const page of def.pages)
+      page.layout.elements = page.layout.elements.map((el) => {
+        if (el.type !== "list" && el.type !== "kanban" && el.type !== "detail") return el;
+        const tableId = elementTableId(def, page, el);
+        const fields = tableFields(freeze, tableId);
+        const primaryId = primaryField(freeze, tableId)?.id ?? null;
+        const shown =
+          el.type === "detail"
+            ? detailFields(el, fields, primaryId)
+            : listColumns(el, fields, primaryId);
+        return { ...el, config: { ...el.config, fieldIds: shown.map((f) => f.id), frozen: true } };
+      });
   return def;
 }
 
@@ -264,7 +283,8 @@ export function listColumns(
   primaryId: string | null,
 ): BaseField[] {
   const chosen = pick(fields, el.config?.fieldIds).filter((f) => f.id !== primaryId);
-  return chosen.length ? chosen : autoColumns(fields, primaryId, el.type === "kanban" ? 0 : 4);
+  if (chosen.length || el.config?.frozen) return chosen;
+  return autoColumns(fields, primaryId, el.type === "kanban" ? 0 : 4);
 }
 
 /** The fields a detail shows under the record's name, in the table's order. */
@@ -275,7 +295,7 @@ export function detailFields(
 ): BaseField[] {
   const ids = el.config?.fieldIds;
   const shown = fields.filter((f) => f.type !== "button" && f.id !== primaryId);
-  return ids?.length ? shown.filter((f) => ids.includes(f.id)) : shown;
+  return ids?.length || el.config?.frozen ? shown.filter((f) => ids?.includes(f.id)) : shown;
 }
 
 /** The fields a detail lets people change: only types a form could ask for. */
