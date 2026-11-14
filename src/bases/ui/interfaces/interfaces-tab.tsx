@@ -1384,7 +1384,8 @@ function PageEditor({
             <div className="px-4 py-4 sm:px-6">
               <div
                 ref={canvas}
-                className="relative"
+                data-stacked={false}
+                className="group/grid relative"
                 style={{ height }}
                 onPointerDown={() => editing && setActive(null)}
               >

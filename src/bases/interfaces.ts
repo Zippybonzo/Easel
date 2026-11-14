@@ -171,7 +171,11 @@ export function filterFromControls(
  * Where a new element of this size goes: the first free slot reading left to right, top to
  * bottom, so it lands beside what is already there rather than below everything.
  */
-export function firstFit(elements: InterfaceElement[], w: number, h: number): { x: number; y: number } {
+export function firstFit(
+  elements: InterfaceElement[],
+  w: number,
+  h: number,
+): { x: number; y: number } {
   const bottom = Math.max(0, ...elements.map((e) => e.y + e.h));
   for (let y = 0; y <= bottom; y++)
     for (let x = 0; x + w <= GRID_COLUMNS; x++)

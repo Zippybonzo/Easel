@@ -585,7 +585,12 @@ async function copyPage(
         teamspaceId,
         databaseId,
         workspaceId,
-        title: `${source.title}${options.titleSuffix ?? " (copy)"}`,
+        // An untitled page's copy is named the way the page shows: "<first line> (copy)",
+        // else "Untitled (copy)", never " (copy)".
+        title:
+          options.titleSuffix === undefined
+            ? `${pageTitleText(source.title, source.firstLine)} (copy)`
+            : `${source.title}${options.titleSuffix}`,
         sortIndex: source.sortIndex + 1,
         createdBy: actorId,
         lastEditedBy: actorId,

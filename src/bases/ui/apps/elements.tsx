@@ -1054,7 +1054,8 @@ function ButtonElement({ el }: { el: PublicElement }) {
   // Sits on the bottom edge of its cell, level with a filter control placed beside it.
   const row = cn(
     "flex h-full items-end px-1 pb-1",
-    el.x > 0 && el.x + el.w >= GRID_COLUMNS && "md:justify-end",
+    // (not in a side panel, where everything is one column and buttons line up on the left)
+    el.x > 0 && el.x + el.w >= GRID_COLUMNS && "md:group-data-[stacked=false]/grid:justify-end",
   );
   const label = <span className="truncate">{el.label}</span>;
 
@@ -1101,6 +1102,8 @@ function ButtonElement({ el }: { el: PublicElement }) {
         else if (el.source) page.select(el.source, null);
       }
       runtime.refresh();
+      // An automation runs after the press; look again once it has had a moment to finish.
+      if (action.kind === "automation") setTimeout(runtime.refresh, 3000);
     } catch (e) {
       toast((e as Error).message || "That did not work", { tone: "error" });
     } finally {
@@ -1249,7 +1252,8 @@ export function PageGrid({ page, stacked = false }: { page: PublicPage; stacked?
   if (!elements.length) return <EmptyState compact title="This page is empty" className="py-16" />;
   return (
     <div
-      className={cn("flex flex-col gap-3", !stacked && "md:grid md:grid-cols-12")}
+      data-stacked={stacked}
+      className={cn("group/grid flex flex-col gap-3", !stacked && "md:grid md:grid-cols-12")}
       style={{ gridAutoRows: `minmax(${GRID_ROW}px, auto)` }}
     >
       {elements.map((el) => {
