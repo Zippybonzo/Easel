@@ -38,7 +38,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     title: "In search",
     rows: [
       { label: "Next or previous result", keys: [["↓"], ["↑"]] },
-      { label: "Step down, or up with Shift", keys: [["Mod", "K"]] },
+      { label: "Press again to move down the list (add Shift to move up)", keys: [["Mod", "K"]] },
       { label: "Open", keys: [["Enter"]] },
       { label: "Open in a new tab", keys: [["Mod", "Enter"]] },
       { label: "Look inside the highlighted page", keys: [["→"]] },
