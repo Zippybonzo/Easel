@@ -117,7 +117,7 @@ export function GrafanaSettings() {
       title: "Disconnect Grafana?",
       description:
         "Grafana charts on pages stop loading until it is connected again. Their queries are kept.",
-      confirmLabel: "Disconnect",
+      confirmLabel: "Disconnect Grafana",
     });
     if (!ok) return;
     setBusy("remove");

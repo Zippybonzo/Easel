@@ -55,7 +55,12 @@ const CALM = [
 ];
 
 export function suggestIcon(title: string, roll = Math.random()): string {
+  return iconFromWords(title) ?? CALM[Math.floor(roll * CALM.length) % CALM.length]!;
+}
+
+/** The emoji a title's words call for ("Design" → 🎨), or null when none of them says what it is. */
+export function iconFromWords(title: string): string | null {
   const text = title.toLowerCase();
   for (const [pattern, emoji] of BY_WORD) if (pattern.test(text)) return emoji;
-  return CALM[Math.floor(roll * CALM.length) % CALM.length]!;
+  return null;
 }

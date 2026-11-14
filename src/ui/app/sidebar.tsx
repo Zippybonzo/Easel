@@ -1,12 +1,12 @@
 "use client";
 
 import { SidebarViewItem } from "@/database/ui/sidebar-view-item";
-import { pageTitleText } from "@/lib/page-title";
 import { cn } from "@/lib/cn";
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { INBOX_PANEL_ID } from "@/lib/inbox";
 import { formatCombo } from "@/lib/keyboard";
 import type { MenuInput } from "@/lib/menu-entries";
+import { pageTitleText } from "@/lib/page-title";
 import { isWorkspaceHome, isWorkspaceScreen, workspacePath } from "@/lib/paths";
 import {
   MAX_RECENTS,
@@ -75,7 +75,7 @@ import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { PageIcon } from "../page-icon";
 import { PageTitle } from "../page-title";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover";
-import { DatabaseTemplatesHost, openDatabaseTemplates } from "../templates/database-picker";
+import { DatabaseTemplatesHost } from "../templates/database-picker";
 import { TemplatesHost, openTemplates } from "../templates/host";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
@@ -87,10 +87,12 @@ import { HeaderButton } from "./header-button";
 import { patchInbox } from "./inbox-store";
 import { MoveToHost } from "./move-to-host";
 import { announceNavigation, peekNavigation } from "./nav-intent";
+import { offerDatabaseTemplates } from "./new-database";
 import { NEW_PAGE_COMBO } from "./new-page-key";
 import { LinkContextMenu, PageContextMenu, PageMenuBody, useLinkActions } from "./page-actions";
 import { useWorkspace } from "./providers";
 import { type Shortcut, removeShortcut, singularLabel, useShortcuts } from "./shortcuts";
+import { useLeaveTeamspace } from "./teamspace-leave";
 
 // Shortcuts saved before labels were made singular still read "New Tasks"; tidy them on display.
 const shortcutLabel = (s: Shortcut) =>
@@ -804,14 +806,8 @@ export const Sidebar = memo(function Sidebar({
   }, [createPage]);
 
   const createDatabase = useCallback(
+    // A blank table at once, the same as "New database inside"; templates are one click away.
     async (container: Container) => {
-      if (container.parentType !== "database") {
-        openDatabaseTemplates({
-          parentType: container.parentType,
-          parentId: container.parentId,
-        });
-        return;
-      }
       try {
         const created = await apiPost<{ databaseId: string }>("/api/databases", {
           ...container,
@@ -819,6 +815,11 @@ export const Sidebar = memo(function Sidebar({
           layout: "table",
         });
         showCreated(created.databaseId, "database", container);
+        if (container.parentType !== "database")
+          offerDatabaseTemplates(toast, created.databaseId, {
+            parentType: container.parentType,
+            parentId: container.parentId,
+          });
       } catch (e) {
         toast((e as Error).message || "Could not create the database", { tone: "error" });
       }
@@ -2295,21 +2296,14 @@ function TeamspaceMenuBody({
   onRefresh: () => Promise<void>;
   toast: Notify;
 }) {
-  const { user, workspace } = useWorkspace();
+  const { workspace } = useWorkspace();
   const links = useLinkActions();
   const router = useRouter();
   const member = !!ts.role;
 
-  const leave = async () => {
-    try {
-      await apiDelete(`/api/teamspaces/${ts.id}/members/${user.id}`);
-    } catch (e) {
-      toast((e as Error).message || "Couldn't leave the teamspace", { tone: "error" });
-      return;
-    }
-    toast(`You left ${ts.name}`);
-    await onRefresh();
-  };
+  // Same as everywhere else: at once with Undo when you could come straight back, else asks.
+  const leaveTeamspace = useLeaveTeamspace();
+  const leave = () => leaveTeamspace(ts, onRefresh);
 
   const entries: MenuInput[] = [
     {
@@ -2656,6 +2650,8 @@ const TreeItem = memo(function TreeItem({
       setOpen(true);
       announceNavigation({ id, title: kind === "database" ? "Untitled" : "", icon: null, kind });
       router.push(`/${id}`);
+      if (kind === "database" && childParentType === "page")
+        offerDatabaseTemplates(toast, id, { parentType: "page", parentId: node.id });
       await loadChildren();
       await onRefresh();
     } catch (e) {
@@ -2834,11 +2830,7 @@ const TreeItem = memo(function TreeItem({
                 <AddMenu
                   label={`Add a page inside ${pageTitleText(node.title, node.firstLine)}`}
                   onCreatePage={() => void addChild("page")}
-                  onCreateDatabase={() =>
-                    node.kind === "database"
-                      ? void addChild("database")
-                      : openDatabaseTemplates({ parentType: "page", parentId: node.id })
-                  }
+                  onCreateDatabase={() => void addChild("database")}
                   onCreateBase={
                     node.kind === "database"
                       ? undefined

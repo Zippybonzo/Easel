@@ -1301,7 +1301,9 @@ describe("PageDocument first line and discard check", () => {
   beforeAll(prepareSchema);
 
   const pageRow = (pageId: string) =>
-    env.DB.prepare("INSERT OR REPLACE INTO pages (id, title, workspace_id, updated_at) VALUES (?, '', 'ws-a', '2026-01-01')")
+    env.DB.prepare(
+      "INSERT OR REPLACE INTO pages (id, title, workspace_id, updated_at) VALUES (?, '', 'ws-a', '2026-01-01')",
+    )
       .bind(pageId)
       .run();
 
@@ -1343,9 +1345,12 @@ describe("PageDocument first line and discard check", () => {
     appendToGroup(client.doc, "too late");
     expect(await waitFor(async () => client.denied.length > 0)).toBe(true);
     expect(client.denied[0]).toContain("Trash");
-    await runInDurableObject(stubFor("page-unused"), async (_i: unknown, state: DurableObjectState) => {
-      expect(hasText(storedDoc(state), "too late")).toBe(false);
-    });
+    await runInDurableObject(
+      stubFor("page-unused"),
+      async (_i: unknown, state: DurableObjectState) => {
+        expect(hasText(storedDoc(state), "too late")).toBe(false);
+      },
+    );
     client.close();
     await reopen("page-unused");
   });
@@ -1416,14 +1421,17 @@ describe("PageDocument first line and discard check", () => {
 
   it("says no once a file was placed on the page", async () => {
     await pageRow("page-file");
-    await runInDurableObject(stubFor("page-file"), async (_i: unknown, state: DurableObjectState) => {
-      state.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS file_claims (seq INTEGER PRIMARY KEY AUTOINCREMENT, file_id TEXT, user_id TEXT, UNIQUE (file_id, user_id))",
-      );
-      state.storage.sql.exec(
-        "INSERT INTO file_claims (file_id, user_id) VALUES ('01HZZZZZZZZZZZZZZZZZZZZZZZ', 'creator')",
-      );
-    });
+    await runInDurableObject(
+      stubFor("page-file"),
+      async (_i: unknown, state: DurableObjectState) => {
+        state.storage.sql.exec(
+          "CREATE TABLE IF NOT EXISTS file_claims (seq INTEGER PRIMARY KEY AUTOINCREMENT, file_id TEXT, user_id TEXT, UNIQUE (file_id, user_id))",
+        );
+        state.storage.sql.exec(
+          "INSERT INTO file_claims (file_id, user_id) VALUES ('01HZZZZZZZZZZZZZZZZZZZZZZZ', 'creator')",
+        );
+      },
+    );
     expect(await check("page-file", "creator")).toEqual({ ok: false, reason: "files" });
   });
 

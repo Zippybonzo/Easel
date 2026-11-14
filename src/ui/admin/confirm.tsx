@@ -75,7 +75,20 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent maxWidth={440}>
+      <DialogContent
+        maxWidth={440}
+        // The reason box when there is one, else the confirming button, so Enter (or
+        // Ctrl+Enter in the reason) does it and Escape cancels.
+        onOpenAutoFocus={(event) => {
+          const root = event.currentTarget as HTMLElement;
+          const target =
+            root.querySelector<HTMLElement>("textarea, input:not([type=hidden])") ??
+            root.querySelector<HTMLElement>("[data-confirm]");
+          if (!target) return;
+          event.preventDefault();
+          target.focus();
+        }}
+      >
         <DialogHeader title={title} description={description} />
         <DialogBody>
           {children}
@@ -119,6 +132,7 @@ export function ConfirmDialog({
             Cancel
           </Button>
           <Button
+            data-confirm
             variant={destructive ? "dangerFill" : "primary"}
             onClick={submit}
             loading={busy}

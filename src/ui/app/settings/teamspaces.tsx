@@ -33,6 +33,7 @@ import { EntriesContextMenu, MenuEntries } from "@/ui/menu-entries";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
+import { offerUndo } from "@/ui/undo";
 import { useEffect, useState } from "react";
 import { useWorkspace } from "../providers";
 import {
@@ -402,14 +403,26 @@ export function TeamspacesAdmin({ members }: { members: MemberLite[] }) {
       );
   };
 
-  const setArchived = async (ts: AdminTeamspace, archived: boolean) => {
+  const setArchived = async (
+    ts: AdminTeamspace,
+    archived: boolean,
+    restoreDefaults?: string[],
+  ): Promise<void> => {
     try {
       await apiPatch(`/api/teamspaces/${ts.id}`, { archived });
       setList((prev) => (prev ?? []).map((t) => (t.id === ts.id ? { ...t, archived } : t)));
-      if (archived && defaults.includes(ts.id))
-        await update({ defaultTeamspaceIds: defaults.filter((id) => id !== ts.id) });
+      const wasDefault = archived && defaults.includes(ts.id);
+      const before = defaults;
+      if (wasDefault) await update({ defaultTeamspaceIds: defaults.filter((id) => id !== ts.id) });
+      if (restoreDefaults) await update({ defaultTeamspaceIds: restoreDefaults });
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
-      toast(archived ? `${ts.name} archived` : `${ts.name} restored`);
+      // Archiving hides it from everyone, so Undo is right there (a default comes back too).
+      if (archived)
+        offerUndo(toast, {
+          done: `${ts.name} archived`,
+          undo: () => setArchived(ts, false, wasDefault ? before : undefined),
+        });
+      else if (!restoreDefaults) toast(`${ts.name} restored`);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Could not update the teamspace", {
         tone: "error",

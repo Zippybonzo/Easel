@@ -282,6 +282,43 @@ export async function deleteComment(
   return { threadDeleted: isRoot, pageId: existing.pageId };
 }
 
+/**
+ * Undo for `deleteComment`: brings back exactly what that delete stamped (the comment, or a
+ * thread's comments with the root's `deleted_at`), so replies deleted earlier stay deleted.
+ * Only within a day of the delete; after that it is treated as gone.
+ */
+export async function restoreComment(
+  commentId: string,
+): Promise<{ pageId: string; restored: number }> {
+  const existing = await db().query.comments.findFirst({ where: eq(comments.id, commentId) });
+  if (!existing?.deletedAt) throw notFound("Comment not found");
+  if (Date.now() - Date.parse(existing.deletedAt) > RESTORE_WINDOW_MS)
+    throw notFound("This comment can no longer be restored");
+  if (existing.id !== existing.threadId) {
+    const root = await db().query.comments.findFirst({
+      where: eq(comments.id, existing.threadId),
+    });
+    if (!root || root.deletedAt) throw notFound("The thread this was in was deleted");
+  }
+  const isRoot = existing.id === existing.threadId;
+  const now = nowIso();
+  const result = await db()
+    .update(comments)
+    .set({ deletedAt: null, updatedAt: now })
+    .where(
+      isRoot
+        ? and(
+            eq(comments.pageId, existing.pageId),
+            eq(comments.threadId, existing.threadId),
+            eq(comments.deletedAt, existing.deletedAt),
+          )
+        : eq(comments.id, commentId),
+    );
+  return { pageId: existing.pageId, restored: (result as any)?.meta?.changes ?? 1 };
+}
+
+const RESTORE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 export async function resolveThread(
   pageId: string,
   threadId: string,

@@ -1,4 +1,10 @@
-import { FIRST_LINE_STORED, clipLine, firstLineOf, pageTitle, pageTitleText } from "@/lib/page-title";
+import {
+  FIRST_LINE_STORED,
+  clipLine,
+  firstLineOf,
+  pageTitle,
+  pageTitleText,
+} from "@/lib/page-title";
 import { describe, expect, it } from "vitest";
 
 const p = (...content: unknown[]) => ({ type: "paragraph", content, children: [] });
@@ -85,7 +91,9 @@ describe("clipLine", () => {
     expect(clipLine("Short", 10)).toBe("Short");
   });
   it("cuts at a word boundary with an ellipsis", () => {
-    expect(clipLine("The quick brown fox jumps over the lazy dog", 20)).toBe("The quick brown fox…");
+    expect(clipLine("The quick brown fox jumps over the lazy dog", 20)).toBe(
+      "The quick brown fox…",
+    );
   });
   it("does not leave dangling punctuation before the ellipsis", () => {
     expect(clipLine("Hello, world, and everyone else here", 14)).toBe("Hello, world…");

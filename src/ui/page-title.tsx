@@ -23,11 +23,10 @@ export function PageTitle({
   const shown = pageTitle(title, firstLine, max);
   return (
     <span
-      className={cn(
-        className,
-        shown.fallback && (mutedClassName ?? "text-[var(--text-tertiary)]"),
-      )}
-      data-title-fallback={shown.fallback ? (shown.untitled ? "untitled" : "first-line") : undefined}
+      className={cn(className, shown.fallback && (mutedClassName ?? "text-[var(--text-tertiary)]"))}
+      data-title-fallback={
+        shown.fallback ? (shown.untitled ? "untitled" : "first-line") : undefined
+      }
     >
       {shown.text}
     </span>

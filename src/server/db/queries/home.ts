@@ -1,5 +1,5 @@
-import { pageTitle } from "@/lib/page-title";
 import { payloadSnippet } from "@/lib/inbox";
+import { pageTitle } from "@/lib/page-title";
 import { DAY } from "@/lib/time";
 import {
   FRECENCY_WINDOW_DAYS,

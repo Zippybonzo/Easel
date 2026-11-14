@@ -81,6 +81,7 @@ export function MenuItem({
   children,
   icon,
   shortcut,
+  hint,
   description,
   destructive,
   className,
@@ -88,6 +89,8 @@ export function MenuItem({
 }: DropdownMenu.DropdownMenuItemProps & {
   icon?: ReactNode;
   shortcut?: string;
+  /** A quiet word at the end of the row, such as "Last used". */
+  hint?: string;
   description?: ReactNode;
   destructive?: boolean;
 }) {
@@ -109,6 +112,8 @@ export function MenuItem({
             <span className="ml-3 shrink-0 text-[12px] text-[var(--text-tertiary)]">
               {formatCombo(shortcut)}
             </span>
+          ) : hint ? (
+            <span className="ml-3 shrink-0 text-[12px] text-[var(--text-tertiary)]">{hint}</span>
           ) : null
         }
       >

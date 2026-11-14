@@ -545,6 +545,9 @@ describe("what a visitor can write", () => {
   });
 
   it("creates records through the form as published, validated like any form", async () => {
+    const empty = await post(pubSubmit, EL.form, { answers: {} });
+    expect(empty.status).toBe(422);
+    expect(empty.body.error.details.errors._form).toBeTruthy();
     const missing = await post(pubSubmit, EL.form, { answers: { [f.amount]: 5 } });
     expect(missing.status).toBe(422);
     expect(missing.body.error.details.errors[f.name]).toBeTruthy();

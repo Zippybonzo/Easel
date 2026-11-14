@@ -1,5 +1,6 @@
 "use client";
 
+import { viewerTimezone } from "@/database/properties/date";
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { TZ_COOKIE } from "./tz";
 
@@ -8,6 +9,20 @@ export function greetingFor(hour: number): string {
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
   return "Good evening";
+}
+
+function hourIn(zone: string): number {
+  try {
+    return Number(
+      new Intl.DateTimeFormat("en-GB", {
+        hour: "numeric",
+        hourCycle: "h23",
+        timeZone: zone,
+      }).format(new Date()),
+    );
+  } catch {
+    return new Date().getHours();
+  }
 }
 
 const subscribe = (onChange: () => void) => {
@@ -27,7 +42,8 @@ export function HomeGreeting({
 }) {
   const hour = useSyncExternalStore<number | null>(
     subscribe,
-    () => new Date().getHours(),
+    // In the person's own zone when they chose one (Settings), else the browser's.
+    () => hourIn(viewerTimezone()),
     () => serverHour,
   );
 

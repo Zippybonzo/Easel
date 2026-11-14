@@ -30,13 +30,27 @@ import {
 import { useOptionalWorkspace } from "./providers";
 
 type Target = MoveDestination;
-type Option = { target: Target; group: "recent" | "suggested" | "pages" };
+type Option = {
+  target: Target;
+  group: "recent" | "nearby" | "frequent" | "suggested" | "pages";
+};
 
 const GROUP_LABELS: Record<Option["group"], string> = {
   recent: "Recent",
-  suggested: "Suggested",
+  nearby: "Nearby",
+  frequent: "Visited often",
+  suggested: "Teamspaces",
   pages: "Pages",
 };
+
+type Places = { context: Target[]; frequent: Target[] };
+const NO_PLACES: Places = { context: [], frequent: [] };
+
+/** The page open in this tab, from its address (`/<page id>…`). */
+function openPageId(): string | null {
+  if (typeof location === "undefined") return null;
+  return /^\/([0-9A-HJKMNP-TV-Z]{26})/.exec(location.pathname)?.[1] ?? null;
+}
 
 const parentOf = (target: Target): MoveParent => ({
   parentType:
@@ -70,6 +84,8 @@ export function MoveToDialog({
   const [query, setQuery] = useState("");
   const [teamspaces, setTeamspaces] = useState<Target[] | null>(null);
   const [hits, setHits] = useState<Target[]>([]);
+  // Where the person is working and the pages they visit most (asked for on open).
+  const [places, setPlaces] = useState<Places | null>(null);
   // Where the page is now, so the remembered destinations leave it out. Until it is known (one
   // page) they wait, so Enter can't land on a move to where the page already is.
   const [current, setCurrent] = useState<{ known: boolean; parent: MoveParent | null }>({
@@ -109,6 +125,25 @@ export function MoveToDialog({
       )
       .catch(() => setTeamspaces([]));
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !ids.length) return;
+    let live = true;
+    setPlaces(null);
+    const here = openPageId();
+    apiGet<Places>(
+      `/api/move-places?ids=${encodeURIComponent(ids.join(","))}${here ? `&here=${here}` : ""}`,
+    )
+      .then((r) => {
+        if (live) setPlaces({ context: r.context ?? [], frequent: r.frequent ?? [] });
+      })
+      .catch(() => {
+        if (live) setPlaces(NO_PLACES);
+      });
+    return () => {
+      live = false;
+    };
+  }, [open, key]);
 
   useEffect(() => {
     if (!open) return;
@@ -192,21 +227,29 @@ export function MoveToDialog({
       }));
     // Until the page's place and the teamspaces are known there is nothing true to offer: the
     // list showed "Private pages" for a page already there, and Enter would have taken it.
-    if (!current.known || !teamspaces) return [];
-    const seen = new Set(recents.map(destinationKey));
-    // Where the page already is isn't a move.
-    const suggested = offeredDestinations(
-      [...teamspaces, { kind: "private", id: null, title: "Private pages", icon: null }],
-      current.parent,
-      ids,
-    );
+    if (!current.known || !teamspaces || !places) return [];
+    // In order: where you last moved things, where you are working, where you go most, then
+    // every teamspace and Private. Each place once, and never where the page already is.
+    const seen = new Set<string>();
+    const fresh = (list: Target[], group: Option["group"]): Option[] =>
+      offeredDestinations(list, current.parent, ids)
+        .filter((target) => {
+          const k = destinationKey(target);
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        })
+        .map((target) => ({ target, group }));
     return [
-      ...recents.map((target) => ({ target, group: "recent" as const })),
-      ...suggested
-        .filter((target) => !seen.has(destinationKey(target)))
-        .map((target) => ({ target, group: "suggested" as const })),
+      ...fresh(recents, "recent"),
+      ...fresh(places.context, "nearby"),
+      ...fresh(places.frequent, "frequent"),
+      ...fresh(
+        [...teamspaces, { kind: "private", id: null, title: "Private pages", icon: null }],
+        "suggested",
+      ),
     ];
-  }, [query, hits, teamspaces, recents, current, ids]);
+  }, [query, hits, teamspaces, places, recents, current, ids]);
 
   // The newest remembered destination is highlighted when it arrives, so Enter repeats it.
   const firstRecent = recents[0] ? destinationKey(recents[0]) : null;
@@ -390,7 +433,7 @@ export function MoveToDialog({
               </button>
             </Fragment>
           ))}
-          {!query.trim() && (!current.known || !teamspaces) ? (
+          {!query.trim() && (!current.known || !teamspaces || !places) ? (
             <div aria-hidden className="flex flex-col gap-1 px-2 py-1.5">
               {["46%", "34%", "40%"].map((width) => (
                 <div key={width} className="flex h-[26px] items-center gap-2">

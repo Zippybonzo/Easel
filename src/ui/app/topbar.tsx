@@ -37,7 +37,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactElement, memo, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarStack } from "../avatar";
-import { PageTitle } from "../page-title";
 import { Button } from "../button";
 import {
   Menu,
@@ -51,11 +50,13 @@ import {
   MenuTrigger,
 } from "../menu";
 import { PageIcon } from "../page-icon";
+import { PageTitle } from "../page-title";
 import { printPage } from "../print";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageBacklinksMenu, PageKnowledgeMenu } from "../wiki/page-menu";
+import { ExportMenuItems } from "./export-menu";
 import { onFirstLine } from "./first-line";
 import { announceNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu, usePageActions } from "./page-actions";
@@ -757,36 +758,7 @@ function TopbarImpl({
                   <MenuSub>
                     <MenuSubTrigger icon={<Download size={15} />}>Export</MenuSubTrigger>
                     <MenuSubContent>
-                      <MenuItem
-                        onSelect={() => window.open(`/api/pages/${page.id}/export?format=markdown`)}
-                      >
-                        Markdown
-                      </MenuItem>
-                      <MenuItem
-                        onSelect={() => window.open(`/api/pages/${page.id}/export?format=html`)}
-                      >
-                        HTML
-                      </MenuItem>
-                      <MenuItem onSelect={printPage}>PDF</MenuItem>
-                      {page.kind === "database" ? (
-                        <MenuItem
-                          onSelect={() =>
-                            window.open(
-                              `/api/databases/${page.id}/export.csv?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`,
-                            )
-                          }
-                        >
-                          CSV
-                        </MenuItem>
-                      ) : null}
-                      <MenuSeparator />
-                      <MenuItem
-                        onSelect={() =>
-                          window.open(`/api/pages/${page.id}/export?format=markdown&zip=1`)
-                        }
-                      >
-                        Everything (.zip)
-                      </MenuItem>
+                      <ExportMenuItems page={page} onPrint={printPage} />
                     </MenuSubContent>
                   </MenuSub>
                   {wordCount !== null || lastEditedAt ? (

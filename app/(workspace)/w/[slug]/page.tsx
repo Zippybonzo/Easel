@@ -12,6 +12,7 @@ import {
   upcomingPages,
 } from "@/server/db/queries/pages";
 import { requireShellContext } from "@/server/tenancy/shell";
+import { viewerFormat } from "@/server/user-format";
 import { HomeStarter } from "@/ui/app/home/home-starter";
 import { NeedsYou } from "@/ui/app/home/needs-you";
 import {
@@ -98,7 +99,11 @@ const UPCOMING_LIMIT = 8;
 
 export default async function HomePage() {
   const auth = await requireShellContext();
-  const zone = viewerZone((await cookies()).get(TZ_COOKIE)?.value);
+  // The person's own time zone, or (Automatic) the one their browser reported.
+  const viewer = await viewerFormat(auth.user.id);
+  const zone = viewer.zoneKnown
+    ? viewer.format.timeZone
+    : viewerZone((await cookies()).get(TZ_COOKIE)?.value);
   const now = new Date();
   const dayZone = zone ?? "UTC";
   const today = ymd(now, dayZone);

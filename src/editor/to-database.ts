@@ -38,7 +38,7 @@ const NUMBERISH = /^[-+]?[$£€]?\d[\d,.\s]*%?$/;
  * Whether a table without a header row still starts with one: two or more columns, every
  * cell filled in, all different, none of them a number, and something below in each column.
  */
-function looksLikeHeader(grid: string[][], width: number): boolean {
+export function looksLikeHeader(grid: string[][], width: number): boolean {
   const [first, ...rest] = grid;
   // One column of words reads as a list either way: keep every line.
   if (!first || !rest.length || width < 2) return false;

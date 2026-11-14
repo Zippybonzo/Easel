@@ -19,7 +19,7 @@ import { toPublicForm } from "@/bases/forms";
 import { type FilterState, type InterfaceElement, filterFromControls } from "@/bases/interfaces";
 import { operatorKind } from "@/bases/operators";
 import type { Attachment, BaseField, FilterGroup, RecordDTO, SortSpec } from "@/bases/types";
-import { lookupItemText } from "@/bases/values";
+import { isEmptyValue, lookupItemText } from "@/bases/values";
 import { badRequest, forbidden, notFound } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
 import { dispatchRun } from "./automations/dispatch";
@@ -381,6 +381,14 @@ export async function submitElement(
     throw forbidden("Only workspace members can use this form");
   const fields = tableFields(ctx.open.schema, form.tableId);
   const publicForm = toPublicForm(form.config, fields);
+  // An app's form does not add a record with nothing in it.
+  const filled = publicForm.fields.some((q) => !isEmptyValue(answers?.[q.fieldId]));
+  if (!filled)
+    return {
+      recordId: null,
+      errors: { _form: "Fill in at least one field before sending." },
+      thankYou: publicForm.thankYou,
+    };
   const result = await createFromForm(ctx.open, {
     formId: c.formId!,
     tableId: form.tableId,

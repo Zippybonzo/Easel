@@ -57,7 +57,11 @@ describe("untouchedVerdict", () => {
     ["already in Trash", { archived: true }, "archived"],
     ["made by someone else", { createdBy: "you" }, "not-creator"],
     ["with no known creator", { createdBy: null }, "not-creator"],
-    ["older than the window", { createdAt: new Date(NOW - DISCARD_WINDOW_MS - 1).toISOString() }, "too-old"],
+    [
+      "older than the window",
+      { createdAt: new Date(NOW - DISCARD_WINDOW_MS - 1).toISOString() },
+      "too-old",
+    ],
     ["with no creation time", { createdAt: null }, "too-old"],
     ["with an unreadable creation time", { createdAt: "yesterday" }, "too-old"],
     ["created in the future", { createdAt: new Date(NOW + 5 * 60_000).toISOString() }, "too-old"],

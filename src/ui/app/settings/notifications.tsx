@@ -1,6 +1,7 @@
 "use client";
 
-import { ApiError, apiPost } from "@/lib/fetcher";
+import { viewerTimezone } from "@/database/properties/date";
+import { ApiError, apiGet, apiPost } from "@/lib/fetcher";
 import { Button } from "@/ui/button";
 import { ChevronRight } from "@/ui/icons";
 import { Select, Switch } from "@/ui/inputs";
@@ -47,10 +48,34 @@ const KINDS: { key: string; label: string; description: string }[] = [
     description: "Someone invites you to a teamspace.",
   },
   { key: "export_ready", label: "Exports", description: "An export you asked for is ready." },
+  {
+    key: "workspace_approved",
+    label: "Workspace requests approved",
+    description: "A workspace you asked for is ready.",
+  },
+  {
+    key: "workspace_declined",
+    label: "Workspace requests declined",
+    description: "A workspace you asked for was turned down.",
+  },
 ];
 
+/** Only for platform admins, who are the ones asked. */
+const ADMIN_KINDS: typeof KINDS = [
+  {
+    key: "workspace_request",
+    label: "New workspace requests",
+    description: "Someone asks for a workspace and it needs an admin to answer.",
+  },
+];
+
+/** Kinds that only ever show in the inbox, never as a Discord message. */
+const IN_APP_ONLY = new Set(["workspace_request", "workspace_approved", "workspace_declined"]);
+
 const DM_PRIMARY = ["mention", "date_reminder"];
-const OTHER_DM = KINDS.filter((kind) => !DM_PRIMARY.includes(kind.key));
+const OTHER_DM = KINDS.filter(
+  (kind) => !DM_PRIMARY.includes(kind.key) && !IN_APP_ONLY.has(kind.key),
+);
 
 const DIGEST_OPTIONS = [
   { value: "off", label: "Off" },
@@ -63,13 +88,8 @@ const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => ({
   label: `${hour % 12 === 0 ? 12 : hour % 12}:00 ${hour < 12 ? "AM" : "PM"}`,
 }));
 
-const browserZone = (): string | undefined => {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
-  } catch {
-    return undefined;
-  }
-};
+/** The zone the digest hour is in: the person's own (Settings > Preferences), else the browser's. */
+const browserZone = (): string | undefined => viewerTimezone() || undefined;
 
 export function NotificationSettings({ prefs }: { prefs: any }) {
   const { toast } = useToast();
@@ -79,9 +99,14 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
   const [saved, setSaved] = useState(false);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const zone = useRef<string | undefined>(undefined);
+  const [platformAdmin, setPlatformAdmin] = useState(false);
 
   useEffect(() => {
     zone.current = browserZone();
+    // New workspace requests only reach platform admins, so only they see that switch.
+    apiGet<{ platformAdmin?: boolean }>("/api/onboarding/status")
+      .then((r) => setPlatformAdmin(!!r.platformAdmin))
+      .catch(() => {});
     return () => clearTimeout(savedTimer.current);
   }, []);
 
@@ -137,7 +162,7 @@ export function NotificationSettings({ prefs }: { prefs: any }) {
         ) : null}
       </div>
       <SettingsSection title="In Easel" description="What shows up in your inbox.">
-        {KINDS.map((kind) => (
+        {(platformAdmin ? [...KINDS, ...ADMIN_KINDS] : KINDS).map((kind) => (
           <SettingsRow
             key={kind.key}
             label={kind.label}

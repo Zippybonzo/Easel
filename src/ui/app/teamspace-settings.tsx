@@ -25,6 +25,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
+import { useUndoable } from "../undo";
 import { useWorkspace } from "./providers";
 import {
   SettingsEmpty,
@@ -43,6 +44,7 @@ import {
   TeamspaceIconButton,
   roleName,
 } from "./teamspace-fields";
+import { useLeaveTeamspace } from "./teamspace-leave";
 import { TeamspaceTile, teamspaceColorVars } from "./teamspace-tile";
 
 export type TeamspaceSettingsTab = "general" | "members" | "permissions" | "sidebar";
@@ -273,9 +275,10 @@ function GeneralTab({
   onChanged: () => void | Promise<void>;
 }) {
   const ts = detail.teamspace;
-  const { user, workspace } = useWorkspace();
+  const { workspace } = useWorkspace();
   const { toast } = useToast();
-  const confirm = useConfirm();
+  const undoable = useUndoable();
+  const leaveTeamspace = useLeaveTeamspace();
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
   const [name, setName] = useState(ts.name);
@@ -283,37 +286,29 @@ function GeneralTab({
   const settings = (next: Partial<TeamspaceSettings>) => patch({ settings: next });
 
   const leave = async () => {
-    const ok = await confirm({
-      title: `Leave “${ts.name}”?`,
-      description:
-        ts.access === "open"
-          ? "It leaves your sidebar. You can join again whenever you like."
-          : "It leaves your sidebar. Someone has to add you again before you can come back.",
-      confirmLabel: "Leave teamspace",
-    });
-    if (!ok) return;
     setLeaving(true);
     try {
-      await apiDelete(`/api/teamspaces/${ts.id}/members/${user.id}`);
-      toast(`You left ${ts.name}`);
-      onLeft();
-      await onChanged();
-    } catch (e) {
-      toast((e as Error).message || "Could not leave the teamspace", { tone: "error" });
+      if (await leaveTeamspace(ts, onChanged)) onLeft();
     } finally {
       setLeaving(false);
     }
   };
 
+  // Archiving only hides the teamspace, so it happens at once and Undo brings it back.
   const archive = async () => {
-    const ok = await confirm({
-      title: `Archive “${ts.name}”?`,
-      description:
-        "It leaves everyone’s sidebar. Its pages are kept, and workspace admins can restore it from Browse teamspaces.",
-      confirmLabel: "Archive teamspace",
+    const restore = () => apiPatch(`/api/teamspaces/${ts.id}`, { archived: false });
+    const ok = await undoable(() => apiPatch(`/api/teamspaces/${ts.id}`, { archived: true }), {
+      done: `${ts.name} archived`,
+      failed: "Couldn’t archive the teamspace",
+      undo: restore,
+      undoFailed: `Couldn’t restore ${ts.name}`,
+      afterUndo: () => {
+        window.dispatchEvent(new Event("easel:sidebar-refresh"));
+        return onChanged();
+      },
     });
     if (!ok) return;
-    await patch({ archived: true }, `${ts.name} archived`);
+    await onChanged();
     onLeft();
     router.push(`/w/${encodeURIComponent(workspace.slug)}`);
   };
@@ -483,6 +478,7 @@ function MembersTab({
 }) {
   const { toast } = useToast();
   const confirm = useConfirm();
+  const leaveTeamspace = useLeaveTeamspace();
   const { user } = useWorkspace();
   const ts = detail.teamspace;
   const [filter, setFilter] = useState("");
@@ -500,17 +496,22 @@ function MembersTab({
   };
 
   const remove = async (m: Member, self: boolean) => {
+    if (self) {
+      if (await leaveTeamspace(ts)) {
+        await reload().catch(() => {});
+        await onChanged();
+      }
+      return;
+    }
     const ok = await confirm({
-      title: self ? `Leave “${ts.name}”?` : `Remove “${memberName(m)}” from “${ts.name}”?`,
-      description: self
-        ? "It leaves your sidebar, and you lose the access it gave you."
-        : "They lose the access this teamspace gave them.",
-      confirmLabel: self ? "Leave teamspace" : "Remove member",
+      title: `Remove “${memberName(m)}” from “${ts.name}”?`,
+      description: "They lose the access this teamspace gave them.",
+      confirmLabel: "Remove member",
     });
     if (!ok) return;
     await run(
       () => apiDelete(`/api/teamspaces/${ts.id}/members/${m.user_id}`),
-      self ? `You left ${ts.name}` : `${memberName(m)} removed`,
+      `${memberName(m)} removed`,
     );
   };
 

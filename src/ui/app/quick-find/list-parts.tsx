@@ -70,6 +70,7 @@ export function EntryRow({
           icon={entry.command.icon}
           title={entry.command.title}
           query={entry.query}
+          detail={entry.command.badge}
           shortcut={entry.command.shortcut}
           onSelect={onSelect}
         />

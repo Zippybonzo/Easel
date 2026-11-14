@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/fetcher";
+import { SHARE_ROLES, readLastChoice, shareRoleFrom, writeLastChoice } from "@/lib/last-choice";
 import { type PagePeople, pagePeople } from "@/lib/page-people";
 import { rankPeople, readRecentPeople, rememberPickedPerson } from "@/lib/rank-people";
 import { relativeTime } from "@/lib/time";
@@ -220,6 +221,9 @@ export function ShareDialog({
       void reloadShares();
       return;
     }
+    // The role picked for someone is what the next one-click share gives (capped below Full).
+    if (role !== "none" && s.subjectType !== "everyone")
+      writeLastChoice("share-role", viewer.id, role);
     if (role === "none")
       toast(`Removed ${who}`, {
         action: {
@@ -263,15 +267,18 @@ export function ShareDialog({
     if (adding.current) return;
     adding.current = true;
     const row = { subjectType: c.kind, subjectId: c.id };
+    // The role you last gave someone, never more than Can edit; the toast says which.
+    const role = shareRoleFrom(readLastChoice("share-role", viewer.id, SHARE_ROLES));
     try {
-      await setRole(row, "edit");
+      await setRole(row, role);
       if (c.kind === "user") {
         rememberPickedPerson(workspace.id, c.id);
         setRecent(readRecentPeople(workspace.id));
       }
       setQuery("");
       setActive(0);
-      toast(`Shared with ${c.name}`, {
+      const label = ROLE_OPTIONS.find((o) => o.value === role)?.label ?? "";
+      toast(`Shared with ${c.name} · ${label}`, {
         action: {
           label: "Undo",
           onClick: () =>
@@ -713,11 +720,17 @@ const INVITE_ROLES = [
   { value: "edit", label: "Can edit" },
 ];
 
+const GUEST_ROLES = ["view", "comment", "edit"] as const;
+
 function GuestInvites({ pageId }: { pageId: string }) {
   const { toast } = useToast();
+  const { user } = useWorkspace();
   const [invites, setInvites] = useState<InviteRow[]>([]);
   const [open, setOpen] = useState(false);
-  const [role, setRole] = useState("view");
+  // Preselects the role this person last invited a guest with (Can view the first time).
+  const [role, setRole] = useState<string>(
+    () => readLastChoice("guest-role", user.id, GUEST_ROLES) ?? "view",
+  );
   const [discordId, setDiscordId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -746,6 +759,7 @@ function GuestInvites({ pageId }: { pageId: string }) {
         targetDiscordId: discordId.trim() || null,
       });
       setLink(res.link);
+      writeLastChoice("guest-role", user.id, role);
       setDiscordId("");
       await load();
     } catch (e) {

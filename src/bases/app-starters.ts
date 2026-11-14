@@ -232,7 +232,8 @@ export function buildStarter(
   // Tall enough for the record's name and one line per field, without a long empty card.
   const shownFields = fields.filter((f) => f.type !== "button" && f.id !== primary?.id).length;
   const detailHeight = Math.max(5, Math.min(14, Math.ceil((130 + shownFields * 36) / 56)));
-  const formHeight = Math.max(8, Math.min(20, 5 + Math.min(writable.length, 12) * 2));
+  // A form grows to fit its questions, so this only has to be no taller than it will be.
+  const formHeight = Math.max(6, Math.min(16, 3 + Math.min(writable.length, 12) * 2));
 
   if (kind === "portal")
     return {

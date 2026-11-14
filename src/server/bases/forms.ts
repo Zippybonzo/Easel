@@ -62,6 +62,8 @@ export async function createForm(open: OpenBase, tableId: string, name?: string)
   const id = newId();
   const token = `bf_${shortToken(16)}`;
   const config = defaultFormConfig(table.name, fieldsOf(open.schema, tableId));
+  // A record without its name is rarely what anyone wants, so the name starts out required.
+  for (const q of config.fields) if (q.fieldId === table.primaryFieldId) q.required = true;
   const now = nowIso();
   await open.store.run(
     `INSERT INTO ${open.store.table("_forms")} (id, table_id, name, config, token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,

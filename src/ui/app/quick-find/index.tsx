@@ -12,6 +12,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { openRequestWorkspace, useTenancyStatus } from "../../onboarding/tenancy-status";
 import { markOnboardingStep } from "../../onboarding/use-onboarding";
 import type { PageIconValue } from "../../page-icon";
 import { crumbFor } from "../../search/crumbs";
@@ -415,6 +416,10 @@ export function QuickFind({
   };
 
   // Commands keep their identity between renders; what they run is always the latest.
+  // Fetched in the background (shared with the workspace switcher); never holds up opening.
+  const tenancy = useTenancyStatus(300_000);
+  const adminPending = tenancy?.platformAdmin ? tenancy.pendingReview : null;
+  const canRequest = !!tenancy?.enabled;
   const latest = useRef({ createPage, createDatabase });
   latest.current = { createPage, createDatabase };
   const commands = useMemo(
@@ -432,8 +437,26 @@ export function QuickFind({
           onOpenChange(false);
           openShortcutsHelp();
         },
+        admin: tenancy?.platformAdmin ? { pending: adminPending } : null,
+        requestWorkspace: canRequest
+          ? () => {
+              onOpenChange(false);
+              // After the palette has closed and handed focus back, so the dialog keeps it.
+              setTimeout(openRequestWorkspace, 0);
+            }
+          : null,
       }),
-    [workspace.slug, isDarkNow, isMobile, go, onOpenChange, setTheme],
+    [
+      workspace.slug,
+      isDarkNow,
+      isMobile,
+      go,
+      onOpenChange,
+      setTheme,
+      tenancy?.platformAdmin,
+      adminPending,
+      canRequest,
+    ],
   );
 
   // ——— The list ———

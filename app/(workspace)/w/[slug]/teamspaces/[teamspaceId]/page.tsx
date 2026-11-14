@@ -5,9 +5,12 @@ import { getTeamspace, teamspaceMemberList } from "@/server/db/queries/teamspace
 import { resolveTeamspacePermission } from "@/server/permissions/targets";
 import { canManageTeamspace, joinOutcome } from "@/server/permissions/teamspace-rules";
 import { requireShellContext } from "@/server/tenancy/shell";
+import { BrowseTeamspacesButton, NotFoundChrome } from "@/ui/app/not-found-chrome";
 import { PageChrome } from "@/ui/app/shell";
 import { TeamspaceHome } from "@/ui/app/teamspace-home";
-import { notFound } from "next/navigation";
+import { Button } from "@/ui/button";
+import { StatusScreen } from "@/ui/status-screen";
+import Link from "next/link";
 
 export const metadata = { title: "Teamspace" };
 
@@ -25,7 +28,26 @@ export default async function TeamspaceHomePage({
     teamspace.workspaceId !== ctx.workspace.id ||
     (await resolveTeamspacePermission(ctx.user, teamspaceId)) === "none"
   )
-    notFound();
+    // Says "teamspace", not "page", and says nothing about whether this one exists.
+    return (
+      <>
+        <title>Teamspace not found · Easel</title>
+        <NotFoundChrome title="Teamspace not found" />
+        <StatusScreen
+          inShell
+          title="Teamspace not found"
+          description="It may have been archived or deleted, or it’s private and you’re not in it. Ask someone in it to add you."
+          actions={
+            <>
+              <BrowseTeamspacesButton />
+              <Button asChild variant="outline">
+                <Link href={workspacePath(ctx.workspace.slug)}>Go home</Link>
+              </Button>
+            </>
+          }
+        />
+      </>
+    );
   const [members, top, edits] = await Promise.all([
     teamspaceMemberList(teamspaceId),
     teamspaceTopLevel(teamspaceId, teamspace.settings),

@@ -105,7 +105,11 @@ describe("discarding a page that was never used", () => {
   });
 
   it("lands on the parent page when the page sat inside one", async () => {
-    const parent = await newPage("alice", { parentType: "teamspace", parentId: "ts", title: "Home" });
+    const parent = await newPage("alice", {
+      parentType: "teamspace",
+      parentId: "ts",
+      title: "Home",
+    });
     const id = await newPage("alice", { parentType: "page", parentId: parent });
     expect(await discard(id)).toEqual({ discarded: true, to: `/${parent}` });
     // The parent was used (it has a child, even a discarded one): it stays.
@@ -186,14 +190,24 @@ describe("discarding a page that was never used", () => {
   });
 
   it.each<[string, (id: string) => Promise<unknown>, string]>([
+    ["a title", (id) => exec("UPDATE pages SET title = 'Groceries' WHERE id = ?", [id]), "title"],
     [
-      "a title",
-      (id) => exec("UPDATE pages SET title = 'Groceries' WHERE id = ?", [id]),
-      "title",
+      "an icon",
+      (id) =>
+        exec(`UPDATE pages SET icon_json = '{"type":"emoji","emoji":"x"}' WHERE id = ?`, [id]),
+      "icon",
     ],
-    ["an icon", (id) => exec(`UPDATE pages SET icon_json = '{"type":"emoji","emoji":"x"}' WHERE id = ?`, [id]), "icon"],
-    ["a cover", (id) => exec(`UPDATE pages SET cover_json = '{"type":"gradient","id":"a"}' WHERE id = ?`, [id]), "cover"],
-    ["a description", (id) => exec("UPDATE pages SET description = 'later' WHERE id = ?", [id]), "description"],
+    [
+      "a cover",
+      (id) =>
+        exec(`UPDATE pages SET cover_json = '{"type":"gradient","id":"a"}' WHERE id = ?`, [id]),
+      "cover",
+    ],
+    [
+      "a description",
+      (id) => exec("UPDATE pages SET description = 'later' WHERE id = ?", [id]),
+      "description",
+    ],
     ["a lock", (id) => exec("UPDATE pages SET locked = 1 WHERE id = ?", [id]), "locked"],
     [
       "text in the stored body",
@@ -288,7 +302,9 @@ describe("discarding a page that was never used", () => {
     [
       "a template flag",
       (id) =>
-        exec(`UPDATE pages SET properties_cache_json = '{"__is_template":true}' WHERE id = ?`, [id]),
+        exec(`UPDATE pages SET properties_cache_json = '{"__is_template":true}' WHERE id = ?`, [
+          id,
+        ]),
       "template",
     ],
   ])("keeps a page with %s", async (_name, touch, reason) => {
@@ -324,7 +340,10 @@ describe("discarding a page that was never used", () => {
     await exec("UPDATE pages SET kind = 'database' WHERE id = ?", [id]);
     expect(await discard(id)).toEqual({ discarded: false, reason: "not-a-page" });
     const row = await newPage();
-    await exec("UPDATE pages SET parent_type = 'database', database_id = 'db' WHERE id = ?", [row]);
+    await exec(
+      "UPDATE pages SET parent_type = 'database', parent_id = ?, database_id = ? WHERE id = ?",
+      [id, id, row],
+    );
     expect((await discard(row)).discarded).toBe(false);
   });
 
@@ -433,7 +452,12 @@ describe("storedBodyBlank", () => {
     ["an empty list", "[]", "", true],
     ["one empty paragraph", JSON.stringify([{ type: "paragraph", content: [] }]), "", true],
     ["plain text", "[]", "hi", false],
-    ["a paragraph of spaces", JSON.stringify([{ type: "paragraph", content: [{ type: "text", text: " " }] }]), "", false],
+    [
+      "a paragraph of spaces",
+      JSON.stringify([{ type: "paragraph", content: [{ type: "text", text: " " }] }]),
+      "",
+      false,
+    ],
     ["a divider", JSON.stringify([{ type: "divider" }]), "", false],
     ["unreadable JSON", "{oops", "", false],
     ["not a list", "{}", "", false],

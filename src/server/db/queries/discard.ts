@@ -1,11 +1,7 @@
 import { isBlankDocument } from "@/lib/block-schema";
 import { workspacePath } from "@/lib/paths";
 import { nowIso } from "@/lib/time";
-import {
-  type UntouchedFacts,
-  type UntouchedReason,
-  untouchedVerdict,
-} from "@/lib/untouched-page";
+import { type UntouchedFacts, type UntouchedReason, untouchedVerdict } from "@/lib/untouched-page";
 import type { SessionUser } from "../../auth/session";
 import { env, waitUntil } from "../../cf";
 import { notifyPagesChanged } from "../../collab/pages-changed";
@@ -152,7 +148,13 @@ export type DiscardResult =
   | {
       discarded: false;
       /** Why not: a rule reason, or "body:<why>" from the Durable Object, or "body-unproven". */
-      reason: UntouchedReason | "not-found" | "no-access" | "body-unproven" | "changed" | `body:${string}`;
+      reason:
+        | UntouchedReason
+        | "not-found"
+        | "no-access"
+        | "body-unproven"
+        | "changed"
+        | `body:${string}`;
     };
 
 async function landingFor(row: FactsRow): Promise<string> {
@@ -190,7 +192,8 @@ export async function discardUntouchedPage(
   if (!body.ok)
     return {
       discarded: false,
-      reason: body.reason === "unavailable" || !body.reason ? "body-unproven" : `body:${body.reason}`,
+      reason:
+        body.reason === "unavailable" || !body.reason ? "body-unproven" : `body:${body.reason}`,
     };
 
   const at = nowIso();
@@ -262,7 +265,10 @@ export async function isDiscardedPage(pageId: string): Promise<boolean> {
     "SELECT archived, deleted_permanently_at FROM pages WHERE id = ?",
     [pageId],
   );
-  return !!row && isDiscarded({ archived: row.archived, deletedPermanentlyAt: row.deleted_permanently_at });
+  return (
+    !!row &&
+    isDiscarded({ archived: row.archived, deletedPermanentlyAt: row.deleted_permanently_at })
+  );
 }
 
 /** Whether a page patch puts anything into the page a person would miss. */

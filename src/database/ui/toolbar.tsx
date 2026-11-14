@@ -5,7 +5,6 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { useWorkspace } from "@/ui/app/providers";
 import { addShortcut, removeShortcut, singularLabel, useShortcuts } from "@/ui/app/shortcuts";
 import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
-import { useConfirm } from "@/ui/confirm";
 import {
   ArrowDownUp,
   Bookmark,
@@ -37,6 +36,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
+import { offerUndo } from "@/ui/undo";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatOperand } from "../filter-labels";
@@ -277,7 +277,6 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   const { openRow, members, pageRefs } = useDatabase();
   const fileInput = useRef<HTMLInputElement | null>(null);
   const { toast } = useToast();
-  const confirm = useConfirm();
   const [templates, setTemplates] = useState<{ id: string; title: string }[] | null>(null);
   const databaseId = store.database?.pageId;
   const defaultTemplateId = store.database?.defaultTemplateId ?? null;
@@ -351,20 +350,21 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
     }
   };
 
+  // A template is a page, so deleting it moves it to Trash at once and Undo brings it back.
   const deleteTemplate = async (templateId: string, title: string) => {
-    if (
-      !(await confirm({
-        title: `Delete the template “${title || "Untitled template"}”?`,
-        description: "Pages already created from it are kept.",
-        confirmLabel: "Delete template",
-      }))
-    )
-      return;
     try {
       await apiDelete(`/api/pages/${templateId}`);
       setTemplates((prev) => prev?.filter((t) => t.id !== templateId) ?? null);
       store.refresh();
-      toast("Template deleted");
+      offerUndo(toast, {
+        done: `Template “${title || "Untitled template"}” deleted`,
+        undo: () => apiPost(`/api/pages/${templateId}/restore`),
+        undoFailed: "Couldn’t restore the template",
+        afterUndo: async () => {
+          await loadTemplates();
+          store.refresh();
+        },
+      });
     } catch (e) {
       toast((e as Error).message || "Could not delete the template", { tone: "error" });
     }

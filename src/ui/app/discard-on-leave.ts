@@ -73,10 +73,11 @@ const isOpenHere = (pageId: string) =>
 /** Asks the server; on yes, the sidebar lets the page go. Failures change nothing. */
 async function requestDiscard(pageId: string, keepalive = false): Promise<void> {
   try {
-    const result = await api<{ discarded: boolean; to?: string }>(
-      `/api/pages/${pageId}/discard`,
-      { method: "POST", json: {}, keepalive },
-    );
+    const result = await api<{ discarded: boolean; to?: string }>(`/api/pages/${pageId}/discard`, {
+      method: "POST",
+      json: {},
+      keepalive,
+    });
     if (!result?.discarded) return;
     discarded.set(pageId, result.to ?? "/");
     window.dispatchEvent(new CustomEvent("easel:page-trashed", { detail: { id: pageId } }));

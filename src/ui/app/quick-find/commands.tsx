@@ -3,6 +3,7 @@
 import { workspacePath } from "@/lib/paths";
 import {
   Bell,
+  Building2,
   Calendar,
   Clock,
   Database,
@@ -13,6 +14,7 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   Sun,
   Table2,
   Trash2,
@@ -28,6 +30,8 @@ export type QuickCommand = {
   icon: ReactNode;
   /** Shown on the right, e.g. "mod+shift+l". */
   shortcut?: string;
+  /** A quiet note after the title, e.g. "3 waiting". */
+  badge?: string;
   run: () => void;
 };
 
@@ -46,6 +50,8 @@ export function buildCommands({
   createPage,
   createDatabase,
   openShortcuts,
+  admin,
+  requestWorkspace,
 }: {
   slug: string;
   isDark: boolean;
@@ -56,6 +62,10 @@ export function buildCommands({
   createPage: () => void;
   createDatabase: () => void;
   openShortcuts: () => void;
+  /** Platform admins only, with how many workspace requests wait for review. */
+  admin: { pending: number | null } | null;
+  /** Where people can ask for a workspace of their own. */
+  requestWorkspace: (() => void) | null;
 }): QuickCommand[] {
   const commands: QuickCommand[] = [
     {
@@ -154,6 +164,23 @@ export function buildCommands({
       run: () => go(workspacePath(slug, "search")),
     },
   ];
+  if (requestWorkspace)
+    commands.push({
+      id: "request-workspace",
+      title: "Request a workspace",
+      keywords: ["workspace", "new workspace", "create workspace", "request", "apply"],
+      icon: <Building2 size={15} />,
+      run: requestWorkspace,
+    });
+  if (admin)
+    commands.push({
+      id: "admin",
+      title: "Admin console",
+      keywords: ["admin", "platform", "requests", "review", "workspaces", "users"],
+      icon: <ShieldCheck size={15} />,
+      badge: admin.pending ? `${admin.pending} waiting` : undefined,
+      run: () => go("/admin"),
+    });
   if (!isMobile)
     commands.push({
       id: "shortcuts",

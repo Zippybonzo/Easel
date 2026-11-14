@@ -36,6 +36,7 @@ import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
+import { offerUndo } from "@/ui/undo";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { boardGroupableTypes, groupableTypes } from "../groups";
@@ -539,7 +540,7 @@ function LayoutOptions({
 }) {
   const { database, updateView } = store;
   const { readOnly } = useDatabase();
-  const confirm = useConfirm();
+  const { toast } = useToast();
   if (!database) return null;
   const options = view.options;
   const set = (patch: ViewOptions) => updateView({ options: patch });
@@ -782,18 +783,14 @@ function LayoutOptions({
             label="Remove all widgets"
             chevron={false}
             destructive
-            onClick={async () => {
-              if (
-                await confirm({
-                  title:
-                    count === 1
-                      ? "Remove the widget from this dashboard?"
-                      : `Remove all ${count} widgets from this dashboard?`,
-                  description: "The data they summarise is not affected.",
-                  confirmLabel: count === 1 ? "Remove widget" : "Remove widgets",
-                })
-              )
-                setDashboard({ ...dashboard, rows: [] });
+            // Only the view's layout changes, so it happens at once and Undo puts it back.
+            onClick={() => {
+              const before = dashboard;
+              setDashboard({ ...dashboard, rows: [] });
+              offerUndo(toast, {
+                done: count === 1 ? "Widget removed" : `${count} widgets removed`,
+                undo: async () => setDashboard(before),
+              });
             }}
           />
         ),
@@ -1110,7 +1107,7 @@ function SourcesPanel({
         : {
             title: `Remove “${name}” from this database?`,
             description: "Its views here are removed. The data source itself stays where it is.",
-            confirmLabel: "Remove",
+            confirmLabel: "Remove data source",
           },
     );
     if (!confirmed) return;

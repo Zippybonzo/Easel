@@ -4,6 +4,7 @@ import { compactPageStyle, resolvePageStyle, zPageStyle } from "@/lib/page-style
 import { zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
+import { carriesContent, isDiscardedPage, reviveDiscarded } from "@/server/db/queries/discard";
 import {
   archivePage,
   getPage,
@@ -11,7 +12,6 @@ import {
   requirePage,
   updatePage,
 } from "@/server/db/queries/pages";
-import { carriesContent, isDiscardedPage, reviveDiscarded } from "@/server/db/queries/discard";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import { setPageLock } from "@/server/durable-objects/client";
 import { syncPageFileRefs } from "@/server/files";

@@ -687,6 +687,8 @@ export function PageView({
     let timer: ReturnType<typeof setTimeout> | null = null;
     const read = () => {
       timer = null;
+      // Nothing to read until the editor has drawn the document (a skeleton has no blocks).
+      if (!root.querySelector(".bn-editor [data-content-type]")) return;
       if (editorHasContent(root)) touchedRef.current = true;
       const line = firstLineFromEditor(root);
       if (line === firstLineRef.current) return;

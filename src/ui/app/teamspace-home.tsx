@@ -204,7 +204,11 @@ export function TeamspaceHome({
                   style={{ boxShadow: "var(--shadow-card)" }}
                 >
                   <PageIcon icon={p.icon} size={22} kind={p.kind} />
-                  <PageTitle title={p.title} firstLine={p.firstLine} className="truncate text-[14px] font-medium" />
+                  <PageTitle
+                    title={p.title}
+                    firstLine={p.firstLine}
+                    className="truncate text-[14px] font-medium"
+                  />
                 </PageLink>
               ))}
             </div>
@@ -225,7 +229,11 @@ export function TeamspaceHome({
                       <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
                         <PageIcon icon={p.icon} size={16} kind={p.kind} />
                       </span>
-                      <PageTitle title={p.title} firstLine={p.firstLine} className="min-w-0 flex-1 truncate" />
+                      <PageTitle
+                        title={p.title}
+                        firstLine={p.firstLine}
+                        className="min-w-0 flex-1 truncate"
+                      />
                     </PageLink>
                   </li>
                 ))}
@@ -260,7 +268,11 @@ export function TeamspaceHome({
                       <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
                         <PageIcon icon={p.icon} size={16} kind={p.kind} />
                       </span>
-                      <PageTitle title={p.title} firstLine={p.firstLine} className="min-w-0 flex-1 truncate" />
+                      <PageTitle
+                        title={p.title}
+                        firstLine={p.firstLine}
+                        className="min-w-0 flex-1 truncate"
+                      />
                       <span className="shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
                         {p.editorName ? `${p.editorName} · ` : ""}
                         {relativeTime(p.editedAt)}

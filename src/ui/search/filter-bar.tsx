@@ -17,7 +17,7 @@ import {
   User,
   X,
 } from "@/ui/icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Avatar } from "../avatar";
 import { Button } from "../button";
 import { Input } from "../inputs";
@@ -119,12 +119,18 @@ export function FilterBar({
   const me = context.people.find((p) => p.id === context.me);
   const others = context.people.filter((p) => p.id !== context.me);
   const activeCount = activeFilterCount(filters);
-  const closeFocus = focusAfter
-    ? (event: Event) => {
-        event.preventDefault();
-        focusAfter();
-      }
-    : undefined;
+  // Choosing "Custom range…" hands focus to its popover, not back to the search field.
+  const toPopover = useRef(false);
+  const closeFocus = (event: Event) => {
+    if (toPopover.current) {
+      toPopover.current = false;
+      event.preventDefault();
+      return;
+    }
+    if (!focusAfter) return;
+    event.preventDefault();
+    focusAfter();
+  };
   // A click keeps the caret where it was (keyboard use moves focus as usual).
   const keepFocus = focusAfter ? (e: React.MouseEvent) => e.preventDefault() : undefined;
 
@@ -399,7 +405,10 @@ export function FilterBar({
               <MenuItem
                 icon={filters.edited === "custom" ? <Check size={14} /> : <Calendar size={14} />}
                 // After the menu has closed and handed focus back, so the popover keeps it.
-                onSelect={() => requestAnimationFrame(() => setCustomOpen(true))}
+                onSelect={() => {
+                  toPopover.current = true;
+                  setTimeout(() => setCustomOpen(true), 0);
+                }}
               >
                 Custom range…
               </MenuItem>
