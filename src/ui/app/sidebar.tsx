@@ -1349,18 +1349,19 @@ function InboxCrash({ onClose }: { onClose: () => void }) {
   return null;
 }
 
+/**
+ * The "+" on a section, teamspace or page row. Like Notion it makes a page in one click; a
+ * database, base or template is in the row's "…" and right-click menus.
+ */
 function AddMenu({
   onCreatePage,
-  onCreateDatabase,
-  onCreateBase,
-  onCreateFromTemplate,
   label,
   shortcut,
   className,
   children,
 }: {
   onCreatePage: () => void;
-  onCreateDatabase: () => void;
+  onCreateDatabase?: () => void;
   onCreateBase?: () => void;
   onCreateFromTemplate?: () => void;
   label: string;
@@ -1370,51 +1371,22 @@ function AddMenu({
   children: React.ReactNode;
 }) {
   return (
-    <Menu>
-      <Tooltip label={label} shortcut={shortcut}>
-        <MenuTrigger asChild>
-          <button
-            type="button"
-            data-no-drag
-            draggable={false}
-            className={className}
-            aria-label={label}
-          >
-            {children}
-          </button>
-        </MenuTrigger>
-      </Tooltip>
-      <MenuContent align="start" className="w-[220px]">
-        <MenuItem icon={<FileText size={15} />} description="An empty page" onSelect={onCreatePage}>
-          Page
-        </MenuItem>
-        <MenuItem
-          icon={<Database size={15} />}
-          description="From a template or empty"
-          onSelect={onCreateDatabase}
-        >
-          Database
-        </MenuItem>
-        {onCreateBase ? (
-          <MenuItem
-            icon={<Grid3X3 size={15} />}
-            description="Tables for data at scale"
-            onSelect={onCreateBase}
-          >
-            Base
-          </MenuItem>
-        ) : null}
-        {onCreateFromTemplate ? (
-          <MenuItem
-            icon={<LayoutTemplate size={15} />}
-            description="Start from a ready-made page"
-            onSelect={onCreateFromTemplate}
-          >
-            From template
-          </MenuItem>
-        ) : null}
-      </MenuContent>
-    </Menu>
+    <Tooltip label={label} shortcut={shortcut}>
+      <button
+        type="button"
+        data-no-drag
+        draggable={false}
+        className={className}
+        aria-label={label}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onCreatePage();
+        }}
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -1889,7 +1861,7 @@ function Section({
                 </Tooltip>
               ) : onCreatePage && onCreateDatabase ? (
                 <AddMenu
-                  label={`Add to ${title}`}
+                  label={`New page in ${title}`}
                   shortcut={id === "private" ? NEW_PAGE_COMBO : undefined}
                   onCreatePage={onCreatePage}
                   onCreateDatabase={onCreateDatabase}
@@ -2233,7 +2205,7 @@ function TeamspaceRow({
                 <MenuContent className="w-[240px]">{menu("dropdown")}</MenuContent>
               </Menu>
               <AddMenu
-                label={`Add to ${ts.name}`}
+                label={`New page in ${ts.name}`}
                 onCreatePage={() => onCreatePage(container)}
                 onCreateDatabase={() => onCreateDatabase(container)}
                 onCreateBase={() => requestBase(container)}
@@ -2720,18 +2692,19 @@ const TreeItem = memo(function TreeItem({
       variant={variant}
       open={false}
       onRename={startRename}
-      inside={
-        variant === "context"
-          ? {
-              page: () => void addChild("page"),
-              database: () => void addChild("database"),
-              base:
-                node.kind === "database"
-                  ? undefined
-                  : () => requestBase({ parentType: "page", parentId: node.id }),
-            }
-          : undefined
-      }
+      // The "+" only makes a page, so both menus carry every other kind of thing to add inside.
+      inside={{
+        page: () => void addChild("page"),
+        database: () => void addChild("database"),
+        base:
+          node.kind === "database"
+            ? undefined
+            : () => requestBase({ parentType: "page", parentId: node.id }),
+        template:
+          node.kind === "database"
+            ? undefined
+            : () => openTemplates({ parentType: "page", parentId: node.id }),
+      }}
     />
   );
 

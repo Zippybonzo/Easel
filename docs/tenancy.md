@@ -42,20 +42,67 @@ rule is why an owner or admin of one workspace has nothing in another.
 
 ### Requests
 
-Workspaces are created from requests, which a platform admin approves in the admin console
-(`/admin/requests`). Requests are only accepted once `MULTI_TENANCY=on`. There are two kinds, both
-sent from `/welcome` (also reachable from the workspace switcher):
+Workspaces are created from requests. Requests are only accepted once `MULTI_TENANCY=on`.
 
-- **Without Discord.** Anyone signed in, including password-only accounts, fills in a name and
-  address under **Create a workspace**. On approval the workspace has no Discord server, the
-  requester becomes its owner (`role_source = 'manual'`, `source = 'link'`), and people join with
-  invite links. No Discord call is made and no sync is queued.
-- **For a Discord server.** Someone who owns or manages a server adds the Easel bot to it and
-  requests a workspace for it. On approval the server owner becomes the workspace owner (a manager
-  becomes an admin) and the member sync starts.
+**Asking.** "Request a workspace" in the workspace switcher (or on `/welcome`) opens a dialog: a
+name, an address suggested from the name and checked as it is typed
+(`GET /api/onboarding/slug`), and an optional note on what it is for. Two kinds share the dialog:
+
+- **Invite links** (no Discord). Anyone signed in, including password-only accounts. On approval
+  the workspace has no Discord server, the requester becomes its owner (`role_source = 'manual'`,
+  `source = 'link'`), and people join with invite links. No Discord call is made.
+- **Discord server.** Someone who owns or manages a server adds the Easel bot and picks the server
+  (`GET /api/onboarding/guilds` lists each server's state). On approval the server owner becomes
+  the workspace owner (a manager becomes an admin) and the member sync starts.
 
 Each person can have three pending requests at a time, and addresses are reserved while a request
-is pending.
+is pending. A pending request shows in the switcher and on `/welcome`, where it can be withdrawn.
+Both poll `GET /api/onboarding/status` (every 60 s in the app, 15 s on `/welcome`, and when the tab
+comes back), so an answer shows up without a reload.
+
+**Reviewing.** Every platform admin (environment list and `platform_admins`, not banned, not the
+requester) gets an in-app notification. They can approve (one click, default limits) or decline
+(a reason the requester sees) from the Inbox, or from `/admin/requests`, which also offers
+"Approve with changes" (name, address, limits). The admin entry in the switcher shows the number
+waiting.
+
+- Approving claims the request with a conditional update (`status = 'pending'`) before creating
+  anything, so two admins at once, or a withdrawal at the same moment, produce exactly one outcome;
+  the loser is told who got there first. If creating the workspace then fails (the address was
+  taken meanwhile), the claim is released and the request stays pending.
+- When a request is answered or withdrawn, every admin's notification about it is marked read.
+- The requester gets `workspace_approved` (one click opens it) or `workspace_declined` (with the
+  reason). People who turned on Discord DMs also get a DM.
+
+**Automatic approval.** `platform_settings.auto_approve` (`{ enabled, maxPerPerson }`, off by
+default, set on the console's overview) approves invite-link requests straight away while the
+requester has fewer than `maxPerPerson` approved, undeleted workspaces. Discord server requests and
+anything over the cap still wait for a person. The audit row is `request.approve` with
+`actor_kind = 'system'` and `metadata.automatic`.
+
+### Platform notifications
+
+Notifications about the platform rather than a workspace live in `platform_notifications` (no
+`workspace_id`, so the tenancy enforcement triggers on `notifications` don't apply and people with
+no workspace can have them). `listNotifications`, `unreadCount`, `markRead` and `markUnread` merge
+them into every workspace's Inbox; `/welcome` shows the unread ones as notices.
+
+| Kind | To | Payload |
+|---|---|---|
+| `workspace_request` | each platform admin | `requestId, name, slug, guildName, message, requester` (actor: requester); listed with the request's live state |
+| `workspace_approved` | requester | `requestId, workspaceId, name, slug, automatic?`; listed with the workspace's current slug and status |
+| `workspace_declined` | requester | `requestId, name, slug, note` |
+
+### Admin console
+
+`/admin` renders inside the app shell of the workspace the admin was last in (sidebar, switcher,
+Inbox), with the console's sections as tabs; an admin with no workspace gets it on its own. It is
+reached from "Admin console" in the workspace switcher (platform admins only). Every action goes
+through `requirePlatformAdmin` and writes the audit log as before. Usage numbers come from the
+daily rollup when it is under two days old, otherwise they are counted live.
+
+People who open a workspace they belong to but can't use (suspended, or their access is paused)
+are sent to `/welcome?unavailable=<slug>`, which says why, instead of a "not found" page.
 
 ## Rollout
 

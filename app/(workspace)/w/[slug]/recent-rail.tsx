@@ -4,7 +4,7 @@ import { useScrollEdges } from "@/database/ui/use-scroll-edges";
 import { type ReactNode, useRef } from "react";
 
 /**
- * The Recently visited row. It scrolls sideways, so the edge with more cards past it fades
+ * The Jump back in row. It scrolls sideways, so the edge with more cards past it fades
  * (the same cue as a wide board) and touch scrolling snaps card by card.
  */
 export function RecentRail({ count, children }: { count: number; children: ReactNode }) {

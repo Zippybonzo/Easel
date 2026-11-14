@@ -11,6 +11,7 @@ import {
   ArrowLeftRight,
   Check,
   ChevronsUpDown,
+  Clock,
   Keyboard,
   LayoutTemplate,
   Link2,
@@ -18,14 +19,16 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  Search,
   Settings,
+  ShieldCheck,
   Sun,
   Trash2,
   UserPlus,
   Users,
 } from "@/ui/icons";
 import { useRouter } from "next/navigation";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { Avatar } from "../avatar";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../context-menu";
 import {
@@ -42,10 +45,22 @@ import {
 } from "../menu";
 import { ContextMenuEntries } from "../menu-entries";
 import { ShowGettingStartedItem } from "../onboarding/getting-started";
+import { RequestDetailsDialog, RequestWorkspaceHost } from "../onboarding/request-dialog";
+import {
+  type MyRequest,
+  type PlatformNotice,
+  openRequestWorkspace,
+  parsePayload,
+  useTenancyStatus,
+} from "../onboarding/tenancy-status";
+import { WorkspaceIcon } from "../onboarding/workspace-icon";
 import { Skeleton } from "../skeleton";
+import { useToast } from "../toast";
 import { useLinkActions } from "./page-actions";
 import { type Theme, useTheme, useWorkspace } from "./providers";
 import { openShortcutsHelp } from "./shortcuts-help";
+
+export { WorkspaceIcon };
 
 const openSettingsTab = (tab = "") =>
   window.dispatchEvent(new CustomEvent("easel:open-settings", { detail: tab }));
@@ -58,41 +73,6 @@ async function logOut() {
     await clearOfflineDocs().catch(() => {});
     window.location.assign("/login");
   }
-}
-
-export function WorkspaceIcon({
-  name,
-  iconFileId,
-  guildIcon,
-  size = 22,
-}: {
-  name: string;
-  iconFileId: string | null;
-  guildIcon?: string | null;
-  size?: number;
-}) {
-  const src = iconFileId ? `/api/files/${iconFileId}?v=thumb` : (guildIcon ?? null);
-  // A quarter of the side, like teamspace tiles, so a 16px icon is not a circle and a 34px one is not boxy.
-  const borderRadius = Math.max(4, Math.round(size * 0.25));
-  if (src) {
-    return (
-      <img
-        src={src}
-        alt=""
-        style={{ width: size, height: size, borderRadius }}
-        className="shrink-0 object-cover"
-      />
-    );
-  }
-  return (
-    <span
-      aria-hidden
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.55), borderRadius }}
-      className="flex shrink-0 items-center justify-center bg-[var(--accent-fill)] font-semibold leading-none text-white"
-    >
-      {(name.trim().slice(0, 1) || "?").toUpperCase()}
-    </span>
-  );
 }
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -167,6 +147,19 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
   const { list, failed, retry } = useWorkspaceList(open);
   const members = useMemberCount(open, workspace.id);
   const guest = user.role === "guest";
+  const status = useTenancyStatus();
+  const [details, setDetails] = useState<MyRequest | null>(null);
+  const [filter, setFilter] = useState("");
+  useTenancySignals(status, setDetails);
+  const pendingRequests = status?.requests.filter((r) => r.status === "pending") ?? [];
+  const reviewCount = status?.platformAdmin ? (status.pendingReview ?? 0) : 0;
+  const many = (list?.length ?? 0) > 8;
+  const shown =
+    list && many && filter.trim()
+      ? list.filter((w) =>
+          `${w.name} ${w.slug}`.toLowerCase().includes(filter.trim().toLowerCase()),
+        )
+      : list;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -199,165 +192,305 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
   const go = (sub: string) => router.push(workspacePath(workspace.slug, sub));
 
   return (
-    <Menu open={open} onOpenChange={setOpen}>
-      <MenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={`${workspace.name}, account and workspaces`}
-          className={cn(
-            "easel-hover flex min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-active)]",
-            mobile ? "h-11" : "h-9",
-          )}
-        >
-          <WorkspaceIcon
-            name={workspace.name}
-            iconFileId={workspace.iconFileId}
-            guildIcon={workspace.guildIcon}
-            size={22}
-          />
-          <span className="min-w-0 truncate text-[14px] font-medium">{workspace.name}</span>
-          <ChevronsUpDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
-          <span className="flex-1" />
-          <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={22} />
-        </button>
-      </MenuTrigger>
-      <MenuContent
-        className="w-[min(300px,calc(100vw-24px))]"
-        side="top"
-        align="start"
-        sideOffset={6}
+    <>
+      <Menu
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setFilter("");
+        }}
       >
-        <div className="flex items-center gap-2.5 px-2 pb-2 pt-1.5">
-          <WorkspaceIcon
-            name={workspace.name}
-            iconFileId={workspace.iconFileId}
-            guildIcon={workspace.guildIcon}
-            size={34}
-          />
-          <div className="min-w-0">
-            <div className="truncate text-[14px] font-semibold leading-5">{workspace.name}</div>
-            <div className="truncate text-[12px] leading-4 tabular-nums text-[var(--text-secondary)]">
-              {roleLabel(user.role)}
-              {members !== null ? ` · ${members} member${members === 1 ? "" : "s"}` : ""}
-            </div>
-          </div>
-        </div>
-        <MenuItem
-          icon={<Settings size={15} />}
-          shortcut={mobile ? undefined : "mod+,"}
-          onSelect={() => openSettingsTab()}
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`${workspace.name}, account and workspaces`}
+            className={cn(
+              "easel-hover flex min-w-0 flex-1 items-center gap-2 rounded-[8px] px-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-2px] data-[state=open]:bg-[var(--sidebar-active)]",
+              mobile ? "h-11" : "h-9",
+            )}
+          >
+            <WorkspaceIcon
+              name={workspace.name}
+              iconFileId={workspace.iconFileId}
+              guildIcon={workspace.guildIcon}
+              size={22}
+            />
+            <span className="min-w-0 truncate text-[14px] font-medium">{workspace.name}</span>
+            <ChevronsUpDown size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+            {reviewCount > 0 ? (
+              <span
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+                role="img"
+                aria-label={`${reviewCount} workspace ${reviewCount === 1 ? "request" : "requests"} to review`}
+              />
+            ) : null}
+            <span className="flex-1" />
+            <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={22} />
+          </button>
+        </MenuTrigger>
+        <MenuContent
+          className="w-[min(300px,calc(100vw-24px))]"
+          side="top"
+          align="start"
+          sideOffset={6}
         >
-          Settings
-        </MenuItem>
-        {guest ? null : (
-          <MenuItem icon={<UserPlus size={15} />} onSelect={() => openSettingsTab("members")}>
-            Invite members
-          </MenuItem>
-        )}
-        {guest ? null : (
-          <MenuItem icon={<LayoutTemplate size={15} />} onSelect={() => go("templates")}>
-            Templates
-          </MenuItem>
-        )}
-        <MenuItem icon={<Trash2 size={15} />} onSelect={() => go("trash")}>
-          Trash
-        </MenuItem>
-        {mobile ? null : (
-          <MenuItem icon={<Keyboard size={15} />} shortcut="mod+/" onSelect={openShortcutsHelp}>
-            Keyboard shortcuts
-          </MenuItem>
-        )}
-        <ShowGettingStartedItem />
-        <MenuSub>
-          <MenuSubTrigger icon={preference === "light" ? <Sun size={15} /> : <Moon size={15} />}>
-            <span className="flex items-center justify-between gap-2">
-              Appearance
-              <span className="text-[12px] font-normal text-[var(--text-tertiary)]">
-                {THEMES.find((t) => t.value === preference)?.label}
-              </span>
-            </span>
-          </MenuSubTrigger>
-          <MenuSubContent className="w-[160px]">
-            <MenuRadioGroup value={preference} onValueChange={(v) => setTheme(v as Theme)}>
-              {THEMES.map((t) => (
-                <MenuRadioItem key={t.value} value={t.value}>
-                  {t.label}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </MenuSubContent>
-        </MenuSub>
-        <MenuSeparator />
-        <div className="flex min-h-[30px] items-center gap-2 px-2">
-          <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
-          <div className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--text-tertiary)]">
-            {user.email || `@${user.username}`}
-          </div>
-        </div>
-        {list === null ? (
-          failed ? (
-            <MenuItem icon={<RefreshCw size={15} />} onSelect={retry}>
-              Couldn't load your workspaces. Try again
-            </MenuItem>
-          ) : (
-            <div className="flex min-h-[30px] items-center gap-2 px-2" aria-hidden>
-              <Skeleton className="h-5 w-5 shrink-0" radius={5} />
-              <Skeleton className="h-[12px] w-[45%]" />
+          <div className="flex items-center gap-2.5 px-2 pb-2 pt-1.5">
+            <WorkspaceIcon
+              name={workspace.name}
+              iconFileId={workspace.iconFileId}
+              guildIcon={workspace.guildIcon}
+              size={34}
+            />
+            <div className="min-w-0">
+              <div className="truncate text-[14px] font-semibold leading-5">{workspace.name}</div>
+              <div className="truncate text-[12px] leading-4 tabular-nums text-[var(--text-secondary)]">
+                {roleLabel(user.role)}
+                {members !== null ? ` · ${members} member${members === 1 ? "" : "s"}` : ""}
+              </div>
             </div>
-          )
-        ) : (
-          list.map((w, i) => {
-            const current = w.id === workspace.id;
-            const note = pausedNote(w);
-            return (
-              <MenuItem
-                key={w.id}
-                disabled={!!note && !current}
-                aria-current={current ? "true" : undefined}
-                onSelect={() => {
-                  if (!current) switchTo(w);
-                }}
-              >
-                <span className="flex items-center gap-2">
-                  <WorkspaceIcon
-                    name={w.name}
-                    iconFileId={w.iconFileId}
-                    guildIcon={w.guildIcon}
-                    size={20}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px]">{w.name}</span>
-                    {note ? (
-                      <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
-                        {note}
-                      </span>
-                    ) : null}
-                  </span>
-                  {current ? (
-                    <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
-                  ) : i < 9 && !mobile ? (
-                    <span
-                      suppressHydrationWarning
-                      className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]"
-                    >
-                      {formatCombo(switchCombo(i + 1))}
-                    </span>
-                  ) : null}
+          </div>
+          <MenuItem
+            icon={<Settings size={15} />}
+            shortcut={mobile ? undefined : "mod+,"}
+            onSelect={() => openSettingsTab()}
+          >
+            Settings
+          </MenuItem>
+          {guest ? null : (
+            <MenuItem icon={<UserPlus size={15} />} onSelect={() => openSettingsTab("members")}>
+              Invite members
+            </MenuItem>
+          )}
+          {guest ? null : (
+            <MenuItem icon={<LayoutTemplate size={15} />} onSelect={() => go("templates")}>
+              Templates
+            </MenuItem>
+          )}
+          <MenuItem icon={<Trash2 size={15} />} onSelect={() => go("trash")}>
+            Trash
+          </MenuItem>
+          {mobile ? null : (
+            <MenuItem icon={<Keyboard size={15} />} shortcut="mod+/" onSelect={openShortcutsHelp}>
+              Keyboard shortcuts
+            </MenuItem>
+          )}
+          <ShowGettingStartedItem />
+          <MenuSub>
+            <MenuSubTrigger icon={preference === "light" ? <Sun size={15} /> : <Moon size={15} />}>
+              <span className="flex items-center justify-between gap-2">
+                Appearance
+                <span className="text-[12px] font-normal text-[var(--text-tertiary)]">
+                  {THEMES.find((t) => t.value === preference)?.label}
                 </span>
+              </span>
+            </MenuSubTrigger>
+            <MenuSubContent className="w-[160px]">
+              <MenuRadioGroup value={preference} onValueChange={(v) => setTheme(v as Theme)}>
+                {THEMES.map((t) => (
+                  <MenuRadioItem key={t.value} value={t.value}>
+                    {t.label}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubContent>
+          </MenuSub>
+          {status?.platformAdmin ? (
+            <MenuItem icon={<ShieldCheck size={15} />} onSelect={() => router.push("/admin")}>
+              <span className="flex items-center justify-between gap-2">
+                Admin console
+                {reviewCount > 0 ? (
+                  <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-bg)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--accent)]">
+                    {reviewCount}
+                    <span className="sr-only"> to review</span>
+                  </span>
+                ) : null}
+              </span>
+            </MenuItem>
+          ) : null}
+          <MenuSeparator />
+          <div className="flex min-h-[30px] items-center gap-2 px-2">
+            <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
+            <div className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--text-tertiary)]">
+              {user.email || `@${user.username}`}
+            </div>
+          </div>
+          {list === null ? (
+            failed ? (
+              <MenuItem icon={<RefreshCw size={15} />} onSelect={retry}>
+                Couldn't load your workspaces. Try again
               </MenuItem>
-            );
-          })
-        )}
-        <MenuItem icon={<Plus size={15} />} onSelect={() => window.location.assign("/welcome")}>
-          <span className="text-[var(--text-secondary)]">Join or create a workspace</span>
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem icon={<LogOut size={15} />} onSelect={() => void logOut()}>
-          Log out
-        </MenuItem>
-      </MenuContent>
-    </Menu>
+            ) : (
+              <div className="flex min-h-[30px] items-center gap-2 px-2" aria-hidden>
+                <Skeleton className="h-5 w-5 shrink-0" radius={5} />
+                <Skeleton className="h-[12px] w-[45%]" />
+              </div>
+            )
+          ) : (
+            <>
+              {many ? (
+                <div className="px-1 pb-1">
+                  <div className="relative">
+                    <Search
+                      size={14}
+                      aria-hidden
+                      className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)]"
+                    />
+                    <input
+                      value={filter}
+                      onChange={(e) => setFilter(e.target.value)}
+                      // The menu's own typeahead would take the letters and move focus away.
+                      onKeyDown={(e) => {
+                        if (e.key !== "Escape" && e.key !== "ArrowDown") e.stopPropagation();
+                      }}
+                      placeholder={`Find among ${list.length} workspaces`}
+                      aria-label="Find a workspace"
+                      className="h-7 w-full rounded-[6px] bg-[var(--bg-input)] pl-7 pr-2 text-[13px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]"
+                    />
+                  </div>
+                </div>
+              ) : null}
+              <div
+                className={
+                  many ? "easel-scroll max-h-[min(40vh,300px)] overflow-y-auto" : undefined
+                }
+              >
+                {shown?.length === 0 ? (
+                  <div className="px-2 py-1.5 text-[13px] text-[var(--text-tertiary)]">
+                    No workspace matches
+                  </div>
+                ) : null}
+                {(shown ?? []).map((w) => {
+                  const i = list.indexOf(w);
+                  const current = w.id === workspace.id;
+                  const note = pausedNote(w);
+                  return (
+                    <MenuItem
+                      key={w.id}
+                      disabled={!!note && !current}
+                      aria-current={current ? "true" : undefined}
+                      onSelect={() => {
+                        if (!current) switchTo(w);
+                      }}
+                    >
+                      <span className="flex items-center gap-2">
+                        <WorkspaceIcon
+                          name={w.name}
+                          iconFileId={w.iconFileId}
+                          guildIcon={w.guildIcon}
+                          size={20}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[14px]">{w.name}</span>
+                          {note ? (
+                            <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                              {note}
+                            </span>
+                          ) : null}
+                        </span>
+                        {current ? (
+                          <Check size={14} className="shrink-0 text-[var(--text-secondary)]" />
+                        ) : i < 9 && !mobile ? (
+                          <span
+                            suppressHydrationWarning
+                            className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]"
+                          >
+                            {formatCombo(switchCombo(i + 1))}
+                          </span>
+                        ) : null}
+                      </span>
+                    </MenuItem>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {pendingRequests.map((r) => (
+            <MenuItem key={r.id} onSelect={() => setDetails(r)}>
+              <span className="flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
+                >
+                  <Clock size={12} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px]">{r.name}</span>
+                  <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                    Waiting for approval
+                  </span>
+                </span>
+              </span>
+            </MenuItem>
+          ))}
+          <MenuItem icon={<Plus size={15} />} onSelect={openRequestWorkspace}>
+            <span className="text-[var(--text-secondary)]">Request a workspace</span>
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem icon={<LogOut size={15} />} onSelect={() => void logOut()}>
+            Log out
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <RequestWorkspaceHost />
+      <RequestDetailsDialog request={details} onOpenChange={(o) => !o && setDetails(null)} />
+    </>
   );
+}
+
+const seenNotices = new Set<string>();
+let noticesPrimed = false;
+
+/**
+ * Keeps the Inbox badge honest about platform notifications (a request to review, an answer to
+ * yours), and says so with a toast when one arrives while the app is open.
+ */
+function useTenancySignals(
+  status: ReturnType<typeof useTenancyStatus>,
+  openDetails: (request: MyRequest) => void,
+) {
+  const { unreadCount, setUnreadCount } = useWorkspace();
+  const { toast } = useToast();
+  const router = useRouter();
+  const lastUnread = useRef<number | null>(null);
+  useEffect(() => {
+    if (!status) return;
+    if (status.unread !== null && status.unread !== lastUnread.current) {
+      if (lastUnread.current !== null || status.unread !== unreadCount)
+        setUnreadCount(status.unread);
+      lastUnread.current = status.unread;
+    }
+    const fresh: PlatformNotice[] = [];
+    for (const n of status.notifications) {
+      if (seenNotices.has(n.id)) continue;
+      seenNotices.add(n.id);
+      if (noticesPrimed) fresh.push(n);
+    }
+    noticesPrimed = true;
+    if (fresh.some((n) => n.kind === "workspace_approved")) workspacesCache = null;
+    for (const n of fresh.slice(0, 3)) {
+      const payload = parsePayload(n.payload_json);
+      const name = String(payload.name ?? "your workspace");
+      if (n.kind === "workspace_approved") {
+        const slug = n.approved_workspace?.slug ?? String(payload.slug ?? "");
+        toast(`Your workspace ${name} is ready`, {
+          tone: "success",
+          duration: 10_000,
+          action: { label: "Open", onClick: () => window.location.assign(workspacePath(slug)) },
+        });
+      } else if (n.kind === "workspace_declined") {
+        const request = status.requests.find((r) => r.id === payload.requestId);
+        toast(`Your request for ${name} was declined`, {
+          duration: 10_000,
+          action: request ? { label: "Details", onClick: () => openDetails(request) } : undefined,
+        });
+      } else if (n.kind === "workspace_request") {
+        toast(`New workspace request: ${name}`, {
+          duration: 8_000,
+          action: { label: "Review", onClick: () => router.push("/admin/requests") },
+        });
+      }
+    }
+  }, [status]);
 }
 
 /** Right-click menu for the workspace button: the same destinations as its dropdown. */
@@ -437,9 +570,9 @@ function WorkspaceMenuBody() {
         { type: "separator" },
         {
           type: "item",
-          label: "Join or create a workspace",
+          label: "Request a workspace",
           icon: <Plus size={15} />,
-          onSelect: () => window.location.assign("/welcome"),
+          onSelect: openRequestWorkspace,
         },
       ],
     },

@@ -1,7 +1,7 @@
 import { json, route } from "@/server/api/handler";
 import { createInterface, listInterfaces } from "@/server/bases/interfaces";
 import { requireBase } from "@/server/bases/registry";
-import { readBody } from "@/server/bases/zod";
+import { readBody, zUlid } from "@/server/bases/zod";
 import { zLayout } from "@/server/bases/zod-interfaces";
 import { z } from "zod";
 
@@ -19,10 +19,11 @@ export const POST = route(async (request, { params }) => {
     z.object({
       name: z.string().max(120).default("Untitled page"),
       layout: zLayout.default({ elements: [] }),
+      appId: zUlid.nullable().optional(),
     }),
   );
   return json(
-    { interface: await createInterface(open, input.name, input.layout) },
+    { interface: await createInterface(open, input.name, input.layout, { appId: input.appId }) },
     { status: 201 },
   );
 });

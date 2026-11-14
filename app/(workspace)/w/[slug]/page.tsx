@@ -3,25 +3,39 @@ import { cn } from "@/lib/cn";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import { fileSrc } from "@/lib/upload";
+import { jumpBackIn, needsYou } from "@/server/db/queries/home";
 import { unreadCount } from "@/server/db/queries/notifications";
 import {
   favoritePages,
   onlyVisible,
-  recentPages,
   teammateEdits,
   upcomingPages,
 } from "@/server/db/queries/pages";
 import { requireShellContext } from "@/server/tenancy/shell";
+import { HomeStarter } from "@/ui/app/home/home-starter";
+import { NeedsYou } from "@/ui/app/home/needs-you";
+import {
+  type HomeSection,
+  dayOf as dayOfIn,
+  isAllDay,
+  nextDay,
+  orderHomeSections,
+  selectNeedsYou,
+  ymd,
+  zoneMidnight,
+} from "@/ui/app/home/rank";
+import { needsRow } from "@/ui/app/home/wording";
 import { PageLink } from "@/ui/app/page-link";
 import { Screen, ScreenSection } from "@/ui/app/screen";
 import { PageChrome } from "@/ui/app/shell";
 import { ArriveOnce } from "@/ui/arrive-once";
 import { gradientCss } from "@/ui/gradients";
-import { CalendarDays, Clock, Inbox, LayoutTemplate, Pencil, Search, Star } from "@/ui/icons";
+import { CalendarDays, History, Inbox, LayoutTemplate, Pencil, Search, Star } from "@/ui/icons";
 import { StarterCard } from "@/ui/onboarding/starter-card";
 import { PageIcon } from "@/ui/page-icon";
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { Fragment } from "react";
 import { HomeGreeting } from "./home-greeting";
 import { RecentRail } from "./recent-rail";
 import { TZ_COOKIE } from "./tz";
@@ -79,17 +93,7 @@ function viewerZone(raw: string | undefined): string | null {
   }
 }
 
-/** Y-M-D of an instant in a zone, for comparing calendar days. */
-const ymd = (date: Date, timeZone: string) =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-
-/** All-day dates are stored as UTC midnight; they read as that calendar day everywhere. */
-const isAllDay = (iso: string) => iso.endsWith("T00:00:00.000Z") || /^\d{4}-\d{2}-\d{2}$/.test(iso);
+const UPCOMING_LIMIT = 8;
 
 export default async function HomePage() {
   const auth = await requireShellContext();
@@ -97,26 +101,44 @@ export default async function HomePage() {
   const now = new Date();
   const dayZone = zone ?? "UTC";
   const today = ymd(now, dayZone);
+  const slug = auth.workspace.slug;
+  const inboxHref = workspacePath(slug, "inbox");
   // From the start of the viewer's day, so something due today (an all-day date is UTC
   // midnight) still shows this afternoon.
   const fromIso =
     `${today}T00:00:00.000Z` < now.toISOString() ? `${today}T00:00:00.000Z` : now.toISOString();
-  const [recent, favorites, upcoming, edits, unread] = await Promise.all([
-    recentPages(auth.user.id, 12, auth.workspace.id).then((rows) => onlyVisible(auth.user, rows)),
+  // Every read at once: Home is the most-loaded screen.
+  const [jump, favorites, upcomingAll, edits, unread, needsAll] = await Promise.all([
+    jumpBackIn(auth.user, auth.workspace.id, now, 12),
     favoritePages(auth.user.id, auth.workspace.id).then((rows) => onlyVisible(auth.user, rows)),
     upcomingPages(
       auth.user,
       fromIso,
       new Date(now.getTime() + 14 * 86400000).toISOString(),
-      8,
+      UPCOMING_LIMIT + 4,
       auth.workspace.id,
     ),
     teammateEdits(auth.user.id, auth.workspace.id, 24).then((rows) =>
       onlyVisible(auth.user, rows).then((visible) => visible.slice(0, 6)),
     ),
     unreadCount(auth.user.id, auth.workspace.id),
+    needsYou(auth.user, auth.workspace.id, {
+      now,
+      today,
+      zone: dayZone,
+      dayEnd: zoneMidnight(nextDay(today), dayZone),
+      inboxHref,
+      home: workspacePath(slug),
+    }),
   ]);
-  const slug = auth.workspace.slug;
+
+  const needs = selectNeedsYou(needsAll);
+  const needsRows = needs.shown.map((item) =>
+    needsRow(item, { now: now.getTime(), zone: dayZone, today }),
+  );
+  // A row already under Needs you (due today) isn't repeated under Upcoming.
+  const dueIds = new Set(needsAll.filter((i) => i.group === "due").map((i) => i.pageId));
+  const upcoming = upcomingAll.filter((p) => !dueIds.has(p.id)).slice(0, UPCOMING_LIMIT);
 
   const serverHour = zone
     ? Number(
@@ -129,7 +151,7 @@ export default async function HomePage() {
     : null;
   const tomorrow = ymd(new Date(now.getTime() + 86400000), dayZone);
   const weekEnd = ymd(new Date(now.getTime() + 7 * 86400000), dayZone);
-  const dayOf = (iso: string) => ymd(new Date(iso), isAllDay(iso) ? "UTC" : dayZone);
+  const dayOf = (iso: string) => dayOfIn(iso, dayZone);
   const relativeDay = (iso: string) => {
     const day = dayOf(iso);
     if (day === today) return "Today";
@@ -139,7 +161,10 @@ export default async function HomePage() {
       timeZone: isAllDay(iso) ? "UTC" : dayZone,
     }).format(new Date(iso));
   };
-  const thisWeek = upcoming.filter((page: any) => dayOf(page.value_date) <= weekEnd).length;
+  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: dayZone }).format(
+    now,
+  );
+  const thisWeek = upcoming.filter((page) => dayOf(page.value_date) <= weekEnd).length;
   const subline = zone ? (
     <>
       {new Intl.DateTimeFormat("en-GB", {
@@ -153,12 +178,7 @@ export default async function HomePage() {
   ) : null;
   const shortcuts = [
     { label: "Search", href: workspacePath(slug, "search"), icon: <Search size={16} /> },
-    {
-      label: "Inbox",
-      href: workspacePath(slug, "inbox"),
-      icon: <Inbox size={16} />,
-      badge: unread,
-    },
+    { label: "Inbox", href: inboxHref, icon: <Inbox size={16} />, badge: unread },
     { label: "Calendar", href: workspacePath(slug, "calendar"), icon: <CalendarDays size={16} /> },
     {
       label: "Templates",
@@ -166,6 +186,194 @@ export default async function HomePage() {
       icon: <LayoutTemplate size={16} />,
     },
   ];
+
+  const order = orderHomeSections({
+    needs: needsRows.length,
+    jump: jump.length,
+    upcoming: upcoming.length,
+    upcomingToday: upcoming.filter((page) => dayOf(page.value_date) === today).length,
+    edits: edits.length,
+    changedEdits: edits.filter((page: any) => page.changed_since_visit).length,
+    favorites: favorites.length,
+  });
+
+  const sections: Record<HomeSection, () => React.ReactNode> = {
+    needs: () => <NeedsYou rows={needsRows} hidden={needs.hidden} inboxHref={inboxHref} />,
+    starter: () => (
+      <HomeStarter
+        starter={<StarterCard userId={auth.user.id} workspaceId={auth.workspace.id} />}
+        templatesHref={workspacePath(slug, "templates")}
+        importHref={workspacePath(slug, "settings/import")}
+        canCreate={auth.role !== "guest"}
+      />
+    ),
+    jump: () => (
+      <ScreenSection title="Jump back in" icon={<History size={14} />}>
+        <RecentRail count={jump.length}>
+          {jump.map((page) => {
+            const style = coverStyle(page.cover_json);
+            const changed = changedSinceVisit(page, auth.user.id);
+            return (
+              <PageLink
+                key={page.id}
+                intent={{
+                  id: page.id,
+                  title: page.title ?? "",
+                  icon: parse(page.icon_json),
+                  kind: page.kind as never,
+                }}
+                className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
+                style={{ boxShadow: "var(--shadow-card)" }}
+              >
+                <div
+                  className="h-[44px] shrink-0 bg-[var(--bg-secondary)]"
+                  style={style}
+                  aria-hidden
+                />
+                {/* On the cover strip, ringed so it reads on any cover, which leaves the
+                    whole footer for who edited and when. */}
+                {changed ? (
+                  <ChangedDot className="absolute right-3 top-3 h-2 w-2 ring-2 ring-[var(--bg-primary)]" />
+                ) : null}
+                <div className="absolute left-4 top-[28px]">
+                  <PageIcon icon={parse(page.icon_json)} size={26} kind={page.kind as never} />
+                </div>
+                <div className="flex flex-1 flex-col justify-between px-4 pb-3 pt-6">
+                  <span className="line-clamp-2 text-[14px] font-semibold leading-[1.3]">
+                    {page.title || "Untitled"}
+                  </span>
+                  {changed ? (
+                    // One line: "Sam edited 2h". A long name gives way (ellipsis) before the
+                    // time does; the full sentence is in the tooltip.
+                    <span
+                      className="flex h-[18px] min-w-0 text-[12px] leading-[18px] text-[var(--text-secondary)]"
+                      title={`${page.editor_name} edited this ${relativeTime(page.last_edited_at!)}, since your last visit`}
+                    >
+                      <span className="min-w-0 truncate">{shortName(page.editor_name)} edited</span>
+                      <span className="shrink-0 whitespace-pre">{` ${shortAgoBare(page.last_edited_at!)}`}</span>
+                    </span>
+                  ) : page.weekdayHabit ? (
+                    // Why it is up front today: the quiet "it decided" note.
+                    <span
+                      className="truncate text-[12px] text-[var(--text-secondary)]"
+                      title={`You often open this on ${weekday}s`}
+                    >
+                      Most {weekday}s
+                    </span>
+                  ) : (
+                    <span className="text-[12px] text-[var(--text-secondary)]">
+                      {relativeTime(page.visited_at)}
+                    </span>
+                  )}
+                </div>
+              </PageLink>
+            );
+          })}
+        </RecentRail>
+      </ScreenSection>
+    ),
+    upcoming: () => (
+      <ScreenSection title="Upcoming" icon={<CalendarDays size={14} />}>
+        <div
+          className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
+          style={{ boxShadow: "var(--shadow-card)" }}
+        >
+          {upcoming.map((page) => {
+            const date = new Date(page.value_date);
+            const dateZone = isAllDay(page.value_date) ? "UTC" : dayZone;
+            return (
+              <PageLink
+                key={`${page.id}-${page.value_date}`}
+                intent={{ id: page.id, title: page.title ?? "", icon: parse(page.icon_json) }}
+                className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+              >
+                <span className="flex w-10 shrink-0 flex-col items-center leading-none">
+                  <span className="text-[11px] font-medium uppercase text-[var(--text-secondary)]">
+                    {new Intl.DateTimeFormat("en-GB", {
+                      month: "short",
+                      timeZone: dateZone,
+                    }).format(date)}
+                  </span>
+                  <span className="mt-0.5 text-[16px] font-semibold tabular-nums">
+                    {new Intl.DateTimeFormat("en-GB", {
+                      day: "numeric",
+                      timeZone: dateZone,
+                    }).format(date)}
+                  </span>
+                </span>
+                <PageIcon icon={parse(page.icon_json)} size={16} />
+                <span className="min-w-0 flex-1 truncate text-[14px]">
+                  {page.title || "Untitled"}
+                </span>
+                <span
+                  className={cn(
+                    "shrink-0 text-[12px]",
+                    dayOf(page.value_date) === today
+                      ? "font-medium text-[var(--accent-text)]"
+                      : "text-[var(--text-secondary)]",
+                  )}
+                >
+                  {relativeDay(page.value_date)}
+                </span>
+              </PageLink>
+            );
+          })}
+        </div>
+      </ScreenSection>
+    ),
+    edits: () => (
+      <ScreenSection title="Edited by teammates" icon={<Pencil size={14} />}>
+        <div
+          className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
+          style={{ boxShadow: "var(--shadow-card)" }}
+        >
+          {edits.map((page: any) => (
+            <PageLink
+              key={page.id}
+              intent={{
+                id: page.id,
+                title: page.title ?? "",
+                icon: parse(page.icon_json),
+                kind: page.kind,
+              }}
+              className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
+            >
+              <PageIcon icon={parse(page.icon_json)} size={16} kind={page.kind} />
+              <span className="min-w-0 flex-1 truncate text-[14px]">
+                {page.title || "Untitled"}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
+                {page.changed_since_visit ? <ChangedDot /> : null}
+                {page.editor_name} · {relativeTime(page.last_edited_at)}
+              </span>
+            </PageLink>
+          ))}
+        </div>
+      </ScreenSection>
+    ),
+    favorites: () => (
+      <ScreenSection title="Favorites" icon={<Star size={14} />} className="mb-0">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+          {favorites.map((page: any) => (
+            <PageLink
+              key={page.id}
+              intent={{
+                id: page.id,
+                title: page.title ?? "",
+                icon: parse(page.icon_json),
+                kind: page.kind,
+              }}
+              className="easel-hover flex h-10 items-center gap-2 rounded-[12px] bg-[var(--bg-primary)] px-3 hover:bg-[var(--bg-hover)]"
+              style={{ boxShadow: "var(--shadow-card)" }}
+            >
+              <PageIcon icon={parse(page.icon_json)} size={18} kind={page.kind} />
+              <span className="truncate text-[14px]">{page.title || "Untitled"}</span>
+            </PageLink>
+          ))}
+        </div>
+      </ScreenSection>
+    ),
+  };
 
   return (
     <>
@@ -201,168 +409,9 @@ export default async function HomePage() {
             ))}
           </nav>
 
-          <ScreenSection title="Recently visited" icon={<Clock size={14} />}>
-            {recent.length ? (
-              <RecentRail count={recent.length}>
-                {recent.map((page: any) => {
-                  const style = coverStyle(page.cover_json);
-                  const changed = changedSinceVisit(page, auth.user.id);
-                  return (
-                    <PageLink
-                      key={page.id}
-                      intent={{
-                        id: page.id,
-                        title: page.title ?? "",
-                        icon: parse(page.icon_json),
-                        kind: page.kind,
-                      }}
-                      className="group relative flex h-[144px] w-[144px] shrink-0 flex-col overflow-hidden rounded-[12px] bg-[var(--bg-primary)] transition-shadow hover:shadow-[var(--shadow-card-hover)]"
-                      style={{ boxShadow: "var(--shadow-card)" }}
-                    >
-                      <div
-                        className="h-[44px] shrink-0 bg-[var(--bg-secondary)]"
-                        style={style}
-                        aria-hidden
-                      />
-                      {/* On the cover strip, ringed so it reads on any cover, which leaves the
-                          whole footer for who edited and when. */}
-                      {changed ? (
-                        <ChangedDot className="absolute right-3 top-3 h-2 w-2 ring-2 ring-[var(--bg-primary)]" />
-                      ) : null}
-                      <div className="absolute left-4 top-[28px]">
-                        <PageIcon icon={parse(page.icon_json)} size={26} kind={page.kind} />
-                      </div>
-                      <div className="flex flex-1 flex-col justify-between px-4 pb-3 pt-6">
-                        <span className="line-clamp-2 text-[14px] font-semibold leading-[1.3]">
-                          {page.title || "Untitled"}
-                        </span>
-                        {changed ? (
-                          // One line: "Sam edited 2h". A long name gives way (ellipsis) before the
-                          // time does; the full sentence is in the tooltip.
-                          <span
-                            className="flex h-[18px] min-w-0 text-[12px] leading-[18px] text-[var(--text-secondary)]"
-                            title={`${page.editor_name} edited this ${relativeTime(page.last_edited_at)}, since your last visit`}
-                          >
-                            <span className="min-w-0 truncate">
-                              {shortName(page.editor_name)} edited
-                            </span>
-                            <span className="shrink-0 whitespace-pre">{` ${shortAgoBare(page.last_edited_at)}`}</span>
-                          </span>
-                        ) : (
-                          <span className="text-[12px] text-[var(--text-secondary)]">
-                            {relativeTime(page.visited_at)}
-                          </span>
-                        )}
-                      </div>
-                    </PageLink>
-                  );
-                })}
-              </RecentRail>
-            ) : (
-              <StarterCard userId={auth.user.id} workspaceId={auth.workspace.id}>
-                <p className="px-0.5 text-[14px] text-[var(--text-secondary)]">
-                  Pages you open will show up here.
-                </p>
-              </StarterCard>
-            )}
-          </ScreenSection>
-
-          {upcoming.length ? (
-            <ScreenSection title="Upcoming" icon={<CalendarDays size={14} />}>
-              <div
-                className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
-                style={{ boxShadow: "var(--shadow-card)" }}
-              >
-                {upcoming.map((page: any) => {
-                  const date = new Date(page.value_date);
-                  const dateZone = isAllDay(page.value_date) ? "UTC" : dayZone;
-                  return (
-                    <PageLink
-                      key={`${page.id}-${page.value_date}`}
-                      intent={{ id: page.id, title: page.title ?? "", icon: parse(page.icon_json) }}
-                      className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
-                    >
-                      <span className="flex w-10 shrink-0 flex-col items-center leading-none">
-                        <span className="text-[11px] font-medium uppercase text-[var(--text-secondary)]">
-                          {new Intl.DateTimeFormat("en-GB", {
-                            month: "short",
-                            timeZone: dateZone,
-                          }).format(date)}
-                        </span>
-                        <span className="mt-0.5 text-[16px] font-semibold tabular-nums">
-                          {new Intl.DateTimeFormat("en-GB", {
-                            day: "numeric",
-                            timeZone: dateZone,
-                          }).format(date)}
-                        </span>
-                      </span>
-                      <PageIcon icon={parse(page.icon_json)} size={16} />
-                      <span className="min-w-0 flex-1 truncate text-[14px]">
-                        {page.title || "Untitled"}
-                      </span>
-                      <span className="shrink-0 text-[12px] text-[var(--text-secondary)]">
-                        {relativeDay(page.value_date)}
-                      </span>
-                    </PageLink>
-                  );
-                })}
-              </div>
-            </ScreenSection>
-          ) : null}
-
-          {edits.length ? (
-            <ScreenSection title="Edited by teammates" icon={<Pencil size={14} />}>
-              <div
-                className="flex flex-col rounded-[12px] bg-[var(--bg-primary)] p-1"
-                style={{ boxShadow: "var(--shadow-card)" }}
-              >
-                {edits.map((page: any) => (
-                  <PageLink
-                    key={page.id}
-                    intent={{
-                      id: page.id,
-                      title: page.title ?? "",
-                      icon: parse(page.icon_json),
-                      kind: page.kind,
-                    }}
-                    className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
-                  >
-                    <PageIcon icon={parse(page.icon_json)} size={16} kind={page.kind} />
-                    <span className="min-w-0 flex-1 truncate text-[14px]">
-                      {page.title || "Untitled"}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
-                      {page.changed_since_visit ? <ChangedDot /> : null}
-                      {page.editor_name} · {relativeTime(page.last_edited_at)}
-                    </span>
-                  </PageLink>
-                ))}
-              </div>
-            </ScreenSection>
-          ) : null}
-
-          {favorites.length ? (
-            <ScreenSection title="Favorites" icon={<Star size={14} />} className="mb-0">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
-                {favorites.map((page: any) => (
-                  <PageLink
-                    key={page.id}
-                    intent={{
-                      id: page.id,
-                      title: page.title ?? "",
-                      icon: parse(page.icon_json),
-                      kind: page.kind,
-                    }}
-                    className="easel-hover flex h-10 items-center gap-2 rounded-[12px] bg-[var(--bg-primary)] px-3 hover:bg-[var(--bg-hover)]"
-                    style={{ boxShadow: "var(--shadow-card)" }}
-                  >
-                    <PageIcon icon={parse(page.icon_json)} size={18} kind={page.kind} />
-                    <span className="truncate text-[14px]">{page.title || "Untitled"}</span>
-                  </PageLink>
-                ))}
-              </div>
-            </ScreenSection>
-          ) : null}
+          {order.map((section) => (
+            <Fragment key={section}>{sections[section]()}</Fragment>
+          ))}
         </ArriveOnce>
       </Screen>
     </>

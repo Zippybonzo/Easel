@@ -14,6 +14,7 @@ export type UpdateEntry = {
   avatar_url: string | null;
   page_title: string | null;
   page_icon: string | null;
+  page_kind: string | null;
 };
 
 const SCAN_LIMIT = 2000;
@@ -69,6 +70,7 @@ export async function visibleUpdates(
         avatar_url: a.avatar_url,
         page_title: a.page_title,
         page_icon: a.page_icon,
+        page_kind: a.page_kind ?? null,
       });
       if (entries.length === limit) break;
     }

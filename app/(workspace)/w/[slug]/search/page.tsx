@@ -1,4 +1,5 @@
 import { workspacePath } from "@/lib/paths";
+import { visiblePageTitle } from "@/server/db/queries/pages";
 import { listTeamspaces } from "@/server/db/queries/teamspaces";
 import { listMembers } from "@/server/db/queries/workspace";
 import { visibleTeamspaceIds } from "@/server/permissions";
@@ -7,7 +8,12 @@ import { requireShellContext } from "@/server/tenancy/shell";
 import { Screen } from "@/ui/app/screen";
 import { SearchResults } from "@/ui/app/search-results";
 import { PageChrome } from "@/ui/app/shell";
-import { editedAfter, parseSearchParams, searchQueryString } from "@/ui/search/search-params";
+import {
+  activeFilterCount,
+  editedRange,
+  parseSearchParams,
+  searchQueryString,
+} from "@/ui/search/search-params";
 
 export const metadata = { title: "Search" };
 
@@ -19,17 +25,24 @@ export default async function SearchPage({
   const auth = await requireShellContext();
   const filters = parseSearchParams(await searchParams);
   const searchedAt = new Date();
-  const [result, members, teamspaces] = await Promise.all([
-    filters.q.trim()
+  const range = editedRange(filters, searchedAt);
+  const [result, members, teamspaces, withinTitle] = await Promise.all([
+    filters.q.trim() || activeFilterCount(filters)
       ? searchPages({
           query: filters.q,
           user: auth.user,
           workspaceId: auth.workspace.id,
           teamspaceId: filters.teamspaceId || null,
+          privateOnly: filters.private,
+          withinPageId: filters.within || null,
           createdBy: filters.createdBy || null,
+          editedBy: filters.editedBy || null,
           titleOnly: filters.titleOnly,
-          kinds: filters.type ? [filters.type] : undefined,
-          after: editedAfter(filters.edited, searchedAt),
+          kind: filters.type || null,
+          after: range.after,
+          before: range.before,
+          favorites: filters.favorites,
+          shared: filters.shared,
           sort: filters.sort,
           typos: true,
           limit: 30,
@@ -37,6 +50,7 @@ export default async function SearchPage({
       : { hits: [], nextOffset: null },
     listMembers(auth.workspace.id),
     listTeamspaces(auth.workspace.id, await visibleTeamspaceIds(auth)),
+    filters.within ? visiblePageTitle(auth.user, filters.within) : null,
   ]);
 
   return (
@@ -56,8 +70,17 @@ export default async function SearchPage({
           initialHits={result.hits}
           initialNextOffset={result.nextOffset}
           searchedAt={searchedAt.toISOString()}
-          members={members.map((m: any) => ({ id: m.id, name: m.global_name || m.username }))}
+          members={members
+            .filter((m: any) => m.status !== "suspended")
+            .map((m: any) => ({
+              id: m.id,
+              name: m.discord_nick || m.global_name || m.username,
+              username: m.username,
+              avatarUrl: m.avatar_url ?? null,
+            }))}
           teamspaces={teamspaces.map((t) => ({ id: t.id, name: t.name }))}
+          me={auth.user.id}
+          withinTitle={withinTitle}
         />
       </Screen>
     </>

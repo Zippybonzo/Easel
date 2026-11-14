@@ -5,6 +5,7 @@ import { chipVar } from "@/lib/colors";
 import { inlineToPlain, plainToInline } from "@/lib/rich-text";
 import { Chip } from "@/ui/chip";
 import { useRef } from "react";
+import { QuickAddField, type QuickAddHandle } from "../quick-add/field";
 import type { PropertyDTO, RowDTO } from "../types";
 import { PropertyCell } from "../ui/cells";
 import { useDatabase } from "../ui/context";
@@ -154,38 +155,46 @@ export function NewTitle({
   onDone: () => void;
   className?: string;
 }) {
-  const { database, updateValue } = useDatabase();
+  const { database, updateValue, writeCells, rowById } = useDatabase();
   const done = useRef(false);
+  const quick = useRef<QuickAddHandle>(null);
   const finish = (text: string, refocus: boolean) => {
     if (done.current) return;
     done.current = true;
-    const title = text.replace(/\s+/g, " ").trim();
-    if (title) void updateValue(rowId, database.titlePropertyId, plainToInline(title));
+    // "Call supplier fri @ada" names the row and fills its date and person (see quick-add).
+    const read = quick.current?.read(text, rowById(rowId)?.values);
+    const title = (read?.title ?? text).replace(/\s+/g, " ").trim();
+    if (read?.count) {
+      const named = title ? { [database.titlePropertyId]: plainToInline(title) } : {};
+      void writeCells([{ pageId: rowId, values: { ...named, ...read.values } }]);
+    } else if (title) void updateValue(rowId, database.titlePropertyId, plainToInline(title));
     onDone();
     if (refocus) focusRow(rowId);
   };
   return (
-    <input
-      autoFocus
-      data-bare
-      aria-label="Name"
-      placeholder="Untitled"
-      autoComplete="off"
-      className={cn(
-        "min-w-0 flex-1 bg-transparent font-medium outline-none placeholder:text-[var(--text-tertiary)] [@media(pointer:coarse)]:text-[16px]",
-        className,
-      )}
-      // The card around it drags, opens and selects; typing here must do none of that.
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === "Enter" || e.key === "Escape") {
-          e.preventDefault();
-          finish(e.currentTarget.value, true);
-        }
-      }}
-      onBlur={(e) => finish(e.currentTarget.value, false)}
-    />
+    <QuickAddField ref={quick}>
+      <input
+        autoFocus
+        data-bare
+        aria-label="Name"
+        placeholder="Untitled"
+        autoComplete="off"
+        className={cn(
+          "min-w-0 flex-1 bg-transparent font-medium outline-none placeholder:text-[var(--text-tertiary)] [@media(pointer:coarse)]:text-[16px]",
+          className,
+        )}
+        // The card around it drags, opens and selects; typing here must do none of that.
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter" || e.key === "Escape") {
+            e.preventDefault();
+            finish(e.currentTarget.value, true);
+          }
+        }}
+        onBlur={(e) => finish(e.currentTarget.value, false)}
+      />
+    </QuickAddField>
   );
 }

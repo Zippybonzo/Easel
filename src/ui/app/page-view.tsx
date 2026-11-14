@@ -48,7 +48,7 @@ import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { RevealOnReady, SkeletonChain } from "../reveal";
-import { DatabaseSkeleton, PageBodySkeleton, Skeleton } from "../skeleton";
+import { DatabaseSkeleton, PageBodySkeleton } from "../skeleton";
 import { EmptyPageStarter } from "../templates/empty-starter";
 import { useEmptyDocument } from "../templates/use-empty-document";
 import { useToast } from "../toast";
@@ -88,7 +88,7 @@ const PageEditor = memo(
 const ReadOnlyEditor = memo(
   dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
     ssr: false,
-    loading: () => <Skeleton className="h-32 w-full" />,
+    loading: () => <PageBodySkeleton />,
   }),
 );
 
@@ -148,15 +148,20 @@ const PageAction = forwardRef<
     icon: React.ReactNode;
     children: React.ReactNode;
   } & React.ButtonHTMLAttributes<HTMLButtonElement>
->(({ icon, children, ...props }, ref) => (
+>(({ icon, children, className, ...props }, ref) => (
   <button
     ref={ref}
     type="button"
     {...props}
-    className="easel-hover easel-page-action inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium active:bg-[var(--bg-active)] max-sm:w-[30px] max-sm:justify-center max-sm:px-0"
+    // On a phone these stay on screen (there is no hover), so they keep their words: a row of
+    // bare icons under the title read as a puzzle. The tap target grows to a finger's size.
+    className={cn(
+      "easel-hover easel-page-action easel-tap-target inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium active:bg-[var(--bg-active)]",
+      className,
+    )}
   >
     <span className="flex h-[15px] w-[15px] items-center justify-center">{icon}</span>
-    <span className="max-sm:sr-only">{children}</span>
+    <span>{children}</span>
   </button>
 ));
 PageAction.displayName = "PageAction";
@@ -984,6 +989,8 @@ export function PageView({
           ) : null}
           <PageAction
             icon={<MessageSquarePlus size={15} />}
+            // Phones have Comments in the top bar; here it only crowded the title.
+            className="max-sm:hidden"
             onClick={() => {
               openPanel("comments");
               requestComment({ kind: "compose", pageId: page.id, blockId: null, quote: "" });
@@ -994,6 +1001,7 @@ export function PageView({
           {dressable && isPage ? (
             <PageAction
               icon={<LayoutTemplate size={15} />}
+              className="max-sm:hidden"
               aria-expanded={layoutOpen}
               onClick={() => {
                 openPanel(null);

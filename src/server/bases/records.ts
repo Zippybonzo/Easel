@@ -63,11 +63,32 @@ export type QueryInput = {
   withGroups?: boolean;
   /** Column summaries to work out per group as well (the grid's group headers). */
   groupAggregates?: Record<string, AggregateFn>;
+} & RowScope;
+
+/**
+ * Limits a published app places on a read, on top of its filters. Neither can be expressed as
+ * a filter condition a request could leave out: they are set by the server from the app.
+ */
+export type RowScope = {
+  /** Only records this person created (an app's "their own records" setting). */
+  createdBy?: string | null;
+  /** Search looks in these fields only, so it cannot probe fields the element does not show. */
+  searchFieldIds?: string[];
 };
 
-function whereClause(open: OpenBase, ctx: CompileContext, input: QueryInput): Frag {
-  const fields = fieldsOf(open.schema, input.tableId);
+function whereClause(
+  open: OpenBase,
+  ctx: CompileContext,
+  input: Pick<QueryInput, "tableId" | "filter" | "extraFilter" | "search" | "ids" | "after"> &
+    RowScope,
+): Frag {
+  const all = fieldsOf(open.schema, input.tableId);
+  const fields = input.searchFieldIds
+    ? all.filter((f) => input.searchFieldIds!.includes(f.id))
+    : all;
   const parts: Frag[] = [];
+  if (input.createdBy !== undefined && input.createdBy !== null)
+    parts.push(compose(`r."_created_by" = %s`, p(input.createdBy)));
   const f1 = filterSql(ctx, input.filter);
   if (f1) parts.push(compose("(%s)", f1));
   const f2 = filterSql(ctx, input.extraFilter);
@@ -288,7 +309,7 @@ export async function aggregateRecords(
     extraFilter?: FilterGroup | null;
     search?: string;
     aggregates: Record<string, AggregateFn>;
-  },
+  } & RowScope,
 ): Promise<{ total: number; values: Record<string, number | string | null> }> {
   const ctx = compileContext(open);
   const t = open.store.table(tableName(input.tableId));
@@ -333,7 +354,7 @@ export async function groupAggregate(
     bucket?: DateBucket | null;
     /** With `bucket`: each point is the running total up to that period. */
     cumulative?: boolean;
-  },
+  } & RowScope,
 ): Promise<ChartPoint[]> {
   const ctx = compileContext(open);
   const t = open.store.table(tableName(input.tableId));

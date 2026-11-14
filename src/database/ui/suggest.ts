@@ -90,8 +90,12 @@ export function newViewNote(view: ViewLike, properties: Prop[]): string | null {
     }
     case "feed":
       return view.sorts[0]?.direction === "desc" ? "Newest pages first" : null;
-    default:
-      return null;
+    default: {
+      // A "Mine" view, as the suggested view makes it.
+      const only = view.filter?.conditions.length === 1 ? view.filter.conditions[0] : null;
+      const who = only && !("conditions" in only) && only.value === "@me" && name(only.property);
+      return who ? `Only pages where you are in ${who}` : null;
+    }
   }
 }
 
@@ -375,4 +379,144 @@ export function rankPeople<M extends { id: string }>(
     .map((m, index) => ({ m, index, score: rank(m) }))
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map(({ m }) => m);
+}
+
+export type ViewSuggestionKind = "board" | "calendar" | "mine" | "timeline";
+
+/** A view the database is ready for and does not have yet, with what to create it with. */
+export type ViewSuggestion = {
+  kind: ViewSuggestionKind;
+  layout: "board" | "calendar" | "timeline" | "table";
+  /** The tab's words: "Calendar", "Board", "Timeline", "Mine". */
+  label: string;
+  /** Says what it would make, for the tooltip: "Add a calendar of Due". */
+  description: string;
+  /** Set on the view once it exists. */
+  patch: {
+    name?: string;
+    group?: { propertyId: string };
+    options?: { dateProperty?: string; endDateProperty?: string | null };
+    filter?: FilterGroup;
+  };
+};
+
+type SuggestProp = Pick<PropertyDTO, "id" | "type" | "name"> & {
+  options?: readonly unknown[];
+  sortIndex?: number;
+};
+
+const START_NAME = /\b(start|starts|begin|begins|from|kick ?off)\b/i;
+const END_NAME = /\b(end|ends|finish|finishes|until|to|due|deadline)\b/i;
+
+const hasDate = (value: unknown) =>
+  !!value && typeof value === "object" && typeof (value as { start?: unknown }).start === "string";
+const hasRange = (value: unknown) => hasDate(value) && !!(value as { end?: unknown }).end;
+
+/** Whether a view already shows only the viewer's rows of `propertyId`. */
+const filtersToMe = (filter: FilterGroup | null | undefined, propertyId: string, meId: string) =>
+  (filter?.conditions ?? []).some(
+    (c) =>
+      !("conditions" in c) &&
+      c.property === propertyId &&
+      (c.value === "@me" || c.value === meId) &&
+      ["contains", "is"].includes(c.operator),
+  );
+
+/**
+ * The one view to offer next, as a ghost tab, or null. Only layouts the database has what
+ * they need for and no view of that layout (or, for "Mine", no view filtered to the viewer)
+ * yet: a board by status, a calendar once a date has values, rows assigned to the viewer, a
+ * board by a select, then a timeline once there is a start and end (or dates with ranges).
+ * Values are read from the loaded rows; kinds the viewer dismissed are skipped.
+ */
+export function suggestNextView({
+  properties,
+  views,
+  rows,
+  meId,
+  dismissed = [],
+}: {
+  properties: readonly SuggestProp[];
+  views: readonly Pick<ViewDTO, "layout" | "filter">[];
+  rows: readonly { values: Record<string, unknown> }[];
+  meId?: string | null;
+  dismissed?: readonly string[];
+}): ViewSuggestion | null {
+  const has = (layout: ViewDTO["layout"]) => views.some((v) => v.layout === layout);
+  const ordered = [...properties].sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0));
+  const count = (id: string, test: (v: unknown) => boolean) =>
+    rows.reduce((n, r) => n + (test(r.values[id]) ? 1 : 0), 0);
+  const dates = ordered.filter((p) => p.type === "date");
+  const out: ViewSuggestion[] = [];
+
+  const status = ordered.find((p) => p.type === "status");
+  const select = ordered.find((p) => p.type === "select" && (p.options?.length ?? 0) >= 2);
+  const board = (p: SuggestProp): ViewSuggestion => ({
+    kind: "board",
+    layout: "board",
+    label: "Board",
+    description: `Add a board grouped by ${p.name}`,
+    patch: { group: { propertyId: p.id } },
+  });
+  if (!has("board") && status) out.push(board(status));
+
+  const used = dates
+    .map((p) => ({ p, n: count(p.id, hasDate) }))
+    .filter((d) => d.n > 0)
+    .sort((a, b) => b.n - a.n);
+  if (!has("calendar") && used[0])
+    out.push({
+      kind: "calendar",
+      layout: "calendar",
+      label: "Calendar",
+      description: `Add a calendar of ${used[0].p.name}`,
+      patch: { options: { dateProperty: used[0].p.id } },
+    });
+
+  const person = ordered.find(
+    (p) =>
+      p.type === "person" && !!meId && count(p.id, (v) => Array.isArray(v) && v.includes(meId)) > 0,
+  );
+  if (person && meId && !views.some((v) => filtersToMe(v.filter, person.id, meId)))
+    out.push({
+      kind: "mine",
+      layout: "table",
+      label: "Mine",
+      description: `Add a view of the pages where you are in ${person.name}`,
+      patch: {
+        name: "Mine",
+        filter: {
+          op: "and",
+          conditions: [{ property: person.id, operator: "contains", value: "@me" }],
+        },
+      },
+    });
+
+  if (!has("board") && !status && select) out.push(board(select));
+
+  if (!has("timeline")) {
+    const start = dates.find((p) => START_NAME.test(p.name) && count(p.id, hasDate) > 0);
+    const end = dates.find(
+      (p) => p.id !== start?.id && END_NAME.test(p.name) && count(p.id, hasDate) > 0,
+    );
+    const ranged = dates.find((p) => count(p.id, hasRange) > 0);
+    if (start && end)
+      out.push({
+        kind: "timeline",
+        layout: "timeline",
+        label: "Timeline",
+        description: `Add a timeline from ${start.name} to ${end.name}`,
+        patch: { options: { dateProperty: start.id, endDateProperty: end.id } },
+      });
+    else if (ranged)
+      out.push({
+        kind: "timeline",
+        layout: "timeline",
+        label: "Timeline",
+        description: `Add a timeline of ${ranged.name}`,
+        patch: { options: { dateProperty: ranged.id, endDateProperty: null } },
+      });
+  }
+
+  return out.find((s) => !dismissed.includes(s.kind)) ?? null;
 }

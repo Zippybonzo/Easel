@@ -1,270 +1,429 @@
 "use client";
 
-import { api } from "@/lib/fetcher";
+import { cn } from "@/lib/cn";
+import { workspacePath } from "@/lib/paths";
+import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
-import { ArrowUpRight, Check, Inbox, X } from "@/ui/icons";
-import { Input } from "@/ui/inputs";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Building2,
+  Check,
+  CheckCircle2,
+  Inbox,
+  MoreHorizontal,
+  Pencil,
+  X,
+} from "@/ui/icons";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import { useToast } from "@/ui/toast";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useState } from "react";
+import { WorkspaceIcon } from "../onboarding/workspace-icon";
 import { Badge, FilterTabs, When } from "./common";
-import { ConfirmDialog, adminLabelClass, useAdminAction } from "./confirm";
-import { Table, Td, Th, Tr, smallLinkClass } from "./table";
+import type { Quotas } from "./quota-fields";
+import {
+  ApproveDialog,
+  DeclineDialog,
+  type ReviewableRequest,
+  approveRequest,
+  reviewError,
+} from "./request-actions";
+import { SearchForm } from "./search-form";
 
 export type RequestRow = {
   id: string;
   guild_name: string | null;
+  guild_icon: string | null;
   discord_guild_id: string | null;
+  requested_by: string;
   requested_name: string;
   requested_slug: string;
   requester_relation: string | null;
   message: string | null;
   status: string;
   review_note: string | null;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+  reviewer_name: string | null;
   workspace_id: string | null;
+  workspace_slug: string | null;
   created_at: string;
   username: string | null;
   global_name: string | null;
+  avatar_url: string | null;
+  requester_workspaces: number;
+  slug_free: number;
 };
 
 const STATUSES = [
   { value: "pending", label: "Pending" },
   { value: "approved", label: "Approved" },
-  { value: "rejected", label: "Rejected" },
+  { value: "rejected", label: "Declined" },
   { value: "withdrawn", label: "Withdrawn" },
 ];
 
-const EMPTY_COPY: Record<string, string> = {
-  pending: "New workspace requests wait here until someone approves or rejects them.",
-  approved: "Requests you approve are listed here with a link to their workspace.",
-  rejected: "Requests you reject are listed here with the note you left.",
-  withdrawn: "Requests the requester took back are listed here.",
+const EMPTY_COPY: Record<string, { title: string; description: string }> = {
+  pending: {
+    title: "Nothing to review",
+    description:
+      "New requests show up here and in your Inbox. Turn on automatic approval on the overview if you’d rather not review every one.",
+  },
+  approved: {
+    title: "No approved requests",
+    description: "Requests you approve are listed here with a link to their workspace.",
+  },
+  rejected: {
+    title: "No declined requests",
+    description: "Requests you decline are listed here with the reason you gave.",
+  },
+  withdrawn: {
+    title: "No withdrawn requests",
+    description: "Requests the requester took back are listed here.",
+  },
 };
 
-export function RequestTabs({ status }: { status: string }) {
+export function RequestTabs({
+  status,
+  counts,
+  q,
+}: {
+  status: string;
+  counts: Record<string, number>;
+  q?: string;
+}) {
   return (
-    <div className="mb-4">
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <FilterTabs
         label="Request status"
         tabs={STATUSES.map((s) => ({
           label: s.label,
-          href: `/admin/requests?status=${s.value}`,
+          count: counts[s.value] ?? 0,
+          href: `/admin/requests?status=${s.value}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
           active: s.value === status,
         }))}
+      />
+      <SearchForm
+        action="/admin/requests"
+        q={q}
+        hidden={{ status }}
+        placeholder="Name, address, server or person"
+        label="Search requests"
       />
     </div>
   );
 }
 
-export function RequestsTable({ requests, status }: { requests: RequestRow[]; status: string }) {
-  const [approving, setApproving] = useState<RequestRow | null>(null);
-  const [rejecting, setRejecting] = useState<RequestRow | null>(null);
-  const [name, setName] = useState("");
-  const [slug, setSlug] = useState("");
-  const act = useAdminAction();
-  const router = useRouter();
-  const id = useId();
+const reviewable = (r: RequestRow): ReviewableRequest => ({
+  id: r.id,
+  name: r.requested_name,
+  slug: r.requested_slug,
+  guildName: r.guild_name,
+});
 
-  const approve = (r: RequestRow) => {
-    setName(r.requested_name);
-    setSlug(r.requested_slug);
-    setApproving(r);
+export function RequestsList({
+  requests,
+  status,
+  defaults,
+  filtered,
+}: {
+  requests: RequestRow[];
+  status: string;
+  defaults: Quotas;
+  filtered: boolean;
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [gone, setGone] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<{ request: ReviewableRequest; slug: boolean } | null>(
+    null,
+  );
+  const [declining, setDeclining] = useState<ReviewableRequest | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = /^#request-(.+)$/.exec(window.location.hash)?.[1];
+    if (!id) return;
+    setHighlight(id);
+    document.getElementById(`request-${id}`)?.scrollIntoView({ block: "center" });
+  }, []);
+
+  const done = (id: string) => {
+    setGone((prev) => new Set(prev).add(id));
+    router.refresh();
   };
 
-  if (!requests.length)
+  const onError = (r: ReviewableRequest, message: string, reason: string) => {
+    if (reason === "handled") done(r.id);
+    toast(message, {
+      tone: "error",
+      action:
+        reason === "slug_taken"
+          ? { label: "Pick another address", onClick: () => setEditing({ request: r, slug: true }) }
+          : undefined,
+    });
+  };
+
+  const approve = async (r: RequestRow) => {
+    setBusy(r.id);
+    try {
+      const result = await approveRequest(r.id);
+      done(r.id);
+      toast(`Created ${result.name}`, {
+        tone: "success",
+        action: {
+          label: "View",
+          onClick: () => router.push(`/admin/workspaces/${result.workspaceId}`),
+        },
+      });
+    } catch (e) {
+      const error = reviewError(e);
+      onError(reviewable(r), error.message, error.reason);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const shown = requests.filter((r) => !gone.has(r.id));
+  if (!shown.length)
     return (
       <EmptyState
-        compact
-        icon={<Inbox size={16} />}
-        title={`No ${status} requests`}
-        description={EMPTY_COPY[status]}
+        icon={status === "pending" ? <CheckCircle2 size={16} /> : <Inbox size={16} />}
+        title={filtered ? "No requests match" : EMPTY_COPY[status]!.title}
+        description={filtered ? "Try another search." : EMPTY_COPY[status]!.description}
       />
     );
 
   return (
     <>
-      <Table>
-        <thead>
-          <tr>
-            <Th>Server</Th>
-            <Th>Requested by</Th>
-            <Th>Name</Th>
-            <Th>Address</Th>
-            <Th>Submitted</Th>
-            <Th>Status</Th>
-            <Th>
-              <span className="sr-only">Actions</span>
-            </Th>
-          </tr>
-        </thead>
-        <tbody>
-          {requests.map((r) => (
-            <Tr
+      <ul className="flex flex-col gap-3">
+        {shown.map((r) =>
+          status === "pending" ? (
+            <PendingCard
               key={r.id}
-              menu={
-                r.status === "pending"
-                  ? [
-                      {
-                        type: "item",
-                        label: "Approve",
-                        icon: <Check size={15} />,
-                        onSelect: () => approve(r),
-                      },
-                      { type: "separator" },
-                      {
-                        type: "item",
-                        label: "Reject",
-                        icon: <X size={15} />,
-                        danger: true,
-                        onSelect: () => setRejecting(r),
-                      },
-                    ]
-                  : r.workspace_id
-                    ? [
-                        {
-                          type: "item",
-                          label: "Open workspace",
-                          icon: <ArrowUpRight size={15} />,
-                          onSelect: () => router.push(`/admin/workspaces/${r.workspace_id}`),
-                        },
-                      ]
-                    : []
-              }
-            >
-              <Td className="max-w-[200px] truncate">
-                {r.discord_guild_id ? (
-                  <span title={r.guild_name ?? undefined}>{r.guild_name}</span>
-                ) : (
-                  <span className="text-[var(--text-tertiary)]">No Discord server</span>
-                )}
-              </Td>
-              <Td className="whitespace-nowrap">
-                {r.global_name ?? r.username ?? "Unknown user"}
-                {r.requester_relation ? (
-                  <span className="ml-1 text-[12px] text-[var(--text-tertiary)]">
-                    {r.requester_relation}
-                  </span>
-                ) : null}
-              </Td>
-              <Td className="max-w-[260px]">
-                <span className="block truncate" title={r.requested_name}>
-                  {r.requested_name}
-                </span>
-                {r.message ? (
-                  <span
-                    className="block truncate text-[12px] text-[var(--text-tertiary)]"
-                    title={r.message}
-                  >
-                    {r.message}
-                  </span>
-                ) : null}
-              </Td>
-              <Td className="whitespace-nowrap font-mono text-[13px]">{r.requested_slug}</Td>
-              <Td className="whitespace-nowrap text-[var(--text-secondary)]">
-                <When at={r.created_at} />
-              </Td>
-              <Td>
-                <Badge>{r.status}</Badge>
-              </Td>
-              <Td className="whitespace-nowrap text-right">
-                {r.status === "pending" ? (
-                  <div className="flex items-center justify-end gap-1.5">
-                    <Button size="sm" variant="outline" onClick={() => setRejecting(r)}>
-                      Reject
-                    </Button>
-                    <Button size="sm" variant="primary" onClick={() => approve(r)}>
-                      Approve
-                    </Button>
-                  </div>
-                ) : r.workspace_id ? (
-                  <Link href={`/admin/workspaces/${r.workspace_id}`} className={smallLinkClass}>
-                    Open workspace
-                    <ArrowUpRight size={14} aria-hidden />
-                  </Link>
-                ) : r.review_note ? (
-                  <span
-                    className="ml-auto block max-w-[220px] truncate text-[12px] text-[var(--text-secondary)]"
-                    title={r.review_note}
-                  >
-                    {r.review_note}
-                  </span>
-                ) : null}
-              </Td>
-            </Tr>
-          ))}
-        </tbody>
-      </Table>
-
-      <ConfirmDialog
-        open={!!approving}
-        onOpenChange={(open) => !open && setApproving(null)}
-        title="Approve this request?"
-        description={
-          approving
-            ? approving.discord_guild_id
-              ? `Creates a workspace for ${approving.guild_name}. The bot must be in the server.`
-              : "Creates a workspace that isn’t linked to Discord, with the requester as owner. People join it with invite links."
-            : undefined
-        }
-        confirmLabel="Create workspace"
-        confirmDisabled={!name.trim() || !slug.trim()}
-        onConfirm={async () => {
-          if (!approving) return;
-          await act(
-            () =>
-              api(`/api/admin/requests/${approving.id}/approve`, {
-                method: "POST",
-                json: {
-                  name: name !== approving.requested_name ? name : undefined,
-                  slug: slug !== approving.requested_slug ? slug : undefined,
-                },
-              }),
-            "Workspace created",
-          );
-        }}
-      >
-        <div className="space-y-3">
-          <div>
-            <label htmlFor={`${id}-name`} className={adminLabelClass}>
-              Name
-            </label>
-            <Input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div>
-            <label htmlFor={`${id}-slug`} className={adminLabelClass}>
-              Address
-            </label>
-            <Input
-              id={`${id}-slug`}
-              value={slug}
-              onChange={(e) => setSlug(e.target.value.toLowerCase())}
-              spellCheck={false}
-              autoCapitalize="off"
-              className="font-mono"
+              r={r}
+              busy={busy === r.id}
+              highlighted={highlight === r.id}
+              onApprove={() => void approve(r)}
+              onEdit={() => setEditing({ request: reviewable(r), slug: false })}
+              onDecline={() => setDeclining(reviewable(r))}
             />
-          </div>
-        </div>
-      </ConfirmDialog>
+          ) : (
+            <HandledRow key={r.id} r={r} />
+          ),
+        )}
+      </ul>
 
-      <ConfirmDialog
-        open={!!rejecting}
-        onOpenChange={(open) => !open && setRejecting(null)}
-        title="Reject this request?"
-        description="The requester can see the note you leave."
-        confirmLabel="Reject request"
-        destructive
-        reasonLabel="Note to the requester"
-        reasonPlaceholder="Why it can’t be approved"
-        onConfirm={async (note) => {
-          if (!rejecting) return;
-          await act(
-            () =>
-              api(`/api/admin/requests/${rejecting.id}/reject`, { method: "POST", json: { note } }),
-            "Request rejected",
-          );
+      <ApproveDialog
+        request={editing?.request ?? null}
+        focusSlug={editing?.slug}
+        defaults={defaults}
+        onOpenChange={(open) => !open && setEditing(null)}
+        onApproved={(r, result) => {
+          done(r.id);
+          toast(`Created ${result.name}`, {
+            tone: "success",
+            action: {
+              label: "View",
+              onClick: () => router.push(`/admin/workspaces/${result.workspaceId}`),
+            },
+          });
+        }}
+        onError={(r, error) => {
+          if (error.reason === "handled") {
+            setEditing(null);
+            done(r.id);
+          }
+        }}
+      />
+      <DeclineDialog
+        request={declining}
+        onOpenChange={(open) => !open && setDeclining(null)}
+        onDeclined={(r) => {
+          done(r.id);
+          toast("Request declined. The requester will see your reason.");
+        }}
+        onError={(r, error) => {
+          if (error.reason === "handled") {
+            setDeclining(null);
+            done(r.id);
+            toast(error.message, { tone: "error" });
+          }
         }}
       />
     </>
+  );
+}
+
+function Requester({ r }: { r: RequestRow }) {
+  const name = r.global_name || r.username || "Unknown person";
+  return (
+    <Link
+      href={`/admin/users/${r.requested_by}`}
+      className="flex min-w-0 items-center gap-1.5 rounded-[4px] outline-none hover:underline focus-visible:shadow-[var(--shadow-focus)]"
+    >
+      <Avatar name={name} src={r.avatar_url} userId={r.requested_by} size={18} />
+      <span className="truncate">{name}</span>
+    </Link>
+  );
+}
+
+function PendingCard({
+  r,
+  busy,
+  highlighted,
+  onApprove,
+  onEdit,
+  onDecline,
+}: {
+  r: RequestRow;
+  busy: boolean;
+  highlighted: boolean;
+  onApprove: () => void;
+  onEdit: () => void;
+  onDecline: () => void;
+}) {
+  const slugTaken = !r.slug_free;
+  return (
+    <li
+      id={`request-${r.id}`}
+      className={cn(
+        "scroll-mt-24 rounded-[12px] border border-[var(--border)] bg-[var(--bg-primary)] p-4 transition-shadow",
+        highlighted && "shadow-[var(--shadow-focus)]",
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <WorkspaceIcon
+          name={r.requested_name}
+          iconFileId={null}
+          guildIcon={r.guild_icon}
+          size={36}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <h3 className="min-w-0 text-[15px] font-semibold [overflow-wrap:anywhere]">
+              {r.requested_name}
+            </h3>
+            <span className="font-mono text-[13px] text-[var(--text-secondary)]">
+              /w/{r.requested_slug}
+            </span>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[var(--text-secondary)]">
+            <Requester r={r} />
+            <span aria-hidden>·</span>
+            <span>
+              {r.requester_workspaces === 0
+                ? "No workspace yet"
+                : `In ${r.requester_workspaces} workspace${r.requester_workspaces === 1 ? "" : "s"}`}
+            </span>
+            <span aria-hidden>·</span>
+            <span>
+              {r.discord_guild_id
+                ? `Discord: ${r.guild_name ?? "a server"}${r.requester_relation ? ` (${r.requester_relation})` : ""}`
+                : "Invite links, no Discord"}
+            </span>
+            <span aria-hidden>·</span>
+            <When at={r.created_at} />
+          </div>
+          {r.message ? (
+            <p className="mt-2 rounded-[8px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] [overflow-wrap:anywhere]">
+              {r.message}
+            </p>
+          ) : null}
+          {slugTaken ? (
+            <p className="mt-2 flex items-center gap-1.5 text-[13px] text-[var(--danger-text)]">
+              <AlertTriangle size={14} aria-hidden />
+              /w/{r.requested_slug} was taken since. Approve with another address.
+            </p>
+          ) : null}
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        <Button variant="subtle" onClick={onDecline} disabled={busy}>
+          <X size={14} aria-hidden />
+          Decline…
+        </Button>
+        <Button variant="outline" onClick={onEdit} disabled={busy}>
+          <Pencil size={14} aria-hidden />
+          {slugTaken ? "Approve with another address…" : "Approve with changes…"}
+        </Button>
+        {slugTaken ? null : (
+          <Button variant="primary" loading={busy} onClick={onApprove}>
+            {busy ? null : <Check size={14} aria-hidden />}
+            Approve
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function HandledRow({ r }: { r: RequestRow }) {
+  const router = useRouter();
+  const reviewer =
+    r.status === "approved" && !r.reviewed_by
+      ? "Approved automatically"
+      : r.status === "approved"
+        ? `Approved by ${r.reviewer_name ?? "an admin"}`
+        : r.status === "rejected"
+          ? `Declined by ${r.reviewer_name ?? "an admin"}`
+          : "Withdrawn by the requester";
+  return (
+    <li
+      id={`request-${r.id}`}
+      className="flex flex-wrap items-start gap-3 rounded-[12px] border border-[var(--border)] px-4 py-3"
+    >
+      <WorkspaceIcon name={r.requested_name} iconFileId={null} guildIcon={r.guild_icon} size={28} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-[14px] font-medium [overflow-wrap:anywhere]">
+            {r.requested_name}
+          </span>
+          <span className="font-mono text-[12px] text-[var(--text-secondary)]">
+            /w/{r.workspace_slug ?? r.requested_slug}
+          </span>
+          <Badge tone={r.status}>{r.status === "rejected" ? "Declined" : r.status}</Badge>
+        </div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-[var(--text-secondary)]">
+          <Requester r={r} />
+          <span aria-hidden>·</span>
+          <span>
+            {reviewer} <When at={r.reviewed_at ?? r.created_at} />
+          </span>
+        </div>
+        {r.review_note ? (
+          <p className="mt-1.5 text-[13px] text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+            “{r.review_note}”
+          </p>
+        ) : null}
+      </div>
+      {r.workspace_id ? (
+        <Menu>
+          <MenuTrigger asChild>
+            <Button size="icon" variant="subtle" aria-label={`Actions for ${r.requested_name}`}>
+              <MoreHorizontal size={16} />
+            </Button>
+          </MenuTrigger>
+          <MenuContent align="end" className="w-[200px]">
+            <MenuItem
+              icon={<Building2 size={15} />}
+              onSelect={() => router.push(`/admin/workspaces/${r.workspace_id}`)}
+            >
+              Manage workspace
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              icon={<ArrowUpRight size={15} />}
+              onSelect={() => window.open(workspacePath(r.workspace_slug ?? r.requested_slug))}
+            >
+              Open in a new tab
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+      ) : null}
+    </li>
   );
 }

@@ -44,7 +44,8 @@ import {
   roleLabel,
 } from "./access-request-state";
 import { AccessRequestActions } from "./access-requests";
-import { inboxComment, inboxHref, sameThreadUnread } from "./inbox-target";
+import { PLATFORM_KINDS, PlatformInboxRow, type PlatformItem } from "./inbox-platform";
+import { inboxComment, inboxHref, platformHref, sameThreadUnread } from "./inbox-target";
 import { useLinkActions } from "./page-actions";
 import { useIntentPrefetch } from "./page-link";
 import { useWorkspace } from "./providers";
@@ -169,7 +170,7 @@ export function InboxRow({
   // A mention or reply opens on its comment: the page opens Comments for a #comment- link.
   const comment = inboxComment(item);
   const href = inboxHref(item, workspacePath(workspace.slug));
-  const prefetch = useIntentPrefetch(href);
+  const prefetch = useIntentPrefetch(platformHref(item) ? null : href);
   const unread = !item.read_at;
   const toggleRead = unread ? onMarkRead : onMarkUnread;
   // Every row has the same button, so its name says which notification it acts on.
@@ -180,6 +181,17 @@ export function InboxRow({
     (onAnswered ?? onMarkRead)?.(item);
     requestAnimationFrame(() => linkRef.current?.focus());
   };
+  if (PLATFORM_KINDS.has(item.kind))
+    return (
+      <PlatformInboxRow
+        item={item as PlatformItem}
+        href={href}
+        onOpen={onOpen}
+        onMarkRead={onMarkRead}
+        onMarkUnread={onMarkUnread}
+        onAnswered={answered}
+      />
+    );
   return (
     <EntriesContextMenu
       entries={[
@@ -503,7 +515,7 @@ export function InboxList({ notifications }: { notifications: InboxItem[] }) {
           description={
             tab === "unread" && items.length
               ? "Nothing new since you last looked."
-              : "Mentions, comment replies and access requests land here."
+              : "Mentions, comment replies, access requests and workspace updates land here."
           }
           action={
             tab === "unread" && items.length ? (

@@ -16,6 +16,7 @@ export function DialogContent({
   maxWidth = 960,
   hideClose,
   fullScreenOnMobile,
+  onOpenAutoFocus,
   ...props
 }: DialogPrimitive.DialogContentProps & {
   maxWidth?: number;
@@ -30,7 +31,7 @@ export function DialogContent({
       <DialogPrimitive.Overlay className="easel-overlay fixed inset-0 z-40 bg-[var(--bg-overlay)]" />
       <DialogPrimitive.Content
         className={cn(
-          "z-50 overflow-hidden bg-[var(--bg-primary)]",
+          "z-50 overflow-hidden bg-[var(--bg-primary)] outline-none",
           mobile
             ? fullScreenOnMobile
               ? "easel-drawer fixed inset-0"
@@ -48,6 +49,17 @@ export function DialogContent({
               }
             : { maxWidth, boxShadow: "var(--shadow-popover)", translate: "-50% -50%" }
         }
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          // With nothing to fill in, Radix would land on the close button and ring it the moment
+          // the dialog opens. Focus the dialog itself instead: Esc and Tab still work from there.
+          const content = event.currentTarget as HTMLElement | null;
+          if (content && !firstFocusable(content)) {
+            event.preventDefault();
+            content.focus({ preventScroll: true });
+          }
+        }}
         {...props}
       >
         {children}
@@ -58,6 +70,7 @@ export function DialogContent({
               mobile && !fullScreenOnMobile ? "top-5" : "top-3",
             )}
             aria-label="Close"
+            data-dialog-close=""
           >
             <X size={16} />
           </DialogPrimitive.Close>
@@ -65,6 +78,19 @@ export function DialogContent({
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );
+}
+
+const FOCUSABLE =
+  "input:not([disabled]):not([type=hidden]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex='-1']), [contenteditable='true']";
+
+/** The first control in a dialog other than its own close button. */
+function firstFocusable(root: HTMLElement): HTMLElement | null {
+  for (const el of root.querySelectorAll<HTMLElement>(FOCUSABLE)) {
+    if (el.dataset.dialogClose !== undefined) continue;
+    if (el.closest("[hidden],[inert]")) continue;
+    return el;
+  }
+  return null;
 }
 
 export function DialogHeader({

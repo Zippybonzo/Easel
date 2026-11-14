@@ -1004,11 +1004,13 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: 14px;
-  box-shadow: var(--shadow-popover);
+  /* Parked above the window until focused. Its shadow only comes with focus: parked, the
+     popover shadow's blur reached down into the sidebar as a grey smudge. */
   translate: 0 calc(-100% - 16px);
 }
 .easel-skip:focus-visible {
   translate: none;
+  box-shadow: var(--shadow-popover);
 }
 
 /* Fills the visual viewport, accounting for mobile browser chrome. */

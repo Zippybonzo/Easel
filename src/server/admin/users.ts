@@ -15,16 +15,33 @@ export type UserRow = {
   banned_at: string | null;
   last_seen_at: string | null;
   created_at: string;
+  workspace_count?: number;
 };
 
-export async function searchUsers(q: string): Promise<UserRow[]> {
+export const userFilters = ["all", "banned", "no_workspace"] as const;
+export type UserFilter = (typeof userFilters)[number];
+
+export async function searchUsers(q: string, filter: UserFilter = "all"): Promise<UserRow[]> {
   const term = q.trim();
-  const select = `SELECT id, discord_id, username, global_name, avatar_url, banned_at, last_seen_at, created_at FROM users`;
-  if (!term) return all<UserRow>(`${select} ORDER BY created_at DESC LIMIT 50`);
-  const like = `%${term.replace(/[%_]/g, "")}%`;
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (term) {
+    const like = `%${term.replace(/[%_]/g, "")}%`;
+    where.push("(u.discord_id = ? OR u.username LIKE ? OR u.global_name LIKE ? OR u.email LIKE ?)");
+    params.push(term, like, like, like);
+  }
+  if (filter === "banned") where.push("u.banned_at IS NOT NULL");
+  if (filter === "no_workspace")
+    where.push(
+      "NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id AND m.status = 'active')",
+    );
   return all<UserRow>(
-    `${select} WHERE discord_id = ? OR username LIKE ? OR global_name LIKE ? ORDER BY username LIMIT 50`,
-    [term, like, like],
+    `SELECT u.id, u.discord_id, u.username, u.global_name, u.avatar_url, u.banned_at, u.last_seen_at,
+            u.created_at,
+            (SELECT COUNT(*) FROM workspace_members m WHERE m.user_id = u.id AND m.status = 'active') AS workspace_count
+     FROM users u ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+     ORDER BY ${term ? "u.username" : "u.created_at DESC"} LIMIT 100`,
+    params,
   );
 }
 
@@ -55,7 +72,25 @@ export async function getAdminUser(id: string) {
     "SELECT login, last_login_at FROM user_credentials WHERE user_id = ?",
     [id],
   );
-  return { user, memberships, sessionCount: sessions?.n ?? 0, credential: credential ?? null };
+  const requests = await all<{
+    id: string;
+    requested_name: string;
+    requested_slug: string;
+    status: string;
+    created_at: string;
+    workspace_id: string | null;
+  }>(
+    `SELECT id, requested_name, requested_slug, status, created_at, workspace_id
+     FROM workspace_requests WHERE requested_by = ? ORDER BY created_at DESC LIMIT 20`,
+    [id],
+  );
+  return {
+    user,
+    memberships,
+    sessionCount: sessions?.n ?? 0,
+    credential: credential ?? null,
+    requests,
+  };
 }
 
 export const userActions = ["ban", "unban", "revoke_sessions", "remove_password"] as const;

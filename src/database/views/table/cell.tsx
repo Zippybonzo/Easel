@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { inlineToPlain } from "@/lib/rich-text";
+import { inlineToPlain, plainToInline } from "@/lib/rich-text";
 import { Avatar } from "@/ui/avatar";
 import { Chip } from "@/ui/chip";
 import { GripVertical, Maximize2, Plus } from "@/ui/icons";
@@ -13,6 +13,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { type CSSProperties, memo, useLayoutEffect, useRef } from "react";
 import { formatDateValue } from "../../properties/date";
 import { formatNumber } from "../../properties/number";
+import { QuickAddField, type QuickAddHandle } from "../../quick-add/field";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { PropertyCell } from "../../ui/cells";
 import { type DatabaseMember, useDatabase } from "../../ui/context";
@@ -50,6 +51,10 @@ export const cellDomId = (prefix: string, rowId: string, colId: string) =>
 
 export type GridHandlers = {
   commit: (rowId: string, propertyId: string, value: unknown) => void;
+  /** Several values of one row at once (a quick-add title and what it named). */
+  commitValues?: (rowId: string, values: Record<string, unknown>) => void;
+  /** Whether this row's title is being typed for the first time, so quick add reads it. */
+  quickAdd?: (rowId: string) => boolean;
   endEdit: () => void;
   toggleRow: (rowId: string, shift: boolean) => void;
   addBelow?: (row: RowDTO, section: string) => void;
@@ -308,8 +313,10 @@ function GridCell({
   handlers: GridHandlers;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const quick = useRef<QuickAddHandle>(null);
   const isTitle = property.type === "title";
   const value = row.values[property.id];
+  const quickAdd = editing && isTitle && !!handlers.quickAdd?.(row.id);
 
   useLayoutEffect(() => {
     const cell = ref.current;
@@ -380,7 +387,26 @@ function GridCell({
           !icons && "[&_[data-title-icon]]:hidden",
         )}
       >
-        {editing ? (
+        {quickAdd ? (
+          <QuickAddField ref={quick}>
+            <PropertyCell
+              property={property}
+              row={row}
+              value={value}
+              readOnly={readOnly}
+              variant="cell"
+              onChange={(next) => {
+                const read = quick.current?.read(inlineToPlain(next), row.values);
+                if (read?.count && handlers.commitValues)
+                  handlers.commitValues(row.id, {
+                    [property.id]: plainToInline(read.title),
+                    ...read.values,
+                  });
+                else handlers.commit(row.id, property.id, next);
+              }}
+            />
+          </QuickAddField>
+        ) : editing ? (
           <PropertyCell
             property={property}
             row={row}

@@ -125,6 +125,11 @@ export function DatabaseToolbar({
             requestAnimationFrame(() => setSettingsOpen(true));
           }}
           onManageCalendar={setFeedViewId}
+          onCreateView={readOnly || linked ? undefined : onCreateView}
+          onCreated={(id) => {
+            setViewId(id);
+            setFreshViewId(id);
+          }}
           addButton={
             readOnly ? null : (
               <AddViewButton

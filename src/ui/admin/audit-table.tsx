@@ -5,6 +5,31 @@ import Link from "next/link";
 import { EMPTY, When } from "./common";
 import { Table, Td, Th, Tr, linkClass } from "./table";
 
+const ACTIONS: Record<string, string> = {
+  "request.approve": "Approved a workspace request",
+  "request.reject": "Declined a workspace request",
+  "workspace.suspend": "Suspended a workspace",
+  "workspace.restore": "Restored a workspace",
+  "workspace.delete": "Deleted a workspace",
+  "workspace.undelete": "Restored a deleted workspace",
+  "workspace.rename": "Renamed a workspace",
+  "workspace.quotas": "Changed workspace limits",
+  "workspace.purge": "Purged a workspace",
+  "user.ban": "Banned someone",
+  "user.unban": "Unbanned someone",
+  "user.revoke_sessions": "Signed someone out everywhere",
+  "user.remove_password": "Removed a password",
+  "admin.grant": "Granted platform access",
+  "admin.revoke": "Revoked platform access",
+  "inspect.start": "Started inspecting",
+  "inspect.end": "Stopped inspecting",
+  "job.retry": "Retried a job",
+  "platform.auto_approve": "Changed automatic approval",
+};
+
+/** A sentence for an audit action, falling back to its code. */
+export const auditActionLabel = (action: string): string => ACTIONS[action] ?? action;
+
 export function AuditTable({
   rows,
   emptyTitle,
@@ -26,7 +51,7 @@ export function AuditTable({
           <Th>When</Th>
           <Th>Actor</Th>
           <Th>Action</Th>
-          <Th>Target</Th>
+          <Th className="hidden md:table-cell">Target</Th>
           <Th>Workspace</Th>
           <Th>Reason</Th>
         </tr>
@@ -37,9 +62,13 @@ export function AuditTable({
             <Td className="whitespace-nowrap text-[var(--text-secondary)]">
               <When at={row.created_at} />
             </Td>
-            <Td className="max-w-[180px] truncate">{row.actor_name ?? row.actor_kind}</Td>
-            <Td className="whitespace-nowrap font-mono text-[13px]">{row.action}</Td>
-            <Td className="max-w-[200px] truncate text-[var(--text-secondary)]">
+            <Td className="max-w-[180px] truncate">
+              {row.actor_name ?? (row.actor_kind === "system" ? "Easel" : row.actor_kind)}
+            </Td>
+            <Td className="whitespace-nowrap">
+              <span title={row.action}>{auditActionLabel(row.action)}</span>
+            </Td>
+            <Td className="hidden max-w-[200px] truncate text-[var(--text-secondary)] md:table-cell">
               {row.target_type}
               {row.target_id ? (
                 <span className="font-mono text-[13px]" title={row.target_id}>

@@ -53,6 +53,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/ui/context-menu";
+import { PageBodySkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { blockMarqueeExtension, marqueeBlocks, selectCaretBlocks } from "./block-marquee";
 import { BlockMarqueeLayer } from "./block-marquee-layer";
@@ -184,11 +185,8 @@ function EditorSkeleton({
 }: { font: "default" | "serif" | "mono"; smallText: boolean }) {
   return (
     <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
-      <div className="flex flex-col gap-3 pt-2">
-        <div className="easel-skeleton h-[20px] w-full" />
-        <div className="easel-skeleton h-[20px] w-[92%]" />
-        <div className="easel-skeleton h-[20px] w-[70%]" />
-      </div>
+      {/* The same shape the route's loading screen drew, so nothing jumps when this takes over. */}
+      <PageBodySkeleton />
     </div>
   );
 }

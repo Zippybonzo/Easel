@@ -1,64 +1,98 @@
 import { adminOrNotFound } from "@/server/admin/guard";
-import { searchUsers } from "@/server/admin/users";
-import { Badge, PageHeader, When, userLabel } from "@/ui/admin/common";
-import { Table, Td, Th, Tr, ghostLinkClass, linkClass } from "@/ui/admin/table";
-import { Button } from "@/ui/button";
+import { searchUsers, userFilters } from "@/server/admin/users";
+import { Badge, FilterTabs, PageHeader, When } from "@/ui/admin/common";
+import { SearchForm } from "@/ui/admin/search-form";
+import { AdminChrome } from "@/ui/admin/shell";
+import { Table, Td, Th, Tr, linkClass } from "@/ui/admin/table";
+import { Avatar } from "@/ui/avatar";
 import { EmptyState } from "@/ui/empty-state";
 import { Users } from "@/ui/icons";
-import { Input } from "@/ui/inputs";
 import Link from "next/link";
 
 export const metadata = { title: "Users" };
 
+const TABS = [
+  { value: "all", label: "Everyone" },
+  { value: "no_workspace", label: "No workspace" },
+  { value: "banned", label: "Banned" },
+] as const;
+
 export default async function UsersPage({
   searchParams,
-}: { searchParams: Promise<{ q?: string }> }) {
+}: { searchParams: Promise<{ q?: string; filter?: string }> }) {
   await adminOrNotFound();
-  const { q } = await searchParams;
-  const users = await searchUsers(q?.slice(0, 100) ?? "");
+  const { q: rawQ, filter: rawFilter } = await searchParams;
+  const q = rawQ?.trim().slice(0, 100) || undefined;
+  const filter = userFilters.find((f) => f === rawFilter) ?? "all";
+  const users = await searchUsers(q ?? "", filter);
+  const href = (f: string) => {
+    const search = new URLSearchParams();
+    if (q) search.set("q", q);
+    if (f !== "all") search.set("filter", f);
+    const query = search.toString();
+    return query ? `/admin/users?${query}` : "/admin/users";
+  };
   return (
     <>
-      <PageHeader title="Users" description="Search by username or Discord id." />
-      <form method="get" role="search" className="mb-4 flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          name="q"
-          defaultValue={q}
-          placeholder="Username or Discord id"
-          aria-label="Search users by username or Discord id"
-          className="w-full sm:w-[280px]"
+      <AdminChrome trail={[{ title: "Users", href: "/admin/users" }]} />
+      <PageHeader
+        title="Users"
+        description="Everyone who has signed in. Open someone to see their workspaces, sign them out or ban them."
+      />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <FilterTabs
+          label="Show"
+          tabs={TABS.map((t) => ({
+            label: t.label,
+            href: href(t.value),
+            active: t.value === filter,
+          }))}
         />
-        <Button type="submit" variant="outline">
-          Search
-        </Button>
-        {q ? (
-          <Link href="/admin/users" className={ghostLinkClass}>
-            Clear
-          </Link>
-        ) : null}
-      </form>
+        <SearchForm
+          action="/admin/users"
+          q={q}
+          hidden={{ filter: filter === "all" ? undefined : filter }}
+          placeholder="Name, username, email or Discord id"
+          label="Search users"
+        />
+      </div>
       {users.length ? (
         <Table>
           <thead>
             <tr>
-              <Th>User</Th>
-              <Th>Discord id</Th>
+              <Th>Person</Th>
+              <Th className="text-right">Workspaces</Th>
               <Th>Status</Th>
-              <Th>Last seen</Th>
-              <Th>Joined</Th>
+              <Th className="hidden sm:table-cell">Last seen</Th>
+              <Th className="hidden md:table-cell">Joined</Th>
             </tr>
           </thead>
           <tbody>
             {users.map((u) => (
               <Tr key={u.id}>
-                <Td className="max-w-[260px] truncate">
-                  <Link href={`/admin/users/${u.id}`} className={linkClass} title={userLabel(u)}>
-                    {userLabel(u)}
-                  </Link>
+                <Td className="max-w-[320px]">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Avatar
+                      name={u.global_name || u.username}
+                      src={u.avatar_url}
+                      userId={u.id}
+                      size={22}
+                    />
+                    <span className="min-w-0">
+                      <Link
+                        href={`/admin/users/${u.id}`}
+                        className={`${linkClass} block truncate`}
+                        title={u.global_name ?? u.username}
+                      >
+                        {u.global_name || u.username}
+                      </Link>
+                      <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                        @{u.username}
+                      </span>
+                    </span>
+                  </span>
                 </Td>
-                <Td className="whitespace-nowrap font-mono text-[13px] text-[var(--text-secondary)]">
-                  {u.discord_id}
-                </Td>
+                <Td className="text-right">{u.workspace_count ?? 0}</Td>
                 <Td>
                   {u.banned_at ? (
                     <Badge tone="banned">Banned</Badge>
@@ -66,10 +100,10 @@ export default async function UsersPage({
                     <Badge tone="active">Active</Badge>
                   )}
                 </Td>
-                <Td className="whitespace-nowrap text-[var(--text-secondary)]">
+                <Td className="hidden whitespace-nowrap text-[var(--text-secondary)] sm:table-cell">
                   <When at={u.last_seen_at} />
                 </Td>
-                <Td className="whitespace-nowrap text-[var(--text-secondary)]">
+                <Td className="hidden whitespace-nowrap text-[var(--text-secondary)] md:table-cell">
                   <When at={u.created_at} />
                 </Td>
               </Tr>
@@ -78,14 +112,24 @@ export default async function UsersPage({
         </Table>
       ) : (
         <EmptyState
-          compact
           icon={<Users size={16} />}
-          title={q ? `No users match “${q}”` : "No users yet"}
+          title={q ? `No one matches “${q}”` : filter === "all" ? "No users yet" : "No one here"}
           description={
-            q ? "Try a username or a full Discord id." : "People appear here once they sign in."
+            q
+              ? "Try part of a name, a username or a full Discord id."
+              : filter === "banned"
+                ? "People you ban show up here."
+                : filter === "no_workspace"
+                  ? "Everyone who signed in belongs to a workspace."
+                  : "People appear here once they sign in."
           }
         />
       )}
+      {users.length === 100 ? (
+        <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
+          Showing the first 100. Search to narrow it down.
+        </p>
+      ) : null}
     </>
   );
 }

@@ -50,3 +50,27 @@ export const notificationPrefs = sqliteTable("notification_prefs", {
   prefsJson: json<NotificationPrefs>("prefs_json").notNull(),
   ...timestamps,
 });
+
+export type PlatformNotificationKind =
+  | "workspace_request"
+  | "workspace_approved"
+  | "workspace_declined";
+
+/**
+ * Notifications about the platform rather than a workspace (a workspace request and its answer).
+ * Kept apart from `notifications`, whose `workspace_id` is required once tenancy is enforced, so
+ * they reach people with no workspace and show in every workspace's Inbox.
+ */
+export const platformNotifications = sqliteTable(
+  "platform_notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    kind: text("kind").$type<PlatformNotificationKind>().notNull(),
+    payloadJson: json<Record<string, any>>("payload_json").notNull(),
+    actorId: text("actor_id"),
+    readAt: text("read_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("platform_notifications_user_idx").on(t.userId, t.readAt, t.createdAt)],
+);

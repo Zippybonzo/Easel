@@ -148,6 +148,13 @@
       "when": 1794508057426,
       "tag": "0020_workspace_grafana",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1794600000000,
+      "tag": "0021_platform_tenancy",
+      "breakpoints": true
     }
   ]
 }

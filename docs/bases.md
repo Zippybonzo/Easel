@@ -1,8 +1,9 @@
 # Bases
 
 A base is a set of linked tables built for volume: real typed columns, server-side paging,
-filters and aggregates in SQL, imports in chunks, and automations, interface pages and forms
-built in. It sits a tier above standard databases, which keep one `property_values` row per
+filters and aggregates in SQL, imports in chunks, and automations, forms and apps built in. An
+app is a set of pages over the base that can be published at its own address for people who
+never see the base (see "Apps"). It sits a tier above standard databases, which keep one `property_values` row per
 cell and are tuned for documents first.
 
 ## A base is a page
@@ -17,9 +18,12 @@ Access is the page permission, mapped onto what a base allows:
 | Page permission | Base access |
 |---|---|
 | none | cannot open it |
-| view, comment | read records, views, automations, interfaces, forms |
+| view, comment | read records, views, automations, apps (their drafts), forms |
 | edit | create, edit and delete records; create and change views; press buttons |
-| full | change structure (tables, fields), automations, forms, interfaces, sharing |
+| full | change structure (tables, fields), automations, forms, apps, sharing; publish apps |
+
+A published app is the one way into a base that does not go through the page permission:
+its visitors get what the app's published pages expose and nothing else (see "Apps").
 
 Trashing the page closes the base (its API answers 404) and pauses its schedules; restoring it
 brings everything back. When the daily cron purges the page from the trash, `purgeDeletedBases`
@@ -28,8 +32,8 @@ hidden for them and the API refuses it.
 
 ## Storage
 
-Each base's tables, fields, views, records, link tables, automations, run log, interface pages,
-forms and connector settings live in the base's own database, behind a small driver
+Each base's tables, fields, views, records, link tables, automations, run log, apps and their
+pages, forms and connector settings live in the base's own database, behind a small driver
 (`src/server/bases/store`):
 
 - **Dedicated database (`d1`)** — used when `CLOUDFLARE_D1_API_TOKEN` and an account id
@@ -48,7 +52,7 @@ Only what must be found without opening a base stays in the main database (`driz
 | Table | Holds |
 |---|---|
 | `bases` | id (= page id), workspace, storage driver, D1 database id, creator, timestamps |
-| `base_tokens` | public form tokens and incoming-webhook tokens → base and target |
+| `base_tokens` | public form tokens (`kind = 'form'`), incoming-webhook tokens (`'webhook'`) and published-app tokens (`'app'`) → base and target |
 | `base_schedules` | next run time of scheduled automations and connector syncs |
 
 ### Real columns
@@ -218,14 +222,122 @@ Incoming webhooks: `POST /api/bases/hooks/<token>` with up to 64 KB of JSON; rat
 token and per address. The URL is shown in the trigger; `PATCH …/automations/:id` with
 `{ "regenerateWebhook": true }` issues a new token.
 
-## Interfaces
+## Apps
 
-Pages of elements on a 12-column grid: heading, text, divider, number, chart (bar, line, area,
-pie, donut; recharts loaded on demand), record list, kanban, record detail (follows a list's
-selection), filter control (applies to every element on the page showing the same table) and
-button (runs a scheduled or webhook automation, or opens a form). Edit mode drags, resizes and
-configures elements; starter layouts: dashboard, record review, list and detail. Numbers and
-charts are aggregated in SQL (`POST /api/bases/:id/chart`).
+The **Apps** tab (it was "Interfaces") holds a base's apps. An app is a named group of pages
+with its own navigation; a page is elements on a 12-column grid. Everyone who can open the base
+uses the app's draft in the tab. Publishing puts the app at `/a/<token>` with its own bar (icon,
+name, page tabs), no workspace sidebar, for people who may never have seen the base.
+
+**Elements.** Heading, text, divider, number, chart (bar, line, area, pie, donut; recharts
+loaded on demand, aggregated in SQL), record list, kanban, record detail, filter control
+(applies to every element on the page showing the same table), button, and form.
+
+- **Record list**: columns picked or chosen automatically (`autoColumns`), a search box, sorting
+  by clicking a column, paging (10 to 100 rows), a starting order, and what a click does:
+  select the record (for a detail on the same page), open it in a side panel, or open it as a
+  page. Below 520px of width a row shows the record's name over its values instead of columns.
+- **Record page**: a page marked as showing one record of a table (`layout.recordTableId`).
+  Lists open it for the record that was clicked, as a panel or as a page of its own
+  (`/a/<token>/<page>?r=<id>`); it is not listed in the navigation. Details and buttons on it
+  take "this page's record" (`sourceElementId = "@page"`).
+- **Record detail**: the record's fields, with a per-element choice of which are editable.
+  People allowed to edit get an Edit button; saving writes only the fields that changed.
+- **Form**: a base form inline in the page. A button can open one in a dialog instead.
+- **Button**: open a form; update the record with fixed values ("Approve" sets Status to
+  Approved); delete the record (always asks first); run an automation; go to another page;
+  open a web address (http, https or mailto only). Update, delete and automation buttons work
+  on a list's selected record or on the page's record. An optional question is asked before the
+  action and a message shown after.
+
+**Defaults.** An element is never left unconfigured (`elementDefaults`, `tableDefaults` in
+`src/bases/apps.ts`): it takes the table most of its page is about, a chart groups by the first
+select (or a date, by month, as a line), a kanban stacks by the first select, a filter picks a
+select, a list opens the table's record page if there is one, a form element uses the table's
+form and creates one when there is none. Picking another table reapplies them.
+
+**Starters** (`src/bases/app-starters.ts`, `POST /api/bases/:id/apps` with `starter`). "App
+from a table" generates a complete app from one table: a browse page (filters, an "Add" button,
+a searchable, sortable list that opens records in a panel), an "Add" page with the table's form
+(created if missing), an "Overview" page with numbers and charts when the table has a select,
+date or number field to justify one, and a record page with every field, the writable ones
+editable, a "Mark as <last option>" button and a delete button. "Request portal" is a form plus
+"My <records>", published for signed-in people who see only what they created. "Dashboard" and
+"Blank app" are what they say.
+
+### Draft and published
+
+Editing never changes what visitors see. **Publish** stores a snapshot in the app's row
+(`_apps.published`, built by `buildAppDef`): the app's name and icon, every page with its
+elements, the configuration of each form an element uses, and the filter and order of each view
+an element reads from. Visitors are served from that snapshot alone, so later edits to a page,
+a form or a view wait for the next publish. The tab shows "Unpublished changes" when the draft's
+snapshot differs from the stored one (`dirty`), and Preview opens the draft at
+`/a/<token>?preview=1` for people who can open the base. Unpublish takes the app offline and
+keeps its address. The access settings below are not part of the snapshot: they apply at once.
+
+### Who can open an app, and what they can do
+
+Per app (`_apps.settings`):
+
+| Setting | Values |
+|---|---|
+| Who can open it (`access`) | `link` anyone with the link · `signed_in` any signed-in account · `members` active workspace members (not guests) |
+| What they can do (`permission`) | `view` nothing can be written · `submit` forms work · `edit` forms, editable fields and buttons work |
+| Which records they see (`rowScope`) | `all` · `own` only records the signed-in visitor created (`_created_by`), which requires signing in |
+
+A workspace that has turned anonymous form responses off (`allowAnonymousForms`) takes no
+anonymous writes through apps either. A form that is closed or members-only stays so inside an
+app.
+
+### How a published-app request is authorised
+
+Every request names an **element id** and nothing else about the data. In
+`src/server/bases/apps.ts` and `app-runtime.ts`:
+
+1. `resolvePublishedApp(token)`: the token must match `ba_<32 hex>` and a `base_tokens` row of
+   kind `app`; the base must not be in the trash, its workspace must be usable, the app must
+   have a published snapshot, and the visitor must satisfy `access` (an API token or inspect
+   session bound to another workspace counts as signed out). Unknown and unpublished tokens
+   both answer 404.
+2. The element is looked up **in the snapshot**. Its table, its view's frozen filter and order,
+   the fields it shows (`exposedFields`), the fields it lets people change (`editableFields`,
+   only types a form could ask for), the values a button writes (`actionValues`) and the
+   automation it starts all come from there.
+3. Request bodies are strict zod schemas (`app-routes.ts`); an unknown key is a 400, not
+   ignored. A read may carry a record id, search text, one sort column, an offset, and values
+   for the page's own filter controls. A write carries a record id and, for a detail edit, cell
+   values; for a form, answers.
+4. Each of those is checked against the element: search looks only in the columns shown
+   (`searchFieldIds`); a sort column must be one of them; a filter control's value is applied
+   to the field that control names, with the operator its field type fixes, ANDed onto the
+   element's own filter, so it can narrow and never widen; a record id is used only if the
+   record is visible through the list the element takes its record from (`reachable`: the
+   list's frozen filter plus the row scope), or for a record page through any list that opens
+   that page.
+5. Responses are built field by field from the element's exposed fields (`publicRecord`):
+   people become display names, links their labels, attachments file names; no member ids,
+   emails, hidden fields, `createdBy` or other tables' record ids are sent.
+6. `permission` gates writes; `rowScope = own` adds `_created_by = <visitor>` to every read
+   and reachability check.
+7. Reads are limited to 240 a minute per address (600 for signed-in people). Writes are
+   limited like form submissions: 10 a minute per address through the shared counter, 60 for
+   signed-in people; anonymous writes pass Turnstile when it is configured; forms carry the
+   same honeypot.
+
+The builder's preview (`/api/bases/:id/apps/:appId/elements/...`) runs the same code over the
+draft for people who can open the base; what they may write follows their access to the base.
+
+### Processing
+
+Automations are the processing layer, and app writes reach them like any other write: a form
+creates its record through `createFromForm` (the function the public form page uses), which
+fires "record created" and "form submitted"; a detail edit and an update button go through
+`updateAndEmit`, firing "record updated", "matches conditions" and "enters view"; a button can
+start a "button pressed" automation for its record (the run sees every field of the record and
+the visitor as actor), or a scheduled or webhook automation as is. Runs are dispatched to the
+queue, never run inside the visitor's request. The button's settings can create the automation
+(trigger: button, on the record's table) and link to its steps.
 
 ## Forms
 
@@ -291,11 +403,20 @@ POST       /api/bases/:id/query/fill                     one step of a fill (dry
 POST       /api/bases/:id/fetch-source                   Google Sheet / CSV / JSON URL for the import preview
 GET/POST   /api/bases/:id/syncs                          POST/PATCH/DELETE /api/bases/:id/syncs/:syncId
 GET/POST   /api/bases/:id/automations                    GET/PATCH/DELETE …/:automationId, POST …/test, …/run, GET …/runs
-GET/POST   /api/bases/:id/interfaces                     GET/PATCH/DELETE …/:interfaceId
+GET/POST   /api/bases/:id/apps                           list (apps and their pages), create (with a starter)
+GET/PATCH/DELETE /api/bases/:id/apps/:appId              name, icon, access settings, page order
+POST/DELETE /api/bases/:id/apps/:appId/publish           publish, unpublish
+POST       /api/bases/:id/apps/:appId/elements/:el/{query,submit,update,action}   the draft, for the builder
+GET/POST   /api/bases/:id/interfaces                     an app's pages; GET/PATCH/DELETE …/:interfaceId
 GET/POST   /api/bases/:id/forms                          GET/PATCH/DELETE …/:formId
 GET        /api/bases/:id/files/:fileId
 POST       /api/bases/hooks/:token                       (public)
 POST       /bf/:token/submit                             (public)
+GET        /api/apps/:token                              (public) a published app's pages and elements
+POST       /api/apps/:token/elements/:el/query           (public) what one element shows
+POST       /api/apps/:token/elements/:el/submit          (public) a form element's submission
+POST       /api/apps/:token/elements/:el/update          (public) a detail's editable fields
+POST       /api/apps/:token/elements/:el/action          (public) a button: update, delete, automation
 ```
 
 ## Row order, views and dates
@@ -307,9 +428,11 @@ POST       /bf/:token/submit                             (public)
   unsorted view shows that order, sorted views use it to break ties, and exports that page by
   "id greater than" keep ordering by id. Rows can be dragged only where the order shown is the
   table's own: no sort, grouping or search. `POST …/records/reorder` takes `{ ids, beforeId }`.
-- **Storage version.** `_meta.schema_version` is 2. A base created at version 1 is upgraded the
-  first time it is opened (`upgradeStorage`: add `_pos`, create the index); the upgrade is safe
-  to repeat.
+- **Storage version.** `_meta.schema_version` is 4. An older base is upgraded the first time
+  it is opened (`upgradeStorage`), each step safe to repeat: 2 added `_pos` and its index, 3
+  the formula result columns, 4 the `_apps` table and `_interfaces.app_id`. Interface pages
+  made before apps existed become the base's first app, named after the base, unpublished and
+  view-only until someone decides otherwise; their layouts are valid as they are.
 - **Group summaries.** A grouped query also returns the view's column summaries per group, so
   group headers show them under their columns.
 - **Locked views** (`config.locked`) refuse every layout change, on the server too, until
@@ -358,7 +481,7 @@ version gets them, and a backfill, the first time it is opened.
 - **Calendar.** A day shows as many records as fit; the rest are behind "+N more" on the date
   line, which opens the whole day.
 - **Narrow screens.** The frozen first column is capped at 44% of the grid's width below 560px.
-  Automations, Interfaces and Forms show their list or the open item, not both, with a way back.
+  Automations, Apps and Forms show their list or the open item, not both, with a way back.
 - **Search this view** answers to Ctrl/⌘F on the base screen (not in an embedded view), and
   **Keyboard shortcuts** in the base's menu lists what the grid answers to
   (`shortcuts-dialog.tsx`; keep it in step with the key handling in `grid/grid.tsx`).
@@ -376,7 +499,11 @@ version gets them, and a backfill, the first time it is opened.
   running a query from an automation are not built. A field holding several values (multiple
   select, people, links) matches as one joined text rather than value by value.
 - Kanban, gallery and calendar are not virtualised (kanban loads 50 cards per column at a time).
-- Record comments; field-level permissions; a public read-only share of a base or view.
+- Record comments; field-level permissions on the base itself (an app's elements choose their
+  fields); a public read-only share of a base or view (publish an app instead).
+- Apps: attachments show as file names (no download through an app); person and link fields
+  cannot be edited from an app; a form cannot link its new record to the record of the page it
+  is on; kanban cards cannot be dragged; an app has no custom domain or theme.
 - Scheduled automations and syncs run at most hourly (the existing hourly cron).
 - A base moving between `shared` and `d1` storage.
 - The `d1-http` driver has not been run against a real Cloudflare account.

@@ -369,6 +369,32 @@ export function Shell({
   const expandSidebar = useCallback(() => onCollapsedChange(false), [onCollapsedChange]);
   const closePanel = useCallback(() => setActivePanel(null), []);
 
+  // Closing a panel unmounts whatever had focus inside it. Put focus back on the top-bar button
+  // that opens it (history and analytics live in the ⋯ menu), so the keyboard isn't left at the
+  // top of the document.
+  const openPanelKind = useRef<PanelKind | null>(null);
+  useEffect(() => {
+    const closed = openPanelKind.current;
+    openPanelKind.current = activePanel;
+    if (activePanel || !closed) return;
+    const frame = requestAnimationFrame(() => {
+      // Focus is still on its way out with the panel (it animates closed), or already gone.
+      const active = document.activeElement;
+      const stranded =
+        !active ||
+        active === document.body ||
+        !active.isConnected ||
+        !!active.closest("aside[data-state='closed']");
+      if (!stranded) return;
+      const label =
+        closed === "comments" ? "Comments" : closed === "updates" ? "Updates" : "More options";
+      document
+        .querySelector<HTMLElement>(`#easel-main header button[aria-label^="${label}"]`)
+        ?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activePanel]);
+
   const onSettingsOpenChange = useCallback(
     (v: boolean) => {
       setSettingsOpen(v);

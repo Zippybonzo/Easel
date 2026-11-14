@@ -26,7 +26,12 @@ export function inboxTeamspace(item: Pick<InboxItem, "page_id" | "payload_json">
  * Where a row opens: the exact comment when there is one, otherwise the page, the teamspace
  * it is about, or Home.
  */
-export function inboxHref(item: Pick<InboxItem, "page_id" | "payload_json">, home: string): string {
+export function inboxHref(
+  item: Pick<InboxItem, "page_id" | "payload_json"> & { kind?: string },
+  home: string,
+): string {
+  const platform = platformHref(item);
+  if (platform) return platform;
   if (!item.page_id) {
     const teamspace = inboxTeamspace(item);
     return teamspace ? `${home}/teamspaces/${encodeURIComponent(teamspace)}` : home;
@@ -56,4 +61,25 @@ export function sameThreadUnread(items: readonly InboxItem[], item: InboxItem): 
         inboxComment(other)?.threadId === thread,
     )
     .map((other) => other.id);
+}
+
+/** Where a platform notification (a workspace request, or the answer to one) opens. */
+export function platformHref(
+  item: Pick<InboxItem, "payload_json"> & {
+    kind?: string;
+    workspace_request?: { id: string; status: string };
+    approved_workspace?: { slug: string };
+  },
+): string | null {
+  const payload = (parseJsonField(item.payload_json) ?? {}) as Record<string, unknown>;
+  if (item.kind === "workspace_request") {
+    const status = item.workspace_request?.status ?? "pending";
+    return `/admin/requests?status=${encodeURIComponent(status)}#request-${String(payload.requestId ?? "")}`;
+  }
+  if (item.kind === "workspace_approved") {
+    const slug = item.approved_workspace?.slug ?? payload.slug;
+    return typeof slug === "string" && slug ? `/w/${slug}` : "/welcome";
+  }
+  if (item.kind === "workspace_declined") return "/welcome";
+  return null;
 }

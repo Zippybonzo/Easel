@@ -1,5 +1,5 @@
 import type { DateBucket } from "./time-series";
-import type { FilterGroup } from "./types";
+import type { FilterGroup, SortSpec } from "./types";
 
 export const GRID_COLUMNS = 12;
 
@@ -13,7 +13,34 @@ export type ElementType =
   | "kanban"
   | "detail"
   | "filter"
-  | "button";
+  | "button"
+  | "form";
+
+export const ELEMENT_TYPES: ElementType[] = [
+  "heading",
+  "text",
+  "divider",
+  "number",
+  "chart",
+  "list",
+  "kanban",
+  "detail",
+  "filter",
+  "button",
+  "form",
+];
+
+/** What pressing a button does. */
+export type ButtonAction = "automation" | "form" | "update" | "delete" | "page" | "url";
+
+/** What clicking a record in a list or kanban does. */
+export type RecordOpen = "none" | "select" | "panel" | "page";
+
+/**
+ * `sourceElementId` of a detail or button that works on the record its page was opened for,
+ * rather than on a list's selection.
+ */
+export const PAGE_RECORD = "@page";
 
 export type ElementConfig = {
   title?: string;
@@ -32,14 +59,36 @@ export type ElementConfig = {
   /** list / kanban / detail */
   fieldIds?: string[];
   stackFieldId?: string | null;
-  /** detail: which list element supplies the selected record */
+  /** list: a search box, sorting by a column, rows per page, and the order records start in */
+  searchable?: boolean;
+  sortable?: boolean;
+  pageSize?: number;
+  sorts?: SortSpec[];
+  /** list / kanban: what a click on a record does, and the record page it opens */
+  open?: RecordOpen;
+  targetPageId?: string | null;
+  /**
+   * detail / button: where the record comes from. A list or kanban on the same page (its
+   * selection), or `PAGE_RECORD` for the record the page was opened for.
+   */
   sourceElementId?: string | null;
+  /** detail: fields people may change, a subset of the fields shown */
+  editableFieldIds?: string[];
   /** filter control */
   filterFieldId?: string | null;
   /** button */
-  action?: "automation" | "form";
+  action?: ButtonAction;
   automationId?: string | null;
+  /** button (open a form) and form element */
   formId?: string | null;
+  /** button (update the record): the values it sets, by field id */
+  values?: Record<string, unknown>;
+  /** button: asked before the action runs; delete always asks */
+  confirm?: string;
+  /** button: said once the action has run */
+  done?: string;
+  /** button (open a URL) */
+  url?: string;
   label?: string;
   color?: string;
 };
@@ -54,10 +103,22 @@ export type InterfaceElement = {
   config: ElementConfig;
 };
 
-export type InterfaceLayout = { elements: InterfaceElement[] };
+export type InterfaceLayout = {
+  elements: InterfaceElement[];
+  /**
+   * A record page shows one record of this table: lists open it for the record that was
+   * clicked, and its details and buttons work on that record. Record pages stay out of the
+   * app's navigation.
+   */
+  recordTableId?: string | null;
+  /** Kept out of the app's navigation (still reachable from buttons). */
+  hidden?: boolean;
+};
 
 export type InterfaceDTO = {
   id: string;
+  /** The app this page belongs to. */
+  appId: string | null;
   name: string;
   position: number;
   layout: InterfaceLayout;

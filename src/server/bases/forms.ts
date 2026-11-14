@@ -162,7 +162,7 @@ export async function resolveBaseForm(
   };
 }
 
-async function verifyTurnstile(
+export async function verifyTurnstile(
   secret: string,
   token: string,
   ip?: string | null,
@@ -210,10 +210,42 @@ export async function submitBaseForm(input: {
       throw badRequest("Verification failed — please try again");
   }
   const { open, tableId, formId } = access;
-  const fields = fieldsOf(open.schema, tableId);
-  const { cells, errors } = validateAnswers(access.form, fields, input.answers ?? {});
-  if (Object.keys(errors).length) return { recordId: null, errors };
   open.userId = input.userId;
+  const result = await createFromForm(open, {
+    formId,
+    tableId,
+    form: access.form,
+    answers: input.answers ?? {},
+    userId: input.userId,
+  });
+  if (result.errors) return { recordId: null, errors: result.errors };
+  return {
+    recordId: result.recordId,
+    thankYou: access.form.thankYou,
+    redirectUrl: access.form.redirectUrl,
+  };
+}
+
+/**
+ * The write behind every form submission, from the public form page or a form inside an app:
+ * answers are validated against the form as given (hidden questions dropped, required ones
+ * present, each value fitting its field), the record is created, and the base's automations
+ * hear about it, both "record created" and "form submitted".
+ */
+export async function createFromForm(
+  open: OpenBase,
+  input: {
+    formId: string;
+    tableId: string;
+    form: PublicForm;
+    answers: Record<string, unknown>;
+    userId: string | null;
+  },
+): Promise<{ recordId: number | null; errors?: Record<string, string> }> {
+  const { formId, tableId } = input;
+  const fields = fieldsOf(open.schema, tableId);
+  const { cells, errors } = validateAnswers(input.form, fields, input.answers ?? {});
+  if (Object.keys(errors).length) return { recordId: null, errors };
   const [recordId] = await createRecords(open, tableId, [cells], { actorId: input.userId });
   await emitWrite(open, { tableId, kind: "created", ids: [recordId!] });
   for (const row of await listAutomations(open)) {
@@ -227,11 +259,13 @@ export async function submitBaseForm(input: {
         depth: 0,
       });
   }
-  return {
-    recordId: recordId!,
-    thankYou: access.form.thankYou,
-    redirectUrl: access.form.redirectUrl,
-  };
+  return { recordId: recordId! };
+}
+
+/** The first form that writes to a table, made on the spot when there is none. */
+export async function ensureForm(open: OpenBase, tableId: string): Promise<FormDTO> {
+  const existing = (await listForms(open)).find((f) => f.tableId === tableId);
+  return existing ?? createForm(open, tableId);
 }
 
 export { openBase };

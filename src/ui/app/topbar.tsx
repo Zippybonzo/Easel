@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiPatch, apiPost } from "@/lib/fetcher";
-import type { PageStyle } from "@/lib/page-style";
+import { PAGE_STYLE_EVENT, type PageStyle, type PageStyleEventDetail } from "@/lib/page-style";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
@@ -35,7 +35,7 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactElement, memo, useEffect, useMemo, useState } from "react";
+import { type ReactElement, memo, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarStack } from "../avatar";
 import { Button } from "../button";
 import {
@@ -58,7 +58,7 @@ import { PageBacklinksMenu, PageKnowledgeMenu } from "../wiki/page-menu";
 import { announceNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu, usePageActions } from "./page-actions";
 import { openPageLayout } from "./page-layout";
-import { PageStyleMenu } from "./page-style-menu";
+import { PageStyleMenu, announcePageStyle } from "./page-style-menu";
 import { usePresence, useWorkspace } from "./providers";
 
 const loadShareDialog = () => import("./share-dialog").then((m) => m.ShareDialog);
@@ -185,6 +185,32 @@ function TopbarImpl({
 
   useEffect(() => setFavorite(page?.favorite ?? false), [page?.favorite, page?.id]);
 
+  // The ⋯ menu's toggles answer the click at once instead of after the server round trip and
+  // the refresh behind it; the server's answer then replaces these.
+  type Look = Partial<Pick<PageMeta, "smallText" | "fullWidth" | "locked" | "font">>;
+  const [look, setLook] = useState<Look>({});
+  useEffect(
+    () => setLook({}),
+    [page?.id, page?.smallText, page?.fullWidth, page?.locked, page?.font],
+  );
+  const smallText = look.smallText ?? page?.smallText ?? false;
+  const fullWidth = look.fullWidth ?? page?.fullWidth ?? false;
+  const locked = look.locked ?? page?.locked ?? false;
+  const font = look.font ?? page?.font ?? "default";
+  // The page's look as last announced (Customize may have changed it since this page loaded).
+  const styleRef = useRef(page?.style);
+  useEffect(() => {
+    styleRef.current = page?.style;
+  }, [page?.style]);
+  useEffect(() => {
+    const onStyle = (e: Event) => {
+      const detail = (e as CustomEvent<PageStyleEventDetail>).detail;
+      if (detail?.pageId === page?.id) styleRef.current = detail.style;
+    };
+    window.addEventListener(PAGE_STYLE_EVENT, onStyle);
+    return () => window.removeEventListener(PAGE_STYLE_EVENT, onStyle);
+  }, [page?.id]);
+
   const pageId = page?.id;
 
   useEffect(() => setLiveTitle(null), [pageId]);
@@ -231,6 +257,23 @@ function TopbarImpl({
       });
       return false;
     }
+  };
+
+  const setLookKey = async <K extends keyof Look>(key: K, value: NonNullable<Look[K]>) => {
+    if (!page) return false;
+    const previous = look[key];
+    setLook((l) => ({ ...l, [key]: value }));
+    const announce = (v: unknown) => {
+      if ((key === "smallText" || key === "fullWidth") && styleRef.current)
+        announcePageStyle(page.id, styleRef.current, { [key]: v as boolean });
+    };
+    announce(value);
+    const ok = await patch({ [key]: value });
+    if (!ok) {
+      setLook((l) => ({ ...l, [key]: previous }));
+      announce(previous ?? page[key]);
+    }
+    return ok;
   };
 
   const fail = (error: unknown, fallback: string) =>
@@ -496,27 +539,27 @@ function TopbarImpl({
                   // The longest menu in the app: let it use the whole window before it scrolls.
                   style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)" }}
                 >
-                  {page.canEdit && !page.locked ? (
+                  {page.canEdit && !locked ? (
                     <div
                       role="group"
                       aria-label="Font"
                       className="grid grid-cols-3 gap-1 px-1 pb-1 pt-0.5"
                     >
-                      {(["default", "serif", "mono"] as const).map((font) => (
+                      {(["default", "serif", "mono"] as const).map((option) => (
                         <button
-                          key={font}
+                          key={option}
                           type="button"
-                          onClick={() => patch({ font })}
-                          aria-pressed={page.font === font}
+                          onClick={() => void setLookKey("font", option)}
+                          aria-pressed={font === option}
                           className={cn(
                             "easel-hover flex flex-col items-center gap-0.5 rounded-[8px] py-1.5 hover:bg-[var(--bg-hover)]",
-                            page.font === font && "text-[var(--accent)]",
+                            font === option && "text-[var(--accent)]",
                           )}
                         >
                           <span
                             className="text-[22px] leading-[1.2]"
                             style={{
-                              fontFamily: `var(--font-${font === "default" ? "sans" : font})`,
+                              fontFamily: `var(--font-${option === "default" ? "sans" : option})`,
                             }}
                           >
                             Ag
@@ -524,12 +567,12 @@ function TopbarImpl({
                           <span
                             className={cn(
                               "text-[12px] capitalize",
-                              page.font === font
+                              font === option
                                 ? "text-[var(--accent)]"
                                 : "text-[var(--text-tertiary)]",
                             )}
                           >
-                            {font}
+                            {option}
                           </span>
                         </button>
                       ))}
@@ -538,10 +581,7 @@ function TopbarImpl({
                   <MenuSeparator />
                   <MenuItem
                     icon={<Link2 size={15} />}
-                    onSelect={() => {
-                      navigator.clipboard.writeText(`${location.origin}/${page.id}`);
-                      toast("Link copied");
-                    }}
+                    onSelect={() => void pageActions.copyLink(`/${page.id}`)}
                   >
                     Copy link
                   </MenuItem>
@@ -609,18 +649,18 @@ function TopbarImpl({
                     <>
                       <MenuSeparator />
                       {/* A locked page keeps its look too, so these wait for the unlock. */}
-                      {page.locked ? null : (
+                      {locked ? null : (
                         <>
                           <MenuCheckboxItem
-                            checked={page.smallText}
-                            onCheckedChange={(v) => patch({ smallText: v })}
+                            checked={smallText}
+                            onCheckedChange={(v) => void setLookKey("smallText", v)}
                             icon={<Type size={15} />}
                           >
                             Small text
                           </MenuCheckboxItem>
                           <MenuCheckboxItem
-                            checked={page.fullWidth}
-                            onCheckedChange={(v) => patch({ fullWidth: v })}
+                            checked={fullWidth}
+                            onCheckedChange={(v) => void setLookKey("fullWidth", v)}
                             icon={<PanelRight size={15} />}
                           >
                             Full width
@@ -630,9 +670,9 @@ function TopbarImpl({
                       {/* Only full access can lock or unlock; anyone else got an error. */}
                       {page.canShare ? (
                         <MenuCheckboxItem
-                          checked={page.locked}
+                          checked={locked}
                           onCheckedChange={async (v) => {
-                            if (!(await patch({ locked: v }))) return;
+                            if (!(await setLookKey("locked", v))) return;
                             toast(v ? "Page locked" : "Page unlocked", {
                               action: {
                                 label: "Undo",
@@ -650,7 +690,7 @@ function TopbarImpl({
                   {page.canEdit ? (
                     <>
                       <MenuSeparator />
-                      {page.kind === "page" && !page.locked ? (
+                      {page.kind === "page" && !locked ? (
                         <>
                           <MenuItem
                             icon={<LayoutTemplate size={15} />}

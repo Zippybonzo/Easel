@@ -12,23 +12,29 @@ import {
 } from "@/ui/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 
 const ITEMS = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/admin/requests", label: "Requests", icon: Inbox, badge: true },
   { href: "/admin/workspaces", label: "Workspaces", icon: Building2 },
   { href: "/admin/users", label: "Users", icon: Users },
-  { href: "/admin/admins", label: "Platform admins", icon: ShieldCheck },
+  { href: "/admin/admins", label: "Admins", icon: ShieldCheck },
   { href: "/admin/audit", label: "Audit log", icon: ScrollText },
   { href: "/admin/jobs", label: "Jobs", icon: Activity },
 ];
 
+/** The console's sections, as a row of tabs that scrolls sideways on a phone. */
 export function AdminNav({ pending }: { pending: number }) {
   const pathname = usePathname();
+  const activeRef = useRef<HTMLAnchorElement | null>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [pathname]);
   return (
     <nav
-      aria-label="Admin"
-      className="easel-scroll flex gap-0.5 overflow-x-auto px-2 pb-2 md:flex-col md:overflow-visible"
+      aria-label="Admin console"
+      className="easel-scroll -mx-4 mb-8 flex gap-0.5 overflow-x-auto border-b border-[var(--border)] px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]"
     >
       {ITEMS.map((item) => {
         const active = item.exact
@@ -38,19 +44,20 @@ export function AdminNav({ pending }: { pending: number }) {
         return (
           <Link
             key={item.href}
+            ref={active ? activeRef : undefined}
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "easel-hover flex min-h-[30px] shrink-0 items-center gap-2 rounded-[8px] px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
+              "easel-hover relative -mb-px flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2 text-[14px] outline-none focus-visible:shadow-[var(--shadow-focus)]",
               active
-                ? "bg-[var(--bg-active)] font-medium text-[var(--text-primary)]"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",
+                ? "border-[var(--text-primary)] font-medium text-[var(--text-primary)]"
+                : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
             )}
           >
             <Icon size={15} aria-hidden className="shrink-0" />
             <span className="whitespace-nowrap">{item.label}</span>
             {item.badge && pending > 0 ? (
-              <span className="ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-bg)] px-1.5 text-[12px] font-medium tabular-nums text-[var(--accent)]">
+              <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--accent-fill)] px-1.5 text-[11px] font-semibold tabular-nums text-white">
                 {pending}
                 <span className="sr-only"> pending</span>
               </span>

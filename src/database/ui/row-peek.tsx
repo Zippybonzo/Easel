@@ -8,7 +8,7 @@ import { PageDiscussion } from "@/ui/comments/page-discussion";
 import { Dialog, DialogContent } from "@/ui/dialog";
 import { ChevronDown, ChevronUp, LayoutTemplate, Maximize2, X } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
-import { Skeleton } from "@/ui/skeleton";
+import { PageBodySkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import dynamic from "next/dynamic";
@@ -25,11 +25,11 @@ import { RowLayoutView } from "./row-layout-view";
 
 const ReadOnlyEditor = dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
   ssr: false,
-  loading: () => <Skeleton className="h-32 w-full" />,
+  loading: () => <PageBodySkeleton />,
 });
 const PageEditor = dynamic(() => import("@/editor/editor").then((m) => m.PageEditor), {
   ssr: false,
-  loading: () => <Skeleton className="h-32 w-full" />,
+  loading: () => <PageBodySkeleton />,
 });
 
 export function RowPeek({
@@ -311,7 +311,7 @@ export function RowPeek({
           content={
             <div className="mt-6 border-t border-[var(--border)] pt-4">
               {document === null ? (
-                <Skeleton className="h-32 w-full" />
+                <PageBodySkeleton />
               ) : canEdit ? (
                 <PageEditor pageId={pageId} user={currentUser} initialContent={document} editable />
               ) : (

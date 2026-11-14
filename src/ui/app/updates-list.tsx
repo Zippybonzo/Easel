@@ -105,6 +105,8 @@ export function UpdatesList({
               const template = activityTemplate(a.kind);
               const [before, after] = template.split("{page}");
               const icon = parseIcon(a.page_icon);
+              const kind =
+                a.page_kind === "database" || a.page_kind === "base" ? a.page_kind : "page";
               return (
                 <li key={a.id} data-entry={a.id} className="flex items-start gap-2.5 px-2 py-1.5">
                   <span className="flex h-6 shrink-0 items-center">
@@ -122,10 +124,10 @@ export function UpdatesList({
                     {before}
                     {!template.includes("{page}") ? null : a.page_id ? (
                       <PageLink
-                        intent={{ id: a.page_id, title: a.page_title ?? "", icon }}
+                        intent={{ id: a.page_id, title: a.page_title ?? "", icon, kind }}
                         className="inline-flex max-w-full items-center gap-1 align-bottom font-medium text-[var(--text-primary)] underline decoration-transparent underline-offset-2 transition-colors hover:decoration-[var(--border-strong)]"
                       >
-                        <PageIcon icon={icon} size={14} />
+                        <PageIcon icon={icon} size={14} kind={kind} />
                         <span className="truncate">{a.page_title || "Untitled"}</span>
                       </PageLink>
                     ) : (

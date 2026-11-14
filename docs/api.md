@@ -75,7 +75,9 @@ POST   /api/files/presign                   POST   /api/files/:id/complete
 GET    /api/files/:id?v=thumb|medium|large  DELETE /api/files/:id
 GET    /api/files/lookup?ids=               GET    /api/pages/lookup?ids=
 
-GET    /api/search?q=&teamspaceId=&createdBy=&titleOnly=&limit=&offset=
+GET    /api/search?q=&kind=&teamspaceId=|private=1|within=&createdBy=&editedBy=
+              &after=&before=&titleOnly=&favorites=&shared=&sort=&typos=&counts=&limit=&offset=
+GET    /api/search/home                     (quick find: recent pages and favourites)
 GET    /api/notifications                   POST   /api/notifications/read
 POST   /api/notifications/unread
 GET/POST /api/notifications/prefs
@@ -87,6 +89,36 @@ GET    /api/bookmark?url=                   GET    /api/places?q=
 GET    /ws/:pageId                          (WebSocket upgrade, Yjs)
 GET    /ws/presence                         (WebSocket upgrade, presence)
 ```
+
+## Search
+
+`GET /api/search` runs full-text search over the pages the caller can open; every hit is checked
+with the same permission resolver as everything else, so a filter only ever narrows. Filters:
+
+| Parameter | Meaning |
+|---|---|
+| `kind` | `page` (outside a database), `row` (a page inside a database), `database` or `base`. The older `types=page,database` still works and counts rows as pages. |
+| `teamspaceId`, `private=1`, `within` | One place: a teamspace; pages outside every teamspace; or a page and everything under it. |
+| `createdBy`, `editedBy` | User ids. `editedBy` is the last editor, or the creator when nobody has edited since. |
+| `after`, `before` | ISO instants bounding the last edit (`before` is exclusive). |
+| `titleOnly`, `favorites`, `shared` | `1` to search titles only, only the caller's favourites, only pages shared with the caller by name that someone else created. |
+| `sort` | `relevance` (default), `edited`, `created`. |
+| `typos=1` | With few results, add titles that match despite a typo (`similar: true`). |
+| `counts=1` | Also return `counts: { all, page, row, database, base, capped }`, the caller's matches per kind ignoring `kind`, from at most 100 matches (`capped` when there were more). |
+
+With no `q`, a request that sets at least one filter lists the matching pages, most recently
+edited first (quick find's filtered view); with neither it returns nothing. Hits carry `row`,
+`lastEditedBy` and `createdAt` besides the title, icon, snippet and breadcrumb `path`.
+
+`GET /api/search/home` returns `{ recent, favorites }` for quick find's opening list: the
+caller's most recent page visits (newest first) and favourites, only pages they can still open,
+each with its breadcrumb and the facts the filters check (`favorite`, `shared`, `row`, editors),
+so the client narrows them without another request.
+
+The search screen (`/w/<slug>/search`) reads the same filters from its address (`type`,
+`teamspaceId` | `private` | `within`, `createdBy`, `editedBy`, `edited=today|week|month|year|custom`
+with `from`/`to` days, `titleOnly`, `favorites`, `shared`, `sort`), so quick find's "See all
+results" carries every filter over.
 
 ## Querying a database
 
