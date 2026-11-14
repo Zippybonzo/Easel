@@ -220,7 +220,7 @@ and no title shows its first line, muted, instead of "Untitled" ("Untitled" itse
 sidebar, Recents, Favorites, breadcrumbs, the tab title, Home (Jump back in, Needs you, Upcoming,
 Edited by teammates, Favorites), the teamspace home, page mentions, linked-page blocks and the
 breadcrumb block, sub-pages, backlinks, Updates and Trash. The stored title stays empty until
-someone types one. The line is `pages.first_line` (migration 0023), written by the page Durable
+someone types one. The line is `pages.first_line` (migration 0022), written by the page Durable
 Object with every snapshot (`firstLineOf` in `src/lib/page-title.ts`: the first block with words,
 links and mentions as their words, a table's first filled row, else a caption or file name) and
 read in the same queries as the title, so it costs nothing extra. Every surface goes through
