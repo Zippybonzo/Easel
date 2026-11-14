@@ -5,6 +5,7 @@ import { apiGet } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import type { PagePreview } from "@/server/db/queries/preview";
 import { ArrowUpRight, Link2 } from "@/ui/icons";
+import { PageTitle } from "@/ui/page-title";
 import { Tooltip } from "@/ui/tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageIcon, type PageIconValue } from "../page-icon";
@@ -313,7 +314,11 @@ export function PreviewPane({
                 kind={data?.kind ?? seed.kind}
               />
               <h3 className="mt-2 line-clamp-3 break-words text-[20px] font-bold leading-[1.25] text-[var(--text-primary)] [text-wrap:balance]">
-                {(data?.title ?? seed.title) || "Untitled"}
+                <PageTitle
+                  title={data?.title ?? seed.title}
+                  firstLine={data?.firstLine}
+                  max={160}
+                />
               </h3>
               <p
                 className="mt-1 h-4 truncate text-[12px] leading-4 text-[var(--text-tertiary)]"
