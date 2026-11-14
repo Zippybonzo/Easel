@@ -262,9 +262,12 @@ export function FormRenderer({
   preview,
   footer,
   embedded,
+  hideTitle,
 }: {
   /** Inside an app page or a dialog: no cover, a smaller title, no page margins. */
   embedded?: boolean;
+  /** Embedded under a page that already says what the form is for. */
+  hideTitle?: boolean;
   form: PublicForm;
   initial?: Record<string, unknown>;
   onSubmit: (answers: Record<string, unknown>) => Promise<{
@@ -343,7 +346,7 @@ export function FormRenderer({
         />
       ) : null}
       <div className={embedded ? "px-5 pt-5" : "px-6 pt-8"}>
-        {embedded ? (
+        {hideTitle ? null : embedded ? (
           <h2 className="text-[20px] font-semibold leading-[1.25] [overflow-wrap:anywhere] [text-wrap:balance]">
             {form.title || "Untitled form"}
           </h2>
@@ -352,12 +355,17 @@ export function FormRenderer({
             {form.title || "Untitled form"}
           </h1>
         )}
-        {form.description ? (
+        {form.description && !hideTitle ? (
           <p className="mt-2 whitespace-pre-wrap text-[15px] leading-[22px] text-[var(--text-secondary)]">
             {form.description}
           </p>
         ) : null}
-        <div className={cn("flex flex-col", embedded ? "mt-5 gap-5" : "mt-8 gap-6")}>
+        <div
+          className={cn(
+            "flex flex-col",
+            hideTitle ? "gap-5" : embedded ? "mt-5 gap-5" : "mt-8 gap-6",
+          )}
+        >
           {visible.map((q) => (
             <div key={q.fieldId} className="easel-fade-up">
               <Question

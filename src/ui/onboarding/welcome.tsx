@@ -33,6 +33,8 @@ import {
 } from "./tenancy-status";
 import { WorkspaceIcon } from "./workspace-icon";
 
+const MAX_NOTICES = 3;
+
 const SECTION_LABEL = "mb-2 px-0.5 text-[12px] font-medium text-[var(--text-secondary)]";
 
 /** Why a workspace in the list can't be opened, in a sentence that says what to do. */
@@ -90,7 +92,16 @@ export function Welcome({
   const status = useTenancyStatus(15_000);
   const requests = (status?.requests ?? initialRequests).filter((r) => !withdrawn.has(r.id));
   const notices = (status?.notifications ?? initialNotices).filter(
-    (n) => n.kind !== "workspace_request" && !dismissed.has(n.id),
+    (n) =>
+      n.kind !== "workspace_request" &&
+      !dismissed.has(n.id) &&
+      // An approval for a workspace that has since been suspended or deleted has nothing to open;
+      // the workspace list says why instead.
+      !(
+        n.kind === "workspace_approved" &&
+        n.approved_workspace &&
+        n.approved_workspace.status !== "active"
+      ),
   );
 
   // A new workspace (an approval) needs the server's list, so refresh when the answers change.
@@ -180,9 +191,25 @@ export function Welcome({
 
       {notices.length ? (
         <div className="mt-6 flex flex-col gap-2" aria-live="polite">
-          {notices.map((n) => (
+          {notices.slice(0, MAX_NOTICES).map((n) => (
             <NoticeCard key={n.id} notice={n} onDismiss={() => markRead([n.id])} />
           ))}
+          {notices.length > 1 ? (
+            <div className="flex items-center justify-between gap-3 px-1 text-[13px] text-[var(--text-secondary)]">
+              <span>
+                {notices.length > MAX_NOTICES
+                  ? `${notices.length - MAX_NOTICES} more ${notices.length - MAX_NOTICES === 1 ? "update" : "updates"}`
+                  : ""}
+              </span>
+              <button
+                type="button"
+                onClick={() => markRead(notices.map((n) => n.id))}
+                className="easel-hover rounded-[6px] px-1.5 py-0.5 font-medium hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                Dismiss all
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -323,8 +350,14 @@ function Callout({
       >
         {icon}
       </span>
-      <div className="min-w-0 flex-1 [overflow-wrap:anywhere] [text-wrap:pretty]">{children}</div>
-      {action ? <div className="flex shrink-0 items-center gap-1">{action}</div> : null}
+      <div className="min-w-[200px] flex-1 [overflow-wrap:anywhere] [text-wrap:pretty]">
+        {children}
+      </div>
+      {action ? (
+        <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:w-auto">
+          {action}
+        </div>
+      ) : null}
     </div>
   );
 }

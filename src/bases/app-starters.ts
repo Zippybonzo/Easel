@@ -219,7 +219,7 @@ export function buildStarter(
       layout: {
         recordTableId: tableId,
         elements: [
-          el("detail", 0, 0, editable ? 8 : 12, 14, {
+          el("detail", 0, 0, editable ? 8 : 12, detailHeight, {
             sourceElementId: PAGE_RECORD,
             fieldIds: [],
             editableFieldIds: editable ? writable : [],
@@ -229,6 +229,9 @@ export function buildStarter(
       },
     };
   };
+  // Tall enough for the record's name and one line per field, without a long empty card.
+  const shownFields = fields.filter((f) => f.type !== "button" && f.id !== primary?.id).length;
+  const detailHeight = Math.max(5, Math.min(14, Math.ceil((130 + shownFields * 36) / 56)));
   const formHeight = Math.max(8, Math.min(20, 5 + Math.min(writable.length, 12) * 2));
 
   if (kind === "portal")
@@ -237,7 +240,9 @@ export function buildStarter(
       icon: "📮",
       settings: { access: "signed_in", permission: "submit", rowScope: "own" },
       pages: [
-        page(`New ${lowerFirst(one)}`, [el("form", 2, 0, 8, formHeight, { formId })]),
+        page(`New ${lowerFirst(one)}`, [
+          el("form", 2, 0, 8, formHeight, { formId, hideTitle: true }),
+        ]),
         page(`My ${lowerFirst(table.name)}`, [
           el("text", 0, 0, 12, 1, {
             text: `Everything you have sent in. Open one to see where it stands.`,
@@ -284,7 +289,7 @@ export function buildStarter(
     {
       id: addPageId,
       name: `Add ${lowerFirst(one)}`,
-      layout: { elements: [el("form", 2, 0, 8, formHeight, { formId })] },
+      layout: { elements: [el("form", 2, 0, 8, formHeight, { formId, hideTitle: true })] },
     },
   ];
   if (worthADashboard) pages.push(page("Overview", [...numbers(0), ...charts(3)]));

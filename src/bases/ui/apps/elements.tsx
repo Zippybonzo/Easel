@@ -349,7 +349,7 @@ function ChartElement({ el }: { el: PublicElement }) {
     });
   const measure =
     !el.fn || el.fn === "count" || !el.value
-      ? "Records"
+      ? el.tableName || "Records"
       : `${{ sum: "Total", avg: "Average", min: "Lowest", max: "Highest" }[el.fn]} ${el.value.name.toLowerCase()}`;
   const per = DATE_BUCKETS.find((b) => b.value === bucket)?.per;
   return (
@@ -1143,6 +1143,7 @@ function AppForm({ el }: { el: PublicElement }) {
   return (
     <FormRenderer
       embedded
+      hideTitle={el.type === "form" && !!el.hideTitle}
       form={el.form!}
       onSubmit={async (answers) => {
         const res = await runtime.api.submit(el.id, answers, honeypot);

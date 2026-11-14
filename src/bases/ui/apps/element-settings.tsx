@@ -666,6 +666,12 @@ export function ElementSettings({
               Edit its questions <ExternalLink size={12} aria-hidden />
             </a>
           ) : null}
+          {el.type === "form" ? (
+            <label className={cn(switchRow, "mt-2")}>
+              Show the form’s title
+              <Switch checked={!c.hideTitle} onCheckedChange={(v) => set({ hideTitle: !v })} />
+            </label>
+          ) : null}
           <p className={note}>
             Records go to “
             {bundle.tables.find((t) => t.id === chosenForm?.tableId)?.name ?? "the form’s table"}”.

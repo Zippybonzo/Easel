@@ -45,6 +45,7 @@ export const zLayout: z.ZodType<InterfaceLayout> = z.object({
             action: z.enum(["automation", "form", "update", "delete", "page", "url"]).optional(),
             automationId: zNullableId,
             formId: zNullableId,
+            hideTitle: z.boolean().optional(),
             values: z.record(z.string().max(40), z.any()).optional(),
             confirm: z.string().max(300).optional(),
             done: z.string().max(300).optional(),

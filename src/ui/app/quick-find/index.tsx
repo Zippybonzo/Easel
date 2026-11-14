@@ -585,6 +585,35 @@ export function QuickFind({
     }
   };
 
+  // Tab and Backspace are handled on the field itself: the dialog's focus trap would otherwise
+  // take Shift+Tab from the first field round to the last button.
+  const onFieldKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Tab" && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      const selected = sections
+        .flatMap((s) => s.entries)
+        .find((entry) => entryValue(entry) === value);
+      // Tab completes the highlighted filter suggestion, otherwise steps through the types.
+      if (op || selected?.type === "suggestion") {
+        if (!e.shiftKey && selected?.type === "suggestion") acceptSuggestion(selected.suggestion);
+      } else stepType(e.shiftKey ? -1 : 1);
+      return;
+    }
+    if (
+      e.key === "Backspace" &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      input === "" &&
+      removeLastFilter()
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || e.nativeEvent.isComposing) return;
     const inInput = e.target === inputRef.current;
@@ -614,31 +643,6 @@ export function QuickFind({
         commit({ ...filters, sort }, ["sort"]);
         return;
       }
-    }
-
-    if (inInput && e.key === "Tab" && !e.altKey && !e.metaKey && !e.ctrlKey) {
-      e.preventDefault();
-      const selected = sections
-        .flatMap((s) => s.entries)
-        .find((entry) => entryValue(entry) === value);
-      // Tab completes the highlighted filter suggestion, otherwise steps through the types.
-      if (op || selected?.type === "suggestion") {
-        if (!e.shiftKey && selected?.type === "suggestion") acceptSuggestion(selected.suggestion);
-      } else stepType(e.shiftKey ? -1 : 1);
-      return;
-    }
-
-    if (
-      inInput &&
-      e.key === "Backspace" &&
-      !e.metaKey &&
-      !e.ctrlKey &&
-      !e.altKey &&
-      input === "" &&
-      removeLastFilter()
-    ) {
-      e.preventDefault();
-      return;
     }
 
     if (
@@ -785,6 +789,7 @@ export function QuickFind({
                   data-bare
                   value={input}
                   onValueChange={onInputChange}
+                  onKeyDown={onFieldKeyDown}
                   placeholder={
                     filterCount ? "Search with these filters…" : "Search pages, or type a command…"
                   }

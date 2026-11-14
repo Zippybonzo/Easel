@@ -86,6 +86,8 @@ export type ElementConfig = {
   automationId?: string | null;
   /** button (open a form) and form element */
   formId?: string | null;
+  /** form element: leave out the form's own title and description (the page says it) */
+  hideTitle?: boolean;
   /** button (update the record): the values it sets, by field id */
   values?: Record<string, unknown>;
   /** button: asked before the action runs; delete always asks */

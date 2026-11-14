@@ -497,6 +497,8 @@ export type PublicElement = {
   confirm?: string;
   done?: string;
   form?: PublicForm;
+  /** form element: the page already says what the form is for. */
+  hideTitle?: boolean;
 };
 
 export type PublicPage = {
@@ -652,6 +654,7 @@ export function describeElement(
       if (form && table) {
         out.form = toPublicForm(form.config, fields);
         out.tableName = table.name;
+        out.hideTitle = !!c.hideTitle;
       } else out.hint = "Pick a form in the settings";
       break;
     }

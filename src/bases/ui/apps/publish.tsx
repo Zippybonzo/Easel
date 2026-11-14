@@ -237,6 +237,13 @@ export function PublishControl({
               </span>
             </label>
           </div>
+          {app.settings.access === "link" && app.settings.permission !== "view" ? (
+            <p className="mt-3 rounded-[8px] bg-[var(--color-bg-orange)] px-2.5 py-2 text-[12px] leading-4 [text-wrap:pretty]">
+              {app.settings.permission === "edit"
+                ? "Anyone who has the link can add, change and delete records through this app, without signing in."
+                : "Anyone who has the link can add records through this app, without signing in."}
+            </p>
+          ) : null}
           <p className="mt-3 text-[12px] leading-4 text-[var(--text-tertiary)] [text-wrap:pretty]">
             Access changes apply straight away. Changes to pages wait for Publish.
           </p>

@@ -158,7 +158,7 @@ export function buildSections({
           filters.sort === "created"
             ? "Newest first"
             : out.length
-              ? "Other matching pages"
+              ? "More matches"
               : "Recently edited",
         entries: rest,
         dim,
