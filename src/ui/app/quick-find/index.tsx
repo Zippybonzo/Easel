@@ -6,9 +6,8 @@ import { alt, isMac, mod } from "@/lib/keyboard";
 import { workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
 import { useIsMobile } from "@/lib/use-media-query";
-import type { SearchHit } from "@/server/search";
 import type { HomeItem } from "@/server/search/home";
-import { CornerDownRight, Filter, Loader2, Plus, Search, SquareTerminal } from "@/ui/icons";
+import { Filter, Loader2, Search, SquareTerminal } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
@@ -17,7 +16,6 @@ import { markOnboardingStep } from "../../onboarding/use-onboarding";
 import type { PageIconValue } from "../../page-icon";
 import { crumbFor } from "../../search/crumbs";
 import { FilterBar, TYPE_ORDER } from "../../search/filter-bar";
-import { matchesFilters } from "../../search/filter-match";
 import { blockHash, flashBlock } from "../../search/jump";
 import { type PreviewCache, PreviewPane, type PreviewSeed } from "../../search/preview-pane";
 import {
@@ -29,8 +27,6 @@ import {
   filterLabel,
   openOperator,
   openWord,
-  suggestKeys,
-  suggestValues,
 } from "../../search/query-syntax";
 import {
   EMPTY_SEARCH,
@@ -47,13 +43,7 @@ import {
 import { useToast } from "../../toast";
 import { type NavIntent, announceNavigation } from "../nav-intent";
 import { resolveTheme, useTheme, useWorkspace } from "../providers";
-import {
-  matchCommands,
-  matchRecents,
-  rememberSearch,
-  shortTime,
-  titleRank,
-} from "../quick-find-match";
+import { rememberSearch, shortTime } from "../quick-find-match";
 import { openShortcutsHelp } from "../shortcuts-help";
 import { buildCommands } from "./commands";
 import {
@@ -61,8 +51,8 @@ import {
   EntryRow,
   ListStates,
   type Member,
-  type PageEntry,
   type Section,
+  SyntaxHelp,
   entryValue,
 } from "./list-parts";
 import { Hint, type RowPage, groupClass } from "./rows";
@@ -903,7 +893,9 @@ export function QuickFind({
                   ) : null}
                 </Command.List>
 
-                {isMobile ? null : (
+                {isMobile ? null : !seed ? (
+                  <SyntaxHelp altKey={alt()} className="hidden md:flex" />
+                ) : (
                   <PreviewPane
                     className="hidden md:flex"
                     seed={seed}

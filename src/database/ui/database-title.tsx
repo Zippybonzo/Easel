@@ -1,7 +1,7 @@
 "use client";
 
-import { debounce } from "@/lib/debounce";
-import { apiPatch } from "@/lib/fetcher";
+import { api } from "@/lib/fetcher";
+import { latestSaver } from "@/ui/app/latest-saver";
 import { ArrowUpRight } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
 import { useToast } from "@/ui/toast";
@@ -25,19 +25,34 @@ export function DatabaseTitle({
   const [value, setValue] = useState(title);
   useEffect(() => setValue(title), [title]);
 
-  const save = useMemo(
+  const saver = useMemo(
     () =>
-      debounce((next: string) => {
-        apiPatch(`/api/pages/${databaseId}`, { title: next }).then(
-          () =>
-            window.dispatchEvent(
-              new CustomEvent("easel:page-title", { detail: { id: databaseId, title: next } }),
-            ),
-          (e) => toast((e as Error).message || "Could not rename the database", { tone: "error" }),
-        );
-      }, 400),
+      latestSaver<string>(
+        async (next, { keepalive }) => {
+          await api(`/api/pages/${databaseId}`, {
+            method: "PATCH",
+            json: { title: next },
+            keepalive,
+          });
+          window.dispatchEvent(
+            new CustomEvent("easel:page-title", { detail: { id: databaseId, title: next } }),
+          );
+        },
+        400,
+        (e) => toast((e as Error).message || "Could not rename the database", { tone: "error" }),
+      ),
     [databaseId, toast],
   );
+  // A rename still waiting when you leave (or close the tab) is sent, not dropped.
+  useEffect(() => {
+    const onHide = () => void saver.flush(true);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      void saver.flush();
+    };
+  }, [saver]);
+  const save = saver.set;
 
   if (linked)
     return (
@@ -70,6 +85,7 @@ export function DatabaseTitle({
             setValue(e.target.value);
             save(e.target.value);
           }}
+          onBlur={() => void saver.flush()}
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
             e.stopPropagation();

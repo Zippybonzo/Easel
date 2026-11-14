@@ -175,15 +175,19 @@ export function TeamspaceHome({
                 <UserPlus size={14} /> Add members
               </Button>
             ) : null}
-            <Button
-              size="sm"
-              variant="subtle"
-              onClick={() => openTeamspaceSettings(teamspace.id)}
-              aria-label="Teamspace settings"
-            >
-              <Settings size={14} />
-              <span className="max-sm:hidden">Settings</span>
-            </Button>
+            {/* Someone still deciding whether to join has one thing to do here; the member
+                count above already shows who is in it. */}
+            {join === "member" || canManage ? (
+              <Button
+                size="sm"
+                variant="subtle"
+                onClick={() => openTeamspaceSettings(teamspace.id)}
+                aria-label="Teamspace settings"
+              >
+                <Settings size={14} />
+                <span className="max-sm:hidden">Settings</span>
+              </Button>
+            ) : null}
           </div>
         </div>
 

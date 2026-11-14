@@ -316,8 +316,10 @@ Every request names an **element id** and nothing else about the data. In
    list's frozen filter plus the row scope), or for a record page through any list that opens
    that page.
 5. Responses are built field by field from the element's exposed fields (`publicRecord`):
-   people become display names, links their labels, attachments file names; no member ids,
-   emails, hidden fields, `createdBy` or other tables' record ids are sent.
+   people become display names and links their labels; no member ids, emails, hidden fields,
+   `createdBy` or other tables' record ids are sent. An attachment's file opens through
+   `GET …/elements/:el/files/:fileId?r=<record>` only when the file is in an attachment field
+   that element shows, on a record the visitor can see through it (`requireFile`).
 6. `permission` gates writes; `rowScope = own` adds `_created_by = <visitor>` to every read
    and reachability check.
 7. Reads are limited to 240 a minute per address (600 for signed-in people). Writes are
@@ -417,6 +419,7 @@ POST       /api/apps/:token/elements/:el/query           (public) what one eleme
 POST       /api/apps/:token/elements/:el/submit          (public) a form element's submission
 POST       /api/apps/:token/elements/:el/update          (public) a detail's editable fields
 POST       /api/apps/:token/elements/:el/action          (public) a button: update, delete, automation
+GET        /api/apps/:token/elements/:el/files/:fileId   (public) an attachment the element shows, `?r=<record>`
 ```
 
 ## Row order, views and dates
@@ -501,8 +504,7 @@ version gets them, and a backfill, the first time it is opened.
 - Kanban, gallery and calendar are not virtualised (kanban loads 50 cards per column at a time).
 - Record comments; field-level permissions on the base itself (an app's elements choose their
   fields); a public read-only share of a base or view (publish an app instead).
-- Apps: attachments show as file names (no download through an app); person and link fields
-  cannot be edited from an app; a form cannot link its new record to the record of the page it
+- Apps: person, link and attachment fields cannot be edited from an app; a form cannot link its new record to the record of the page it
   is on; kanban cards cannot be dragged; an app has no custom domain or theme.
 - Scheduled automations and syncs run at most hourly (the existing hourly cron).
 - A base moving between `shared` and `d1` storage.

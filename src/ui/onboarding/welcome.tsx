@@ -84,9 +84,11 @@ export function Welcome({
   const { toast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  // Hidden as soon as they are withdrawn, whether or not the status has loaded yet.
+  const [withdrawn, setWithdrawn] = useState<Set<string>>(new Set());
   // People here usually have nothing else open, so look for an answer more often.
   const status = useTenancyStatus(15_000);
-  const requests = status?.requests ?? initialRequests;
+  const requests = (status?.requests ?? initialRequests).filter((r) => !withdrawn.has(r.id));
   const notices = (status?.notifications ?? initialNotices).filter(
     (n) => n.kind !== "workspace_request" && !dismissed.has(n.id),
   );
@@ -120,6 +122,7 @@ export function Welcome({
     setBusy(id);
     try {
       await apiPost(`/api/onboarding/requests/${id}/withdraw`);
+      setWithdrawn((prev) => new Set(prev).add(id));
       patchTenancyStatus((s) => ({ ...s, requests: s.requests.filter((r) => r.id !== id) }));
       toast("Request withdrawn");
     } catch (e) {
@@ -336,16 +339,21 @@ function NoticeCard({ notice, onDismiss }: { notice: PlatformNotice; onDismiss: 
         tone="success"
         icon={<CheckCircle2 size={16} />}
         action={
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => {
-              onDismiss();
-              window.location.assign(workspacePath(slug));
-            }}
-          >
-            Open workspace
-          </Button>
+          <>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                onDismiss();
+                window.location.assign(workspacePath(slug));
+              }}
+            >
+              Open workspace
+            </Button>
+            <Button size="icon" variant="subtle" aria-label="Dismiss" onClick={onDismiss}>
+              <X size={14} />
+            </Button>
+          </>
         }
       >
         <span className="font-medium">Your workspace {name} is ready.</span>{" "}

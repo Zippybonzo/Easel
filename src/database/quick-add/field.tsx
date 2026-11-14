@@ -111,9 +111,12 @@ export const QuickAddField = forwardRef<
     className?: string;
     /** Puts the one-time hint in the field's placeholder. */
     hint?: boolean;
+    /** Reads nothing (the field is an ordinary one), without changing the tree around it. */
+    disabled?: boolean;
   }
->(function QuickAddField({ children, dateProperty, className, hint = true }, ref) {
-  const ctx = useQuickAddContext(dateProperty);
+>(function QuickAddField({ children, dateProperty, className, hint = true, disabled }, ref) {
+  const readable = useQuickAddContext(dateProperty);
+  const ctx = disabled ? null : readable;
   const { database } = useDatabase();
   const [text, setText] = useState("");
   const [ignored, setIgnored] = useState<string[]>([]);

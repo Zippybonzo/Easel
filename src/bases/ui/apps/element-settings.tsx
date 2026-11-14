@@ -658,6 +658,9 @@ export function ElementSettings({
           {chosenForm ? (
             <a
               href={helpers.hrefFor("forms", chosenForm.id)}
+              // A new tab, so the page being built stays as it is.
+              target="_blank"
+              rel="noreferrer"
               className="easel-hover mt-1.5 inline-flex items-center gap-1 text-[12px] text-[var(--accent-text)] hover:underline"
             >
               Edit its questions <ExternalLink size={12} aria-hidden />
@@ -790,6 +793,9 @@ export function ElementSettings({
           {chosenAutomation ? (
             <a
               href={helpers.hrefFor("automations", chosenAutomation.id)}
+              // A new tab, so the page being built stays as it is.
+              target="_blank"
+              rel="noreferrer"
               className="easel-hover mt-1.5 inline-flex items-center gap-1 text-[12px] text-[var(--accent-text)] hover:underline"
             >
               {chosenAutomation.steps.length ? "Edit its steps" : "Add its steps"}{" "}

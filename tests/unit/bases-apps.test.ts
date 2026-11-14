@@ -420,6 +420,69 @@ describe("what a visitor can read", () => {
       expect((await query(EL.list, { controls })).body.total).toBe(2);
   });
 
+  it("serves an attachment only through an element that shows it, for a record it shows", async () => {
+    const files = await createField(open, tableId, { name: "Quote", type: "attachment" });
+    const hidden = await createField(open, tableId, { name: "Contract", type: "attachment" });
+    const ids = { quote: "01ARZ3NDEKTSV4RRFFQ69G5FA1", contract: "01ARZ3NDEKTSV4RRFFQ69G5FA2" };
+    for (const [n, id] of Object.entries(ids)) {
+      await env.DB.prepare(
+        "INSERT INTO files (id, r2_key, name, mime, size, sha256, uploaded_by, status, workspace_id, created_at, updated_at) VALUES (?, ?, ?, 'application/pdf', 3, 'h', 'user-olivia', 'ready', 'ws-default', '2026', '2026')",
+      )
+        .bind(id, `ws/ws-default/${id}`, `${n}.pdf`)
+        .run();
+      env.objects.set(`ws/ws-default/${id}`, new TextEncoder().encode("pdf"));
+    }
+    const file = (id: string, name: string) => [{ id, name, mime: "application/pdf", size: 3 }];
+    const { updateRecords } = await import("@/server/bases/records");
+    for (const id of [rec.laptop, rec.desk])
+      await updateRecords(
+        open,
+        tableId,
+        [
+          {
+            id,
+            cells: {
+              [files.id]: file(ids.quote, "quote.pdf"),
+              [hidden.id]: file(ids.contract, "contract.pdf"),
+            },
+          },
+        ],
+        { actorId: "user-olivia" },
+      );
+    const all = await listInterfaces(open, appId);
+    for (const p of all)
+      await updateInterface(open, p.id, {
+        layout: {
+          ...p.layout,
+          elements: p.layout.elements.map((e) =>
+            e.id === EL.detail
+              ? { ...e, config: { ...e.config, fieldIds: [f.status, files.id] } }
+              : e,
+          ),
+        },
+      });
+    await publishApp(open, appId);
+    as(null);
+    const fileRoute = await import(
+      "@app/api/apps/[token]/elements/[elementId]/files/[fileId]/route"
+    );
+    const get = (elementId: string, fileId: string, r: number | string) =>
+      call(fileRoute.GET, { params: { token, elementId, fileId }, path: `/?r=${r}` });
+    const shown = await query(EL.detail, { recordId: rec.laptop });
+    expect(shown.body.record.cells[files.id]).toEqual([
+      { id: ids.quote, name: "quote.pdf", mime: "application/pdf", size: 3 },
+    ]);
+    expect(JSON.stringify(shown.body)).not.toContain(ids.contract);
+    expect((await get(EL.detail, ids.quote, rec.laptop)).status).toBeLessThan(400);
+    // Not a field the element shows; not a record its list shows; not an element with files.
+    expect((await get(EL.detail, ids.contract, rec.laptop)).status).toBe(404);
+    expect((await get(EL.detail, ids.quote, rec.desk)).status).toBe(404);
+    expect((await get(EL.list, ids.quote, rec.laptop)).status).toBe(404);
+    expect((await get(EL.number, ids.quote, rec.laptop)).status).toBe(404);
+    expect((await get(EL.detail, ids.quote, "x")).status).toBe(404);
+    expect((await get(EL.detail, "nope", rec.laptop)).status).toBe(404);
+  });
+
   it("holds a record id to the lists that can show the record", async () => {
     const ok = await query(EL.detail, { recordId: rec.laptop });
     expect(ok.status).toBe(200);

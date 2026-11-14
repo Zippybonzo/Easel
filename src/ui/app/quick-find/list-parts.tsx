@@ -203,3 +203,66 @@ export function ListStates({
 function Message({ children }: { children: React.ReactNode }) {
   return <p className="px-2 py-3 text-[13px] text-[var(--text-secondary)]">{children}</p>;
 }
+
+/**
+ * Fills the preview side while nothing previewable is highlighted (a filter suggestion, a
+ * command, no results): how to filter and move without the mouse.
+ */
+export function SyntaxHelp({ altKey, className }: { altKey: string; className?: string }) {
+  const a = altKey.length > 1 ? `${altKey}+` : altKey;
+  const keys: [string[], string][] = [
+    [["Tab", "⇧Tab"], "Next or previous type"],
+    [[`${a}1–5`], "All, pages, rows, databases, bases"],
+    [[`${a}F`], "Go to the filters"],
+    [[`${a}S`], "Change the sort"],
+    [["⌫"], "Remove the last filter"],
+    [[">"], "Commands"],
+  ];
+  return (
+    <aside
+      aria-label="Search tips"
+      className={`w-[320px] shrink-0 flex-col gap-5 overflow-y-auto border-l border-[var(--border)] px-5 py-5 text-[12.5px] text-[var(--text-secondary)] lg:w-[420px] ${className ?? ""}`}
+    >
+      <section>
+        <h3 className="mb-2 text-[12px] font-medium text-[var(--text-primary)]">
+          Filter as you type
+        </h3>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
+          {OPERATOR_HELP.map((op) => (
+            <div key={op.key} className="contents">
+              <dt className="font-mono text-[11.5px] text-[var(--text-primary)]">{op.example}</dt>
+              <dd>{op.description}</dd>
+            </div>
+          ))}
+          <div className="contents">
+            <dt className="font-mono text-[11.5px] text-[var(--text-primary)]">@ada</dt>
+            <dd>Created by Ada</dd>
+          </div>
+        </dl>
+        <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
+          A filter is added when you type a space after it, or pick a suggestion.
+        </p>
+      </section>
+      <section>
+        <h3 className="mb-2 text-[12px] font-medium text-[var(--text-primary)]">Keys</h3>
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5">
+          {keys.map(([combo, label]) => (
+            <div key={label} className="contents">
+              <dt className="flex gap-1">
+                {combo.map((k) => (
+                  <kbd
+                    key={k}
+                    className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-[var(--border)] px-1 font-sans text-[10.5px] leading-none text-[var(--text-secondary)]"
+                  >
+                    {k}
+                  </kbd>
+                ))}
+              </dt>
+              <dd>{label}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </aside>
+  );
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiDelete } from "@/lib/fetcher";
+import { apiDelete, apiPatch } from "@/lib/fetcher";
 import { useConfirm } from "@/ui/confirm";
 import { Check, ChevronDown, User, X } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
@@ -721,15 +721,27 @@ function useViewSuggestion(store: DatabaseStore, allowed: boolean) {
       create: (layout: LayoutId, sourceId: string) => Promise<string | null>,
     ): Promise<string | null> => {
       setResting(true);
-      const id = await create(s.layout as LayoutId, databaseId);
+      console.info("[qa-debug] creating", s.layout, databaseId);
+      const id = await create(s.layout as LayoutId, databaseId).catch((e) => {
+        console.info("[qa-debug] create threw", String(e));
+        return null;
+      });
+      console.info("[qa-debug] created", id);
       if (!id) {
         setResting(false);
         return null;
       }
-      await store.updateView(s.patch as Partial<ViewDTO>, id);
+      // Saved straight away rather than through the store's debounced view save: the new view
+      // is not in the store's list until it renders again.
+      try {
+        await apiPatch(`/api/views/${id}`, s.patch);
+        await store.refresh();
+      } catch {
+        // The view exists with the layout's own defaults; that is still a fine view.
+      }
       return id;
     },
-    [databaseId, store.updateView],
+    [databaseId, store.refresh],
   );
 
   return { suggestion, dismiss, accept };

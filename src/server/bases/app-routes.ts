@@ -6,10 +6,12 @@ import {
   type AppContext,
   pressButton,
   queryElement,
+  requireFile,
   submitElement,
   updateViaElement,
 } from "./app-runtime";
 import { draftContext, guardRead, guardWrite, resolvePublishedApp } from "./apps";
+import { serveBaseFile } from "./files";
 import { requireBase } from "./registry";
 import { readBody, zUlid } from "./zod";
 
@@ -72,6 +74,20 @@ export async function publishedContext(token: string): Promise<AppContext> {
 /** The context of an app's draft, for someone who can open its base. */
 export async function previewContext(baseId: string, appId: string): Promise<AppContext> {
   return draftContext(await requireBase(baseId, "read"), appId);
+}
+
+/** A file in an attachment field an element shows, for a record the visitor can see there. */
+export async function elementFile(
+  ctx: AppContext,
+  elementId: string,
+  fileId: string,
+  request: Request,
+): Promise<Response> {
+  if (!ELEMENT_ID.test(elementId)) throw notFound("File not found");
+  await guardRead(ctx, await clientIp());
+  const recordId = Number(new URL(request.url).searchParams.get("r"));
+  await requireFile(ctx, elementId, recordId, fileId);
+  return serveBaseFile(ctx.open, fileId, request);
 }
 
 export async function elementOp(

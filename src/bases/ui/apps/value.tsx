@@ -6,6 +6,9 @@ import { Check, Paperclip, Star } from "@/ui/icons";
 import { type PublicField, asBaseField, safeUrl } from "../../apps";
 import { COMPUTED_DIGITS, formatDateValue, formatNumberValue } from "../../values";
 
+type PublicFile = { id?: string; name: string; mime?: string };
+const IMAGE = /^image\/(png|jpe?g|gif|webp|avif)$/;
+
 const isBlank = (value: unknown) =>
   value === null ||
   value === undefined ||
@@ -27,6 +30,48 @@ function Person({ name }: { name: string }) {
   );
 }
 
+/** An attachment: a thumbnail for images, and a link to the file where one may be opened. */
+function FileChip({
+  file,
+  fileUrl,
+  link,
+}: {
+  file: PublicFile;
+  fileUrl?: (fileId: string, variant?: string) => string;
+  link: boolean;
+}) {
+  const chip =
+    "inline-flex max-w-full items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[12px] leading-5";
+  const body = (
+    <>
+      {fileUrl && file.id && IMAGE.test(file.mime ?? "") ? (
+        <img
+          src={fileUrl(file.id, "thumb")}
+          alt=""
+          loading="lazy"
+          className="h-4 w-4 shrink-0 rounded-[2px] object-cover"
+        />
+      ) : (
+        <Paperclip size={12} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
+      )}
+      <span className="truncate">{file.name}</span>
+    </>
+  );
+  return fileUrl && link && file.id ? (
+    <a
+      href={fileUrl(file.id)}
+      target="_blank"
+      rel="noreferrer noopener"
+      onClick={(e) => e.stopPropagation()}
+      className={cn(chip, "easel-hover hover:bg-[var(--bg-active)]")}
+    >
+      {body}
+    </a>
+  ) : (
+    <span className={chip}>{body}</span>
+  );
+}
+
 const linkClass =
   "easel-hover text-[var(--text-primary)] underline decoration-[var(--border-strong)] underline-offset-2 hover:decoration-[var(--text-secondary)]";
 
@@ -35,7 +80,17 @@ export function ValueView({
   field,
   value,
   wrap = false,
-}: { field: PublicField; value: unknown; wrap?: boolean }) {
+  fileUrl,
+  fileLinks = true,
+}: {
+  field: PublicField;
+  value: unknown;
+  wrap?: boolean;
+  /** Where an attachment of this record opens from; without it files show as names. */
+  fileUrl?: (fileId: string, variant?: string) => string;
+  /** Off inside a row that is itself a button: thumbnails still show, files do not link. */
+  fileLinks?: boolean;
+}) {
   const line = wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "block truncate";
   if (isBlank(value)) {
     if (field.type === "checkbox")
@@ -124,14 +179,8 @@ export function ValueView({
       return <span className={line}>{(value as string[]).join(", ")}</span>;
     case "attachment":
       return list(
-        (value as { name: string }[]).map((a, i) => (
-          <span
-            key={`${a.name}-${i}`}
-            className="inline-flex max-w-full items-center gap-1 rounded-[4px] bg-[var(--bg-hover)] px-1.5 text-[12px] leading-5"
-          >
-            <Paperclip size={12} aria-hidden className="shrink-0 text-[var(--text-tertiary)]" />
-            <span className="truncate">{a.name}</span>
-          </span>
+        (value as PublicFile[]).map((a, i) => (
+          <FileChip key={`${a.id ?? a.name}-${i}`} file={a} fileUrl={fileUrl} link={fileLinks} />
         )),
       );
     case "url": {

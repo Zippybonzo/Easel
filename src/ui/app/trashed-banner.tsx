@@ -27,6 +27,8 @@ export function TrashedBanner({ pageId, canManage }: { pageId: string; canManage
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
     toast("Page restored");
     router.refresh();
+    // The banner goes when the refresh lands; until then the buttons work again.
+    setBusy(false);
   };
 
   const purge = async () => {

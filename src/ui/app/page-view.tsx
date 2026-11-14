@@ -5,8 +5,7 @@ import type { DatabaseDTO } from "@/database/types";
 import { oneLine, splitTitlePaste } from "@/editor/paste-lines";
 import { cn } from "@/lib/cn";
 import { coverImageUrl } from "@/lib/cover-url";
-import { debounce } from "@/lib/debounce";
-import { apiPatch } from "@/lib/fetcher";
+import { api, apiPatch } from "@/lib/fetcher";
 import { useImageReady } from "@/lib/motion";
 import {
   DEFAULT_PAGE_STYLE,
@@ -56,6 +55,7 @@ import { Tooltip } from "../tooltip";
 import { PageBacklinks } from "../wiki/page-backlinks";
 import { PageExtras } from "../wiki/page-extras";
 import { type PageExtras as PageExtrasValue, usePageExtras } from "../wiki/use-page-extras";
+import { latestSaver } from "./latest-saver";
 import { clearNavigation } from "./nav-intent";
 import {
   PAGE_ACTIONS_CLASS,
@@ -599,20 +599,50 @@ export function PageView({
     return () => observer.disconnect();
   }, []);
 
-  const saveTitle = useCallback(
-    debounce(async (next: string) => {
-      await apiPatch(`/api/pages/${page.id}`, { title: next });
-      emitPageMeta({ id: page.id, title: next });
-    }, 500),
+  // Title and description save as you type, in order, and whatever is still waiting goes out
+  // when you leave the page or close the tab, so the last few keystrokes are never dropped.
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const titleSaver = useMemo(
+    () =>
+      latestSaver<string>(
+        async (next, { keepalive }) => {
+          await api(`/api/pages/${page.id}`, { method: "PATCH", json: { title: next }, keepalive });
+          emitPageMeta({ id: page.id, title: next });
+        },
+        500,
+        () => toastRef.current("Couldn't save the title", { tone: "error" }),
+      ),
     [page.id],
   );
-
-  const saveDescription = useCallback(
-    debounce(async (next: string) => {
-      await apiPatch(`/api/pages/${page.id}`, { description: next });
-    }, 500),
+  const descriptionSaver = useMemo(
+    () =>
+      latestSaver<string>(
+        (next, { keepalive }) =>
+          api(`/api/pages/${page.id}`, {
+            method: "PATCH",
+            json: { description: next },
+            keepalive,
+          }),
+        500,
+        () => toastRef.current("Couldn't save the description", { tone: "error" }),
+      ),
     [page.id],
   );
+  useEffect(() => {
+    const onHide = () => {
+      void titleSaver.flush(true);
+      void descriptionSaver.flush(true);
+    };
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      void titleSaver.flush();
+      void descriptionSaver.flush();
+    };
+  }, [titleSaver, descriptionSaver]);
+  const saveTitle = titleSaver.set;
+  const saveDescription = descriptionSaver.set;
 
   /** Unlocking from the "Locked" label says so, and Undo locks the page again. */
   const setLocked = async (locked: boolean) => {

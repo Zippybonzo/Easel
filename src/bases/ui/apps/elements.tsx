@@ -33,6 +33,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { singular } from "../../app-starters";
 import {
   type ElementData,
   type ElementQuery,
@@ -76,6 +77,8 @@ export type AppApi = {
     cells: Record<string, unknown>,
   ) => Promise<PublicRecord | null>;
   action: (elementId: string, recordId?: number) => Promise<{ ok: true; deleted?: boolean }>;
+  /** Where a record's attachment opens from, through the element that shows it. */
+  fileUrl: (elementId: string, recordId: number, fileId: string, variant?: string) => string;
 };
 
 export function createApi(endpoint: string, takeToken?: () => string | null): AppApi {
@@ -116,6 +119,10 @@ export function createApi(endpoint: string, takeToken?: () => string | null): Ap
     },
     action: (elementId, recordId) =>
       post(elementId, "action", { ...(recordId ? { recordId } : {}), ...proof() }),
+    fileUrl: (elementId, recordId, fileId, variant) =>
+      `${endpoint}/elements/${encodeURIComponent(elementId)}/files/${fileId}?r=${recordId}${
+        variant ? `&v=${variant}` : ""
+      }`,
   };
 }
 
@@ -396,23 +403,40 @@ function useOpenRecord(el: PublicElement) {
   };
 }
 
+/** Builds the address of a record's attachment as the given element serves it. */
+function useFileUrl(elementId: string, recordId: number) {
+  const { api } = useRuntime();
+  return useCallback(
+    (fileId: string, variant?: string) => api.fileUrl(elementId, recordId, fileId, variant),
+    [api, elementId, recordId],
+  );
+}
+
 const blank = (v: unknown) =>
   v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
 
 /** A record in a list: a row of columns, or on a narrow list its name over what it holds. */
 function ListRow({
+  elementId,
   narrow,
   title,
   columns,
   record,
-}: { narrow: boolean; title: string; columns: PublicField[]; record: PublicRecord }) {
+}: {
+  elementId: string;
+  narrow: boolean;
+  title: string;
+  columns: PublicField[];
+  record: PublicRecord;
+}) {
+  const fileUrl = useFileUrl(elementId, record.id);
   if (!narrow)
     return (
       <>
         <span className="truncate font-medium">{title}</span>
         {columns.map((f) => (
           <span key={f.id} className="flex min-w-0 items-center overflow-hidden">
-            <ValueView field={f} value={record.cells[f.id]} />
+            <ValueView field={f} value={record.cells[f.id]} fileUrl={fileUrl} fileLinks={false} />
           </span>
         ))}
       </>
@@ -425,7 +449,7 @@ function ListRow({
         <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--text-secondary)]">
           {filled.map((f) => (
             <span key={f.id} className="flex min-w-0 max-w-full items-center">
-              <ValueView field={f} value={record.cells[f.id]} />
+              <ValueView field={f} value={record.cells[f.id]} fileUrl={fileUrl} fileLinks={false} />
             </span>
           ))}
         </span>
@@ -435,6 +459,7 @@ function ListRow({
 }
 
 function KanbanCard({ el, record }: { el: PublicElement; record: PublicRecord }) {
+  const fileUrl = useFileUrl(el.id, record.id);
   return (
     <>
       <span className="block font-medium [overflow-wrap:anywhere]">
@@ -444,11 +469,18 @@ function KanbanCard({ el, record }: { el: PublicElement; record: PublicRecord })
         .filter((f) => !blank(record.cells[f.id]))
         .map((f) => (
           <span key={f.id} className="mt-1 flex min-w-0 text-[12px]">
-            <ValueView field={f} value={record.cells[f.id]} />
+            <ValueView field={f} value={record.cells[f.id]} fileUrl={fileUrl} fileLinks={false} />
           </span>
         ))}
     </>
   );
+}
+
+/** "deals" for 14 of Deals, "deal" for one; a name that is not a plural is left alone. */
+function countNoun(tableName: string | undefined, total: number): string {
+  const name = (tableName ?? "records").trim();
+  const lower = /^[A-Z][a-z]/.test(name) ? name[0]!.toLowerCase() + name.slice(1) : name;
+  return total === 1 ? singular(lower) : lower;
 }
 
 function ListElement({ el }: { el: PublicElement }) {
@@ -525,11 +557,16 @@ function ListElement({ el }: { el: PublicElement }) {
   return (
     <div ref={ref} className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
+        {/* Untitled, the header counts what is listed ("14 deals") instead of repeating the
+            table's name under a page that usually carries it already. */}
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="min-w-0 truncate text-[14px] font-medium">
-            {el.title || el.tableName}
+            {el.title ||
+              (result
+                ? `${total.toLocaleString()} ${countNoun(el.tableName, total)}`
+                : el.tableName)}
           </span>
-          {result ? (
+          {result && el.title ? (
             <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]">
               {total.toLocaleString()}
             </span>
@@ -592,6 +629,7 @@ function ListElement({ el }: { el: PublicElement }) {
           const body = (
             <ListRow
               key="row"
+              elementId={el.id}
               narrow={narrow}
               title={valueText(primary, primary ? r.cells[primary.id] : null) || "Untitled"}
               columns={columns}
@@ -756,6 +794,7 @@ function DetailElement({ el }: { el: PublicElement }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const loaded = data?.kind === "record" ? data.record : null;
+  const fileUrl = useFileUrl(el.id, recordId ?? 0);
   // What was just saved shows at once; the next read replaces it.
   const record = saved && saved.id === recordId ? saved : loaded;
   useEffect(() => {
@@ -874,7 +913,7 @@ function DetailElement({ el }: { el: PublicElement }) {
                   {f.name}
                 </span>
                 <div className="flex min-h-[22px] min-w-0 items-center">
-                  <ValueView field={f} value={record.cells[f.id]} wrap />
+                  <ValueView field={f} value={record.cells[f.id]} wrap fileUrl={fileUrl} />
                 </div>
               </div>
             ),

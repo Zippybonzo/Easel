@@ -18,7 +18,7 @@ import type { Trigger } from "@/bases/automations";
 import { toPublicForm } from "@/bases/forms";
 import { type FilterState, type InterfaceElement, filterFromControls } from "@/bases/interfaces";
 import { operatorKind } from "@/bases/operators";
-import type { BaseField, FilterGroup, RecordDTO, SortSpec } from "@/bases/types";
+import type { Attachment, BaseField, FilterGroup, RecordDTO, SortSpec } from "@/bases/types";
 import { lookupItemText } from "@/bases/values";
 import { badRequest, forbidden, notFound } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
@@ -155,9 +155,16 @@ function publicRecord(
         cells[f.id] = v ? userName(String(v)) : null;
         break;
       case "attachment":
-        cells[f.id] = (Array.isArray(v) ? v : []).map((a) => ({
-          name: String((a as { name?: unknown }).name ?? "File"),
-        }));
+        // The id opens the file only through this element, for this record (`requireFile`).
+        cells[f.id] = (Array.isArray(v) ? v : []).map((a) => {
+          const file = a as Partial<Attachment>;
+          return {
+            id: String(file.id ?? ""),
+            name: String(file.name ?? "File"),
+            mime: String(file.mime ?? ""),
+            size: Number(file.size) || 0,
+          };
+        });
         break;
       case "link":
         cells[f.id] = (Array.isArray(v) ? v : []).map((l) =>
@@ -192,17 +199,7 @@ async function reachable(ctx: AppContext, found: Found, recordId: number): Promi
   if (!tableId || !Number.isInteger(recordId) || recordId <= 0) return false;
   for (const source of recordSources(ctx.def, found.page, found.el)) {
     if (source.config?.tableId !== tableId) continue;
-    const res = await queryRecords(ctx.open, {
-      tableId,
-      ids: [recordId],
-      filter: viewOf(ctx, source)?.filter ?? null,
-      createdBy: ctx.ownerId,
-      idsOnly: true,
-      limit: 1,
-      withTotal: false,
-      withGroups: false,
-    });
-    if (res.records.length) return true;
+    if (await listed(ctx, source, recordId)) return true;
   }
   return false;
 }
@@ -223,6 +220,54 @@ async function readRecord(
   if (!record) return null;
   const fields = exposedFields(ctx.def, ctx.open.schema, found.page, found.el);
   return publicRecord(ctx, record, fields, await memberNames(ctx, fields));
+}
+
+/** Whether a list or kanban would show a record: its frozen filter and the row scope. */
+async function listed(ctx: AppContext, el: InterfaceElement, recordId: number): Promise<boolean> {
+  const tableId = el.config?.tableId;
+  if (!tableId || !Number.isInteger(recordId) || recordId <= 0) return false;
+  const res = await queryRecords(ctx.open, {
+    tableId,
+    ids: [recordId],
+    filter: viewOf(ctx, el)?.filter ?? null,
+    createdBy: ctx.ownerId,
+    idsOnly: true,
+    limit: 1,
+    withTotal: false,
+    withGroups: false,
+  });
+  return res.records.length > 0;
+}
+
+/**
+ * Passes only for a file that sits in an attachment field the element shows, on a record the
+ * visitor can see through that element. Anything else is "not found", whatever ids are sent.
+ */
+export async function requireFile(
+  ctx: AppContext,
+  elementId: string,
+  recordId: number,
+  fileId: string,
+): Promise<void> {
+  const missing = notFound("File not found");
+  const found = findElement(ctx, elementId);
+  const { el } = found;
+  if (el.type !== "list" && el.type !== "kanban" && el.type !== "detail") throw missing;
+  const tableId = elementTableId(ctx.def, found.page, el);
+  if (!tableId || !ctx.open.schema.tables.some((t) => t.id === tableId)) throw missing;
+  const visible =
+    el.type === "detail" ? await reachable(ctx, found, recordId) : await listed(ctx, el, recordId);
+  if (!visible) throw missing;
+  const [record] = await getRecords(ctx.open, tableId, [recordId]);
+  const fields = exposedFields(ctx.def, ctx.open.schema, found.page, el).filter(
+    (f) => f.type === "attachment",
+  );
+  const shown = fields.some((f) =>
+    (Array.isArray(record?.cells[f.id]) ? (record!.cells[f.id] as Attachment[]) : []).some(
+      (a) => a?.id === fileId,
+    ),
+  );
+  if (!shown) throw missing;
 }
 
 /** Everything an element shows: a number, a chart's points, a page of a list, one record. */
