@@ -71,7 +71,11 @@ const isOpenHere = (pageId: string) =>
   shownHere(pageId) || (typeof location !== "undefined" && location.pathname === `/${pageId}`);
 
 /** Asks the server; on yes, the sidebar lets the page go. Failures change nothing. */
-async function requestDiscard(pageId: string, keepalive = false): Promise<void> {
+async function requestDiscard(
+  pageId: string,
+  keepalive = false,
+  refresh?: () => void,
+): Promise<void> {
   try {
     const result = await api<{ discarded: boolean; to?: string }>(`/api/pages/${pageId}/discard`, {
       method: "POST",
@@ -82,6 +86,9 @@ async function requestDiscard(pageId: string, keepalive = false): Promise<void> 
     discarded.set(pageId, result.to ?? "/");
     window.dispatchEvent(new CustomEvent("easel:page-trashed", { detail: { id: pageId } }));
     window.dispatchEvent(new Event("easel:sidebar-refresh"));
+    // The screen we left for (Home, a teamspace) was rendered while the request was in flight
+    // and may still list the page; render it again without it.
+    refresh?.();
   } catch {}
 }
 
@@ -171,7 +178,7 @@ export function useDiscardOnLeave(
       setTimeout(() => {
         if (shownHere(pageId)) return;
         void flushSavers().then(
-          () => requestDiscard(pageId, true),
+          () => requestDiscard(pageId, true, () => router.refresh()),
           () => {},
         );
       }, 0);

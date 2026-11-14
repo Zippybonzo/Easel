@@ -92,6 +92,7 @@ export function FilterBar({
   focusAfter,
   className,
   rowClassName,
+  wrap = false,
 }: {
   filters: SearchFilters;
   /** `changed` names the filter that was set or cleared (null for "Clear"). */
@@ -104,6 +105,8 @@ export function FilterBar({
   focusAfter?: () => void;
   className?: string;
   rowClassName?: string;
+  /** Lets the filter pills wrap onto a second line on wider screens (the full search page). */
+  wrap?: boolean;
 }) {
   const [customOpen, setCustomOpen] = useState(false);
   const set = (key: FilterKey | "sort", patch: Partial<SearchFilters>) =>
@@ -269,6 +272,7 @@ export function FilterBar({
       <div
         className={cn(
           "flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]",
+          wrap && "sm:flex-wrap sm:overflow-visible",
           rowClassName,
         )}
         onKeyDown={onRowKeyDown}

@@ -375,6 +375,7 @@ export function SearchResults({
       </div>
 
       <FilterBar
+        wrap
         className="mb-4 gap-2"
         filters={filters}
         onChange={(next) => {
