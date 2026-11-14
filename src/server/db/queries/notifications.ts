@@ -2,7 +2,6 @@ import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { desc, eq } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
-import { resolvePagePermissions } from "../../permissions/resolve";
 import {
   listPlatformNotifications,
   markPlatformRead,
@@ -10,6 +9,7 @@ import {
   mergeInbox,
   platformUnreadCount,
 } from "../../notifications/platform";
+import { resolvePagePermissions } from "../../permissions/resolve";
 import { activeMemberIds } from "../../tenancy/workspaces";
 import { all, db, first, run } from "../client";
 import { chunked, placeholders } from "../in-list";
