@@ -296,3 +296,16 @@ describe("remembered choices and rules", () => {
     expect(iconFromWords("Zebra")).toBeNull();
   });
 });
+
+describe("duplicate names", () => {
+  it("names an untitled page's copy the way the page shows, never just “ (copy)”", async () => {
+    const { duplicatePage } = await import("@/server/db/queries/pages");
+    await seedPage(env, "untitled", { createdBy: "alice", title: "" });
+    await seedPage(env, "blank", { createdBy: "alice", title: "" });
+    await seedPage(env, "named", { createdBy: "alice", title: "Plan" });
+    await exec("UPDATE pages SET first_line = 'Shopping list' WHERE id = 'untitled'");
+    expect((await duplicatePage("untitled", "alice")).title).toBe("Shopping list (copy)");
+    expect((await duplicatePage("blank", "alice")).title).toBe("Untitled (copy)");
+    expect((await duplicatePage("named", "alice")).title).toBe("Plan (copy)");
+  });
+});

@@ -15,6 +15,7 @@ export type HomeItem = Omit<SearchHit, "snippet" | "score" | "similar"> & {
 type HomeRow = {
   id: string;
   title: string | null;
+  first_line: string | null;
   icon_json: string | null;
   kind: "page" | "database" | "base";
   parent_type: string;
@@ -26,7 +27,7 @@ type HomeRow = {
   visited_at: string | null;
 };
 
-const COLUMNS = `p.id, p.title, p.icon_json, p.kind, p.parent_type, p.teamspace_id, p.last_edited_at,
+const COLUMNS = `p.id, p.title, p.first_line, p.icon_json, p.kind, p.parent_type, p.teamspace_id, p.last_edited_at,
   p.last_edited_by, p.created_at, p.created_by`;
 
 /**
@@ -79,6 +80,7 @@ export async function searchHome(
   const toItem = (r: HomeRow): HomeItem => ({
     pageId: r.id,
     title: r.title || "Untitled",
+    firstLine: r.title?.trim() ? undefined : r.first_line || undefined,
     icon: r.icon_json ? safeJson(r.icon_json) : null,
     teamspaceId: r.teamspace_id,
     kind: r.kind,

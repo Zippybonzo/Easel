@@ -10,13 +10,15 @@ import { forgivesTypos, rankByTypos } from "./fuzzy";
 export type SearchHit = {
   pageId: string;
   title: string;
+  /** For a page with no title: its first line, shown muted in its place (see `PageTitle`). */
+  firstLine?: string;
   icon: any;
   snippet: string;
   teamspaceId: string | null;
   kind: "page" | "database" | "base";
   /** A page inside a database. */
   row: boolean;
-  path: { id: string; title: string }[];
+  path: BreadcrumbStep[];
   lastEditedAt: string | null;
   lastEditedBy: string | null;
   createdAt: string | null;
@@ -25,6 +27,12 @@ export type SearchHit = {
   /** Found by its title despite a typo, not by full-text search. */
   similar?: boolean;
 };
+
+/**
+ * An ancestor in a result's breadcrumb. An untitled one keeps "Untitled" as its title (for
+ * callers that only read that) and carries its first line, which `PageTitle` shows instead.
+ */
+export type BreadcrumbStep = { id: string; title: string; firstLine?: string };
 
 const MARK_OPEN = "\u0001";
 const MARK_CLOSE = "\u0002";
@@ -281,6 +289,7 @@ const MAX_WITHIN_DEPTH = 32;
 type SearchRow = {
   page_id: string;
   title: string;
+  first_line: string | null;
   icon_json: string | null;
   kind: "page" | "database" | "base";
   parent_type: string;
@@ -293,8 +302,8 @@ type SearchRow = {
   score: number;
 };
 
-const ROW_COLUMNS = `p.title, p.icon_json, p.kind, p.parent_type, p.teamspace_id, p.last_edited_at,
-            p.last_edited_by, p.created_at, p.created_by`;
+const ROW_COLUMNS = `p.title, p.first_line, p.icon_json, p.kind, p.parent_type, p.teamspace_id,
+            p.last_edited_at, p.last_edited_by, p.created_at, p.created_by`;
 
 async function viewerRole(
   user: Pick<SessionUser, "id"> | null,
@@ -395,11 +404,12 @@ export const narrowsWithoutWords = (options: SearchOptions): boolean =>
 
 const toHit = (
   r: SearchRow,
-  paths: Map<string, { id: string; title: string }[]>,
+  paths: Map<string, BreadcrumbStep[]>,
   extra: Partial<SearchHit> = {},
 ): SearchHit => ({
   pageId: r.page_id,
   title: r.title || "Untitled",
+  firstLine: r.title?.trim() ? undefined : r.first_line || undefined,
   icon: r.icon_json ? JSON.parse(r.icon_json) : null,
   snippet: "",
   teamspaceId: r.teamspace_id,
@@ -603,29 +613,35 @@ async function similarTitles(
   return ranked.filter((r) => visible.has(r.page_id)).slice(0, TYPO_LIMIT);
 }
 
-type Ancestor = { start: string; id: string; title: string; depth: number };
+type Ancestor = {
+  start: string;
+  id: string;
+  title: string;
+  first_line: string | null;
+  depth: number;
+};
 
 export async function breadcrumbPaths(
   user: SessionUser | null,
   workspaceId: string,
   pageIds: string[],
   known: Map<string, boolean> = new Map(),
-): Promise<Map<string, { id: string; title: string }[]>> {
-  const out = new Map<string, { id: string; title: string }[]>();
+): Promise<Map<string, BreadcrumbStep[]>> {
+  const out = new Map<string, BreadcrumbStep[]>();
   const ancestors: Ancestor[] = [];
   for (const slice of chunked([...new Set(pageIds)], 60))
     ancestors.push(
       ...(await all<Ancestor>(
-        `WITH RECURSIVE chain(start, id, title, parent_id, parent_type, depth) AS (
-           SELECT id, id, title, parent_id, parent_type, 0 FROM pages
+        `WITH RECURSIVE chain(start, id, title, first_line, parent_id, parent_type, depth) AS (
+           SELECT id, id, title, first_line, parent_id, parent_type, 0 FROM pages
            WHERE workspace_id = ? AND id IN (${placeholders(slice)})
            UNION ALL
-           SELECT chain.start, p.id, p.title, p.parent_id, p.parent_type, chain.depth + 1
+           SELECT chain.start, p.id, p.title, p.first_line, p.parent_id, p.parent_type, chain.depth + 1
            FROM chain JOIN pages p ON p.id = chain.parent_id
            WHERE chain.parent_type IN ('page','database') AND chain.depth < ${MAX_BREADCRUMB_DEPTH}
              AND p.workspace_id = ?
          )
-         SELECT start, id, title, depth FROM chain WHERE depth > 0 ORDER BY start, depth`,
+         SELECT start, id, title, first_line, depth FROM chain WHERE depth > 0 ORDER BY start, depth`,
         [workspaceId, ...slice, workspaceId],
       )),
     );
@@ -637,10 +653,14 @@ export async function breadcrumbPaths(
   const byStart = new Map<string, Ancestor[]>();
   for (const a of ancestors) byStart.set(a.start, [...(byStart.get(a.start) ?? []), a]);
   for (const [start, chain] of byStart) {
-    const path: { id: string; title: string }[] = [];
+    const path: BreadcrumbStep[] = [];
     for (const a of chain) {
       if (!isVisible(a.id)) break;
-      path.unshift({ id: a.id, title: a.title || "Untitled" });
+      path.unshift({
+        id: a.id,
+        title: a.title || "Untitled",
+        ...(a.title?.trim() || !a.first_line ? {} : { firstLine: a.first_line }),
+      });
     }
     out.set(start, path);
   }

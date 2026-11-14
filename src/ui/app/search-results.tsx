@@ -15,6 +15,7 @@ import { EmptyState } from "../empty-state";
 import { ErrorNotice } from "../error-boundary";
 import { Input } from "../inputs";
 import { PageIcon } from "../page-icon";
+import { PageTitle } from "../page-title";
 import { crumbFor } from "../search/crumbs";
 import { FilterBar, type FilterPerson } from "../search/filter-bar";
 import { Highlight } from "../search/highlight";
@@ -305,11 +306,19 @@ export function SearchResults({
             <PageIcon icon={hit.icon} size={18} kind={hit.kind} />
           </span>
           <span className="min-w-0 flex-1">
-            <Highlight
-              text={hit.title || "Untitled"}
-              query={hit.similar ? "" : query}
-              className="block truncate text-[14px] font-medium leading-[22px]"
-            />
+            {hit.firstLine ? (
+              <PageTitle
+                title=""
+                firstLine={hit.firstLine}
+                className="block truncate text-[14px] font-medium leading-[22px]"
+              />
+            ) : (
+              <Highlight
+                text={hit.title || "Untitled"}
+                query={hit.similar ? "" : query}
+                className="block truncate text-[14px] font-medium leading-[22px]"
+              />
+            )}
             {crumb ? (
               <span className="block truncate text-[12px] text-[var(--text-secondary)]">
                 {crumb}

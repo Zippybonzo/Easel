@@ -6,6 +6,7 @@ import { Command } from "cmdk";
 import { useMemo } from "react";
 import { Avatar } from "../../avatar";
 import { PageIcon, type PageIconValue } from "../../page-icon";
+import { PageTitle } from "../../page-title";
 import { Highlight, matchParts } from "../../search/highlight";
 import { PageContextMenu } from "../page-actions";
 
@@ -18,6 +19,8 @@ export const groupClass =
 export type RowPage = {
   id: string;
   title: string;
+  /** For an untitled page with content: its first line, shown muted in place of a title. */
+  firstLine?: string;
   icon: PageIconValue;
   kind: "page" | "database" | "base";
   crumb: string;
@@ -61,14 +64,22 @@ export function ResultRow({
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-baseline gap-1.5">
-            <Highlight
-              text={label}
-              query={query}
-              className={cn(
-                "min-w-0 max-w-[80%] shrink-0 truncate text-[14px] leading-[20px] text-[var(--text-primary)]",
-                !page.title && "text-[var(--text-tertiary)]",
-              )}
-            />
+            {page.firstLine ? (
+              <PageTitle
+                title=""
+                firstLine={page.firstLine}
+                className="min-w-0 max-w-[80%] shrink-0 truncate text-[14px] leading-[20px]"
+              />
+            ) : (
+              <Highlight
+                text={label}
+                query={query}
+                className={cn(
+                  "min-w-0 max-w-[80%] shrink-0 truncate text-[14px] leading-[20px] text-[var(--text-primary)]",
+                  !page.title && "text-[var(--text-tertiary)]",
+                )}
+              />
+            )}
             {page.crumb ? (
               <span className="min-w-0 truncate text-[12px] text-[var(--text-tertiary)]">
                 {page.crumb}

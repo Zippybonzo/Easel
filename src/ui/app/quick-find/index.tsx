@@ -245,6 +245,7 @@ export function QuickFind({
       return {
         id: item.pageId,
         title: item.title,
+        firstLine: item.firstLine,
         icon: item.icon as PageIconValue,
         kind: item.kind,
         crumb: crumbFor(

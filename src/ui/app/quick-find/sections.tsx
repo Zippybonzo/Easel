@@ -18,7 +18,15 @@ import type { RowPage } from "./rows";
 
 export type Listed = Pick<
   SearchHit,
-  "pageId" | "title" | "icon" | "kind" | "teamspaceId" | "path" | "lastEditedAt" | "createdAt"
+  | "pageId"
+  | "title"
+  | "firstLine"
+  | "icon"
+  | "kind"
+  | "teamspaceId"
+  | "path"
+  | "lastEditedAt"
+  | "createdAt"
 > & { snippet?: string };
 
 /**
