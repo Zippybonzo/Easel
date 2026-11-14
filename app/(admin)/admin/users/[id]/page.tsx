@@ -38,8 +38,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
                 Discord id <span className="font-mono text-[13px]">{user.discord_id}</span>
               </>
             )}{" "}
-            ·{" "}
-            <span className="tabular-nums">{sessionCount}</span>{" "}
+            · <span className="tabular-nums">{sessionCount}</span>{" "}
             {sessionCount === 1 ? "session" : "sessions"} · last seen{" "}
             <When at={user.last_seen_at} />
           </>

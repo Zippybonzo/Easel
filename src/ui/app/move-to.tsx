@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent } from "../dialog";
 import { PageIcon } from "../page-icon";
+import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import {
   type MoveDestination,
@@ -66,7 +67,7 @@ export function MoveToDialog({
   const workspaceId = useOptionalWorkspace()?.workspace.id ?? "";
   const remembered = useMoveRecents(workspaceId);
   const [query, setQuery] = useState("");
-  const [teamspaces, setTeamspaces] = useState<Target[]>([]);
+  const [teamspaces, setTeamspaces] = useState<Target[] | null>(null);
   const [hits, setHits] = useState<Target[]>([]);
   // Where the page is now, so the remembered destinations leave it out. Until it is known (one
   // page) they wait, so Enter can't land on a move to where the page already is.
@@ -91,6 +92,7 @@ export function MoveToDialog({
     if (!open) return;
     setQuery("");
     setActive(0);
+    setTeamspaces(null);
     apiGet<{ teamspaces: { id: string; name: string; icon_json?: any; iconJson?: any }[] }>(
       "/api/teamspaces",
     )
@@ -180,6 +182,9 @@ export function MoveToDialog({
         target,
         group: "pages" as const,
       }));
+    // Until the page's place and the teamspaces are known there is nothing true to offer: the
+    // list showed "Private pages" for a page already there, and Enter would have taken it.
+    if (!current.known || !teamspaces) return [];
     const seen = new Set(recents.map(destinationKey));
     // Where the page already is isn't a move.
     const suggested = offeredDestinations(
@@ -377,6 +382,16 @@ export function MoveToDialog({
               </button>
             </Fragment>
           ))}
+          {!query.trim() && (!current.known || !teamspaces) ? (
+            <div aria-hidden className="flex flex-col gap-1 px-2 py-1.5">
+              {["46%", "34%", "40%"].map((width) => (
+                <div key={width} className="flex h-[26px] items-center gap-2">
+                  <Skeleton className="h-4 w-4 shrink-0" radius={4} />
+                  <Skeleton className="h-[12px]" style={{ width }} />
+                </div>
+              ))}
+            </div>
+          ) : null}
           {query.trim() && !options.length ? (
             <div className="px-2 py-3 text-[13px] text-[var(--text-secondary)]">
               No pages match “{query.trim()}”

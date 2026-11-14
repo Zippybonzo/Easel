@@ -193,11 +193,7 @@ export function RequestWorkspaceDialog({
           ? "Checking…"
           : "Lowercase letters, numbers and hyphens. You can’t change it later yourself.");
   const bad = !!problem || slugState.state === "taken";
-  const ready =
-    name.trim().length > 0 &&
-    !!slug &&
-    !bad &&
-    (mode === "plain" || !!guild);
+  const ready = name.trim().length > 0 && !!slug && !bad && (mode === "plain" || !!guild);
 
   const submit = async () => {
     if (!ready) {
