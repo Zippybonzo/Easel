@@ -167,6 +167,19 @@ export function filterFromControls(
   return conditions.length ? { op: "and", conditions } : null;
 }
 
+/**
+ * Where a new element of this size goes: the first free slot reading left to right, top to
+ * bottom, so it lands beside what is already there rather than below everything.
+ */
+export function firstFit(elements: InterfaceElement[], w: number, h: number): { x: number; y: number } {
+  const bottom = Math.max(0, ...elements.map((e) => e.y + e.h));
+  for (let y = 0; y <= bottom; y++)
+    for (let x = 0; x + w <= GRID_COLUMNS; x++)
+      if (!elements.some((p) => x < p.x + p.w && x + w > p.x && y < p.y + p.h && y + h > p.y))
+        return { x, y };
+  return { x: 0, y: bottom };
+}
+
 /** Packs elements upward so a layout never has holes after a move or delete. */
 export function compact(elements: InterfaceElement[]): InterfaceElement[] {
   const sorted = [...elements].sort((a, b) => a.y - b.y || a.x - b.x);

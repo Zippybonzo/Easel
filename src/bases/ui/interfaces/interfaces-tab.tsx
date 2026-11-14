@@ -65,6 +65,7 @@ import {
   type InterfaceLayout,
   PAGE_RECORD,
   compact,
+  firstFit,
 } from "../../interfaces";
 import { operatorKind } from "../../operators";
 import { baseDelete, basePatch, basePost } from "../api";
@@ -1116,22 +1117,27 @@ function PageEditor({
 
   const add = async (type: ElementType, extra: InterfaceElement["config"] = {}) => {
     const meta = ELEMENT_META[type];
-    const y = Math.max(0, ...layout.elements.map((e) => e.y + e.h));
     const config = {
       ...elementDefaults(type, { schema: bundle, page: { id: page.id, layout }, pages, forms }),
       ...extra,
     };
+    const w = type === "detail" && layout.recordTableId ? 12 : meta.w;
     const el: InterfaceElement = {
       id: newId(),
       type,
-      x: 0,
-      y,
-      w: type === "detail" && layout.recordTableId ? 12 : meta.w,
+      ...firstFit(layout.elements, w, meta.h),
+      w,
       h: meta.h,
       config,
     };
     update({ ...layout, elements: [...layout.elements, el] });
     setActive(el.id);
+    // Bring what was just added into view; it may sit below the fold.
+    requestAnimationFrame(() =>
+      document
+        .querySelector(`[data-interface-panel="${el.id}"]`)
+        ?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+    );
     // A form element (or a button that opens one) is never left without a form.
     const wantsForm = type === "form" || (type === "button" && config.action === "form");
     if (wantsForm && !config.formId) {

@@ -723,12 +723,7 @@ function useViewSuggestion(store: DatabaseStore, allowed: boolean) {
       create: (layout: LayoutId, sourceId: string) => Promise<string | null>,
     ): Promise<string | null> => {
       setResting(true);
-      console.info("[qa-debug] creating", s.layout, databaseId);
-      const id = await create(s.layout as LayoutId, databaseId).catch((e) => {
-        console.info("[qa-debug] create threw", String(e));
-        return null;
-      });
-      console.info("[qa-debug] created", id);
+      const id = await create(s.layout as LayoutId, databaseId).catch(() => null);
       if (!id) {
         setResting(false);
         return null;
