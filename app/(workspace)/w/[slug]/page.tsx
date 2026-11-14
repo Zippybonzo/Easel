@@ -33,6 +33,7 @@ import { gradientCss } from "@/ui/gradients";
 import { CalendarDays, History, Inbox, LayoutTemplate, Pencil, Search, Star } from "@/ui/icons";
 import { StarterCard } from "@/ui/onboarding/starter-card";
 import { PageIcon } from "@/ui/page-icon";
+import { PageTitle } from "@/ui/page-title";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -239,9 +240,11 @@ export default async function HomePage() {
                   <PageIcon icon={parse(page.icon_json)} size={26} kind={page.kind as never} />
                 </div>
                 <div className="flex flex-1 flex-col justify-between px-4 pb-3 pt-6">
-                  <span className="line-clamp-2 text-[14px] font-semibold leading-[1.3]">
-                    {page.title || "Untitled"}
-                  </span>
+                  <PageTitle
+                    title={page.title}
+                    firstLine={page.first_line}
+                    className="line-clamp-2 text-[14px] font-semibold leading-[1.3]"
+                  />
                   {changed ? (
                     // One line: "Sam edited 2h". A long name gives way (ellipsis) before the
                     // time does; the full sentence is in the tooltip.
@@ -302,9 +305,11 @@ export default async function HomePage() {
                   </span>
                 </span>
                 <PageIcon icon={parse(page.icon_json)} size={16} />
-                <span className="min-w-0 flex-1 truncate text-[14px]">
-                  {page.title || "Untitled"}
-                </span>
+                <PageTitle
+                  title={page.title}
+                  firstLine={page.first_line}
+                  className="min-w-0 flex-1 truncate text-[14px]"
+                />
                 <span
                   className={cn(
                     "shrink-0 text-[12px]",
@@ -339,9 +344,11 @@ export default async function HomePage() {
               className="easel-hover flex min-h-9 items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-[var(--bg-hover)]"
             >
               <PageIcon icon={parse(page.icon_json)} size={16} kind={page.kind} />
-              <span className="min-w-0 flex-1 truncate text-[14px]">
-                {page.title || "Untitled"}
-              </span>
+              <PageTitle
+                title={page.title}
+                firstLine={page.first_line}
+                className="min-w-0 flex-1 truncate text-[14px]"
+              />
               <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
                 {page.changed_since_visit ? <ChangedDot /> : null}
                 {page.editor_name} · {relativeTime(page.last_edited_at)}
@@ -367,7 +374,11 @@ export default async function HomePage() {
               style={{ boxShadow: "var(--shadow-card)" }}
             >
               <PageIcon icon={parse(page.icon_json)} size={18} kind={page.kind} />
-              <span className="truncate text-[14px]">{page.title || "Untitled"}</span>
+              <PageTitle
+                title={page.title}
+                firstLine={page.first_line}
+                className="truncate text-[14px]"
+              />
             </PageLink>
           ))}
         </div>

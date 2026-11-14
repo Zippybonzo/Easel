@@ -1621,7 +1621,13 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             >
               <Plus size={14} aria-hidden /> New
             </button>
-            {!rows.length && !groups && !store.hasMore ? (
+            {!rows.length &&
+            !groups &&
+            !store.hasMore &&
+            // Only once the rows are known: while they load, "empty" would be a guess.
+            !store.loading &&
+            !!store.result &&
+            store.resultViewId === view?.id ? (
               // An empty table takes a paste anywhere in it (see `emptyAt`).
               <span className="flex items-center text-[13px] text-[var(--text-tertiary)] [@media(pointer:coarse)]:hidden">
                 or paste rows from a spreadsheet

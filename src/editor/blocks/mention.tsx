@@ -5,6 +5,7 @@ import { Calendar, useCalendarMonth } from "@/ui/date-picker";
 import { AlarmClock } from "@/ui/icons";
 import { Switch } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
+import { PageTitle } from "@/ui/page-title";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { createReactInlineContentSpec } from "@blocknote/react";
 import { useRouter } from "next/navigation";
@@ -44,7 +45,15 @@ function PageMention({ id, label }: { id: string; label: string }) {
       <span className="relative top-[2px] inline-flex">
         <PageIcon icon={page?.icon} size={16} kind={page?.kind ?? "page"} />
       </span>
-      {page?.title || label || "Untitled"}
+      {page ? (
+        <PageTitle
+          title={page.title}
+          firstLine={page.firstLine}
+          mutedClassName="text-[var(--text-secondary)]"
+        />
+      ) : (
+        label || "Untitled"
+      )}
     </a>
   );
 }

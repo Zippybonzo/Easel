@@ -86,7 +86,7 @@ export async function workspaceActivity(
       : " AND a.created_at < ?"
     : "";
   return all<any>(
-    `SELECT a.*, u.username, u.global_name, u.avatar_url, p.title AS page_title, p.icon_json AS page_icon, p.kind AS page_kind
+    `SELECT a.*, u.username, u.global_name, u.avatar_url, p.title AS page_title, p.first_line AS page_first_line, p.icon_json AS page_icon, p.kind AS page_kind
      FROM activity a LEFT JOIN users u ON u.id = a.actor_id
      LEFT JOIN pages p ON p.id = a.page_id AND p.workspace_id = a.workspace_id
      WHERE a.workspace_id = ?${after}

@@ -2,6 +2,7 @@ import { leadWithChanged } from "@/lib/changed-since";
 import { AppError, badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import type { PageStyle } from "@/lib/page-style";
+import { pageTitleText } from "@/lib/page-title";
 import { between, renumber } from "@/lib/sort-index";
 import { nowIso } from "@/lib/time";
 import { whiteboardBlockIds } from "@/lib/whiteboard/model";
@@ -411,6 +412,8 @@ export async function archivePage(
       archived: archived ? 1 : 0,
       archivedAt: archived ? now : null,
       archivedBy: archived ? actorId : null,
+      // A restore also brings back a page that was discarded as unused (see ./discard.ts).
+      ...(archived ? {} : { deletedPermanentlyAt: null }),
       updatedAt: now,
     })
     .where(eq(pages.id, pageId));
@@ -811,7 +814,7 @@ async function duplicateDataSources(
 
 export async function pageChildren(pageId: string, includeArchived = false) {
   return all<any>(
-    `SELECT id, title, icon_json, kind, sort_index, archived FROM pages WHERE parent_id = ? AND parent_type IN ('page','database') ${
+    `SELECT id, title, first_line, icon_json, kind, sort_index, archived FROM pages WHERE parent_id = ? AND parent_type IN ('page','database') ${
       includeArchived ? "" : "AND archived = 0"
     } ORDER BY sort_index`,
     [pageId],
@@ -852,7 +855,7 @@ export async function pageAncestors(pageId: string): Promise<PageRow[]> {
 
 export async function backlinks(pageId: string) {
   return all<any>(
-    `SELECT DISTINCT p.id, p.title, p.icon_json, p.teamspace_id
+    `SELECT DISTINCT p.id, p.title, p.first_line, p.icon_json, p.teamspace_id
      FROM pages me
      JOIN page_block_index b ON b.ref_page_id = me.id
      JOIN pages p ON p.id = b.page_id AND p.workspace_id = me.workspace_id
@@ -881,7 +884,7 @@ export async function recordVisit(userId: string, pageId: string): Promise<void>
  */
 export async function recentPages(userId: string, limit: number, workspaceId: string) {
   return all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.cover_json, p.kind, p.teamspace_id, v.visited_at,
+    `SELECT p.id, p.title, p.first_line, p.icon_json, p.cover_json, p.kind, p.teamspace_id, v.visited_at,
             p.last_edited_at, p.last_edited_by, COALESCE(u.global_name, u.username) AS editor_name
      FROM page_visits v JOIN pages p ON p.id = v.page_id
      LEFT JOIN users u ON u.id = p.last_edited_by
@@ -901,7 +904,7 @@ const EDITS_SCAN_LIMIT = 1024;
 export async function teammateEdits(userId: string, workspaceId: string, limit: number) {
   const viewer = { id: userId } as SessionUser;
   const changedRows = await all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.kind, p.last_edited_at, v.visited_at,
+    `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.last_edited_at, v.visited_at,
             COALESCE(u.global_name, u.username) AS editor_name
      FROM page_visits v JOIN pages p ON p.id = v.page_id
      JOIN users u ON u.id = p.last_edited_by
@@ -922,7 +925,7 @@ export async function teammateEdits(userId: string, workspaceId: string, limit: 
   let batch = Math.max(limit * 2, 24);
   while (latest.length < limit && offset < EDITS_SCAN_LIMIT) {
     const rows = await all<any>(
-      `SELECT p.id, p.title, p.icon_json, p.kind, p.last_edited_at,
+      `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.last_edited_at,
               COALESCE(u.global_name, u.username) AS editor_name
        FROM pages p JOIN users u ON u.id = p.last_edited_by
        WHERE p.workspace_id = ? AND p.archived = 0 AND p.last_edited_by != ?
@@ -963,7 +966,7 @@ export async function favoritePages(userId: string, workspaceId: string) {
   // CROSS JOIN pins the join order: without fresh statistics SQLite preferred walking
   // every live page in the workspace (workspace_id, archived) and probing favorites.
   return all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.kind, f.sort_index FROM page_favorites f
+    `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, f.sort_index FROM page_favorites f
      CROSS JOIN pages p ON p.id = f.page_id
      WHERE f.user_id = ? AND p.workspace_id = ? AND p.archived = 0 ORDER BY f.sort_index`,
     [userId, workspaceId],
@@ -978,15 +981,23 @@ export async function upcomingPages(
   to: string,
   limit = 8,
   workspaceId?: string | null,
-): Promise<{ id: string; title: string; icon_json: string | null; value_date: string }[]> {
-  type Upcoming = { id: string; title: string; icon_json: string | null; value_date: string };
+): Promise<
+  { id: string; title: string; first_line: string; icon_json: string | null; value_date: string }[]
+> {
+  type Upcoming = {
+    id: string;
+    title: string;
+    first_line: string;
+    icon_json: string | null;
+    value_date: string;
+  };
   const out: Upcoming[] = [];
   const seen = new Set<string>();
   let offset = 0;
   let batch = limit * 8;
   while (out.length < limit && offset < UPCOMING_SCAN_LIMIT) {
     const rows = await all<Upcoming>(
-      `SELECT p.id, p.title, p.icon_json, pv.value_date
+      `SELECT p.id, p.title, p.first_line, p.icon_json, pv.value_date
        FROM property_values pv
        JOIN properties pr ON pr.id = pv.property_id AND pr.type = 'date'
        JOIN pages p ON p.id = pv.page_id
@@ -1023,7 +1034,7 @@ export async function visiblePageTitle(
 ): Promise<string | null> {
   const [level, page] = await Promise.all([resolvePagePermission(user, pageId), getPage(pageId)]);
   if (level === "none") return null;
-  return page ? page.title || "Untitled" : null;
+  return page ? pageTitleText(page.title, page.firstLine) : null;
 }
 
 export async function pageChromeState(
@@ -1044,7 +1055,7 @@ export async function pageChromeState(
 
 export async function trashedPages(workspaceId: string, limit = 200) {
   return all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.kind, p.archived_at, p.archived_by, p.teamspace_id, p.parent_id, p.parent_type
+    `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.archived_at, p.archived_by, p.teamspace_id, p.parent_id, p.parent_type
      FROM pages p WHERE p.workspace_id = ? AND p.archived = 1 AND p.deleted_permanently_at IS NULL
      AND (p.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM pages pp WHERE pp.id = p.parent_id AND pp.archived = 1))
      ORDER BY p.archived_at DESC LIMIT ?`,

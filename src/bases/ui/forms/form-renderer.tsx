@@ -4,11 +4,14 @@ import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Check } from "@/ui/icons";
-import { Checkbox, Input, Textarea } from "@/ui/inputs";
+import { Checkbox, Input, Select, Textarea } from "@/ui/inputs";
 import { useId, useMemo, useState } from "react";
 import { type PublicForm, type PublicFormField, visibleQuestions } from "../../forms";
 import type { BaseField } from "../../types";
 import { normaliseDate, parseNumberText } from "../../values";
+
+/** The "nothing chosen" entry of a single select shown as a menu. */
+const NO_OPTION = "__none";
 
 const asField = (q: PublicFormField): BaseField => ({
   id: q.fieldId,
@@ -62,7 +65,19 @@ export function Question({
       );
       break;
     case "single_select":
-      control = (
+      // Editing a record's field, a menu takes one line where a list of options takes five.
+      control = compact ? (
+        <Select
+          value={typeof value === "string" && value ? value : NO_OPTION}
+          onValueChange={(v) => onChange(v === NO_OPTION ? null : v)}
+          aria-labelledby={labelId}
+          options={[
+            { value: NO_OPTION, label: <span className="text-[var(--text-tertiary)]">None</span> },
+            ...options.map((o) => ({ value: o.id, label: <Chip color={o.color}>{o.name}</Chip> })),
+          ]}
+          className="h-9 w-full max-w-[320px] justify-between shadow-[inset_0_0_0_1px_var(--border-strong)]"
+        />
+      ) : (
         <div className="flex flex-col gap-1" role="group" aria-labelledby={labelId}>
           {options.map((o) => (
             <button

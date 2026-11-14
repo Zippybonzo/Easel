@@ -75,6 +75,7 @@ export function needsRow(
     group: item.group,
     href: item.href,
     title: item.title,
+    ...(item.titleFallback ? { titleFallback: true } : {}),
     icon: parse(item.icon_json),
     kind: item.kind,
     line,

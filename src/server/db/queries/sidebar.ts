@@ -11,7 +11,10 @@ import { readUserPrefs } from "./user-prefs";
 
 export type SidebarNode = {
   id: string;
+  /** As typed: empty for an untitled page (show it with `<PageTitle>`, never as is). */
   title: string;
+  /** The body's first line, which names an untitled page (muted). */
+  firstLine?: string;
   icon: any;
   kind: "page" | "database" | "base";
   hasChildren: boolean;
@@ -48,7 +51,8 @@ export type SidebarTree = {
 
 const toNode = (r: any): SidebarNode => ({
   id: r.id,
-  title: r.title || "Untitled",
+  title: r.title ?? "",
+  ...(r.first_line && !r.title ? { firstLine: r.first_line } : {}),
   icon: r.icon_json ? JSON.parse(r.icon_json) : null,
   kind: r.kind,
   hasChildren: !!r.has_children,
@@ -74,7 +78,7 @@ const ORDER_BY: Record<TeamspaceSort, string> = {
 };
 
 const topLevelSql = (sort: TeamspaceSort) => `
-  SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
+  SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
     (EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.parent_type IN ('page','database') AND c.archived = 0) OR ${hasPinnedViews("p")}) AS has_children
   FROM pages p
   WHERE p.archived = 0 AND p.parent_type = ? AND p.parent_id IS ?
@@ -150,14 +154,14 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
   const [teamspaceNodes, privatePages, shared, favorites, recents, stored] = await Promise.all([
     teamspaceTree(),
     all<any>(
-      `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
+      `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
         (EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) OR ${hasPinnedViews("p")}) AS has_children
        FROM pages p WHERE p.workspace_id = ? AND p.archived = 0 AND p.parent_type = 'workspace_private' AND p.created_by = ?
        ORDER BY p.sort_index`,
       [ctx.workspace.id, user.id],
     ).then((rows) => rows.map(toNode)),
     all<any>(
-      `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
+      `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
         (EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) OR ${hasPinnedViews("p")}) AS has_children
        FROM pages p JOIN page_shares s ON s.page_id = p.id
        WHERE p.workspace_id = ? AND p.archived = 0 AND s.subject_type = 'user' AND s.subject_id = ? AND s.inherited = 0
@@ -186,7 +190,7 @@ export async function childNodes(parentId: string): Promise<SidebarNode[]> {
   const [pinned, rows] = await Promise.all([
     pinnedViewNodes(parentId),
     all<any>(
-      `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
+      `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
         (EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) OR ${hasPinnedViews("p")}) AS has_children
        FROM pages p WHERE p.parent_id = ? AND p.parent_type IN ('page','database') AND p.archived = 0
        ORDER BY p.sort_index`,
@@ -240,7 +244,7 @@ export async function teamspaceRecentEdits(
   limit = 8,
 ): Promise<TeamspaceEdit[]> {
   const rows = await all<any>(
-    `SELECT p.id, p.title, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index, 0 AS has_children,
+    `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index, 0 AS has_children,
        COALESCE(p.last_edited_at, p.updated_at) AS edited_at,
        COALESCE(u.global_name, u.username) AS editor_name
      FROM pages p LEFT JOIN users u ON u.id = p.last_edited_by

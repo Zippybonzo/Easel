@@ -520,3 +520,49 @@ export function suggestNextView({
 
   return out.find((s) => !dismissed.includes(s.kind)) ?? null;
 }
+
+type NameProp = Pick<PropertyDTO, "id" | "type" | "name"> & {
+  options?: readonly { id: string; name: string }[];
+};
+
+/**
+ * What a database's only view could be called from what it shows, or null for its layout's
+ * own name: one filter it is narrowed to ("Mine", "Done", "Approved"), else what it is
+ * grouped by ("By Status"). Only ever applied while the view still has the layout's name or
+ * the name this gave it (see `ViewTabs`), so a name someone chose is never touched.
+ */
+export function autoViewName(
+  view: Pick<ViewDTO, "group" | "filter">,
+  properties: readonly NameProp[],
+): string | null {
+  const byId = (id: string | undefined) => (id ? properties.find((p) => p.id === id) : undefined);
+  const conditions = view.filter?.conditions ?? [];
+  const only = conditions.length === 1 ? conditions[0] : undefined;
+  if (only && !("conditions" in only)) {
+    const property = byId(only.property);
+    const value = only.value;
+    if (
+      property?.type === "person" &&
+      value === "@me" &&
+      ["contains", "is"].includes(only.operator)
+    )
+      return "Mine";
+    if (
+      property &&
+      ["select", "status"].includes(property.type) &&
+      only.operator === "is" &&
+      typeof value === "string"
+    ) {
+      const option = property.options?.find((o) => o.id === value)?.name;
+      if (option && option.length <= 24) return option;
+    }
+    if (
+      property?.type === "checkbox" &&
+      only.operator === "is" &&
+      (value === true || value === "true")
+    )
+      return property.name.length <= 24 ? property.name : null;
+  }
+  const group = byId(view.group?.propertyId);
+  return group && group.name.length <= 20 ? `By ${group.name}` : null;
+}

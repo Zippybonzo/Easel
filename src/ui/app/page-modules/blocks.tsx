@@ -8,12 +8,14 @@ import { useEffect, useState } from "react";
 import { Avatar } from "../../avatar";
 import { Timestamp } from "../../comments/timestamp";
 import { PageIcon, type PageIconValue } from "../../page-icon";
+import { PageTitle } from "../../page-title";
 import { Skeleton } from "../../skeleton";
 import { PageContextMenu } from "../page-actions";
 
 export type SubpageItem = {
   id: string;
   title: string;
+  firstLine?: string;
   icon: PageIconValue;
   kind?: string;
   href?: string | null;
@@ -123,9 +125,11 @@ export function SubpagesList({
               "easel-hover flex min-h-[76px] min-w-0 flex-col justify-between gap-3 rounded-[12px] p-3 text-[14px] font-medium text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
               <>
                 <PageIcon icon={item.icon} size={22} kind={item.kind as never} />
-                <span className="line-clamp-2 break-words leading-[19px]">
-                  {item.title || "Untitled"}
-                </span>
+                <PageTitle
+                  title={item.title}
+                  firstLine={item.firstLine}
+                  className="line-clamp-2 break-words leading-[19px]"
+                />
               </>,
             ),
           )}
@@ -138,9 +142,11 @@ export function SubpagesList({
               "easel-hover -mx-1.5 flex min-h-[30px] min-w-0 items-center gap-2 rounded-[8px] px-1.5 text-[15px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]",
               <>
                 <PageIcon icon={item.icon} size={18} kind={item.kind as never} />
-                <span className="min-w-0 truncate underline decoration-[var(--border-strong)] underline-offset-[3px]">
-                  {item.title || "Untitled"}
-                </span>
+                <PageTitle
+                  title={item.title}
+                  firstLine={item.firstLine}
+                  className="min-w-0 truncate underline decoration-[var(--border-strong)] underline-offset-[3px]"
+                />
               </>,
             ),
           )}

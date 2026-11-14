@@ -9,6 +9,7 @@ import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { Clock } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
+import { PageTitle } from "@/ui/page-title";
 import { useMemo, useRef, useState } from "react";
 import { useToast } from "../toast";
 import { PageLink } from "./page-link";
@@ -128,7 +129,11 @@ export function UpdatesList({
                         className="inline-flex max-w-full items-center gap-1 align-bottom font-medium text-[var(--text-primary)] underline decoration-transparent underline-offset-2 transition-colors hover:decoration-[var(--border-strong)]"
                       >
                         <PageIcon icon={icon} size={14} kind={kind} />
-                        <span className="truncate">{a.page_title || "Untitled"}</span>
+                        <PageTitle
+                          title={a.page_title}
+                          firstLine={a.page_first_line}
+                          className="truncate"
+                        />
                       </PageLink>
                     ) : (
                       "a page"

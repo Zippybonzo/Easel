@@ -1,6 +1,7 @@
 import { propertyType } from "@/database/properties/registry";
 import { EASEL_BLOCK_SCHEMA, normaliseBlocks } from "@/lib/block-schema";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
+import { firstLineOf } from "@/lib/page-title";
 import { nowIso } from "@/lib/time";
 import { DATABASE_REF_PREFIX, PAGE_REF_PREFIX, builtInTemplate } from "@/templates";
 import type {
@@ -20,7 +21,7 @@ import { createPage, duplicatePage, requirePage, updatePage } from "../db/querie
 import { createDatabase, createProperty } from "../db/queries/properties";
 import { createRow } from "../db/queries/row-writes";
 import { createView, updateView } from "../db/queries/views";
-import { pageDocuments } from "../db/schema";
+import { pageDocuments, pages } from "../db/schema";
 import { forceSnapshot, replaceDocument } from "../durable-objects/client";
 import { blocksToPlainText } from "../durable-objects/yjs-blocks";
 import { syncPageFileRefs } from "../files";
@@ -195,6 +196,11 @@ export async function seedDocument(user: SessionUser, pageId: string, blocks: un
       updatedAt: nowIso(),
     })
     .where(eq(pageDocuments.pageId, pageId));
+  // What an untitled page is listed by, as the page's Durable Object would keep it.
+  await db()
+    .update(pages)
+    .set({ firstLine: firstLineOf(normalised) })
+    .where(eq(pages.id, pageId));
   await syncPageFileRefs(pageId, { blocks: normalised }, user);
   await enqueue({ type: "index_page", pageId });
 }

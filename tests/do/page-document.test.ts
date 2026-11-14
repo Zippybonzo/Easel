@@ -13,7 +13,7 @@ const MESSAGE_CUSTOM = 5;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS workspace (id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'active')`,
-  `CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, workspace_id TEXT, last_edited_at TEXT, last_edited_by TEXT, updated_at TEXT, icon_json TEXT, cover_json TEXT, description TEXT, archived INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, title TEXT, workspace_id TEXT, last_edited_at TEXT, last_edited_by TEXT, updated_at TEXT, icon_json TEXT, cover_json TEXT, description TEXT, archived INTEGER NOT NULL DEFAULT 0, first_line TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS page_versions (id TEXT PRIMARY KEY, page_id TEXT NOT NULL, snapshot_json TEXT, properties_json TEXT, title TEXT, icon_json TEXT, cover_json TEXT, description TEXT, plain_text TEXT, created_by TEXT, created_at TEXT NOT NULL, reason TEXT NOT NULL DEFAULT 'interval')`,
   `CREATE TABLE IF NOT EXISTS property_values (page_id TEXT NOT NULL, property_id TEXT NOT NULL, value_json TEXT, PRIMARY KEY (page_id, property_id))`,
   `CREATE TABLE IF NOT EXISTS page_documents (page_id TEXT PRIMARY KEY, snapshot_json TEXT, yjs_state BLOB, plain_text TEXT, snapshot_version TEXT, updated_at TEXT)`,
@@ -1294,5 +1294,148 @@ describe("PageDocument snapshot debounce", () => {
           (await internals(pageId, async (_i, state) => await state.storage.getAlarm())) === null,
       ),
     ).toBe(true);
+  });
+});
+
+describe("PageDocument first line and discard check", () => {
+  beforeAll(prepareSchema);
+
+  const pageRow = (pageId: string) =>
+    env.DB.prepare("INSERT OR REPLACE INTO pages (id, title, workspace_id, updated_at) VALUES (?, '', 'ws-a', '2026-01-01')")
+      .bind(pageId)
+      .run();
+
+  const check = (pageId: string, creatorId = "user-edit") =>
+    stubFor(pageId)
+      .fetch("https://do/discard-check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pageId, creatorId }),
+      })
+      .then((r) => r.json() as Promise<{ ok: boolean; reason?: string }>);
+
+  const reopen = (pageId: string) =>
+    stubFor(pageId).fetch("https://do/archived", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ archived: false }),
+    });
+
+  it("keeps the body's first line on the page row with every snapshot", async () => {
+    await pageRow("page-first-line");
+    const client = await openClient("page-first-line", "edit");
+    appendToGroup(client.doc, "");
+    appendToGroup(client.doc, "Notes from Tuesday's call");
+    appendToGroup(client.doc, "second line");
+    await forceSnapshot("page-first-line");
+    const row = await env.DB.prepare("SELECT first_line FROM pages WHERE id = ?")
+      .bind("page-first-line")
+      .first<{ first_line: string }>();
+    expect(row?.first_line).toBe("Notes from Tuesday's call");
+    client.close();
+  });
+
+  it("says yes for a page whose body was never used, and closes it to writes at once", async () => {
+    await pageRow("page-unused");
+    const client = await openClient("page-unused", "edit");
+    expect(await check("page-unused")).toEqual({ ok: true });
+    // Anything typed after the answer is refused, so nothing can land in a discarded page.
+    appendToGroup(client.doc, "too late");
+    expect(await waitFor(async () => client.denied.length > 0)).toBe(true);
+    expect(client.denied[0]).toContain("Trash");
+    await runInDurableObject(stubFor("page-unused"), async (_i: unknown, state: DurableObjectState) => {
+      expect(hasText(storedDoc(state), "too late")).toBe(false);
+    });
+    client.close();
+    await reopen("page-unused");
+  });
+
+  it("says yes for a page nobody has opened yet (loaded from D1, still blank)", async () => {
+    await pageRow("page-never-opened");
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO page_documents (page_id, snapshot_json, plain_text, snapshot_version, updated_at) VALUES (?, '[]', '', '0', '2026-01-01')",
+    )
+      .bind("page-never-opened")
+      .run();
+    expect(await check("page-never-opened")).toEqual({ ok: true });
+  });
+
+  it("says no while the body has text that has not reached D1 yet", async () => {
+    await pageRow("page-typing");
+    const client = await openClient("page-typing", "edit");
+    appendToGroup(client.doc, "just typed");
+    const arrived = await waitFor(async () => {
+      let seen = false;
+      await runInDurableObject(stubFor("page-typing"), async (instance: unknown) => {
+        const live = (instance as { doc: Y.Doc | null }).doc;
+        seen = !!live && hasText(live, "just typed");
+      });
+      return seen;
+    });
+    expect(arrived).toBe(true);
+    expect(await check("page-typing")).toEqual({ ok: false, reason: "body" });
+    client.close();
+  });
+
+  it("says no for a body that held something once, even if it is blank now", async () => {
+    await pageRow("page-cleared");
+    const client = await openClient("page-cleared", "edit");
+    appendToGroup(client.doc, "will be deleted");
+    await forceSnapshot("page-cleared");
+    client.doc.transact(() => {
+      const group = client.doc.getXmlFragment("document").get(0) as Y.XmlElement;
+      group.delete(group.length - 1, 1);
+    });
+    await sleep(200);
+    expect(await check("page-cleared")).toEqual({ ok: false, reason: "body-history" });
+    client.close();
+  });
+
+  it("says no for a body loaded with content from D1 (seeded by a template)", async () => {
+    await seedPage("page-templated", JSON.stringify(seededBlocks));
+    expect(await check("page-templated")).toEqual({ ok: false, reason: "body" });
+  });
+
+  it("says no while someone other than the creator has the page open", async () => {
+    await pageRow("page-shared-open");
+    const other = await openClient("page-shared-open", "edit", { userId: "someone-else" });
+    expect(await check("page-shared-open", "creator")).toEqual({
+      ok: false,
+      reason: "open-elsewhere",
+    });
+    other.close();
+  });
+
+  it("does not count the creator's own open tab against the page", async () => {
+    await pageRow("page-own-tab");
+    const own = await openClient("page-own-tab", "edit", { userId: "creator" });
+    expect(await check("page-own-tab", "creator")).toEqual({ ok: true });
+    own.close();
+    await reopen("page-own-tab");
+  });
+
+  it("says no once a file was placed on the page", async () => {
+    await pageRow("page-file");
+    await runInDurableObject(stubFor("page-file"), async (_i: unknown, state: DurableObjectState) => {
+      state.storage.sql.exec(
+        "CREATE TABLE IF NOT EXISTS file_claims (seq INTEGER PRIMARY KEY AUTOINCREMENT, file_id TEXT, user_id TEXT, UNIQUE (file_id, user_id))",
+      );
+      state.storage.sql.exec(
+        "INSERT INTO file_claims (file_id, user_id) VALUES ('01HZZZZZZZZZZZZZZZZZZZZZZZ', 'creator')",
+      );
+    });
+    expect(await check("page-file", "creator")).toEqual({ ok: false, reason: "files" });
+  });
+
+  it("refuses a page of a suspended workspace instead of guessing", async () => {
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO pages (id, title, workspace_id, updated_at) VALUES ('page-off', '', 'ws-off', '2026-01-01')",
+    ).run();
+    const res = await stubFor("page-off").fetch("https://do/discard-check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pageId: "page-off", creatorId: "creator" }),
+    });
+    expect(res.ok).toBe(false);
   });
 });

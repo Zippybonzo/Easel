@@ -37,6 +37,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactElement, memo, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarStack } from "../avatar";
+import { PageTitle } from "../page-title";
 import { Button } from "../button";
 import {
   Menu,
@@ -55,6 +56,7 @@ import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageBacklinksMenu, PageKnowledgeMenu } from "../wiki/page-menu";
+import { onFirstLine } from "./first-line";
 import { announceNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu, usePageActions } from "./page-actions";
 import { openPageLayout } from "./page-layout";
@@ -100,6 +102,8 @@ const SCREEN_GLYPHS: Record<string, ReactElement> = {
 export type BreadcrumbEntry = {
   id: string;
   title: string;
+  /** Shown, muted, when the title is empty. */
+  firstLine?: string | null;
   icon?: any;
   kind?: "page" | "database" | "base";
   href?: string;
@@ -108,6 +112,7 @@ export type BreadcrumbEntry = {
 export type PageMeta = {
   id: string;
   title: string;
+  firstLine?: string | null;
   icon?: any;
   kind: "page" | "database";
   fullWidth: boolean;
@@ -227,6 +232,11 @@ function TopbarImpl({
     return () => window.removeEventListener("easel:page-title", onTitle);
   }, []);
 
+  // An untitled page's crumb follows its first line as it is typed.
+  const [liveLine, setLiveLine] = useState<{ id: string; firstLine: string } | null>(null);
+  useEffect(() => setLiveLine(null), [pageId]);
+  useEffect(() => onFirstLine((id, firstLine) => setLiveLine({ id, firstLine })), []);
+
   // Renaming is an edit: "Edited 2 hours ago" turns to "just now" as you type, not after a reload.
   const lastEditedAt =
     liveTitle && liveTitle.id === pageId && liveTitle.title !== page?.title
@@ -235,12 +245,17 @@ function TopbarImpl({
 
   const crumbs = useMemo(
     () =>
-      liveTitle
-        ? breadcrumbs.map((entry) =>
-            entry.id === liveTitle.id && !entry.href ? { ...entry, title: liveTitle.title } : entry,
-          )
+      liveTitle || liveLine
+        ? breadcrumbs.map((entry) => {
+            if (entry.href) return entry;
+            let next = entry;
+            if (liveTitle && entry.id === liveTitle.id) next = { ...next, title: liveTitle.title };
+            if (liveLine && entry.id === liveLine.id)
+              next = { ...next, firstLine: liveLine.firstLine };
+            return next;
+          })
         : breadcrumbs,
-    [breadcrumbs, liveTitle],
+    [breadcrumbs, liveTitle, liveLine],
   );
 
   const openCrumb = (entry: BreadcrumbEntry) => {
@@ -388,7 +403,11 @@ function TopbarImpl({
                           router.push(crumb.href ?? `/${crumb.id}`);
                         }}
                       >
-                        <span className="truncate">{crumb.title || "Untitled"}</span>
+                        <PageTitle
+                          title={crumb.title}
+                          firstLine={crumb.firstLine}
+                          className="truncate"
+                        />
                       </MenuItem>
                     ))}
                   </MenuContent>
@@ -417,9 +436,13 @@ function TopbarImpl({
                     ) : (
                       <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
                     )}
-                    <span className="max-w-[140px] truncate sm:max-w-[220px]">
-                      {entry.title || "Untitled"}
-                    </span>
+                    <PageTitle
+                      title={entry.title}
+                      firstLine={entry.firstLine}
+                      max={40}
+                      className="max-w-[140px] truncate sm:max-w-[220px]"
+                      mutedClassName="opacity-60"
+                    />
                   </Link>
                 </CrumbMenu>
               )}

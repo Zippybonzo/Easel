@@ -1,9 +1,11 @@
 import { coverImageUrl } from "@/lib/cover-url";
 import { resolvePageStyle } from "@/lib/page-style";
+import { mightBeUntouched } from "@/lib/untouched-page";
 import { getAuth } from "@/server/auth/current-user";
 import { waitUntil } from "@/server/cf";
 import { db } from "@/server/db/client";
 import { loadDatabase } from "@/server/db/queries/database";
+import { discardedLanding, isDiscarded } from "@/server/db/queries/discard";
 import {
   backlinks,
   getPage,
@@ -26,7 +28,7 @@ import { TrashedBanner } from "@/ui/app/trashed-banner";
 import { WorkspaceGuard } from "@/ui/app/workspace-guard";
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { preload } from "react-dom";
 
 export async function generateMetadata({
@@ -93,6 +95,8 @@ export default async function PageRoute({
     notFound();
   }
   if (!page) notFound();
+  // A page discarded as unused (a back button, an old link): its parent, or Home, instead.
+  if (isDiscarded(page)) redirect(await discardedLanding(pageId));
 
   waitUntil(
     syncPageFileRefs(pageId, {
@@ -125,14 +129,22 @@ export default async function PageRoute({
           ...ancestors.map((a) => ({
             id: a.id,
             title: a.title,
+            firstLine: a.firstLine,
             icon: a.iconJson,
             kind: a.kind as "page" | "database",
           })),
-          { id: page.id, title: page.title, icon: page.iconJson, kind: page.kind as any },
+          {
+            id: page.id,
+            title: page.title,
+            firstLine: page.firstLine,
+            icon: page.iconJson,
+            kind: page.kind as any,
+          },
         ]}
         meta={{
           id: page.id,
           title: page.title,
+          firstLine: page.firstLine,
           icon: page.iconJson,
           kind: page.kind as "page" | "database",
           fullWidth: !!page.fullWidth,
@@ -166,6 +178,29 @@ export default async function PageRoute({
           databaseId: page.databaseId,
           teamspaceId: page.teamspaceId,
           wiki: !!(page.pageSettingsJson as { wiki?: boolean } | null)?.wiki,
+          firstLine: page.firstLine,
+          // Leaving might discard it as unused; the server decides when asked (./discard.ts).
+          untouched:
+            canEdit &&
+            mightBeUntouched(
+              {
+                kind: page.kind,
+                parentType: page.parentType,
+                databaseId: page.databaseId,
+                title: page.title,
+                description: page.description ?? "",
+                hasIcon: !!page.iconJson,
+                hasCover: !!page.coverJson,
+                locked: !!page.locked,
+                archived: !!page.archived,
+                isTemplate: !!(page.propertiesCacheJson as { __is_template?: unknown } | null)
+                  ?.__is_template,
+                createdBy: page.createdBy,
+                createdAt: page.createdAt,
+              },
+              user?.id ?? null,
+              Date.now(),
+            ),
         }}
         document={(doc?.snapshotJson ?? []) as any[]}
         canEdit={canEdit}

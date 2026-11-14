@@ -4,10 +4,16 @@ import { Link2 } from "@/ui/icons";
 import Link from "next/link";
 import { PageContextMenu } from "../app/page-actions";
 import { PageIcon } from "../page-icon";
+import { PageTitle } from "../page-title";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import type { BacklinksMode } from "./use-page-extras";
 
-export type BacklinkItem = { id: string; title: string; icon_json: string | null };
+export type BacklinkItem = {
+  id: string;
+  title: string;
+  first_line?: string | null;
+  icon_json: string | null;
+};
 
 const parseIcon = (raw: string | null) => {
   if (!raw) return null;
@@ -35,13 +41,11 @@ function BacklinkList({ links }: { links: BacklinkItem[] }) {
             className="easel-hover flex min-h-[30px] min-w-0 items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)] data-[state=open]:bg-[var(--bg-hover)]"
           >
             <PageIcon icon={parseIcon(link.icon_json)} size={16} />
-            <span
-              className={
-                link.title ? "min-w-0 truncate" : "min-w-0 truncate text-[var(--text-tertiary)]"
-              }
-            >
-              {link.title || "Untitled"}
-            </span>
+            <PageTitle
+              title={link.title}
+              firstLine={link.first_line}
+              className="min-w-0 truncate"
+            />
           </Link>
         </PageContextMenu>
       ))}

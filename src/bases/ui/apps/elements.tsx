@@ -555,7 +555,7 @@ function ListElement({ el }: { el: PublicElement }) {
     );
   };
   return (
-    <div ref={ref} className="flex h-full min-h-0 flex-col">
+    <div ref={ref} className="flex h-full min-h-0 flex-1 flex-col">
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
         {/* Untitled, the header counts what is listed ("14 deals") instead of repeating the
             table's name under a page that usually carries it already. */}
@@ -1265,7 +1265,8 @@ export function PageGrid({ page, stacked = false }: { page: PublicPage; stacked?
               // In one column a chart or kanban needs a height of its own; a list is as tall
               // as its rows, up to most of the screen.
               (el.type === "chart" || el.type === "kanban") && "h-[320px]",
-              el.type === "list" && "max-h-[80dvh]",
+              // A flex column, so a list taller than its limit scrolls inside its card.
+              el.type === "list" && "flex max-h-[80dvh] flex-col",
               !stacked && FIXED_HEIGHT.has(el.type) && "md:h-[var(--h)]",
               !stacked && GROWS.has(el.type) && "md:min-h-[var(--h)]",
               !stacked && el.type === "list" && "md:max-h-[var(--h)] md:self-start",

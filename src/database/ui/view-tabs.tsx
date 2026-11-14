@@ -33,10 +33,10 @@ import type { DatabaseStore } from "../store";
 import type { ViewDTO } from "../types";
 import { fitTabs, moveView, orderViews } from "../view-tabs";
 import { useDatabase } from "./context";
-import type { LayoutId } from "./layout-meta";
+import { type LayoutId, layoutLabels } from "./layout-meta";
 import { changeViewSource } from "./source-actions";
 import { SourcePicker } from "./source-picker";
-import { type ViewSuggestion, newViewNote, suggestNextView } from "./suggest";
+import { type ViewSuggestion, autoViewName, newViewNote, suggestNextView } from "./suggest";
 import { ViewIcon } from "./view-icon";
 import { ViewMenuContent } from "./view-menu";
 import { ViewRenameContent } from "./view-rename";
@@ -183,6 +183,8 @@ export function ViewTabs({
     });
     return () => cancelAnimationFrame(frame);
   }, [freshViewId, freshShown, folded, canEdit, onFreshHandled]);
+
+  useAutoViewName(store, !!onCreateView && canEdit && !container?.locked);
 
   if (!container || !current) return null;
 
@@ -795,4 +797,28 @@ function GhostTab({
       </Tooltip>
     </span>
   );
+}
+
+/**
+ * A database's only view, while it still has its layout's name ("Table") or the name this gave
+ * it, is named for what it shows once it is grouped or narrowed: "By Status", "Mine", "Done".
+ * A name the person typed is theirs and is never changed; ungrouped again, it goes back.
+ */
+function useAutoViewName(store: DatabaseStore, allowed: boolean) {
+  const { container, view, database, updateView } = store;
+  const only = container?.views.length === 1 ? container.views[0] : undefined;
+  const target = only && only.id === view?.id && !only.locked ? only : undefined;
+  const filterKey = JSON.stringify(target?.filter ?? null);
+  useEffect(() => {
+    if (!allowed || !target || !database) return;
+    const given = (target.options as { autoName?: string | null }).autoName ?? null;
+    const plain = layoutLabels[target.layout];
+    if (target.name !== plain && target.name !== given) return;
+    const wanted = autoViewName(target, database.properties) ?? plain;
+    if (wanted === target.name) return;
+    void updateView(
+      { name: wanted, options: { autoName: wanted === plain ? null : wanted } as never },
+      target.id,
+    );
+  }, [allowed, target?.id, target?.name, target?.group?.propertyId, filterKey, database]);
 }

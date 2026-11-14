@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { ApiError, apiGet } from "@/lib/fetcher";
+import { pageTitleText } from "@/lib/page-title";
 import { Lock, Search } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
@@ -144,7 +145,14 @@ export function MoveToDialog({
     let live = true;
     const timer = setTimeout(() => {
       apiGet<{
-        hits: { pageId: string; title: string; icon: any; path: { title: string }[] }[];
+        // `firstLine` names an untitled page (or ancestor) once search sends it.
+        hits: {
+          pageId: string;
+          title: string;
+          firstLine?: string;
+          icon: any;
+          path: { title: string; firstLine?: string }[];
+        }[];
       }>(`/api/search?q=${encodeURIComponent(q)}&limit=12&titleOnly=1&types=page&typos=1`)
         .then((r) => {
           if (live)
@@ -154,9 +162,9 @@ export function MoveToDialog({
                 .map((h) => ({
                   kind: "page" as const,
                   id: h.pageId,
-                  title: h.title || "Untitled",
+                  title: pageTitleText(h.title, h.firstLine),
                   icon: h.icon,
-                  path: h.path.map((p) => p.title || "Untitled").join(" / "),
+                  path: h.path.map((p) => pageTitleText(p.title, p.firstLine, 40)).join(" / "),
                 })),
             );
         })

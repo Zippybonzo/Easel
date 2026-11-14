@@ -419,6 +419,17 @@ main:has(.easel-page[data-page-bg]) > header:not([data-over-cover="true"]) {
 .easel-toc-link[data-active="true"] {
   color: var(--accent);
 }
+/* On a rail that showed by itself: the way to turn it off for the page, set apart from the list. */
+.easel-toc-hide {
+  width: 100%;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+  padding-top: 7px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
 
 .easel-page-details {
   display: grid;

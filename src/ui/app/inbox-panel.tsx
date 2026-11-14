@@ -135,7 +135,9 @@ export function InboxPanel({
       ? items.filter((item) => !item.read_at || answered.has(item.id))
       : filterInbox(items, filter)
     : [];
-  const hasUnread = unreadCount > 0 || (items ? countUnread(items) > 0 : false);
+  // What is on screen decides once it has loaded, so the button never looks clickable over an
+  // empty Unread list because of a count that hasn't caught up yet.
+  const hasUnread = items ? countUnread(items) > 0 : unreadCount > 0;
 
   return (
     <div
@@ -271,7 +273,7 @@ function InboxEmpty({ filter, hasRead }: { filter: InboxFilter; hasRead: boolean
     <EmptyState
       compact
       className="flex-1 pb-[var(--topbar-height)]"
-      icon={<Inbox size={16} />}
+      icon={<Inbox size={20} />}
       title={filter === "unread" ? "You're all caught up" : "No notifications yet"}
       description={
         filter === "unread" && hasRead

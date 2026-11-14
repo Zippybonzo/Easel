@@ -13,6 +13,7 @@ export type UpdateEntry = {
   name: string | null;
   avatar_url: string | null;
   page_title: string | null;
+  page_first_line: string | null;
   page_icon: string | null;
   page_kind: string | null;
 };
@@ -69,6 +70,7 @@ export async function visibleUpdates(
         name: a.global_name || a.username || null,
         avatar_url: a.avatar_url,
         page_title: a.page_title,
+        page_first_line: a.page_first_line ?? null,
         page_icon: a.page_icon,
         page_kind: a.page_kind ?? null,
       });

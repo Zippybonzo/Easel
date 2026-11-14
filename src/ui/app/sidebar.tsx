@@ -1,6 +1,7 @@
 "use client";
 
 import { SidebarViewItem } from "@/database/ui/sidebar-view-item";
+import { pageTitleText } from "@/lib/page-title";
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { INBOX_PANEL_ID } from "@/lib/inbox";
@@ -72,13 +73,16 @@ import { ContextMenuEntries, EntriesContextMenu, MenuEntries } from "../menu-ent
 import { GettingStarted } from "../onboarding/getting-started";
 import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { PageIcon } from "../page-icon";
+import { PageTitle } from "../page-title";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover";
 import { DatabaseTemplatesHost, openDatabaseTemplates } from "../templates/database-picker";
 import { TemplatesHost, openTemplates } from "../templates/host";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
+import { useLeftPagesSweep } from "./discard-on-leave";
 import { setFavoriteIds } from "./favorites";
+import { onFirstLine } from "./first-line";
 import { HeaderButton } from "./header-button";
 import { patchInbox } from "./inbox-store";
 import { MoveToHost } from "./move-to-host";
@@ -155,7 +159,7 @@ const requestBase = (container: Container) =>
 
 type Notify = ReturnType<typeof useToast>["toast"];
 type Teamspace = SidebarTeamspace;
-type MetaPatch = { title?: string; icon?: unknown };
+type MetaPatch = { title?: string; icon?: unknown; firstLine?: string };
 
 const addButtonClass =
   "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
@@ -375,7 +379,7 @@ function bumpRecent(tree: SidebarTree, id: string): SidebarTree {
     (intent?.id === id
       ? {
           id,
-          title: intent.title || "Untitled",
+          title: intent.title ?? "",
           icon: intent.icon,
           kind: intent.kind ?? "page",
           hasChildren: false,
@@ -433,14 +437,18 @@ function onPageMeta(apply: (id: string, patch: MetaPatch) => void) {
   };
   window.addEventListener("easel:page-meta", handler);
   window.addEventListener("easel:page-title", handler);
+  // An untitled page is listed by its first line, which follows the body as it is typed.
+  const offLine = onFirstLine((id, firstLine) => apply(id, { firstLine }));
   return () => {
     window.removeEventListener("easel:page-meta", handler);
     window.removeEventListener("easel:page-title", handler);
+    offLine();
   };
 }
 
 const sameNode = (a: SidebarNode, b: SidebarNode) =>
   a.title === b.title &&
+  (a.firstLine ?? "") === (b.firstLine ?? "") &&
   a.kind === b.kind &&
   a.hasChildren === b.hasChildren &&
   a.parentId === b.parentId &&
@@ -567,6 +575,8 @@ export const Sidebar = memo(function Sidebar({
   const inboxButtonRef = useRef<HTMLButtonElement | null>(null);
   const inboxOpenRef = useRef(false);
   const refreshSeq = useRef(0);
+  // Pages left unused in a tab that was since closed are discarded from here (see the module).
+  useLeftPagesSweep();
   const pathStoreRef = useRef<ActiveStore | null>(null);
   pathStoreRef.current ??= createActiveStore(pathname);
   const pathStore = pathStoreRef.current;
@@ -716,7 +726,7 @@ export const Sidebar = memo(function Sidebar({
     (id: string, kind: SidebarNode["kind"], container: Container) => {
       const node: SidebarNode = {
         id,
-        title: "Untitled",
+        title: kind === "page" ? "" : "Untitled",
         icon: null,
         kind,
         hasChildren: false,
@@ -1634,7 +1644,7 @@ const RecentRow = memo(function RecentRow({ node }: { node: SidebarNode }) {
         <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
           <PageIcon icon={node.icon} size={15} kind={node.kind} />
         </span>
-        <span className="truncate text-[14px]">{node.title || "Untitled"}</span>
+        <PageTitle title={node.title} firstLine={node.firstLine} className="truncate text-[14px]" />
       </Link>
     </PageContextMenu>
   );
@@ -2634,7 +2644,7 @@ const TreeItem = memo(function TreeItem({
         ...(prev ?? []),
         {
           id,
-          title: "Untitled",
+          title: kind === "page" ? "" : "Untitled",
           icon: null,
           kind,
           hasChildren: false,
@@ -2766,7 +2776,7 @@ const TreeItem = memo(function TreeItem({
                       void toggle();
                     }}
                     aria-expanded={open}
-                    aria-label={`${open ? "Collapse" : "Expand"} ${node.title || "Untitled"}`}
+                    aria-label={`${open ? "Collapse" : "Expand"} ${pageTitleText(node.title, node.firstLine)}`}
                   >
                     <span className="flex items-center justify-center group-hover:hidden group-focus-visible/toggle:hidden">
                       {pageIcon}
@@ -2799,7 +2809,11 @@ const TreeItem = memo(function TreeItem({
                       : "text-[var(--sidebar-text)]",
                   )}
                 >
-                  <span className="truncate text-[14px]">{node.title || "Untitled"}</span>
+                  <PageTitle
+                    title={node.title}
+                    firstLine={node.firstLine}
+                    className="truncate text-[14px]"
+                  />
                 </Link>
                 <Menu>
                   <MenuTrigger asChild>
@@ -2808,7 +2822,7 @@ const TreeItem = memo(function TreeItem({
                       data-no-drag
                       draggable={false}
                       className={addButtonClass}
-                      aria-label={`${node.title || "Untitled"} options`}
+                      aria-label={`${pageTitleText(node.title, node.firstLine)} options`}
                     >
                       <MoreHorizontal size={14} />
                     </button>
@@ -2818,7 +2832,7 @@ const TreeItem = memo(function TreeItem({
                   </MenuContent>
                 </Menu>
                 <AddMenu
-                  label={`Add a page inside ${node.title || "Untitled"}`}
+                  label={`Add a page inside ${pageTitleText(node.title, node.firstLine)}`}
                   onCreatePage={() => void addChild("page")}
                   onCreateDatabase={() =>
                     node.kind === "database"

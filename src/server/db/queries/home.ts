@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { payloadSnippet } from "@/lib/inbox";
 import { DAY } from "@/lib/time";
 import {
@@ -25,6 +26,7 @@ const JUMP_POOL = 60;
 export type JumpPage = {
   id: string;
   title: string | null;
+  first_line: string | null;
   icon_json: string | null;
   cover_json: string | null;
   kind: string;
@@ -50,7 +52,7 @@ export async function jumpBackIn(
 ): Promise<JumpPage[]> {
   const since = utcDay(now.getTime() - (FRECENCY_WINDOW_DAYS - 1) * DAY);
   const rows = await all<Omit<JumpPage, "days" | "weekdayHabit"> & { days: string | null }>(
-    `SELECT p.id, p.title, p.icon_json, p.cover_json, p.kind, v.visited_at,
+    `SELECT p.id, p.title, p.first_line, p.icon_json, p.cover_json, p.kind, v.visited_at,
             p.last_edited_at, p.last_edited_by, COALESCE(u.global_name, u.username) AS editor_name,
             (SELECT group_concat(d.day) FROM page_viewer_daily d
               WHERE d.page_id = p.id AND d.day >= ? AND d.user_id = v.user_id) AS days
@@ -78,7 +80,10 @@ export type NeedsItem = {
   key: string;
   group: NeedsGroup;
   pageId: string | null;
+  /** What to call the page (`pageTitle`): its title, else its first line, else "Untitled". */
   title: string;
+  /** True when `title` is not one the person typed: show it muted. */
+  titleFallback?: boolean;
   icon_json: string | null;
   kind: string | null;
   href: string;
@@ -104,7 +109,7 @@ const DUE_SCAN = 100;
 const DONE_WORDS = ["done", "complete", "completed", "finished"];
 
 const NOTE_SELECT = `SELECT n.id, n.kind, n.page_id, n.actor_id, n.payload_json, n.read_at, n.created_at,
-         p.title, p.icon_json, p.kind AS page_kind, p.archived,
+         p.title, p.first_line, p.icon_json, p.kind AS page_kind, p.archived,
          COALESCE(u.global_name, u.username) AS actor_name
   FROM notifications n
   LEFT JOIN pages p ON p.id = n.page_id AND p.workspace_id = n.workspace_id
@@ -120,6 +125,7 @@ type NotificationRow = {
   read_at: string | null;
   created_at: string;
   title: string | null;
+  first_line: string | null;
   icon_json: string | null;
   page_kind: string | null;
   archived: number | null;
@@ -129,6 +135,7 @@ type NotificationRow = {
 type DueRow = {
   id: string;
   title: string | null;
+  first_line: string | null;
   icon_json: string | null;
   value_date: string;
   value_date_end: string | null;
@@ -140,7 +147,13 @@ type ReminderRow = {
   page_id: string;
   remind_at: string;
   title: string | null;
+  first_line: string | null;
   icon_json: string | null;
+};
+
+const titleOf = (row: { title: string | null; first_line: string | null }) => {
+  const shown = pageTitle(row.title, row.first_line);
+  return { title: shown.text, titleFallback: shown.fallback };
 };
 
 const parsePayload = (value: unknown): Record<string, unknown> => {
@@ -188,7 +201,7 @@ export async function needsYou(
     ).then((rows) => rows.sort((x, y) => y.created_at.localeCompare(x.created_at))),
     // pv_prop_date_idx range per date property; the person and done checks are per row.
     all<DueRow>(
-      `SELECT p.id, p.title, p.icon_json, pv.value_date, pv.value_date_end,
+      `SELECT p.id, p.title, p.first_line, p.icon_json, pv.value_date, pv.value_date_end,
               pr.name AS property_name, d.title AS database_title
        FROM properties pr
        JOIN property_values pv ON pv.property_id = pr.id
@@ -218,7 +231,7 @@ export async function needsYou(
     ),
     // page_reminders_ws_idx, then this person's rows still to come today.
     all<ReminderRow>(
-      `SELECT r.page_id, r.remind_at, p.title, p.icon_json
+      `SELECT r.page_id, r.remind_at, p.title, p.first_line, p.icon_json
        FROM page_reminders r JOIN pages p ON p.id = r.page_id AND p.workspace_id = r.workspace_id
        WHERE r.workspace_id = ? AND r.user_id = ? AND r.sent_at IS NULL
          AND r.remind_at >= ? AND r.remind_at < ? AND p.archived = 0
@@ -267,10 +280,11 @@ export async function needsYou(
 
   const answered = new Set<string>();
   for (const n of notes) {
-    const title = n.title || "Untitled";
+    const shown = pageTitle(n.title, n.first_line);
     const base = {
       pageId: n.page_id,
-      title,
+      title: shown.text,
+      titleFallback: shown.fallback,
       icon_json: n.icon_json,
       kind: n.page_kind,
       at: n.created_at,
@@ -305,6 +319,7 @@ export async function needsYou(
           key: `join:${teamspaceId}:${n.actor_id}`,
           group: "access",
           title: name,
+          titleFallback: false,
           kind: "teamspace",
           href: opts.inboxHref,
         });
@@ -339,7 +354,7 @@ export async function needsYou(
       key: `due:${r.id}`,
       group: "due",
       pageId: r.id,
-      title: r.title || "Untitled",
+      ...titleOf(r),
       icon_json: r.icon_json,
       kind: "page",
       href: `/${r.id}`,
@@ -376,7 +391,7 @@ export async function needsYou(
       key: `reminder:${r.page_id}`,
       group: "reminder",
       pageId: r.page_id,
-      title: r.title || "Untitled",
+      ...titleOf(r),
       icon_json: r.icon_json,
       kind: "page",
       href: `/${r.page_id}`,

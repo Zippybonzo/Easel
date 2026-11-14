@@ -18,6 +18,8 @@ export type NeedsRow = {
   group: "access" | "due" | "mention" | "reminder";
   href: string;
   title: string;
+  /** The title is a stand-in (the page's first line, or "Untitled"): shown muted. */
+  titleFallback?: boolean;
   icon: unknown;
   kind: string | null;
   /** The line under the title: "Ada mentioned you · 2h", "Due today · Tasks". */
@@ -134,7 +136,14 @@ export function NeedsYou({
                 )}
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[14px] leading-5">{row.title}</span>
+                <span
+                  className={cn(
+                    "truncate text-[14px] leading-5",
+                    row.titleFallback && "text-[var(--text-tertiary)]",
+                  )}
+                >
+                  {row.title}
+                </span>
                 <span
                   className={cn(
                     "truncate text-[12px] leading-4",

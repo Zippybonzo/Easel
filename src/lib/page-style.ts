@@ -114,6 +114,12 @@ export type PageStyle = {
   contentAlign: ContentAlign;
   modules: PageModuleEntry[];
   tocMode: TocMode;
+  /**
+   * The person turned the table of contents off for this page. With the module off and this
+   * unset, the floating contents shows by itself on pages long enough to want it (see
+   * `wantsContents`); with it set, it never does.
+   */
+  tocAutoOff: boolean;
   subpagesView: SubpageView;
   propertiesPlacement: PropertyPlacement;
 };
@@ -157,6 +163,7 @@ export const DEFAULT_PAGE_STYLE: PageStyle = {
   contentAlign: "center",
   modules: DEFAULT_MODULES.map((m) => ({ ...m })),
   tocMode: "rail",
+  tocAutoOff: false,
   subpagesView: "list",
   propertiesPlacement: "top",
 };
@@ -190,7 +197,7 @@ const ENUMS = {
 } as const;
 
 type EnumKey = keyof typeof ENUMS;
-const FLAGS = ["coverFade", "coverHidden", "descriptionHidden"] as const;
+const FLAGS = ["coverFade", "coverHidden", "descriptionHidden", "tocAutoOff"] as const;
 type FlagKey = (typeof FLAGS)[number];
 
 const STYLE_KEYS = Object.keys(DEFAULT_PAGE_STYLE) as (keyof PageStyle)[];
@@ -236,6 +243,7 @@ export const zPageStyle = z
     contentAlign: zEnum(CONTENT_ALIGNS, d.contentAlign),
     modules: zModules,
     tocMode: zEnum(TOC_MODES, d.tocMode),
+    tocAutoOff: z.boolean().default(false),
     subpagesView: zEnum(SUBPAGE_VIEWS, d.subpagesView),
     propertiesPlacement: zEnum(PROPERTY_PLACEMENTS, d.propertiesPlacement),
   })

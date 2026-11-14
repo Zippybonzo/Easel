@@ -68,6 +68,8 @@ export const pages = sqliteTable(
     verifiedAt: text("verified_at"),
     verificationExpiresAt: text("verification_expires_at"),
     pageSettingsJson: json<PageSettings>("page_settings_json"),
+    /** The body's first line, kept by the page Durable Object; shown for a page with no title. */
+    firstLine: text("first_line").notNull().default(""),
     ...timestamps,
   },
   (t) => [
@@ -165,7 +167,10 @@ export const pageFavorites = sqliteTable(
     pageId: text("page_id").notNull(),
     sortIndex: real("sort_index").notNull().default(0),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.pageId] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.pageId] }),
+    index("page_favorites_page_idx").on(t.pageId),
+  ],
 );
 
 export const pageVisits = sqliteTable(
@@ -178,6 +183,7 @@ export const pageVisits = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.pageId] }),
     index("page_visits_recent_idx").on(t.userId, t.visitedAt),
+    index("page_visits_page_idx").on(t.pageId),
   ],
 );
 

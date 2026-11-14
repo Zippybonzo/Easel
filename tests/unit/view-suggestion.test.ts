@@ -1,5 +1,5 @@
 import type { ViewDTO } from "@/database/types";
-import { newViewNote, suggestNextView } from "@/database/ui/suggest";
+import { autoViewName, newViewNote, suggestNextView } from "@/database/ui/suggest";
 import { describe, expect, it } from "vitest";
 
 const prop = (id: string, type: string, name: string, extra: Record<string, unknown> = {}) =>
@@ -136,5 +136,40 @@ describe("newViewNote for a Mine view", () => {
     };
     expect(newViewNote(mine, [who])).toBe("Only pages where you are in Assignee");
     expect(newViewNote({ ...mine, filter: null }, [who])).toBeNull();
+  });
+});
+
+describe("autoViewName", () => {
+  const props = [
+    who,
+    { ...status, options: [{ id: "s-done", name: "Done" }] },
+    prop("ok", "checkbox", "Approved"),
+  ];
+  const cond = (property: string, operator: string, value: unknown) => ({
+    op: "and" as const,
+    conditions: [{ property, operator, value }],
+  });
+  it("names a view by what it shows", () => {
+    expect(autoViewName({ group: { propertyId: "st" }, filter: null }, props)).toBe("By Status");
+    expect(autoViewName({ filter: cond("who", "contains", "@me") }, props)).toBe("Mine");
+    expect(autoViewName({ filter: cond("st", "is", "s-done") }, props)).toBe("Done");
+    expect(autoViewName({ filter: cond("ok", "is", true) }, props)).toBe("Approved");
+  });
+  it("a filter says more than a grouping", () => {
+    expect(
+      autoViewName({ group: { propertyId: "st" }, filter: cond("who", "contains", "@me") }, props),
+    ).toBe("Mine");
+  });
+  it("has nothing to say for other filters, or none", () => {
+    expect(autoViewName({ filter: cond("who", "contains", "u1") }, props)).toBeNull();
+    expect(autoViewName({ filter: null, group: null }, props)).toBeNull();
+    const two = {
+      op: "and" as const,
+      conditions: [
+        { property: "st", operator: "is", value: "s-done" },
+        { property: "ok", operator: "is", value: true },
+      ],
+    };
+    expect(autoViewName({ filter: two }, props)).toBeNull();
   });
 });
