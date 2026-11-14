@@ -815,7 +815,11 @@ export function QuickFind({
                   onValueChange={onInputChange}
                   onKeyDown={onFieldKeyDown}
                   placeholder={
-                    filterCount ? "Search with these filters…" : "Search pages, or type a command…"
+                    filterCount
+                      ? "Search with these filters…"
+                      : isMobile
+                        ? "Search pages"
+                        : "Search pages, or type a command…"
                   }
                   aria-keyshortcuts="Tab Shift+Tab Alt+1 Alt+2 Alt+3 Alt+4 Alt+5 Alt+F Alt+S"
                   enterKeyHint="go"

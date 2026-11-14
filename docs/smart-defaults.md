@@ -119,13 +119,14 @@ behaves the same way everywhere (the full inventory is in the questions lane's n
   outside a text field) restores it. `useUndoable()` / `offerUndo()` in `src/ui/undo.ts`.
   Deleting a comment or a thread (comments are soft-deleted; `POST /api/comments/:id/restore`
   brings back exactly what that delete stamped, within a day, for the author or someone with
-  Full access), deleting a database template (Trash), removing all widgets from a dashboard,
-  resetting a row layout, archiving a teamspace (from its settings or Settings > Teamspaces;
+  Full access), deleting a database template (Trash), archiving a teamspace (from its settings or Settings > Teamspaces;
   Undo also puts it back among the defaults), and leaving an open teamspace whose default role
   is the role you hold (Undo rejoins you as exactly that).
 - **Kept, but effortless.** Hard deletes with no way back, lossy changes and anything touching
   other pages: deleting a view, an option or group that rows use, an automation or saved
-  operation, a lossy type change, unsyncing a block, discarding an unsaved draft, leaving a
+  operation, a lossy type change, removing all of a dashboard's widgets, resetting a row
+  layout (both could be undone the same way, but are not yet), unsyncing a block, discarding an
+  unsaved draft, leaving a
   teamspace you could not rejoin as before (it says what coming back takes). `useConfirm()`
   focuses the confirming button, so Enter does it and Esc cancels; titles name the thing and
   buttons say the verb ("Remove data source", not "Remove").

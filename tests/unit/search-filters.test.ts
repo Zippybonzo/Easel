@@ -161,6 +161,25 @@ describe("search filters", () => {
     expect(res.hits[0]).toMatchObject({ row: false, lastEditedBy: "abe", createdBy: "ann" });
   });
 
+  it("gives an untitled page's first line, for it and as a breadcrumb", async () => {
+    await env.DB.prepare(
+      "UPDATE pages SET title = '', first_line = 'Notes from the offsite' WHERE id = 'roadmap'",
+    ).run();
+    const res = await search.searchPages({
+      query: "",
+      user: user("abe"),
+      workspaceId: A,
+      withinPageId: "roadmap",
+      sort: "created",
+    });
+    const roadmap = res.hits.find((h) => h.pageId === "roadmap");
+    expect(roadmap).toMatchObject({ title: "Untitled", firstLine: "Notes from the offsite" });
+    expect(res.hits.find((h) => h.pageId === "child")?.path).toEqual([
+      { id: "roadmap", title: "Untitled", firstLine: "Notes from the offsite" },
+    ]);
+    expect(res.hits.find((h) => h.pageId === "child")?.firstLine).toBeUndefined();
+  });
+
   it("answers nothing for no words and no filters", async () => {
     expect(await ids("abe", { query: "" })).toEqual([]);
     expect(search.narrowsWithoutWords({ query: "", user: null, workspaceId: A })).toBe(false);

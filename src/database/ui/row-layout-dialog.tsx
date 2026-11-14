@@ -35,7 +35,6 @@ import { PageIcon } from "@/ui/page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
-import { offerUndo } from "@/ui/undo";
 import {
   type CollisionDetection,
   DndContext,
@@ -297,23 +296,23 @@ export function RowLayoutDialog({
     onClose();
   };
 
-  // Resetting happens at once: the saved arrangement is kept for Undo.
   const save = async (reset: boolean) => {
-    const before = database.rowLayout ?? null;
+    if (
+      reset &&
+      !(await confirm({
+        title: "Reset to the default layout?",
+        description: "Every page in this database goes back to the standard arrangement.",
+        confirmLabel: "Reset layout",
+      }))
+    )
+      return;
     setSaving(true);
     try {
       await apiPatch(`/api/databases/${database.pageId}/settings`, {
         rowLayout: reset ? null : withKnownProperties(layout, database.properties),
       });
       store.refresh();
-      if (reset && before)
-        offerUndo(toast, {
-          done: "Layout reset to default",
-          undo: () => apiPatch(`/api/databases/${database.pageId}/settings`, { rowLayout: before }),
-          undoFailed: "Couldn’t bring the layout back",
-          afterUndo: () => store.refresh(),
-        });
-      else toast(reset ? "Layout reset to default" : "Layout applied to all pages");
+      toast(reset ? "Layout reset to default" : "Layout applied to all pages");
       onClose();
     } catch (e) {
       toast((e as Error).message || "Could not save the layout", { tone: "error" });
