@@ -19,3 +19,4 @@ export * from "./integrations";
 export * from "./data-ops";
 export * from "./bases";
 export * from "./rooms";
+export * from "./ai";

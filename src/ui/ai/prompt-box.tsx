@@ -1,0 +1,209 @@
+"use client";
+
+import { cn } from "@/lib/cn";
+import { ArrowUp } from "@/ui/icons";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+} from "react";
+
+/**
+ * The prompt every AI surface uses: the agent, the editor's inline ask, AI blocks, embedded
+ * agents, autofill prompts. One component so they all grow, submit, stop and glow the same way.
+ *
+ *   Enter sends, Shift+Enter breaks the line, Escape calls onEscape (or blurs).
+ *   While `working`, the send button becomes Stop and the box keeps its glow.
+ */
+
+export type AiPromptBoxHandle = {
+  focus: () => void;
+  /** Puts the caret at the end, for after a starter or a recalled prompt is filled in. */
+  focusEnd: () => void;
+  element: HTMLTextAreaElement | null;
+};
+
+export type AiPromptBoxProps = {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: (value: string) => void;
+  onStop?: () => void;
+  onEscape?: () => void;
+  /** Called for keys the box does not handle itself (arrow keys for a suggestion list, "/"). */
+  onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  working?: boolean;
+  disabled?: boolean;
+  placeholder?: string;
+  autoFocus?: boolean;
+  /** Rows the box starts at and the most it grows to before scrolling. */
+  minRows?: number;
+  maxRows?: number;
+  /** Above the text: context chips ("This page", an attached selection). */
+  header?: ReactNode;
+  /** Bottom left: the model picker, mode toggles, attach. */
+  footer?: ReactNode;
+  /** Before the text on the same line: the AI mark in compact, single-line uses. */
+  leading?: ReactNode;
+  /** No floating shadow: for a prompt set into a card or a panel rather than hovering. */
+  flat?: boolean;
+  /** Send with nothing typed (a block whose prompt is already saved). */
+  allowEmpty?: boolean;
+  submitLabel?: string;
+  className?: string;
+  "aria-label"?: string;
+};
+
+const LINE_HEIGHT = 21;
+
+export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(function AiPromptBox(
+  {
+    value,
+    onChange,
+    onSubmit,
+    onStop,
+    onEscape,
+    onKeyDown,
+    working = false,
+    disabled = false,
+    placeholder = "Ask anything…",
+    autoFocus,
+    minRows = 1,
+    maxRows = 8,
+    header,
+    footer,
+    leading,
+    flat,
+    allowEmpty,
+    submitLabel = "Send",
+    className,
+    "aria-label": ariaLabel,
+  },
+  ref,
+) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  // IME composition (Japanese, Chinese, Korean…) confirms with Enter; that must not send.
+  const composing = useRef(false);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => area.current?.focus(),
+      focusEnd: () => {
+        const el = area.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      },
+      get element() {
+        return area.current;
+      },
+    }),
+    [],
+  );
+
+  const resize = useCallback(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const max = maxRows * LINE_HEIGHT;
+    el.style.height = `${Math.min(max, Math.max(minRows * LINE_HEIGHT, el.scrollHeight))}px`;
+    el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
+  }, [minRows, maxRows]);
+
+  useLayoutEffect(resize, [resize, value]);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    // After the surrounding popover or panel has finished mounting, so focus is not stolen back.
+    const id = requestAnimationFrame(() => area.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(id);
+  }, [autoFocus]);
+
+  const canSend = !disabled && !working && (allowEmpty || value.trim().length > 0);
+
+  const submit = () => {
+    if (!canSend) return;
+    onSubmit(value.trim());
+  };
+
+  return (
+    <div
+      className={cn("ai-prompt", className)}
+      data-working={working || undefined}
+      data-flat={flat || undefined}
+    >
+      {header ? (
+        <div className="flex flex-wrap items-center gap-1 px-3 pt-2.5">{header}</div>
+      ) : null}
+      <div className="flex items-start gap-2 px-3 pt-2.5 pb-1.5">
+        {leading ? <div className="flex h-[21px] shrink-0 items-center">{leading}</div> : null}
+        <textarea
+          ref={area}
+          rows={minRows}
+          value={value}
+          disabled={disabled}
+          placeholder={placeholder}
+          aria-label={ariaLabel ?? placeholder}
+          className="easel-scroll min-w-0 flex-1 text-[14px]"
+          onChange={(event) => onChange(event.target.value)}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
+          onKeyDown={(event) => {
+            onKeyDown?.(event);
+            if (event.defaultPrevented) return;
+            if (event.key === "Enter" && !event.shiftKey && !composing.current) {
+              if (event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              submit();
+            } else if (event.key === "Escape") {
+              event.stopPropagation();
+              if (working && onStop) onStop();
+              else if (onEscape) onEscape();
+              else area.current?.blur();
+            }
+          }}
+        />
+      </div>
+      <div className="flex items-center gap-1 px-2 pb-2">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5">{footer}</div>
+        {working && onStop ? (
+          <button
+            type="button"
+            onClick={onStop}
+            aria-label="Stop"
+            title="Stop (Esc)"
+            className="easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--text-primary)] text-[var(--bg-primary)] outline-none hover:opacity-85 focus-visible:shadow-[var(--shadow-focus)]"
+          >
+            <span className="h-[9px] w-[9px] rounded-[2px] bg-current" aria-hidden />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={submit}
+            disabled={!canSend}
+            aria-label={submitLabel}
+            title={`${submitLabel} (Enter)`}
+            className={cn(
+              "easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:shadow-[var(--shadow-focus)]",
+              canSend
+                ? "bg-[var(--ai-fill)] text-white hover:bg-[var(--ai-fill-hover)]"
+                : "bg-[var(--bg-hover)] text-[var(--text-tertiary)]",
+            )}
+          >
+            <ArrowUp size={15} strokeWidth={2.4} />
+          </button>
+        )}
+      </div>
+      {working ? <div className="ai-progress absolute inset-x-3 bottom-0" aria-hidden /> : null}
+    </div>
+  );
+});

@@ -1,0 +1,363 @@
+/*
+ * AI surfaces. The rules that make every AI feature read as one thing:
+ *
+ *   - Violet (--ai) means "AI is here or is working". It is never decoration elsewhere.
+ *   - Text being written fades in a few characters at a time (.ai-ink) with a soft caret
+ *     (.ai-caret). Waiting is a shimmer across words (.ai-shimmer), never a spinner.
+ *   - The prompt (.ai-prompt) is the one place with a glow, and only while focused or working.
+ *   - Motion follows the rest of the app: quick, eased out, nothing bounces, and it all stops
+ *     under prefers-reduced-motion (the global rule in globals.css collapses the durations).
+ */
+
+/* The mark: a four-point spark with a small companion. Gradient-filled when .ai-mark--color. */
+.ai-mark {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.125em;
+  color: var(--ai);
+}
+.ai-mark--working .ai-mark__big {
+  transform-origin: 9.5px 12.5px;
+  animation: ai-mark-turn 2.4s var(--ease-in-out) infinite;
+}
+.ai-mark--working .ai-mark__small {
+  transform-origin: 18.5px 5.5px;
+  animation: ai-mark-pulse 1.2s var(--ease-in-out) infinite;
+}
+@keyframes ai-mark-turn {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(90deg) scale(0.82);
+  }
+}
+@keyframes ai-mark-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+/* "Thinking…", "Searching the workspace…": a highlight that sweeps across the words. */
+.ai-shimmer {
+  background: linear-gradient(
+      100deg,
+      var(--ai-shimmer-base) 0%,
+      var(--ai-shimmer-base) 38%,
+      var(--ai-shimmer-peak) 50%,
+      var(--ai-shimmer-base) 62%,
+      var(--ai-shimmer-base) 100%
+    )
+    0 0 / 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ai-shimmer 1.7s linear infinite;
+}
+@keyframes ai-shimmer {
+  from {
+    background-position: 110% 0;
+  }
+  to {
+    background-position: -110% 0;
+  }
+}
+
+/* The caret that trails text while it is being written. */
+.ai-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 1px;
+  border-radius: 1px;
+  background: var(--ai);
+  vertical-align: -0.16em;
+  animation: ai-caret 1s steps(1, end) infinite;
+}
+@keyframes ai-caret {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  56%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* A freshly written run of text. */
+.ai-ink {
+  animation: ai-ink 240ms var(--ease-out) both;
+}
+@keyframes ai-ink {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+/* Something arriving: a result card, a tool step, a suggestion. */
+.ai-rise {
+  animation: ai-rise 180ms var(--ease-out) both;
+}
+@keyframes ai-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* A hairline that travels while work is in flight (top of a block, bottom of the prompt). */
+.ai-progress {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--ai-bg-strong);
+}
+.ai-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--ai-gradient);
+  animation: ai-progress 1.25s var(--ease-in-out) infinite;
+}
+@keyframes ai-progress {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+
+/* The prompt box. */
+.ai-prompt {
+  position: relative;
+  border-radius: 14px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  transition: box-shadow var(--dur-fade) var(--ease-out);
+}
+.ai-prompt:focus-within,
+.ai-prompt[data-working="true"] {
+  box-shadow: var(--ai-glow);
+}
+.ai-prompt[data-flat="true"] {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.ai-prompt[data-flat="true"]:focus-within,
+.ai-prompt[data-flat="true"][data-working="true"] {
+  box-shadow: inset 0 0 0 1px var(--ai-border), var(--ai-ring);
+}
+.ai-prompt textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  line-height: 1.5;
+}
+.ai-prompt textarea::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* Text highlighted as "AI is rewriting this" or "AI wrote this, not yet accepted". */
+.ai-pending-text {
+  background: var(--ai-bg-strong);
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* A violet wash for the header of an AI surface (an AI block, an agent card). */
+.ai-wash {
+  background: linear-gradient(180deg, var(--ai-bg) 0%, transparent 100%);
+}
+
+/* Rendered model output (see src/ui/ai/markdown.tsx). Typography matches the editor's. */
+.ai-md {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.ai-md[data-size="page"] {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.ai-md > :first-child {
+  margin-top: 0;
+}
+.ai-md > :last-child {
+  margin-bottom: 0;
+}
+.ai-md p {
+  margin: 0.55em 0;
+}
+.ai-md h1,
+.ai-md h2,
+.ai-md h3,
+.ai-md h4 {
+  margin: 1.1em 0 0.35em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ai-md h1 {
+  font-size: 1.4em;
+}
+.ai-md h2 {
+  font-size: 1.22em;
+}
+.ai-md h3,
+.ai-md h4 {
+  font-size: 1.08em;
+}
+.ai-md ul,
+.ai-md ol {
+  margin: 0.45em 0;
+  padding-left: 1.5em;
+}
+.ai-md ul {
+  list-style: disc;
+}
+.ai-md ol {
+  list-style: decimal;
+}
+.ai-md li {
+  margin: 0.15em 0;
+}
+.ai-md li > p {
+  margin: 0;
+}
+.ai-md li.ai-md-task {
+  list-style: none;
+  margin-left: -1.35em;
+  display: flex;
+  gap: 0.5em;
+  align-items: baseline;
+}
+.ai-md-check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.5px var(--text-tertiary);
+  transform: translateY(2px);
+}
+.ai-md-check[data-checked="true"] {
+  background: var(--accent);
+  box-shadow: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 7.2l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.ai-md a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-tertiary);
+  text-underline-offset: 2px;
+}
+.ai-md a:hover {
+  text-decoration-color: currentColor;
+}
+.ai-md strong {
+  font-weight: 600;
+}
+.ai-md code {
+  padding: 0.12em 0.36em;
+  border-radius: 4px;
+  background: var(--code-inline-bg);
+  color: var(--code-inline-text);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+.ai-md pre {
+  margin: 0.7em 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  line-height: 1.55;
+}
+.ai-md pre code {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+.ai-md blockquote {
+  margin: 0.6em 0;
+  padding-left: 0.9em;
+  border-left: 3px solid var(--text-primary);
+}
+.ai-md hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.ai-md table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 0.7em 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.93em;
+}
+.ai-md th,
+.ai-md td {
+  padding: 5px 9px;
+  border: 1px solid var(--border-strong);
+  text-align: left;
+  vertical-align: top;
+}
+.ai-md th {
+  background: var(--bg-secondary);
+  font-weight: 500;
+}
+
+/* A numbered source, inline in an answer. */
+.ai-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  margin: 0 1px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none !important;
+  vertical-align: 0.14em;
+  cursor: pointer;
+  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+.ai-cite:hover {
+  background: var(--ai-bg-strong);
+  color: var(--ai-text);
+}

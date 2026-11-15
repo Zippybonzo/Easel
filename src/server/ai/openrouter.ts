@@ -1,0 +1,442 @@
+import type { AiUsage } from "@/ai/types";
+import { AppError } from "@/lib/errors";
+import { env } from "../cf";
+
+/**
+ * The only file that talks to OpenRouter (`pnpm audit:ai` fails the build if another one does).
+ *
+ * Plain `fetch`, no SDK: an SDK would be the largest thing in the Worker bundle, and all Easel
+ * needs is chat completions, the model list and the image endpoint. Streaming responses are
+ * read as they arrive and never buffered, so a long generation costs the Worker I/O wait (free)
+ * rather than CPU time or memory.
+ */
+
+const DEFAULT_BASE = "https://openrouter.ai/api/v1";
+
+export const openRouterConfigured = (): boolean => !!env().OPENROUTER_API_KEY;
+
+const baseUrl = (): string => (env().OPENROUTER_BASE_URL || DEFAULT_BASE).replace(/\/+$/, "");
+
+function headers(json = true): Record<string, string> {
+  const key = env().OPENROUTER_API_KEY;
+  if (!key) throw new AppError("ai_unavailable", "AI isn’t set up on this Easel yet");
+  let referer = "https://easel.invalid";
+  try {
+    referer = new URL(env().APP_URL).origin;
+  } catch {
+    // An unset APP_URL only loses attribution.
+  }
+  return {
+    authorization: `Bearer ${key}`,
+    "http-referer": referer,
+    "x-title": "Easel",
+    ...(json ? { "content-type": "application/json" } : {}),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Types (the subset of the Chat Completions format Easel uses)
+
+export type TextPart = { type: "text"; text: string };
+export type ImagePart = { type: "image_url"; image_url: { url: string } };
+export type ContentPart = TextPart | ImagePart;
+
+export type ToolCall = {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+};
+
+export type ChatMessage =
+  | { role: "system"; content: string }
+  | { role: "user"; content: string | ContentPart[] }
+  | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+export type FunctionTool = {
+  type: "function";
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+};
+/** Tools OpenRouter runs itself, such as `openrouter:web_search`. */
+export type ServerTool = { type: `openrouter:${string}`; parameters?: Record<string, unknown> };
+export type Tool = FunctionTool | ServerTool;
+
+export type ChatRequest = {
+  model: string;
+  messages: ChatMessage[];
+  tools?: Tool[];
+  toolChoice?: "auto" | "none" | "required";
+  temperature?: number;
+  maxTokens?: number;
+  /** A JSON schema the reply must match (`structured_outputs`), or plain JSON mode. */
+  json?: { name: string; schema: Record<string, unknown> } | true;
+  reasoning?: { effort?: "low" | "medium" | "high"; exclude?: boolean };
+  /** Route only to providers that keep nothing after the request. */
+  zeroRetention?: boolean;
+  /** Groups a conversation so provider caches are reused across its turns. */
+  sessionId?: string;
+  /** Mark the growing prefix as cacheable. Worth it for multi-turn work, not for one-shots. */
+  cache?: boolean;
+  /** A stable, opaque id for abuse tracking. Never an email or a name. */
+  user?: string;
+  signal?: AbortSignal;
+};
+
+export type FinishReason = "stop" | "length" | "tool_calls" | "content_filter" | "error";
+
+export type ChatResult = {
+  content: string;
+  toolCalls: ToolCall[];
+  usage: AiUsage;
+  model: string;
+  finish: FinishReason;
+};
+
+export type ChatStreamEvent =
+  | { type: "text"; delta: string }
+  | { type: "reasoning"; delta: string }
+  /** Sent once per tool call as soon as its name is known, so the UI can show it starting. */
+  | { type: "tool_start"; index: number; id: string; name: string }
+  | ({ type: "done" } & ChatResult);
+
+// ---------------------------------------------------------------------------------------------
+// Requests
+
+function body(req: ChatRequest, stream: boolean): string {
+  const out: Record<string, unknown> = {
+    model: req.model,
+    messages: req.messages,
+    stream,
+  };
+  if (req.tools?.length) {
+    out.tools = req.tools;
+    if (req.toolChoice) out.tool_choice = req.toolChoice;
+  }
+  if (req.temperature !== undefined) out.temperature = req.temperature;
+  if (req.maxTokens) out.max_tokens = req.maxTokens;
+  if (req.json === true) out.response_format = { type: "json_object" };
+  else if (req.json)
+    out.response_format = {
+      type: "json_schema",
+      json_schema: { name: req.json.name, strict: true, schema: req.json.schema },
+    };
+  if (req.reasoning) out.reasoning = req.reasoning;
+  if (req.zeroRetention) out.provider = { zdr: true };
+  if (req.sessionId) out.session_id = req.sessionId;
+  if (req.cache) out.cache_control = { type: "ephemeral" };
+  if (req.user) out.user = req.user;
+  return JSON.stringify(out);
+}
+
+type RawUsage = {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  cost?: number;
+  prompt_tokens_details?: { cached_tokens?: number } | null;
+};
+
+export function toUsage(raw: RawUsage | null | undefined): AiUsage {
+  return {
+    promptTokens: raw?.prompt_tokens ?? 0,
+    completionTokens: raw?.completion_tokens ?? 0,
+    cachedTokens: raw?.prompt_tokens_details?.cached_tokens ?? 0,
+    costMicros: Math.max(0, Math.round((raw?.cost ?? 0) * 1_000_000)),
+  };
+}
+
+const finishOf = (raw: unknown): FinishReason =>
+  raw === "length" || raw === "tool_calls" || raw === "content_filter" || raw === "error"
+    ? raw
+    : "stop";
+
+/** Turns a provider failure into something a person can act on. Never leaks the key. */
+export function providerError(status: number, payload: unknown): AppError {
+  const detail =
+    (payload as { error?: { message?: string } } | null)?.error?.message?.slice(0, 300) ?? "";
+  if (status === 401 || status === 403)
+    return new AppError(
+      "ai_unavailable",
+      status === 401
+        ? "The AI provider rejected Easel’s key. A platform admin needs to check it."
+        : detail || "The AI provider refused this request.",
+    );
+  if (status === 402)
+    return new AppError(
+      "ai_unavailable",
+      "The AI provider account is out of credit. A platform admin needs to top it up.",
+    );
+  if (status === 404)
+    return new AppError(
+      "ai_unavailable",
+      "That model isn’t available right now. Try another one, or check the privacy setting if zero retention is on.",
+    );
+  if (status === 408 || status === 504)
+    return new AppError("upstream_failed", "The model took too long to answer. Try again.");
+  if (status === 429)
+    return new AppError("rate_limited", "The model is busy right now. Try again in a moment.");
+  if (status === 400)
+    return new AppError("bad_request", detail || "The model couldn’t accept that request.");
+  return new AppError("upstream_failed", detail || "The AI provider had a problem. Try again.");
+}
+
+async function post(path: string, payload: string, signal?: AbortSignal): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl()}${path}`, {
+      method: "POST",
+      headers: headers(),
+      body: payload,
+      signal,
+    });
+  } catch (error) {
+    if ((error as Error)?.name === "AbortError") throw error;
+    throw new AppError("upstream_failed", "Couldn’t reach the AI provider. Try again.");
+  }
+  if (!res.ok) throw providerError(res.status, await res.json().catch(() => null));
+  return res;
+}
+
+/** One complete reply. For short, structured work (autofill, titles, classification). */
+export async function chat(req: ChatRequest): Promise<ChatResult> {
+  const res = await post("/chat/completions", body(req, false), req.signal);
+  const data = (await res.json()) as {
+    model?: string;
+    error?: { message?: string; code?: number };
+    choices?: {
+      finish_reason?: string;
+      message?: { content?: string | null; tool_calls?: ToolCall[] };
+    }[];
+    usage?: RawUsage;
+  };
+  if (data.error) throw providerError(Number(data.error.code) || 502, data);
+  const choice = data.choices?.[0];
+  return {
+    content: choice?.message?.content ?? "",
+    toolCalls: choice?.message?.tool_calls ?? [],
+    usage: toUsage(data.usage),
+    model: data.model ?? req.model,
+    finish: finishOf(choice?.finish_reason),
+  };
+}
+
+/**
+ * A streamed reply. Yields text as it arrives and finishes with one `done` event carrying the
+ * whole message, any tool calls and what it cost. Throws on a provider error, including one
+ * that arrives mid-stream.
+ */
+export async function* chatStream(req: ChatRequest): AsyncGenerator<ChatStreamEvent> {
+  const res = await post("/chat/completions", body(req, true), req.signal);
+  if (!res.body) throw new AppError("upstream_failed", "The AI provider sent an empty response.");
+
+  let content = "";
+  let usage: RawUsage | null = null;
+  let model = req.model;
+  let finish: FinishReason = "stop";
+  const calls: ToolCall[] = [];
+
+  for await (const data of sseData(res.body)) {
+    if (data === "[DONE]") break;
+    let chunk: any;
+    try {
+      chunk = JSON.parse(data);
+    } catch {
+      continue;
+    }
+    if (chunk.error) throw providerError(Number(chunk.error.code) || 502, chunk);
+    if (chunk.model) model = chunk.model;
+    if (chunk.usage) usage = chunk.usage;
+    const choice = chunk.choices?.[0];
+    if (!choice) continue;
+    if (choice.finish_reason) finish = finishOf(choice.finish_reason);
+    const delta = choice.delta ?? {};
+    if (typeof delta.reasoning === "string" && delta.reasoning)
+      yield { type: "reasoning", delta: delta.reasoning };
+    if (typeof delta.content === "string" && delta.content) {
+      content += delta.content;
+      yield { type: "text", delta: delta.content };
+    }
+    for (const part of delta.tool_calls ?? []) {
+      const index = typeof part.index === "number" ? part.index : calls.length;
+      let call = calls[index];
+      if (!call) {
+        call = {
+          id: part.id ?? `call_${index}`,
+          type: "function",
+          function: { name: "", arguments: "" },
+        };
+        calls[index] = call;
+      }
+      if (part.id) call.id = part.id;
+      if (part.function?.name) {
+        const announced = !!call.function.name;
+        call.function.name += part.function.name;
+        if (!announced) yield { type: "tool_start", index, id: call.id, name: call.function.name };
+      }
+      if (part.function?.arguments) call.function.arguments += part.function.arguments;
+    }
+  }
+
+  const toolCalls = calls.filter(Boolean);
+  yield {
+    type: "done",
+    content,
+    toolCalls,
+    usage: toUsage(usage),
+    model,
+    finish: toolCalls.length && finish === "stop" ? "tool_calls" : finish,
+  };
+}
+
+/** The `data:` payloads of a server-sent event stream, decoded incrementally. */
+export async function* sseData(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newline = buffer.indexOf("\n");
+      while (newline !== -1) {
+        const line = buffer.slice(0, newline).replace(/\r$/, "");
+        buffer = buffer.slice(newline + 1);
+        if (line.startsWith("data:")) yield line.slice(5).trimStart();
+        newline = buffer.indexOf("\n");
+      }
+    }
+    const rest = buffer.trim();
+    if (rest.startsWith("data:")) yield rest.slice(5).trimStart();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Images
+
+export type ImageRequest = {
+  model: string;
+  prompt: string;
+  aspectRatio?: "1:1" | "16:9" | "9:16" | "4:3" | "3:4" | "3:2" | "2:3";
+  /** Images to edit or take as reference: https URLs or data URLs. */
+  references?: string[];
+  zeroRetention?: boolean;
+  signal?: AbortSignal;
+};
+
+export type GeneratedImage = { bytes: Uint8Array; mediaType: string };
+
+export async function generateImage(
+  req: ImageRequest,
+): Promise<{ images: GeneratedImage[]; usage: AiUsage }> {
+  const payload: Record<string, unknown> = { model: req.model, prompt: req.prompt, n: 1 };
+  if (req.aspectRatio) payload.aspect_ratio = req.aspectRatio;
+  if (req.references?.length)
+    payload.input_references = req.references.map((url) => ({
+      type: "image_url",
+      image_url: { url },
+    }));
+  if (req.zeroRetention) payload.provider = { zdr: true };
+  const res = await post("/images", JSON.stringify(payload), req.signal);
+  const data = (await res.json()) as {
+    error?: { message?: string; code?: number };
+    data?: { b64_json?: string; media_type?: string }[];
+    usage?: RawUsage;
+  };
+  if (data.error) throw providerError(Number(data.error.code) || 502, data);
+  const images = (data.data ?? [])
+    .filter((image) => typeof image.b64_json === "string" && image.b64_json)
+    .map((image) => ({
+      bytes: base64ToBytes(image.b64_json as string),
+      mediaType: image.media_type ?? sniffImageType(image.b64_json as string),
+    }));
+  if (!images.length)
+    throw new AppError("upstream_failed", "The model didn’t return an image. Try rewording it.");
+  return { images, usage: toUsage(data.usage) };
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64.replace(/^data:[^,]+,/, ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function sniffImageType(b64: string): string {
+  if (b64.startsWith("/9j/")) return "image/jpeg";
+  if (b64.startsWith("UklGR")) return "image/webp";
+  if (b64.startsWith("PHN2Zy") || b64.startsWith("PD94bWwg")) return "image/svg+xml";
+  return "image/png";
+}
+
+// ---------------------------------------------------------------------------------------------
+// Catalog and account
+
+/** The raw model list. Parsed and slimmed in `catalog.ts`; nothing else should call this. */
+export async function fetchModelList(): Promise<unknown[]> {
+  let res: Response;
+  try {
+    // Public endpoint: no key needed, so the catalog loads before AI is configured.
+    res = await fetch(`${baseUrl()}/models`, { headers: { accept: "application/json" } });
+  } catch {
+    throw new AppError("upstream_failed", "Couldn’t reach OpenRouter to load the model list.");
+  }
+  if (!res.ok) throw providerError(res.status, await res.json().catch(() => null));
+  const data = (await res.json()) as { data?: unknown[] };
+  return Array.isArray(data.data) ? data.data : [];
+}
+
+export type KeyStatus = {
+  configured: boolean;
+  ok: boolean;
+  label: string | null;
+  /** US dollars spent on this key, and its limit if it has one. */
+  usage: number | null;
+  limit: number | null;
+  limitRemaining: number | null;
+  freeTier: boolean;
+  error: string | null;
+};
+
+/** What the admin console shows about the key, without ever returning the key itself. */
+export async function keyStatus(): Promise<KeyStatus> {
+  const empty: KeyStatus = {
+    configured: openRouterConfigured(),
+    ok: false,
+    label: null,
+    usage: null,
+    limit: null,
+    limitRemaining: null,
+    freeTier: false,
+    error: null,
+  };
+  if (!empty.configured) return empty;
+  try {
+    const res = await fetch(`${baseUrl()}/key`, { headers: headers(false) });
+    if (!res.ok) {
+      const err = providerError(res.status, await res.json().catch(() => null));
+      return { ...empty, error: err.message };
+    }
+    const { data } = (await res.json()) as {
+      data?: {
+        label?: string;
+        usage?: number;
+        limit?: number | null;
+        limit_remaining?: number | null;
+        is_free_tier?: boolean;
+      };
+    };
+    return {
+      ...empty,
+      ok: true,
+      label: data?.label ?? null,
+      usage: typeof data?.usage === "number" ? data.usage : null,
+      limit: typeof data?.limit === "number" ? data.limit : null,
+      limitRemaining: typeof data?.limit_remaining === "number" ? data.limit_remaining : null,
+      freeTier: !!data?.is_free_tier,
+    };
+  } catch (error) {
+    return { ...empty, error: (error as Error).message };
+  }
+}

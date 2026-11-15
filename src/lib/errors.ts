@@ -9,6 +9,8 @@ export type ErrorCode =
   | "unsplash_not_configured"
   | "unsplash_rate_limited"
   | "upstream_failed"
+  | "ai_unavailable"
+  | "ai_over_budget"
   | "internal";
 
 const statusByCode: Record<ErrorCode, number> = {
@@ -22,6 +24,8 @@ const statusByCode: Record<ErrorCode, number> = {
   unsplash_not_configured: 503,
   unsplash_rate_limited: 429,
   upstream_failed: 502,
+  ai_unavailable: 503,
+  ai_over_budget: 402,
   internal: 500,
 };
 

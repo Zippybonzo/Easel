@@ -121,6 +121,25 @@
   --ease-spatial: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-exit: cubic-bezier(0, 0, 0.58, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /*
+   * AI. One violet, used sparingly: the mark, the prompt's ring, text that AI is writing right
+   * now. --ai-fill sits under white text (5.8:1); --ai-text is for violet words on a surface.
+   * The gradient is for hairlines and the mark only, never for fills behind text.
+   */
+  --ai: rgb(131, 94, 219);
+  --ai-fill: rgb(112, 76, 204);
+  --ai-fill-hover: rgb(99, 64, 190);
+  --ai-text: rgb(108, 72, 198);
+  --ai-bg: rgba(131, 94, 219, 0.08);
+  --ai-bg-strong: rgba(131, 94, 219, 0.14);
+  --ai-border: rgba(131, 94, 219, 0.3);
+  --ai-ring: rgba(131, 94, 219, 0.45) 0 0 0 1px, rgba(131, 94, 219, 0.16) 0 0 0 4px;
+  --ai-glow: rgba(131, 94, 219, 0.28) 0 0 0 1px, rgba(131, 94, 219, 0.1) 0 2px 6px,
+    rgba(131, 94, 219, 0.14) 0 14px 32px -8px;
+  --ai-gradient: linear-gradient(90deg, #7c5cf0 0%, #b05ce6 45%, #e0688f 80%, #f0995a 100%);
+  --ai-shimmer-base: rgba(55, 53, 47, 0.45);
+  --ai-shimmer-peak: rgb(55, 53, 47);
+
   --dur-hover: 90ms;
   --dur-press: 70ms;
   --dur-pop-in: 110ms;
@@ -204,6 +223,16 @@
   --code-inline-text: #ff7369;
   --bg-tooltip: rgb(47, 47, 47);
   --bg-input: rgba(255, 255, 255, 0.055);
+  --ai: rgb(157, 124, 240);
+  --ai-text: rgb(176, 148, 247);
+  --ai-bg: rgba(157, 124, 240, 0.12);
+  --ai-bg-strong: rgba(157, 124, 240, 0.2);
+  --ai-border: rgba(157, 124, 240, 0.36);
+  --ai-ring: rgba(157, 124, 240, 0.6) 0 0 0 1px, rgba(157, 124, 240, 0.2) 0 0 0 4px;
+  --ai-glow: rgba(157, 124, 240, 0.4) 0 0 0 1px, rgba(0, 0, 0, 0.3) 0 2px 6px,
+    rgba(157, 124, 240, 0.18) 0 14px 32px -8px;
+  --ai-shimmer-base: rgba(255, 255, 255, 0.36);
+  --ai-shimmer-peak: rgba(255, 255, 255, 0.92);
   --accent-ring: rgba(35, 131, 226, 0.45);
   /* The solid inner ring alone clears 3:1 against every field background. */
   --shadow-focus: var(--accent) 0 0 0 1px inset, rgba(35, 131, 226, 0.35) 0 0 0 2px;

@@ -9,6 +9,7 @@
 @import "../src/ui/styles/page-layout.css";
 @import "../src/ui/styles/tabs-block.css";
 @import "../src/ui/styles/database-ops.css";
+@import "../src/ui/styles/ai.css";
 
 @source "../node_modules/@blocknote/shadcn/dist/blocknote-shadcn.js";
 

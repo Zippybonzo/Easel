@@ -41,8 +41,13 @@ const nextConfig: NextConfig = {
 // Cloudflare API token just to compile.
 export default function config(phase: string): NextConfig {
   if (phase === PHASE_DEVELOPMENT_SERVER)
-    void initOpenNextCloudflareForDev(
-      process.env.WRANGLER_CONFIG ? { configPath: process.env.WRANGLER_CONFIG } : undefined,
-    );
+    void initOpenNextCloudflareForDev({
+      ...(process.env.WRANGLER_CONFIG ? { configPath: process.env.WRANGLER_CONFIG } : {}),
+      // A second dev server (another port, another EASEL_DIST_DIR) can keep its own local D1,
+      // R2 and KV state instead of fighting the first one over the same SQLite files.
+      ...(process.env.EASEL_PERSIST_DIR
+        ? { persist: { path: process.env.EASEL_PERSIST_DIR } }
+        : {}),
+    });
   return nextConfig;
 }
