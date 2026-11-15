@@ -1,7 +1,10 @@
 "use client";
 
+import { useAi } from "@/ai/context";
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { DescribeRecords } from "@/ui/ai/describe-records";
+import { AiMark } from "@/ui/ai/mark";
 import { useWorkspace } from "@/ui/app/providers";
 import { addShortcut, removeShortcut, singularLabel, useShortcuts } from "@/ui/app/shortcuts";
 import { CalendarFeedDialog } from "@/ui/calendar/feed-dialog";
@@ -33,7 +36,7 @@ import {
   MenuTrigger,
   menuItemClass,
 } from "@/ui/menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
@@ -284,6 +287,11 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   const { workspace, user } = useWorkspace();
   const shortcuts = useShortcuts(workspace.id);
   const [layoutOpen, setLayoutOpen] = useState(false);
+  const ai = useAi();
+  const [describeOpen, setDescribeOpen] = useState(false);
+  // Set when "Describe with AI" is picked, so the menu does not hand focus back to its button
+  // over the prompt that is about to open.
+  const describeRequested = useRef(false);
   // Like the table's own "+ New": a row added while the view filters on "Status is Doing"
   // starts as Doing instead of vanishing from the view the moment it's made.
   const create = (templateId?: string) =>
@@ -409,121 +417,191 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
     }
   };
 
+  // Rows made from a description arrive through the same refresh as any others; the first is
+  // scrolled into view, since it may have landed off screen.
+  const described = async (result: {
+    created: number;
+    ids: (string | number)[];
+    skipped: string[];
+    nouns: { one: string; many: string };
+  }) => {
+    setDescribeOpen(false);
+    const made = `${result.created} ${result.created === 1 ? result.nouns.one : result.nouns.many}`;
+    toast(
+      result.skipped.length
+        ? `Created ${made}. ${result.skipped.length === 1 ? "One was" : `${result.skipped.length} were`} left out.`
+        : `Created ${made}`,
+    );
+    await store.refresh();
+    const first = result.ids[0];
+    if (typeof first === "string")
+      requestAnimationFrame(() =>
+        document
+          .querySelector(
+            `[data-row-id="${CSS.escape(first)}"], [data-marquee-id="${CSS.escape(first)}"]`,
+          )
+          ?.scrollIntoView({ block: "nearest" }),
+      );
+  };
+
   return (
-    <span className="ml-1 flex h-7 shrink-0 items-stretch rounded-[8px] bg-[var(--accent-fill)]">
-      <input
-        ref={fileInput}
-        type="file"
-        accept=".csv,.tsv,text/csv,text/tab-separated-values"
-        className="hidden"
-        aria-hidden
-        tabIndex={-1}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) void importFile(file);
-        }}
-      />
-      <button
-        type="button"
-        className="easel-hover rounded-l-[8px] px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95"
-        onClick={() => create(defaultTemplateId ?? undefined)}
-      >
-        New
-      </button>
-      <span aria-hidden className="my-1 w-px shrink-0 bg-white/25" />
-      <Menu
-        onOpenChange={(open) => {
-          if (open && !templates) void loadTemplates();
-        }}
-      >
-        <MenuTrigger asChild>
+    <Popover open={describeOpen} onOpenChange={setDescribeOpen}>
+      <PopoverAnchor asChild>
+        <span className="ml-1 flex h-7 shrink-0 items-stretch rounded-[8px] bg-[var(--accent-fill)]">
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".csv,.tsv,text/csv,text/tab-separated-values"
+            className="hidden"
+            aria-hidden
+            tabIndex={-1}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void importFile(file);
+            }}
+          />
           <button
             type="button"
-            className="easel-hover flex w-6 items-center justify-center rounded-r-[8px] text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95 data-[state=open]:bg-[var(--accent-fill-hover)]"
-            aria-label="New from template"
+            className="easel-hover rounded-l-[8px] px-2.5 text-[14px] font-medium text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95"
+            onClick={() => create(defaultTemplateId ?? undefined)}
           >
-            <ChevronDown size={14} />
+            New
           </button>
-        </MenuTrigger>
-        <MenuContent align="end" className="w-[320px]">
-          {templates?.length ? <MenuLabel>Templates</MenuLabel> : null}
-          {templates === null ? (
-            <div className="flex flex-col gap-2 px-2 py-2" aria-hidden>
-              <Skeleton className="h-3.5 w-36" />
-              <Skeleton className="h-3.5 w-28" />
-            </div>
-          ) : templates.length ? (
-            templates.map((t) => (
-              <div key={t.id} className="flex items-center gap-0.5">
-                <MenuItem className="min-w-0 flex-1" onSelect={() => create(t.id)}>
-                  <span className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="truncate">{t.title || "Untitled template"}</span>
-                    {t.id === defaultTemplateId ? (
-                      <span className="shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1 text-[11px] leading-[16px] text-[var(--text-secondary)]">
-                        Default
+          <span aria-hidden className="my-1 w-px shrink-0 bg-white/25" />
+          <Menu
+            onOpenChange={(open) => {
+              if (open && !templates) void loadTemplates();
+            }}
+          >
+            <MenuTrigger asChild>
+              <button
+                type="button"
+                className="easel-hover flex w-6 items-center justify-center rounded-r-[8px] text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95 data-[state=open]:bg-[var(--accent-fill-hover)]"
+                aria-label="New from template"
+              >
+                <ChevronDown size={14} />
+              </button>
+            </MenuTrigger>
+            <MenuContent
+              align="end"
+              className="w-[320px]"
+              onCloseAutoFocus={(event) => {
+                if (!describeRequested.current) return;
+                describeRequested.current = false;
+                event.preventDefault();
+              }}
+            >
+              {ai.can("autofill") && databaseId ? (
+                <>
+                  <MenuItem
+                    icon={<AiMark size={15} />}
+                    description="Add several rows from a few sentences or rough notes"
+                    onSelect={() => {
+                      describeRequested.current = true;
+                      setDescribeOpen(true);
+                    }}
+                  >
+                    Describe with AI…
+                  </MenuItem>
+                  <MenuSeparator />
+                </>
+              ) : null}
+              {templates?.length ? <MenuLabel>Templates</MenuLabel> : null}
+              {templates === null ? (
+                <div className="flex flex-col gap-2 px-2 py-2" aria-hidden>
+                  <Skeleton className="h-3.5 w-36" />
+                  <Skeleton className="h-3.5 w-28" />
+                </div>
+              ) : templates.length ? (
+                templates.map((t) => (
+                  <div key={t.id} className="flex items-center gap-0.5">
+                    <MenuItem className="min-w-0 flex-1" onSelect={() => create(t.id)}>
+                      <span className="flex min-w-0 flex-1 items-center gap-2">
+                        <span className="truncate">{t.title || "Untitled template"}</span>
+                        {t.id === defaultTemplateId ? (
+                          <span className="shrink-0 rounded-[4px] bg-[var(--bg-hover)] px-1 text-[11px] leading-[16px] text-[var(--text-secondary)]">
+                            Default
+                          </span>
+                        ) : null}
                       </span>
-                    ) : null}
-                  </span>
-                </MenuItem>
-                <TemplateActions
-                  title={t.title || "Untitled template"}
-                  isDefault={t.id === defaultTemplateId}
-                  onToggleDefault={() => void setDefault(t.id === defaultTemplateId ? null : t.id)}
-                  inSidebar={shortcuts.some(
-                    (s) => s.databaseId === databaseId && s.templateId === t.id,
-                  )}
-                  onToggleSidebar={() => toggleShortcut(t.id, t.title || "Untitled template")}
-                  onEdit={() => openRow(t.id, "center")}
-                  onDuplicate={() => void duplicateTemplate(t.id)}
-                  onDelete={() => void deleteTemplate(t.id, t.title)}
-                />
-              </div>
-            ))
+                    </MenuItem>
+                    <TemplateActions
+                      title={t.title || "Untitled template"}
+                      isDefault={t.id === defaultTemplateId}
+                      onToggleDefault={() =>
+                        void setDefault(t.id === defaultTemplateId ? null : t.id)
+                      }
+                      inSidebar={shortcuts.some(
+                        (s) => s.databaseId === databaseId && s.templateId === t.id,
+                      )}
+                      onToggleSidebar={() => toggleShortcut(t.id, t.title || "Untitled template")}
+                      onEdit={() => openRow(t.id, "center")}
+                      onDuplicate={() => void duplicateTemplate(t.id)}
+                      onDelete={() => void deleteTemplate(t.id, t.title)}
+                    />
+                  </div>
+                ))
+              ) : null}
+              <MenuSeparator />
+              <MenuItem
+                icon={<Plus size={15} />}
+                description="Create one and fill it in"
+                onSelect={() => void createTemplate()}
+              >
+                New template
+              </MenuItem>
+              <MenuItem
+                icon={<LayoutTemplate size={15} />}
+                description="Change the structure of every page"
+                onSelect={() => setLayoutOpen(true)}
+              >
+                Customize layout
+              </MenuItem>
+              <MenuItem
+                icon={<FileUp size={15} />}
+                description="Add its rows here, matching columns by name"
+                onSelect={() => fileInput.current?.click()}
+              >
+                Import CSV
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem
+                icon={<Pin size={15} />}
+                onSelect={() =>
+                  toggleShortcut(null, `New ${singularLabel(store.database?.title ?? "")}`)
+                }
+              >
+                {shortcuts.some((s) => s.databaseId === databaseId && s.templateId === null)
+                  ? `Remove “New ${singularLabel(store.database?.title ?? "")}” from sidebar`
+                  : `Add “New ${singularLabel(store.database?.title ?? "")}” to sidebar`}
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+          {layoutOpen ? (
+            <RowLayoutDialog
+              store={store}
+              templates={templates ?? []}
+              onClose={() => setLayoutOpen(false)}
+            />
           ) : null}
-          <MenuSeparator />
-          <MenuItem
-            icon={<Plus size={15} />}
-            description="Create one and fill it in"
-            onSelect={() => void createTemplate()}
-          >
-            New template
-          </MenuItem>
-          <MenuItem
-            icon={<LayoutTemplate size={15} />}
-            description="Change the structure of every page"
-            onSelect={() => setLayoutOpen(true)}
-          >
-            Customize layout
-          </MenuItem>
-          <MenuItem
-            icon={<FileUp size={15} />}
-            description="Add its rows here, matching columns by name"
-            onSelect={() => fileInput.current?.click()}
-          >
-            Import CSV
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem
-            icon={<Pin size={15} />}
-            onSelect={() =>
-              toggleShortcut(null, `New ${singularLabel(store.database?.title ?? "")}`)
-            }
-          >
-            {shortcuts.some((s) => s.databaseId === databaseId && s.templateId === null)
-              ? `Remove “New ${singularLabel(store.database?.title ?? "")}” from sidebar`
-              : `Add “New ${singularLabel(store.database?.title ?? "")}” to sidebar`}
-          </MenuItem>
-        </MenuContent>
-      </Menu>
-      {layoutOpen ? (
-        <RowLayoutDialog
-          store={store}
-          templates={templates ?? []}
-          onClose={() => setLayoutOpen(false)}
-        />
+        </span>
+      </PopoverAnchor>
+      {describeOpen && databaseId ? (
+        <PopoverContent
+          align="end"
+          className="w-[min(520px,calc(100vw-24px))] p-0"
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          <DescribeRecords
+            target={{ databaseId, viewId: store.view?.id }}
+            placeholder="Describe what to add, like “three tasks for launch week: design review Friday with Ada, copy edit by Thursday (high)…”"
+            onClose={() => setDescribeOpen(false)}
+            onCreated={(result) => void described(result)}
+          />
+        </PopoverContent>
       ) : null}
-    </span>
+    </Popover>
   );
 }
 
