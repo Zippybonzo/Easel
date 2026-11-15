@@ -19,7 +19,7 @@ import { connectionTools } from "../connections/tools";
 import type { ChatMessage } from "../openrouter";
 import { threadHistory } from "../threads";
 import { assertMayRun, narrowScope, scopeOf } from "./acting";
-import { type RunMessage, messagingTools } from "./messaging";
+import { type InvolvedPeople, type RunMessage, messagingTools } from "./messaging";
 import { type AgentRow, normaliseConfig } from "./store";
 
 /**
@@ -88,6 +88,8 @@ export type RunCustomAgentInput = {
   interjections?: () => string[];
   /** An IANA time zone for "today": the person's, or the schedule's. Unset reads as UTC. */
   timeZone?: string | null;
+  /** A watch started this run: the people its changes involve, for `mayMessage: "involved"`. */
+  involved?: InvolvedPeople;
   /** Added after the agent's own instructions (what this particular run is for, and its rules). */
   extraInstructions?: string;
   /** Tools for this run only, beside the agent's own (a mention run's `reply_privately`). */
@@ -124,6 +126,7 @@ export async function* runCustomAgent(
     scope,
     message: input.message ?? null,
     draft: !!input.draft,
+    involved: input.involved ?? null,
   });
 
   const background =
@@ -235,6 +238,7 @@ async function agentTools(input: {
   scope: AgentScope | null;
   message: RunMessage | null;
   draft: boolean;
+  involved: InvolvedPeople | null;
 }): Promise<AgentTool[]> {
   const { spec } = input;
   const [connections, delegates, messages] = await Promise.all([
@@ -255,7 +259,12 @@ async function agentTools(input: {
         })
       : Promise.resolve([] as AgentTool[]),
     spec.config.toolsets.includes("messages")
-      ? messagingTools({ spec, message: input.message, draft: input.draft })
+      ? messagingTools({
+          spec,
+          message: input.message,
+          draft: input.draft,
+          involved: input.involved,
+        })
       : Promise.resolve([] as AgentTool[]),
   ]);
   return [...connections, ...delegates, ...messages];

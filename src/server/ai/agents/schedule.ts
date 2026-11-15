@@ -9,6 +9,23 @@ import type { AgentTrigger } from "../../db/schema";
  */
 
 export type ScheduleTrigger = Extract<AgentTrigger, { type: "schedule" }>;
+export type WatchTrigger = Extract<AgentTrigger, { type: "watch" }>;
+
+/**
+ * An hourly or daily watch is a schedule that gathers a digest instead of running a prompt, so
+ * it rides the same `next_run_at` and the same hourly cron. A "soon" watch has no schedule: it
+ * is started by the edits themselves (see events.ts).
+ */
+export function watchSchedule(t: WatchTrigger): ScheduleTrigger | null {
+  if (t.cadence === "soon") return null;
+  return {
+    id: t.id,
+    type: "schedule",
+    every: t.cadence === "hourly" ? "hour" : "day",
+    hour: t.hour,
+    timezone: t.timezone,
+  };
+}
 
 export const DEFAULT_SCHEDULE_HOUR = 9;
 const HOUR_MS = 3_600_000;
@@ -169,12 +186,37 @@ export function nextRunFor(
   from: Date | number = new Date(),
 ): string | null {
   let best: string | null = null;
-  for (const t of triggers) {
-    if (t.type !== "schedule") continue;
+  for (const trigger of triggers) {
+    const t = trigger.type === "watch" ? watchSchedule(trigger) : trigger;
+    if (t?.type !== "schedule") continue;
     const at = nextScheduleRun(t, from);
     if (!best || at < best) best = at;
   }
   return best;
+}
+
+/** The schedule trigger whose first occurrence after the instant before is exactly `scheduledFor`. */
+export function exactScheduleAt(
+  triggers: AgentTrigger[],
+  scheduledFor: string,
+): ScheduleTrigger | null {
+  const at = new Date(scheduledFor).getTime();
+  return (
+    triggers.find(
+      (t): t is ScheduleTrigger =>
+        t.type === "schedule" && new Date(nextScheduleRun(t, at - 1)).getTime() === at,
+    ) ?? null
+  );
+}
+
+/** The hourly and daily watches that are due at `scheduledFor`. */
+export function watchesDueAt(triggers: AgentTrigger[], scheduledFor: string): WatchTrigger[] {
+  const at = new Date(scheduledFor).getTime();
+  return triggers.filter((t): t is WatchTrigger => {
+    if (t.type !== "watch") return false;
+    const schedule = watchSchedule(t);
+    return !!schedule && new Date(nextScheduleRun(schedule, at - 1)).getTime() === at;
+  });
 }
 
 /** Which schedule trigger produced `scheduledFor` (its first occurrence after the instant before). */
@@ -182,13 +224,8 @@ export function triggerDueAt(
   triggers: AgentTrigger[],
   scheduledFor: string,
 ): ScheduleTrigger | null {
-  const at = new Date(scheduledFor).getTime();
   const schedules = triggers.filter((t): t is ScheduleTrigger => t.type === "schedule");
-  return (
-    schedules.find((t) => new Date(nextScheduleRun(t, at - 1)).getTime() === at) ??
-    schedules[0] ??
-    null
-  );
+  return exactScheduleAt(triggers, scheduledFor) ?? schedules[0] ?? null;
 }
 
 /**
@@ -201,6 +238,7 @@ export function scheduleZoneOf(
 ): string | null {
   if (prefer && validTimezone(prefer.timezone)) return prefer.timezone;
   for (const t of triggers)
-    if (t.type === "schedule" && validTimezone(t.timezone)) return t.timezone;
+    if ((t.type === "schedule" || t.type === "watch") && validTimezone(t.timezone))
+      return t.timezone;
   return null;
 }

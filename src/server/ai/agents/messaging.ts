@@ -6,6 +6,7 @@ import { placeholders } from "../../db/in-list";
 import { createNotification } from "../../db/queries/notifications";
 import { aiActions, aiAgentMutes, aiAgents } from "../../db/schema";
 import type { AgentConfig } from "../../db/schema";
+import { resolvePagePermission } from "../../permissions/resolve";
 import { enqueue } from "../../queue/producer";
 import type { AgentTool, ToolContext } from "../agent/types";
 import { postAgentMessage } from "../threads";
@@ -140,12 +141,35 @@ const slugOf = (name: string, taken: Set<string>) => {
 
 export type RunMessage = { hops: number; chain: string[]; originRunId: string | null };
 
+/** The people behind a watch’s changes, by user id, with the pages each is behind. */
+export type InvolvedPeople = ReadonlyMap<string, readonly string[]>;
+
+/**
+ * Of the people involved in a change, those who may be messaged about it: they can open at
+ * least one of the pages they are involved in. Someone who can’t see the page (an assignee of a
+ * row in a database they have no access to, say) is never told what happened to it.
+ */
+export async function involvedWhoCanView(involved: InvolvedPeople): Promise<string[]> {
+  const out: string[] = [];
+  for (const [userId, pageIds] of involved) {
+    for (const pageId of pageIds.slice(0, 20)) {
+      if ((await resolvePagePermission({ id: userId } as never, pageId)) !== "none") {
+        out.push(userId);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 export async function messagingTools(input: {
   spec: AgentSpec;
   /** Where this run sits in a chain of messages, when a message started it. */
   message: RunMessage | null;
   /** The run is an unsaved draft (the test chat): nothing is sent. */
   draft: boolean;
+  /** Set when a watch started this run: who the change it reports involves (`mayMessage: "involved"`). */
+  involved?: InvolvedPeople | null;
 }): Promise<AgentTool[]> {
   const { spec } = input;
   const limits = limitsOf(spec.config);
@@ -257,6 +281,11 @@ export async function messagingTools(input: {
     });
 
   const policy = spec.config.mayMessage ?? "creator";
+  // “Involved” is worked out once per run, when a person is first named, from the change the
+  // watch reported; a run that no watch started has nobody involved, so it reaches the creator.
+  let involvedIds: string[] | null = null;
+  // One message per person per digest: the people already written to in this run.
+  const told = new Set<string>();
   tools.push({
     name: "message_person",
     description: `Start or continue a conversation with a person: your message appears in their conversation with you and they get a notification. Use it when someone needs to know or decide something; do not use it for routine progress. ${
@@ -264,7 +293,9 @@ export async function messagingTools(input: {
         ? "You may message the person who set you up."
         : policy === "talked"
           ? "You may message the person who set you up and people who have talked to you."
-          : "You may message any member of the workspace, by name."
+          : policy === "involved"
+            ? "You may message the person who set you up and the people involved in the changes you were told about (whoever made them, a row’s assignees, a page’s creator) if they can open the page. One message per person."
+            : "You may message any member of the workspace, by name."
     } If they reply, you will answer them in that conversation. Person: a name or id.`,
     parameters: {
       type: "object",
@@ -284,10 +315,17 @@ export async function messagingTools(input: {
       if (!text) return { content: "Write the message first.", isError: true };
       if (ctx.ai.reason !== null)
         return { content: "Messaging is paused: AI isn’t available right now.", isError: true };
-      const person = await resolvePerson(spec, policy, clean(args.person, 120));
+      if (policy === "involved" && involvedIds === null)
+        involvedIds = await involvedWhoCanView(input.involved ?? new Map());
+      const person = await resolvePerson(spec, policy, clean(args.person, 120), involvedIds ?? []);
       if (!person)
         return {
           content: "You can’t message that person. Try someone you are allowed to reach.",
+          isError: true,
+        };
+      if (policy === "involved" && told.has(person.id))
+        return {
+          content: `You have already messaged ${person.name} about this. One message per person: put everything in it.`,
           isError: true,
         };
       if (await isMuted(person.id, spec.id))
@@ -316,6 +354,7 @@ export async function messagingTools(input: {
         threadId,
         text,
       });
+      told.add(person.id);
       await logAction(ctx, spec, "message_person", "user", person.id, `Messaged ${person.name}`);
       return { content: `Sent to ${person.name}.`, detail: person.name };
     },
@@ -333,8 +372,9 @@ async function shortHash(text: string): Promise<string> {
 
 async function resolvePerson(
   spec: AgentSpec,
-  policy: "creator" | "talked" | "anyone",
+  policy: "creator" | "talked" | "anyone" | "involved",
   wanted: string,
+  involved: string[] = [],
 ): Promise<{ id: string; name: string } | null> {
   if (!wanted) return null;
   const nameSql = "COALESCE(u.global_name, u.username)";
@@ -345,7 +385,8 @@ async function resolvePerson(
       [spec.workspaceId, spec.id],
     );
     allowed = [spec.createdBy, ...talked.map((t) => t.user_id)];
-  } else if (policy === "anyone") allowed = null;
+  } else if (policy === "involved") allowed = [spec.createdBy, ...involved];
+  else if (policy === "anyone") allowed = null;
   // A private agent only ever reaches its creator.
   if (spec.visibility === "private") allowed = [spec.createdBy];
   const params: unknown[] = [spec.workspaceId];

@@ -48,6 +48,9 @@ const iconSchema = z
     "That isn’t a valid icon",
   );
 
+/** Most pages, databases or teamspaces one watch may name, of each kind. */
+export const MAX_WATCH_TARGETS = 20;
+
 const schedule = z.object({
   id: id.optional(),
   type: z.literal("schedule"),
@@ -85,6 +88,19 @@ export const triggerSchema = z.discriminatedUnion("type", [
     type: z.literal("webhook"),
     prompt: z.string().max(2000).optional(),
   }),
+  z.object({
+    id: id.optional(),
+    type: z.literal("watch"),
+    targets: z.object({
+      pageIds: z.array(id).max(MAX_WATCH_TARGETS),
+      databaseIds: z.array(id).max(MAX_WATCH_TARGETS),
+      teamspaceIds: z.array(id).max(MAX_WATCH_TARGETS),
+    }),
+    cadence: z.enum(["soon", "hourly", "daily"]),
+    what: z.string().max(1000).optional(),
+    hour: z.number().int().min(0).max(23).optional(),
+    timezone: z.string().max(64).optional(),
+  }),
 ]);
 
 const idList = (max: number) => z.array(id).max(max);
@@ -105,7 +121,8 @@ export const configSchema = z.object({
   mentionReply: z.enum(["thread", "private", "auto", "off"]).optional(),
   dailyRunCap: z.number().int().min(1).max(200).optional(),
   notifyUserIds: idList(20).optional(),
-  mayMessage: z.enum(["creator", "talked", "anyone"]).optional(),
+  mayMessage: z.enum(["creator", "talked", "anyone", "involved"]).optional(),
+  origin: z.literal("watch").optional(),
   messageLimits: z
     .object({
       runsFromMessages: z.number().int().min(0).max(200).optional(),
@@ -145,6 +162,15 @@ export const defaultConfig = (): AgentConfig => ({
   starters: [],
 });
 
+/** The `watched` map as stored, with anything that is not an ISO time left out. */
+function watchedMarks(stored: unknown): Record<string, string> | undefined {
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(stored))
+    if (typeof value === "string" && !Number.isNaN(Date.parse(value))) out[key] = value;
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** Reads a stored config defensively: older or hand-edited rows must never break a run. */
 export function normaliseConfig(stored: Partial<AgentConfig> | null | undefined): AgentConfig {
   const d = defaultConfig();
@@ -176,10 +202,52 @@ export function normaliseConfig(stored: Partial<AgentConfig> | null | undefined)
     dailyRunCap:
       typeof s.dailyRunCap === "number" ? Math.min(200, Math.max(1, s.dailyRunCap)) : undefined,
     notifyUserIds: list(s.notifyUserIds),
-    mayMessage: s.mayMessage === "talked" || s.mayMessage === "anyone" ? s.mayMessage : undefined,
+    mayMessage:
+      s.mayMessage === "talked" || s.mayMessage === "anyone" || s.mayMessage === "involved"
+        ? s.mayMessage
+        : undefined,
+    origin: s.origin === "watch" ? "watch" : undefined,
+    watched: watchedMarks(s.watched),
     messageLimits:
       s.messageLimits && typeof s.messageLimits === "object" ? s.messageLimits : undefined,
   };
+}
+
+type WatchTrigger = Extract<AgentTrigger, { type: "watch" }>;
+
+/** How many things a watch points at. A watch with none would see nothing. */
+export const watchTargetCount = (t: WatchTrigger): number =>
+  t.targets.pageIds.length + t.targets.databaseIds.length + t.targets.teamspaceIds.length;
+
+/** What a watch looks at, as one string: when it changes, the watch starts its look from now. */
+const watchKey = (t: WatchTrigger): string =>
+  JSON.stringify([
+    [...t.targets.pageIds].sort(),
+    [...t.targets.databaseIds].sort(),
+    [...t.targets.teamspaceIds].sort(),
+  ]);
+
+/**
+ * Stamps a new watch with “last looked now”, so it reports what changes from here on and not
+ * everything that ever changed. A watch keeps its stamp when the agent is saved; pointing it at
+ * something else starts it afresh; a removed watch leaves no stamp behind.
+ */
+export function withWatchMarks(
+  config: AgentConfig,
+  triggers: AgentTrigger[],
+  prior: AgentTrigger[] = [],
+  now = nowIso(),
+): AgentConfig {
+  const before = new Map(
+    prior.filter((t): t is WatchTrigger => t.type === "watch").map((t) => [t.id, watchKey(t)]),
+  );
+  const watched: Record<string, string> = {};
+  for (const t of triggers) {
+    if (t.type !== "watch") continue;
+    const kept = config.watched?.[t.id];
+    watched[t.id] = kept && before.get(t.id) === watchKey(t) ? kept : now;
+  }
+  return { ...config, watched: Object.keys(watched).length ? watched : undefined };
 }
 
 /** Gives every trigger an id and drops what cannot work (a bad timezone). */
@@ -196,6 +264,24 @@ export function cleanTriggers(input: z.infer<typeof triggerSchema>[]): AgentTrig
       if (withId.every === "week" && withId.weekday === undefined) withId.weekday = 1;
       if (withId.every === "month" && withId.day === undefined) withId.day = 1;
       if (withId.every !== "hour" && withId.hour === undefined) withId.hour = 9;
+    }
+    if (withId.type === "watch") {
+      if (withId.timezone && !validTimezone(withId.timezone))
+        throw badRequest("That timezone isn’t recognised");
+      const unique = (list: string[]) => [...new Set(list)];
+      withId.targets = {
+        pageIds: unique(withId.targets.pageIds),
+        databaseIds: unique(withId.targets.databaseIds),
+        teamspaceIds: unique(withId.targets.teamspaceIds),
+      };
+      if (!watchTargetCount(withId))
+        throw badRequest("Choose at least one page, database or teamspace to watch");
+      withId.what = withId.what?.trim() || undefined;
+      if (withId.cadence === "daily") withId.hour ??= 9;
+      else {
+        withId.hour = undefined;
+        withId.timezone = undefined;
+      }
     }
     return withId;
   });
@@ -457,7 +543,13 @@ async function checkReferences(
         ? [`db:${t.databaseId}`]
         : t.type === "page_created" || t.type === "page_updated"
           ? [`page:${t.parentPageId ?? ""}`, `ts:${t.teamspaceId ?? ""}`]
-          : [],
+          : t.type === "watch"
+            ? [
+                ...t.targets.pageIds.map((x) => `watch-page:${x}`),
+                ...t.targets.databaseIds.map((x) => `watch-page:${x}`),
+                ...t.targets.teamspaceIds.map((x) => `watch-ts:${x}`),
+              ]
+            : [],
     ),
   );
   const triggers = wantedTriggers.filter((t) =>
@@ -468,7 +560,7 @@ async function checkReferences(
             oldTriggerKeys.has(`page:${t.parentPageId ?? ""}`) &&
             oldTriggerKeys.has(`ts:${t.teamspaceId ?? ""}`)
           )
-        : false,
+        : t.type === "watch",
   );
 
   if (config.connectionIds.length) {
@@ -505,7 +597,16 @@ async function checkReferences(
   }
 
   const pageIds = new Set(config.access.pageIds);
+  const teamspaceIds = new Set<string>();
   for (const t of triggers) {
+    if (t.type === "watch") {
+      // Only what is newly pointed at is checked: a watch the creator could once see stays
+      // saveable by an admin who cannot (see `prior` above).
+      for (const x of [...t.targets.pageIds, ...t.targets.databaseIds])
+        if (!oldTriggerKeys.has(`watch-page:${x}`)) pageIds.add(x);
+      for (const x of t.targets.teamspaceIds)
+        if (!oldTriggerKeys.has(`watch-ts:${x}`)) teamspaceIds.add(x);
+    }
     if (t.type === "row_created" || t.type === "row_updated") pageIds.add(t.databaseId);
     if ((t.type === "page_created" || t.type === "page_updated") && t.parentPageId)
       pageIds.add(t.parentPageId);
@@ -516,6 +617,14 @@ async function checkReferences(
       );
       if (!ts) throw badRequest("That teamspace wasn’t found");
     }
+  }
+  if (teamspaceIds.size) {
+    const ids = [...teamspaceIds];
+    const found = await all<{ id: string }>(
+      `SELECT id FROM teamspaces WHERE workspace_id = ? AND id IN (${placeholders(ids)})`,
+      [ws, ...ids],
+    );
+    if (found.length !== ids.length) throw badRequest("One of the teamspaces wasn’t found");
   }
   if (pageIds.size) {
     const ids = [...pageIds];
@@ -573,7 +682,9 @@ const scheduleKey = (triggers: AgentTrigger[]) =>
     triggers.flatMap((t) =>
       t.type === "schedule"
         ? [[t.every, t.hour ?? null, t.weekday ?? null, t.day ?? null, t.timezone ?? null]]
-        : [],
+        : t.type === "watch" && t.cadence !== "soon"
+          ? [[t.cadence, t.hour ?? null, t.timezone ?? null]]
+          : [],
     ),
   );
 
@@ -596,8 +707,8 @@ export async function createAgent(
     throw badRequest(
       `A workspace can have up to ${MAX_AGENTS} agents. Archive one you no longer use.`,
     );
-  const config = normaliseConfig(input.config);
   const triggers = cleanTriggers(input.triggers);
+  const config = withWatchMarks(normaliseConfig(input.config), triggers);
   await checkReferences(ctx, config, triggers, null);
   const now = nowIso();
   const row: AgentRow = {
@@ -645,10 +756,14 @@ export async function updateAgent(
   const ai = options.ai ?? (await requireAi(ctx, "customAgents"));
   requireBuilder(ai);
   const row = await getAgentForEdit(ctx, agentId);
-  const config = patch.config
-    ? normaliseConfig({ ...normaliseConfig(row.configJson), ...patch.config })
-    : normaliseConfig(row.configJson);
   const triggers = patch.triggers ? cleanTriggers(patch.triggers) : (row.triggersJson ?? []);
+  const config = withWatchMarks(
+    patch.config
+      ? normaliseConfig({ ...normaliseConfig(row.configJson), ...patch.config })
+      : normaliseConfig(row.configJson),
+    triggers,
+    row.triggersJson ?? [],
+  );
   // Only a creator may widen or narrow who can see a private agent.
   if (patch.visibility && patch.visibility !== row.visibility && row.createdBy !== ctx.user.id)
     throw forbidden("Only the creator can change who an agent is shared with");

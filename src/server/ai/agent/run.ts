@@ -258,6 +258,8 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       toolsets: input.toolsets,
       skills,
       vision: ai.grant.models.find((m) => m.id === input.model)?.vision === true,
+      // Easel Agent in a chat, where a person is asking: the only place a watch can be set up.
+      personal: !input.agentId && input.kind === "agent" && input.trigger === "chat",
     });
     const tools = new Map<string, AgentTool>();
     const omitted = new Set(input.omitTools ?? []);

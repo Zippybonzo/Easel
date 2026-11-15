@@ -51,7 +51,24 @@ const ordinal = (n: number) => {
 export type TriggerNames = {
   teamspace?: (id: string) => string | undefined;
   database?: (id: string) => string | undefined;
+  page?: (id: string) => string | undefined;
 };
+
+/** “Launch plan”, “Launch plan and Tasks”, “4 places”: what a watch looks at, for a line of text. */
+export function watchTargetsLabel(
+  targets: { pageIds: string[]; databaseIds: string[]; teamspaceIds: string[] },
+  names: TriggerNames = {},
+): string {
+  const labels = [
+    ...targets.pageIds.map((id) => names.page?.(id) ?? "a page"),
+    ...targets.databaseIds.map((id) => names.database?.(id) ?? "a database"),
+    ...targets.teamspaceIds.map((id) => names.teamspace?.(id) ?? "a teamspace"),
+  ];
+  if (labels.length === 0) return "nothing yet";
+  if (labels.length === 1) return labels[0] as string;
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.length} places`;
+}
 
 /** "Every Monday at 9:00 AM", "When a row is added to Art tasks": the line on a card and in the editor. */
 export function triggerSummary(t: AgentTrigger, names: TriggerNames = {}): string {
@@ -88,6 +105,15 @@ export function triggerSummary(t: AgentTrigger, names: TriggerNames = {}): strin
       return "When someone mentions it in a comment";
     case "webhook":
       return "When its webhook is called";
+    case "watch": {
+      const when =
+        t.cadence === "soon"
+          ? "once edits settle"
+          : t.cadence === "hourly"
+            ? "an hourly digest"
+            : `a daily digest at ${hourLabel(t.hour ?? 9)}`;
+      return `Watches ${watchTargetsLabel(t.targets, names)}: ${when}`;
+    }
   }
 }
 
@@ -120,6 +146,11 @@ export const TRIGGER_TYPES: {
   },
   { type: "row_created", label: "A row is added", hint: "To a database you choose." },
   { type: "row_updated", label: "A row changes", hint: "In a database you choose." },
+  {
+    type: "watch",
+    label: "Something changes",
+    hint: "Watches pages, databases or teamspaces and reaches out when a change matters.",
+  },
   {
     type: "webhook",
     label: "A webhook is called",

@@ -3,7 +3,7 @@
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import type { AgentTrigger } from "@/server/db/schema";
 import { Button } from "@/ui/button";
-import { ChevronDown, Clock, Copy, Plus, RotateCw, Trash2, Webhook, Zap } from "@/ui/icons";
+import { ChevronDown, Clock, Copy, Eye, Plus, RotateCw, Trash2, Webhook, Zap } from "@/ui/icons";
 import { Input, Select, Textarea } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
@@ -69,8 +69,203 @@ const makeTrigger = (kind: (typeof TRIGGER_TYPES)[number]["type"]): AgentTrigger
       return { id, type: "comment_mention" };
     case "webhook":
       return { id, type: "webhook" };
+    case "watch":
+      return {
+        id,
+        type: "watch",
+        targets: { pageIds: [], databaseIds: [], teamspaceIds: [] },
+        cadence: "soon",
+      };
   }
 };
+
+type WatchTrigger = Extract<AgentTrigger, { type: "watch" }>;
+
+/**
+ * What a watch looks at, how often it looks, and what the person wants to hear about. The
+ * pickers are the ones the rest of the editor uses; whatever is chosen is still limited to what
+ * the agent may reach.
+ */
+function WatchFields({
+  t,
+  set,
+  titles,
+  teamspaceName,
+  teamspaces,
+}: {
+  t: WatchTrigger;
+  set: (t: AgentTrigger) => void;
+  titles: Record<string, string>;
+  teamspaceName: (id: string) => string | undefined;
+  teamspaces: { id: string; name: string }[];
+}) {
+  const { pageIds, databaseIds, teamspaceIds } = t.targets;
+  const setTargets = (next: Partial<WatchTrigger["targets"]>) =>
+    set({ ...t, targets: { ...t.targets, ...next } });
+  const zoneProblem = !!t.timezone?.trim() && !isTimeZone(t.timezone.trim());
+  return (
+    <div className="space-y-3">
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {pageIds.map((id) => (
+            <Pill
+              key={id}
+              label="Stop watching this page"
+              onRemove={() => setTargets({ pageIds: pageIds.filter((x) => x !== id) })}
+            >
+              {titles[id] ?? "…"}
+            </Pill>
+          ))}
+          <PagePicker
+            kinds={["page"]}
+            label="Page"
+            exclude={pageIds}
+            onPick={(p) => setTargets({ pageIds: [...pageIds, p.id] })}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {databaseIds.map((id) => (
+            <Pill
+              key={id}
+              label="Stop watching this database"
+              onRemove={() => setTargets({ databaseIds: databaseIds.filter((x) => x !== id) })}
+            >
+              {titles[id] ?? "…"}
+            </Pill>
+          ))}
+          <PagePicker
+            kinds={["database"]}
+            label="Database"
+            exclude={databaseIds}
+            onPick={(p) => setTargets({ databaseIds: [...databaseIds, p.id] })}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {teamspaceIds.map((id) => (
+            <Pill
+              key={id}
+              label="Stop watching this teamspace"
+              onRemove={() => setTargets({ teamspaceIds: teamspaceIds.filter((x) => x !== id) })}
+            >
+              {teamspaceName(id) ?? "Teamspace"}
+            </Pill>
+          ))}
+          <Menu>
+            <MenuTrigger asChild>
+              <Button size="sm" variant="outline">
+                <Plus size={14} /> Teamspace
+              </Button>
+            </MenuTrigger>
+            <MenuContent align="start">
+              {teamspaces
+                .filter((ts) => !teamspaceIds.includes(ts.id))
+                .map((ts) => (
+                  <MenuItem
+                    key={ts.id}
+                    onSelect={() => setTargets({ teamspaceIds: [...teamspaceIds, ts.id] })}
+                  >
+                    {ts.name}
+                  </MenuItem>
+                ))}
+              {teamspaces.every((ts) => teamspaceIds.includes(ts.id)) ? (
+                <div className="px-2 py-2 text-[13px] text-[var(--text-tertiary)]">
+                  No more teamspaces.
+                </div>
+              ) : null}
+            </MenuContent>
+          </Menu>
+        </div>
+        <p className="text-[12px] text-[var(--text-tertiary)]">
+          A page includes everything inside it; a database, its rows. Only what the agent may reach
+          is ever looked at.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-[12px] text-[var(--text-secondary)]">
+          Looks
+          <Select
+            className="mt-1 w-full"
+            value={t.cadence}
+            onValueChange={(v) =>
+              set({
+                ...t,
+                cadence: v as WatchTrigger["cadence"],
+                hour: v === "daily" ? (t.hour ?? 9) : undefined,
+                timezone: v === "daily" ? (t.timezone ?? browserTimezone()) : undefined,
+              })
+            }
+            options={[
+              { value: "soon", label: "Soon after changes settle" },
+              { value: "hourly", label: "Once an hour" },
+              { value: "daily", label: "Once a day" },
+            ]}
+            aria-label="How often it looks"
+          />
+        </label>
+        {t.cadence === "daily" ? (
+          <label className="block text-[12px] text-[var(--text-secondary)]">
+            At
+            <Select
+              className="mt-1 w-full"
+              value={String(t.hour ?? 9)}
+              onValueChange={(v) => set({ ...t, hour: Number(v) })}
+              options={hourOptions}
+              aria-label="Time of day"
+            />
+          </label>
+        ) : null}
+      </div>
+      {t.cadence === "daily" ? (
+        <label className="block text-[12px] text-[var(--text-secondary)]">
+          Timezone
+          <Input
+            className="mt-1"
+            list="watch-timezones"
+            value={t.timezone ?? ""}
+            onChange={(e) => set({ ...t, timezone: e.target.value })}
+            placeholder={browserTimezone()}
+            aria-label="Timezone"
+            aria-invalid={zoneProblem}
+          />
+          {zoneProblem ? (
+            <span role="alert" className="mt-1 block text-[12px] text-[var(--danger-text)]">
+              That isn’t a time zone we know. Pick one from the list, like Europe/London.
+            </span>
+          ) : null}
+          <datalist id="watch-timezones">
+            {(typeof Intl.supportedValuesOf === "function"
+              ? Intl.supportedValuesOf("timeZone")
+              : []
+            ).map((z) => (
+              <option key={z} value={z} />
+            ))}
+          </datalist>
+        </label>
+      ) : null}
+      <p className="text-[12px] text-[var(--text-tertiary)]">
+        {t.cadence === "soon"
+          ? "It looks once the changes have been quiet for a few minutes, never on every edit."
+          : "It gathers everything that changed since the last look into one digest."}{" "}
+        A quick first look decides whether anything is worth reaching out about, so a quiet stretch
+        costs almost nothing. Changes made by agents don’t count.
+      </p>
+      <label className="block text-[12px] text-[var(--text-secondary)]">
+        Tell me when… (optional)
+        <Textarea
+          className="mt-1 min-h-[60px]"
+          value={t.what ?? ""}
+          onChange={(e) => set({ ...t, what: e.target.value || undefined })}
+          placeholder="the launch date moves, or a task is marked blocked"
+          maxLength={1000}
+        />
+        <span className="mt-1 block text-[12px] text-[var(--text-tertiary)]">
+          Leave it empty to follow the agent’s instructions. To message people, switch on “Message
+          agents and people” below.
+        </span>
+      </label>
+    </div>
+  );
+}
 
 function ScheduleFields({
   t,
@@ -304,7 +499,9 @@ export function TriggersEditor({
         ? [t.databaseId]
         : (t.type === "page_created" || t.type === "page_updated") && t.parentPageId
           ? [t.parentPageId]
-          : [],
+          : t.type === "watch"
+            ? [...t.targets.pageIds, ...t.targets.databaseIds]
+            : [],
     )
     .filter(Boolean);
   const titles = usePageTitles(pageIds);
@@ -312,6 +509,7 @@ export function TriggersEditor({
   const names = {
     teamspace: (id: string) => teamspaces?.find((t) => t.id === id)?.name,
     database: (id: string) => titles[id],
+    page: (id: string) => titles[id],
   };
   const update = (t: AgentTrigger) => onChange(triggers.map((x) => (x.id === t.id ? t : x)));
 
@@ -324,7 +522,14 @@ export function TriggersEditor({
       ) : null}
       {triggers.map((t) => {
         const isOpen = open === t.id;
-        const Icon = t.type === "schedule" ? Clock : t.type === "webhook" ? Webhook : Zap;
+        const Icon =
+          t.type === "schedule"
+            ? Clock
+            : t.type === "webhook"
+              ? Webhook
+              : t.type === "watch"
+                ? Eye
+                : Zap;
         return (
           <div key={t.id} className="rounded-[10px] border border-[var(--border)]">
             <div className="flex items-center">
@@ -355,6 +560,15 @@ export function TriggersEditor({
             {isOpen ? (
               <div className="space-y-3 border-t border-[var(--border)] px-3 py-3">
                 {t.type === "schedule" ? <ScheduleFields t={t} set={update} /> : null}
+                {t.type === "watch" ? (
+                  <WatchFields
+                    t={t}
+                    set={update}
+                    titles={titles}
+                    teamspaceName={names.teamspace}
+                    teamspaces={teamspaces ?? []}
+                  />
+                ) : null}
                 {t.type === "page_created" || t.type === "page_updated" ? (
                   <div className="space-y-2">
                     <label className="block text-[12px] text-[var(--text-secondary)]">
@@ -434,7 +648,7 @@ export function TriggersEditor({
                     conversation.
                   </p>
                 ) : null}
-                {t.type !== "webhook" ? (
+                {t.type !== "webhook" && t.type !== "watch" ? (
                   <label className="block text-[12px] text-[var(--text-secondary)]">
                     {t.type === "schedule" && t.checkIn
                       ? "What to look at (optional)"

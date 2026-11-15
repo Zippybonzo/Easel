@@ -15,6 +15,7 @@ import {
   searchTool,
 } from "./read";
 import { addViewTool, buildStructureTool } from "./structure";
+import { listWatchesTool, stopWatchingTool, watchTool } from "./watch";
 import {
   addPropertiesTool,
   addRowsTool,
@@ -42,6 +43,8 @@ export function builtinTools(input: {
   skills?: SkillDTO[];
   /** The run's model can look at images, which is what offers `view_image`. */
   vision?: boolean;
+  /** Easel Agent answering a person in chat: the run that may set up personal watchers. */
+  personal?: boolean;
 }): { tools: AgentTool[]; webSearch: boolean } {
   const { ai, actor } = input;
   // Guests never get the agent; a run on their behalf can do nothing.
@@ -92,6 +95,11 @@ export function builtinTools(input: {
   const webSearch = want.has("web") && p.webSearch && ai.grant.caps.webSearch;
   // Awareness tools (web pages, images, arithmetic, recent changes, people) come last.
   tools.push(...capabilityTools({ ai, want, webSearch, vision: !!input.vision }));
+  // Watching comes after them: a personal watcher is Easel Agent's own, and needs custom agents.
+  if (input.personal && ai.features.customAgents && want.has("read")) {
+    if (ai.canBuild) tools.push(watchTool);
+    tools.push(listWatchesTool, stopWatchingTool);
+  }
   return { tools, webSearch };
 }
 
