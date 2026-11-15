@@ -12,7 +12,7 @@ import {
 
 vi.mock("next/headers", () => import("./support/next-headers"));
 
-const { runAgent } = await import("@/server/ai/agent/run");
+const { runAgent, stepRetry } = await import("@/server/ai/agent/run");
 const { resolveAi } = await import("@/server/ai/config");
 const { localClear } = await import("@/server/cache/local");
 
@@ -271,8 +271,23 @@ describe("runAgent", () => {
     expect(run.status).toBe("cancelled");
   });
 
+  it("retries a busy model and carries on when it recovers", async () => {
+    stepRetry.delaysMs = [0, 0, 0];
+    const fake = fakeOpenRouter([{ status: 429, error: "slow down" }, { text: "Done." }]);
+    const { events, result } = await drain(await start());
+    expect(fake.requests).toHaveLength(2);
+    expect(result.status).toBe("done");
+    expect(events.some((e) => (e as { t: string }).t === "error")).toBe(false);
+  });
+
   it("surfaces a provider error calmly and records it", async () => {
-    fakeOpenRouter([{ status: 429, error: "slow down" }]);
+    stepRetry.delaysMs = [0, 0, 0];
+    fakeOpenRouter([
+      { status: 429, error: "slow down" },
+      { status: 429, error: "slow down" },
+      { status: 429, error: "slow down" },
+      { status: 429, error: "slow down" },
+    ]);
     const { events, result } = await drain(await start());
     expect(events.at(-1)).toMatchObject({ t: "error", code: "rate_limited" });
     expect(result.status).toBe("error");

@@ -18,6 +18,7 @@ import type { ChatMessage } from "../openrouter";
 import { getSkill } from "../skills";
 import {
   createThread,
+  dropLastExchange,
   fallbackTitle,
   generateTitle,
   requireThread,
@@ -65,6 +66,8 @@ export type ChatTurnInput = {
   mentions?: string[];
   agentId?: string | null;
   effort?: AiEffort | null;
+  /** Sending the last message again: replaces the stored exchange instead of adding to it. */
+  retry?: boolean;
 };
 
 /** The access check a tool would make, for ids the browser sent. */
@@ -134,6 +137,7 @@ export async function prepareChatTurn(input: ChatTurnInput) {
       pageId: page?.id ?? null,
       model: model ?? "",
     });
+  if (input.retry && input.threadId !== "new") await dropLastExchange(thread.id);
   const history = input.threadId === "new" ? [] : await threadHistory(thread.id);
   const userTurn: UserTurn = {
     text: input.prompt,
@@ -157,6 +161,7 @@ export async function* streamChatTurn(
   input: ChatTurnInput,
   prepared: Awaited<ReturnType<typeof prepareChatTurn>>,
   signal: AbortSignal,
+  hooks: { interjections?: () => string[] } = {},
 ): AsyncGenerator<AiStreamEvent> {
   const { ai, actor } = input;
   const { thread, agentId, page } = prepared;
@@ -183,6 +188,7 @@ export async function* streamChatTurn(
           pageId: page?.id ?? null,
           history: prepared.history,
           effort: input.effort ?? undefined,
+          interjections: hooks.interjections,
           signal,
         })
       : runAgent({
@@ -200,6 +206,7 @@ export async function* streamChatTurn(
           pageId: page?.id ?? null,
           maxSteps: input.mode === "research" ? 60 : 30,
           effort: input.effort ?? undefined,
+          interjections: hooks.interjections,
           signal,
         });
     for (;;) {

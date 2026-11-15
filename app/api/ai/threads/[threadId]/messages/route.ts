@@ -1,8 +1,10 @@
 import { AI_EFFORTS } from "@/ai/types";
+import { conflict } from "@/lib/errors";
 import { prepareChatTurn, streamChatTurn } from "@/server/ai/agent/chat";
-import { sseResponse } from "@/server/ai/complete";
+import { SSE_HEADERS, sseResponse } from "@/server/ai/complete";
 import { requireAi } from "@/server/ai/config";
 import { parseBody, route } from "@/server/api/handler";
+import { agentRunStub } from "@/server/durable-objects/client";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
 
@@ -16,6 +18,7 @@ const body = z.object({
   mentions: z.array(z.string().max(64)).max(8).optional(),
   agentId: z.string().max(64).nullable().optional(),
   effort: z.enum(AI_EFFORTS).nullable().optional(),
+  retry: z.boolean().optional(),
 });
 
 /**
@@ -41,9 +44,32 @@ export const POST = route(async (request, { params }) => {
     mentions: input.mentions,
     agentId: input.agentId ?? null,
     effort: input.effort ?? null,
+    retry: input.retry ?? false,
   };
+  // A reply already being written takes extra messages as interjections instead (see
+  // `../interject`); starting a second run beside it would write over the first.
+  if (turn.threadId !== "new") {
+    const live = agentRunStub(turn.threadId);
+    if (live && !turn.retry) {
+      const status = (await (await live.fetch("https://do/status")).json()) as {
+        running?: boolean;
+      };
+      if (status.running) throw conflict("This conversation is still answering.");
+    }
+  }
   // Errors before the stream starts (not your thread, AI off) are ordinary JSON responses.
   const prepared = await prepareChatTurn(turn);
+  // The run happens in the conversation's own object, so a refresh or a closed tab doesn't end
+  // it; this request only watches. (Without the binding it runs inline, tied to this request.)
+  const stub = agentRunStub(prepared.thread.id);
+  if (stub) {
+    const res = await stub.fetch("https://do/start", {
+      method: "POST",
+      body: JSON.stringify({ turn, prepared }),
+    });
+    if (res.status === 409) throw conflict("This conversation is still answering.");
+    return new Response(res.body, { headers: SSE_HEADERS });
+  }
   return sseResponse((signal) => streamChatTurn(turn, prepared, signal), {
     signal: request.signal,
   });

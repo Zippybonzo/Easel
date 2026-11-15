@@ -2,7 +2,7 @@ import { notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import type { AgentTurn, UserTurn } from "@/ui/ai/agent/parts";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { all, db, first } from "../db/client";
 import { type AiThreadKind, aiMessages, aiThreads } from "../db/schema";
 import { compactHistory, forStorage, wellFormed } from "./agent/context";
@@ -211,6 +211,25 @@ export async function deleteThread(
     db().delete(aiMessages).where(eq(aiMessages.threadId, threadId)),
     db().delete(aiThreads).where(eq(aiThreads.id, threadId)),
   ]);
+}
+
+/**
+ * Removes the last exchange (the person's message and the reply to it, if any) so that sending
+ * it again replaces it rather than stacking a second copy on the stored thread.
+ */
+export async function dropLastExchange(threadId: string): Promise<void> {
+  const rows = await db()
+    .select({ id: aiMessages.id, role: aiMessages.role })
+    .from(aiMessages)
+    .where(eq(aiMessages.threadId, threadId))
+    .orderBy(desc(aiMessages.id))
+    .limit(2);
+  const ids: string[] = [];
+  if (rows[0]?.role === "assistant") {
+    ids.push(rows[0].id);
+    if (rows[1]?.role === "user") ids.push(rows[1].id);
+  } else if (rows[0]?.role === "user") ids.push(rows[0].id);
+  if (ids.length) await db().delete(aiMessages).where(inArray(aiMessages.id, ids));
 }
 
 /** Saves the person's message. `context` is what the model was actually sent. */

@@ -227,7 +227,7 @@ export const Composer = forwardRef<
 
   const submit = (text: string, override?: { mode?: "ask" | "research" }) => {
     const prompt = text.trim() || (skill ? `Use the “${skill.name}” skill.` : "");
-    if (!prompt || working || disabled) return;
+    if (!prompt || disabled) return;
     rememberPrompt(prompt);
     onSend({
       prompt,
@@ -514,6 +514,7 @@ export const Composer = forwardRef<
         onEscape={onEscape}
         onKeyDown={onKeyDown}
         working={working}
+        sendWhileWorking
         disabled={disabled}
         autoFocus={autoFocus}
         minRows={minRows}

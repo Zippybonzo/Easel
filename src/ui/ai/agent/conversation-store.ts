@@ -3,7 +3,7 @@
 import { createTypewriter, streamAi } from "@/ai/client";
 import { addSuggestions } from "@/ai/suggestions";
 import { type AiEffort, type AiStreamEvent, isAiEffort } from "@/ai/types";
-import { ApiError, apiGet } from "@/lib/fetcher";
+import { ApiError, apiGet, apiPost } from "@/lib/fetcher";
 import { readStorage, writeStorage } from "@/lib/storage";
 import { useSyncExternalStore } from "react";
 import { refreshAgentUnread } from "./panel-state";
@@ -40,6 +40,8 @@ export type SendInput = {
   mode?: "ask" | "research";
   /** Thinking effort for this message. Null or unset: the workspace's default. */
   effort?: AiEffort | null;
+  /** Set when this sends the last message again, so the server replaces it. */
+  retry?: boolean;
   page?: { id: string; title: string } | null;
   selection?: string | null;
   skill?: { id: string; name: string } | null;
@@ -145,7 +147,7 @@ export class Conversation {
 
   /** Starts over: a new, empty conversation (optionally with a custom agent). */
   reset(agent: AgentInfo | null = null) {
-    this.stop();
+    this.detach();
     this.loadToken++;
     this.set({
       threadId: null,
@@ -160,7 +162,7 @@ export class Conversation {
   /** Opens a stored conversation exactly as it looked. */
   async load(threadId: string) {
     if (this.state.threadId === threadId && this.state.messages.length) return;
-    this.stop();
+    this.detach();
     const token = ++this.loadToken;
     this.set({
       threadId,
@@ -189,6 +191,8 @@ export class Conversation {
       announceThreadsChanged();
       // Opening it marked an agent's messages read.
       void refreshAgentUnread();
+      // Still being answered on the server? Pick the live reply up where it is.
+      void this.attach(threadId, token);
     } catch (error) {
       if (token !== this.loadToken) return;
       this.set({
@@ -201,7 +205,15 @@ export class Conversation {
     }
   }
 
+  /** The person pressed Stop: ends the reply on the server too, not just this view of it. */
   stop() {
+    const threadId = this.state.threadId;
+    if (threadId && this.working) void apiPost(`/api/ai/threads/${threadId}/stop`).catch(() => {});
+    this.detach();
+  }
+
+  /** Stops watching. The reply, if one is running on the server, carries on. */
+  private detach() {
     this.abort?.abort();
     this.abort = null;
   }
@@ -213,11 +225,15 @@ export class Conversation {
     if (messages[messages.length - 1]?.role === "assistant") messages.pop();
     if (messages[messages.length - 1]?.role === "user") messages.pop();
     this.set({ messages });
-    void this.send(this.lastSend);
+    void this.send({ ...this.lastSend, retry: true });
   }
 
   async send(input: SendInput) {
-    if (this.working) return;
+    if (this.working) {
+      // Mid-reply: the agent reads it before its next step rather than it being lost.
+      if (!input.retry && input.prompt.trim()) void this.interject(input.prompt.trim());
+      return;
+    }
     this.lastSend = input;
     const userTurn: UserTurn = {
       text: input.prompt,
@@ -236,6 +252,74 @@ export class Conversation {
         { id: localId("a"), role: "assistant", turn: emptyTurn(), streaming: true },
       ],
     });
+    const url = `/api/ai/threads/${this.state.threadId ?? "new"}/messages`;
+    await this.consume((options) =>
+      streamAi(
+        url,
+        {
+          prompt: input.prompt,
+          model: this.state.agent ? null : (input.model ?? null),
+          mode: input.mode ?? "ask",
+          effort: input.effort ?? null,
+          retry: input.retry ?? false,
+          pageId: input.page?.id ?? null,
+          selection: input.selection ?? null,
+          skillId: input.skill?.id ?? null,
+          mentions: input.mentions?.map((m) => m.id) ?? [],
+          agentId: this.state.agent?.id ?? null,
+        },
+        options,
+      ),
+    );
+  }
+
+  /**
+   * Re-joins a reply that is still being written on the server (after a refresh, or opening a
+   * thread that is mid-answer): the thinking and steps so far replay, then the rest follows.
+   */
+  private async attach(threadId: string, token: number) {
+    if (this.working || token !== this.loadToken) return;
+    const last = this.state.messages[this.state.messages.length - 1];
+    // A stored thread that ends with the person's message is waiting for its answer.
+    if (last?.role !== "user") return;
+    this.set({
+      status: "streaming",
+      messages: [
+        ...this.state.messages,
+        { id: localId("a"), role: "assistant", turn: emptyTurn(), streaming: true },
+      ],
+    });
+    if (token !== this.loadToken) return;
+    await this.consume((options) =>
+      streamAi(`/api/ai/threads/${threadId}/stream`, null, { ...options, method: "GET" }),
+    );
+  }
+
+  /** A message sent while the reply is still being written: it reads it before its next step. */
+  async interject(text: string) {
+    const threadId = this.state.threadId;
+    if (!threadId || !this.working) return;
+    const messages = [...this.state.messages];
+    // Above the reply that is still growing, which is where it will sit once saved.
+    messages.splice(messages.length - 1, 0, {
+      id: localId("u"),
+      role: "user",
+      turn: { text, page: null, selection: null, skill: null, mentions: [], mode: "ask" },
+    });
+    this.set({ messages });
+    try {
+      await apiPost(`/api/ai/threads/${threadId}/interject`, { prompt: text });
+    } catch {
+      // The reply finished a moment before it arrived: send it as a normal message instead.
+      if (!this.working) void this.send({ prompt: text });
+    }
+  }
+
+  private async consume(
+    run: (options: { signal: AbortSignal; onEvent: (event: AiStreamEvent) => void }) => Promise<{
+      finish: string;
+    }>,
+  ) {
     const abort = new AbortController();
     this.abort = abort;
     this.track();
@@ -267,23 +351,17 @@ export class Conversation {
       draining = false;
     };
 
-    const url = `/api/ai/threads/${this.state.threadId ?? "new"}/messages`;
     try {
-      const outcome = await streamAi(
-        url,
-        {
-          prompt: input.prompt,
-          model: this.state.agent ? null : (input.model ?? null),
-          mode: input.mode ?? "ask",
-          effort: input.effort ?? null,
-          pageId: input.page?.id ?? null,
-          selection: input.selection ?? null,
-          skillId: input.skill?.id ?? null,
-          mentions: input.mentions?.map((m) => m.id) ?? [],
-          agentId: this.state.agent?.id ?? null,
-        },
-        { signal: abort.signal, onEvent: (event) => void apply(event) },
-      );
+      const outcome = await run({ signal: abort.signal, onEvent: (event) => void apply(event) });
+      if (outcome.finish === "idle") {
+        // Nothing was running after all: the stored thread is the whole story.
+        typewriter.flush();
+        const messages = [...this.state.messages];
+        const last = messages[messages.length - 1];
+        if (last?.role === "assistant" && !last.turn.parts.length) messages.pop();
+        this.set({ messages });
+        return;
+      }
       if (outcome.finish === "aborted") {
         // Stop means stop: drop whatever text was still queued for typing.
         typewriter.flush();

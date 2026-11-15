@@ -53,6 +53,25 @@ import {
 const DEFAULT_MAX_STEPS = 30;
 const MAX_STEPS_CEILING = 100;
 const MAX_CALLS_PER_STEP = 8;
+/** Extra tries for a model call that fails before it says anything (busy, or a provider hiccup). */
+const STEP_RETRIES = 3;
+/** Pauses before each retry; a test swaps these for zeros. */
+export const stepRetry = { delaysMs: [1000, 2500, 5000] };
+const isTransient = (err: unknown): boolean =>
+  err instanceof AppError && (err.code === "rate_limited" || err.code === "upstream_failed");
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
 /** An identical call may run this many times (between writes) before it is refused. */
 const REPEAT_LIMIT = 2;
 /** Refusals after which the model must answer with what it has. */
@@ -187,6 +206,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
     workspaceId: ai.workspaceId,
     runId,
     agentId: input.agentId ?? null,
+    threadId: input.threadId ?? null,
     pageId: input.pageId ?? null,
     scope: input.scope ?? null,
     depth,
@@ -280,6 +300,14 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
         finish = "budget";
         break;
       }
+      // Anything the person added since the last step goes in as a fresh message, so the model
+      // can change course now rather than after it has finished what it was doing.
+      for (const text of input.interjections?.() ?? []) {
+        messages.push({
+          role: "user",
+          content: `The person sent this while you were working. Take it into account from here:\n\n${text}`,
+        });
+      }
       const lastStep = steps >= maxSteps - 1 || refusals >= REFUSALS_BEFORE_ANSWER;
       steps++;
 
@@ -302,29 +330,39 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       let calls: ToolCall[] = [];
       let stepFinish = "stop";
       let finished = false;
-      try {
-        for await (const event of chatStream(request)) {
-          if (event.type === "text") {
-            stepText += event.delta;
-            yield { t: "text", v: event.delta };
-          } else if (event.type === "reasoning") {
-            yield { t: "reasoning", v: event.delta };
-          } else if (event.type === "citation") {
-            ctx.cite?.({ url: event.url, title: event.title });
-            while (queue.size) yield queue.take() as AiStreamEvent;
-          } else if (event.type === "done") {
-            own = addUsage(own, event.usage);
-            calls = event.toolCalls.filter((c) => c.function.name);
-            stepFinish = event.finish;
-            finished = true;
+      // A busy or briefly failing provider is retried before anything of this step has reached
+      // the person: a run eight steps deep shouldn't die on one 429.
+      for (let attempt = 0; ; attempt++) {
+        let produced = false;
+        try {
+          for await (const event of chatStream(request)) {
+            if (event.type === "text") {
+              produced = true;
+              stepText += event.delta;
+              yield { t: "text", v: event.delta };
+            } else if (event.type === "reasoning") {
+              produced = true;
+              yield { t: "reasoning", v: event.delta };
+            } else if (event.type === "citation") {
+              produced = true;
+              ctx.cite?.({ url: event.url, title: event.title });
+              while (queue.size) yield queue.take() as AiStreamEvent;
+            } else if (event.type === "done") {
+              own = addUsage(own, event.usage);
+              calls = event.toolCalls.filter((c) => c.function.name);
+              stepFinish = event.finish;
+              finished = true;
+            }
           }
+          break;
+        } catch (err) {
+          // Stopped mid-reply: the provider has read the prompt and sent some text, and bills for
+          // both even though it never reported usage. Estimate it rather than record nothing.
+          if (!finished && isAbort(err, signal))
+            own = addUsage(own, estimateUsage(modelRef, messages, stepText));
+          if (produced || signal.aborted || attempt >= STEP_RETRIES || !isTransient(err)) throw err;
+          await sleep(stepRetry.delaysMs[attempt] ?? 4000, signal);
         }
-      } catch (err) {
-        // Stopped mid-reply: the provider has read the prompt and sent some text, and bills for
-        // both even though it never reported usage. Estimate it rather than record nothing.
-        if (!finished && isAbort(err, signal))
-          own = addUsage(own, estimateUsage(modelRef, messages, stepText));
-        throw err;
       }
       if (stepText) textParts.push(stepText);
       if (cites.size && builtin.webSearch && !calls.length && stepText)

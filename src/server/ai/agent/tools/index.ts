@@ -2,6 +2,7 @@ import type { AgentToolset } from "../../../db/schema";
 import type { ResolvedAi } from "../../config";
 import type { SkillDTO } from "../../skills";
 import type { AgentActor, AgentTool } from "../types";
+import { searchMessagesTool } from "./messages";
 import { generateImageTool, notifyTool, useSkillTool } from "./misc";
 import {
   listPagesTool,
@@ -42,7 +43,7 @@ export function builtinTools(input: {
   const p = ai.settings.permissions;
   const tools: AgentTool[] = [];
 
-  if (want.has("search")) tools.push(searchTool);
+  if (want.has("search")) tools.push(searchTool, searchMessagesTool);
   if (want.has("read"))
     tools.push(readPageTool, listPagesTool, queryDatabaseTool, readCommentsTool, readHistoryTool);
   if (want.has("write_pages")) {

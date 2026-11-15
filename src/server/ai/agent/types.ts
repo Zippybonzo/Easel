@@ -30,6 +30,8 @@ export type ToolContext = {
   runId: string;
   /** The custom agent this run belongs to, if any. */
   agentId: string | null;
+  /** The conversation this run belongs to, if it has one. */
+  threadId?: string | null;
   /** The page the person had open when they asked, if any. */
   pageId: string | null;
   scope: AgentScope | null;
@@ -98,6 +100,11 @@ export type RunAgentInput = {
   maxSteps?: number;
   /** Thinking effort for this run. Unset uses the workspace's default ("auto" sends nothing). */
   effort?: AiEffort;
+  /**
+   * Called at the start of every step: messages the person sent while the run was working.
+   * They are shown to the model as new user messages before its next move.
+   */
+  interjections?: () => string[];
   /** Stop once the run has cost this much, whatever the workspace budget says. */
   maxCostMicros?: number;
   parentRunId?: string | null;

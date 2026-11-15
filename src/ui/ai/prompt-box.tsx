@@ -37,6 +37,8 @@ export type AiPromptBoxProps = {
   /** Called for keys the box does not handle itself (arrow keys for a suggestion list, "/"). */
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   working?: boolean;
+  /** Keep sending available while `working` (a message the agent reads mid-reply). */
+  sendWhileWorking?: boolean;
   disabled?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
@@ -69,6 +71,7 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
     onEscape,
     onKeyDown,
     working = false,
+    sendWhileWorking = false,
     disabled = false,
     placeholder = "Ask anything…",
     autoFocus,
@@ -124,7 +127,10 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
     return () => cancelAnimationFrame(id);
   }, [autoFocus]);
 
-  const canSend = !disabled && !working && (allowEmpty || value.trim().length > 0);
+  const canSend =
+    !disabled && (!working || sendWhileWorking) && (allowEmpty || value.trim().length > 0);
+  // Typing while it works turns the stop button into send; clearing the box brings stop back.
+  const sending = working && sendWhileWorking && value.trim().length > 0;
 
   const submit = () => {
     if (!canSend) return;
@@ -177,7 +183,7 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
       </div>
       <div className="flex items-center gap-1 px-2 pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-0.5">{footer}</div>
-        {working && onStop ? (
+        {working && onStop && !sending ? (
           <button
             type="button"
             onClick={onStop}

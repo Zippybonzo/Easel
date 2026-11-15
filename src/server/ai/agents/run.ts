@@ -84,6 +84,8 @@ export type RunCustomAgentInput = {
   maxSteps?: number;
   /** Thinking effort for this run; unset uses the workspace default. */
   effort?: AiEffort;
+  /** Messages the person sent mid-run; see `RunAgentInput.interjections`. */
+  interjections?: () => string[];
 };
 
 /** Runs a custom agent once. The caller decides who it acts as (see ./acting.ts). */
@@ -148,6 +150,7 @@ export async function* runCustomAgent(
       parentRunId: input.parentRunId ?? null,
       depth,
       effort: input.effort,
+      interjections: input.interjections,
       signal: input.signal,
     });
     return result;

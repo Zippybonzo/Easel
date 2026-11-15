@@ -36,6 +36,10 @@ export function buildSystemPrompt(input: PromptInput): string {
     );
 
   const how: string[] = [];
+  if (has(input, "search_messages"))
+    lines.push(
+      "Only your most recent turns are in front of you. When the person mentions something from earlier, or you need a detail you no longer see, use search_messages before saying you don’t remember.",
+    );
   if (has(input, "search"))
     how.push(
       "For anything about the workspace, search before you answer, and read the most relevant pages rather than guessing from snippets. If a search finds nothing, try different words once, then say what you couldn’t find.",

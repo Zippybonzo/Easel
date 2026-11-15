@@ -6,6 +6,12 @@ export function pageDocStub(pageId: string): DurableObjectStub {
   return ns.get(ns.idFromName(pageId));
 }
 
+/** The object that runs (and remembers the live events of) one conversation's agent reply. */
+export function agentRunStub(threadId: string): DurableObjectStub | null {
+  const ns = env().AGENT_RUN;
+  return ns ? ns.get(ns.idFromName(`thread:${threadId}`)) : null;
+}
+
 export function presenceStub(workspaceId: string): DurableObjectStub {
   const ns = env().PRESENCE;
   return ns.get(ns.idFromName(`ws:${workspaceId}`));

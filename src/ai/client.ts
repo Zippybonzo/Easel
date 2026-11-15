@@ -9,38 +9,42 @@ import type { AiStreamEvent, AiUsage } from "./types";
 export type StreamOptions = {
   signal?: AbortSignal;
   onEvent: (event: AiStreamEvent) => void;
+  /** GET re-joins a stream that is already running (no body); the default is POST. */
+  method?: "GET" | "POST";
 };
 
 export type StreamOutcome = {
   /** All `text` events joined. */
   text: string;
   usage: AiUsage | null;
-  finish: Extract<AiStreamEvent, { t: "done" }>["finish"] | "error" | "aborted";
+  finish: Extract<AiStreamEvent, { t: "done" }>["finish"] | "error" | "aborted" | "idle";
   error: { code: string; message: string } | null;
 };
 
 export async function streamAi(
   url: string,
   body: unknown,
-  { signal, onEvent }: StreamOptions,
+  { signal, onEvent, method = "POST" }: StreamOptions,
 ): Promise<StreamOutcome> {
   const outcome: StreamOutcome = { text: "", usage: null, finish: "stop", error: null };
   let res: Response;
   try {
     res = await fetch(url, {
-      method: "POST",
+      method,
       headers: {
         ...workspaceHeaders(),
-        "content-type": "application/json",
+        ...(method === "POST" ? { "content-type": "application/json" } : {}),
         accept: "text/event-stream",
       },
-      body: JSON.stringify(body),
+      body: method === "POST" ? JSON.stringify(body) : undefined,
       signal,
     });
   } catch (error) {
     if ((error as Error)?.name === "AbortError") return { ...outcome, finish: "aborted" };
     throw new ApiError(0, "network", "You appear to be offline. Check your connection and retry.");
   }
+  // Nothing was running to re-join.
+  if (res.status === 204) return { ...outcome, finish: "idle" };
   if (!res.ok || !res.body) {
     const data = (await res.json().catch(() => null)) as {
       error?: { code?: string; message?: string };

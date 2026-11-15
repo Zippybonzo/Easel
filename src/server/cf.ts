@@ -10,6 +10,8 @@ export type EaselEnv = {
   PAGE_DOC: DurableObjectNamespace;
   PRESENCE: DurableObjectNamespace;
   RATE_LIMIT?: DurableObjectNamespace;
+  /** Runs agent replies independently of the browser; absent in some test setups. */
+  AGENT_RUN?: DurableObjectNamespace;
   ASSETS: Fetcher;
   APP_URL: string;
   WORKSPACE_DISCORD_GUILD_ID?: string;

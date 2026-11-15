@@ -111,10 +111,8 @@ export function parseLooseJson<T = unknown>(text: string): T | undefined {
 // ---------------------------------------------------------------------------------------------
 // Streaming to the browser
 
-const encoder = new TextEncoder();
-
-export const sseFrame = (event: AiStreamEvent): Uint8Array =>
-  encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
+export { sseFrame } from "./sse";
+import { sseFrame } from "./sse";
 
 export const SSE_HEADERS = {
   "content-type": "text/event-stream; charset=utf-8",

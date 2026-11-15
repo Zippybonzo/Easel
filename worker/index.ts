@@ -1,6 +1,7 @@
 import handler from "../.open-next/worker.js";
 import { type EaselEnv, runWithEnv } from "../src/server/cf";
 import { runScheduled } from "../src/server/cron";
+import { AgentRun as AgentRunDO } from "../src/server/durable-objects/agent-run";
 import { PageDocument as PageDocumentDO } from "../src/server/durable-objects/page-document";
 import { RateLimiter as RateLimiterDO } from "../src/server/durable-objects/rate-limiter";
 import { WorkspacePresence as WorkspacePresenceDO } from "../src/server/durable-objects/workspace-presence";
@@ -33,6 +34,7 @@ export default {
 export class PageDocument extends PageDocumentDO {}
 export class WorkspacePresence extends WorkspacePresenceDO {}
 export class RateLimiter extends RateLimiterDO {}
+export class AgentRun extends AgentRunDO {}
 
 // OpenNext's ISR revalidation queue. The previous wrapper loaded it with
 // Function("return import(p)"), which workerd refuses (no code generation from strings),
