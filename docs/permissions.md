@@ -27,6 +27,13 @@ Updates, Trash and workspace exports all follow this rule. Notifications, inbox 
 guest list do too: nobody is told about, or shown the title of, a page they can't open. Moving a
 page into your Private makes you its private owner.
 
+An AI agent's own page (`parent_type = 'agent'`: its personality and memory) is neither private nor
+in a teamspace, so it follows the ordinary rows above. It is made with these shares: the creator of
+a custom agent at `full`, a workspace-visible agent or Easel Agent shared with everyone at `view`,
+and nothing else for a private agent. Owners and admins therefore open every agent's page by role,
+a private agent's included, exactly as they open any page that isn't someone's Private page. People
+with edit access edit it like any page; the share dialog changes who may read it.
+
 Access requests go to the people closest to the page who have `full` on it: anyone it's shared
 with at `full`, the creators of it and its parents, and its teamspace's owners. Workspace owners
 and admins are asked only when none of those can approve. A private page's request reaches only

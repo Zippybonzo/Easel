@@ -57,6 +57,13 @@ import { openThreadCount } from "./comments";
 
 export type PageRow = typeof pages.$inferSelect;
 
+/**
+ * An agent's own page (personality and memory). It lives and dies with its agent, so the things
+ * that would move it, copy it or put it in Trash by itself refuse it here, in the query layer,
+ * whichever route or AI tool asked.
+ */
+export const isAgentPage = (page: { parentType: string }): boolean => page.parentType === "agent";
+
 export type CreatePageInput = {
   parentType: "teamspace" | "page" | "database" | "workspace_private";
   parentId: string | null;
@@ -124,7 +131,7 @@ const PAGE_COUNT_TTL_MS = 5 * 60_000;
 
 async function livePageCount(workspaceId: string, cap: number): Promise<number> {
   const counted = await first<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM (SELECT 1 FROM pages WHERE workspace_id = ? AND kind IN ('page','database') AND archived = 0 LIMIT ?)",
+    "SELECT COUNT(*) AS n FROM (SELECT 1 FROM pages WHERE workspace_id = ? AND kind IN ('page','database') AND parent_type <> 'agent' AND archived = 0 LIMIT ?)",
     [workspaceId, cap],
   );
   return counted?.n ?? 0;
@@ -312,6 +319,8 @@ export async function movePage(
   actorId: string,
 ): Promise<PageRow> {
   const page = await requirePage(pageId);
+  if (isAgentPage(page) || target.parentType === "agent")
+    throw badRequest("An agent’s page can’t be moved. It stays with its agent.");
   if (target.parentId === pageId) throw badRequest("A page cannot be moved inside itself");
   const { teamspaceId, databaseId, workspaceId } = await resolveParent(
     target.parentType,
@@ -400,10 +409,18 @@ export async function archivePage(
   pageId: string,
   actorId: string,
   archived = true,
-  options: { quiet?: boolean } = {},
+  options: {
+    quiet?: boolean;
+    /** Set only by archiving or restoring the agent itself: its page goes where it goes. */
+    withAgent?: boolean;
+  } = {},
 ): Promise<void> {
   const target = await getPage(pageId);
-  if (!archived && target?.workspaceId && target.archived)
+  if (target && isAgentPage(target) && !options.withAgent)
+    throw badRequest(
+      "An agent’s page can’t be moved to Trash or restored on its own. It follows its agent.",
+    );
+  if (!archived && target?.workspaceId && target.archived && !(target && isAgentPage(target)))
     await assertPageCapacity(target.workspaceId);
   const now = nowIso();
   await db()
@@ -417,12 +434,14 @@ export async function archivePage(
       updatedAt: now,
     })
     .where(eq(pages.id, pageId));
-  await recordActivity({
-    actorId,
-    pageId,
-    kind: archived ? "page.archived" : "page.restored",
-    payload: {},
-  });
+  // An agent's page going with its agent is the agent's news, not an entry in Updates.
+  if (!(target && isAgentPage(target)))
+    await recordActivity({
+      actorId,
+      pageId,
+      kind: archived ? "page.archived" : "page.restored",
+      payload: {},
+    });
   await enqueue({ type: "archive_subtree", pageId, archived, actorId });
   await enqueue({ type: "index_page", pageId });
   // Tabs already open on this page stop (or resume) writing; new ones are admitted read-only.
@@ -505,6 +524,8 @@ export async function duplicatePage(
   } = {},
 ): Promise<PageRow> {
   const source = await requirePage(pageId);
+  if (isAgentPage(source))
+    throw badRequest("An agent’s page can’t be duplicated. Each agent has just the one.");
   if (source.workspaceId)
     await assertPageCapacity(
       source.workspaceId,
@@ -889,7 +910,7 @@ export async function recordVisit(userId: string, pageId: string): Promise<void>
  */
 export async function recentPages(userId: string, limit: number, workspaceId: string) {
   return all<any>(
-    `SELECT p.id, p.title, p.first_line, p.icon_json, p.cover_json, p.kind, p.teamspace_id, v.visited_at,
+    `SELECT p.id, p.title, p.first_line, p.icon_json, p.cover_json, p.kind, p.parent_type, p.teamspace_id, v.visited_at,
             p.last_edited_at, p.last_edited_by, COALESCE(u.global_name, u.username) AS editor_name
      FROM page_visits v JOIN pages p ON p.id = v.page_id
      LEFT JOIN users u ON u.id = p.last_edited_by
@@ -971,7 +992,7 @@ export async function favoritePages(userId: string, workspaceId: string) {
   // CROSS JOIN pins the join order: without fresh statistics SQLite preferred walking
   // every live page in the workspace (workspace_id, archived) and probing favorites.
   return all<any>(
-    `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, f.sort_index FROM page_favorites f
+    `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.parent_type, f.sort_index FROM page_favorites f
      CROSS JOIN pages p ON p.id = f.page_id
      WHERE f.user_id = ? AND p.workspace_id = ? AND p.archived = 0 ORDER BY f.sort_index`,
     [userId, workspaceId],
@@ -1061,7 +1082,7 @@ export async function pageChromeState(
 export async function trashedPages(workspaceId: string, limit = 200) {
   return all<any>(
     `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.archived_at, p.archived_by, p.teamspace_id, p.parent_id, p.parent_type
-     FROM pages p WHERE p.workspace_id = ? AND p.archived = 1 AND p.deleted_permanently_at IS NULL
+     FROM pages p WHERE p.workspace_id = ? AND p.archived = 1 AND p.deleted_permanently_at IS NULL AND p.parent_type <> 'agent'
      AND (p.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM pages pp WHERE pp.id = p.parent_id AND pp.archived = 1))
      ORDER BY p.archived_at DESC LIMIT ?`,
     [workspaceId, limit],

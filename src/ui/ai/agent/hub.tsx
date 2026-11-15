@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { AiMark, AiUnavailable } from "..";
 import { useWorkspace } from "../../app/providers";
 import { EaselAgentFace } from "../agent-avatar";
+import { EaselAgentPageCard } from "../agents/agent-page-card";
 import { Composer, type ComposerHandle } from "./composer";
 import { Conversation, liveConversation, useConversation } from "./conversation-store";
 import { ConversationView } from "./conversation-view";
@@ -143,6 +144,7 @@ export function AgentHub({
           onOpen={(thread) => router.push(workspacePath(workspace.slug, `ai/chat/${thread.id}`))}
         />
       </section>
+      <EaselAgentPageCard />
       <WatchingList />
     </div>
   );

@@ -7,6 +7,8 @@ import { db } from "../../db/client";
 import { aiActions, aiRuns } from "../../db/schema";
 import { resolvePagePermission } from "../../permissions";
 import { getWorkspaceById } from "../../tenancy/workspaces";
+import { idsInText } from "../agents/page-memory";
+import { type RunPage, loadRunPage } from "../agents/page-run";
 import { bill, providerUserId, streamErrorEvent } from "../complete";
 import {
   type ChatMessage,
@@ -170,6 +172,12 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
   const actions: ActionRow[] = [];
   const details: string[] = [];
 
+  // Every page this run has read or been shown. `remember` checks it (see `memoryGuard`), and a
+  // run used as a sub-agent hands it back so its caller counts that reading as its own.
+  const readPageIds = new Set<string>();
+  // The agent's own page, once loaded, and whether its notes went into the prompt.
+  let runPage: RunPage | null = null;
+
   const result = (): RunResult => ({
     runId,
     status,
@@ -178,6 +186,11 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
     usage: total(),
     steps,
     error,
+    readPageIds: [
+      ...readPageIds,
+      // What this agent remembers is something it has read, and its answer may carry it.
+      ...(runPage?.prompt?.notes.length ? [runPage.pageId] : []),
+    ],
   });
 
   if (depth > MAX_AGENT_DEPTH) {
@@ -212,8 +225,15 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
   knownUrls.addText(input.instructions);
   knownUrls.addText(ai.settings.instructions);
   knownUrls.addMessages(input.history);
+  // The page the person had open, and any page id in what the model is handed (the prompt, a
+  // trigger's description of what changed, earlier turns with their tool results), counts as read.
+  if (input.pageId) readPageIds.add(input.pageId);
+  idsInText(input.prompt, readPageIds);
+  idsInText(JSON.stringify(input.history ?? []), readPageIds);
   const ctx: ToolContext = {
     knownUrls,
+    trigger: input.trigger,
+    readPageIds,
     ai,
     actor,
     workspaceId: ai.workspaceId,
@@ -229,6 +249,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       extra = addUsage(extra, usage);
     },
     cite: (source) => {
+      if (source.pageId) readPageIds.add(source.pageId);
       const key = source.pageId ? `p:${source.pageId}` : `u:${source.url ?? source.title}`;
       const known = cites.get(key);
       if (known) return known;
@@ -252,10 +273,24 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       input.toolsets.length && actor.role !== "guest"
         ? await listSkills(ai, actor.user.id).catch(() => [])
         : [];
+    // The agent's own page: its personality and memory for the prompt, and whether it may write
+    // to it. Easel Agent has one per workspace; a custom agent has its own (a draft has none).
+    runPage =
+      input.kind === "custom_agent" && !input.agentId
+        ? null
+        : await loadRunPage({
+            ai,
+            actor,
+            agentId: input.agentId || null,
+            trigger: input.trigger,
+            depth,
+          });
+    ctx.memoryPageId = runPage?.memory ? runPage.pageId : null;
     const builtin = builtinTools({
       ai,
       actor,
       toolsets: input.toolsets,
+      memory: !!runPage?.memory,
       skills,
       vision: ai.grant.models.find((m) => m.id === input.model)?.vision === true,
       // Easel Agent in a chat, where a person is asking: the only place a watch can be set up.
@@ -306,6 +341,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       skills: skills.map((s) => ({ name: s.name, description: s.description })),
       house: ai.settings.instructions,
       instructions: input.instructions,
+      agentPage: runPage?.prompt ?? null,
     });
     const messages: ChatMessage[] = [
       { role: "system", content: system },
@@ -538,6 +574,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
         };
         try {
           const out = await tool.run(args, { ...ctx, emit });
+          if (out.target && !out.isError) targets.push(out.target);
           const content = capText(out.content || "(no output)", TOOL_RESULT_CAP);
           // Links in what a tool read (a page, a row, a search result, a fetched page) may be
           // followed; only what the model itself sees counts, so it's taken after the cap.

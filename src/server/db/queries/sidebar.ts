@@ -49,6 +49,14 @@ export type SidebarTree = {
   onboarding?: OnboardingPrefs;
 };
 
+/**
+ * An agent's own page (its personality and memory) is opened from its agent, never from the
+ * sidebar, so it is left out of Favourites and Recents (and of Shared, in SQL). The place column
+ * is dropped again so these lists keep reading as they always have.
+ */
+const withoutAgentPages = (rows: any[]): any[] =>
+  rows.filter((r) => r.parent_type !== "agent").map(({ parent_type: _place, ...rest }) => rest);
+
 const toNode = (r: any): SidebarNode => ({
   id: r.id,
   title: r.title ?? "",
@@ -164,13 +172,15 @@ export async function sidebarTree(ctx: WorkspaceContext): Promise<SidebarTree> {
       `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.parent_id, p.parent_type, p.sort_index,
         (EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.archived = 0) OR ${hasPinnedViews("p")}) AS has_children
        FROM pages p JOIN page_shares s ON s.page_id = p.id
-       WHERE p.workspace_id = ? AND p.archived = 0 AND s.subject_type = 'user' AND s.subject_id = ? AND s.inherited = 0
+       WHERE p.workspace_id = ? AND p.archived = 0 AND p.parent_type <> 'agent' AND s.subject_type = 'user' AND s.subject_id = ? AND s.inherited = 0
        ORDER BY p.sort_index`,
       [ctx.workspace.id, user.id],
     ).then((rows) => rows.map(toNode)),
-    favoritePages(user.id, ctx.workspace.id).then((rows) => visibleNodes(rows.map(toNode))),
+    favoritePages(user.id, ctx.workspace.id).then((rows) =>
+      visibleNodes(withoutAgentPages(rows).map(toNode)),
+    ),
     recentPages(user.id, RECENT_LIMIT, ctx.workspace.id).then((rows) =>
-      visibleNodes(rows.map(toNode)),
+      visibleNodes(withoutAgentPages(rows).map(toNode)),
     ),
     readUserPrefs(user.id).catch(() => null),
   ]);

@@ -47,6 +47,13 @@ source of truth, mirrored as BlockNote JSON in `page_documents.snapshot_json`. O
 references the rest of the system needs (linked pages, embedded databases, attached files)
 are extracted into `page_block_index`.
 
+A page's `parent_type` is `teamspace`, `page`, `database`, `workspace_private` or `agent`. An `agent`
+page is where an AI agent keeps its personality and memory: `parent_id` is the custom agent's id (or
+`easel` for Easel Agent, one per workspace), `teamspace_id` and `created_by` are null, and its id is
+derived from the workspace and the agent so that making it twice at once makes it once. It never
+appears in the sidebar, can't be moved, duplicated, made a template or put in Trash on its own, and
+goes to Trash and comes back with its agent.
+
 ## Page look and layout
 
 How a page looks lives in three places, all copied by duplicate and by database templates:

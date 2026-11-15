@@ -8,6 +8,7 @@ import { pageChildren, recentPages } from "../../../db/queries/pages";
 import { loadRows, queryRows } from "../../../db/queries/rows";
 import { listVersions, versionDetail } from "../../../db/queries/versions";
 import type { Block } from "../../../export/markdown";
+import { collectSyncedRefs } from "../../../export/synced";
 import { filterVisiblePageIds } from "../../../permissions";
 import { breadcrumbPaths, searchPages } from "../../../search";
 import type { AgentTool, ToolContext } from "../types";
@@ -158,6 +159,8 @@ export const readPageTool: AgentTool = {
       page.databaseId ? rowProperties(page.id, page.databaseId, ctx) : Promise.resolve(""),
     ]);
     const path = (paths.get(page.id) ?? []).map((s) => s.title).join(" / ");
+    // A synced block shows its source's words, so the source counts as read (see `memoryGuard`).
+    for (const ref of collectSyncedRefs(blocks as Block[])) ctx.readPageIds?.add(ref.pageId);
     const body = blocksForModel(blocks as Block[], args.block_ids === true);
     const offset = int(args.offset, 0, 0, 10_000_000);
     const part = window(body, offset);
@@ -223,6 +226,8 @@ export const listPagesTool: AgentTool = {
         continue;
       if (!(await inScope(ctx, ref))) continue;
       out.push({ id: row.id, title: row.title || "Untitled", kind: row.kind });
+      // Their titles are now in front of the model (see `memoryGuard`).
+      ctx.readPageIds?.add(row.id);
     }
     return {
       content: out.length

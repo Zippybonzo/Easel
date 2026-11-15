@@ -54,6 +54,20 @@ export type ToolContext = {
    * `view_image` open only these. Unset outside the loop (a test calling a tool directly).
    */
   knownUrls?: KnownUrls;
+  /** What started this run. A run another agent started may not write to the agent's memory. */
+  trigger?: AiRunTrigger;
+  /**
+   * The agent's own page, set only when this run may remember and forget (see
+   * `agents/page-run.ts`). `remember` and `forget` act on this page and no other.
+   */
+  memoryPageId?: string | null;
+  /**
+   * Every page this run has read or been shown: cited sources, the page the person had open,
+   * page ids in the prompt and the earlier turns, and what a sub-agent read. `remember` is
+   * refused when anyone who can open the agent's page can't open one of these. Unset outside the
+   * loop (a test calling a tool directly).
+   */
+  readPageIds?: Set<string>;
 };
 
 export type ToolResult = {
@@ -68,6 +82,8 @@ export type ToolResult = {
    * attaches these as one user message right after the step's tool results.
    */
   images?: string[];
+  /** The page this call changed, for `ai_actions`, when it isn't one its arguments name. */
+  target?: { type: string; id: string };
 };
 
 export type AgentTool = {
@@ -145,6 +161,8 @@ export type RunResult = {
   usage: AiUsage;
   steps: number;
   error: string | null;
+  /** Pages the run read, so a caller that used it as a sub-agent counts them as its own reading. */
+  readPageIds?: string[];
 };
 
 /** How deep sub-agents may nest. An agent calling itself in a loop stops here. */

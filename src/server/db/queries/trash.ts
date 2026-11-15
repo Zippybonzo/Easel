@@ -45,7 +45,7 @@ export async function visibleTrash(
       `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.archived_at, p.archived_by, p.teamspace_id,
               p.parent_id, p.parent_type, p.created_by, NULL AS location, NULL AS teamspace_name,
               CASE WHEN p.archived_by = ? THEN 'You' ELSE COALESCE(u.global_name, u.username) END AS archived_by_name
-       FROM pages p LEFT JOIN users u ON u.id = p.archived_by WHERE p.workspace_id = ? AND p.archived = 1 AND p.deleted_permanently_at IS NULL
+       FROM pages p LEFT JOIN users u ON u.id = p.archived_by WHERE p.workspace_id = ? AND p.archived = 1 AND p.deleted_permanently_at IS NULL AND p.parent_type <> 'agent'
        AND (p.parent_id IS NULL OR NOT EXISTS (SELECT 1 FROM pages pp WHERE pp.id = p.parent_id AND pp.archived = 1))
        ORDER BY p.archived_at DESC, p.id LIMIT ? OFFSET ?`,
       [user.id, workspaceId, batch, offset],

@@ -19,6 +19,7 @@ import { AgentAvatarPicker, defaultAgentIcon } from "../agent-avatar";
 import { ModelPicker } from "../model-picker";
 import { AgentActivity } from "./activity";
 import { AgentIcon } from "./agent-icon";
+import { AgentPageCard } from "./agent-page-card";
 import {
   AGENT_LIMITS,
   AGENT_TOOLSETS,
@@ -422,6 +423,8 @@ export function AgentEditor({
           className="min-h-[220px] text-[15px] leading-[24px]"
         />
       </Section>
+
+      {id ? <AgentPageCard agentId={id} name={draft.name} icon={draft.icon} /> : null}
 
       <Section
         id="s-triggers"

@@ -4,6 +4,7 @@ import type { SkillDTO } from "../../skills";
 import type { AgentActor, AgentTool } from "../types";
 import { capabilityTools } from "./capabilities";
 import { addCommentTool } from "./comments";
+import { forgetTool, rememberTool } from "./memory";
 import { searchMessagesTool } from "./messages";
 import { generateImageTool, notifyTool, useSkillTool } from "./misc";
 import {
@@ -45,6 +46,8 @@ export function builtinTools(input: {
   vision?: boolean;
   /** Easel Agent answering a person in chat: the run that may set up personal watchers. */
   personal?: boolean;
+  /** The run has a page of its own it may write notes to (see `agents/page-run.ts`). */
+  memory?: boolean;
 }): { tools: AgentTool[]; webSearch: boolean } {
   const { ai, actor } = input;
   // Guests never get the agent; a run on their behalf can do nothing.
@@ -100,6 +103,8 @@ export function builtinTools(input: {
     if (ai.canBuild) tools.push(watchTool);
     tools.push(listWatchesTool, stopWatchingTool);
   }
+  // Memory comes last of all: the agent's own notes on its own page, wherever its toolsets end.
+  if (input.memory && p.editPages) tools.push(rememberTool, forgetTool);
   return { tools, webSearch };
 }
 

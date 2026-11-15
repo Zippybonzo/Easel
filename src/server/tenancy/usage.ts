@@ -9,7 +9,7 @@ export async function rollupUsage(day: string): Promise<void> {
        (workspace_id, day, pages, databases, database_rows, files, storage_bytes, doc_bytes,
         members, guests, active_1d, active_30d, edits, created_at)
      SELECT w.id, ?1,
-       (SELECT COUNT(*) FROM pages p WHERE p.workspace_id = w.id AND p.archived = 0 AND p.kind = 'page' AND p.parent_type <> 'database'),
+       (SELECT COUNT(*) FROM pages p WHERE p.workspace_id = w.id AND p.archived = 0 AND p.kind = 'page' AND p.parent_type NOT IN ('database', 'agent')),
        (SELECT COUNT(*) FROM pages p WHERE p.workspace_id = w.id AND p.archived = 0 AND p.kind = 'database'),
        (SELECT COUNT(*) FROM pages p WHERE p.workspace_id = w.id AND p.archived = 0 AND p.parent_type = 'database'),
        (SELECT COUNT(*) FROM files f WHERE f.workspace_id = w.id AND f.kind = 'upload' AND f.status = 'ready'),

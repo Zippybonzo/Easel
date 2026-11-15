@@ -97,12 +97,18 @@ export async function versionBeforeEdit(ctx: ToolContext, pageId: string): Promi
 
 export type LiveResult = { applied: number; missing: string[]; watching: boolean };
 
-/** Applies `ops` to the live page, paced with a cursor when someone is watching. */
+/**
+ * Applies `ops` to the live page, paced with a cursor when someone is watching. `asAgent` records
+ * the edit as the agent's own, with no person as its editor: for an agent's own page, where the
+ * acting person is only whoever happened to start the run.
+ */
 export async function writeLive(
   ctx: ToolContext,
   pageId: string,
   ops: BlockOp[],
+  options: { asAgent?: boolean } = {},
 ): Promise<LiveResult> {
+  const actorId = options.asAgent ? null : ctx.actor.user.id;
   const steps = paceOps(ops);
   const presence = {
     id: `ai:${ctx.runId}`,
@@ -115,21 +121,21 @@ export async function writeLive(
     out.applied += r.applied;
     out.missing.push(...r.missing);
   };
-  const first = await applyDocumentOps(pageId, steps[0] ?? [], ctx.actor.user.id, presence);
+  const first = await applyDocumentOps(pageId, steps[0] ?? [], actorId, presence);
   take(first);
   out.watching = first.watching;
   const rest = steps.slice(1);
   try {
     if (!rest.length) return out;
     if (!first.watching) {
-      take(await applyDocumentOps(pageId, rest.flat(), ctx.actor.user.id, null));
+      take(await applyDocumentOps(pageId, rest.flat(), actorId, null));
       return out;
     }
     const gap = Math.max(60, Math.min(250, Math.floor(PACE_BUDGET_MS / rest.length)));
     for (const step of rest) {
       if (ctx.signal.aborted) break;
       await sleep(gap, ctx.signal);
-      take(await applyDocumentOps(pageId, step, ctx.actor.user.id, presence));
+      take(await applyDocumentOps(pageId, step, actorId, presence));
     }
     return out;
   } finally {

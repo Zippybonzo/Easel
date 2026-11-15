@@ -24,7 +24,7 @@ export async function liveUsage(workspaceIds: string[]): Promise<Map<string, Liv
   for (const slice of chunked(workspaceIds, 90))
     for (const row of await all<LiveUsage>(
       `SELECT w.id AS workspace_id,
-         (SELECT COUNT(*) FROM pages p WHERE p.workspace_id = w.id AND p.archived = 0 AND p.kind = 'page' AND p.parent_type <> 'database') AS pages,
+         (SELECT COUNT(*) FROM pages p WHERE p.workspace_id = w.id AND p.archived = 0 AND p.kind = 'page' AND p.parent_type NOT IN ('database', 'agent')) AS pages,
          (SELECT COUNT(*) FROM pages p WHERE p.workspace_id = w.id AND p.archived = 0 AND p.parent_type = 'database') AS database_rows,
          (SELECT COALESCE(SUM(f.size), 0) FROM files f WHERE f.workspace_id = w.id AND f.kind = 'upload' AND f.status = 'ready') AS storage_bytes,
          (SELECT COUNT(*) FROM workspace_members m WHERE m.workspace_id = w.id AND m.status = 'active' AND m.role <> 'guest') AS members,

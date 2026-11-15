@@ -21,6 +21,7 @@ import type { WorkspaceContext } from "../../tenancy/context";
 import { roleAtLeast } from "../../tenancy/membership";
 import { type ResolvedAi, requireAi, requireBuilder } from "../config";
 import { EVENT_CACHE_KEY, NAMES_CACHE_PREFIX } from "./events-cache";
+import { ensureAgentPage, ownerOfAgent, setAgentPageArchived, syncAgentPage } from "./page";
 import { nextRunFor, validTimezone } from "./schedule";
 
 export type AgentRow = typeof AgentsTable.$inferSelect;
@@ -733,6 +734,9 @@ export async function createAgent(
   };
   await db().insert(aiAgents).values(row);
   invalidateAgentEvents();
+  // Its page for personality and memory, made now so it is there to open. A failure here is not
+  // the agent's: the page is made again the first time it is needed.
+  await ensureAgentPage(ownerOfAgent(row)).catch((e) => console.error("agent page not made", e));
   return row;
 }
 
@@ -798,7 +802,10 @@ export async function updateAgent(
     .set(set)
     .where(and(eq(aiAgents.id, row.id), eq(aiAgents.workspaceId, ctx.workspace.id)));
   invalidateAgentEvents();
-  return { ...row, ...set } as AgentRow;
+  const saved = { ...row, ...set } as AgentRow;
+  // Its page follows the name, the emoji and who the agent is shared with.
+  await syncAgentPage(row, saved, ctx.user.id).catch((e) => console.error("agent page sync", e));
+  return saved;
 }
 
 export async function setAgentEnabled(
@@ -831,6 +838,10 @@ export async function archiveAgent(
     })
     .where(and(eq(aiAgents.id, row.id), eq(aiAgents.workspaceId, ctx.workspace.id)));
   invalidateAgentEvents();
+  // Its page goes to Trash and comes back with it.
+  await setAgentPageArchived(ctx.workspace.id, row.id, archived, ctx.user.id).catch((e) =>
+    console.error("agent page archive", e),
+  );
 }
 
 export async function duplicateAgent(

@@ -75,6 +75,7 @@ export async function runDailyCron(): Promise<Record<string, number>> {
   const toPurge = await all<{ id: string }>(
     `SELECT p.id FROM pages p JOIN workspace w ON w.id = p.workspace_id
      WHERE p.archived = 1 AND p.archived_at IS NOT NULL AND p.archived_at < ? AND w.status = 'active'
+       AND p.parent_type <> 'agent'
      LIMIT 500`,
     [cutoff],
   );

@@ -340,7 +340,8 @@ export function filterConditions(
     conditions.push("p.teamspace_id = ?");
     params.push(options.teamspaceId);
   } else if (options.privateOnly) {
-    conditions.push("p.teamspace_id IS NULL");
+    // An agent's own page has no teamspace either, but it is no one's private page.
+    conditions.push("p.teamspace_id IS NULL AND p.parent_type <> 'agent'");
   }
   if (options.withinPageId) {
     conditions.push(

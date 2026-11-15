@@ -1,0 +1,218 @@
+"use client";
+
+import { useAi } from "@/ai/context";
+import { ApiError, apiGet } from "@/lib/fetcher";
+import type { AgentPageDTO } from "@/server/ai/agents/page-summary";
+import { Button } from "@/ui/button";
+import { ScrollText } from "@/ui/icons";
+import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { AgentIcon } from "./agent-icon";
+
+/**
+ * Where a person gets to an agent's own page, the one its personality and memory live in.
+ *
+ *   AgentPageCard        the “Personality and memory” section of the agent editor
+ *   EaselAgentPageCard   the same for Easel Agent, on the AI hub
+ *   AgentPageButton      the agent panel's header
+ *
+ * The page itself is an ordinary page (editing, history, comments and the Share dialog all
+ * work), so these only fetch where it is, show a short preview and open it.
+ */
+
+type State =
+  | { status: "loading" }
+  | { status: "ready"; page: AgentPageDTO }
+  | { status: "failed"; message: string };
+
+const endpointFor = (agentId: string | null) =>
+  agentId ? `/api/ai/agents/${agentId}/page` : "/api/ai/agent-page";
+
+/** The page's id and preview for an agent (null: Easel Agent), made on the server if need be. */
+function useAgentPage(agentId: string | null, enabled = true): State & { reload: () => void } {
+  const [state, setState] = useState<State>({ status: "loading" });
+  const load = useCallback(async () => {
+    try {
+      const res = await apiGet<{ page: AgentPageDTO | null }>(endpointFor(agentId));
+      setState(
+        res.page
+          ? { status: "ready", page: res.page }
+          : { status: "failed", message: "This agent has no page yet." },
+      );
+    } catch (e) {
+      setState({
+        status: "failed",
+        message: e instanceof ApiError ? e.message : "The page couldn’t be loaded.",
+      });
+    }
+  }, [agentId]);
+  useEffect(() => {
+    if (enabled) void load();
+  }, [enabled, load]);
+  return { ...state, reload: () => void load() };
+}
+
+const notesLabel = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
+
+/** What the page holds, in a couple of lines: how it should sound and what it has kept. */
+function Preview({ page }: { page: AgentPageDTO }) {
+  if (!page.canOpen)
+    return (
+      <p className="text-[13px] leading-[19px] text-[var(--text-secondary)]">
+        This page isn’t shared with you.
+      </p>
+    );
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p
+        className={
+          page.personality
+            ? "line-clamp-3 text-[13px] leading-[19px] text-[var(--text-primary)]"
+            : "text-[13px] leading-[19px] text-[var(--text-tertiary)]"
+        }
+      >
+        {page.personality || "No personality written yet."}
+      </p>
+      <p className="text-[12px] leading-[18px] text-[var(--text-secondary)]">
+        {page.notes ? (
+          <>
+            {notesLabel(page.notes)} in memory
+            {page.latest ? <span className="text-[var(--text-tertiary)]"> · latest: </span> : null}
+            {page.latest ? (
+              <span className="text-[var(--text-tertiary)]">
+                {page.latest.length > 90 ? `${page.latest.slice(0, 89)}…` : page.latest}
+              </span>
+            ) : null}
+          </>
+        ) : (
+          "Nothing in memory yet."
+        )}
+      </p>
+    </div>
+  );
+}
+
+function OpenPage({ page, label }: { page: AgentPageDTO; label?: string }) {
+  const router = useRouter();
+  if (!page.canOpen) return null;
+  return (
+    <Button size="md" variant="outline" onClick={() => router.push(`/${page.pageId}`)}>
+      {label ?? (page.canEdit ? "Open page" : "Read page")}
+    </Button>
+  );
+}
+
+/** The agent editor's “Personality and memory” section. Only for an agent that has been saved. */
+export function AgentPageCard({
+  agentId,
+  name,
+  icon,
+}: { agentId: string; name: string; icon: string | null }) {
+  const state = useAgentPage(agentId);
+  const who = name.trim() || "This agent";
+  return (
+    <section
+      aria-labelledby="s-page"
+      className="border-t border-[var(--border)] py-6 first:border-t-0 first:pt-0"
+    >
+      <h2 id="s-page" className="text-[15px] font-semibold leading-[22px]">
+        Personality and memory
+      </h2>
+      <p className="mb-3 mt-0.5 max-w-[56ch] text-[13px] leading-[19px] text-[var(--text-secondary)]">
+        {who} keeps a page of its own and reads it every time it works. Write its tone, voice and
+        quirks under Personality; Memory is what it chooses to keep, which you can edit too.
+      </p>
+      <div className="flex items-start gap-3 rounded-[12px] border border-[var(--border)] p-3">
+        <AgentIcon icon={icon} seed={agentId} size={32} className="mt-0.5 shrink-0" />
+        <div className="min-w-0 flex-1">
+          {state.status === "ready" ? (
+            <Preview page={state.page} />
+          ) : (
+            <p className="text-[13px] leading-[19px] text-[var(--text-tertiary)]">
+              {state.status === "loading" ? "Loading…" : state.message}
+            </p>
+          )}
+        </div>
+        {state.status === "ready" ? <OpenPage page={state.page} /> : null}
+        {state.status === "failed" ? (
+          <Button size="md" variant="outline" onClick={state.reload}>
+            Try again
+          </Button>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Easel Agent's page, on the AI hub: one for the workspace, which every member can read and
+ * admins can edit. Drawn only where Easel Agent is on.
+ */
+export function EaselAgentPageCard() {
+  const ai = useAi();
+  const allowed = ai.can("agent");
+  const state = useAgentPage(null, allowed);
+  if (!allowed || state.status === "failed") return null;
+  return (
+    <section aria-labelledby="easel-page" className="mt-12">
+      <h2
+        id="easel-page"
+        className="mb-2 px-2 text-[12px] font-medium text-[var(--text-secondary)]"
+      >
+        Personality and memory
+      </h2>
+      <div className="flex items-start gap-3 rounded-[12px] border border-[var(--border)] p-3">
+        <ScrollText size={18} className="mt-0.5 shrink-0 text-[var(--text-tertiary)]" />
+        <div className="min-w-0 flex-1">
+          {state.status === "ready" ? (
+            <>
+              <Preview page={state.page} />
+              <p className="mt-1.5 text-[12px] leading-[18px] text-[var(--text-tertiary)]">
+                {state.page.canEdit
+                  ? "Easel Agent reads this page whenever it works for anyone here. You can edit it."
+                  : "Easel Agent reads this page whenever it works for anyone here. Workspace admins edit it."}
+              </p>
+            </>
+          ) : (
+            <p className="text-[13px] text-[var(--text-tertiary)]">Loading…</p>
+          )}
+        </div>
+        {state.status === "ready" ? <OpenPage page={state.page} /> : null}
+      </div>
+    </section>
+  );
+}
+
+/** “Personality and memory” in the agent panel's header: opens the page of whoever is answering. */
+export function AgentPageButton({ agentId }: { agentId: string | null }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [opening, setOpening] = useState(false);
+  const open = async () => {
+    setOpening(true);
+    try {
+      const res = await apiGet<{ page: AgentPageDTO | null }>(endpointFor(agentId));
+      if (res.page?.canOpen) router.push(`/${res.page.pageId}`);
+      else toast("That page isn’t shared with you.", { tone: "error" });
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "The page couldn’t be opened.", { tone: "error" });
+    } finally {
+      setOpening(false);
+    }
+  };
+  return (
+    <Tooltip label="Personality and memory">
+      <button
+        type="button"
+        aria-label="Personality and memory"
+        disabled={opening}
+        onClick={() => void open()}
+        className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] disabled:opacity-40"
+      >
+        <ScrollText size={16} />
+      </button>
+    </Tooltip>
+  );
+}

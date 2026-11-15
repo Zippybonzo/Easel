@@ -304,6 +304,8 @@ export const recentActivityTool: AgentTool = {
       ))
         databases.set(d.id, d.title || "Untitled");
 
+    // Their titles and changes are now in front of the model (see `memoryGuard`).
+    for (const c of kept) ctx.readPageIds?.add(c.page.id);
     const items = kept.map((c) => {
       const kind = c.page.kind === "database" ? "database" : c.page.database_id ? "row" : "page";
       return {
