@@ -452,7 +452,7 @@ function Loaded({
                 }}
                 options={SORTS.filter(
                   // With nothing typed there is nothing to match: the default order is newest.
-                  (s) => s.value !== "newest" || !!filters.query.trim(),
+                  (s) => s.value !== "newest" || !!filters.query.trim() || sort === "newest",
                 ).map((s) => ({
                   value: s.value,
                   label: s.value === "relevance" && !filters.query.trim() ? "Newest" : s.label,
