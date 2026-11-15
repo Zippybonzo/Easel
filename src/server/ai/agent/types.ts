@@ -92,6 +92,8 @@ export type RunAgentInput = {
   toolsets: AgentToolset[];
   /** Tools beyond the built-in ones: tool connections, sub-agents. */
   extraTools?: AgentTool[];
+  /** Built-in tools to leave out of an otherwise full toolset (by name). */
+  omitTools?: string[];
   agentId?: string | null;
   /**
    * What the agent calls itself: a custom agent's own name. Unset means "Easel Agent" for the

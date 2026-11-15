@@ -1,6 +1,6 @@
 "use client";
 
-import { createTypewriter, streamAi } from "@/ai/client";
+import { browserTimeZone, createTypewriter, streamAi } from "@/ai/client";
 import { openAgent } from "@/ai/open";
 import { ApiError } from "@/lib/fetcher";
 import { ArrowRight } from "@/ui/icons";
@@ -52,7 +52,7 @@ export function AskAnswer({
     );
     void streamAi(
       "/api/ai/ask",
-      { question },
+      { question, timeZone: browserTimeZone() },
       {
         signal: abort.signal,
         onEvent: (event) => {

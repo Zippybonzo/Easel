@@ -14,6 +14,7 @@ import { breadcrumbPaths, searchPages } from "../../../search";
 import type { AgentTool, ToolContext } from "../types";
 import {
   ToolError,
+  canReachPage,
   hitAllowed,
   iconText,
   inScope,
@@ -156,7 +157,7 @@ export const readPageTool: AgentTool = {
     const n = cite(ctx, { id: page.id, title: page.title, icon: iconText(page.icon) });
     const [paths, blocks, props] = await Promise.all([
       breadcrumbPaths(ctx.actor.user, ctx.workspaceId, [page.id]),
-      pageBlocks(page.id, ctx.actor.user, ctx.workspaceId),
+      pageBlocks(page.id, ctx.actor.user, ctx.workspaceId, (id) => canReachPage(ctx, id)),
       page.databaseId ? rowProperties(page.id, page.databaseId, ctx) : Promise.resolve(""),
     ]);
     const path = (paths.get(page.id) ?? []).map((s) => s.title).join(" / ");
@@ -387,6 +388,11 @@ export const queryDatabaseTool: AgentTool = {
     if (args.sort && typeof args.sort === "object") {
       const s = args.sort as { property?: unknown; direction?: unknown };
       const prop = findProp(props, s.property);
+      // A sort that names nothing real must not quietly come back unsorted.
+      if (!prop && str(s.property, 80))
+        throw new ToolError(
+          `No property named “${str(s.property, 80)}” to sort by. Properties: ${props.map((p) => p.name).join(", ")}.`,
+        );
       if (prop)
         sorts.push({ property: prop.id, direction: s.direction === "desc" ? "desc" : "asc" });
     }
@@ -421,7 +427,8 @@ export const queryDatabaseTool: AgentTool = {
 
 export const readCommentsTool: AgentTool = {
   name: "read_comments",
-  description: "Reads the comment threads on a page: who said what, when, and whether resolved.",
+  description:
+    "Reads the comment threads on a page: each thread's id, who said what, when, and whether it is resolved. Replies are indented under their thread.",
   parameters: {
     type: "object",
     properties: { page_id: { type: "string" } },
@@ -432,15 +439,24 @@ export const readCommentsTool: AgentTool = {
   label: () => "Reading comments",
   async run(args, ctx) {
     const { page } = await requirePageAccess(ctx, args.page_id, "view", { allowArchived: true });
-    const comments = (await listComments(page.id)).slice(-60);
+    const stored = await listComments(page.id);
+    const comments = stored.slice(-60);
     if (!comments.length) return { content: `No comments on “${page.title}”.`, detail: "None" };
-    cite(ctx, { id: page.id, title: page.title, icon: iconText(page.icon) });
+    const n = cite(ctx, { id: page.id, title: page.title, icon: iconText(page.icon) });
+    // A thread's first comment is the one whose id is the thread's id. The app's replies carry
+    // only the thread id, so `parentCommentId` cannot tell a reply from a thread.
     const lines = comments.map((c) => {
       const text = inlineToPlain(c.body).replace(/\s+/g, " ").slice(0, 400);
-      return `${c.parentCommentId ? "  ↳ " : "- "}${c.author?.name ?? "Someone"} (${c.createdAt.slice(0, 10)}${c.resolved && !c.parentCommentId ? ", resolved" : ""}): ${text}`;
+      const root = c.id === c.threadId;
+      const flags = `${c.createdAt.slice(0, 10)}${root && c.resolved ? ", resolved" : ""}`;
+      return `${root ? `- [thread ${c.threadId}] ` : "  ↳ "}${c.author?.name ?? "Someone"} (${flags}): ${text}`;
     });
     return {
-      content: `Comments on “${page.title}”:\n${lines.join("\n")}`,
+      content: `Comments on “${page.title}”${n ? ` [${n}]` : ""}:\n${lines.join("\n")}${
+        stored.length > comments.length
+          ? `\n[Showing the latest ${comments.length} of ${stored.length} comments.]`
+          : ""
+      }`,
       detail: plural(comments.length, "comment"),
     };
   },
@@ -466,7 +482,11 @@ export const readHistoryTool: AgentTool = {
       if (!version) throw new ToolError("No version with that id on this page.");
       const text = window(blocksForModel(version.blocks as Block[], false), 0);
       return {
-        content: `# ${version.title || page.title} (version of ${version.createdAt.slice(0, 16).replace("T", " ")}, by ${version.author?.name ?? "someone"})\n\n${text.text}`,
+        content: `# ${version.title || page.title} (version of ${version.createdAt.slice(0, 16).replace("T", " ")}, by ${version.author?.name ?? "someone"})\n\n${text.text}${
+          text.nextOffset !== null
+            ? "\n\n[Only the first part of this version is shown. Read the current page to compare the rest.]"
+            : ""
+        }`,
         detail: version.createdAt.slice(0, 10),
       };
     }

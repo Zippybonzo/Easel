@@ -6,6 +6,18 @@ import type { AiStreamEvent, AiUsage } from "./types";
  * `AiStreamEvent` protocol, so the editor, the agent and AI blocks all read it through here.
  */
 
+/**
+ * The browser's IANA time zone ("Europe/London"), sent with a message so the agent's "today"
+ * and "this week" are the person's own. Null where the browser won't say.
+ */
+export function browserTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
+
 export type StreamOptions = {
   signal?: AbortSignal;
   onEvent: (event: AiStreamEvent) => void;

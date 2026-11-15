@@ -241,7 +241,11 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
         : [];
     const builtin = builtinTools({ ai, actor, toolsets: input.toolsets, skills });
     const tools = new Map<string, AgentTool>();
-    for (const tool of [...builtin.tools, ...(input.extraTools ?? [])])
+    const omitted = new Set(input.omitTools ?? []);
+    for (const tool of [
+      ...builtin.tools.filter((t) => !omitted.has(t.name)),
+      ...(input.extraTools ?? []),
+    ])
       if (/^[a-z0-9_]{1,64}$/.test(tool.name) && !tools.has(tool.name)) tools.set(tool.name, tool);
     const definitions: Tool[] = [...tools.values()].map(
       (tool): FunctionTool => ({
@@ -290,6 +294,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
     const modelRef = ai.grant.models.find((m) => m.id === input.model);
     const seen = new Map<string, number>();
     let refusals = 0;
+    let nudged = false;
 
     // ---- The loop.
     for (;;) {
@@ -371,6 +376,24 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       if (cites.size && builtin.webSearch && !calls.length && stepText)
         actions.push(actionRow(ctx, "web_search", "external", null, "Searched the web"));
 
+      // Some models end a run of tool calls with an empty message, which would leave the person
+      // with steps and no answer. Ask once for the reply; the nudge is not kept in the thread.
+      if (
+        !calls.length &&
+        !nudged &&
+        !lastStep &&
+        stepFinish !== "length" &&
+        !textParts.join("").trim() &&
+        turn.some((m) => m.role === "tool")
+      ) {
+        nudged = true;
+        messages.push({
+          role: "user",
+          content: "You haven’t written a reply yet. Using what you found, answer the person now.",
+        });
+        continue;
+      }
+
       const assistant: ChatMessage = {
         role: "assistant",
         content: stepText || null,
@@ -418,9 +441,34 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
           targets: [],
         });
 
+      // What a finished call leaves behind for `ai_runs` and `ai_actions`. Recorded as each call
+      // completes, not after the whole step: if the person stops the run while a later write is
+      // still going, the writes that already landed are still in the activity log.
+      let wrote = false;
+      const record = (outcome: CallOutcome) => {
+        if (!outcome.tool || outcome.isError) return;
+        if (outcome.detail) details.push(outcome.detail);
+        if (outcome.tool.kind === "read") return;
+        wrote = true;
+        const target =
+          outcome.targets[0] ??
+          idArg(outcome.args, "page_id", "page") ??
+          idArg(outcome.args, "database_id", "database");
+        actions.push(
+          actionRow(
+            ctx,
+            outcome.tool.name,
+            outcome.tool.kind,
+            target,
+            (outcome.detail ?? outcome.tool.label(outcome.args)).slice(0, 300),
+          ),
+        );
+      };
+
       const execute = async (call: ToolCall): Promise<void> => {
         const outcome = await runCall(call);
         outcomes.set(call.id, outcome);
+        record(outcome);
       };
 
       const runCall = async (call: ToolCall): Promise<CallOutcome> => {
@@ -521,34 +569,14 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       if (failure) throw failure;
 
       // Results go back in the order the model asked, whatever order they finished in.
-      let wrote = false;
       for (const call of calls) {
-        const outcome = outcomes.get(call.id);
         const message: ChatMessage = {
           role: "tool",
           tool_call_id: call.id,
-          content: outcome?.content ?? "Not run.",
+          content: outcomes.get(call.id)?.content ?? "Not run.",
         };
         messages.push(message);
         turn.push(message);
-        if (!outcome?.tool || outcome.isError) continue;
-        if (outcome.detail) details.push(outcome.detail);
-        if (outcome.tool.kind !== "read") {
-          wrote = true;
-          const target =
-            outcome.targets[0] ??
-            idArg(outcome.args, "page_id", "page") ??
-            idArg(outcome.args, "database_id", "database");
-          actions.push(
-            actionRow(
-              ctx,
-              outcome.tool.name,
-              outcome.tool.kind,
-              target,
-              (outcome.detail ?? outcome.tool.label(outcome.args)).slice(0, 300),
-            ),
-          );
-        }
       }
       // A write changes what a repeated read would return, so repeats are fair again.
       if (wrote) seen.clear();
