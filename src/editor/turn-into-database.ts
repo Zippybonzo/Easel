@@ -20,7 +20,7 @@ export const canTurnIntoDatabase = (blocks: any[]) => !!databaseDraft(blocks);
 export async function turnIntoDatabase(
   editor: any,
   blocks: any[],
-  context: { pageId: string | null; toast: ToastFn },
+  context: { pageId: string | null; toast: ToastFn; title?: string },
 ): Promise<void> {
   const { pageId, toast } = context;
   if (!pageId || !blocks.length) return;
@@ -28,7 +28,7 @@ export async function turnIntoDatabase(
   try {
     previous = editor.getPrevBlock?.(blocks[0].id);
   } catch {}
-  const draft = databaseDraft(blocks, titleAbove(previous));
+  const draft = databaseDraft(blocks, context.title || titleAbove(previous));
   if (!draft) return;
   const ids: string[] = blocks.map((block) => block.id);
   const original = JSON.parse(JSON.stringify(blocks));

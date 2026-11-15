@@ -23,7 +23,12 @@ export const OPEN_DATABASE_TEMPLATES_EVENT = "easel:open-database-templates";
 
 export type DatabaseTemplateTarget =
   | { pageId: string }
-  | { parentType: "teamspace" | "page" | "workspace_private"; parentId: string | null };
+  | {
+      parentType: "teamspace" | "page" | "workspace_private";
+      parentId: string | null;
+      /** A blank database just made here, which a template takes the place of if untouched. */
+      replaces?: string;
+    };
 
 export function openDatabaseTemplates(target: DatabaseTemplateTarget) {
   window.dispatchEvent(new CustomEvent(OPEN_DATABASE_TEMPLATES_EVENT, { detail: target }));

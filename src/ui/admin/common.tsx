@@ -107,7 +107,7 @@ export function FilterTabs({
   tabs,
 }: {
   label: string;
-  tabs: readonly { label: string; href: string; active: boolean }[];
+  tabs: readonly { label: string; href: string; active: boolean; count?: number }[];
 }) {
   return (
     <nav aria-label={label} className="flex flex-wrap items-center gap-0.5">
@@ -124,6 +124,11 @@ export function FilterTabs({
           )}
         >
           {tab.label}
+          {tab.count ? (
+            <span className="ml-1.5 text-[12px] font-normal tabular-nums text-[var(--text-tertiary)]">
+              {tab.count.toLocaleString("en-US")}
+            </span>
+          ) : null}
         </Link>
       ))}
     </nav>

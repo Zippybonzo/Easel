@@ -1,5 +1,6 @@
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { createWorkspaceRequest, listUserRequests } from "@/server/tenancy/requests";
+import { getWorkspaceById } from "@/server/tenancy/workspaces";
 import { z } from "zod";
 
 export const GET = route(async () => {
@@ -25,5 +26,18 @@ export const POST = route(async (request) => {
     ...body,
     guildId: body.guildId ?? null,
   });
-  return json({ request: created }, { status: 201 });
+  // Approved on the spot when the platform allows it: the dialog then offers to open it.
+  const workspace =
+    created.status === "approved" && created.workspaceId
+      ? await getWorkspaceById(created.workspaceId)
+      : null;
+  return json(
+    {
+      request: created,
+      workspace: workspace
+        ? { id: workspace.id, slug: workspace.slug, name: workspace.name }
+        : null,
+    },
+    { status: 201 },
+  );
 });

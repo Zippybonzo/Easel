@@ -8,12 +8,16 @@ import {
   Section,
   Sparkline,
   Stat,
+  When,
   formatBytes,
   formatNumber,
+  userLabel,
 } from "@/ui/admin/common";
-import { Table, Td, Th, Tr, smallLinkClass } from "@/ui/admin/table";
+import { AdminChrome } from "@/ui/admin/shell";
+import { Table, Td, Th, Tr, linkClass, outlineLinkClass } from "@/ui/admin/table";
 import { WorkspaceControls } from "@/ui/admin/workspace-controls";
-import { ChevronLeft } from "@/ui/icons";
+import { ArrowUpRight } from "@/ui/icons";
+import { WorkspaceIcon } from "@/ui/onboarding/workspace-icon";
 import Link from "next/link";
 
 export const metadata = { title: "Workspace" };
@@ -25,104 +29,175 @@ export default async function WorkspaceDetailPage({ params }: { params: Promise<
     getAdminWorkspace(id),
     listAudit({ workspaceId: id, limit: 10 }),
   ]);
-  const { workspace: ws, usage, quotas, members } = detail;
+  const { workspace: ws, usage, quotas, members, live } = detail;
   const latest = usage[usage.length - 1];
+  const now = {
+    pages: latest?.pages ?? live?.pages,
+    storage: latest?.storage_bytes ?? live?.storage_bytes,
+    members: latest?.members ?? live?.members,
+    active30: latest?.active_30d ?? live?.active_30d,
+  };
+  const owners = members.filter((m) => m.role === "owner");
   return (
     <>
+      <AdminChrome
+        trail={[
+          { title: "Workspaces", href: "/admin/workspaces" },
+          { title: ws.name, href: `/admin/workspaces/${ws.id}` },
+        ]}
+      />
       <PageHeader
         title={
           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <WorkspaceIcon
+              name={ws.name}
+              iconFileId={ws.iconFileId}
+              guildIcon={ws.discordGuildIcon}
+              size={32}
+            />
             <span className="min-w-0 break-words">{ws.name}</span>
             <Badge>{ws.status}</Badge>
           </span>
         }
         description={
           <>
-            <span className="font-mono text-[13px]">{ws.slug}</span>
-            {ws.discordGuildName ? ` · ${ws.discordGuildName}` : ""}
-            {ws.statusReason ? ` · ${ws.statusReason}` : ""}
+            <span className="font-mono text-[13px]">/w/{ws.slug}</span>
+            {ws.discordGuildName ? ` · Discord: ${ws.discordGuildName}` : " · Invite links"}
+            {owners.length ? ` · Owner: ${owners.map((o) => userLabel(o)).join(", ")}` : ""}
+            {" · Created "}
+            <When at={ws.createdAt} />
           </>
         }
         actions={
-          <Link href="/admin/workspaces" className={smallLinkClass}>
-            <ChevronLeft size={14} aria-hidden />
-            All workspaces
-          </Link>
+          ws.status === "active" ? (
+            <a href={`/w/${ws.slug}`} className={outlineLinkClass}>
+              Open
+              <ArrowUpRight size={14} aria-hidden />
+            </a>
+          ) : undefined
         }
       />
 
-      <Section title="Usage">
+      {ws.status !== "active" ? (
+        <p
+          role="status"
+          className={`mb-8 rounded-[10px] px-3 py-2.5 text-[14px] leading-[20px] [text-wrap:pretty] ${ws.status === "deleted" ? "bg-[var(--color-bg-red)]" : "bg-[var(--color-bg-orange)]"}`}
+        >
+          <span className="font-medium">{ws.status === "suspended" ? "Suspended" : "Deleted"}</span>{" "}
+          <When at={ws.statusChangedAt} />
+          {ws.statusReason ? ` · ${ws.statusReason}` : ""}.{" "}
+          {ws.status === "suspended"
+            ? "Members see a notice instead of their pages until you restore it."
+            : "Members have lost access. Restore it below before its data is removed for good."}
+        </p>
+      ) : null}
+
+      <Section title={latest ? `Usage · as of ${latest.day}` : "Usage · counted just now"}>
         <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat
             label="Pages"
-            value={formatNumber(latest?.pages)}
+            value={formatNumber(now.pages)}
             hint={`of ${formatNumber(quotas.maxPages)}`}
           />
           <Stat
             label="Storage"
-            value={formatBytes(latest?.storage_bytes)}
+            value={formatBytes(now.storage)}
             hint={`of ${formatBytes(quotas.storageBytes)}`}
           />
           <Stat
             label="Members"
-            value={formatNumber(latest?.members)}
+            value={formatNumber(now.members)}
             hint={`of ${formatNumber(quotas.maxMembers)}`}
           />
-          <Stat label="Active, 30 days" value={formatNumber(latest?.active_30d)} />
+          <Stat label="Active, 30 days" value={formatNumber(now.active30)} />
         </div>
-        <div className="mb-6 grid gap-4 sm:grid-cols-2">
-          <div>
-            <div className="mb-1 text-[12px] font-medium text-[var(--text-secondary)]">
-              Pages, last 30 days
+        {usage.length > 1 ? (
+          <div className="mb-6 grid gap-4 sm:grid-cols-2">
+            <div>
+              <div className="mb-1 text-[12px] font-medium text-[var(--text-secondary)]">
+                Pages, last 30 days
+              </div>
+              <Sparkline values={usage.map((u) => u.pages)} label="Pages over the last 30 days" />
             </div>
-            <Sparkline values={usage.map((u) => u.pages)} label="Pages over the last 30 days" />
-          </div>
-          <div>
-            <div className="mb-1 text-[12px] font-medium text-[var(--text-secondary)]">
-              Storage, last 30 days
+            <div>
+              <div className="mb-1 text-[12px] font-medium text-[var(--text-secondary)]">
+                Storage, last 30 days
+              </div>
+              <Sparkline
+                values={usage.map((u) => u.storage_bytes)}
+                label="Storage over the last 30 days"
+              />
             </div>
-            <Sparkline
-              values={usage.map((u) => u.storage_bytes)}
-              label="Storage over the last 30 days"
-            />
           </div>
-        </div>
+        ) : null}
         {usage.length ? (
-          <Table className="max-h-[320px]">
+          <details className="group">
+            <summary className="easel-hover inline-flex h-7 cursor-pointer select-none items-center rounded-[8px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
+              Daily numbers
+            </summary>
+            <Table className="mt-2 max-h-[320px]">
+              <thead>
+                <tr>
+                  <Th>Day</Th>
+                  <Th className="text-right">Pages</Th>
+                  <Th className="text-right">Rows</Th>
+                  <Th className="text-right">Files</Th>
+                  <Th className="text-right">Storage</Th>
+                  <Th className="text-right">Members</Th>
+                  <Th className="text-right">Guests</Th>
+                  <Th className="text-right">Active 1d</Th>
+                  <Th className="text-right">Active 30d</Th>
+                  <Th className="text-right">Edits</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...usage].reverse().map((u) => (
+                  <Tr key={u.day}>
+                    <Td className="whitespace-nowrap text-[var(--text-secondary)]">
+                      <time dateTime={u.day}>{u.day}</time>
+                    </Td>
+                    <Td className="text-right">{formatNumber(u.pages)}</Td>
+                    <Td className="text-right">{formatNumber(u.database_rows)}</Td>
+                    <Td className="text-right">{formatNumber(u.files)}</Td>
+                    <Td className="whitespace-nowrap text-right">{formatBytes(u.storage_bytes)}</Td>
+                    <Td className="text-right">{formatNumber(u.members)}</Td>
+                    <Td className="text-right">{formatNumber(u.guests)}</Td>
+                    <Td className="text-right">{formatNumber(u.active_1d)}</Td>
+                    <Td className="text-right">{formatNumber(u.active_30d)}</Td>
+                    <Td className="text-right">{formatNumber(u.edits)}</Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          </details>
+        ) : null}
+      </Section>
+
+      <Section title={`People · ${members.length}${members.length === 200 ? "+" : ""}`}>
+        {members.length ? (
+          <Table className="max-h-[360px]">
             <thead>
               <tr>
-                <Th>Day</Th>
-                <Th className="text-right">Pages</Th>
-                <Th className="text-right">Rows</Th>
-                <Th className="text-right">Files</Th>
-                <Th className="text-right">Storage</Th>
-                <Th className="text-right">Members</Th>
-                <Th className="text-right">Guests</Th>
-                <Th className="text-right">Active 1d</Th>
-                <Th className="text-right">Active 30d</Th>
-                <Th className="text-right">Edits</Th>
+                <Th>Person</Th>
+                <Th>Role</Th>
               </tr>
             </thead>
             <tbody>
-              {[...usage].reverse().map((u) => (
-                <Tr key={u.day}>
-                  <Td className="whitespace-nowrap text-[var(--text-secondary)]">
-                    <time dateTime={u.day}>{u.day}</time>
+              {members.map((m) => (
+                <Tr key={m.user_id}>
+                  <Td className="max-w-[320px] truncate">
+                    <Link href={`/admin/users/${m.user_id}`} className={linkClass}>
+                      {userLabel(m)}
+                    </Link>
                   </Td>
-                  <Td className="text-right">{formatNumber(u.pages)}</Td>
-                  <Td className="text-right">{formatNumber(u.database_rows)}</Td>
-                  <Td className="text-right">{formatNumber(u.files)}</Td>
-                  <Td className="whitespace-nowrap text-right">{formatBytes(u.storage_bytes)}</Td>
-                  <Td className="text-right">{formatNumber(u.members)}</Td>
-                  <Td className="text-right">{formatNumber(u.guests)}</Td>
-                  <Td className="text-right">{formatNumber(u.active_1d)}</Td>
-                  <Td className="text-right">{formatNumber(u.active_30d)}</Td>
-                  <Td className="text-right">{formatNumber(u.edits)}</Td>
+                  <Td className="capitalize text-[var(--text-secondary)]">{m.role}</Td>
                 </Tr>
               ))}
             </tbody>
           </Table>
-        ) : null}
+        ) : (
+          <p className="text-[13px] text-[var(--text-secondary)]">No active members.</p>
+        )}
       </Section>
 
       <WorkspaceControls

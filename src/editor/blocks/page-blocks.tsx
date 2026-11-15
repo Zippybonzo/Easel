@@ -2,10 +2,12 @@
 
 import { debounce } from "@/lib/debounce";
 import { ApiError, apiGet } from "@/lib/fetcher";
+import { pageTitleText } from "@/lib/page-title";
 import { announceNavigation } from "@/ui/app/nav-intent";
 import { FileText, Link2, Lock, Search } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
+import { PageTitle } from "@/ui/page-title";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { Skeleton } from "@/ui/skeleton";
 import { defaultProps } from "@blocknote/core";
@@ -18,6 +20,8 @@ import { useEaselEditorContext } from "./editor-context";
 type PageRef = {
   id: string;
   title: string;
+  /** The body's first line, which names an untitled page (muted). */
+  firstLine?: string;
   icon: any;
   kind: "page" | "database";
   archived?: boolean;
@@ -150,7 +154,15 @@ function PageLinkInner({
         }`}
         title={page?.archived ? "This page is in the trash" : undefined}
       >
-        {(page ? page.title : title) || "Untitled"}
+        {page ? (
+          <PageTitle
+            title={page.title}
+            firstLine={page.firstLine}
+            mutedClassName="text-[var(--text-secondary)]"
+          />
+        ) : (
+          title || "Untitled"
+        )}
       </span>
       {variant === "link" ? (
         <span className="easel-hover-reveal shrink-0 whitespace-nowrap text-[12px] text-[var(--text-tertiary)]">
@@ -430,7 +442,7 @@ function PageEmbedPreview({ pageId }: { pageId: string }) {
       contentEditable={false}
       role="link"
       tabIndex={0}
-      aria-label={`Open ${page?.title || "Untitled"}`}
+      aria-label={`Open ${pageTitleText(page?.title, page?.firstLine)}`}
       onClick={() => {
         announcePageRef(page);
         router.push(`/${pageId}`);
@@ -445,7 +457,11 @@ function PageEmbedPreview({ pageId }: { pageId: string }) {
     >
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2">
         <PageIcon icon={page?.icon} size={18} kind={page?.kind ?? "page"} />
-        <span className="min-w-0 truncate font-medium">{page?.title || "Untitled"}</span>
+        <PageTitle
+          title={page?.title}
+          firstLine={page?.firstLine}
+          className="min-w-0 truncate font-medium"
+        />
       </div>
       <div className="max-h-[220px] overflow-hidden px-3 py-2">
         {lines === null ? (
@@ -483,14 +499,18 @@ export const Breadcrumb = createReactBlockSpec(
   { type: "breadcrumb", propSchema: { ...defaultProps }, content: "none" },
   {
     render: () => {
-      const [crumbs, setCrumbs] = useState<{ id: string; title: string }[] | null>(null);
+      const [crumbs, setCrumbs] = useState<
+        { id: string; title: string; firstLine?: string }[] | null
+      >(null);
       useEffect(() => {
         const pageId = /^\/([0-9A-HJKMNP-TV-Z]{26})/.exec(location.pathname)?.[1];
         if (!pageId) {
           setCrumbs([]);
           return;
         }
-        apiGet<{ ancestors: { id: string; title: string }[] }>(`/api/pages/${pageId}/breadcrumbs`)
+        apiGet<{ ancestors: { id: string; title: string; firstLine?: string }[] }>(
+          `/api/pages/${pageId}/breadcrumbs`,
+        )
           .then((r) => setCrumbs(r.ancestors))
           .catch(() => setCrumbs([]));
       }, []);
@@ -514,7 +534,7 @@ export const Breadcrumb = createReactBlockSpec(
                   href={`/${c.id}`}
                   className="max-w-[240px] truncate rounded-[4px] px-1 py-0.5 transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 >
-                  {c.title || "Untitled"}
+                  <PageTitle title={c.title} firstLine={c.firstLine} />
                 </a>
               </span>
             ))

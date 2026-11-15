@@ -4,6 +4,7 @@ import * as encoding from "lib0/encoding";
 import * as awarenessProtocol from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
+import { firstLineOf } from "../../lib/page-title";
 import type { EaselEnv } from "../cf";
 import { captureSessionVersion } from "../db/queries/version-capture";
 import { type ReminderRow, reminderStatements } from "../reminders/extract";
@@ -108,6 +109,8 @@ export class PageDocument extends DurableObject<EaselEnv> {
   // Set while the page is in Trash, so tabs that were open before it was trashed stop writing.
   private archived = false;
   private seeded = false;
+  /** Set once a snapshot held anything: a page that ever had a body is never discarded as unused. */
+  private hadContent = false;
   private lastVersionAt = 0;
   private hadEditors = false;
   private lastEditor: string | null = null;
@@ -159,6 +162,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
         "archived",
         "seeded",
         "occupiedAt",
+        "hadContent",
       ]);
       this.occupiedAt = (meta.get("occupiedAt") as number | undefined) ?? 0;
       this.pageId = (meta.get("pageId") as string | undefined) ?? null;
@@ -167,6 +171,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
       this.locked = (meta.get("locked") as boolean | undefined) ?? false;
       this.archived = (meta.get("archived") as boolean | undefined) ?? false;
       this.seeded = (meta.get("seeded") as boolean | undefined) ?? false;
+      this.hadContent = (meta.get("hadContent") as boolean | undefined) ?? false;
       this.alarmAt = (await this.ctx.storage.getAlarm()) ?? 0;
     });
   }
@@ -528,6 +533,19 @@ export class PageDocument extends DurableObject<EaselEnv> {
       await this.writeSnapshot(true);
       this.releaseDoc();
       return Response.json({ ok: true });
+    }
+    if (url.pathname.endsWith("/discard-check")) {
+      const body = (await request.json()) as { pageId?: string; creatorId?: string };
+      if (!body.pageId || !body.creatorId)
+        return Response.json({ ok: false, reason: "bad-request" }, { status: 400 });
+      try {
+        return Response.json(await this.discardCheck(body.pageId, body.creatorId));
+      } catch (e) {
+        if (e instanceof WorkspaceUnavailable)
+          return Response.json({ ok: false, reason: "unavailable" }, { status: 404 });
+        console.error("discard check failed", e);
+        return Response.json({ ok: false, reason: "unavailable" }, { status: 503 });
+      }
     }
     if (url.pathname.endsWith("/archived")) {
       const body = (await request.json()) as { archived: boolean };
@@ -993,6 +1011,7 @@ export class PageDocument extends DurableObject<EaselEnv> {
     // JSON string and the binary state all at once.
     let snapshotJson: string;
     let plainText: string;
+    let firstLine: string;
     let entries: ReturnType<typeof extractBlockIndex>;
     const reminders: ReminderRow[] = [];
     let blank: boolean;
@@ -1001,12 +1020,14 @@ export class PageDocument extends DurableObject<EaselEnv> {
       blank = isBlankDocument(blocks);
       snapshotJson = JSON.stringify(blocks);
       plainText = blocksToPlainText(blocks).slice(0, PLAIN_TEXT_LIMIT);
+      firstLine = firstLineOf(blocks);
       entries = extractBlockIndex(blocks, reminders).slice(0, BLOCK_INDEX_LIMIT);
     }
     if (blank && (await this.wouldBlankStoredContent(doc, pageId))) {
       console.error("refusing to replace stored content with a blank document", pageId);
       return;
     }
+    if (!blank) await this.markHadContent();
     const [textHash, blockIndexHash, remindersHash] = await Promise.all([
       fingerprint(plainText),
       fingerprint(JSON.stringify(entries)),
@@ -1052,9 +1073,9 @@ export class PageDocument extends DurableObject<EaselEnv> {
           ]
         : []),
       this.env.DB.prepare(
-        `UPDATE pages SET last_edited_at = ?, last_edited_by = COALESCE(?, last_edited_by), updated_at = ?
+        `UPDATE pages SET last_edited_at = ?, last_edited_by = COALESCE(?, last_edited_by), updated_at = ?, first_line = ?
          WHERE id = ? AND workspace_id IN (SELECT id FROM workspace WHERE status = 'active')`,
-      ).bind(now, lastEditor, now, pageId),
+      ).bind(now, lastEditor, now, firstLine, pageId),
       ...(remindersChanged ? reminderStatements(this.env.DB, pageId, reminders) : []),
     ]);
     if (!written[0]?.meta?.changes) {
@@ -1104,6 +1125,50 @@ export class PageDocument extends DurableObject<EaselEnv> {
       blockIndex: blockIndexChanged,
       reindex: textHash !== previousTextHash,
     });
+  }
+
+  private async markHadContent(): Promise<void> {
+    if (this.hadContent) return;
+    this.hadContent = true;
+    await this.ctx.storage.put("hadContent", true);
+  }
+
+  /**
+   * The body's half of "was this page ever used?", asked when its creator leaves an untitled page
+   * (see `discardUntouchedPage`). Answers from the live document, so edits that have not reached
+   * D1 yet count, and refuses if the body holds anything now or ever did, if any file was placed
+   * on it, or if anyone but the creator has it open. On yes the page is closed to writes at once,
+   * in the same turn as the check, so nothing can be typed between the answer and the discard;
+   * `/archived` with `false` opens it again if the discard then does not go ahead.
+   */
+  private async discardCheck(
+    pageId: string,
+    creatorId: string,
+  ): Promise<{ ok: true } | { ok: false; reason: string }> {
+    if (this.pageId && this.pageId !== pageId) return { ok: false, reason: "wrong-page" };
+    const doc = await this.ensureDoc(pageId);
+    const { isBlankDocument, yDocToBlocks } = await import("./yjs-blocks");
+    if (!isBlankDocument(yDocToBlocks(doc))) {
+      await this.markHadContent();
+      return { ok: false, reason: "body" };
+    }
+    if (this.hadContent) return { ok: false, reason: "body-history" };
+    const claims = this.ctx.storage.sql.exec("SELECT 1 FROM file_claims LIMIT 1").toArray();
+    if (claims.length) return { ok: false, reason: "files" };
+    for (const socket of this.ctx.getWebSockets()) {
+      const attachment = socket.deserializeAttachment() as Attachment | null;
+      if (attachment?.room) continue;
+      if (attachment?.userId !== creatorId) return { ok: false, reason: "open-elsewhere" };
+    }
+    this.archived = true;
+    await this.ctx.storage.put("archived", true);
+    for (const socket of this.ctx.getWebSockets()) {
+      if ((socket.deserializeAttachment() as Attachment | null)?.room) continue;
+      try {
+        this.sendDenied(socket, TRASHED_REASON);
+      } catch {}
+    }
+    return { ok: true };
   }
 
   private lastEditorId(): string | null {

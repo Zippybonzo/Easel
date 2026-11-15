@@ -1,6 +1,7 @@
 "use client";
 
 import { apiDelete, apiPost } from "@/lib/fetcher";
+import { pageTitleText } from "@/lib/page-title";
 import { relativeTime } from "@/lib/time";
 import { RotateCcw, Search, Trash2 } from "@/ui/icons";
 import Link from "next/link";
@@ -12,6 +13,7 @@ import { EmptyState } from "../empty-state";
 import { Input, Select } from "../inputs";
 import { EntriesContextMenu } from "../menu-entries";
 import { PageIcon } from "../page-icon";
+import { PageTitle } from "../page-title";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { announceNavigation } from "./nav-intent";
@@ -65,7 +67,7 @@ export function TrashList({
   const filtered = items.filter(
     (p) =>
       matchesTrashFilters(p, active) &&
-      ((p.title || "Untitled").toLowerCase().includes(needle) ||
+      (pageTitleText(p.title, p.first_line).toLowerCase().includes(needle) ||
         (p.location ?? "").toLowerCase().includes(needle)),
   );
   const narrowed = !!(active.by || active.place);
@@ -201,7 +203,11 @@ export function TrashList({
               >
                 <PageIcon icon={parseIcon(page.icon_json)} size={18} kind={page.kind} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px]">{page.title || "Untitled"}</span>
+                  <PageTitle
+                    title={page.title}
+                    firstLine={page.first_line}
+                    className="block truncate text-[14px]"
+                  />
                   {page.location ? (
                     <span className="block truncate text-[12px] leading-4 text-[var(--text-secondary)]">
                       {page.location}
@@ -223,7 +229,7 @@ export function TrashList({
                   variant="subtle"
                   className="easel-hover-reveal [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                   data-restore
-                  aria-label={`Restore ${page.title || "Untitled"}`}
+                  aria-label={`Restore ${pageTitleText(page.title, page.first_line)}`}
                   onClick={() => void restore(page)}
                 >
                   <RotateCcw size={14} />
@@ -234,7 +240,7 @@ export function TrashList({
                   size="iconSm"
                   variant="danger"
                   className="easel-hover-reveal [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-                  aria-label={`Delete ${page.title || "Untitled"} permanently`}
+                  aria-label={`Delete ${pageTitleText(page.title, page.first_line)} permanently`}
                   onClick={() => void purge(page)}
                 >
                   <Trash2 size={14} />

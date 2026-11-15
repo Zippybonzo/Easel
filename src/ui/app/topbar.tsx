@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { apiPatch, apiPost } from "@/lib/fetcher";
-import type { PageStyle } from "@/lib/page-style";
+import { PAGE_STYLE_EVENT, type PageStyle, type PageStyleEventDetail } from "@/lib/page-style";
 import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import {
@@ -35,7 +35,7 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactElement, memo, useEffect, useMemo, useState } from "react";
+import { type ReactElement, memo, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarStack } from "../avatar";
 import { Button } from "../button";
 import {
@@ -50,15 +50,18 @@ import {
   MenuTrigger,
 } from "../menu";
 import { PageIcon } from "../page-icon";
+import { PageTitle } from "../page-title";
 import { printPage } from "../print";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
 import { PageBacklinksMenu, PageKnowledgeMenu } from "../wiki/page-menu";
+import { ExportMenuItems } from "./export-menu";
+import { onFirstLine } from "./first-line";
 import { announceNavigation } from "./nav-intent";
 import { LinkContextMenu, PageContextMenu, usePageActions } from "./page-actions";
 import { openPageLayout } from "./page-layout";
-import { PageStyleMenu } from "./page-style-menu";
+import { PageStyleMenu, announcePageStyle } from "./page-style-menu";
 import { usePresence, useWorkspace } from "./providers";
 
 const loadShareDialog = () => import("./share-dialog").then((m) => m.ShareDialog);
@@ -100,6 +103,8 @@ const SCREEN_GLYPHS: Record<string, ReactElement> = {
 export type BreadcrumbEntry = {
   id: string;
   title: string;
+  /** Shown, muted, when the title is empty. */
+  firstLine?: string | null;
   icon?: any;
   kind?: "page" | "database" | "base";
   href?: string;
@@ -108,6 +113,7 @@ export type BreadcrumbEntry = {
 export type PageMeta = {
   id: string;
   title: string;
+  firstLine?: string | null;
   icon?: any;
   kind: "page" | "database";
   fullWidth: boolean;
@@ -181,9 +187,37 @@ function TopbarImpl({
   const shareMounted = useLatch(shareOpen);
   const moveMounted = useLatch(moveOpen);
   const [wordCount, setWordCount] = useState<number | null>(null);
-  const [liveTitle, setLiveTitle] = useState<{ id: string; title: string } | null>(null);
+  const [liveTitle, setLiveTitle] = useState<{ id: string; title: string; at: string } | null>(
+    null,
+  );
 
   useEffect(() => setFavorite(page?.favorite ?? false), [page?.favorite, page?.id]);
+
+  // The ⋯ menu's toggles answer the click at once instead of after the server round trip and
+  // the refresh behind it; the server's answer then replaces these.
+  type Look = Partial<Pick<PageMeta, "smallText" | "fullWidth" | "locked" | "font">>;
+  const [look, setLook] = useState<Look>({});
+  useEffect(
+    () => setLook({}),
+    [page?.id, page?.smallText, page?.fullWidth, page?.locked, page?.font],
+  );
+  const smallText = look.smallText ?? page?.smallText ?? false;
+  const fullWidth = look.fullWidth ?? page?.fullWidth ?? false;
+  const locked = look.locked ?? page?.locked ?? false;
+  const font = look.font ?? page?.font ?? "default";
+  // The page's look as last announced (Customize may have changed it since this page loaded).
+  const styleRef = useRef(page?.style);
+  useEffect(() => {
+    styleRef.current = page?.style;
+  }, [page?.style]);
+  useEffect(() => {
+    const onStyle = (e: Event) => {
+      const detail = (e as CustomEvent<PageStyleEventDetail>).detail;
+      if (detail?.pageId === page?.id) styleRef.current = detail.style;
+    };
+    window.addEventListener(PAGE_STYLE_EVENT, onStyle);
+    return () => window.removeEventListener(PAGE_STYLE_EVENT, onStyle);
+  }, [page?.id]);
 
   const pageId = page?.id;
 
@@ -193,20 +227,36 @@ function TopbarImpl({
     const onTitle = (event: Event) => {
       const detail = (event as CustomEvent<{ id?: unknown; title?: unknown } | null>).detail;
       if (!detail || typeof detail.id !== "string" || typeof detail.title !== "string") return;
-      setLiveTitle({ id: detail.id, title: detail.title });
+      setLiveTitle({ id: detail.id, title: detail.title, at: new Date().toISOString() });
     };
     window.addEventListener("easel:page-title", onTitle);
     return () => window.removeEventListener("easel:page-title", onTitle);
   }, []);
 
+  // An untitled page's crumb follows its first line as it is typed.
+  const [liveLine, setLiveLine] = useState<{ id: string; firstLine: string } | null>(null);
+  useEffect(() => setLiveLine(null), [pageId]);
+  useEffect(() => onFirstLine((id, firstLine) => setLiveLine({ id, firstLine })), []);
+
+  // Renaming is an edit: "Edited 2 hours ago" turns to "just now" as you type, not after a reload.
+  const lastEditedAt =
+    liveTitle && liveTitle.id === pageId && liveTitle.title !== page?.title
+      ? liveTitle.at
+      : (page?.lastEditedAt ?? null);
+
   const crumbs = useMemo(
     () =>
-      liveTitle
-        ? breadcrumbs.map((entry) =>
-            entry.id === liveTitle.id && !entry.href ? { ...entry, title: liveTitle.title } : entry,
-          )
+      liveTitle || liveLine
+        ? breadcrumbs.map((entry) => {
+            if (entry.href) return entry;
+            let next = entry;
+            if (liveTitle && entry.id === liveTitle.id) next = { ...next, title: liveTitle.title };
+            if (liveLine && entry.id === liveLine.id)
+              next = { ...next, firstLine: liveLine.firstLine };
+            return next;
+          })
         : breadcrumbs,
-    [breadcrumbs, liveTitle],
+    [breadcrumbs, liveTitle, liveLine],
   );
 
   const openCrumb = (entry: BreadcrumbEntry) => {
@@ -231,6 +281,23 @@ function TopbarImpl({
       });
       return false;
     }
+  };
+
+  const setLookKey = async <K extends keyof Look>(key: K, value: NonNullable<Look[K]>) => {
+    if (!page) return false;
+    const previous = look[key];
+    setLook((l) => ({ ...l, [key]: value }));
+    const announce = (v: unknown) => {
+      if ((key === "smallText" || key === "fullWidth") && styleRef.current)
+        announcePageStyle(page.id, styleRef.current, { [key]: v as boolean });
+    };
+    announce(value);
+    const ok = await patch({ [key]: value });
+    if (!ok) {
+      setLook((l) => ({ ...l, [key]: previous }));
+      announce(previous ?? page[key]);
+    }
+    return ok;
   };
 
   const fail = (error: unknown, fallback: string) =>
@@ -337,7 +404,11 @@ function TopbarImpl({
                           router.push(crumb.href ?? `/${crumb.id}`);
                         }}
                       >
-                        <span className="truncate">{crumb.title || "Untitled"}</span>
+                        <PageTitle
+                          title={crumb.title}
+                          firstLine={crumb.firstLine}
+                          className="truncate"
+                        />
                       </MenuItem>
                     ))}
                   </MenuContent>
@@ -366,9 +437,13 @@ function TopbarImpl({
                     ) : (
                       <PageIcon icon={entry.icon} size={15} kind={entry.kind} fallback={false} />
                     )}
-                    <span className="max-w-[140px] truncate sm:max-w-[220px]">
-                      {entry.title || "Untitled"}
-                    </span>
+                    <PageTitle
+                      title={entry.title}
+                      firstLine={entry.firstLine}
+                      max={40}
+                      className="max-w-[140px] truncate sm:max-w-[220px]"
+                      mutedClassName="opacity-60"
+                    />
                   </Link>
                 </CrumbMenu>
               )}
@@ -377,8 +452,8 @@ function TopbarImpl({
         </nav>
 
         <div className="flex shrink-0 items-center gap-0.5">
-          {page?.lastEditedAt ? (
-            <Tooltip label={`Last edited ${relativeTime(page.lastEditedAt)}`}>
+          {lastEditedAt ? (
+            <Tooltip label={`Last edited ${relativeTime(lastEditedAt)}`}>
               <span
                 className={cn(
                   "mr-1 hidden px-1 text-[12px] text-[var(--tb-text)] lg:inline",
@@ -386,7 +461,7 @@ function TopbarImpl({
                 )}
                 suppressHydrationWarning
               >
-                Edited {relativeTime(page.lastEditedAt)}
+                Edited {relativeTime(lastEditedAt)}
               </span>
             </Tooltip>
           ) : null}
@@ -496,27 +571,27 @@ function TopbarImpl({
                   // The longest menu in the app: let it use the whole window before it scrolls.
                   style={{ maxHeight: "var(--radix-dropdown-menu-content-available-height)" }}
                 >
-                  {page.canEdit && !page.locked ? (
+                  {page.canEdit && !locked ? (
                     <div
                       role="group"
                       aria-label="Font"
                       className="grid grid-cols-3 gap-1 px-1 pb-1 pt-0.5"
                     >
-                      {(["default", "serif", "mono"] as const).map((font) => (
+                      {(["default", "serif", "mono"] as const).map((option) => (
                         <button
-                          key={font}
+                          key={option}
                           type="button"
-                          onClick={() => patch({ font })}
-                          aria-pressed={page.font === font}
+                          onClick={() => void setLookKey("font", option)}
+                          aria-pressed={font === option}
                           className={cn(
                             "easel-hover flex flex-col items-center gap-0.5 rounded-[8px] py-1.5 hover:bg-[var(--bg-hover)]",
-                            page.font === font && "text-[var(--accent)]",
+                            font === option && "text-[var(--accent)]",
                           )}
                         >
                           <span
                             className="text-[22px] leading-[1.2]"
                             style={{
-                              fontFamily: `var(--font-${font === "default" ? "sans" : font})`,
+                              fontFamily: `var(--font-${option === "default" ? "sans" : option})`,
                             }}
                           >
                             Ag
@@ -524,12 +599,12 @@ function TopbarImpl({
                           <span
                             className={cn(
                               "text-[12px] capitalize",
-                              page.font === font
+                              font === option
                                 ? "text-[var(--accent)]"
                                 : "text-[var(--text-tertiary)]",
                             )}
                           >
-                            {font}
+                            {option}
                           </span>
                         </button>
                       ))}
@@ -538,10 +613,7 @@ function TopbarImpl({
                   <MenuSeparator />
                   <MenuItem
                     icon={<Link2 size={15} />}
-                    onSelect={() => {
-                      navigator.clipboard.writeText(`${location.origin}/${page.id}`);
-                      toast("Link copied");
-                    }}
+                    onSelect={() => void pageActions.copyLink(`/${page.id}`)}
                   >
                     Copy link
                   </MenuItem>
@@ -609,18 +681,18 @@ function TopbarImpl({
                     <>
                       <MenuSeparator />
                       {/* A locked page keeps its look too, so these wait for the unlock. */}
-                      {page.locked ? null : (
+                      {locked ? null : (
                         <>
                           <MenuCheckboxItem
-                            checked={page.smallText}
-                            onCheckedChange={(v) => patch({ smallText: v })}
+                            checked={smallText}
+                            onCheckedChange={(v) => void setLookKey("smallText", v)}
                             icon={<Type size={15} />}
                           >
                             Small text
                           </MenuCheckboxItem>
                           <MenuCheckboxItem
-                            checked={page.fullWidth}
-                            onCheckedChange={(v) => patch({ fullWidth: v })}
+                            checked={fullWidth}
+                            onCheckedChange={(v) => void setLookKey("fullWidth", v)}
                             icon={<PanelRight size={15} />}
                           >
                             Full width
@@ -630,9 +702,9 @@ function TopbarImpl({
                       {/* Only full access can lock or unlock; anyone else got an error. */}
                       {page.canShare ? (
                         <MenuCheckboxItem
-                          checked={page.locked}
+                          checked={locked}
                           onCheckedChange={async (v) => {
-                            if (!(await patch({ locked: v }))) return;
+                            if (!(await setLookKey("locked", v))) return;
                             toast(v ? "Page locked" : "Page unlocked", {
                               action: {
                                 label: "Undo",
@@ -650,7 +722,7 @@ function TopbarImpl({
                   {page.canEdit ? (
                     <>
                       <MenuSeparator />
-                      {page.kind === "page" && !page.locked ? (
+                      {page.kind === "page" && !locked ? (
                         <>
                           <MenuItem
                             icon={<LayoutTemplate size={15} />}
@@ -686,39 +758,10 @@ function TopbarImpl({
                   <MenuSub>
                     <MenuSubTrigger icon={<Download size={15} />}>Export</MenuSubTrigger>
                     <MenuSubContent>
-                      <MenuItem
-                        onSelect={() => window.open(`/api/pages/${page.id}/export?format=markdown`)}
-                      >
-                        Markdown
-                      </MenuItem>
-                      <MenuItem
-                        onSelect={() => window.open(`/api/pages/${page.id}/export?format=html`)}
-                      >
-                        HTML
-                      </MenuItem>
-                      <MenuItem onSelect={printPage}>PDF</MenuItem>
-                      {page.kind === "database" ? (
-                        <MenuItem
-                          onSelect={() =>
-                            window.open(
-                              `/api/databases/${page.id}/export.csv?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`,
-                            )
-                          }
-                        >
-                          CSV
-                        </MenuItem>
-                      ) : null}
-                      <MenuSeparator />
-                      <MenuItem
-                        onSelect={() =>
-                          window.open(`/api/pages/${page.id}/export?format=markdown&zip=1`)
-                        }
-                      >
-                        Everything (.zip)
-                      </MenuItem>
+                      <ExportMenuItems page={page} onPrint={printPage} />
                     </MenuSubContent>
                   </MenuSub>
-                  {wordCount !== null || page.lastEditedAt ? (
+                  {wordCount !== null || lastEditedAt ? (
                     <>
                       <MenuSeparator />
                       <div className="px-2 pb-1 pt-0.5 text-[12px] leading-[18px] text-[var(--text-tertiary)]">
@@ -727,9 +770,9 @@ function TopbarImpl({
                             {wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}
                           </div>
                         ) : null}
-                        {page.lastEditedAt ? (
+                        {lastEditedAt ? (
                           <div suppressHydrationWarning>
-                            Last edited {relativeTime(page.lastEditedAt)}
+                            Last edited {relativeTime(lastEditedAt)}
                           </div>
                         ) : null}
                       </div>

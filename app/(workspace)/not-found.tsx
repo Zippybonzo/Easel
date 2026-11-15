@@ -1,4 +1,5 @@
 import { FindPageButton } from "@/ui/app/find-page-button";
+import { NotFoundChrome } from "@/ui/app/not-found-chrome";
 import { Button } from "@/ui/button";
 import { StatusScreen } from "@/ui/status-screen";
 import Link from "next/link";
@@ -7,6 +8,7 @@ export default function WorkspaceNotFound() {
   return (
     <>
       <title>Page not found · Easel</title>
+      <NotFoundChrome title="Page not found" />
       <StatusScreen
         inShell
         title="Page not found"

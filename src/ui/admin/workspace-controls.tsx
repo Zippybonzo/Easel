@@ -5,19 +5,11 @@ import { Button } from "@/ui/button";
 import { Input, Select } from "@/ui/inputs";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { Section } from "./common";
+import { Section, SectionNote } from "./common";
 import { ConfirmDialog, adminLabelClass, useAdminAction } from "./confirm";
+import { QuotaFields, type Quotas, parseQuotaValues, quotaValues } from "./quota-fields";
 
-export type Quotas = {
-  storageBytes: number;
-  perFileBytes: number;
-  maxPages: number;
-  maxMembers: number;
-  maxGuests: number;
-  guestInvitesPerDay: number;
-  exportsPerDay: number;
-  apiTokensPerUser: number;
-};
+export type { Quotas };
 
 export type MemberOption = {
   user_id: string;
@@ -25,20 +17,6 @@ export type MemberOption = {
   username: string;
   global_name: string | null;
 };
-
-const MB = 1024 ** 2;
-const GB = 1024 ** 3;
-
-const FIELDS: { key: keyof Quotas; label: string; unit?: number; suffix?: string }[] = [
-  { key: "storageBytes", label: "Storage", unit: GB, suffix: "GB" },
-  { key: "perFileBytes", label: "Largest file", unit: MB, suffix: "MB" },
-  { key: "maxPages", label: "Pages" },
-  { key: "maxMembers", label: "Members" },
-  { key: "maxGuests", label: "Guests" },
-  { key: "guestInvitesPerDay", label: "Guest invites per day" },
-  { key: "exportsPerDay", label: "Exports per day" },
-  { key: "apiTokensPerUser", label: "API tokens per person" },
-];
 
 export function WorkspaceControls({
   id,
@@ -64,11 +42,7 @@ export function WorkspaceControls({
   const formId = useId();
   const [nextName, setNextName] = useState(name);
   const [nextSlug, setNextSlug] = useState(slug);
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      FIELDS.map((f) => [f.key, String(f.unit ? quotas[f.key] / f.unit : quotas[f.key])]),
-    ),
-  );
+  const [values, setValues] = useState<Record<string, string>>(() => quotaValues(quotas));
   const [dialog, setDialog] = useState<
     null | "suspend" | "restore" | "delete" | "undelete" | "inspect"
   >(null);
@@ -89,15 +63,12 @@ export function WorkspaceControls({
 
   const saveQuotas = async () => {
     setFormError(null);
-    const body: Record<string, number> = {};
-    for (const f of FIELDS) {
-      const n = Number(values[f.key]);
-      if (!Number.isFinite(n) || n < 0) {
-        setFormError(`${f.label} must be a number, zero or more.`);
-        return;
-      }
-      body[f.key] = Math.round(n * (f.unit ?? 1));
+    const parsed = parseQuotaValues(values);
+    if ("error" in parsed) {
+      setFormError(parsed.error);
+      return;
     }
+    const body = parsed.quotas;
     setSaving("quotas");
     try {
       await act(
@@ -185,30 +156,12 @@ export function WorkspaceControls({
             void saveQuotas();
           }}
         >
-          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-            {FIELDS.map((f) => (
-              <div key={f.key} className="min-w-0">
-                <label htmlFor={`${formId}-${f.key}`} className={adminLabelClass}>
-                  {f.label}
-                  {f.suffix ? (
-                    <span className="ml-1 font-normal text-[var(--text-tertiary)]">{f.suffix}</span>
-                  ) : null}
-                </label>
-                <Input
-                  id={`${formId}-${f.key}`}
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  step="any"
-                  value={values[f.key]}
-                  onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-                  className="tabular-nums"
-                />
-              </div>
-            ))}
-          </div>
+          <SectionNote>
+            What this workspace can hold and do. Changes apply straight away.
+          </SectionNote>
+          <QuotaFields idPrefix={`${formId}-q`} values={values} onChange={setValues} />
           {formError ? (
-            <p role="alert" className="mt-2 text-[12px] text-[var(--danger)]">
+            <p role="alert" className="mt-2 text-[13px] text-[var(--danger-text)]">
               {formError}
             </p>
           ) : null}
@@ -220,7 +173,7 @@ export function WorkspaceControls({
         </form>
       </Section>
 
-      <Section title="Actions">
+      <Section title="Access">
         <div className="flex flex-wrap gap-2">
           {status !== "deleted" ? (
             <Button

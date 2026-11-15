@@ -9,6 +9,7 @@ import { Select } from "@/ui/inputs";
 import { useToast } from "@/ui/toast";
 import { useState } from "react";
 import { type Theme, useTheme, useWorkspace } from "../providers";
+import { DateTimeSettings } from "./date-time";
 import { PasswordSettings } from "./password";
 import { SettingsRow, SettingsSection } from "./primitives";
 
@@ -138,6 +139,21 @@ export function AccountSettings({
 
 export function PreferencesSettings() {
   const { preference, setTheme } = useTheme();
+  return (
+    <>
+      <PreferencesAppearance preference={preference} setTheme={setTheme} />
+      <DateTimeSettings />
+    </>
+  );
+}
+
+function PreferencesAppearance({
+  preference,
+  setTheme,
+}: {
+  preference: Theme;
+  setTheme: (theme: Theme) => void;
+}) {
   return (
     <SettingsSection title="Appearance">
       <SettingsRow

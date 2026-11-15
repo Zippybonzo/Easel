@@ -459,7 +459,9 @@ export function TemplateGallery({
             aria-hidden
           />
           <input
-            autoFocus
+            // In the dialog you came to search; on the Templates page (and on a phone) focusing it
+            // would ring the box or raise the keyboard before you have looked.
+            autoFocus={!hideTitle}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search templates"

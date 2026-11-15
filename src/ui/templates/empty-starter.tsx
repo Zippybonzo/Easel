@@ -152,7 +152,8 @@ export function EmptyPageStarter({ pageId, title = "" }: { pageId: string; title
         <p className="px-1 text-[12px] font-medium text-[var(--text-secondary)]">
           Get started with
         </p>
-        <div className="-mx-1 flex flex-wrap items-center gap-2 px-1 pb-1">
+        {/* One row that scrolls sideways on a phone; wrapping pushed the last chip off screen. */}
+        <div className="easel-scroll easel-touch-scroll -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
           {suggestion ? (
             <button
               type="button"

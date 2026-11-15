@@ -51,6 +51,31 @@ export async function setPageArchived(pageId: string, archived: boolean): Promis
   });
 }
 
+/**
+ * Asks the page's Durable Object whether the body was ever used, and if not, closes it to writes
+ * (see `PageDocument.discardCheck`). Anything but a clear yes, including an object that cannot be
+ * reached, is a no: an unproven body is never treated as empty.
+ */
+export async function discardCheck(
+  pageId: string,
+  creatorId: string,
+): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    const res = await pageDocStub(pageId).fetch("https://do/discard-check", {
+      method: "POST",
+      body: JSON.stringify({ pageId, creatorId }),
+      headers: { "content-type": "application/json" },
+    });
+    if (!res.ok) return { ok: false, reason: "unavailable" };
+    const answer = (await res.json()) as { ok?: unknown; reason?: unknown };
+    return answer?.ok === true
+      ? { ok: true }
+      : { ok: false, reason: typeof answer?.reason === "string" ? answer.reason : "refused" };
+  } catch {
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
 export async function forceSnapshot(pageId: string): Promise<void> {
   await pageDocStub(pageId).fetch(`https://do/snapshot?pageId=${pageId}`);
 }

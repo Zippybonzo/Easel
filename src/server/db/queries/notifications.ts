@@ -2,6 +2,13 @@ import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { desc, eq } from "drizzle-orm";
 import type { SessionUser } from "../../auth/session";
+import {
+  listPlatformNotifications,
+  markPlatformRead,
+  markPlatformUnread,
+  mergeInbox,
+  platformUnreadCount,
+} from "../../notifications/platform";
 import { resolvePagePermissions } from "../../permissions/resolve";
 import { activeMemberIds } from "../../tenancy/workspaces";
 import { all, db, first, run } from "../client";
@@ -155,11 +162,25 @@ function withoutPageText(stored: unknown): unknown {
   }
 }
 
+/** The Inbox: this workspace's notifications and platform ones (workspace requests), newest first. */
 export async function listNotifications(
   userId: string,
   workspaceId: string,
   unreadOnly = false,
   limit = 50,
+) {
+  const [rows, platform] = await Promise.all([
+    listWorkspaceNotifications(userId, workspaceId, unreadOnly, limit),
+    listPlatformNotifications(userId, { unreadOnly, limit }),
+  ]);
+  return mergeInbox<any>(rows, platform, limit);
+}
+
+async function listWorkspaceNotifications(
+  userId: string,
+  workspaceId: string,
+  unreadOnly: boolean,
+  limit: number,
 ) {
   const rows = await all<any>(
     `SELECT n.*, p.title AS page_title, p.icon_json AS page_icon,
@@ -306,7 +327,7 @@ export async function unreadCount(userId: string, workspaceId: string): Promise<
     "SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND workspace_id = ? AND read_at IS NULL",
     [userId, workspaceId],
   );
-  return rows[0]?.n ?? 0;
+  return (rows[0]?.n ?? 0) + (await platformUnreadCount(userId));
 }
 
 /** With no `ids`, marks everything unread and returns the ids it changed (for Undo). */
@@ -323,6 +344,7 @@ export async function markRead(
          WHERE user_id = ? AND workspace_id = ? AND read_at IS NULL AND id IN (${placeholders(slice)})`,
         [now, userId, workspaceId, ...slice],
       );
+    await markPlatformRead(userId, ids);
     return [];
   }
   // Only what was unread at this moment, so a notification arriving meanwhile stays unread
@@ -339,7 +361,7 @@ export async function markRead(
        WHERE user_id = ? AND workspace_id = ? AND read_at IS NULL AND id IN (${placeholders(slice)})`,
       [now, userId, workspaceId, ...slice],
     );
-  return unread;
+  return [...unread, ...(await markPlatformRead(userId))];
 }
 
 export async function markUnread(
@@ -353,6 +375,7 @@ export async function markUnread(
        WHERE user_id = ? AND workspace_id = ? AND read_at IS NOT NULL AND id IN (${placeholders(slice)})`,
       [userId, workspaceId, ...slice],
     );
+  await markPlatformUnread(userId, ids);
 }
 
 export { notifications, desc };

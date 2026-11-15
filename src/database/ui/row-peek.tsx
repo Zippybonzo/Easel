@@ -8,13 +8,14 @@ import { PageDiscussion } from "@/ui/comments/page-discussion";
 import { Dialog, DialogContent } from "@/ui/dialog";
 import { ChevronDown, ChevronUp, LayoutTemplate, Maximize2, X } from "@/ui/icons";
 import { PageIcon } from "@/ui/page-icon";
-import { Skeleton } from "@/ui/skeleton";
+import { PageBodySkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { QuickAddField, type QuickAddHandle } from "../quick-add/field";
 import { normalizeRowLayout } from "../row-layout";
 import type { DatabaseStore } from "../store";
 import type { RowDTO } from "../types";
@@ -25,11 +26,11 @@ import { RowLayoutView } from "./row-layout-view";
 
 const ReadOnlyEditor = dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
   ssr: false,
-  loading: () => <Skeleton className="h-32 w-full" />,
+  loading: () => <PageBodySkeleton />,
 });
 const PageEditor = dynamic(() => import("@/editor/editor").then((m) => m.PageEditor), {
   ssr: false,
-  loading: () => <Skeleton className="h-32 w-full" />,
+  loading: () => <PageBodySkeleton />,
 });
 
 export function RowPeek({
@@ -64,6 +65,7 @@ export function RowPeek({
   const index = rows.findIndex((r) => r.id === pageId);
   const [fetched, setFetched] = useState<RowDTO | null>(null);
   const fetchedRef = useRef(fetched);
+  const quickTitle = useRef<QuickAddHandle>(null);
   fetchedRef.current = fetched;
   const [document, setDocument] = useState<any[] | null>(null);
   const [canEdit, setCanEdit] = useState(false);
@@ -271,20 +273,36 @@ export function RowPeek({
       <div className="easel-touch-scroll flex-1 overflow-y-auto easel-scroll px-5 py-6 sm:px-10 sm:py-8">
         <div className="mb-4 flex items-center gap-2">
           {icon ? <PageIcon icon={icon} size={isMobile ? 32 : 40} /> : null}
-          <PeekTitle
+          <QuickAddField
             key={pageId}
-            title={title}
-            placeholder={isTemplate ? "Untitled template" : "Untitled"}
-            readOnly={databaseContext.readOnly || (!loadedRow && !fetched)}
-            // A row opened while still untitled (calendar "+", timeline "New") is waiting for
-            // its name, so the caret goes straight to the title.
-            focusIfUntitled
-            onCommit={(text) => {
-              const propertyId = databaseContext.database.titlePropertyId;
-              const target = loadedRow ? databaseContext : fetchedContext;
-              void target.updateValue(pageId, propertyId, plainToInline(text));
-            }}
-          />
+            ref={quickTitle}
+            dateProperty={store.view?.options.dateProperty ?? null}
+            // A row being named for the first time reads quick add ("Standup fri 9am @ada").
+            disabled={isTemplate || !row || !!title.trim()}
+          >
+            <PeekTitle
+              title={title}
+              placeholder={isTemplate ? "Untitled template" : "Untitled"}
+              readOnly={databaseContext.readOnly || (!loadedRow && !fetched)}
+              // A row opened while still untitled (calendar "+", timeline "New") is waiting for
+              // its name, so the caret goes straight to the title.
+              focusIfUntitled
+              onCommit={(text) => {
+                const propertyId = databaseContext.database.titlePropertyId;
+                const target = loadedRow ? databaseContext : fetchedContext;
+                const read = quickTitle.current?.read(text, row?.values);
+                if (!read?.count) {
+                  void target.updateValue(pageId, propertyId, plainToInline(text));
+                  return;
+                }
+                const values = { [propertyId]: plainToInline(read.title), ...read.values };
+                if (loadedRow) void target.writeCells([{ pageId, values }]);
+                else
+                  for (const [id, value] of Object.entries(values))
+                    void target.updateValue(pageId, id, value);
+              }}
+            />
+          </QuickAddField>
         </div>
         <RowLayoutView
           layout={layout}
@@ -311,7 +329,7 @@ export function RowPeek({
           content={
             <div className="mt-6 border-t border-[var(--border)] pt-4">
               {document === null ? (
-                <Skeleton className="h-32 w-full" />
+                <PageBodySkeleton />
               ) : canEdit ? (
                 <PageEditor pageId={pageId} user={currentUser} initialContent={document} editable />
               ) : (

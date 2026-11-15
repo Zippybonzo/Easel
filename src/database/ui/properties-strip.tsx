@@ -1,7 +1,9 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { Icon } from "@/ui/icon";
-import { ChevronDown, ChevronRight, Plus } from "@/ui/icons";
+import { ChevronDown, ChevronRight, Plus, WrapText } from "@/ui/icons";
+import { Tooltip } from "@/ui/tooltip";
 import { useState } from "react";
 import type { DatabaseStore } from "../store";
 import type { RowDTO } from "../types";
@@ -10,6 +12,7 @@ import { useDatabase } from "./context";
 import { propertyIcons } from "./layout-meta";
 import { NewPropertyMenu } from "./new-property-menu";
 import { PropertyMenu } from "./property-menu";
+import { useShowInFull } from "./show-in-full";
 
 export function PropertiesStrip({
   store,
@@ -29,6 +32,7 @@ export function PropertiesStrip({
   const { database } = store;
   const { readOnly, updateValue } = useDatabase();
   const [showHidden, setShowHidden] = useState(false);
+  const [inFull, setInFull] = useShowInFull(database?.pageId);
   if (!database) return null;
 
   const all = database.properties.filter((p) => p.type !== "title");
@@ -59,8 +63,17 @@ export function PropertiesStrip({
             </button>
           </PropertyMenu>
           {/* 2px above and below a 24px cell: the same 28px as the label beside it. */}
-          <div className="easel-hover flex min-h-[28px] min-w-0 flex-1 items-center rounded-[8px] px-1.5 py-0.5 text-[14px] hover:bg-[var(--bg-hover)]">
+          <div
+            className={cn(
+              "easel-hover flex min-h-[28px] min-w-0 flex-1 items-center rounded-[8px] px-1.5 py-0.5 text-[14px] hover:bg-[var(--bg-hover)]",
+              // Shown in full: text-like values become multi-line fields (`wrapAll`), and names
+              // that are cut off elsewhere (people, related pages, files) are written out.
+              inFull &&
+                "[&_.truncate]:overflow-visible [&_.truncate]:whitespace-normal [&_.truncate]:[overflow-wrap:anywhere]",
+            )}
+          >
             <PropertyCell
+              wrapAll={inFull}
               property={property}
               row={row}
               value={row.values[property.id]}
@@ -82,6 +95,25 @@ export function PropertiesStrip({
               <Plus size={15} className="shrink-0" /> Add a property
             </button>
           </NewPropertyMenu>
+          <Tooltip
+            label={inFull ? "One line each" : "Show in full"}
+            description={
+              inFull ? "Each property on one line" : "Every property on as many lines as it needs"
+            }
+          >
+            <button
+              type="button"
+              aria-pressed={inFull}
+              className={cn(
+                "easel-hover flex h-7 items-center gap-1.5 rounded-[8px] px-1.5 text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+                inFull && "text-[var(--text-primary)]",
+              )}
+              onClick={() => setInFull(!inFull)}
+            >
+              <WrapText size={15} className="shrink-0" />
+              {inFull ? "One line each" : "Show in full"}
+            </button>
+          </Tooltip>
           {hiddenCount > 0 || showHidden ? (
             <button
               type="button"

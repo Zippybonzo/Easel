@@ -76,6 +76,26 @@ function recordTableDdl(open: OpenBase, tableId: string): Statement[] {
 export async function upgradeStorage(open: OpenBase): Promise<void> {
   if (open.schema.version < 2) await upgradeRowOrder(open);
   if (open.schema.version < 3) await upgradeFormulaColumns(open);
+  if (open.schema.version < 4) await upgradeApps(open);
+}
+
+/**
+ * Version 4 groups interface pages into apps. The pages a base already has become its first
+ * app, named after the base, so nothing a person built goes missing.
+ */
+async function upgradeApps(open: OpenBase): Promise<void> {
+  const { appsDdl } = await import("./schema");
+  await open.store.batch([appsDdl(open.store)]);
+  await open.store
+    .run(`ALTER TABLE ${T(open, "_interfaces")} ADD COLUMN app_id TEXT`)
+    .catch(() => {});
+  const { adoptLoosePages } = await import("./apps");
+  await adoptLoosePages(open);
+  await open.store.run(
+    `INSERT OR REPLACE INTO ${T(open, "_meta")} (key, value) VALUES ('schema_version', '4')`,
+  );
+  open.schema.version = 4;
+  invalidateSchema(open.base.id);
 }
 
 async function upgradeRowOrder(open: OpenBase): Promise<void> {

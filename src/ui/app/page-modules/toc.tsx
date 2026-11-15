@@ -1,5 +1,6 @@
 "use client";
 
+import { wantsContents } from "@/lib/contents-rail";
 import { ListTree } from "@/ui/icons";
 import { type RefObject, useEffect, useState } from "react";
 
@@ -84,13 +85,62 @@ function useActiveHeading(headings: DocHeading[]) {
 
 const indent = (level: number, min: number) => Math.min(2, level - min) * 12;
 
+/**
+ * Whether the floating contents should show by itself on this page right now: measured from
+ * the page's content column against the window (see `wantsContents`), and re-measured as the
+ * page grows or the window changes. Always false when not `enabled` (the person chose).
+ */
+export function useAutoContents(
+  articleRef: RefObject<HTMLElement | null>,
+  headingCount: number,
+  enabled: boolean,
+): boolean {
+  const [showing, setShowing] = useState(false);
+  useEffect(() => {
+    if (!enabled) {
+      setShowing(false);
+      return;
+    }
+    const column = articleRef.current?.querySelector<HTMLElement>(".easel-page-main");
+    if (!column) return;
+    let frame = 0;
+    const check = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const height = column.getBoundingClientRect().height;
+        setShowing((prev) =>
+          wantsContents({
+            headings: headingCount,
+            height,
+            viewport: window.innerHeight,
+            showing: prev,
+          }),
+        );
+      });
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(column);
+    window.addEventListener("resize", check);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", check);
+    };
+  }, [articleRef, headingCount, enabled]);
+  return enabled && showing;
+}
+
 /** Notion's floating outline: quiet ticks at the right edge that open into the full list. */
 export function TocRail({
   headings,
   articleRef,
+  onHide,
 }: {
   headings: DocHeading[];
   articleRef: RefObject<HTMLElement | null>;
+  /** Set when it showed by itself: offers turning it off for this page. */
+  onHide?: () => void;
 }) {
   const active = useActiveHeading(headings);
   const [room, setRoom] = useState(false);
@@ -145,6 +195,11 @@ export function TocRail({
                 {h.text}
               </a>
             ))}
+            {onHide ? (
+              <button type="button" className="easel-toc-link easel-toc-hide" onClick={onHide}>
+                Hide on this page
+              </button>
+            ) : null}
           </div>
         </div>
       </div>

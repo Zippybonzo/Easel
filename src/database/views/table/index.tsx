@@ -29,6 +29,7 @@ import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
+import { wrapsInTable } from "../../lines";
 import { localeDateOrder, viewerTimezone } from "../../properties/date";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
@@ -212,6 +213,11 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   const lastSel = useRef<Selection | null>(null);
   // A row just added from this table, whose title takes the caret once it renders.
   const pendingNew = useRef<{ id: string; section: string } | null>(null);
+  // The row just added: its title's first commit reads quick add ("Call supplier fri @ada").
+  const quickAddRow = useRef<string | null>(null);
+  useEffect(() => {
+    if (editing && editing.rowId !== quickAddRow.current) quickAddRow.current = null;
+  }, [editing]);
   const [pendingTick, setPendingTick] = useState(0);
   const [collapsedLocal, setCollapsedLocal] = useState<Set<string> | null>(null);
   const collapsed = useMemo(
@@ -244,7 +250,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     [visibleProps, view?.options.columnWidths],
   );
   const wrapFlags = useMemo(
-    () => visibleProps.map((p) => wrapOf(options, p.id)),
+    () => visibleProps.map((p) => wrapOf(options, p.id, wrapsInTable(p))),
     [visibleProps, options],
   );
   const anyWrap = wrapFlags.some(Boolean);
@@ -857,6 +863,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     };
     const row = await store.createRow(values, groups ? undefined : index);
     if (!row) return;
+    quickAddRow.current = row.id;
     pendingNew.current = { id: row.id, section };
     setPendingTick((n) => n + 1);
   };
@@ -904,6 +911,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
 
   const latest = useRef({
     commit: (_rowId: string, _propertyId: string, _value: unknown) => {},
+    commitValues: (_rowId: string, _values: Record<string, unknown>) => {},
     endEdit: () => {},
     toggleRow,
     addBelow,
@@ -917,7 +925,15 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   latest.current = {
     commit: (rowId, propertyId, value) => {
       if (cancelEdit.current) return;
+      if (propertyId === titleId && rowId === quickAddRow.current) quickAddRow.current = null;
       void updateValue(rowId, propertyId, value);
+    },
+    commitValues: (rowId, values) => {
+      if (cancelEdit.current) return;
+      if (rowId === quickAddRow.current) quickAddRow.current = null;
+      void write([{ pageId: rowId, values }]).catch((e: Error) =>
+        toast(e.message || "That row could not be saved", { tone: "error" }),
+      );
     },
     endEdit: () => {
       setEditing(null);
@@ -967,6 +983,8 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   const handlers = useMemo<GridHandlers>(
     () => ({
       commit: (rowId, propertyId, value) => latest.current.commit(rowId, propertyId, value),
+      commitValues: (rowId, values) => latest.current.commitValues(rowId, values),
+      quickAdd: (rowId) => !readOnly && rowId === quickAddRow.current,
       endEdit: () => latest.current.endEdit(),
       toggleRow: (rowId, shift) => latest.current.toggleRow(rowId, shift),
       addBelow: readOnly ? undefined : (row, section) => latest.current.addBelow(row, section),
@@ -1241,6 +1259,8 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     const target = e.target as HTMLElement;
     if (!node?.contains(target)) return;
     const field = isTextField(target) ? target : null;
+    // While quick add shows what it read, the first Escape keeps the title as typed instead.
+    if (e.key === "Escape" && target.closest("[data-quick-add-live]")) return;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -1602,7 +1622,13 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             >
               <Plus size={14} aria-hidden /> New
             </button>
-            {!rows.length && !groups && !store.hasMore ? (
+            {!rows.length &&
+            !groups &&
+            !store.hasMore &&
+            // Only once the rows are known: while they load, "empty" would be a guess.
+            !store.loading &&
+            !!store.result &&
+            store.resultViewId === view?.id ? (
               // An empty table takes a paste anywhere in it (see `emptyAt`).
               <span className="flex items-center text-[13px] text-[var(--text-tertiary)] [@media(pointer:coarse)]:hidden">
                 or paste rows from a spreadsheet

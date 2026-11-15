@@ -12,6 +12,7 @@ import { AvatarStack } from "../avatar";
 import { Button } from "../button";
 import { gradientCss } from "../gradients";
 import { PageIcon } from "../page-icon";
+import { PageTitle } from "../page-title";
 import { useToast } from "../toast";
 import { PageLink } from "./page-link";
 import { openTeamspaceSettings, refreshSidebar } from "./teamspace-dialogs";
@@ -175,15 +176,19 @@ export function TeamspaceHome({
                 <UserPlus size={14} /> Add members
               </Button>
             ) : null}
-            <Button
-              size="sm"
-              variant="subtle"
-              onClick={() => openTeamspaceSettings(teamspace.id)}
-              aria-label="Teamspace settings"
-            >
-              <Settings size={14} />
-              <span className="max-sm:hidden">Settings</span>
-            </Button>
+            {/* Someone still deciding whether to join has one thing to do here; the member
+                count above already shows who is in it. */}
+            {join === "member" || canManage ? (
+              <Button
+                size="sm"
+                variant="subtle"
+                onClick={() => openTeamspaceSettings(teamspace.id)}
+                aria-label="Teamspace settings"
+              >
+                <Settings size={14} />
+                <span className="max-sm:hidden">Settings</span>
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -199,7 +204,11 @@ export function TeamspaceHome({
                   style={{ boxShadow: "var(--shadow-card)" }}
                 >
                   <PageIcon icon={p.icon} size={22} kind={p.kind} />
-                  <span className="truncate text-[14px] font-medium">{p.title || "Untitled"}</span>
+                  <PageTitle
+                    title={p.title}
+                    firstLine={p.firstLine}
+                    className="truncate text-[14px] font-medium"
+                  />
                 </PageLink>
               ))}
             </div>
@@ -220,7 +229,11 @@ export function TeamspaceHome({
                       <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
                         <PageIcon icon={p.icon} size={16} kind={p.kind} />
                       </span>
-                      <span className="min-w-0 flex-1 truncate">{p.title || "Untitled"}</span>
+                      <PageTitle
+                        title={p.title}
+                        firstLine={p.firstLine}
+                        className="min-w-0 flex-1 truncate"
+                      />
                     </PageLink>
                   </li>
                 ))}
@@ -255,7 +268,11 @@ export function TeamspaceHome({
                       <span className="flex h-5 w-5 items-center justify-center text-[var(--text-tertiary)]">
                         <PageIcon icon={p.icon} size={16} kind={p.kind} />
                       </span>
-                      <span className="min-w-0 flex-1 truncate">{p.title || "Untitled"}</span>
+                      <PageTitle
+                        title={p.title}
+                        firstLine={p.firstLine}
+                        className="min-w-0 flex-1 truncate"
+                      />
                       <span className="shrink-0 truncate text-[12px] text-[var(--text-tertiary)]">
                         {p.editorName ? `${p.editorName} · ` : ""}
                         {relativeTime(p.editedAt)}

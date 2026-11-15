@@ -1,13 +1,13 @@
 "use client";
 
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { iconFromWords } from "@/lib/suggest-icon";
 import type { TeamspaceColor } from "@/lib/teamspace-settings";
 import { updateSidebarPrefs, useSidebarPrefs } from "@/ui/app/sidebar-prefs";
 import { Check, LayoutGrid, Plus, RotateCcw, Search } from "@/ui/icons";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "../button";
-import { useConfirm } from "../confirm";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "../dialog";
 import { EmptyState } from "../empty-state";
 import { Input, Textarea } from "../inputs";
@@ -21,6 +21,7 @@ import {
   type TeamspaceAccess,
   TeamspaceIconButton,
 } from "./teamspace-fields";
+import { useLeaveTeamspace } from "./teamspace-leave";
 import { TeamspaceSettingsDialog, type TeamspaceSettingsTab } from "./teamspace-settings";
 import { TeamspaceTile, teamspaceHref } from "./teamspace-tile";
 
@@ -95,7 +96,9 @@ function CreateTeamspaceDialog({
   const router = useRouter();
   const { workspace } = useWorkspace();
   const [name, setName] = useState("");
-  const [icon, setIcon] = useState<string | null>(null);
+  // Until an icon is picked (or removed, null), the name's words choose one: "Design" gets 🎨.
+  const [picked, setIcon] = useState<string | null | undefined>(undefined);
+  const icon = picked === undefined ? iconFromWords(name) : picked;
   const [description, setDescription] = useState("");
   const [access, setAccess] = useState<TeamspaceAccess>("open");
   const [color, setColor] = useState<TeamspaceColor | null>(null);
@@ -218,7 +221,7 @@ function BrowseTeamspacesDialog({
   onChanged: () => void | Promise<void>;
 }) {
   const { toast } = useToast();
-  const confirm = useConfirm();
+  const leaveTeamspace = useLeaveTeamspace();
   const router = useRouter();
   const { user, workspace } = useWorkspace();
   const [prefs] = useSidebarPrefs();
@@ -280,22 +283,10 @@ function BrowseTeamspacesDialog({
       await Promise.all([load(), onChanged()]);
     });
 
-  const leave = async (ts: BrowseTeamspace) => {
-    const ok = await confirm({
-      title: `Leave “${ts.name}”?`,
-      description:
-        ts.access === "open"
-          ? "It leaves your sidebar. You can join again whenever you like."
-          : "It leaves your sidebar. Someone has to add you again before you can come back.",
-      confirmLabel: "Leave teamspace",
+  const leave = (ts: BrowseTeamspace) =>
+    run(ts.id, async () => {
+      await leaveTeamspace(ts, () => Promise.all([load(), onChanged()]).then(() => {}));
     });
-    if (!ok) return;
-    await run(ts.id, async () => {
-      await apiDelete(`/api/teamspaces/${ts.id}/members/${user.id}`);
-      toast(`You left ${ts.name}`);
-      await Promise.all([load(), onChanged()]);
-    });
-  };
 
   const restore = (ts: BrowseTeamspace) =>
     run(ts.id, async () => {

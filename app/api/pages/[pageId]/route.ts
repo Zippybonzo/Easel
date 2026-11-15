@@ -4,6 +4,7 @@ import { compactPageStyle, resolvePageStyle, zPageStyle } from "@/lib/page-style
 import { zPageCover, zPageIcon } from "@/lib/zod";
 import { json, parseBody, requireAuthContext, route } from "@/server/api/handler";
 import { getAuth } from "@/server/auth/current-user";
+import { carriesContent, isDiscardedPage, reviveDiscarded } from "@/server/db/queries/discard";
 import {
   archivePage,
   getPage,
@@ -40,6 +41,7 @@ export const GET = route(async (request, { params }) => {
     return json({
       id: page.id,
       title: page.title,
+      ...(page.title.trim() ? {} : { firstLine: page.firstLine }),
       icon: page.iconJson,
       kind: page.kind,
       archived: !!page.archived,
@@ -51,8 +53,12 @@ export const PATCH = route(async (request, { params }) => {
   const { pageId } = await params;
   const { user } = await requireAuthContext();
   const level = await requirePermission(user, pageId, "edit");
-  await requireNotTrashed(pageId);
   const patch = await parseBody(request, patchBody);
+  // A title (or icon, cover, description) that lands just after the page was discarded as
+  // unused, say typed in another tab in the same instant, wins: the page comes back with it.
+  // (Read straight from D1, before anything caches the page row for this request.)
+  if (carriesContent(patch) && (await isDiscardedPage(pageId))) await reviveDiscarded(pageId);
+  await requireNotTrashed(pageId);
   if (patch.locked !== undefined && level !== "full")
     throw forbidden("Only people with full access can lock a page");
   // A locked page keeps its title, icon, cover, description and look as well as its content.

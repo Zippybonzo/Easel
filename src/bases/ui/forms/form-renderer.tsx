@@ -4,11 +4,14 @@ import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { Chip } from "@/ui/chip";
 import { Check } from "@/ui/icons";
-import { Checkbox, Input, Textarea } from "@/ui/inputs";
+import { Checkbox, Input, Select, Textarea } from "@/ui/inputs";
 import { useId, useMemo, useState } from "react";
 import { type PublicForm, type PublicFormField, visibleQuestions } from "../../forms";
 import type { BaseField } from "../../types";
 import { normaliseDate, parseNumberText } from "../../values";
+
+/** The "nothing chosen" entry of a single select shown as a menu. */
+const NO_OPTION = "__none";
 
 const asField = (q: PublicFormField): BaseField => ({
   id: q.fieldId,
@@ -19,12 +22,21 @@ const asField = (q: PublicFormField): BaseField => ({
   position: 0,
 });
 
-function Question({
+/** One question with its control; also used to edit a record's field inside an app. */
+export function Question({
   q,
   value,
   onChange,
   error,
-}: { q: PublicFormField; value: unknown; onChange: (v: unknown) => void; error?: string }) {
+  compact,
+}: {
+  q: PublicFormField;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  error?: string;
+  /** A field of a record rather than a question of a form: a smaller, quieter label. */
+  compact?: boolean;
+}) {
   const options = q.config.options ?? [];
   const id = useId();
   const labelId = `${id}-label`;
@@ -53,7 +65,19 @@ function Question({
       );
       break;
     case "single_select":
-      control = (
+      // Editing a record's field, a menu takes one line where a list of options takes five.
+      control = compact ? (
+        <Select
+          value={typeof value === "string" && value ? value : NO_OPTION}
+          onValueChange={(v) => onChange(v === NO_OPTION ? null : v)}
+          aria-labelledby={labelId}
+          options={[
+            { value: NO_OPTION, label: <span className="text-[var(--text-tertiary)]">None</span> },
+            ...options.map((o) => ({ value: o.id, label: <Chip color={o.color}>{o.name}</Chip> })),
+          ]}
+          className="h-9 w-full max-w-[320px] justify-between shadow-[inset_0_0_0_1px_var(--border-strong)]"
+        />
+      ) : (
         <div className="flex flex-col gap-1" role="group" aria-labelledby={labelId}>
           {options.map((o) => (
             <button
@@ -213,7 +237,12 @@ function Question({
       <label
         id={labelId}
         htmlFor={id}
-        className="text-[15px] font-medium leading-[22px] [overflow-wrap:anywhere]"
+        className={cn(
+          "[overflow-wrap:anywhere]",
+          compact
+            ? "text-[13px] leading-[18px] text-[var(--text-secondary)]"
+            : "text-[15px] font-medium leading-[22px]",
+        )}
       >
         {q.label}
         {q.required ? (
@@ -247,7 +276,13 @@ export function FormRenderer({
   onSubmit,
   preview,
   footer,
+  embedded,
+  hideTitle,
 }: {
+  /** Inside an app page or a dialog: no cover, a smaller title, no page margins. */
+  embedded?: boolean;
+  /** Embedded under a page that already says what the form is for. */
+  hideTitle?: boolean;
   form: PublicForm;
   initial?: Record<string, unknown>;
   onSubmit: (answers: Record<string, unknown>) => Promise<{
@@ -277,7 +312,12 @@ export function FormRenderer({
 
   if (done !== null)
     return (
-      <div className="mx-auto w-full max-w-[640px] px-6 py-16 text-center">
+      <div
+        className={cn(
+          "mx-auto w-full max-w-[640px] px-6 text-center",
+          embedded ? "py-10" : "py-16",
+        )}
+      >
         <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-bg-green)] text-[var(--color-text-green)]">
           <Check size={16} aria-hidden />
         </div>
@@ -299,7 +339,7 @@ export function FormRenderer({
 
   return (
     <form
-      className="mx-auto w-full max-w-[640px] pb-16"
+      className={cn("mx-auto w-full max-w-[640px]", embedded ? "pb-5" : "pb-16")}
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -313,23 +353,34 @@ export function FormRenderer({
         }
       }}
     >
-      {cover ? (
+      {cover && !embedded ? (
         <div
           aria-hidden
           className="h-[120px] rounded-b-[12px] sm:rounded-[12px]"
           style={{ background: `var(--color-bg-${cover})` }}
         />
       ) : null}
-      <div className="px-6 pt-8">
-        <h1 className="text-[28px] font-bold leading-[1.2] [overflow-wrap:anywhere] [text-wrap:balance]">
-          {form.title || "Untitled form"}
-        </h1>
-        {form.description ? (
+      <div className={embedded ? "px-5 pt-5" : "px-6 pt-8"}>
+        {hideTitle ? null : embedded ? (
+          <h2 className="text-[20px] font-semibold leading-[1.25] [overflow-wrap:anywhere] [text-wrap:balance]">
+            {form.title || "Untitled form"}
+          </h2>
+        ) : (
+          <h1 className="text-[28px] font-bold leading-[1.2] [overflow-wrap:anywhere] [text-wrap:balance]">
+            {form.title || "Untitled form"}
+          </h1>
+        )}
+        {form.description && !hideTitle ? (
           <p className="mt-2 whitespace-pre-wrap text-[15px] leading-[22px] text-[var(--text-secondary)]">
             {form.description}
           </p>
         ) : null}
-        <div className="mt-8 flex flex-col gap-6">
+        <div
+          className={cn(
+            "flex flex-col",
+            hideTitle ? "gap-5" : embedded ? "mt-5 gap-5" : "mt-8 gap-6",
+          )}
+        >
           {visible.map((q) => (
             <div key={q.fieldId} className="easel-fade-up">
               <Question
@@ -356,7 +407,7 @@ export function FormRenderer({
           type="submit"
           variant="primary"
           size="lg"
-          className="mt-8"
+          className={embedded ? "mt-6" : "mt-8"}
           loading={busy}
           disabled={!visible.length}
         >

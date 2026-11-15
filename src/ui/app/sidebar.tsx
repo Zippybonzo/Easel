@@ -2,10 +2,11 @@
 
 import { SidebarViewItem } from "@/database/ui/sidebar-view-item";
 import { cn } from "@/lib/cn";
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/fetcher";
+import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
 import { INBOX_PANEL_ID } from "@/lib/inbox";
 import { formatCombo } from "@/lib/keyboard";
 import type { MenuInput } from "@/lib/menu-entries";
+import { pageTitleText } from "@/lib/page-title";
 import { isWorkspaceHome, isWorkspaceScreen, workspacePath } from "@/lib/paths";
 import {
   MAX_RECENTS,
@@ -72,21 +73,26 @@ import { ContextMenuEntries, EntriesContextMenu, MenuEntries } from "../menu-ent
 import { GettingStarted } from "../onboarding/getting-started";
 import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { PageIcon } from "../page-icon";
+import { PageTitle } from "../page-title";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover";
-import { DatabaseTemplatesHost, openDatabaseTemplates } from "../templates/database-picker";
+import { DatabaseTemplatesHost } from "../templates/database-picker";
 import { TemplatesHost, openTemplates } from "../templates/host";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { useLatch } from "../use-latch";
+import { useLeftPagesSweep } from "./discard-on-leave";
 import { setFavoriteIds } from "./favorites";
+import { onFirstLine } from "./first-line";
 import { HeaderButton } from "./header-button";
 import { patchInbox } from "./inbox-store";
 import { MoveToHost } from "./move-to-host";
 import { announceNavigation, peekNavigation } from "./nav-intent";
+import { offerDatabaseTemplates } from "./new-database";
 import { NEW_PAGE_COMBO } from "./new-page-key";
 import { LinkContextMenu, PageContextMenu, PageMenuBody, useLinkActions } from "./page-actions";
 import { useWorkspace } from "./providers";
 import { type Shortcut, removeShortcut, singularLabel, useShortcuts } from "./shortcuts";
+import { useLeaveTeamspace } from "./teamspace-leave";
 
 // Shortcuts saved before labels were made singular still read "New Tasks"; tidy them on display.
 const shortcutLabel = (s: Shortcut) =>
@@ -155,7 +161,7 @@ const requestBase = (container: Container) =>
 
 type Notify = ReturnType<typeof useToast>["toast"];
 type Teamspace = SidebarTeamspace;
-type MetaPatch = { title?: string; icon?: unknown };
+type MetaPatch = { title?: string; icon?: unknown; firstLine?: string };
 
 const addButtonClass =
   "easel-hover flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-active)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100";
@@ -375,7 +381,7 @@ function bumpRecent(tree: SidebarTree, id: string): SidebarTree {
     (intent?.id === id
       ? {
           id,
-          title: intent.title || "Untitled",
+          title: intent.title ?? "",
           icon: intent.icon,
           kind: intent.kind ?? "page",
           hasChildren: false,
@@ -433,14 +439,18 @@ function onPageMeta(apply: (id: string, patch: MetaPatch) => void) {
   };
   window.addEventListener("easel:page-meta", handler);
   window.addEventListener("easel:page-title", handler);
+  // An untitled page is listed by its first line, which follows the body as it is typed.
+  const offLine = onFirstLine((id, firstLine) => apply(id, { firstLine }));
   return () => {
     window.removeEventListener("easel:page-meta", handler);
     window.removeEventListener("easel:page-title", handler);
+    offLine();
   };
 }
 
 const sameNode = (a: SidebarNode, b: SidebarNode) =>
   a.title === b.title &&
+  (a.firstLine ?? "") === (b.firstLine ?? "") &&
   a.kind === b.kind &&
   a.hasChildren === b.hasChildren &&
   a.parentId === b.parentId &&
@@ -567,6 +577,8 @@ export const Sidebar = memo(function Sidebar({
   const inboxButtonRef = useRef<HTMLButtonElement | null>(null);
   const inboxOpenRef = useRef(false);
   const refreshSeq = useRef(0);
+  // Pages left unused in a tab that was since closed are discarded from here (see the module).
+  useLeftPagesSweep();
   const pathStoreRef = useRef<ActiveStore | null>(null);
   pathStoreRef.current ??= createActiveStore(pathname);
   const pathStore = pathStoreRef.current;
@@ -716,7 +728,7 @@ export const Sidebar = memo(function Sidebar({
     (id: string, kind: SidebarNode["kind"], container: Container) => {
       const node: SidebarNode = {
         id,
-        title: "Untitled",
+        title: kind === "page" ? "" : "Untitled",
         icon: null,
         kind,
         hasChildren: false,
@@ -794,14 +806,8 @@ export const Sidebar = memo(function Sidebar({
   }, [createPage]);
 
   const createDatabase = useCallback(
+    // A blank table at once, the same as "New database inside"; templates are one click away.
     async (container: Container) => {
-      if (container.parentType !== "database") {
-        openDatabaseTemplates({
-          parentType: container.parentType,
-          parentId: container.parentId,
-        });
-        return;
-      }
       try {
         const created = await apiPost<{ databaseId: string }>("/api/databases", {
           ...container,
@@ -809,6 +815,11 @@ export const Sidebar = memo(function Sidebar({
           layout: "table",
         });
         showCreated(created.databaseId, "database", container);
+        if (container.parentType !== "database")
+          offerDatabaseTemplates(toast, created.databaseId, {
+            parentType: container.parentType,
+            parentId: container.parentId,
+          });
       } catch (e) {
         toast((e as Error).message || "Could not create the database", { tone: "error" });
       }
@@ -1349,18 +1360,19 @@ function InboxCrash({ onClose }: { onClose: () => void }) {
   return null;
 }
 
+/**
+ * The "+" on a section, teamspace or page row. Like Notion it makes a page in one click; a
+ * database, base or template is in the row's "…" and right-click menus.
+ */
 function AddMenu({
   onCreatePage,
-  onCreateDatabase,
-  onCreateBase,
-  onCreateFromTemplate,
   label,
   shortcut,
   className,
   children,
 }: {
   onCreatePage: () => void;
-  onCreateDatabase: () => void;
+  onCreateDatabase?: () => void;
   onCreateBase?: () => void;
   onCreateFromTemplate?: () => void;
   label: string;
@@ -1370,51 +1382,22 @@ function AddMenu({
   children: React.ReactNode;
 }) {
   return (
-    <Menu>
-      <Tooltip label={label} shortcut={shortcut}>
-        <MenuTrigger asChild>
-          <button
-            type="button"
-            data-no-drag
-            draggable={false}
-            className={className}
-            aria-label={label}
-          >
-            {children}
-          </button>
-        </MenuTrigger>
-      </Tooltip>
-      <MenuContent align="start" className="w-[220px]">
-        <MenuItem icon={<FileText size={15} />} description="An empty page" onSelect={onCreatePage}>
-          Page
-        </MenuItem>
-        <MenuItem
-          icon={<Database size={15} />}
-          description="From a template or empty"
-          onSelect={onCreateDatabase}
-        >
-          Database
-        </MenuItem>
-        {onCreateBase ? (
-          <MenuItem
-            icon={<Grid3X3 size={15} />}
-            description="Tables for data at scale"
-            onSelect={onCreateBase}
-          >
-            Base
-          </MenuItem>
-        ) : null}
-        {onCreateFromTemplate ? (
-          <MenuItem
-            icon={<LayoutTemplate size={15} />}
-            description="Start from a ready-made page"
-            onSelect={onCreateFromTemplate}
-          >
-            From template
-          </MenuItem>
-        ) : null}
-      </MenuContent>
-    </Menu>
+    <Tooltip label={label} shortcut={shortcut}>
+      <button
+        type="button"
+        data-no-drag
+        draggable={false}
+        className={className}
+        aria-label={label}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onCreatePage();
+        }}
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -1662,7 +1645,7 @@ const RecentRow = memo(function RecentRow({ node }: { node: SidebarNode }) {
         <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
           <PageIcon icon={node.icon} size={15} kind={node.kind} />
         </span>
-        <span className="truncate text-[14px]">{node.title || "Untitled"}</span>
+        <PageTitle title={node.title} firstLine={node.firstLine} className="truncate text-[14px]" />
       </Link>
     </PageContextMenu>
   );
@@ -1889,7 +1872,7 @@ function Section({
                 </Tooltip>
               ) : onCreatePage && onCreateDatabase ? (
                 <AddMenu
-                  label={`Add to ${title}`}
+                  label={`New page in ${title}`}
                   shortcut={id === "private" ? NEW_PAGE_COMBO : undefined}
                   onCreatePage={onCreatePage}
                   onCreateDatabase={onCreateDatabase}
@@ -2233,7 +2216,7 @@ function TeamspaceRow({
                 <MenuContent className="w-[240px]">{menu("dropdown")}</MenuContent>
               </Menu>
               <AddMenu
-                label={`Add to ${ts.name}`}
+                label={`New page in ${ts.name}`}
                 onCreatePage={() => onCreatePage(container)}
                 onCreateDatabase={() => onCreateDatabase(container)}
                 onCreateBase={() => requestBase(container)}
@@ -2313,21 +2296,14 @@ function TeamspaceMenuBody({
   onRefresh: () => Promise<void>;
   toast: Notify;
 }) {
-  const { user, workspace } = useWorkspace();
+  const { workspace } = useWorkspace();
   const links = useLinkActions();
   const router = useRouter();
   const member = !!ts.role;
 
-  const leave = async () => {
-    try {
-      await apiDelete(`/api/teamspaces/${ts.id}/members/${user.id}`);
-    } catch (e) {
-      toast((e as Error).message || "Couldn't leave the teamspace", { tone: "error" });
-      return;
-    }
-    toast(`You left ${ts.name}`);
-    await onRefresh();
-  };
+  // Same as everywhere else: at once with Undo when you could come straight back, else asks.
+  const leaveTeamspace = useLeaveTeamspace();
+  const leave = () => leaveTeamspace(ts, onRefresh);
 
   const entries: MenuInput[] = [
     {
@@ -2662,7 +2638,7 @@ const TreeItem = memo(function TreeItem({
         ...(prev ?? []),
         {
           id,
-          title: "Untitled",
+          title: kind === "page" ? "" : "Untitled",
           icon: null,
           kind,
           hasChildren: false,
@@ -2674,6 +2650,8 @@ const TreeItem = memo(function TreeItem({
       setOpen(true);
       announceNavigation({ id, title: kind === "database" ? "Untitled" : "", icon: null, kind });
       router.push(`/${id}`);
+      if (kind === "database" && childParentType === "page")
+        offerDatabaseTemplates(toast, id, { parentType: "page", parentId: node.id });
       await loadChildren();
       await onRefresh();
     } catch (e) {
@@ -2720,18 +2698,19 @@ const TreeItem = memo(function TreeItem({
       variant={variant}
       open={false}
       onRename={startRename}
-      inside={
-        variant === "context"
-          ? {
-              page: () => void addChild("page"),
-              database: () => void addChild("database"),
-              base:
-                node.kind === "database"
-                  ? undefined
-                  : () => requestBase({ parentType: "page", parentId: node.id }),
-            }
-          : undefined
-      }
+      // The "+" only makes a page, so both menus carry every other kind of thing to add inside.
+      inside={{
+        page: () => void addChild("page"),
+        database: () => void addChild("database"),
+        base:
+          node.kind === "database"
+            ? undefined
+            : () => requestBase({ parentType: "page", parentId: node.id }),
+        template:
+          node.kind === "database"
+            ? undefined
+            : () => openTemplates({ parentType: "page", parentId: node.id }),
+      }}
     />
   );
 
@@ -2793,7 +2772,7 @@ const TreeItem = memo(function TreeItem({
                       void toggle();
                     }}
                     aria-expanded={open}
-                    aria-label={`${open ? "Collapse" : "Expand"} ${node.title || "Untitled"}`}
+                    aria-label={`${open ? "Collapse" : "Expand"} ${pageTitleText(node.title, node.firstLine)}`}
                   >
                     <span className="flex items-center justify-center group-hover:hidden group-focus-visible/toggle:hidden">
                       {pageIcon}
@@ -2826,7 +2805,11 @@ const TreeItem = memo(function TreeItem({
                       : "text-[var(--sidebar-text)]",
                   )}
                 >
-                  <span className="truncate text-[14px]">{node.title || "Untitled"}</span>
+                  <PageTitle
+                    title={node.title}
+                    firstLine={node.firstLine}
+                    className="truncate text-[14px]"
+                  />
                 </Link>
                 <Menu>
                   <MenuTrigger asChild>
@@ -2835,7 +2818,7 @@ const TreeItem = memo(function TreeItem({
                       data-no-drag
                       draggable={false}
                       className={addButtonClass}
-                      aria-label={`${node.title || "Untitled"} options`}
+                      aria-label={`${pageTitleText(node.title, node.firstLine)} options`}
                     >
                       <MoreHorizontal size={14} />
                     </button>
@@ -2845,13 +2828,9 @@ const TreeItem = memo(function TreeItem({
                   </MenuContent>
                 </Menu>
                 <AddMenu
-                  label={`Add a page inside ${node.title || "Untitled"}`}
+                  label={`Add a page inside ${pageTitleText(node.title, node.firstLine)}`}
                   onCreatePage={() => void addChild("page")}
-                  onCreateDatabase={() =>
-                    node.kind === "database"
-                      ? void addChild("database")
-                      : openDatabaseTemplates({ parentType: "page", parentId: node.id })
-                  }
+                  onCreateDatabase={() => void addChild("database")}
                   onCreateBase={
                     node.kind === "database"
                       ? undefined

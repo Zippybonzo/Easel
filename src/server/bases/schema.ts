@@ -14,8 +14,14 @@ import type { BaseStore, Statement } from "./store";
  * 2 added `_pos` to every record table: a record's place in the table's own order, which a
  * person can change by dragging rows. NULL means "where its id puts it".
  * 3 gave every formula field a column holding its last results, for SQL to filter and sort by.
+ * 4 added apps: the `_apps` table, and `_interfaces.app_id` saying which app a page is in.
  */
-export const SCHEMA_VERSION = "3";
+export const SCHEMA_VERSION = "4";
+
+/** DDL for the table of apps; also run when an older base is upgraded. */
+export const appsDdl = (store: BaseStore): Statement => ({
+  sql: `CREATE TABLE IF NOT EXISTS ${store.table("_apps")} (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT, position REAL NOT NULL DEFAULT 0, settings TEXT NOT NULL DEFAULT '{}', token TEXT NOT NULL, published TEXT, published_at TEXT, published_by TEXT, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+});
 
 export type Schema = {
   /** The storage layout this base's database is at; older bases are upgraded when opened. */
@@ -36,7 +42,8 @@ export function metaDdl(store: BaseStore): Statement[] {
     `CREATE TABLE IF NOT EXISTS ${t("_automations")} (id TEXT PRIMARY KEY, name TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, trigger TEXT NOT NULL, steps TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_run_at TEXT, run_count INTEGER NOT NULL DEFAULT 0, failure_streak INTEGER NOT NULL DEFAULT 0, last_error TEXT, rate_bucket TEXT, rate_count INTEGER NOT NULL DEFAULT 0, position REAL NOT NULL DEFAULT 0)`,
     `CREATE TABLE IF NOT EXISTS ${t("_runs")} (id TEXT PRIMARY KEY, automation_id TEXT NOT NULL, status TEXT NOT NULL, test INTEGER NOT NULL DEFAULT 0, trigger TEXT, log TEXT, state TEXT, error TEXT, started_at TEXT NOT NULL, finished_at TEXT, duration_ms INTEGER, depth INTEGER NOT NULL DEFAULT 0, attempt INTEGER NOT NULL DEFAULT 0)`,
     `CREATE INDEX IF NOT EXISTS ${t("_runsidx")} ON ${t("_runs")} (automation_id, started_at)`,
-    `CREATE TABLE IF NOT EXISTS ${t("_interfaces")} (id TEXT PRIMARY KEY, name TEXT NOT NULL, position REAL NOT NULL, layout TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS ${t("_interfaces")} (id TEXT PRIMARY KEY, name TEXT NOT NULL, position REAL NOT NULL, layout TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, app_id TEXT)`,
+    appsDdl(store).sql,
     `CREATE TABLE IF NOT EXISTS ${t("_forms")} (id TEXT PRIMARY KEY, table_id TEXT NOT NULL, name TEXT NOT NULL, config TEXT NOT NULL DEFAULT '{}', token TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${t("_syncs")} (id TEXT PRIMARY KEY, table_id TEXT NOT NULL, kind TEXT NOT NULL, config TEXT NOT NULL, key_field_id TEXT, schedule TEXT, last_sync_at TEXT, last_status TEXT, created_at TEXT NOT NULL)`,
     `CREATE TABLE IF NOT EXISTS ${t("_files")} (file_id TEXT NOT NULL, table_id TEXT NOT NULL, record_id INTEGER NOT NULL, PRIMARY KEY (file_id, table_id, record_id)) WITHOUT ROWID`,

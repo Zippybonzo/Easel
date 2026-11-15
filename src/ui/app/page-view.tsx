@@ -5,8 +5,7 @@ import type { DatabaseDTO } from "@/database/types";
 import { oneLine, splitTitlePaste } from "@/editor/paste-lines";
 import { cn } from "@/lib/cn";
 import { coverImageUrl } from "@/lib/cover-url";
-import { debounce } from "@/lib/debounce";
-import { apiPatch } from "@/lib/fetcher";
+import { api, apiPatch } from "@/lib/fetcher";
 import { useImageReady } from "@/lib/motion";
 import {
   DEFAULT_PAGE_STYLE,
@@ -15,10 +14,12 @@ import {
   type PageModule,
   type PageStyle,
   type PageStyleEventDetail,
+  compactPageStyle,
   effectiveHeader,
   moduleOn,
   resetKeys,
 } from "@/lib/page-style";
+import { pageTitleText } from "@/lib/page-title";
 import { suggestIcon } from "@/lib/suggest-icon";
 import { isEmptyDocument } from "@/templates/empty";
 import { requestComment } from "@/ui/comments/compose-request";
@@ -48,7 +49,7 @@ import { markOnboardingStep } from "../onboarding/use-onboarding";
 import { PageIcon, type PageIconValue } from "../page-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { RevealOnReady, SkeletonChain } from "../reveal";
-import { DatabaseSkeleton, PageBodySkeleton, Skeleton } from "../skeleton";
+import { DatabaseSkeleton, PageBodySkeleton } from "../skeleton";
 import { EmptyPageStarter } from "../templates/empty-starter";
 import { useEmptyDocument } from "../templates/use-empty-document";
 import { useToast } from "../toast";
@@ -56,6 +57,9 @@ import { Tooltip } from "../tooltip";
 import { PageBacklinks } from "../wiki/page-backlinks";
 import { PageExtras } from "../wiki/page-extras";
 import { type PageExtras as PageExtrasValue, usePageExtras } from "../wiki/use-page-extras";
+import { useDiscardOnLeave } from "./discard-on-leave";
+import { announceFirstLine, editorHasContent, firstLineFromEditor } from "./first-line";
+import { latestSaver } from "./latest-saver";
 import { clearNavigation } from "./nav-intent";
 import {
   PAGE_ACTIONS_CLASS,
@@ -67,7 +71,13 @@ import {
 import { OPEN_PAGE_LAYOUT_EVENT, PAGE_ICON_BOX_CLASS, rememberPageLayout } from "./page-layout";
 import { Byline, SubpagesList, usePageModuleData } from "./page-modules/blocks";
 import { PageDiscussion } from "./page-modules/discussion";
-import { type DocHeading, TocInline, TocRail, useDocumentHeadings } from "./page-modules/toc";
+import {
+  type DocHeading,
+  TocInline,
+  TocRail,
+  useAutoContents,
+  useDocumentHeadings,
+} from "./page-modules/toc";
 import { useWorkspace } from "./providers";
 import { useShell } from "./shell";
 import { useLockedNudge } from "./use-locked-nudge";
@@ -88,7 +98,7 @@ const PageEditor = memo(
 const ReadOnlyEditor = memo(
   dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
     ssr: false,
-    loading: () => <Skeleton className="h-32 w-full" />,
+    loading: () => <PageBodySkeleton />,
   }),
 );
 
@@ -126,6 +136,10 @@ export type PageViewProps = {
     databaseId: string | null;
     teamspaceId: string | null;
     wiki?: boolean;
+    /** The body's first line as last stored: the tab title of an untitled page. */
+    firstLine?: string;
+    /** The viewer made this page in the last day and it is empty: leaving may discard it. */
+    untouched?: boolean;
   };
   document: any[];
   canEdit: boolean;
@@ -148,15 +162,20 @@ const PageAction = forwardRef<
     icon: React.ReactNode;
     children: React.ReactNode;
   } & React.ButtonHTMLAttributes<HTMLButtonElement>
->(({ icon, children, ...props }, ref) => (
+>(({ icon, children, className, ...props }, ref) => (
   <button
     ref={ref}
     type="button"
     {...props}
-    className="easel-hover easel-page-action inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium active:bg-[var(--bg-active)] max-sm:w-[30px] max-sm:justify-center max-sm:px-0"
+    // On a phone these stay on screen (there is no hover), so they keep their words: a row of
+    // bare icons under the title read as a puzzle. The tap target grows to a finger's size.
+    className={cn(
+      "easel-hover easel-page-action easel-tap-target inline-flex h-[26px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-1.5 text-[14px] font-medium active:bg-[var(--bg-active)]",
+      className,
+    )}
   >
     <span className="flex h-[15px] w-[15px] items-center justify-center">{icon}</span>
-    <span className="max-sm:sr-only">{children}</span>
+    <span>{children}</span>
   </button>
 ));
 PageAction.displayName = "PageAction";
@@ -507,9 +526,18 @@ export function PageView({
     el.setSelectionRange(el.value.length, el.value.length);
   }, [page.id]);
 
+  // Anything put into the page during this visit (even if cleared again) means it was used:
+  // leaving it then never asks for it to be discarded. See ./discard-on-leave.ts.
+  const touchedRef = useRef(false);
+  const firstLineRef = useRef(page.firstLine ?? "");
+  useEffect(() => {
+    touchedRef.current = false;
+    firstLineRef.current = page.firstLine ?? "";
+  }, [page.id]);
+
   const showTitle = useCallback(
     (next: string) => {
-      document.title = `${next || "Untitled"} · Easel`;
+      document.title = `${pageTitleText(next, firstLineRef.current)} · Easel`;
       window.dispatchEvent(
         new CustomEvent("easel:page-title", { detail: { id: page.id, title: next } }),
       );
@@ -594,20 +622,100 @@ export function PageView({
     return () => observer.disconnect();
   }, []);
 
-  const saveTitle = useCallback(
-    debounce(async (next: string) => {
-      await apiPatch(`/api/pages/${page.id}`, { title: next });
-      emitPageMeta({ id: page.id, title: next });
-    }, 500),
+  // Title and description save as you type, in order, and whatever is still waiting goes out
+  // when you leave the page or close the tab, so the last few keystrokes are never dropped.
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const titleSaver = useMemo(
+    () =>
+      latestSaver<string>(
+        async (next, { keepalive }) => {
+          await api(`/api/pages/${page.id}`, { method: "PATCH", json: { title: next }, keepalive });
+          emitPageMeta({ id: page.id, title: next });
+        },
+        500,
+        () => toastRef.current("Couldn't save the title", { tone: "error" }),
+      ),
     [page.id],
+  );
+  const descriptionSaver = useMemo(
+    () =>
+      latestSaver<string>(
+        (next, { keepalive }) =>
+          api(`/api/pages/${page.id}`, {
+            method: "PATCH",
+            json: { description: next },
+            keepalive,
+          }),
+        500,
+        () => toastRef.current("Couldn't save the description", { tone: "error" }),
+      ),
+    [page.id],
+  );
+  useEffect(() => {
+    const onHide = () => {
+      void titleSaver.flush(true);
+      void descriptionSaver.flush(true);
+    };
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      void titleSaver.flush();
+      void descriptionSaver.flush();
+    };
+  }, [titleSaver, descriptionSaver]);
+  const saveTitle = (next: string) => {
+    touchedRef.current = true;
+    titleSaver.set(next);
+  };
+  const saveDescription = (next: string) => {
+    touchedRef.current = true;
+    descriptionSaver.set(next);
+  };
+  useDiscardOnLeave(
+    page.id,
+    !!page.untouched && editable && page.kind === "page" && !page.databaseId,
+    () => touchedRef.current,
+    () => Promise.all([titleSaver.flush(), descriptionSaver.flush()]),
   );
 
-  const saveDescription = useCallback(
-    debounce(async (next: string) => {
-      await apiPatch(`/api/pages/${page.id}`, { description: next });
-    }, 500),
-    [page.id],
-  );
+  // An untitled page is named by its first line (muted) in the sidebar, breadcrumbs and tab
+  // title; this keeps them in step as the body is typed. Typing in the body also counts as use.
+  useEffect(() => {
+    const root = editorRef.current;
+    if (!root || !hasEditor) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const read = () => {
+      timer = null;
+      // Nothing to read until the editor has drawn the document (a skeleton has no blocks).
+      if (!root.querySelector(".bn-editor [data-content-type]")) return;
+      if (editorHasContent(root)) touchedRef.current = true;
+      const line = firstLineFromEditor(root);
+      if (line === firstLineRef.current) return;
+      firstLineRef.current = line;
+      announceFirstLine(page.id, line);
+      const typed = titleRef.current?.value ?? "";
+      if (!typed.trim()) document.title = `${pageTitleText(typed, line)} · Easel`;
+    };
+    const schedule = () => {
+      if (!timer) timer = setTimeout(read, 300);
+    };
+    const used = () => {
+      touchedRef.current = true;
+    };
+    const observer = new MutationObserver(schedule);
+    observer.observe(root, { subtree: true, childList: true, characterData: true });
+    root.addEventListener("beforeinput", used);
+    root.addEventListener("paste", used);
+    root.addEventListener("drop", used);
+    return () => {
+      if (timer) clearTimeout(timer);
+      observer.disconnect();
+      root.removeEventListener("beforeinput", used);
+      root.removeEventListener("paste", used);
+      root.removeEventListener("drop", used);
+    };
+  }, [page.id, hasEditor]);
 
   /** Unlocking from the "Locked" label says so, and Undo locks the page again. */
   const setLocked = async (locked: boolean) => {
@@ -627,6 +735,7 @@ export function PageView({
   };
 
   const patch = async (body: Record<string, unknown>) => {
+    if (body.icon || body.cover) touchedRef.current = true;
     try {
       await apiPatch(`/api/pages/${page.id}`, body);
     } catch (error) {
@@ -743,7 +852,26 @@ export function PageView({
   const header = effectiveHeader(frameStyle, showCover);
   const descriptionShown = showDescription && !frameStyle.descriptionHidden;
   const tocOn = isPage && moduleOn(frameStyle, "toc");
-  const headings = useDocumentHeadings(articleRef, tocOn);
+  // Off by default, the contents still shows by itself on a page long enough to want it,
+  // unless the person turned it off here. See src/lib/contents-rail.ts.
+  const tocAutoAllowed = isPage && !tocOn && !frameStyle.tocAutoOff && hasEditor;
+  const headings = useDocumentHeadings(articleRef, tocOn || tocAutoAllowed);
+  const tocAuto = useAutoContents(articleRef, headings.length, tocAutoAllowed);
+  const hideAutoContents = () => {
+    const apply = (tocAutoOff: boolean) => {
+      const next = { ...style, tocAutoOff };
+      window.dispatchEvent(
+        new CustomEvent<PageStyleEventDetail>(PAGE_STYLE_EVENT, {
+          detail: { pageId: page.id, style: next },
+        }),
+      );
+      void patch({ style: compactPageStyle(next) });
+    };
+    apply(true);
+    toast("Contents hidden on this page", {
+      action: { label: "Undo", onClick: () => apply(false) },
+    });
+  };
   const livePage = useMemo(() => ({ ...page, fullWidth, smallText }), [page, fullWidth, smallText]);
 
   useEffect(() => {
@@ -984,6 +1112,8 @@ export function PageView({
           ) : null}
           <PageAction
             icon={<MessageSquarePlus size={15} />}
+            // Phones have Comments in the top bar; here it only crowded the title.
+            className="max-sm:hidden"
             onClick={() => {
               openPanel("comments");
               requestComment({ kind: "compose", pageId: page.id, blockId: null, quote: "" });
@@ -994,6 +1124,7 @@ export function PageView({
           {dressable && isPage ? (
             <PageAction
               icon={<LayoutTemplate size={15} />}
+              className="max-sm:hidden"
               aria-expanded={layoutOpen}
               onClick={() => {
                 openPanel(null);
@@ -1148,6 +1279,12 @@ export function PageView({
         rail={
           tocOn && frameStyle.tocMode === "rail" ? (
             <TocRail headings={headings} articleRef={articleRef} />
+          ) : tocAuto ? (
+            <TocRail
+              headings={headings}
+              articleRef={articleRef}
+              onHide={dressable ? hideAutoContents : undefined}
+            />
           ) : null
         }
       >

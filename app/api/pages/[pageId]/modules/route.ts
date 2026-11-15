@@ -51,8 +51,14 @@ async function loadByline(pageId: string) {
 }
 
 async function loadSubpages(user: Parameters<typeof onlyVisible>[0], pageId: string) {
-  const rows = await all<{ id: string; title: string; icon_json: string | null; kind: string }>(
-    `SELECT id, title, icon_json, kind FROM pages
+  const rows = await all<{
+    id: string;
+    title: string;
+    first_line: string;
+    icon_json: string | null;
+    kind: string;
+  }>(
+    `SELECT id, title, first_line, icon_json, kind FROM pages
      WHERE parent_id = ? AND parent_type = 'page' AND archived = 0
        AND (properties_cache_json IS NULL OR json_extract(properties_cache_json, '$.__is_template') IS NOT 1)
      ORDER BY sort_index LIMIT ?`,
@@ -62,6 +68,7 @@ async function loadSubpages(user: Parameters<typeof onlyVisible>[0], pageId: str
   return visible.map((r) => ({
     id: r.id,
     title: r.title,
+    ...(r.title.trim() ? {} : { firstLine: r.first_line }),
     icon: r.icon_json ? safeParse(r.icon_json) : null,
     kind: r.kind,
   }));

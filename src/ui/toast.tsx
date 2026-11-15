@@ -115,8 +115,10 @@ function ToastItem({
   dismissRef.current = onDismiss;
 
   // A toast that offers an action or reports an error stays until it's dismissed (or pushed
-  // out by newer ones), so there's always time to reach Undo with the keyboard.
-  const lingers = !!toast.action || toast.tone === "error";
+  // out by newer ones), so there's always time to reach Undo with the keyboard. An offer that
+  // is only a shortcut (not an Undo) may set its own duration and go by itself.
+  const lingers =
+    (!!toast.action && (isUndo(toast) || toast.duration === undefined)) || toast.tone === "error";
   useEffect(() => {
     if (paused || leaving || lingers) return;
     const timer = setTimeout(() => dismissRef.current(), toast.duration ?? 3500);

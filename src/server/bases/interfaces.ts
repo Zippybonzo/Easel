@@ -3,10 +3,14 @@ import { GRID_COLUMNS } from "@/bases/interfaces";
 import { badRequest, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
+import { isUlid } from "./ident";
 import type { OpenBase } from "./registry";
+
+export const MAX_PAGES_PER_APP = 30;
 
 type Row = {
   id: string;
+  app_id: string | null;
   name: string;
   position: number;
   layout: string;
@@ -16,6 +20,7 @@ type Row = {
 
 const toDTO = (r: Row): InterfaceDTO => ({
   id: r.id,
+  appId: r.app_id ?? null,
   name: r.name,
   position: Number(r.position),
   layout: JSON.parse(r.layout || '{"elements":[]}'),
@@ -23,11 +28,15 @@ const toDTO = (r: Row): InterfaceDTO => ({
   updatedAt: r.updated_at,
 });
 
-export async function listInterfaces(open: OpenBase): Promise<InterfaceDTO[]> {
+export async function listInterfaces(open: OpenBase, appId?: string): Promise<InterfaceDTO[]> {
+  const t = open.store.table("_interfaces");
   return (
-    await open.store.all<Row>(
-      `SELECT * FROM ${open.store.table("_interfaces")} ORDER BY position, created_at`,
-    )
+    appId
+      ? await open.store.all<Row>(
+          `SELECT * FROM ${t} WHERE app_id = ? ORDER BY position, created_at`,
+          [appId],
+        )
+      : await open.store.all<Row>(`SELECT * FROM ${t} ORDER BY position, created_at`)
   ).map(toDTO);
 }
 
@@ -48,32 +57,80 @@ function clean(layout: InterfaceLayout): InterfaceLayout {
     y: Math.max(0, Math.min(500, Math.round(e.y))),
     w: Math.max(1, Math.min(GRID_COLUMNS, Math.round(e.w))),
     h: Math.max(1, Math.min(40, Math.round(e.h))),
-    config: e.config ?? {},
+    // `frozen` belongs to published snapshots only.
+    config: { ...(e.config ?? {}), frozen: undefined },
   }));
   for (const e of elements) if (e.x + e.w > GRID_COLUMNS) e.x = GRID_COLUMNS - e.w;
-  const size = JSON.stringify({ elements }).length;
+  const out: InterfaceLayout = { elements };
+  if (layout.recordTableId && isUlid(layout.recordTableId))
+    out.recordTableId = layout.recordTableId;
+  if (layout.hidden) out.hidden = true;
+  const size = JSON.stringify(out).length;
   if (size > 200_000) throw badRequest("This page has too much in it");
-  return { elements };
+  return out;
 }
 
+/** Gives new ids to elements whose id is already used, keeping details pointed at their list. */
+function freshIds(layout: InterfaceLayout, taken: Set<string>): InterfaceLayout {
+  const renamed = new Map<string, string>();
+  const seen = new Set(taken);
+  const elements = layout.elements.map((e) => {
+    if (!seen.has(e.id)) {
+      seen.add(e.id);
+      return e;
+    }
+    const id = newId();
+    renamed.set(e.id, id);
+    seen.add(id);
+    return { ...e, id };
+  });
+  if (!renamed.size) return layout;
+  return {
+    ...layout,
+    elements: elements.map((e) =>
+      e.config?.sourceElementId && renamed.has(e.config.sourceElementId)
+        ? { ...e, config: { ...e.config, sourceElementId: renamed.get(e.config.sourceElementId) } }
+        : e,
+    ),
+  };
+}
+
+/** Pages belong to an app; one made without saying which goes into the base's first app. */
 export async function createInterface(
   open: OpenBase,
   name: string,
   layout: InterfaceLayout,
+  options: { appId?: string | null; id?: string } = {},
 ): Promise<InterfaceDTO> {
-  const id = newId();
+  const { defaultAppId, requireApp, touchApp } = await import("./apps");
+  const appId = options.appId
+    ? (await requireApp(open, options.appId)).id
+    : await defaultAppId(open);
+  const id = options.id && isUlid(options.id) ? options.id : newId();
   const now = nowIso();
-  const position = Number(
-    (
-      await open.store.first<{ p: number }>(
-        `SELECT MAX(position) AS p FROM ${open.store.table("_interfaces")}`,
-      )
-    )?.p ?? 0,
+  const count = await open.store.first<{ n: number; p: number | null }>(
+    `SELECT COUNT(*) AS n, MAX(position) AS p FROM ${open.store.table("_interfaces")} WHERE app_id = ?`,
+    [appId],
   );
+  if (Number(count?.n ?? 0) >= MAX_PAGES_PER_APP)
+    throw badRequest(`An app can have at most ${MAX_PAGES_PER_APP} pages`);
+  // Requests name elements by id across the whole app, so a copied page gets ids of its own.
+  const taken = new Set<string>();
+  for (const page of await listInterfaces(open, appId))
+    for (const e of page.layout.elements ?? []) taken.add(e.id);
   await open.store.run(
-    `INSERT INTO ${open.store.table("_interfaces")} (id, name, position, layout, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-    [id, name.trim() || "Untitled page", position + 1, JSON.stringify(clean(layout)), now, now],
+    `INSERT INTO ${open.store.table("_interfaces")} (id, app_id, name, position, layout, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      appId,
+      name.trim() || "Untitled page",
+      Number(count?.p ?? 0) + 1,
+      JSON.stringify(freshIds(clean(layout), taken)),
+      now,
+      now,
+    ],
   );
+  await touchApp(open, appId);
   return getInterface(open, id);
 }
 
@@ -93,10 +150,12 @@ export async function updateInterface(
       id,
     ],
   );
+  if (current.appId) await (await import("./apps")).touchApp(open, current.appId);
   return getInterface(open, id);
 }
 
 export async function deleteInterface(open: OpenBase, id: string): Promise<void> {
-  await getInterface(open, id);
+  const page = await getInterface(open, id);
   await open.store.run(`DELETE FROM ${open.store.table("_interfaces")} WHERE id = ?`, [id]);
+  if (page.appId) await (await import("./apps")).touchApp(open, page.appId);
 }

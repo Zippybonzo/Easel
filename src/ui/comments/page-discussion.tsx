@@ -5,8 +5,8 @@ import type { CommentDTO } from "@/server/db/queries/comments";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWorkspace } from "../app/providers";
 import { Avatar } from "../avatar";
-import { useConfirm } from "../confirm";
 import { useToast } from "../toast";
+import { offerUndo } from "../undo";
 import { CommentRow } from "./comment-item";
 import { Composer, type Member } from "./composer";
 import { groupThreads } from "./draft";
@@ -19,7 +19,6 @@ import { type PostedComment, useMentionAccessNote } from "./mention-access";
 export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?: boolean }) {
   const { user } = useWorkspace();
   const { toast } = useToast();
-  const confirm = useConfirm();
   const [comments, setComments] = useState<CommentDTO[] | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const noteAccess = useMentionAccessNote(pageId, members);
@@ -120,19 +119,21 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
                   );
                 }}
                 onDelete={async () => {
+                  // Gone at once; the toast (or Ctrl+Z) brings it back with its replies.
                   const isRoot = c.id === root.id;
-                  const ok = await confirm({
-                    title: isRoot ? "Delete this thread?" : "Delete this comment?",
-                    description: isRoot
-                      ? "The first comment and all of its replies will be deleted."
-                      : undefined,
-                    confirmLabel: isRoot ? "Delete thread" : "Delete comment",
-                  });
-                  if (!ok) return;
-                  await attempt(
+                  const ok = await attempt(
                     () => apiDelete(`/api/comments/${c.id}`),
                     isRoot ? "Could not delete the thread" : "Could not delete the comment",
                   );
+                  if (!ok) return;
+                  offerUndo(toast, {
+                    done: isRoot ? "Thread deleted" : "Comment deleted",
+                    undo: () =>
+                      attempt(
+                        () => apiPost(`/api/comments/${c.id}/restore`),
+                        "Couldn’t restore it",
+                      ),
+                  });
                 }}
                 onCopyLink={async () => {
                   try {

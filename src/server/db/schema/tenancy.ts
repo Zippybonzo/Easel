@@ -235,3 +235,11 @@ export const adminInspectSessions = sqliteTable(
     index("admin_inspect_ws_idx").on(t.workspaceId, t.createdAt),
   ],
 );
+
+/** Platform-wide switches set from the admin console, one JSON value per key. */
+export const platformSettings = sqliteTable("platform_settings", {
+  key: text("key").primaryKey(),
+  valueJson: json<unknown>("value_json").notNull(),
+  updatedBy: text("updated_by"),
+  updatedAt: text("updated_at").notNull(),
+});

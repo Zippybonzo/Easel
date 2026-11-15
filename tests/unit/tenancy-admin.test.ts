@@ -467,9 +467,28 @@ describe("workspaces", () => {
     expect(b).toMatchObject({ pages: 7, storage_bytes: 700, members: 3 });
     const detail = await call(workspaceRoute.GET, { params: { id: "ws-b" } });
     expect(detail.body.usage.map((u: any) => u.day)).toEqual(["2026-01-01", "2026-01-02"]);
+    // That rollup is months old, so the overview counts now instead of showing stale numbers.
     const ov = await call(overview.GET);
-    expect(ov.body.totals.pages).toBeGreaterThanOrEqual(7);
+    expect(ov.body.usageSource).toEqual({ kind: "live" });
     expect(ov.body.workspaces.active).toBe(2);
+    const today = new Date().toISOString().slice(0, 10);
+    await env.DB.prepare(
+      "INSERT INTO workspace_usage_daily (workspace_id, day, pages, databases, database_rows, files, storage_bytes, doc_bytes, members, guests, active_1d, active_30d, edits, created_at) VALUES ('ws-b', ?, 7, 0, 0, 0, 700, 0, 3, 0, 0, 0, 0, 'x')",
+    )
+      .bind(today)
+      .run();
+    const fresh = await call(overview.GET);
+    expect(fresh.body.usageSource).toEqual({ kind: "rollup", day: today });
+    expect(fresh.body.totals.pages).toBeGreaterThanOrEqual(7);
+  });
+
+  it("counts usage live for workspaces the rollup has not reached yet", async () => {
+    await seedPage(env, "fresh-page", { workspaceId: "ws-b", createdBy: "owner" });
+    const res = await call(workspacesRoute.GET);
+    const b = res.body.workspaces.find((w: any) => w.id === "ws-b");
+    expect(b).toMatchObject({ live: true });
+    expect(b.pages).toBeGreaterThanOrEqual(1);
+    expect((await call(overview.GET)).body.totals.pages).toBeGreaterThanOrEqual(1);
   });
 
   it("does not let the overview count a rollup for deleted workspaces", async () => {

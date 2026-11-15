@@ -73,7 +73,7 @@ export function BaseScreen({ initial }: { initial: BaseBundle }) {
 const TABS: { id: Tab; label: string }[] = [
   { id: "data", label: "Data" },
   { id: "automations", label: "Automations" },
-  { id: "interfaces", label: "Interfaces" },
+  { id: "interfaces", label: "Apps" },
   { id: "forms", label: "Forms" },
 ];
 

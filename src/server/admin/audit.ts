@@ -52,7 +52,7 @@ export async function listAudit(filter: AuditFilter): Promise<{
     }
   }
   const rows = await all<AuditRow>(
-    `SELECT a.id, a.created_at, a.actor_user_id, a.actor_kind, u.username AS actor_name, a.action,
+    `SELECT a.id, a.created_at, a.actor_user_id, a.actor_kind, COALESCE(u.global_name, u.username) AS actor_name, a.action,
             a.target_type, a.target_id, a.workspace_id, w.name AS workspace_name, a.reason, a.metadata_json
      FROM admin_audit_log a
      LEFT JOIN users u ON u.id = a.actor_user_id

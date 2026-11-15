@@ -749,7 +749,10 @@ export function DatabaseSurface({
             {queryNotice}
             <RevealOnReady
               ready={!awaitingRows || !!previous}
-              maxCoverMs={4000}
+              // While the rows are on their way a view has nothing true to show of its own (a
+              // table would claim to be empty), so on a slow connection the wireframe stays up.
+              // A layout whose code won't load still gives way after a few seconds.
+              maxCoverMs={layoutReady(view.layout) ? 30_000 : 4000}
               skeleton={<ViewSkeleton view={view} rows={inline ? 4 : 8} embedded={chartOnly} />}
             >
               {body}

@@ -7,6 +7,7 @@ import { placeholders } from "../in-list";
 export type TrashedPage = {
   id: string;
   title: string | null;
+  first_line: string | null;
   icon_json: string | null;
   kind: "page" | "database" | "base";
   archived_at: string | null;
@@ -41,7 +42,7 @@ export async function visibleTrash(
   let batch = limit;
   while (out.length < limit && offset < SCAN_LIMIT) {
     const rows = await all<TrashedPage>(
-      `SELECT p.id, p.title, p.icon_json, p.kind, p.archived_at, p.archived_by, p.teamspace_id,
+      `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.archived_at, p.archived_by, p.teamspace_id,
               p.parent_id, p.parent_type, p.created_by, NULL AS location, NULL AS teamspace_name,
               CASE WHEN p.archived_by = ? THEN 'You' ELSE COALESCE(u.global_name, u.username) END AS archived_by_name
        FROM pages p LEFT JOIN users u ON u.id = p.archived_by WHERE p.workspace_id = ? AND p.archived = 1 AND p.deleted_permanently_at IS NULL

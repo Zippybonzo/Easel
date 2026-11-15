@@ -1,6 +1,7 @@
 import { workspacePath } from "@/lib/paths";
 import { visibleUpdates } from "@/server/db/queries/updates";
 import { requireShellContext } from "@/server/tenancy/shell";
+import { viewerFormat } from "@/server/user-format";
 import { Screen, ScreenHeader } from "@/ui/app/screen";
 import { PageChrome } from "@/ui/app/shell";
 import { UpdatesList } from "@/ui/app/updates-list";
@@ -23,9 +24,10 @@ function viewerZone(raw: string | undefined): string {
 
 export default async function UpdatesPage() {
   const ctx = await requireShellContext();
-  const [{ entries, nextBefore }, jar] = await Promise.all([
+  const [{ entries, nextBefore }, jar, viewer] = await Promise.all([
     visibleUpdates(ctx, { limit: 100 }),
     cookies(),
+    viewerFormat(ctx.user.id),
   ]);
 
   return (
@@ -48,7 +50,11 @@ export default async function UpdatesPage() {
         <UpdatesList
           initial={entries}
           initialNextBefore={nextBefore}
-          timeZone={viewerZone(jar.get(TZ_COOKIE)?.value)}
+          timeZone={
+            viewer.format.chosen.timeZone
+              ? viewer.format.timeZone
+              : viewerZone(jar.get(TZ_COOKIE)?.value)
+          }
           now={new Date().toISOString()}
         />
       </Screen>

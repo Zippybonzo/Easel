@@ -7,6 +7,7 @@ import { workspace, workspaceQuotas } from "../db/schema";
 import { bumpPermissionVersion } from "../permissions/resolve";
 import { type PlatformAdminContext, auditEntry } from "../tenancy/platform";
 import { defaultQuotas, invalidateWorkspace } from "../tenancy/workspaces";
+import { type LiveUsage, liveUsage } from "./usage";
 
 export const RESERVED_SLUGS = new Set([
   "admin",
@@ -19,11 +20,12 @@ export const RESERVED_SLUGS = new Set([
   "invite",
   "settings",
   "auth",
+  "join",
 ]);
 
 export const slugSchema = z
   .string()
-  .regex(/^[a-z0-9-]{3,40}$/, "Use 3 to 40 lowercase letters, numbers or dashes")
+  .regex(/^[a-z0-9-]{3,40}$/, "Use 3 to 40 lowercase letters, numbers or hyphens")
   .refine((s) => !RESERVED_SLUGS.has(s), "That address is reserved");
 
 export const nameSchema = z.string().trim().min(1).max(80);
@@ -65,6 +67,9 @@ export type WorkspaceListRow = {
   members: number | null;
   pages: number | null;
   storage_bytes: number | null;
+  owner_name: string | null;
+  /** True when the numbers were counted now because the daily rollup has none yet. */
+  live?: boolean;
 };
 
 export async function listAdminWorkspaces(
@@ -81,9 +86,13 @@ export async function listAdminWorkspaces(
     const like = `%${filter.q.replace(/[%_]/g, "")}%`;
     params.push(like, like, like);
   }
-  return all<WorkspaceListRow>(
+  const rows = await all<WorkspaceListRow>(
     `SELECT w.id, w.name, w.slug, w.discord_guild_name, w.status, w.is_default, w.created_at,
-            u.members, u.pages, u.storage_bytes
+            u.members, u.pages, u.storage_bytes,
+            (SELECT COALESCE(ou.global_name, ou.username) FROM workspace_members om
+               JOIN users ou ON ou.id = om.user_id
+             WHERE om.workspace_id = w.id AND om.role = 'owner' AND om.status = 'active'
+             ORDER BY om.joined_at LIMIT 1) AS owner_name
      FROM workspace w
      LEFT JOIN workspace_usage_daily u ON u.workspace_id = w.id
        AND u.day = (SELECT MAX(day) FROM workspace_usage_daily WHERE workspace_id = w.id)
@@ -91,6 +100,21 @@ export async function listAdminWorkspaces(
      ORDER BY w.created_at DESC LIMIT 200`,
     params,
   );
+  const missing = rows.filter((r) => r.members === null && r.status !== "deleted").map((r) => r.id);
+  if (!missing.length) return rows;
+  const live = await liveUsage(missing);
+  return rows.map((r) => {
+    const usage = live.get(r.id);
+    return usage
+      ? {
+          ...r,
+          members: usage.members,
+          pages: usage.pages,
+          storage_bytes: usage.storage_bytes,
+          live: true,
+        }
+      : r;
+  });
 }
 
 export async function getAdminWorkspace(id: string) {
@@ -135,7 +159,12 @@ export async function getAdminWorkspace(id: string) {
         apiTokensPerUser: quotaRow.apiTokensPerUser,
       }
     : defaultQuotas();
-  return { workspace: ws, quotas, usage: usage.reverse(), members };
+  const live: LiveUsage | null = usage.length ? null : ((await liveUsage([id])).get(id) ?? null);
+  const pendingRequest = await first<{ id: string; requested_by: string }>(
+    "SELECT id, requested_by FROM workspace_requests WHERE workspace_id = ? LIMIT 1",
+    [id],
+  );
+  return { workspace: ws, quotas, usage: usage.reverse(), members, live, request: pendingRequest };
 }
 
 export async function updateQuotas(

@@ -8,11 +8,11 @@ import { Check, MessageSquare, RotateCcw } from "@/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWorkspace } from "../app/providers";
 import { Button } from "../button";
-import { useConfirm } from "../confirm";
 import { EmptyState } from "../empty-state";
 import { PanelError } from "../panel-error";
 import { PersonRowsSkeleton } from "../skeleton";
 import { useToast } from "../toast";
+import { offerUndo } from "../undo";
 import { CommentRow } from "./comment-item";
 import {
   COMMENT_REQUEST_EVENT,
@@ -52,7 +52,6 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [filter, setFilter] = useState<ThreadFilter>("open");
   const { toast } = useToast();
-  const confirm = useConfirm();
   const moderator = user.role === "owner" || user.role === "admin";
   const [compose, setCompose] = useState<{
     blockId: string | null;
@@ -216,17 +215,18 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
     });
   };
 
+  // Gone at once; the toast (or Ctrl+Z) brings it back, a thread with its replies.
   const remove = async (comment: CommentDTO, isRoot: boolean) => {
-    const ok = await confirm({
-      title: isRoot ? "Delete this thread?" : "Delete this comment?",
-      description: isRoot ? "The first comment and all of its replies will be deleted." : undefined,
-      confirmLabel: isRoot ? "Delete thread" : "Delete comment",
-    });
-    if (!ok) return;
-    await attempt(
+    const ok = await attempt(
       () => apiDelete(`/api/comments/${comment.id}`),
       isRoot ? "Could not delete the thread" : "Could not delete the comment",
     );
+    if (!ok) return;
+    offerUndo(toast, {
+      done: isRoot ? "Thread deleted" : "Comment deleted",
+      undo: () =>
+        attempt(() => apiPost(`/api/comments/${comment.id}/restore`), "Couldn’t restore it"),
+    });
   };
 
   const empty =

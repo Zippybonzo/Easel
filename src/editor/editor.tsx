@@ -53,6 +53,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/ui/context-menu";
+import { PageBodySkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { blockMarqueeExtension, marqueeBlocks, selectCaretBlocks } from "./block-marquee";
 import { BlockMarqueeLayer } from "./block-marquee-layer";
@@ -76,6 +77,9 @@ import { REMINDER_HINT, needsReminderHint } from "./natural-date";
 import { canIndentBlock, inFirstTableCell, indentBlocks, indentSelection } from "./nesting";
 import { pasteFiles, shouldPasteAsFiles } from "./paste-files";
 import { plainPasteText } from "./paste-lines";
+import { gridFromFile, gridFromText, isBlankEditorDocument, tableBlockOf } from "./paste-table";
+import type { PastedGrid } from "./paste-table";
+import { PasteTableMenu, type PastedTable } from "./paste-table-menu";
 import { pageToMention } from "./paste-url";
 import { PasteUrlMenu, type PastedUrl, mentionPastedPage } from "./paste-url-menu";
 import { easelSchemaWithColumns, multiColumnDropCursor } from "./schema";
@@ -184,11 +188,8 @@ function EditorSkeleton({
 }: { font: "default" | "serif" | "mono"; smallText: boolean }) {
   return (
     <div className="easel-editor relative" data-font={font} data-small-text={smallText}>
-      <div className="flex flex-col gap-3 pt-2">
-        <div className="easel-skeleton h-[20px] w-full" />
-        <div className="easel-skeleton h-[20px] w-[92%]" />
-        <div className="easel-skeleton h-[20px] w-[70%]" />
-      </div>
+      {/* The same shape the route's loading screen drew, so nothing jumps when this takes over. */}
+      <PageBodySkeleton />
     </div>
   );
 }
@@ -342,6 +343,31 @@ function CollaborativeEditor({
   }, [threadStore]);
   const [pastedUrl, setPastedUrl] = useState<PastedUrl | null>(null);
   const closePasteMenu = useCallback(() => setPastedUrl(null), []);
+  // A spreadsheet range, CSV or .csv file landed on the empty page as a table; the menu offers
+  // the database it most likely is (see ./paste-table-menu.tsx).
+  const [pastedTable, setPastedTable] = useState<PastedTable | null>(null);
+  const closeTableMenu = useCallback(() => setPastedTable(null), []);
+  const placeTable = (ed: any, grid: PastedGrid, title?: string) => {
+    const at = ed.getTextCursorPosition()?.block ?? ed.document[0];
+    if (!at) return false;
+    undoBoundary(ed);
+    let id: string | undefined;
+    try {
+      id = ed.replaceBlocks([at.id], [tableBlockOf(grid)]).insertedBlocks?.[0]?.id;
+    } catch {
+      return false;
+    }
+    undoBoundary(ed);
+    if (!id) return true;
+    requestAnimationFrame(() => {
+      const el = liveView(ed)?.dom.querySelector(`[data-id="${CSS.escape(id!)}"]`);
+      const rect = el?.getBoundingClientRect();
+      if (rect) setPastedTable({ blockId: id!, grid, title, left: rect.left, top: rect.bottom });
+    });
+    return true;
+  };
+  const placeTableRef = useRef(placeTable);
+  placeTableRef.current = placeTable;
   const editorContext = useMemo(
     () => ({
       pageId,
@@ -391,6 +417,15 @@ function CollaborativeEditor({
         }
         const html = event.clipboardData?.getData("text/html") ?? "";
         if (html && pasteSyncedCopy(ed, html)) {
+          event.preventDefault();
+          return true;
+        }
+        // A spreadsheet range (or CSV) pasted onto an empty page: a table, offered as a database.
+        const grid =
+          pageId && isBlankEditorDocument(ed.document)
+            ? gridFromText(event.clipboardData?.getData("text/plain"))
+            : null;
+        if (grid && placeTableRef.current(ed, grid)) {
           event.preventDefault();
           return true;
         }
@@ -476,6 +511,33 @@ function CollaborativeEditor({
   useEffect(() => {
     if (editor) onReady?.(editor);
   }, [editor, onReady]);
+
+  // A .csv (or .tsv) dropped onto the empty page: its rows as a table, offered as a database,
+  // instead of an attachment. A bigger file than a database draft takes stays an attachment.
+  useEffect(() => {
+    if (!editor || !pageId) return;
+    const onDrop = (e: DragEvent) => {
+      const view = liveView(editor);
+      if (!view || !(e.target instanceof Node) || !view.dom.contains(e.target)) return;
+      const files = e.dataTransfer?.files;
+      const file = files?.length === 1 ? files[0] : null;
+      if (!file || !isDelimitedFile(file)) return;
+      if (!editor.isEditable || !isBlankEditorDocument(editor.document)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void file
+        .text()
+        .then((text) => {
+          const grid = gridFromFile(text);
+          const title = file.name.replace(/\.[^.]+$/, "").slice(0, 200);
+          if (!grid || !placeTableRef.current(editor, grid, title))
+            void pasteFiles(editor, [file], { teamspaceId });
+        })
+        .catch(() => toast("Couldn’t read that file", { tone: "error" }));
+    };
+    window.addEventListener("drop", onDrop, true);
+    return () => window.removeEventListener("drop", onDrop, true);
+  }, [editor, pageId, teamspaceId, toast]);
 
   useEffect(() => {
     if (!editor) return;
@@ -1000,12 +1062,25 @@ function CollaborativeEditor({
           {pastedUrl ? (
             <PasteUrlMenu editor={editor} pasted={pastedUrl} onClose={closePasteMenu} />
           ) : null}
+          {pastedTable ? (
+            <PasteTableMenu
+              editor={editor}
+              pasted={pastedTable}
+              pageId={pageId}
+              toast={toast}
+              onClose={closeTableMenu}
+            />
+          ) : null}
           <BlockMarqueeLayer editor={editor} />
         </div>
       </EaselEditorContext.Provider>
     </EditorBoundary>
   );
 }
+
+/** A file a table can be read from: CSV or TSV, by name or by type. */
+const isDelimitedFile = (file: File) =>
+  /\.(csv|tsv)$/i.test(file.name) || ["text/csv", "text/tab-separated-values"].includes(file.type);
 
 class EditorBoundary extends Component<
   { children: React.ReactNode; pageId: string; fallback?: React.ReactNode },

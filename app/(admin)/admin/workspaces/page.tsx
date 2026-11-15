@@ -1,5 +1,6 @@
 import { adminOrNotFound } from "@/server/admin/guard";
 import { listAdminWorkspaces } from "@/server/admin/workspaces";
+import { all } from "@/server/db/client";
 import {
   Badge,
   EMPTY,
@@ -9,11 +10,12 @@ import {
   formatBytes,
   formatNumber,
 } from "@/ui/admin/common";
-import { Table, Td, Th, Tr, ghostLinkClass, linkClass } from "@/ui/admin/table";
-import { Button } from "@/ui/button";
+import { SearchForm } from "@/ui/admin/search-form";
+import { AdminChrome } from "@/ui/admin/shell";
+import { Table, Td, Th, Tr, linkClass } from "@/ui/admin/table";
 import { EmptyState } from "@/ui/empty-state";
 import { Building2 } from "@/ui/icons";
-import { Input } from "@/ui/inputs";
+import { WorkspaceIcon } from "@/ui/onboarding/workspace-icon";
 import Link from "next/link";
 
 export const metadata = { title: "Workspaces" };
@@ -29,9 +31,17 @@ export default async function WorkspacesPage({
   searchParams,
 }: { searchParams: Promise<{ q?: string; status?: string }> }) {
   await adminOrNotFound();
-  const { q, status } = await searchParams;
+  const { q: rawQ, status } = await searchParams;
+  const q = rawQ?.trim().slice(0, 100) || undefined;
   const valid = ["active", "suspended", "deleted"].includes(status ?? "") ? status : undefined;
-  const rows = await listAdminWorkspaces({ q: q?.slice(0, 100), status: valid });
+  const [rows, counts] = await Promise.all([
+    listAdminWorkspaces({ q, status: valid }),
+    all<{ status: string; n: number }>(
+      "SELECT status, COUNT(*) AS n FROM workspace GROUP BY status",
+    ),
+  ]);
+  const count = Object.fromEntries(counts.map((c) => [c.status, c.n])) as Record<string, number>;
+  const total = counts.reduce((sum, c) => sum + c.n, 0);
   const href = (params: { q?: string; status?: string }) => {
     const search = new URLSearchParams();
     if (params.q) search.set("q", params.q);
@@ -39,88 +49,107 @@ export default async function WorkspacesPage({
     const query = search.toString();
     return query ? `/admin/workspaces?${query}` : "/admin/workspaces";
   };
+  const live = rows.some((r) => r.live);
   return (
     <>
-      <PageHeader title="Workspaces" description="Every workspace, with its status and usage." />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <AdminChrome trail={[{ title: "Workspaces", href: "/admin/workspaces" }]} />
+      <PageHeader
+        title="Workspaces"
+        description="Every workspace on this deployment, with its owner, status and usage."
+      />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <FilterTabs
           label="Workspace status"
           tabs={STATUS_TABS.map((tab) => ({
             label: tab.label,
+            count: tab.value ? (count[tab.value] ?? 0) : total,
             href: href({ q, status: tab.value }),
             active: tab.value === valid,
           }))}
         />
-        <form method="get" role="search" className="flex flex-wrap items-center gap-2">
-          {valid ? <input type="hidden" name="status" value={valid} /> : null}
-          <Input
-            type="search"
-            name="q"
-            defaultValue={q}
-            placeholder="Name, address or server"
-            aria-label="Search workspaces by name, address or Discord server"
-            className="w-full sm:w-[240px]"
-          />
-          <Button type="submit" variant="outline">
-            Search
-          </Button>
-          {q ? (
-            <Link href={href({ status: valid })} className={ghostLinkClass}>
-              Clear
-            </Link>
-          ) : null}
-        </form>
+        <SearchForm
+          action="/admin/workspaces"
+          q={q}
+          hidden={{ status: valid }}
+          placeholder="Name, address or server"
+          label="Search workspaces by name, address or Discord server"
+        />
       </div>
       {rows.length ? (
-        <Table>
-          <thead>
-            <tr>
-              <Th>Name</Th>
-              <Th>Address</Th>
-              <Th>Discord server</Th>
-              <Th>Status</Th>
-              <Th className="text-right">Members</Th>
-              <Th className="text-right">Pages</Th>
-              <Th className="text-right">Storage</Th>
-              <Th>Created</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((w) => (
-              <Tr key={w.id}>
-                <Td className="max-w-[220px] truncate">
-                  <Link href={`/admin/workspaces/${w.id}`} className={linkClass} title={w.name}>
-                    {w.name}
-                  </Link>
-                </Td>
-                <Td className="whitespace-nowrap font-mono text-[13px]">{w.slug}</Td>
-                <Td className="max-w-[200px] truncate text-[var(--text-secondary)]">
-                  {w.discord_guild_name ?? (
-                    <span className="text-[var(--text-tertiary)]">{EMPTY}</span>
-                  )}
-                </Td>
-                <Td>
-                  <Badge>{w.status}</Badge>
-                </Td>
-                <Td className="text-right">{formatNumber(w.members)}</Td>
-                <Td className="text-right">{formatNumber(w.pages)}</Td>
-                <Td className="whitespace-nowrap text-right">{formatBytes(w.storage_bytes)}</Td>
-                <Td className="whitespace-nowrap text-[var(--text-secondary)]">
-                  <When at={w.created_at} />
-                </Td>
-              </Tr>
-            ))}
-          </tbody>
-        </Table>
+        <>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Workspace</Th>
+                <Th className="hidden md:table-cell">Owner</Th>
+                <Th>Status</Th>
+                <Th className="text-right">Members</Th>
+                <Th className="hidden text-right sm:table-cell">Pages</Th>
+                <Th className="hidden text-right sm:table-cell">Storage</Th>
+                <Th className="hidden lg:table-cell">Created</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((w) => (
+                <Tr key={w.id}>
+                  <Td className="max-w-[300px]">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <WorkspaceIcon name={w.name} iconFileId={null} size={20} />
+                      <span className="min-w-0">
+                        <Link
+                          href={`/admin/workspaces/${w.id}`}
+                          className={`${linkClass} block truncate`}
+                          title={w.name}
+                        >
+                          {w.name}
+                        </Link>
+                        <span className="block truncate font-mono text-[12px] text-[var(--text-tertiary)]">
+                          /w/{w.slug}
+                          {w.discord_guild_name ? ` · ${w.discord_guild_name}` : ""}
+                        </span>
+                      </span>
+                    </span>
+                  </Td>
+                  <Td className="hidden max-w-[180px] truncate text-[var(--text-secondary)] md:table-cell">
+                    {w.owner_name ?? <span className="text-[var(--text-tertiary)]">{EMPTY}</span>}
+                  </Td>
+                  <Td>
+                    <Badge>{w.status}</Badge>
+                  </Td>
+                  <Td className="text-right">{formatNumber(w.members)}</Td>
+                  <Td className="hidden text-right sm:table-cell">{formatNumber(w.pages)}</Td>
+                  <Td className="hidden whitespace-nowrap text-right sm:table-cell">
+                    {formatBytes(w.storage_bytes)}
+                  </Td>
+                  <Td className="hidden whitespace-nowrap text-[var(--text-secondary)] lg:table-cell">
+                    <When at={w.created_at} />
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+          {live ? (
+            <p className="mt-2 text-[12px] text-[var(--text-tertiary)]">
+              Some numbers were counted just now because the daily usage rollup hasn’t reached those
+              workspaces yet.
+            </p>
+          ) : null}
+        </>
       ) : (
         <EmptyState
-          compact
           icon={<Building2 size={16} />}
           title={q || valid ? "No workspaces match" : "No workspaces yet"}
           description={
             q || valid
               ? "Try another search or status."
               : "Approved workspace requests show up here."
+          }
+          action={
+            q || valid ? (
+              <Link href="/admin/workspaces" className={linkClass}>
+                Show all workspaces
+              </Link>
+            ) : undefined
           }
         />
       )}

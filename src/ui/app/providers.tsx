@@ -1,7 +1,9 @@
 "use client";
 
 import { createPagesSignalHandler } from "@/collab/pages-signal";
+import type { ResolvedFormat } from "@/lib/active-format";
 import { setApiWorkspace } from "@/lib/fetcher";
+import type { FormatPrefs } from "@/lib/personal-format";
 import { readStorage, writeStorage } from "@/lib/storage";
 import {
   createContext,
@@ -16,6 +18,7 @@ import {
 import { ConfirmProvider } from "../confirm";
 import { ToastProvider } from "../toast";
 import { TooltipProvider } from "../tooltip";
+import { FormatProvider } from "./format-provider";
 
 export type CurrentUser = {
   id: string;
@@ -178,11 +181,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 export function WorkspaceProvider({
   user: serverUser,
   workspace,
+  format,
+  formatPrefs,
   initialUnread,
   children,
 }: {
   user: CurrentUser;
   workspace: WorkspaceInfo;
+  /** The viewer's date and time conventions, resolved by the server (see format-provider). */
+  format?: ResolvedFormat;
+  formatPrefs?: FormatPrefs;
   initialUnread: number;
   children: React.ReactNode;
 }) {
@@ -215,7 +223,13 @@ export function WorkspaceProvider({
 
   useEffect(() => {
     setWorkspace(workspace);
-  }, [workspace.id, workspace.name, workspace.iconFileId, workspace.guildIcon]);
+  }, [
+    workspace.id,
+    workspace.name,
+    workspace.iconFileId,
+    workspace.guildIcon,
+    workspace.startWeekOn,
+  ]);
 
   // The page is recorded by the server, which checks this person can open it; a page id sent
   // over the presence socket itself is ignored.
@@ -333,9 +347,25 @@ export function WorkspaceProvider({
     [user, workspaceState, unreadCount],
   );
 
+  const inner = <PresenceContext.Provider value={presence}>{children}</PresenceContext.Provider>;
   return (
     <WorkspaceContext.Provider value={value}>
-      <PresenceContext.Provider value={presence}>{children}</PresenceContext.Provider>
+      {format ? (
+        <FormatProvider
+          format={format}
+          prefs={formatPrefs ?? {}}
+          weekStartFallback={workspace.startWeekOn}
+          onWeekStart={(startWeekOn) =>
+            setWorkspace((prev) =>
+              prev.startWeekOn === startWeekOn ? prev : { ...prev, startWeekOn },
+            )
+          }
+        >
+          {inner}
+        </FormatProvider>
+      ) : (
+        inner
+      )}
     </WorkspaceContext.Provider>
   );
 }

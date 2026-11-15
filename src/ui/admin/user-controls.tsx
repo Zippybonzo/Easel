@@ -77,7 +77,7 @@ export function UserControls({
         onOpenChange={(o) => !o && setDialog(null)}
         title="Sign this user out everywhere?"
         description="Every session ends, so they need to sign in again on each device."
-        confirmLabel="Sign out"
+        confirmLabel="Sign out everywhere"
         destructive
         onConfirm={send("revoke_sessions", "Signed out everywhere")}
       />

@@ -4,7 +4,7 @@ import type { DatabaseDTO } from "@/database/types";
 import { propertyIcons } from "@/database/ui/layout-meta";
 import { cn } from "@/lib/cn";
 import { bgColorVar } from "@/lib/colors";
-import { apiGet, apiPost } from "@/lib/fetcher";
+import { apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import type { MenuInput } from "@/lib/menu-entries";
 import {
   DATABASE_TEMPLATES,
@@ -53,6 +53,25 @@ type Choice =
   | { linkSourceId: string };
 
 const EXISTING_PREVIEW = 4;
+
+/**
+ * The blank table "New database" made, which a template now takes the place of. Only while it is
+ * untouched (no rows, the title still "Untitled"), and only to Trash: anything typed into it in
+ * the meantime is kept where it is.
+ */
+async function retireBlank(databaseId: string): Promise<void> {
+  try {
+    const [page, rows] = await Promise.all([
+      apiGet<{ page: { title: string; kind: string } }>(`/api/pages/${databaseId}`),
+      apiPost<{ rows?: unknown[]; groups?: unknown[] }>(`/api/databases/${databaseId}/query`, {
+        limit: 1,
+      }),
+    ]);
+    const untitled = !page.page.title.trim() || page.page.title.trim() === "Untitled";
+    if (page.page.kind !== "database" || !untitled || (rows.rows?.length ?? 0) > 0) return;
+    await apiDelete(`/api/pages/${databaseId}`);
+  } catch {}
+}
 
 function useExistingSources() {
   const [items, setItems] = useState<ExistingSource[] | null>(null);
@@ -137,10 +156,13 @@ export default function DatabasePicker({
     if (busy) return;
     setBusy(key);
     try {
+      const { replaces, ...where } = destination as DatabaseTemplateTarget & { replaces?: string };
       const res = await apiPost<{ pageId: string }>("/api/databases/from-template", {
-        target: destination,
+        target: where,
         ...choice,
       });
+      const replaced = "pageId" in target ? null : (target.replaces ?? replaces ?? null);
+      if (replaced) await retireBlank(replaced);
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
       onDone();
       if ("pageId" in destination) window.location.reload();

@@ -9,6 +9,7 @@ import { Button } from "../button";
 import { Textarea } from "../inputs";
 import { useToast } from "../toast";
 import { type NoAccessView, noAccessCopy, noAccessView } from "./access-request-state";
+import { NotFoundChrome } from "./not-found-chrome";
 import { useWorkspace } from "./providers";
 import { WorkspaceGuard } from "./workspace-guard";
 
@@ -111,6 +112,7 @@ export function NoAccess({
   return (
     <>
       <title>No access · Easel</title>
+      <NotFoundChrome title="No access" />
       <WorkspaceGuard workspaceId={workspaceId} />
       <div className="easel-fade mx-auto flex min-h-[60vh] w-full max-w-[420px] flex-col items-center justify-center px-6 pb-12 text-center">
         <span

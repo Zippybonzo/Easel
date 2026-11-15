@@ -52,3 +52,51 @@ export function matchRecents<T extends { title: string | null }>(
     .slice(0, limit)
     .map((entry) => entry.item);
 }
+
+/**
+ * Commands found by their name or any of their other words ("dark" finds "Switch to dark
+ * mode", "preferences" finds "Settings"). A name match beats a keyword match; ties keep the
+ * list's order.
+ */
+export function matchCommands<T extends { title: string; keywords?: readonly string[] }>(
+  commands: readonly T[],
+  query: string,
+  limit = commands.length,
+): T[] {
+  if (!query.trim()) return commands.slice(0, limit);
+  const ranked: { item: T; rank: number; order: number }[] = [];
+  commands.forEach((item, order) => {
+    const byTitle = titleRank(item.title, query);
+    const byKeyword = titleRank([item.title, ...(item.keywords ?? [])].join(" "), query);
+    const rank = byTitle ?? (byKeyword === null ? null : 3 + byKeyword);
+    if (rank !== null) ranked.push({ item, rank, order });
+  });
+  return ranked
+    .sort((a, b) => a.rank - b.rank || a.order - b.order)
+    .slice(0, limit)
+    .map((entry) => entry.item);
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A compact "when" for a result row: now, 5m, 3h, 2d, then the date ("Oct 4", "Oct 4, 2024"). */
+export function shortTime(iso: string | null | undefined, now: Date): string {
+  if (!iso) return "";
+  const then = new Date(iso);
+  const diff = now.getTime() - then.getTime();
+  if (!Number.isFinite(diff)) return "";
+  if (diff < 60_000) return "now";
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
+  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d`;
+  const day = `${MONTHS[then.getMonth()]} ${then.getDate()}`;
+  return then.getFullYear() === now.getFullYear() ? day : `${day}, ${then.getFullYear()}`;
+}
+
+/** Remembered searches: newest first, no repeats (ignoring case), at most `limit`. */
+export function rememberSearch(list: readonly string[], text: string, limit = 5): string[] {
+  const clean = text.trim().replace(/\s+/g, " ");
+  if (!clean) return [...list];
+  const key = fold(clean);
+  return [clean, ...list.filter((item) => fold(item) !== key)].slice(0, limit);
+}

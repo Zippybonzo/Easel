@@ -1110,7 +1110,7 @@ function SourcesPanel({
         : {
             title: `Remove “${name}” from this database?`,
             description: "Its views here are removed. The data source itself stays where it is.",
-            confirmLabel: "Remove",
+            confirmLabel: "Remove data source",
           },
     );
     if (!confirmed) return;

@@ -55,9 +55,9 @@ test.describe("pages", () => {
     const pageId = await createPage(page, "Versioned");
     await page.request.post(`/api/pages/${pageId}/versions`);
     const versions = await page.request.get(`/api/pages/${pageId}/versions`);
-    const body = (await versions.json()) as { groups: { versions: { id: string }[] }[] };
-    expect(body.groups.length).toBeGreaterThan(0);
-    const versionId = body.groups[0]!.versions[0]!.id;
+    const body = (await versions.json()) as { versions: { id: string }[] };
+    expect(body.versions.length).toBeGreaterThan(0);
+    const versionId = body.versions[0]!.id;
     const restore = await page.request.post(`/api/pages/${pageId}/versions/${versionId}/restore`);
     expect(restore.ok()).toBeTruthy();
   });

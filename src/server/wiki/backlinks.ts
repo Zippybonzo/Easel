@@ -11,6 +11,7 @@ const MAX_BACKLINKS = 200;
 export type BacklinkDTO = {
   id: string;
   title: string;
+  first_line?: string | null;
   icon_json: string | null;
   kind: string;
   teamspace_id: string | null;
@@ -48,7 +49,7 @@ export async function listBacklinks(
   workspaceId: string,
 ): Promise<BacklinkDTO[]> {
   const candidates = await all<BacklinkDTO>(
-    `SELECT p.id, p.title, p.icon_json, p.kind, p.teamspace_id
+    `SELECT p.id, p.title, p.first_line, p.icon_json, p.kind, p.teamspace_id
      FROM page_block_index b
      JOIN pages me ON me.id = b.ref_page_id AND me.workspace_id = ?
      JOIN pages p ON p.id = b.page_id AND p.workspace_id = me.workspace_id

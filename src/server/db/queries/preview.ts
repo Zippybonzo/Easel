@@ -59,6 +59,8 @@ export type PagePreview = {
   id: string;
   kind: "page" | "database";
   title: string;
+  /** Set when the page has no title: its first line, to show (muted) in place of "Untitled". */
+  firstLine?: string;
   icon: unknown;
   teamspaceId: string | null;
   lastEditedAt: string | null;
@@ -74,6 +76,7 @@ type PageRecord = {
   id: string;
   kind: "page" | "database";
   title: string | null;
+  first_line: string | null;
   icon_json: string | null;
   cover_json: string | null;
   sort_index: number;
@@ -428,7 +431,7 @@ export async function pagePreview(
   options: { timezone?: string | null } = {},
 ): Promise<PagePreview | null> {
   const page = await first<PageRecord>(
-    `SELECT id, kind, title, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at,
+    `SELECT id, kind, title, first_line, icon_json, cover_json, sort_index, created_at, created_by, last_edited_at,
             last_edited_by, updated_at, archived, properties_cache_json, verified_by, verified_at,
             verification_expires_at, teamspace_id, workspace_id, database_id, parent_type
      FROM pages WHERE id = ?`,
@@ -452,6 +455,7 @@ export async function pagePreview(
     id: page.id,
     kind: isDatabase ? "database" : "page",
     title: page.title || "Untitled",
+    ...(!page.title?.trim() && page.first_line ? { firstLine: page.first_line } : {}),
     icon: parseJson(page.icon_json),
     teamspaceId: page.teamspace_id,
     lastEditedAt: page.last_edited_at ?? page.updated_at ?? null,

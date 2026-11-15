@@ -604,9 +604,13 @@ export function PageLayoutPanel({
       void setBacklinksMode(backlinks === "off" ? "popover" : "off");
       return;
     }
+    const turningOff = style.modules.some((m) => m.id === id && m.on);
     commit({
       ...style,
       modules: style.modules.map((m) => (m.id === id ? { ...m, on: !m.on } : m)),
+      // Switching the contents off here means off: it no longer shows by itself on long pages.
+      // Switching it on clears that, so it stays on.
+      ...(id === "toc" ? { tocAutoOff: turningOff } : {}),
     });
   };
 
@@ -868,7 +872,9 @@ export function PageLayoutPanel({
                 hint={
                   m.id === "verification" && !extras.verification && !extras.wiki
                     ? "Shows once the page is verified"
-                    : undefined
+                    : m.id === "toc" && !m.on && !style.tocAutoOff
+                      ? "Shows by itself on long pages"
+                      : undefined
                 }
               />
             ))}

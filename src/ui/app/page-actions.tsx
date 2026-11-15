@@ -10,6 +10,7 @@ import {
   Database,
   ExternalLink,
   Grid3X3,
+  LayoutTemplate,
   Link2,
   Pencil,
   Plus,
@@ -162,7 +163,7 @@ export type PageMenuOptions = {
   /** Runs after Open or Open in new tab, for surfaces that close themselves once you leave. */
   afterOpen?: () => void;
   onRename?: () => void;
-  inside?: { page: () => void; database: () => void; base?: () => void };
+  inside?: { page: () => void; database: () => void; base?: () => void; template?: () => void };
 };
 
 export function pageMenuEntries(
@@ -196,6 +197,16 @@ export function pageMenuEntries(
                   label: "New base inside",
                   icon: <Grid3X3 size={15} />,
                   onSelect: inside.base,
+                },
+              ]
+            : []),
+          ...(inside.template
+            ? [
+                {
+                  type: "item" as const,
+                  label: "New from template",
+                  icon: <LayoutTemplate size={15} />,
+                  onSelect: inside.template,
                 },
               ]
             : []),

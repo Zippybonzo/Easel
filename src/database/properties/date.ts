@@ -1,3 +1,4 @@
+import { activeFormat } from "@/lib/active-format";
 import { calendarDaysFromToday, dateFrag, dateMatches, dateOperators, zonedYmd } from "./_util";
 import type { PropertyCore } from "./registry.types";
 
@@ -23,7 +24,10 @@ export type DateValue = {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** The viewer's time zone: their own choice in Settings, else (Automatic) the browser's. */
 export function viewerTimezone(): string {
+  const chosen = activeFormat()?.timeZone;
+  if (chosen) return chosen;
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   } catch {
@@ -40,7 +44,14 @@ export function viewerLocale(): string {
   }
 }
 
-export function localeUses12Hour(locale: string = viewerLocale()): boolean {
+/**
+ * 12-hour clock or not. With no locale given it is the viewer's setting (Automatic resolves it
+ * from their locale); with one, it is that locale's convention.
+ */
+export function localeUses12Hour(locale?: string): boolean {
+  const active = locale === undefined ? activeFormat() : null;
+  if (active) return active.clock === "12";
+  locale ??= viewerLocale();
   try {
     const cycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle;
     return cycle === "h12" || cycle === "h11";
@@ -50,7 +61,10 @@ export function localeUses12Hour(locale: string = viewerLocale()): boolean {
 }
 
 /** The order a locale writes numeric dates in, for input placeholders and parsing. */
-export function localeDateOrder(locale: string = viewerLocale()): "dmy" | "mdy" | "ymd" {
+export function localeDateOrder(locale?: string): "dmy" | "mdy" | "ymd" {
+  const active = locale === undefined ? activeFormat() : null;
+  if (active) return active.dateOrder;
+  locale ??= viewerLocale();
   try {
     const parts = new Intl.DateTimeFormat(locale, {
       year: "numeric",
@@ -104,7 +118,10 @@ const SUNDAY_REGIONS = new Set([
 ]);
 
 /** 0 for Sunday, 1 for Monday, from the locale's week data where the browser has it. */
-export function localeWeekStart(locale: string = viewerLocale()): 0 | 1 {
+export function localeWeekStart(locale?: string): 0 | 1 {
+  const active = locale === undefined ? activeFormat() : null;
+  if (active) return active.weekStart;
+  locale ??= viewerLocale();
   try {
     const intl = new Intl.Locale(locale) as Intl.Locale & {
       getWeekInfo?: () => { firstDay: number };
@@ -149,8 +166,12 @@ export function formatDateValue(
   const tz = options.timezone ?? cfg.timezone ?? viewerTimezone();
   const now = options.now ?? new Date();
   const locale = options.locale ?? viewerLocale();
+  // The viewer's own clock and date order apply unless a locale was asked for.
   const twelveHour =
-    cfg.timeFormat === "12" || (cfg.timeFormat !== "24" && localeUses12Hour(locale));
+    cfg.timeFormat === "12" || (cfg.timeFormat !== "24" && localeUses12Hour(options.locale));
+  // A chosen date order is followed; Automatic keeps the locale's own way of writing dates.
+  const active = options.locale === undefined ? activeFormat() : null;
+  const order = active?.chosen.dateOrder ? active.dateOrder : undefined;
   const fmtOne = (iso: string) => {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "";
@@ -182,7 +203,7 @@ export function formatDateValue(
         break;
       }
       default:
-        base = localeDate(locale, y, m, day);
+        base = order ? orderedDate(order, y, m, day) : localeDate(locale, y, m, day);
     }
     if (v.hasTime) {
       const hm = timeParts(d, tz);
@@ -193,6 +214,13 @@ export function formatDateValue(
     return base;
   };
   return v.end ? `${fmtOne(v.start)} → ${fmtOne(v.end)}` : fmtOne(v.start);
+}
+
+/** A date in the viewer's chosen order: "Nov 14, 2026", "14 Nov 2026" or "2026-11-14". */
+function orderedDate(order: "dmy" | "mdy" | "ymd", y: number, m: number, d: number): string {
+  if (order === "ymd") return `${y}-${pad(m)}-${pad(d)}`;
+  const month = MONTHS[m - 1]!.slice(0, 3);
+  return order === "mdy" ? `${month} ${d}, ${y}` : `${d} ${month} ${y}`;
 }
 
 function localeDate(locale: string, y: number, m: number, d: number): string {

@@ -2,6 +2,7 @@ import { getAuth } from "@/server/auth/current-user";
 import { unreadCount } from "@/server/db/queries/notifications";
 import { sidebarTree } from "@/server/db/queries/sidebar";
 import { resolveShellWorkspace } from "@/server/tenancy/shell";
+import { viewerFormat } from "@/server/user-format";
 import { INSPECT_BANNER_HEIGHT, InspectBanner } from "@/ui/app/inspect-banner";
 import { WorkspaceProvider } from "@/ui/app/providers";
 import { Shell } from "@/ui/app/shell";
@@ -20,9 +21,10 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   }
   if (!ctx) redirect("/welcome");
 
-  const [tree, unread] = await Promise.all([
+  const [tree, unread, viewer] = await Promise.all([
     sidebarTree(ctx),
     unreadCount(auth.user.id, ctx.workspace.id),
+    viewerFormat(auth.user.id, ctx.workspace.settingsJson.startWeekOn),
   ]);
 
   const name = auth.user.globalName || auth.user.username;
@@ -44,8 +46,11 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         name: ctx.workspace.name,
         iconFileId: ctx.workspace.iconFileId,
         guildIcon: ctx.workspace.discordGuildIcon,
-        startWeekOn: ctx.workspace.settingsJson.startWeekOn,
+        // The week as this person sees it: their setting, or (Automatic) their browser's.
+        startWeekOn: viewer.format.weekStart,
       }}
+      format={viewer.format}
+      formatPrefs={viewer.prefs}
       initialUnread={unread}
     >
       <RememberWorkspace name={ctx.workspace.name} />

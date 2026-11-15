@@ -23,6 +23,7 @@ export function ConfirmDialog({
   destructive,
   reasonLabel,
   reasonPlaceholder,
+  reasonHint,
   minReason = 3,
   confirmDisabled,
   onConfirm,
@@ -36,6 +37,8 @@ export function ConfirmDialog({
   destructive?: boolean;
   reasonLabel?: string;
   reasonPlaceholder?: string;
+  /** The line under the reason; by default it says the reason goes in the audit log. */
+  reasonHint?: string;
   minReason?: number;
   /** Holds the confirming button back while fields passed as children are incomplete. */
   confirmDisabled?: boolean;
@@ -72,7 +75,20 @@ export function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent maxWidth={440}>
+      <DialogContent
+        maxWidth={440}
+        // The reason box when there is one, else the confirming button, so Enter (or
+        // Ctrl+Enter in the reason) does it and Escape cancels.
+        onOpenAutoFocus={(event) => {
+          const root = event.currentTarget as HTMLElement;
+          const target =
+            root.querySelector<HTMLElement>("textarea, input:not([type=hidden])") ??
+            root.querySelector<HTMLElement>("[data-confirm]");
+          if (!target) return;
+          event.preventDefault();
+          target.focus();
+        }}
+      >
         <DialogHeader title={title} description={description} />
         <DialogBody>
           {children}
@@ -97,13 +113,16 @@ export function ConfirmDialog({
               />
               {minReason > 0 ? (
                 <p id={`${id}-hint`} className="mt-1 text-[12px] text-[var(--text-tertiary)]">
-                  Recorded in the audit log. At least {minReason} characters.
+                  {reasonHint ?? `Recorded in the audit log. At least ${minReason} characters.`}
                 </p>
               ) : null}
             </div>
           ) : null}
           {error ? (
-            <p role="alert" className="mt-2 text-[12px] text-[var(--danger)]">
+            <p
+              role="alert"
+              className="mt-3 rounded-[8px] bg-[var(--color-bg-red)] px-3 py-2 text-[13px] text-[var(--danger-text)]"
+            >
               {error}
             </p>
           ) : null}
@@ -113,6 +132,7 @@ export function ConfirmDialog({
             Cancel
           </Button>
           <Button
+            data-confirm
             variant={destructive ? "dangerFill" : "primary"}
             onClick={submit}
             loading={busy}

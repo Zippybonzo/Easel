@@ -16,7 +16,7 @@ const turnInto = (...digits: string[]) =>
 
 /**
  * Every combination here is handled somewhere in the app; keep it beside them: the shell
- * (`shell.tsx`), quick find (`quick-find.tsx`), the editor (`src/editor/**`) and toasts
+ * (`shell.tsx`), quick find (`quick-find/index.tsx`), the editor (`src/editor/**`) and toasts
  * (`src/ui/toast.tsx`).
  */
 const GROUPS: { title: string; rows: Row[] }[] = [
@@ -38,10 +38,17 @@ const GROUPS: { title: string; rows: Row[] }[] = [
     title: "In search",
     rows: [
       { label: "Next or previous result", keys: [["↓"], ["↑"]] },
-      { label: "Step down, or up with Shift", keys: [["Mod", "K"]] },
+      { label: "Press again to move down the list (add Shift to move up)", keys: [["Mod", "K"]] },
       { label: "Open", keys: [["Enter"]] },
       { label: "Open in a new tab", keys: [["Mod", "Enter"]] },
       { label: "Look inside the highlighted page", keys: [["→"]] },
+      { label: "Next or previous type", keys: [["Tab"], ["Shift", "Tab"]] },
+      { label: "All, pages, rows, databases, bases", keys: [["Alt", "1–5"]] },
+      { label: "Go to the filters", keys: [["Alt", "F"]] },
+      { label: "Change the sort", keys: [["Alt", "S"]] },
+      { label: "Remove the last filter (empty search)", keys: [["Backspace"]] },
+      { label: "Filter as you type", keys: [["in:"], ["by:"], ["type:"], ["edited:"], ["is:"]] },
+      { label: "Commands", keys: [[">"]] },
       { label: "Close", keys: [["Esc"]] },
     ],
   },

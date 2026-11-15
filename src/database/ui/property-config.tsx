@@ -41,8 +41,6 @@ const FormulaEditor = dynamic(() => import("./formula-editor").then((m) => m.For
   ),
 });
 
-const MULTILINE_TYPES = ["title", "text", "url", "email", "phone", "formula", "rollup"] as const;
-
 // Selects stacked in a settings form read as fields, so they take the Input's surface.
 const fieldSelectClass =
   "h-8 w-full justify-between overflow-hidden bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)]";
@@ -75,36 +73,8 @@ export function PropertyConfigEditor({
   property: PropertyDTO;
   store: DatabaseStore;
 }) {
-  const config = property.config ?? {};
-  const saveError = useSaveError();
-  const body = <PropertyTypeConfig property={property} store={store} />;
-
-  if (!MULTILINE_TYPES.includes(property.type as (typeof MULTILINE_TYPES)[number])) return body;
-
-  return (
-    <div className="flex w-[240px] flex-col">
-      {body}
-      <label className="flex items-center justify-between gap-3 border-t border-[var(--border)] p-2 text-[14px]">
-        <span className="min-w-0">
-          Show as multiple lines
-          <span className="block text-[12px] leading-[16px] text-[var(--text-secondary)]">
-            In the side peek and full page
-          </span>
-        </span>
-        <Switch
-          checked={config.multiline === true}
-          onCheckedChange={async (multiline) => {
-            try {
-              await apiPatch(`/api/properties/${property.id}`, { config: { multiline } });
-              store.refresh();
-            } catch (e) {
-              saveError(e);
-            }
-          }}
-        />
-      </label>
-    </div>
-  );
+  // How values use lines is the property menu's "Lines" (see `@/database/lines`).
+  return <PropertyTypeConfig property={property} store={store} />;
 }
 
 function PropertyTypeConfig({

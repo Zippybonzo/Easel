@@ -131,7 +131,7 @@ export function CalendarFeedDialog({
                   const ok = await confirm({
                     title: `Turn off the ${kind} link?`,
                     description: "Calendars that follow it will stop updating.",
-                    confirmLabel: "Turn off",
+                    confirmLabel: "Turn off link",
                   });
                   if (!ok) return;
                   await run(async () => {

@@ -1,12 +1,13 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { apiDelete } from "@/lib/fetcher";
+import { apiDelete, apiPatch } from "@/lib/fetcher";
 import { useConfirm } from "@/ui/confirm";
-import { Check, ChevronDown } from "@/ui/icons";
+import { Check, ChevronDown, User, X } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@/ui/popover";
 import { useToast } from "@/ui/toast";
+import { Tooltip } from "@/ui/tooltip";
 import {
   DndContext,
   type DragEndEvent,
@@ -18,14 +19,24 @@ import {
 import { restrictToHorizontalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { sourceById, sourceTitle } from "../sources";
 import type { DatabaseStore } from "../store";
 import type { ViewDTO } from "../types";
 import { fitTabs, moveView, orderViews } from "../view-tabs";
+import { useDatabase } from "./context";
+import { type LayoutId, layoutLabels } from "./layout-meta";
 import { changeViewSource } from "./source-actions";
 import { SourcePicker } from "./source-picker";
-import { newViewNote } from "./suggest";
+import { type ViewSuggestion, autoViewName, newViewNote, suggestNextView } from "./suggest";
 import { ViewIcon } from "./view-icon";
 import { ViewMenuContent } from "./view-menu";
 import { ViewRenameContent } from "./view-rename";
@@ -70,6 +81,8 @@ export function ViewTabs({
   onFreshHandled,
   onEditView,
   onManageCalendar,
+  onCreateView,
+  onCreated,
 }: {
   store: DatabaseStore;
   compact: boolean;
@@ -81,6 +94,9 @@ export function ViewTabs({
   onFreshHandled?: () => void;
   onEditView: (viewId: string, panel?: "layout") => void;
   onManageCalendar: (viewId: string) => void;
+  /** With these, the strip may offer one view the database is ready for (a ghost tab). */
+  onCreateView?: (layout: LayoutId, sourceId: string) => Promise<string | null>;
+  onCreated?: (viewId: string) => void;
 }) {
   const { container, view: current, setViewId, updateView, refresh } = store;
   const { toast } = useToast();
@@ -102,6 +118,9 @@ export function ViewTabs({
   const dragged = useRef(false);
   const closed = useRef({ id: "", at: 0 });
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const ghostRef = useRef<HTMLSpanElement | null>(null);
+  const [ghostWidth, setGhostWidth] = useState(0);
+  const offer = useViewSuggestion(store, !!onCreateView && canEdit && !container?.locked);
   const multiSource = (store.sources?.length ?? 0) > 1;
   const signature = views.map((v) => `${v.id}:${v.name}:${v.icon ?? ""}:${v.layout}`).join("|");
 
@@ -115,13 +134,14 @@ export function ViewTabs({
       setWidths(faces.map((el) => el.getBoundingClientRect().width));
       setMoreWidth(more?.getBoundingClientRect().width ?? 0);
       setAvailable(outer.clientWidth - (addButton ? ADD_WIDTH + GAP : 0));
+      setGhostWidth(ghostRef.current?.getBoundingClientRect().width ?? 0);
     };
     read();
     const observer = new ResizeObserver(read);
     observer.observe(outer);
     observer.observe(measure);
     return () => observer.disconnect();
-  }, [signature, compact, !!addButton]);
+  }, [signature, compact, !!addButton, offer.suggestion?.label]);
 
   const activeIndex = views.findIndex((v) => v.id === current?.id);
   const { visible, hidden } = useMemo(
@@ -139,6 +159,14 @@ export function ViewTabs({
     Math.min(COLLAPSE_BELOW, widths.length ? widths.reduce((sum, w) => sum + w + GAP, 0) : 120) +
     (addButton ? ADD_WIDTH + GAP : 0);
   const freshShown = !!freshViewId && !folded && shown.some((v) => v.id === freshViewId);
+  // The suggested view only takes room that is free: never pushes a real tab into "more".
+  const tabsWidth = widths.reduce((sum, w) => sum + w, 0) + GAP * Math.max(0, widths.length - 1);
+  const ghost =
+    offer.suggestion && !folded && !hidden.length && widths.length === views.length
+      ? tabsWidth + GAP + ghostWidth <= available
+        ? offer.suggestion
+        : null
+      : null;
 
   // Like a new page's title, a new view opens with its name selected, ready to type over.
   useEffect(() => {
@@ -155,6 +183,8 @@ export function ViewTabs({
     });
     return () => cancelAnimationFrame(frame);
   }, [freshViewId, freshShown, folded, canEdit, onFreshHandled]);
+
+  useAutoViewName(store, !!onCreateView && canEdit && !container?.locked);
 
   if (!container || !current) return null;
 
@@ -386,6 +416,17 @@ export function ViewTabs({
           </div>
         </SortableContext>
       </DndContext>
+      {ghost ? (
+        <GhostTab
+          suggestion={ghost}
+          compact={compact}
+          onAccept={async () => {
+            const id = await offer.accept(ghost, onCreateView!);
+            if (id) onCreated?.(id);
+          }}
+          onDismiss={() => offer.dismiss(ghost)}
+        />
+      ) : null}
       {addButton ? <span className="ml-1 flex shrink-0">{addButton}</span> : null}
 
       <div
@@ -404,6 +445,15 @@ export function ViewTabs({
             <ChevronDown size={14} />
           </span>
         </div>
+        {offer.suggestion ? (
+          <span ref={ghostRef} className="flex w-max items-center gap-1 pl-1">
+            <span className={tabClass(compact)}>
+              <ViewIcon view={{ layout: offer.suggestion.layout, icon: null }} size={16} />
+              {offer.suggestion.label}
+            </span>
+            <span className="w-5" />
+          </span>
+        ) : null}
       </div>
     </div>
   );
@@ -604,4 +654,166 @@ function MoreViews({
       </MenuContent>
     </Menu>
   );
+}
+
+const SUGGESTION_KEY = "easel:view-suggestions";
+
+/** Dismissed suggestions, per person and database, kept in this browser. */
+function readDismissed(userId: string, databaseId: string): string[] {
+  try {
+    const all = JSON.parse(window.localStorage.getItem(`${SUGGESTION_KEY}:${userId}`) ?? "{}");
+    const list = all?.[databaseId];
+    return Array.isArray(list) ? list.filter((k): k is string => typeof k === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDismissed(userId: string, databaseId: string, kind: string) {
+  try {
+    const key = `${SUGGESTION_KEY}:${userId}`;
+    const all = JSON.parse(window.localStorage.getItem(key) ?? "{}") ?? {};
+    all[databaseId] = [...new Set([...(all[databaseId] ?? []), kind])];
+    window.localStorage.setItem(key, JSON.stringify(all));
+  } catch {}
+}
+
+/**
+ * The one view this database is ready for (see `suggestNextView`), for people who can add
+ * views. A dismissal is remembered for good; after a dismissal or an accepted suggestion,
+ * nothing more is offered until the database is opened again, so it never nags.
+ */
+function useViewSuggestion(store: DatabaseStore, allowed: boolean) {
+  const { currentUserId } = useDatabase();
+  const databaseId = store.database?.pageId ?? "";
+  const [dismissed, setDismissed] = useState<string[] | null>(null);
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    setDismissed(currentUserId && databaseId ? readDismissed(currentUserId, databaseId) : null);
+  }, [currentUserId, databaseId]);
+  const views = store.container?.views;
+  const rows = store.rows;
+  const groups = store.groups;
+  const loaded = !!store.result && store.resultViewId === store.view?.id;
+  const suggestion = useMemo(() => {
+    if (!allowed || resting || !dismissed || !loaded || !store.database || !views) return null;
+    return suggestNextView({
+      properties: store.database.properties,
+      views,
+      rows: groups ? groups.flatMap((g) => g.rows ?? []) : rows,
+      meId: currentUserId,
+      dismissed,
+    });
+  }, [allowed, resting, dismissed, loaded, store.database, views, rows, groups, currentUserId]);
+
+  const dismiss = useCallback(
+    (s: ViewSuggestion) => {
+      setResting(true);
+      if (!currentUserId || !databaseId) return;
+      writeDismissed(currentUserId, databaseId, s.kind);
+      setDismissed((list) => [...(list ?? []), s.kind]);
+    },
+    [currentUserId, databaseId],
+  );
+
+  // Made the way "Add a view" makes it, then given the property the suggestion was about.
+  const accept = useCallback(
+    async (
+      s: ViewSuggestion,
+      create: (layout: LayoutId, sourceId: string) => Promise<string | null>,
+    ): Promise<string | null> => {
+      setResting(true);
+      const id = await create(s.layout as LayoutId, databaseId).catch(() => null);
+      if (!id) {
+        setResting(false);
+        return null;
+      }
+      // Saved straight away rather than through the store's debounced view save: the new view
+      // is not in the store's list until it renders again.
+      try {
+        await apiPatch(`/api/views/${id}`, s.patch);
+        await store.refresh();
+      } catch {
+        // The view exists with the layout's own defaults; that is still a fine view.
+      }
+      return id;
+    },
+    [databaseId, store.refresh],
+  );
+
+  return { suggestion, dismiss, accept };
+}
+
+/** A quiet, dashed tab for the suggested view; × says no to it for good. */
+function GhostTab({
+  suggestion,
+  compact,
+  onAccept,
+  onDismiss,
+}: {
+  suggestion: ViewSuggestion;
+  compact: boolean;
+  onAccept: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <span className="group/ghost ml-1 flex shrink-0 items-center">
+      <Tooltip label={suggestion.description}>
+        <button
+          type="button"
+          data-view-suggestion={suggestion.kind}
+          onClick={onAccept}
+          className={cn(
+            tabClass(compact),
+            "easel-hover easel-fade border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)] hover:border-solid hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+          )}
+        >
+          {suggestion.kind === "mine" ? (
+            <User size={16} className="shrink-0" />
+          ) : (
+            <ViewIcon
+              view={{ layout: suggestion.layout, icon: null }}
+              size={16}
+              className="shrink-0"
+            />
+          )}
+          <span className="leading-none">{suggestion.label}</span>
+        </button>
+      </Tooltip>
+      <Tooltip label="Don’t suggest this">
+        <button
+          type="button"
+          aria-label={`Don’t suggest a ${suggestion.label} view`}
+          onClick={onDismiss}
+          className="easel-hover grid size-5 shrink-0 place-items-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:opacity-100 group-hover/ghost:opacity-100 [@media(pointer:coarse)]:opacity-100"
+        >
+          <X size={12} />
+        </button>
+      </Tooltip>
+    </span>
+  );
+}
+
+/**
+ * A database's only view, while it still has its layout's name ("Table") or the name this gave
+ * it, is named for what it shows once it is grouped or narrowed: "By Status", "Mine", "Done".
+ * A name the person typed is theirs and is never changed; ungrouped again, it goes back.
+ */
+function useAutoViewName(store: DatabaseStore, allowed: boolean) {
+  const { container, view, database, updateView } = store;
+  const only = container?.views.length === 1 ? container.views[0] : undefined;
+  const target = only && only.id === view?.id && !only.locked ? only : undefined;
+  const filterKey = JSON.stringify(target?.filter ?? null);
+  useEffect(() => {
+    if (!allowed || !target || !database) return;
+    const given = (target.options as { autoName?: string | null }).autoName ?? null;
+    const plain = layoutLabels[target.layout];
+    if (target.name !== plain && target.name !== given) return;
+    const wanted = autoViewName(target, database.properties) ?? plain;
+    if (wanted === target.name) return;
+    void updateView(
+      { name: wanted, options: { autoName: wanted === plain ? null : wanted } as never },
+      target.id,
+    );
+  }, [allowed, target?.id, target?.name, target?.group?.propertyId, filterKey, database]);
 }

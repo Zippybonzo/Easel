@@ -25,6 +25,7 @@ import { useToast } from "@/ui/toast";
 import { VerificationCell } from "@/ui/wiki/verification-cell";
 import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { type Day, describeDay, parseDayAfter } from "../date-input";
+import { wrapsInPage } from "../lines";
 import {
   datePlaceholder,
   formatDateValue,
@@ -49,6 +50,8 @@ export type CellProps = {
   readOnly?: boolean;
   variant?: "cell" | "field" | "card";
   onChange: (value: unknown) => void;
+  /** A page's property list showing every value in full ("Show in full"), whatever the setting. */
+  wrapAll?: boolean;
 };
 
 export function PropertyCell(props: CellProps) {
@@ -302,8 +305,16 @@ const pickerEmptyClass = "px-2 py-1.5 text-[13px] leading-[18px] text-[var(--tex
 const cellEditClass =
   "easel-hover ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] opacity-0 hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100";
 
-export const isMultilineField = (property: PropertyDTO, variant?: CellProps["variant"]) =>
-  variant === "field" && property.config?.multiline === true;
+/**
+ * Whether a value in a page's property list (or the peek) takes more than one line: always,
+ * never, or by itself once it is long, as the property's Lines setting says (`@/database/lines`).
+ */
+export const isMultilineField = (
+  property: PropertyDTO,
+  variant: CellProps["variant"] | undefined,
+  text: string | null | undefined,
+  wrapAll?: boolean,
+) => variant === "field" && (!!wrapAll || wrapsInPage(property, text));
 
 function AutoTextarea({
   value,
@@ -347,9 +358,9 @@ function AutoTextarea({
   );
 }
 
-function TitleCell({ property, value, row, readOnly, onChange, variant }: CellProps) {
+function TitleCell({ property, value, row, readOnly, onChange, variant, wrapAll }: CellProps) {
   const { openRow } = useDatabase();
-  const multiline = isMultilineField(property, variant);
+  const multiline = isMultilineField(property, variant, inlineToPlain(value) || row.title, wrapAll);
   const [draft, setDraft] = useState(inlineToPlain(value) || row.title);
   useEffect(() => setDraft(inlineToPlain(value) || row.title), [value, row.title]);
 
@@ -395,10 +406,10 @@ function TitleCell({ property, value, row, readOnly, onChange, variant }: CellPr
   );
 }
 
-function TextCell({ property, value, readOnly, onChange, variant }: CellProps) {
+function TextCell({ property, value, readOnly, onChange, variant, wrapAll }: CellProps) {
   const [draft, setDraft] = useState(inlineToPlain(value));
   useEffect(() => setDraft(inlineToPlain(value)), [value]);
-  if (isMultilineField(property, variant))
+  if (isMultilineField(property, variant, inlineToPlain(value), wrapAll))
     return (
       <AutoTextarea
         value={inlineToPlain(value)}
@@ -428,12 +439,14 @@ function SimpleTextCell({
   readOnly,
   onChange,
   variant,
+  wrapAll,
   type,
 }: CellProps & { type: "email" | "tel" }) {
   const [draft, setDraft] = useState(String(value ?? ""));
   const [editing, setEditing] = useState(false);
   useEffect(() => setDraft(String(value ?? "")), [value]);
-  if (isMultilineField(property, variant))
+  // Addresses and numbers are never long enough to wrap by themselves; only "Multiple lines".
+  if (isMultilineField(property, variant, null, wrapAll))
     return <AutoTextarea value={String(value ?? "")} readOnly={readOnly} onCommit={onChange} />;
 
   if (!editing && value) {
@@ -1367,8 +1380,8 @@ const hostnameOf = (text: string) => {
   }
 };
 
-function UrlCell({ property, value, readOnly, onChange, variant }: CellProps) {
-  const multiline = isMultilineField(property, variant);
+function UrlCell({ property, value, readOnly, onChange, variant, wrapAll }: CellProps) {
+  const multiline = isMultilineField(property, variant, String(value ?? ""), wrapAll);
   const [draft, setDraft] = useState(String(value ?? ""));
   const [editing, setEditing] = useState(false);
   useEffect(() => setDraft(String(value ?? "")), [value]);
@@ -1575,10 +1588,10 @@ function RelationCell({ property, value, readOnly, onChange }: CellProps) {
   );
 }
 
-function ComputedCell({ property, value, variant }: CellProps) {
+function ComputedCell({ property, value, variant, wrapAll }: CellProps) {
   const core = propertyType(property.type);
-  const multiline = isMultilineField(property, variant);
   const text = core.toText(value, property.config, { options: property.options });
+  const multiline = isMultilineField(property, variant, text, wrapAll);
   const config = property.config as any;
   if (config?.resultType === "boolean" || typeof value === "boolean")
     return (

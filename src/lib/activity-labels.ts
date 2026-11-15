@@ -11,7 +11,7 @@ const LABELS: Record<string, string> = {
   "page.cover_changed": "changed the cover of {page}",
   "comment.created": "commented on {page}",
   "comment.resolved": "resolved a comment on {page}",
-  "database.schema_changed": "changed the schema of {page}",
+  "database.schema_changed": "changed the properties of {page}",
   "view.created": "added a view to {page}",
   "view.changed": "updated a view of {page}",
   "view.deleted": "deleted a view from {page}",

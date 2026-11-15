@@ -25,7 +25,7 @@ test.describe("visual regression", () => {
 
   test("quick find", async ({ page }) => {
     await page.goto("/");
-    await page.keyboard.press("Meta+k");
+    await page.keyboard.press("ControlOrMeta+k");
     await page.waitForTimeout(600);
     await expect(page).toHaveScreenshot("quick-find.png", { maxDiffPixelRatio: 0.03 });
   });

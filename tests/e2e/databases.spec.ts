@@ -7,7 +7,7 @@ test.describe("databases", () => {
     await page.goto(`/${databaseId}`);
     await expect(page.getByRole("grid")).toBeVisible();
 
-    await page.getByRole("button", { name: "New", exact: true }).first().click();
+    await page.getByRole("grid").getByRole("button", { name: "New", exact: true }).click();
     await page.waitForTimeout(500);
     const firstTitle = page.getByPlaceholder("Untitled").nth(1);
     await firstTitle.fill("First task");

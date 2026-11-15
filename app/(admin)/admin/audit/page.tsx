@@ -1,7 +1,9 @@
 import { listAudit } from "@/server/admin/audit";
 import { adminOrNotFound } from "@/server/admin/guard";
-import { AuditTable } from "@/ui/admin/audit-table";
+import { all } from "@/server/db/client";
+import { AuditTable, auditActionLabel } from "@/ui/admin/audit-table";
 import { PageHeader } from "@/ui/admin/common";
+import { AdminChrome } from "@/ui/admin/shell";
 import { ghostLinkClass, outlineLinkClass } from "@/ui/admin/table";
 import { Button } from "@/ui/button";
 import { ChevronRight } from "@/ui/icons";
@@ -15,6 +17,9 @@ type Search = { workspaceId?: string; action?: string; actorUserId?: string; cur
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Search> }) {
   await adminOrNotFound();
   const params = await searchParams;
+  const actions = (
+    await all<{ action: string }>("SELECT DISTINCT action FROM admin_audit_log ORDER BY action")
+  ).map((r) => r.action);
   const { rows, nextCursor } = await listAudit({
     workspaceId: params.workspaceId || undefined,
     action: params.action || undefined,
@@ -30,7 +35,11 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   if (nextCursor) next.set("cursor", nextCursor);
   return (
     <>
-      <PageHeader title="Audit log" description="Every administrative action, newest first." />
+      <AdminChrome trail={[{ title: "Audit log", href: "/admin/audit" }]} />
+      <PageHeader
+        title="Audit log"
+        description="Every action taken in this console, and automatic ones, newest first. Entries can’t be changed or removed."
+      />
       <form method="get" role="search" className="mb-4 flex flex-wrap items-center gap-2">
         <Input
           name="workspaceId"
@@ -40,14 +49,19 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
           spellCheck={false}
           className="w-full sm:w-[200px]"
         />
-        <Input
+        <select
           name="action"
-          defaultValue={params.action}
-          placeholder="Action"
+          defaultValue={params.action ?? ""}
           aria-label="Action"
-          spellCheck={false}
-          className="w-full sm:w-[180px]"
-        />
+          className="h-8 w-full rounded-[8px] bg-[var(--bg-input)] px-2 text-[14px] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:shadow-[var(--shadow-focus)] sm:w-[220px]"
+        >
+          <option value="">Any action</option>
+          {actions.map((a) => (
+            <option key={a} value={a}>
+              {auditActionLabel(a)}
+            </option>
+          ))}
+        </select>
         <Input
           name="actorUserId"
           defaultValue={params.actorUserId}

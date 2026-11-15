@@ -2,12 +2,14 @@
 
 import { cn } from "@/lib/cn";
 import { ApiError, apiGet } from "@/lib/fetcher";
+import { pageTitleText } from "@/lib/page-title";
 import { Lock, Search } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent } from "../dialog";
 import { PageIcon } from "../page-icon";
+import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import {
   type MoveDestination,
@@ -28,13 +30,27 @@ import {
 import { useOptionalWorkspace } from "./providers";
 
 type Target = MoveDestination;
-type Option = { target: Target; group: "recent" | "suggested" | "pages" };
+type Option = {
+  target: Target;
+  group: "recent" | "nearby" | "frequent" | "suggested" | "pages";
+};
 
 const GROUP_LABELS: Record<Option["group"], string> = {
   recent: "Recent",
-  suggested: "Suggested",
+  nearby: "Nearby",
+  frequent: "Visited often",
+  suggested: "Teamspaces",
   pages: "Pages",
 };
+
+type Places = { context: Target[]; frequent: Target[] };
+const NO_PLACES: Places = { context: [], frequent: [] };
+
+/** The page open in this tab, from its address (`/<page id>…`). */
+function openPageId(): string | null {
+  if (typeof location === "undefined") return null;
+  return /^\/([0-9A-HJKMNP-TV-Z]{26})/.exec(location.pathname)?.[1] ?? null;
+}
 
 const parentOf = (target: Target): MoveParent => ({
   parentType:
@@ -66,8 +82,10 @@ export function MoveToDialog({
   const workspaceId = useOptionalWorkspace()?.workspace.id ?? "";
   const remembered = useMoveRecents(workspaceId);
   const [query, setQuery] = useState("");
-  const [teamspaces, setTeamspaces] = useState<Target[]>([]);
+  const [teamspaces, setTeamspaces] = useState<Target[] | null>(null);
   const [hits, setHits] = useState<Target[]>([]);
+  // Where the person is working and the pages they visit most (asked for on open).
+  const [places, setPlaces] = useState<Places | null>(null);
   // Where the page is now, so the remembered destinations leave it out. Until it is known (one
   // page) they wait, so Enter can't land on a move to where the page already is.
   const [current, setCurrent] = useState<{ known: boolean; parent: MoveParent | null }>({
@@ -91,6 +109,7 @@ export function MoveToDialog({
     if (!open) return;
     setQuery("");
     setActive(0);
+    setTeamspaces(null);
     apiGet<{ teamspaces: { id: string; name: string; icon_json?: any; iconJson?: any }[] }>(
       "/api/teamspaces",
     )
@@ -106,6 +125,25 @@ export function MoveToDialog({
       )
       .catch(() => setTeamspaces([]));
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !ids.length) return;
+    let live = true;
+    setPlaces(null);
+    const here = openPageId();
+    apiGet<Places>(
+      `/api/move-places?ids=${encodeURIComponent(ids.join(","))}${here ? `&here=${here}` : ""}`,
+    )
+      .then((r) => {
+        if (live) setPlaces({ context: r.context ?? [], frequent: r.frequent ?? [] });
+      })
+      .catch(() => {
+        if (live) setPlaces(NO_PLACES);
+      });
+    return () => {
+      live = false;
+    };
+  }, [open, key]);
 
   useEffect(() => {
     if (!open) return;
@@ -142,7 +180,14 @@ export function MoveToDialog({
     let live = true;
     const timer = setTimeout(() => {
       apiGet<{
-        hits: { pageId: string; title: string; icon: any; path: { title: string }[] }[];
+        // `firstLine` names an untitled page (or ancestor) once search sends it.
+        hits: {
+          pageId: string;
+          title: string;
+          firstLine?: string;
+          icon: any;
+          path: { title: string; firstLine?: string }[];
+        }[];
       }>(`/api/search?q=${encodeURIComponent(q)}&limit=12&titleOnly=1&types=page&typos=1`)
         .then((r) => {
           if (live)
@@ -152,9 +197,9 @@ export function MoveToDialog({
                 .map((h) => ({
                   kind: "page" as const,
                   id: h.pageId,
-                  title: h.title || "Untitled",
+                  title: pageTitleText(h.title, h.firstLine),
                   icon: h.icon,
-                  path: h.path.map((p) => p.title || "Untitled").join(" / "),
+                  path: h.path.map((p) => pageTitleText(p.title, p.firstLine, 40)).join(" / "),
                 })),
             );
         })
@@ -180,20 +225,31 @@ export function MoveToDialog({
         target,
         group: "pages" as const,
       }));
-    const seen = new Set(recents.map(destinationKey));
-    // Where the page already is isn't a move.
-    const suggested = offeredDestinations(
-      [...teamspaces, { kind: "private", id: null, title: "Private pages", icon: null }],
-      current.parent,
-      ids,
-    );
+    // Until the page's place and the teamspaces are known there is nothing true to offer: the
+    // list showed "Private pages" for a page already there, and Enter would have taken it.
+    if (!current.known || !teamspaces || !places) return [];
+    // In order: where you last moved things, where you are working, where you go most, then
+    // every teamspace and Private. Each place once, and never where the page already is.
+    const seen = new Set<string>();
+    const fresh = (list: Target[], group: Option["group"]): Option[] =>
+      offeredDestinations(list, current.parent, ids)
+        .filter((target) => {
+          const k = destinationKey(target);
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        })
+        .map((target) => ({ target, group }));
     return [
-      ...recents.map((target) => ({ target, group: "recent" as const })),
-      ...suggested
-        .filter((target) => !seen.has(destinationKey(target)))
-        .map((target) => ({ target, group: "suggested" as const })),
+      ...fresh(recents, "recent"),
+      ...fresh(places.context, "nearby"),
+      ...fresh(places.frequent, "frequent"),
+      ...fresh(
+        [...teamspaces, { kind: "private", id: null, title: "Private pages", icon: null }],
+        "suggested",
+      ),
     ];
-  }, [query, hits, teamspaces, recents, current, ids]);
+  }, [query, hits, teamspaces, places, recents, current, ids]);
 
   // The newest remembered destination is highlighted when it arrives, so Enter repeats it.
   const firstRecent = recents[0] ? destinationKey(recents[0]) : null;
@@ -377,6 +433,16 @@ export function MoveToDialog({
               </button>
             </Fragment>
           ))}
+          {!query.trim() && (!current.known || !teamspaces || !places) ? (
+            <div aria-hidden className="flex flex-col gap-1 px-2 py-1.5">
+              {["46%", "34%", "40%"].map((width) => (
+                <div key={width} className="flex h-[26px] items-center gap-2">
+                  <Skeleton className="h-4 w-4 shrink-0" radius={4} />
+                  <Skeleton className="h-[12px]" style={{ width }} />
+                </div>
+              ))}
+            </div>
+          ) : null}
           {query.trim() && !options.length ? (
             <div className="px-2 py-3 text-[13px] text-[var(--text-secondary)]">
               No pages match “{query.trim()}”

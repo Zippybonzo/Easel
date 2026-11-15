@@ -13,17 +13,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Button } from "../button";
 import { EmptyState } from "../empty-state";
 import { ErrorNotice } from "../error-boundary";
-import { Input, Select } from "../inputs";
+import { Input } from "../inputs";
 import { PageIcon } from "../page-icon";
+import { PageTitle } from "../page-title";
 import { crumbFor } from "../search/crumbs";
+import { FilterBar, type FilterPerson } from "../search/filter-bar";
 import { Highlight } from "../search/highlight";
+import { applyOperators } from "../search/query-syntax";
 import {
-  EDITED_LABELS,
-  SORT_LABELS,
-  type SearchEdited,
   type SearchFilters,
-  type SearchSort,
-  type SearchType,
   activeFilterCount,
   searchApiParams,
   searchQueryString,
@@ -51,9 +49,6 @@ function readCache(key: string): Cached | null {
   }
 }
 
-const selectClass =
-  "border border-[var(--border-strong)] data-[placeholder]:text-[var(--text-secondary)]";
-
 export function SearchResults({
   initialFilters,
   initialHits,
@@ -61,14 +56,19 @@ export function SearchResults({
   searchedAt: searchedAtIso,
   members,
   teamspaces,
+  me,
+  withinTitle,
 }: {
   initialFilters: SearchFilters;
   initialHits: SearchHit[];
   initialNextOffset: number | null;
   /** When the server ran the first search. */
   searchedAt: string;
-  members: { id: string; name: string }[];
+  members: (FilterPerson & { username?: string })[];
   teamspaces: { id: string; name: string }[];
+  me: string;
+  /** The title of the page an "Inside" filter from the address names. */
+  withinTitle?: string | null;
 }) {
   const router = useRouter();
   const [filters, setFilters] = useState(initialFilters);
@@ -82,19 +82,33 @@ export function SearchResults({
   // the same set of results rather than one whose edge has crept forward.
   const searchedAt = useRef(new Date(searchedAtIso));
   const listRef = useRef<HTMLDivElement | null>(null);
-  // The server already answered the address you arrived with.
-  const answered = useRef(searchQueryString(initialFilters));
+  // The server already answered the address you arrived with, except "edited today", whose
+  // midnight is the viewer's, not the server's.
+  const answered = useRef(
+    initialFilters.edited === "today" ? null : searchQueryString(initialFilters),
+  );
   const teamspaceNames = useMemo(
     () => new Map(teamspaces.map((t) => [t.id, t.name])),
     [teamspaces],
   );
   const filterCount = activeFilterCount(filters);
   const query = filters.q.trim();
+  // Words or at least one filter: with only filters, the matching pages, newest edits first.
+  const searching = !!query || filterCount > 0;
+  const syntax = useMemo(
+    () => ({
+      me,
+      members: members.map((m) => ({ id: m.id, name: m.name, username: m.username })),
+      teamspaces,
+      currentPage: null,
+    }),
+    [me, members, teamspaces],
+  );
 
   // Back from a result: the list as you left it, extra pages and all. Before the first paint,
   // so the short list the server sent never flashes first.
   useLayoutEffect(() => {
-    const cached = readCache(answered.current);
+    const cached = answered.current === null ? null : readCache(answered.current);
     if (cached && cached.hits.length > initialHits.length) {
       setHits(cached.hits);
       setNextOffset(cached.nextOffset);
@@ -102,7 +116,7 @@ export function SearchResults({
   }, []);
 
   useEffect(() => {
-    if (!query) return;
+    if (!searching) return;
     writeStorage(
       CACHE_KEY,
       JSON.stringify({
@@ -118,7 +132,7 @@ export function SearchResults({
   const run = useMemo(
     () =>
       debounce(async (active: SearchFilters, requestId: number) => {
-        if (!active.q.trim()) {
+        if (!active.q.trim() && !activeFilterCount(active)) {
           setHits([]);
           setNextOffset(null);
           setFailed(false);
@@ -152,7 +166,7 @@ export function SearchResults({
     (active: SearchFilters) => {
       const requestId = ++requestRef.current;
       searchedAt.current = new Date();
-      setLoading(!!active.q.trim());
+      setLoading(!!active.q.trim() || activeFilterCount(active) > 0);
       setLoadingMore(false);
       setFailed(false);
       run(active, requestId);
@@ -242,7 +256,7 @@ export function SearchResults({
     if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
     const links = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-result]") ?? [])];
     const inField = e.target instanceof HTMLInputElement;
-    if (e.key === "Enter" && inField && loading && query && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter" && inField && loading && searching && !e.nativeEvent.isComposing) {
       e.preventDefault();
       openWhenReady.current = true;
       return;
@@ -292,11 +306,19 @@ export function SearchResults({
             <PageIcon icon={hit.icon} size={18} kind={hit.kind} />
           </span>
           <span className="min-w-0 flex-1">
-            <Highlight
-              text={hit.title || "Untitled"}
-              query={hit.similar ? "" : query}
-              className="block truncate text-[14px] font-medium leading-[22px]"
-            />
+            {hit.firstLine ? (
+              <PageTitle
+                title=""
+                firstLine={hit.firstLine}
+                className="block truncate text-[14px] font-medium leading-[22px]"
+              />
+            ) : (
+              <Highlight
+                text={hit.title || "Untitled"}
+                query={hit.similar ? "" : query}
+                className="block truncate text-[14px] font-medium leading-[22px]"
+              />
+            )}
             {crumb ? (
               <span className="block truncate text-[12px] text-[var(--text-secondary)]">
                 {crumb}
@@ -334,10 +356,15 @@ export function SearchResults({
           data-search-field
           enterKeyHint="search"
           className="h-10 pl-9 pr-9 text-[15px]"
-          placeholder="Search pages and their content"
+          placeholder="Search pages, or filter with in: by: type: edited: is:"
           aria-label="Search"
           value={filters.q}
-          onChange={(e) => update({ q: e.target.value })}
+          onChange={(e) => {
+            // `in:general`, `by:me`, `type:database` and the rest become filters as you type.
+            const parsed = applyOperators(e.target.value, filters, syntax);
+            openWhenReady.current = false;
+            setFilters({ ...parsed.filters, q: parsed.text });
+          }}
         />
         {loading ? (
           <Loader2
@@ -347,71 +374,30 @@ export function SearchResults({
         ) : null}
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <Select
-          className={selectClass}
-          aria-label="Teamspace"
-          value={filters.teamspaceId}
-          onValueChange={(teamspaceId) => update({ teamspaceId })}
-          placeholder="In teamspace"
-          options={[
-            { value: "", label: "All teamspaces" },
-            ...teamspaces.map((t) => ({ value: t.id, label: t.name })),
-          ]}
-        />
-        <Select
-          className={selectClass}
-          aria-label="Created by"
-          value={filters.createdBy}
-          onValueChange={(createdBy) => update({ createdBy })}
-          placeholder="Created by"
-          options={[
-            { value: "", label: "Anyone" },
-            ...members.map((m) => ({ value: m.id, label: m.name })),
-          ]}
-        />
-        <Select
-          className={selectClass}
-          aria-label="Type"
-          value={filters.type}
-          onValueChange={(type) => update({ type: type as SearchType })}
-          placeholder="Type"
-          options={[
-            { value: "", label: "Pages and databases" },
-            { value: "page", label: "Pages" },
-            { value: "database", label: "Databases" },
-          ]}
-        />
-        <Select
-          className={selectClass}
-          aria-label="Last edited"
-          value={filters.edited}
-          onValueChange={(edited) => update({ edited: edited as SearchEdited })}
-          placeholder="Last edited"
-          options={[
-            { value: "", label: "Any time" },
-            ...Object.entries(EDITED_LABELS).map(([value, label]) => ({ value, label })),
-          ]}
-        />
-        <Select
-          className={selectClass}
-          aria-label="Search in"
-          value={filters.titleOnly ? "1" : "0"}
-          onValueChange={(v) => update({ titleOnly: v === "1" })}
-          options={[
-            { value: "0", label: "Titles and content" },
-            { value: "1", label: "Only titles" },
-          ]}
-        />
-      </div>
+      <FilterBar
+        wrap
+        className="mb-4 gap-2"
+        filters={filters}
+        onChange={(next) => {
+          openWhenReady.current = false;
+          setFilters(next);
+        }}
+        context={{
+          me,
+          people: members,
+          teamspaces,
+          currentPage: null,
+          pageTitle: (id) => (id === filters.within ? (withinTitle ?? undefined) : undefined),
+        }}
+      />
 
       {/* Always mounted, so screen readers hear the first count and "no results" too. */}
       <p role="status" className="sr-only">
         {loading
           ? ""
           : countLabel ||
-            (query && !failed
-              ? `No pages match “${query}”${filterCount ? " with these filters" : ""}`
+            (searching && !failed
+              ? `No pages match${query ? ` “${query}”` : ""}${filterCount ? " with these filters" : ""}`
               : "")}
       </p>
       {hits.length ? (
@@ -430,18 +416,6 @@ export function SearchResults({
             >
               {countLabel}
             </p>
-            {exact.length > 1 || filters.sort !== "relevance" ? (
-              <Select
-                className="h-6 shrink-0 text-[12px] text-[var(--text-secondary)]"
-                aria-label="Sort"
-                value={filters.sort}
-                onValueChange={(sort) => update({ sort: sort as SearchSort })}
-                options={Object.entries(SORT_LABELS).map(([value, label]) => ({
-                  value,
-                  label: `Sort: ${label}`,
-                }))}
-              />
-            ) : null}
           </div>
           {exact.map(renderHit)}
           {nextOffset !== null && exact.length ? (
@@ -484,10 +458,10 @@ export function SearchResults({
           detail="Check your connection and try again."
           onRetry={() => start(filters)}
         />
-      ) : query && !loading ? (
+      ) : searching && !loading ? (
         <EmptyState
           icon={<Search size={16} />}
-          title={`No pages match “${query}”`}
+          title={query ? `No pages match “${query}”` : "No pages match these filters"}
           description={
             filterCount
               ? `Nothing matches with ${filterCount === 1 ? "this filter" : "these filters"}.`
@@ -501,7 +475,7 @@ export function SearchResults({
             ) : undefined
           }
         />
-      ) : !query ? (
+      ) : !searching ? (
         <EmptyState
           icon={<Search size={16} />}
           title={
@@ -509,7 +483,7 @@ export function SearchResults({
               ? `Search ${teamspaceNames.get(filters.teamspaceId)}`
               : "Search your workspace"
           }
-          description="Results appear as you type. Filter by teamspace, author, type or date."
+          description="Results appear as you type. Filter by type, place, person or date, or type in:, by:, type:, edited: or is: in the search box."
         />
       ) : null}
     </div>
