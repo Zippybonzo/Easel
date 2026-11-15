@@ -28,12 +28,27 @@ const PAIRS: [string, string][] = [
 const PREAMBLE_START =
   /^(?:s(?:u(?:r(?:e)?)?)?|c(?:e(?:r(?:t(?:a(?:i(?:n(?:l(?:y)?)?)?)?)?)?)?)?|o(?:f|k(?:a(?:y)?)?)?|a(?:b|l)?|g(?:r|o)?|h(?:e(?:r(?:e)?)?)?|b(?:e(?:l(?:o(?:w)?)?)?)?|i(?:['’]|\s)?|t(?:h(?:i(?:s)?)?)?)$/i;
 
-export function cleanResult(raw: string, options: { partial?: boolean } = {}): string {
+export type CleanOptions = {
+  partial?: boolean;
+  /**
+   * The text being reworked. When it opens with a "Here are the steps:" line of its own, or
+   * closes with an "If you would like to join…" paragraph, a result that keeps that line is
+   * keeping the person's words, not adding a model's preamble or sign-off.
+   */
+  source?: string;
+};
+
+export function cleanResult(raw: string, options: CleanOptions = {}): string {
   const partial = !!options.partial;
+  const source = (options.source ?? "").replace(/\r\n?/g, "\n").trim();
+  const sourceLead = (source.split("\n", 1)[0] ?? "").trim();
+  const ownLead = !!sourceLead && (PREAMBLE.test(sourceLead) || LABEL.test(sourceLead));
+  const sourceTail = (source.split(/\n{2,}/).pop() ?? "").trim();
+  const ownSignOff = !!sourceTail && SIGN_OFF.test(sourceTail);
   let text = raw.replace(/\r\n?/g, "\n");
 
   // Hold back an opening line that is still on its way to being "Here is…" or "Sure,".
-  if (partial) {
+  if (partial && !ownLead) {
     const firstLine = text.trimStart().split("\n", 1)[0] ?? "";
     const complete = text.trimStart().length > firstLine.length;
     if (!complete) {
@@ -66,7 +81,9 @@ export function cleanResult(raw: string, options: { partial?: boolean } = {}): s
   const paragraphs = text.split(/\n{2,}/);
   const lines = text.split("\n");
   const firstLine = (lines[0] ?? "").trim();
-  if (
+  if (ownLead) {
+    // The person's own opening line: it stays.
+  } else if (
     lines.length > 1 &&
     firstLine.length <= 160 &&
     (PREAMBLE.test(firstLine) || LABEL.test(firstLine)) &&
@@ -88,7 +105,8 @@ export function cleanResult(raw: string, options: { partial?: boolean } = {}): s
   // A sign-off paragraph: "Let me know if you'd like any changes."
   if (!partial) {
     const parts = text.split(/\n{2,}/);
-    while (parts.length > 1 && SIGN_OFF.test((parts[parts.length - 1] ?? "").trim())) parts.pop();
+    while (!ownSignOff && parts.length > 1 && SIGN_OFF.test((parts[parts.length - 1] ?? "").trim()))
+      parts.pop();
     text = parts.join("\n\n");
     // A trailing horizontal rule left behind by the sign-off.
     text = text.replace(/\n+(?:---|\*\*\*|___)\s*$/, "").trim();

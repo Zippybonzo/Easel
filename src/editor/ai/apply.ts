@@ -88,6 +88,11 @@ export function applyResult(
         tr.delete(from, to);
         const inserted = editor.insertBlocks(blocks, lastBlock, "after");
         lastId = inserted[inserted.length - 1]?.id;
+        const emptied =
+          block.node.firstChild?.type.name === "paragraph" &&
+          block.node.childCount === 1 &&
+          (block.node.firstChild?.content.size ?? 0) === to - from;
+        if (emptied) editor.removeBlocks([lastBlock]);
       }
       ok = true;
     });

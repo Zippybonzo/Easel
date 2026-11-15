@@ -329,3 +329,4 @@ export const Wrench = /* @__PURE__ */ icon("Wrench", ph.Wrench_regular, "line");
 // Lucide fallback: names with no good match in the set above. Add new names here, sorted,
 // when the set above has nothing that fits.
 export { MapPinOff } from "lucide-react";
+export const Target = /* @__PURE__ */ icon("Target", ph.Target_regular, "line");

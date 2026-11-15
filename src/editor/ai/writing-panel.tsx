@@ -28,7 +28,13 @@ import {
 } from "react";
 import type { Awareness } from "y-protocols/awareness";
 import { liveView } from "../live-view";
-import { INSERTS_BELOW, MAX_SELECTION_CHARS, SHAPE_LABELS, TONE_LABELS } from "./actions";
+import {
+  FORMAT_LABELS,
+  INSERTS_BELOW,
+  MAX_SELECTION_CHARS,
+  SHAPE_LABELS,
+  TONE_LABELS,
+} from "./actions";
 import type { Placement } from "./apply";
 import { cleanResult } from "./clean";
 import {
@@ -37,6 +43,7 @@ import {
   caretCommands,
   filterCommands,
   languageCommands,
+  reformatCommands,
   selectionCommands,
   toneCommands,
 } from "./commands";
@@ -56,7 +63,7 @@ import { aiSessionOf } from "./plugin";
  */
 
 type Phase = "prompt" | "running" | "done" | "error";
-type Submenu = "root" | "tone" | "translate";
+type Submenu = "root" | "tone" | "translate" | "reformat";
 
 export type WritingPanelProps = {
   editor: any;
@@ -93,6 +100,8 @@ function runLabel(spec: RunSpec): string {
   if (spec.action === "tone")
     return `Making it ${TONE_LABELS[spec.tone ?? "professional"].toLowerCase()}`;
   if (spec.action === "translate") return `Translating to ${spec.language ?? "English"}`;
+  if (spec.action === "reformat" && spec.format)
+    return `Reformatting ${FORMAT_LABELS[spec.format].toLowerCase()}`;
   if (spec.instruction) return spec.instruction;
   return RUN_LABELS[spec.action] ?? "Writing";
 }
@@ -171,6 +180,7 @@ export function WritingPanel({
 
   const commands = useMemo<Command[]>(() => {
     if (submenu === "tone") return filterCommands(toneCommands(), query);
+    if (submenu === "reformat") return filterCommands(reformatCommands(), query);
     if (submenu === "translate") return filterCommands(languages, query);
     const base = selection ? selectionCommands(menuContext) : caretCommands(menuContext);
     // With a lead-in typed ("Write a blog post about …"), the list has nothing more to offer.
@@ -215,7 +225,10 @@ export function WritingPanel({
       const live = writer.current;
       if (!live) return;
       // Stopped early, the answer is still partial: an unfinished lead-in stays held back.
-      const markdown = cleanResult(textRef.current, { partial: !complete });
+      const markdown = cleanResult(textRef.current, {
+        partial: !complete,
+        source: selection?.text,
+      });
       if (!markdown.trim()) return;
       if (!live.write(markdown)) {
         stopStream();
@@ -227,7 +240,7 @@ export function WritingPanel({
       else live.showCursor(true);
       onAnchor(live.lastId);
     },
-    [onAnchor, stopStream],
+    [onAnchor, stopStream, selection?.text],
   );
 
   const scheduleFlush = useCallback(() => {
@@ -254,11 +267,14 @@ export function WritingPanel({
       setError(null);
       setNotice(null);
       setStopped(null);
-      const previous = options.refine ? cleanResult(textRef.current) : undefined;
+      const previous = options.refine
+        ? cleanResult(textRef.current, { source: selection?.text })
+        : undefined;
       const body: Record<string, unknown> = {
         pageId,
         action: spec.action,
         tone: spec.tone,
+        format: spec.format,
         language: spec.language,
         shape: spec.shape,
         instruction: spec.instruction,
@@ -343,7 +359,7 @@ export function WritingPanel({
         abort.current = null;
         textRef.current = outcome.text;
         flush(true);
-        if (!cleanResult(outcome.text).trim()) {
+        if (!cleanResult(outcome.text, { source: selection?.text }).trim()) {
           setPhase("error");
           setError({
             code: "empty",
@@ -373,7 +389,7 @@ export function WritingPanel({
     abort.current?.abort();
     abort.current = null;
     // What has been written stays, still pending: it can be kept, retried or discarded.
-    if (cleanResult(textRef.current, { partial: true }).trim()) {
+    if (cleanResult(textRef.current, { partial: true, source: selection?.text }).trim()) {
       flush(true, false);
       setStopped("stop");
       setPhase("done");
@@ -387,7 +403,7 @@ export function WritingPanel({
       setPhase("prompt");
       requestAnimationFrame(() => prompt.current?.focusEnd());
     }
-  }, [stopStream, flush, onAnchor]);
+  }, [stopStream, flush, onAnchor, selection?.text]);
 
   // Started from a slash command or a shortcut that already knows what to do.
   const started = useRef(false);
@@ -603,7 +619,7 @@ export function WritingPanel({
 
   // ---------------------------------------------------------------------------------------
 
-  const display = cleanResult(text, { partial: phase === "running" });
+  const display = cleanResult(text, { partial: phase === "running", source: selection?.text });
   const working = phase === "running";
   const showResult = phase === "running" || phase === "done";
   const placeholder =
@@ -611,11 +627,13 @@ export function WritingPanel({
       ? "Tell AI what to change…"
       : submenu === "translate"
         ? "Search languages…"
-        : submenu === "tone"
-          ? "Choose a tone…"
-          : selection
-            ? "Ask AI to edit or write…"
-            : "Ask AI to write anything…";
+        : submenu === "reformat"
+          ? "Choose a format…"
+          : submenu === "tone"
+            ? "Choose a tone…"
+            : selection
+              ? "Ask AI to edit or write…"
+              : "Ask AI to write anything…";
 
   return (
     <div
@@ -693,7 +711,13 @@ export function WritingPanel({
               onHover={setActive}
               onPick={runCommand}
               title={
-                submenu === "tone" ? "Change tone" : submenu === "translate" ? "Translate to" : null
+                submenu === "tone"
+                  ? "Change tone"
+                  : submenu === "translate"
+                    ? "Translate to"
+                    : submenu === "reformat"
+                      ? "Reformat"
+                      : null
               }
             />
           ) : null

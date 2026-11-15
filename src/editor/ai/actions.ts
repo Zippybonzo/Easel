@@ -12,6 +12,7 @@ export const SELECTION_ACTIONS = [
   "simplify",
   "tone",
   "translate",
+  "reformat",
   "explain",
   "summarize",
   "action_items",
@@ -47,8 +48,30 @@ export const TONE_LABELS: Record<Tone, string> = {
   friendly: "Friendly",
 };
 
+/** What "Reformat" can turn a selection into. The server accepts nothing else. */
+export const FORMATS = ["table", "bullets", "numbered", "checklist", "paragraphs"] as const;
+export type Format = (typeof FORMATS)[number];
+
+export const FORMAT_LABELS: Record<Format, string> = {
+  table: "As a table",
+  bullets: "As a bulleted list",
+  numbered: "As a numbered list",
+  checklist: "As a checklist",
+  paragraphs: "As paragraphs",
+};
+
 /** Starting shapes for a draft. The prompt box fills in a lead-in and waits for the topic. */
-export const SHAPES = ["brainstorm", "outline", "blog", "agenda", "pros_cons", "email"] as const;
+export const SHAPES = [
+  "brainstorm",
+  "outline",
+  "blog",
+  "agenda",
+  "pros_cons",
+  "email",
+  "meeting_notes",
+  "project_brief",
+  "status_update",
+] as const;
 export type Shape = (typeof SHAPES)[number];
 
 export const SHAPE_LABELS: Record<Shape, { label: string; lead: string }> = {
@@ -58,6 +81,9 @@ export const SHAPE_LABELS: Record<Shape, { label: string; lead: string }> = {
   agenda: { label: "Meeting agenda", lead: "Write a meeting agenda for " },
   pros_cons: { label: "Pros and cons", lead: "List the pros and cons of " },
   email: { label: "Email", lead: "Write an email to " },
+  meeting_notes: { label: "Meeting notes", lead: "Set up meeting notes for " },
+  project_brief: { label: "Project brief", lead: "Write a project brief for " },
+  status_update: { label: "Status update", lead: "Write a status update on " },
 };
 
 /** Languages offered by "Translate". The server accepts nothing else. */
