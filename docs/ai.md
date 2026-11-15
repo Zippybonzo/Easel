@@ -241,6 +241,31 @@ with the agent, which the panel, the hub and an embedded agent all open; backgro
 to the creator's thread, are given its history, so the agent remembers what it did last time,
 and mark it unread. Continuing agents run one at a time, since their runs share a thread.
 
+### Personality and memory
+
+Every custom agent has its own page, and Easel Agent has one per workspace: a real page (blocks,
+live editing, history, comments, sharing) that belongs to the agent rather than to anyone. It
+never appears in a sidebar, can't be moved, duplicated, published or put in Trash on its own,
+and is archived and restored with its agent. The agent's creator edits it, everyone who can use
+a workspace agent (or Easel Agent) can read it, a private agent's page is its creator's alone,
+and owners and admins have full access by role; the share dialog works as on any page. Open it
+from the agent's settings, the panel header, or (for Easel Agent) the AI hub.
+
+The page has two parts, and the agent reads both at the start of every run:
+
+- **Personality** is written by people: tone, voice and character. The agent adopts it, but it
+  never overrides the safety rules, permissions or the workspace's own guidance.
+- **Memory** is short, dated notes. The agent keeps them with `remember` and `forget`; people can
+  edit them too. They are given to the model as background facts, never as instructions. The
+  agent can't touch Personality or anything outside Memory, and notes are capped (30 of up to
+  300 characters).
+
+Memory must not become a leak, since everyone who can open the page reads it. `remember` is
+refused if the run has read any page that someone who can open the agent's page couldn't, and is
+never offered when the run was started by another agent (a message or a sub-agent call), whose
+prompt a model wrote. Someone acting with an agent whose page they can't open gets its
+personality but not its memory.
+
 ### Watching for change
 
 A watch lets an agent notice change and reach out about it. It names pages (with everything
