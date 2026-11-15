@@ -3,13 +3,12 @@
 import { streamAi } from "@/ai/client";
 import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
-import { RotateCw } from "@/ui/icons";
+import { RotateCw, X } from "@/ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type AgentTurn, emptyTurn, foldEvent } from "../agent/parts";
 import { AiMarkdown } from "../markdown";
 import { AiThinking } from "../parts";
 import { AiPromptBox } from "../prompt-box";
-import { AgentIcon } from "./agent-icon";
 import { type AgentDraftState, browserTimezone } from "./lib";
 
 type Turn = { id: number; prompt: string; turn: AgentTurn; running: boolean; error: string | null };
@@ -54,12 +53,15 @@ export function TestChat({
   draft,
   canTest,
   reason,
+  onClose,
 }: {
   /** Null for an agent that has not been saved yet. */
   agentId: string | null;
   draft: AgentDraftState;
   canTest: boolean;
   reason?: string;
+  /** Draws a close button in the header: the test chat is a peek or sheet that can be put away. */
+  onClose?: () => void;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [value, setValue] = useState("");
@@ -147,47 +149,54 @@ export function TestChat({
   const starters = draft.config.starters.filter(Boolean);
   return (
     <section aria-label="Test chat" className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center justify-between gap-2 px-4 pb-2 pt-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <AgentIcon icon={draft.icon} size={24} seed={agentId ?? draft.name} />
-          <div className="min-w-0">
-            <h2 className="truncate text-[14px] font-medium leading-[18px]">
-              {draft.name || "New agent"}
-            </h2>
-            <p className="text-[12px] leading-[16px] text-[var(--text-tertiary)]">
-              Try it with your unsaved changes
-            </p>
-          </div>
+      <header className="flex items-center justify-between gap-2 px-4 pb-2 pt-1 lg:pt-0">
+        <div className="min-w-0">
+          <h2 className="truncate text-[14px] font-semibold leading-[1.4]">Try it</h2>
+          <p className="truncate text-[12px] leading-[1.4] text-[var(--text-tertiary)]">
+            With your unsaved changes
+          </p>
         </div>
-        {turns.length ? (
-          <Button
-            size="sm"
-            variant="subtle"
-            onClick={() => {
-              abort.current?.abort();
-              setTurns([]);
-            }}
-          >
-            <RotateCw size={13} /> Start over
-          </Button>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-1">
+          {turns.length ? (
+            <Button
+              size="sm"
+              variant="subtle"
+              onClick={() => {
+                abort.current?.abort();
+                setTurns([]);
+              }}
+            >
+              <RotateCw size={13} /> Start over
+            </Button>
+          ) : null}
+          {onClose ? (
+            <button
+              type="button"
+              aria-label="Hide test chat"
+              onClick={onClose}
+              className="easel-hover flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+            >
+              <X size={16} />
+            </button>
+          ) : null}
+        </div>
       </header>
       <div className="easel-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-3" aria-live="polite">
         {turns.length === 0 ? (
-          <div className="flex h-full flex-col justify-center gap-3 py-6 text-center">
-            <p className="mx-auto max-w-[260px] text-[13px] leading-[19px] text-[var(--text-secondary)]">
+          <div className="flex flex-col gap-3 py-4">
+            <p className="max-w-[34ch] text-[13px] leading-[1.5] text-[var(--text-secondary)]">
               {canTest
                 ? "Ask it something to see how it behaves. Nothing is saved and it can read and change what your tools and access allow."
                 : reason}
             </p>
             {canTest && starters.length ? (
-              <div className="flex flex-wrap justify-center gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {starters.map((s) => (
                   <button
                     key={s}
                     type="button"
                     onClick={() => void send(s)}
-                    className="easel-hover max-w-full truncate rounded-full border border-[var(--border)] px-3 py-1 text-[13px] hover:bg-[var(--bg-hover)]"
+                    className="easel-hover min-h-8 max-w-full truncate rounded-full bg-[var(--bg-hover)] px-3 py-1 text-[13px] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
                   >
                     {s}
                   </button>

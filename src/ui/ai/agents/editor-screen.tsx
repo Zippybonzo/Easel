@@ -8,6 +8,7 @@ import { EmptyState } from "@/ui/empty-state";
 import { Skeleton } from "@/ui/skeleton";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AiHubScreen } from "../hub/screen";
 import { AgentEditor } from "./editor";
 import type { AgentDTO } from "./lib";
 
@@ -57,10 +58,13 @@ export function AgentEditorScreen({ agentId }: { agentId: string }) {
     );
   if (!agent)
     return (
-      <div className="mx-auto max-w-[1240px] px-4 pt-8 sm:px-8" aria-busy>
-        <Skeleton className="mb-6 h-12 w-1/2" radius={10} />
-        <Skeleton className="h-[320px]" radius={12} />
-      </div>
+      <AiHubScreen width="wide" nav={false}>
+        <div className="mx-auto w-full max-w-[720px] pt-16" aria-busy>
+          <Skeleton className="mb-4 h-16 w-16" radius={32} />
+          <Skeleton className="mb-3 h-10 w-1/2" radius={8} />
+          <Skeleton className="h-[240px]" radius={10} />
+        </div>
+      </AiHubScreen>
     );
   return <AgentEditor key={agent.id} agent={agent} />;
 }

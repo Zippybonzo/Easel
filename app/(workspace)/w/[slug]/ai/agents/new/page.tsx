@@ -13,7 +13,7 @@ export default async function NewAgentPage() {
     <>
       <PageChrome
         breadcrumbs={[
-          { id: "ai-agents", title: "Custom agents", href: base },
+          { id: "ai-agents", title: "Agents", href: base },
           { id: "ai-agent-new", title: "New agent", href: `${base}/new` },
         ]}
         meta={null}

@@ -13,7 +13,7 @@ export default async function AgentPage({ params }: { params: Promise<{ agentId:
     <>
       <PageChrome
         breadcrumbs={[
-          { id: "ai-agents", title: "Custom agents", href: base },
+          { id: "ai-agents", title: "Agents", href: base },
           { id: `ai-agent-${agentId}`, title: "Agent", href: `${base}/${agentId}` },
         ]}
         meta={null}
