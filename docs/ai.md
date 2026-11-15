@@ -191,6 +191,17 @@ this week" and "what did Sam work on" from the pages and activity the person can
 `find_people` looks up members by name (no email addresses) so rows can be assigned and people
 mentioned.
 
+**Bases.** Bases have no page body, so they have tools of their own (deferred, under "Bases"):
+`read_base` lists a base's tables, fields (types, options, link targets, what computed fields
+read) and views; `query_base` pages through records with filters and sorts given by field name,
+showing linked records by their primary values; `summarise_base` counts and totals the whole
+matching set in SQL, grouped by a field or by day, week, month, quarter or year, which is how a
+run answers questions about a large table without reading every record; `get_base_record` reads
+one record in full. They need view access to the base, respect excluded teamspaces and a custom
+agent's scope, and a run opened on a base loads the first two from the start. A filter with an
+unknown field, an operator the field doesn't have or a value that doesn't fit is refused with
+the valid choices, never dropped.
+
 **Links a run may open.** A run that can read private pages and fetch from the web could be
 steered by a hostile page into opening an address with private data in it. So `read_url` and
 `view_image` open only links that have already appeared, verbatim, where the run can trust them:
