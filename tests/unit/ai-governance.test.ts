@@ -144,6 +144,32 @@ describe("grants", () => {
     expect((await getWorkspaceAi(DEFAULT_WORKSPACE)).grant.caps.images).toBe(false);
   });
 
+  it("keep the time AI was switched on through later changes, and restart it on re-enabling", async () => {
+    await enable();
+    const at = () =>
+      rows<{ granted_at: string | null }>(env, "SELECT granted_at FROM workspace_ai").then(
+        (r) => r[0]?.granted_at,
+      );
+    const first = await at();
+    expect(first).toBeTruthy();
+    await env.DB.prepare("UPDATE workspace_ai SET granted_at = '2026-01-01T00:00:00.000Z'").run();
+    localClear();
+    await call(adminWsAi.PUT, {
+      method: "PUT",
+      params: { id: DEFAULT_WORKSPACE },
+      body: { monthlyBudgetMicros: 9_000_000 },
+    });
+    expect(await at()).toBe("2026-01-01T00:00:00.000Z");
+    await call(adminWsAi.PUT, {
+      method: "PUT",
+      params: { id: DEFAULT_WORKSPACE },
+      body: { enabled: false },
+    });
+    expect(await at()).toBe("2026-01-01T00:00:00.000Z");
+    await enable();
+    expect(await at()).not.toBe("2026-01-01T00:00:00.000Z");
+  });
+
   it("refuse models that are not in the catalog, and unknown fields", async () => {
     const bad = await enable({ modelIds: ["acme/smart", "acme/ghost"] });
     expect(bad.status).toBe(400);

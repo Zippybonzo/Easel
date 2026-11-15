@@ -6,6 +6,7 @@ const { parseMarkdown, renderInline, safeHref } = await import("@/ui/ai/markdown
 const { formatContext, formatTokenPrice, formatTokens, toModelRef } = await import("@/ai/models");
 const { summariseSelection, priceRangeLine } = await import("@/ui/admin/ai/catalog-logic");
 const { remainderOf } = await import("@/ui/app/settings/ai/usage-logic");
+const { emptyTurn, foldEvent, webUrl } = await import("@/ui/ai/agent/parts");
 
 const html = (text: string, options = {}) =>
   renderToStaticMarkup(createElement("div", null, ...renderInline(text, options)));
@@ -68,6 +69,29 @@ describe("the markdown renderer's links", () => {
 
   it("leaves a citation number alone when there is no such source", () => {
     expect(html("See [7].", { onCite: () => null })).toContain("[7]");
+  });
+});
+
+describe("citation sources", () => {
+  it("keep only ordinary web links", () => {
+    expect(webUrl("https://example.com/a?b=1")).toBe("https://example.com/a?b=1");
+    expect(webUrl("http://example.com")).toBe("http://example.com/");
+    expect(webUrl("javascript:alert(1)")).toBeNull();
+    expect(webUrl("data:text/html,<script>")).toBeNull();
+    expect(webUrl("https:\\\\evil.example")).toBeNull();
+    expect(webUrl("/relative")).toBeNull();
+    expect(webUrl(42)).toBeNull();
+  });
+
+  it("drop an unsafe address when a source is folded into a turn, keeping its title", () => {
+    const turn = foldEvent(emptyTurn(), {
+      t: "cite",
+      n: 1,
+      url: "javascript:alert(1)",
+      title: "Looks harmless",
+    });
+    expect(turn.cites[0]).toMatchObject({ n: 1, title: "Looks harmless" });
+    expect(turn.cites[0]?.url).toBeUndefined();
   });
 });
 

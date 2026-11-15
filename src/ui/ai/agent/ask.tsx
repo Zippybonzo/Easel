@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/fetcher";
 import { ArrowRight } from "@/ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AiMark, AiMarkdown, AiThinking } from "..";
-import { type AgentTurn, emptyTurn, foldEvent, turnText } from "./parts";
+import { type AgentTurn, emptyTurn, foldEvent, turnText, webUrl } from "./parts";
 import { Sources } from "./turn-view";
 
 /**
@@ -122,7 +122,8 @@ export function AskAnswer({
           onCite={citeOf}
           onCiteClick={(n) => {
             const c = turn.cites.find((s) => s.n === n);
-            if (c?.url) window.open(c.url, "_blank", "noopener,noreferrer");
+            const url = webUrl(c?.url);
+            if (url) window.open(url, "_blank", "noopener,noreferrer");
             else if (c?.pageId) onNavigate(`/${c.pageId}`);
           }}
         />

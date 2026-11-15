@@ -29,6 +29,7 @@ import {
   type ToolStep,
   type UserTurn,
   turnText,
+  webUrl,
 } from "./parts";
 
 /**
@@ -379,13 +380,15 @@ export function Sources({
   return (
     <div className="ai-rise flex flex-wrap gap-1" aria-label="Sources">
       {list.map((c) => {
-        const external = !!c.url;
-        const href = c.url ?? (c.pageId ? `/${c.pageId}` : null);
+        // Stored conversations predate the check in `foldEvent`, so links are checked here too.
+        const web = webUrl(c.url);
+        const external = !!web;
+        const href = web ?? (c.pageId ? `/${c.pageId}` : null);
         return (
           <Tooltip
             key={c.n}
             label={c.title}
-            description={external ? hostOf(c.url!) : "Page in this workspace"}
+            description={external ? hostOf(web!) : "Page in this workspace"}
           >
             <a
               href={href ?? "#"}
@@ -461,7 +464,8 @@ export function AgentMessage({
   const openCite = useCallback(
     (n: number) => {
       const c = turn.cites.find((s) => s.n === n);
-      if (c?.url) window.open(c.url, "_blank", "noopener,noreferrer");
+      const url = webUrl(c?.url);
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
       else if (c?.pageId) onNavigate(`/${c.pageId}`);
     },
     [turn.cites, onNavigate],

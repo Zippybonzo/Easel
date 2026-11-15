@@ -215,13 +215,15 @@ export async function setWorkspaceGrant(
     caps: { ...before.grant.caps, ...(input.caps ?? {}) } as AiCaps,
   };
   const now = nowIso();
+  // "Granted" is when AI was switched on for the workspace, and by whom: a budget or model
+  // change afterwards is an update, not a new grant.
+  const granting = grant.enabled && (!before.grant.enabled || !before.grantedAt);
   const values = {
     enabled: grant.enabled ? 1 : 0,
     modelsJson: grant.models,
     monthlyBudgetMicros: grant.monthlyBudgetMicros,
     capsJson: grant.caps,
-    grantedBy: actor.user.id,
-    grantedAt: now,
+    ...(granting ? { grantedBy: actor.user.id, grantedAt: now } : {}),
     updatedBy: actor.user.id,
     updatedAt: now,
   };

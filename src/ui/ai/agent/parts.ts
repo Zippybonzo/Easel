@@ -1,6 +1,21 @@
 import type { AiStreamEvent, AiSuggestedEdit, AiUsage } from "@/ai/types";
 
 /**
+ * A source's address, only if it is an ordinary web link. Sources come from web results and
+ * connected tools; anything else (a `javascript:` URL, a malformed one) is dropped here, the one
+ * place every citation passes through on its way to the screen.
+ */
+export function webUrl(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.includes("\\")) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * How an agent's turn is drawn, and stored so a conversation reopens exactly as it looked. One
  * pure reducer folds stream events into parts; the server uses it to save the turn and the
  * browser to draw it live, so the two can never disagree. No React and no server imports.
@@ -107,7 +122,7 @@ export function foldEvent(turn: AgentTurn, event: AiStreamEvent): AgentTurn {
             n: event.n,
             title: event.title,
             ...(event.pageId ? { pageId: event.pageId } : {}),
-            ...(event.url ? { url: event.url } : {}),
+            ...(webUrl(event.url) ? { url: webUrl(event.url) as string } : {}),
             icon: event.icon ?? null,
           },
         ],
