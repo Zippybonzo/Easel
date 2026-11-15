@@ -1,4 +1,4 @@
-import type { AiStreamEvent } from "@/ai/types";
+import type { AiEffort, AiStreamEvent } from "@/ai/types";
 import { AppError } from "@/lib/errors";
 import {
   type AgentTurn,
@@ -64,6 +64,7 @@ export type ChatTurnInput = {
   skillId?: string | null;
   mentions?: string[];
   agentId?: string | null;
+  effort?: AiEffort | null;
 };
 
 /** The access check a tool would make, for ids the browser sent. */
@@ -181,6 +182,7 @@ export async function* streamChatTurn(
           threadId: thread.id,
           pageId: page?.id ?? null,
           history: prepared.history,
+          effort: input.effort ?? undefined,
           signal,
         })
       : runAgent({
@@ -196,7 +198,8 @@ export async function* streamChatTurn(
           extraTools: await extraTools(ai, actor),
           threadId: thread.id,
           pageId: page?.id ?? null,
-          maxSteps: input.mode === "research" ? 30 : 16,
+          maxSteps: input.mode === "research" ? 60 : 30,
+          effort: input.effort ?? undefined,
           signal,
         });
     for (;;) {

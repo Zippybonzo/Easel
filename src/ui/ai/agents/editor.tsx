@@ -723,7 +723,7 @@ export function AgentEditor({
             <NumberField
               label="Steps per run"
               min={1}
-              max={40}
+              max={100}
               value={draft.config.maxSteps}
               onChange={(n) => patchConfig({ maxSteps: Math.max(1, n) })}
             />

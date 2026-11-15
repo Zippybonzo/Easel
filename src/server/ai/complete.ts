@@ -40,8 +40,11 @@ function request(input: CompletionInput): ChatRequest {
     json: input.json,
     zeroRetention: input.ai.settings.privacy.zeroRetention,
     user: providerUserId(input.ai.workspaceId, input.userId),
-    // Thinking is off for single shots: it is paid output that the reader never sees.
-    reasoning: { effort: "low", exclude: true },
+    // Thinking is as good as off for single shots: it is paid output, and waiting, that the
+    // reader never sees. ("low" still thinks first; "minimal" is the floor for most models.)
+    reasoning: { effort: "minimal", exclude: true },
+    // Someone is watching a spinner: take the provider that answers soonest, not the cheapest.
+    fastest: true,
     signal: input.signal,
   };
 }

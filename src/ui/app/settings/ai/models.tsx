@@ -1,11 +1,11 @@
 "use client";
 
 import { agentModels, blendedPrice, formatContext, formatTokenPrice } from "@/ai/models";
-import type { AiModelRef } from "@/ai/types";
+import { AI_EFFORTS, AI_EFFORT_LABELS, type AiEffort, type AiModelRef } from "@/ai/types";
 import { cn } from "@/lib/cn";
 import { ModelPicker, PriceTag, ProviderGlyph, modelSpecLine } from "@/ui/ai";
 import { Search, X } from "@/ui/icons";
-import { Checkbox } from "@/ui/inputs";
+import { Checkbox, Select } from "@/ui/inputs";
 import { useMemo, useState } from "react";
 import { SettingsNote, SettingsRow, SettingsSection, SettingsTag } from "../primitives";
 import type { AiSettingsData, SaveAi } from "./use-ai-settings";
@@ -274,6 +274,24 @@ export function ModelsSettings({ data, save }: { data: AiSettingsData; save: Sav
               defaultOption={{ label: "Automatic", hint: "The first offered model" }}
               align="end"
               onChange={(id) => void save({ models: { defaultCustomAgent: id } })}
+            />
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection title="Thinking">
+        <SettingsRow
+          label="Default effort"
+          description="How long reasoning models think before an agent answers. People can change it per message. Higher is slower and costs more; models that can’t reason ignore it."
+          control={
+            <Select
+              aria-label="Default thinking effort"
+              value={m.effort}
+              options={AI_EFFORTS.map((e) => ({
+                value: e,
+                label: `${AI_EFFORT_LABELS[e].label} · ${AI_EFFORT_LABELS[e].hint}`,
+              }))}
+              onValueChange={(v) => void save({ models: { effort: v as AiEffort } })}
             />
           }
         />

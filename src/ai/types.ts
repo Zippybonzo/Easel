@@ -156,6 +156,23 @@ export type AiGrant = {
 
 export type AiAudience = "members" | "admins";
 
+/**
+ * How hard a reasoning model thinks before it answers. "auto" sends nothing, so the model
+ * keeps its own default; the rest map onto OpenRouter's `reasoning.effort`. Models that cannot
+ * reason ignore it.
+ */
+export const AI_EFFORTS = ["auto", "minimal", "low", "medium", "high"] as const;
+export type AiEffort = (typeof AI_EFFORTS)[number];
+export const AI_EFFORT_LABELS: Record<AiEffort, { label: string; hint: string }> = {
+  auto: { label: "Auto", hint: "The model’s own default" },
+  minimal: { label: "Minimal", hint: "Answers fastest, barely thinks" },
+  low: { label: "Low", hint: "Quick, light thinking" },
+  medium: { label: "Medium", hint: "Balanced speed and care" },
+  high: { label: "High", hint: "Thinks longest; slowest and costliest" },
+};
+export const isAiEffort = (v: unknown): v is AiEffort =>
+  typeof v === "string" && (AI_EFFORTS as readonly string[]).includes(v);
+
 /** Set by a workspace admin, inside what the grant allows. */
 export type WorkspaceAiSettings = {
   features: Record<AiFeature, boolean>;
@@ -177,6 +194,8 @@ export type WorkspaceAiSettings = {
     /** Used by writing tools, AI blocks, autofill and helpers. Null means the cheapest granted. */
     fast: string | null;
     image: string | null;
+    /** Default thinking effort for agent replies; people can change it per message. */
+    effort: AiEffort;
   };
   permissions: {
     /** Teamspaces AI never reads from or writes to, whoever is asking. */
@@ -219,6 +238,7 @@ export const DEFAULT_AI_SETTINGS: WorkspaceAiSettings = {
     defaultCustomAgent: null,
     fast: null,
     image: null,
+    effort: "auto",
   },
   permissions: {
     excludedTeamspaceIds: [],
@@ -258,6 +278,7 @@ export type AiClientState = {
     defaultCustomAgent: string | null;
     fast: string | null;
     defaultImage: string | null;
+    effort: AiEffort;
   };
   permissions: WorkspaceAiSettings["permissions"];
 };

@@ -50,7 +50,8 @@ import {
  *   - `maxSteps`, `maxCostMicros`, the workspace's remaining budget and `signal` all stop it.
  */
 
-const DEFAULT_MAX_STEPS = 16;
+const DEFAULT_MAX_STEPS = 30;
+const MAX_STEPS_CEILING = 100;
 const MAX_CALLS_PER_STEP = 8;
 /** An identical call may run this many times (between writes) before it is refused. */
 const REPEAT_LIMIT = 2;
@@ -129,8 +130,9 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
   const runId = newId();
   const depth = input.depth ?? 0;
   const signal = input.signal ?? new AbortController().signal;
-  const maxSteps = Math.max(1, Math.min(input.maxSteps ?? DEFAULT_MAX_STEPS, 60));
+  const maxSteps = Math.max(1, Math.min(input.maxSteps ?? DEFAULT_MAX_STEPS, MAX_STEPS_CEILING));
   const startedAt = nowIso();
+  const effort = input.effort ?? ai.settings.models.effort;
 
   let own: AiUsage = { ...ZERO_USAGE };
   let extra: AiUsage = { ...ZERO_USAGE };
@@ -288,6 +290,8 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
         toolChoice: definitions.length ? (lastStep ? "none" : "auto") : undefined,
         maxTokens: input.kind === "research" ? STEP_MAX_TOKENS.research : STEP_MAX_TOKENS.default,
         zeroRetention: ai.settings.privacy.zeroRetention,
+        // "auto" leaves the model on its own default; anything else is asked for by name.
+        ...(effort !== "auto" ? { reasoning: { effort } } : {}),
         sessionId: input.threadId ?? runId,
         cache: true,
         user: providerUserId(ai.workspaceId, actor.user.id),

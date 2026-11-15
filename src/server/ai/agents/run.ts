@@ -1,4 +1,4 @@
-import type { AiStreamEvent } from "@/ai/types";
+import type { AiEffort, AiStreamEvent } from "@/ai/types";
 import { ZERO_USAGE } from "@/ai/types";
 import { AppError, forbidden, notFound } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
@@ -82,6 +82,8 @@ export type RunCustomAgentInput = {
   message?: RunMessage;
   /** A smaller step cap than the agent's own (check-ins stay cheap). */
   maxSteps?: number;
+  /** Thinking effort for this run; unset uses the workspace default. */
+  effort?: AiEffort;
 };
 
 /** Runs a custom agent once. The caller decides who it acts as (see ./acting.ts). */
@@ -145,6 +147,7 @@ export async function* runCustomAgent(
         input.maxCostMicros ?? (background ? BACKGROUND_RUN_COST_CAP_MICROS : undefined),
       parentRunId: input.parentRunId ?? null,
       depth,
+      effort: input.effort,
       signal: input.signal,
     });
     return result;

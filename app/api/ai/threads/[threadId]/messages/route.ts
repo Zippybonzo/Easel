@@ -1,3 +1,4 @@
+import { AI_EFFORTS } from "@/ai/types";
 import { prepareChatTurn, streamChatTurn } from "@/server/ai/agent/chat";
 import { sseResponse } from "@/server/ai/complete";
 import { requireAi } from "@/server/ai/config";
@@ -14,6 +15,7 @@ const body = z.object({
   skillId: z.string().max(64).nullable().optional(),
   mentions: z.array(z.string().max(64)).max(8).optional(),
   agentId: z.string().max(64).nullable().optional(),
+  effort: z.enum(AI_EFFORTS).nullable().optional(),
 });
 
 /**
@@ -38,6 +40,7 @@ export const POST = route(async (request, { params }) => {
     skillId: input.skillId ?? null,
     mentions: input.mentions,
     agentId: input.agentId ?? null,
+    effort: input.effort ?? null,
   };
   // Errors before the stream starts (not your thread, AI off) are ordinary JSON responses.
   const prepared = await prepareChatTurn(turn);

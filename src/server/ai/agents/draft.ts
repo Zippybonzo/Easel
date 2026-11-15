@@ -158,22 +158,22 @@ export async function draftAgent(
   timezone: string | undefined,
 ): Promise<AgentDraft> {
   const visible = await visibleTeamspaceIds({ ...ctx, workspace: ctx.workspace as never });
-  const teamspaces = visible.length
-    ? await all<{ id: string; name: string }>(
-        `SELECT id, name FROM teamspaces WHERE workspace_id = ? AND id IN (${visible.map(() => "?").join(",")}) ORDER BY name LIMIT 30`,
-        [ctx.workspace.id, ...visible.slice(0, 80)],
-      )
-    : [];
-  const databases = visible.length
-    ? await all<{ id: string; name: string }>(
-        `SELECT id, title AS name FROM pages WHERE workspace_id = ? AND kind = 'database' AND archived = 0
-           AND teamspace_id IN (${visible
-             .slice(0, 80)
-             .map(() => "?")
-             .join(",")}) AND title <> '' ORDER BY updated_at DESC LIMIT 30`,
-        [ctx.workspace.id, ...visible.slice(0, 80)],
-      )
-    : [];
+  const slice = visible.slice(0, 80);
+  const marks = slice.map(() => "?").join(",");
+  // Independent reads: run them together rather than one after the other.
+  const [teamspaces, databases] = slice.length
+    ? await Promise.all([
+        all<{ id: string; name: string }>(
+          `SELECT id, name FROM teamspaces WHERE workspace_id = ? AND id IN (${marks}) ORDER BY name LIMIT 30`,
+          [ctx.workspace.id, ...slice],
+        ),
+        all<{ id: string; name: string }>(
+          `SELECT id, title AS name FROM pages WHERE workspace_id = ? AND kind = 'database' AND archived = 0
+             AND teamspace_id IN (${marks}) AND title <> '' ORDER BY updated_at DESC LIMIT 30`,
+          [ctx.workspace.id, ...slice],
+        ),
+      ])
+    : [[], []];
 
   const system = [
     "You turn a plain-language request into the settings of a workspace agent. Reply with JSON only.",

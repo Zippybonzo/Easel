@@ -1,5 +1,6 @@
 import { agentModels, defaultOf, fastModel, imageModels, pickModel, toModelRef } from "@/ai/models";
 import {
+  AI_EFFORTS,
   AI_FEATURES,
   type AiCaps,
   type AiClientState,
@@ -10,6 +11,7 @@ import {
   DEFAULT_AI_CAPS,
   DEFAULT_AI_SETTINGS,
   type WorkspaceAiSettings,
+  isAiEffort,
 } from "@/ai/types";
 import { AppError, forbidden } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
@@ -125,6 +127,7 @@ export function normaliseSettings(
       ...(s.models ?? {}),
       agent: list(s.models?.agent),
       customAgents: list(s.models?.customAgents),
+      effort: isAiEffort(s.models?.effort) ? s.models.effort : d.models.effort,
     },
     permissions: {
       ...d.permissions,
@@ -271,6 +274,7 @@ export const settingsInputSchema = z
         defaultCustomAgent: modelId.nullable(),
         fast: modelId.nullable(),
         image: modelId.nullable(),
+        effort: z.enum(AI_EFFORTS),
       })
       .partial(),
     permissions: z
@@ -315,6 +319,7 @@ export async function updateWorkspaceAiSettings(
     defaultCustomAgent: keep(merged.models.defaultCustomAgent),
     fast: keep(merged.models.fast),
     image: keep(merged.models.image),
+    effort: merged.models.effort,
   };
   if (merged.permissions.excludedTeamspaceIds.length) {
     const ids = [...new Set(merged.permissions.excludedTeamspaceIds)];
@@ -392,6 +397,7 @@ export async function resolveAi(workspaceId: string, role: WorkspaceRole): Promi
     defaultCustomAgent: defaultOf(custom, settings.models.defaultCustomAgent),
     fast: fastModel(grant, settings),
     defaultImage: defaultOf(image, settings.models.image),
+    effort: settings.models.effort,
   };
 
   let reason: AiUnavailableReason | null = null;

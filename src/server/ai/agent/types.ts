@@ -1,4 +1,4 @@
-import type { AiStreamEvent, AiUsage, AiUsageKind } from "@/ai/types";
+import type { AiEffort, AiStreamEvent, AiUsage, AiUsageKind } from "@/ai/types";
 import type { SessionUser } from "../../auth/session";
 import type { AgentToolset, AiRunStatus, AiRunTrigger, WorkspaceRole } from "../../db/schema";
 import type { ResolvedAi } from "../config";
@@ -94,8 +94,10 @@ export type RunAgentInput = {
   threadId?: string | null;
   pageId?: string | null;
   scope?: AgentScope | null;
-  /** Hard stop on model round-trips. Defaults to 16; research runs ask for more. */
+  /** Hard stop on model round-trips. Defaults to 30; research runs ask for more. */
   maxSteps?: number;
+  /** Thinking effort for this run. Unset uses the workspace's default ("auto" sends nothing). */
+  effort?: AiEffort;
   /** Stop once the run has cost this much, whatever the workspace budget says. */
   maxCostMicros?: number;
   parentRunId?: string | null;

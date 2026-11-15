@@ -27,7 +27,7 @@ export type AgentRow = typeof AgentsTable.$inferSelect;
 
 export const MAX_AGENTS = 100;
 export const DEFAULT_DAILY_RUN_CAP = 24;
-export const DEFAULT_MAX_STEPS = 12;
+export const DEFAULT_MAX_STEPS = 25;
 
 // ---------------------------------------------------------------------------------------------
 // Validation
@@ -99,7 +99,7 @@ export const configSchema = z.object({
   subAgentIds: idList(8),
   connectionIds: idList(12),
   skillIds: idList(12),
-  maxSteps: z.number().int().min(1).max(40),
+  maxSteps: z.number().int().min(1).max(100),
   starters: z.array(z.string().trim().min(1).max(200)).max(6),
   dailyRunCap: z.number().int().min(1).max(200).optional(),
   notifyUserIds: idList(20).optional(),
@@ -163,7 +163,7 @@ export function normaliseConfig(stored: Partial<AgentConfig> | null | undefined)
     skillIds: list(s.skillIds),
     maxSteps:
       typeof s.maxSteps === "number"
-        ? Math.min(40, Math.max(1, Math.trunc(s.maxSteps)))
+        ? Math.min(100, Math.max(1, Math.trunc(s.maxSteps)))
         : d.maxSteps,
     starters: list(s.starters).slice(0, 6),
     dailyRunCap:

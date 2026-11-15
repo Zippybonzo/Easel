@@ -146,7 +146,7 @@ export const blankConfig = (): AgentConfig => ({
   subAgentIds: [],
   connectionIds: [],
   skillIds: [],
-  maxSteps: 12,
+  maxSteps: 25,
   starters: [],
 });
 

@@ -1,9 +1,11 @@
 "use client";
 
 import { useAi } from "@/ai/context";
+import { AI_EFFORTS, AI_EFFORT_LABELS, type AiEffort } from "@/ai/types";
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
-import { AtSign, FileText, Globe, Quote } from "@/ui/icons";
+import { AtSign, FileText, Gauge, Globe, Quote } from "@/ui/icons";
+import { Select } from "@/ui/inputs";
 import { PageIcon, type PageIconValue } from "@/ui/page-icon";
 import { Tooltip } from "@/ui/tooltip";
 import {
@@ -21,8 +23,10 @@ import { useWorkspace } from "../../app/providers";
 import {
   type SendInput,
   lastPrompt,
+  rememberEffort,
   rememberModel,
   rememberPrompt,
+  rememberedEffort,
   rememberedModel,
 } from "./conversation-store";
 import { ContextChip } from "./turn-view";
@@ -132,6 +136,8 @@ export const Composer = forwardRef<
   const [value, setValue] = useState("");
   const [mode, setMode] = useState<"ask" | "research">("ask");
   const [model, setModel] = useState<string | null>(null);
+  // Null follows the workspace's default; a pick is remembered per workspace.
+  const [effort, setEffort] = useState<AiEffort | null>(null);
   const [pageOn, setPageOn] = useState(true);
   const [selection, setSelection] = useState<string | null>(null);
   const [skill, setSkill] = useState<SkillLite | null>(null);
@@ -143,6 +149,8 @@ export const Composer = forwardRef<
     const saved = rememberedModel(workspace.id);
     setModel(ai.models.agent.some((m) => m.id === saved) ? saved : ai.models.defaultAgent);
   }, [workspace.id, ai.models.agent, ai.models.defaultAgent]);
+
+  useEffect(() => setEffort(rememberedEffort(workspace.id)), [workspace.id]);
 
   // A different page offers itself again.
   useEffect(() => setPageOn(true), [page?.id]);
@@ -225,6 +233,7 @@ export const Composer = forwardRef<
       prompt,
       model,
       mode: override?.mode ?? mode,
+      effort,
       page: page && pageOn ? page : null,
       selection,
       skill: skill ? { id: skill.id, name: skill.name } : null,
@@ -334,6 +343,44 @@ export const Composer = forwardRef<
       </>
     ) : null;
 
+  // Only worth offering when the model can reason. A custom agent's model is chosen on the
+  // server, so it always gets the control.
+  const reasons = agentName
+    ? true
+    : (ai.models.agent.find((m) => m.id === model)?.reasoning ?? true);
+  const effortPicker = reasons ? (
+    <Tooltip
+      label="Thinking effort"
+      description={`Higher thinks longer before answering. Workspace default: ${AI_EFFORT_LABELS[ai.models.effort].label}.`}
+      side="top"
+    >
+      <span className="flex items-center text-[var(--text-tertiary)]">
+        <Select
+          aria-label="Thinking effort"
+          value={effort ?? "default"}
+          options={[
+            {
+              value: "default",
+              label: `Default (${AI_EFFORT_LABELS[ai.models.effort].label})`,
+              icon: <Gauge size={14} />,
+            },
+            ...AI_EFFORTS.map((e) => ({
+              value: e,
+              label: AI_EFFORT_LABELS[e].label,
+              icon: <Gauge size={14} />,
+            })),
+          ]}
+          onValueChange={(v) => {
+            const next = v === "default" ? null : (v as AiEffort);
+            setEffort(next);
+            rememberEffort(workspace.id, next);
+          }}
+          className="text-[12px]"
+        />
+      </span>
+    </Tooltip>
+  ) : null;
+
   const footer = (
     <>
       {agentName ? (
@@ -375,6 +422,7 @@ export const Composer = forwardRef<
           ) : null}
         </>
       )}
+      {effortPicker}
       <Tooltip label="Mention a page" description="Or type @" side="top">
         <button
           type="button"

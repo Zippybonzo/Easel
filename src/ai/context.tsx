@@ -38,6 +38,7 @@ export const AI_OFF: AiClientState = {
     defaultCustomAgent: null,
     fast: null,
     defaultImage: null,
+    effort: "auto",
   },
   permissions: DEFAULT_AI_SETTINGS.permissions,
 };

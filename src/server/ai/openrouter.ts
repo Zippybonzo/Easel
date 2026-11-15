@@ -70,9 +70,11 @@ export type ChatRequest = {
   maxTokens?: number;
   /** A JSON schema the reply must match (`structured_outputs`), or plain JSON mode. */
   json?: { name: string; schema: Record<string, unknown> } | true;
-  reasoning?: { effort?: "low" | "medium" | "high"; exclude?: boolean };
+  reasoning?: { effort?: "minimal" | "low" | "medium" | "high"; exclude?: boolean };
   /** Route only to providers that keep nothing after the request. */
   zeroRetention?: boolean;
+  /** Prefer the provider that answers soonest over the cheapest (the default). */
+  fastest?: boolean;
   /** Groups a conversation so provider caches are reused across its turns. */
   sessionId?: string;
   /** Mark the growing prefix as cacheable. Worth it for multi-turn work, not for one-shots. */
@@ -123,7 +125,11 @@ function body(req: ChatRequest, stream: boolean): string {
       json_schema: { name: req.json.name, strict: true, schema: req.json.schema },
     };
   if (req.reasoning) out.reasoning = req.reasoning;
-  if (req.zeroRetention) out.provider = { zdr: true };
+  if (req.zeroRetention || req.fastest)
+    out.provider = {
+      ...(req.zeroRetention ? { zdr: true } : {}),
+      ...(req.fastest ? { sort: "latency" } : {}),
+    };
   if (req.sessionId) out.session_id = req.sessionId;
   if (req.cache) out.cache_control = { type: "ephemeral" };
   if (req.user) out.user = req.user;

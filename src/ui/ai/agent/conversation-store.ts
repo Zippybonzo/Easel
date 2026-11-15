@@ -2,7 +2,7 @@
 
 import { createTypewriter, streamAi } from "@/ai/client";
 import { addSuggestions } from "@/ai/suggestions";
-import type { AiStreamEvent } from "@/ai/types";
+import { type AiEffort, type AiStreamEvent, isAiEffort } from "@/ai/types";
 import { ApiError, apiGet } from "@/lib/fetcher";
 import { readStorage, writeStorage } from "@/lib/storage";
 import { useSyncExternalStore } from "react";
@@ -38,6 +38,8 @@ export type SendInput = {
   prompt: string;
   model?: string | null;
   mode?: "ask" | "research";
+  /** Thinking effort for this message. Null or unset: the workspace's default. */
+  effort?: AiEffort | null;
   page?: { id: string; title: string } | null;
   selection?: string | null;
   skill?: { id: string; name: string } | null;
@@ -230,6 +232,7 @@ export class Conversation {
           prompt: input.prompt,
           model: this.state.agent ? null : (input.model ?? null),
           mode: input.mode ?? "ask",
+          effort: input.effort ?? null,
           pageId: input.page?.id ?? null,
           selection: input.selection ?? null,
           skillId: input.skill?.id ?? null,
@@ -322,6 +325,14 @@ export const rememberedModel = (workspaceId: string): string | null =>
   readStorage(`${MODEL_KEY}:${workspaceId}`);
 export const rememberModel = (workspaceId: string, id: string | null) =>
   writeStorage(`${MODEL_KEY}:${workspaceId}`, id ?? "");
+
+const EFFORT_KEY = "easel-ai-effort";
+export const rememberedEffort = (workspaceId: string): AiEffort | null => {
+  const v = readStorage(`${EFFORT_KEY}:${workspaceId}`);
+  return isAiEffort(v) ? v : null;
+};
+export const rememberEffort = (workspaceId: string, effort: AiEffort | null) =>
+  writeStorage(`${EFFORT_KEY}:${workspaceId}`, effort ?? "");
 
 export const lastPrompt = (): string => readStorage(RECALL_KEY, "session") ?? "";
 export const rememberPrompt = (prompt: string) => writeStorage(RECALL_KEY, prompt, "session");
