@@ -1,5 +1,6 @@
 import { agentHeader } from "@/server/ai/agent/chat";
 import { requireAi } from "@/server/ai/config";
+import { threadRunRecorded } from "@/server/ai/run-live";
 import {
   deleteThread,
   markThreadRead,
@@ -10,17 +11,22 @@ import { json, parseBody, route } from "@/server/api/handler";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
 
-/** One conversation with its messages. Opening it marks an agent's messages read. */
+/**
+ * One conversation with its messages. Opening it marks an agent's messages read. `working` says
+ * a run is still writing it (from D1 alone, never waking anything), so a conversation another
+ * run writes (a schedule, an agent another agent asked) can be followed by reading it again.
+ */
 export const GET = route(async (_request, { params }) => {
   const { threadId } = await params;
   const ctx = await requireWorkspaceContext();
   await requireAi(ctx, "agent");
   const data = await threadWithMessages(ctx.workspace.id, ctx.user.id, threadId);
   if (data.thread.unread) await markThreadRead(ctx.workspace.id, ctx.user.id, threadId);
-  const agent = data.thread.agentId
-    ? await agentHeader(ctx.workspace.id, data.thread.agentId)
-    : null;
-  return json({ ...data, thread: { ...data.thread, unread: 0 }, agent });
+  const [agent, working] = await Promise.all([
+    data.thread.agentId ? agentHeader(ctx.workspace.id, data.thread.agentId) : null,
+    threadRunRecorded(ctx.workspace.id, threadId),
+  ]);
+  return json({ ...data, thread: { ...data.thread, unread: 0 }, agent, working });
 });
 
 export const PATCH = route(async (request, { params }) => {

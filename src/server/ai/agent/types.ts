@@ -68,6 +68,11 @@ export type ToolContext = {
    * loop (a test calling a tool directly).
    */
   readPageIds?: Set<string>;
+  /**
+   * Ties this call's step to a conversation it started (another agent's run), so the person can
+   * follow it while it works and reread it afterwards. Set per call by the loop.
+   */
+  linkThread?: (threadId: string) => void;
 };
 
 export type ToolResult = {

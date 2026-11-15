@@ -3,7 +3,7 @@ import { ZERO_USAGE } from "@/ai/types";
 import { AppError, forbidden, notFound } from "@/lib/errors";
 import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
-import { all, db } from "../../db/client";
+import { all, db, run as runSql } from "../../db/client";
 import { placeholders } from "../../db/in-list";
 import { type AgentConfig, type AiRunTrigger, aiAgents, aiThreads } from "../../db/schema";
 import { runAgent } from "../agent/run";
@@ -22,6 +22,7 @@ import { threadHistory } from "../threads";
 import { assertMayRun, narrowScope, scopeOf } from "./acting";
 import { type InvolvedPeople, type RunMessage, messagingTools } from "./messaging";
 import { type AgentRow, normaliseConfig } from "./store";
+import { type RunThread, startRunThread } from "./thread";
 
 /**
  * Runs custom agents, and gives Easel Agent and other custom agents a way to call them.
@@ -260,6 +261,7 @@ async function agentTools(input: {
           allowedIds: spec.config.subAgentIds,
           chain: input.chain,
           scope: input.scope,
+          callerName: spec.name,
         })
       : Promise.resolve([] as AgentTool[]),
     spec.config.toolsets.includes("messages")
@@ -307,6 +309,8 @@ async function delegateTools(input: {
   allowedIds: string[] | null;
   chain: string[];
   scope: AgentScope | null;
+  /** Who is asking, for the title of the conversation each call leaves behind. */
+  callerName: string;
 }): Promise<AgentTool[]> {
   if (!input.ai.features.customAgents) return [];
   const rows = await db().query.aiAgents.findMany({
@@ -378,6 +382,23 @@ async function delegateTools(input: {
             content: `${target.name} is already part of this chain of agents.`,
             isError: true,
           };
+        // The agent asked gets a conversation of its own, opened before it starts, so the person
+        // can follow it from this step while it works and reread it afterwards.
+        const asked = `Asked by ${input.callerName}`;
+        let thread: RunThread | null = null;
+        try {
+          thread = await startRunThread({
+            workspaceId: ctx.workspaceId,
+            userId: ctx.actor.user.id,
+            agentId: target.id,
+            title: `${asked}: ${request.replace(/\s+/g, " ").slice(0, 80)}`,
+            prompt: request,
+            pageId: ctx.pageId,
+          });
+          ctx.linkThread?.(thread.threadId);
+        } catch (error) {
+          console.error("sub-agent thread", error);
+        }
         try {
           const generator = runCustomAgent({
             ai: ctx.ai,
@@ -385,6 +406,9 @@ async function delegateTools(input: {
             actor: ctx.actor,
             prompt: request,
             trigger: "subagent",
+            threadId: thread?.threadId ?? null,
+            // Its conversation starts here; it must not read its own question back as history.
+            history: [],
             pageId: ctx.pageId,
             parentRunId: ctx.runId,
             depth: ctx.depth + 1,
@@ -393,8 +417,15 @@ async function delegateTools(input: {
             parentScope: ctx.scope,
           });
           let next = await generator.next();
-          while (!next.done) next = await generator.next();
+          while (!next.done) {
+            thread?.push(next.value);
+            next = await generator.next();
+          }
           const result = next.value;
+          await thread?.finish({ result, errorText: result.error });
+          await runSql("UPDATE ai_runs SET summary = ? WHERE id = ?", [asked, result.runId]).catch(
+            () => {},
+          );
           ctx.addUsage(result.usage ?? ZERO_USAGE);
           // What the sub-agent read may be in its answer, so it counts as read here too.
           for (const id of result.readPageIds ?? []) ctx.readPageIds?.add(id);
@@ -411,9 +442,16 @@ async function delegateTools(input: {
             detail: target.name,
           };
         } catch (error) {
+          const why = error instanceof AppError ? error.message : "something went wrong";
+          await thread?.finish({
+            result: null,
+            errorText: ctx.signal.aborted
+              ? "Stopped before it finished."
+              : `It couldn’t run: ${why}`,
+          });
           if (ctx.signal.aborted) throw error;
           return {
-            content: `${target.name} couldn’t run: ${error instanceof AppError ? error.message : "something went wrong"}`,
+            content: `${target.name} couldn’t run: ${why}`,
             detail: target.name,
             isError: true,
           };
@@ -442,6 +480,7 @@ export async function subAgentTools(input: {
       allowedIds: null,
       chain: [],
       scope: null,
+      callerName: "Easel Agent",
     });
   const spec = await loadSpec(input.ai.workspaceId, input.agentId).catch(() => null);
   if (!spec?.config.subAgentIds.length) return [];
@@ -451,5 +490,6 @@ export async function subAgentTools(input: {
     allowedIds: spec.config.subAgentIds,
     chain: [input.agentId],
     scope: scopeOf({ configJson: spec.config }),
+    callerName: spec.name,
   });
 }

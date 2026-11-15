@@ -1,4 +1,3 @@
-import type { AiStreamEvent } from "@/ai/types";
 import { AppError } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
@@ -14,7 +13,7 @@ import { ToolError, requirePageAccess } from "../agent/tools/access";
 import type { AgentActor, RunResult } from "../agent/types";
 import { requireAiForWorkspace } from "../config";
 import { modelFor } from "../config";
-import { continuingThreadId } from "../threads";
+import { continuingThreadId, threadHistory } from "../threads";
 import { scopeOf } from "./acting";
 import { ACTOR_REASON, lookupActor } from "./acting";
 import { claim, release } from "./claims";
@@ -39,7 +38,7 @@ import {
   watchesDueAt,
 } from "./schedule";
 import { DEFAULT_DAILY_RUN_CAP, invalidateAgentEvents, normaliseConfig } from "./store";
-import { saveRunThread } from "./thread";
+import { type RunThread, startRunThread } from "./thread";
 import { type RunKind, runTitle } from "./titles";
 import {
   WATCH_DONE_QUIETLY,
@@ -97,6 +96,8 @@ async function recordSkipped(input: {
   model: string;
   status: "error" | "budget" | "cancelled";
   error: string;
+  /** The conversation opened for the run, so the run log can show what it was asked. */
+  threadId?: string | null;
 }): Promise<void> {
   const now = nowIso();
   await db()
@@ -106,6 +107,7 @@ async function recordSkipped(input: {
       workspaceId: input.workspaceId,
       agentId: input.agentId,
       userId: input.userId,
+      threadId: input.threadId ?? null,
       trigger: input.trigger,
       status: input.status,
       model: input.model,
@@ -535,7 +537,42 @@ async function execute(input: {
       ? await continuingThreadId(agent.workspaceId, actor.user.id, agent.id)
       : null;
   const threadId = continuing ?? newId();
-  const events: AiStreamEvent[] = [];
+  // Read before this run's question is added, so the run isn't shown its own prompt twice.
+  const history = continuing ? await threadHistory(continuing).catch(() => []) : [];
+  // The conversation is opened before the run starts, so it can be followed while it works and
+  // what it was asked survives even a run that never gets to the end.
+  let thread: RunThread | null = null;
+  try {
+    thread = await startRunThread({
+      workspaceId: agent.workspaceId,
+      userId: actor.user.id,
+      agentId: agent.id,
+      title: continuing
+        ? ""
+        : config.conversation === "continuous"
+          ? agent.name
+          : runTitle({
+              kind: runKindOf(job, input.checkIn),
+              subject: input.title,
+              from: job.from?.name,
+              timeZone,
+            }),
+      model: agent.model,
+      prompt,
+      displayPrompt:
+        look?.display ??
+        (job.source === "message"
+          ? `Message from ${job.from?.name ?? "another agent"}: ${(job.message ?? "").slice(0, 2000)}`
+          : job.source === "webhook"
+            ? "Webhook received"
+            : undefined),
+      pageId: job.event?.pageId ?? null,
+      threadId,
+      existing: !!continuing,
+    });
+  } catch (error) {
+    console.error("agent thread", error);
+  }
   let result: RunResult | null = null;
   let thrown: string | null = null;
   let model = agent.model ?? "";
@@ -548,7 +585,9 @@ async function execute(input: {
       prompt,
       trigger,
       pageId: job.event?.pageId ?? null,
-      threadId,
+      // Only when the conversation was opened: a run must never point at one that isn't there.
+      threadId: thread ? threadId : null,
+      history,
       timeZone,
       involved: look?.involved,
       // A watch's whole job is to tell someone or leave a comment about what changed.
@@ -565,8 +604,7 @@ async function execute(input: {
     });
     let next = await stream.next();
     while (!next.done) {
-      if (next.value.t === "tool" || next.value.t === "artifact" || next.value.t === "cite")
-        events.push(next.value);
+      thread?.push(next.value);
       next = await stream.next();
     }
     result = next.value;
@@ -581,6 +619,7 @@ async function execute(input: {
       model,
       status: error instanceof AppError && error.code === "ai_over_budget" ? "budget" : "error",
       error: thrown,
+      threadId: thread ? threadId : null,
     });
   }
 
@@ -607,39 +646,19 @@ async function execute(input: {
       () => {},
     );
 
-  if (!silent)
-    await saveRunThread({
-      workspaceId: agent.workspaceId,
-      userId: actor.user.id,
-      agentId: agent.id,
-      title: continuing
-        ? ""
-        : config.conversation === "continuous"
-          ? agent.name
-          : runTitle({
-              kind: runKindOf(job, input.checkIn),
-              subject: input.title,
-              from: job.from?.name,
-              timeZone,
-            }),
-      model,
-      prompt,
-      displayPrompt:
-        look?.display ??
-        (job.source === "message"
-          ? `Message from ${job.from?.name ?? "another agent"}: ${(job.message ?? "").slice(0, 2000)}`
-          : job.source === "webhook"
-            ? "Webhook received"
-            : undefined),
+  // A quiet run is still kept, out of the way: archived when it has a conversation of its own,
+  // taken back out of a continuing one (whose history every later run pays to read again; on
+  // the agent's first run that removes the thread it would have started).
+  if (silent && config.conversation === "continuous") await thread?.discard();
+  else
+    await thread?.finish({
       result,
-      events,
       errorText: thrown ?? result?.error ?? null,
-      pageId: job.event?.pageId ?? null,
-      threadId,
-      existing: !!continuing,
+      model,
       // A background run in a continuing thread is news to the person who owns it.
-      unread: config.conversation === "continuous" && BACKGROUND.includes(trigger),
-    }).catch((error) => console.error("agent thread", error));
+      unread: !silent && config.conversation === "continuous" && BACKGROUND.includes(trigger),
+      archive: silent,
+    });
 
   const failed = !!thrown || result?.status === "error";
   // The look counts as made only when the run finished: otherwise the same changes come round

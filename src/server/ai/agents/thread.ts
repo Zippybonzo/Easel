@@ -2,9 +2,10 @@ import type { AiStreamEvent } from "@/ai/types";
 import { newId, newIdAt } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { type AgentTurn, type UserTurn, emptyTurn, foldEvent } from "@/ui/ai/agent/parts";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import { aiMessages, aiThreads } from "../../db/schema";
+import { forStorage, wellFormed } from "../agent/context";
 import type { RunResult } from "../agent/types";
 
 /**
@@ -120,4 +121,207 @@ export async function saveRunThread(input: {
       }),
   ] as [any, ...any[]]);
   return threadId;
+}
+
+/** How often a run's reply so far is saved while it works: a write every few seconds at most. */
+const PROGRESS_EVERY_MS = 4000;
+
+/**
+ * The conversation of a run nobody is chatting in (a schedule, a trigger, a watch, a message
+ * from another agent, another agent asking for help), opened before the run starts so it can be
+ * read while the run works, and kept even if the run never finishes.
+ */
+export type RunThread = {
+  threadId: string;
+  /** Folds one of the run's events into the reply, saving it now and then. Never throws. */
+  push(event: AiStreamEvent): void;
+  /** Saves the final reply. Never throws. */
+  finish(input: {
+    result: Pick<RunResult, "runId" | "text" | "context"> | null;
+    errorText?: string | null;
+    model?: string | null;
+    /** Nobody was watching: count the reply as unread until the person opens it. */
+    unread?: boolean;
+    /** Keep it out of the conversation list (it is still linked from the run). */
+    archive?: boolean;
+  }): Promise<void>;
+  /** Takes back what was written (a quiet run in a continuing conversation). Never throws. */
+  discard(): Promise<void>;
+};
+
+/**
+ * Opens a run's conversation: the thread (or the continuing one it adds to) and what the run was
+ * asked. The reply is written as the run goes, at most every few seconds and only with finished
+ * steps, so a run that dies mid-step never leaves a step spinning forever.
+ */
+export async function startRunThread(input: {
+  workspaceId: string;
+  /** Who the conversation belongs to: the person the run acts for. */
+  userId: string;
+  /** Null is Easel Agent. */
+  agentId: string | null;
+  title: string;
+  model?: string | null;
+  /** What the model is asked. */
+  prompt: string;
+  /** What to show as the prompt, when the model is given more than the person would read. */
+  displayPrompt?: string;
+  pageId?: string | null;
+  threadId?: string;
+  /** The conversation already exists: add to it instead of starting one. */
+  existing?: boolean;
+}): Promise<RunThread> {
+  const start = Date.now();
+  const now = new Date(start).toISOString();
+  const threadId = input.threadId ?? newId();
+  const questionId = newIdAt(start);
+  // A millisecond later, so the reply can never sort ahead of its question.
+  const replyId = newIdAt(start + 1);
+  const user: UserTurn = { text: input.displayPrompt ?? input.prompt };
+  await db().batch([
+    input.existing
+      ? db()
+          .update(aiThreads)
+          .set({ lastMessageAt: now, updatedAt: now })
+          .where(and(eq(aiThreads.id, threadId), eq(aiThreads.workspaceId, input.workspaceId)))
+      : db()
+          .insert(aiThreads)
+          .values({
+            id: threadId,
+            workspaceId: input.workspaceId,
+            userId: input.userId,
+            agentId: input.agentId,
+            kind: "agent",
+            title: input.title.slice(0, 120),
+            pageId: input.pageId ?? null,
+            model: input.model ?? null,
+            archived: 0,
+            unread: 0,
+            lastMessageAt: now,
+            createdAt: now,
+            updatedAt: now,
+          }),
+    db()
+      .insert(aiMessages)
+      .values({
+        id: questionId,
+        threadId,
+        workspaceId: input.workspaceId,
+        role: "user",
+        partsJson: [user],
+        contextJson: [{ role: "user", content: input.prompt }],
+        model: null,
+        runId: null,
+        createdAt: now,
+      }),
+  ] as [any, ...any[]]);
+
+  const events: AiStreamEvent[] = [];
+  let turn = emptyTurn();
+  let savedAt = 0;
+  let saved = "";
+  let finished = false;
+  // One write at a time, in order: a slow snapshot can't land after the final reply.
+  let writes: Promise<unknown> = Promise.resolve();
+
+  const writeReply = (
+    parts: AgentTurn,
+    extra: { context?: unknown[]; model?: string | null; runId?: string | null } = {},
+  ) => {
+    const values = {
+      partsJson: [parts],
+      contextJson: extra.context ?? [],
+      model: extra.model ?? input.model ?? null,
+      runId: extra.runId ?? null,
+    };
+    writes = writes
+      .then(() =>
+        db()
+          .insert(aiMessages)
+          .values({
+            id: replyId,
+            threadId,
+            workspaceId: input.workspaceId,
+            role: "assistant",
+            createdAt: new Date(start + 1).toISOString(),
+            ...values,
+          })
+          .onConflictDoUpdate({ target: aiMessages.id, set: values }),
+      )
+      .catch((error) => console.error("run thread", error));
+    return writes;
+  };
+
+  return {
+    threadId,
+    push(event) {
+      if (finished) return;
+      if (
+        event.t !== "tool" &&
+        event.t !== "artifact" &&
+        event.t !== "cite" &&
+        event.t !== "suggest"
+      )
+        return;
+      events.push(event);
+      turn = foldEvent(turn, event);
+      if (Date.now() - savedAt < PROGRESS_EVERY_MS) return;
+      // Only finished steps: a run that dies leaves what it did, never a step that looks busy.
+      const settled: AgentTurn = {
+        ...turn,
+        parts: turn.parts
+          .map((p) =>
+            p.type === "tools" ? { ...p, steps: p.steps.filter((s) => s.state !== "running") } : p,
+          )
+          .filter((p) => p.type !== "tools" || p.steps.length),
+      };
+      const json = JSON.stringify(settled.parts);
+      if (!settled.parts.length || json === saved) return;
+      saved = json;
+      savedAt = Date.now();
+      void writeReply(settled);
+    },
+    async finish(done) {
+      if (finished) return;
+      finished = true;
+      const context = done.result?.context ?? [];
+      const final = turnFromRun(events, done.result?.text ?? "", done.errorText);
+      await writeReply(final, {
+        context: wellFormed(context)
+          ? forStorage(context)
+          : context
+              .filter((m) => m.role === "assistant" && m.content)
+              .map((m) => ({ role: "assistant", content: (m as { content: string }).content })),
+        model: done.model,
+        runId: done.result?.runId ?? null,
+      });
+      const at = nowIso();
+      await db()
+        .update(aiThreads)
+        .set({
+          lastMessageAt: at,
+          updatedAt: at,
+          ...(done.model ? { model: done.model } : {}),
+          ...(done.unread ? { unread: sql`${aiThreads.unread} + 1` } : {}),
+          ...(done.archive ? { archived: 1 } : {}),
+        })
+        .where(and(eq(aiThreads.id, threadId), eq(aiThreads.workspaceId, input.workspaceId)))
+        .catch((error) => console.error("run thread", error));
+    },
+    async discard() {
+      finished = true;
+      await writes;
+      await db()
+        .delete(aiMessages)
+        .where(
+          and(eq(aiMessages.threadId, threadId), inArray(aiMessages.id, [questionId, replyId])),
+        )
+        .catch((error) => console.error("run thread", error));
+      if (!input.existing)
+        await db()
+          .delete(aiThreads)
+          .where(and(eq(aiThreads.id, threadId), eq(aiThreads.workspaceId, input.workspaceId)))
+          .catch((error) => console.error("run thread", error));
+    },
+  };
 }

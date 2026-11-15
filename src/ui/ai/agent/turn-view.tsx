@@ -2,6 +2,8 @@
 
 import { addSuggestions } from "@/ai/suggestions";
 import { cn } from "@/lib/cn";
+import { workspacePath } from "@/lib/paths";
+import { useOptionalWorkspace } from "@/ui/app/providers";
 import {
   AlertCircle,
   Check,
@@ -17,6 +19,7 @@ import {
   X,
 } from "@/ui/icons";
 import { Tooltip } from "@/ui/tooltip";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, memo, useCallback, useId, useMemo, useState } from "react";
 import { AiMark, AiMarkdown, AiThinking } from "..";
@@ -158,6 +161,23 @@ function stepLine(step: ToolStep): string {
   return `${pastTense(step.label)} · ${step.detail}`;
 }
 
+/**
+ * A link to the conversation a step started (another agent asked to help): to follow it while
+ * it works, and to reread it after. Nothing outside a workspace (no address to link to).
+ */
+function StepThread({ step }: { step: ToolStep }) {
+  const workspace = useOptionalWorkspace();
+  if (!step.threadId || !workspace) return null;
+  return (
+    <Link
+      href={workspacePath(workspace.workspace.slug, `ai/chat/${step.threadId}`)}
+      className="shrink-0 rounded-[4px] text-[var(--text-tertiary)] underline-offset-2 outline-none hover:text-[var(--text-primary)] hover:underline focus-visible:shadow-[var(--shadow-focus)]"
+    >
+      {step.state === "running" ? "Follow along" : "Open conversation"}
+    </Link>
+  );
+}
+
 function StepIcon({ state }: { state: ToolStep["state"] }) {
   if (state === "running")
     return (
@@ -200,6 +220,7 @@ const ToolSteps = memo(function ToolSteps({
         ) : (
           <span className="truncate">{stepLine(step)}</span>
         )}
+        <StepThread step={step} />
       </div>
     );
   }
@@ -208,20 +229,26 @@ const ToolSteps = memo(function ToolSteps({
     : `${steps.length} steps · ${stepLine(steps[steps.length - 1] as ToolStep)}`;
   return (
     <div className="ai-rise text-[13px] text-[var(--text-secondary)]">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-controls={listId}
-        className="easel-hover -ml-1 flex min-h-6 max-w-full items-center gap-1.5 rounded-[6px] px-1 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
-      >
-        {running ? <StepIcon state="running" /> : <StepIcon state="done" />}
-        <span className={cn("truncate", running && live && "ai-shimmer")}>{summary}</span>
-        <ChevronRight
-          size={14}
-          className={cn("easel-chevron shrink-0 text-[var(--text-tertiary)]", open && "rotate-90")}
-        />
-      </button>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls={listId}
+          className="easel-hover -ml-1 flex min-h-6 min-w-0 max-w-full items-center gap-1.5 rounded-[6px] px-1 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+        >
+          {running ? <StepIcon state="running" /> : <StepIcon state="done" />}
+          <span className={cn("truncate", running && live && "ai-shimmer")}>{summary}</span>
+          <ChevronRight
+            size={14}
+            className={cn(
+              "easel-chevron shrink-0 text-[var(--text-tertiary)]",
+              open && "rotate-90",
+            )}
+          />
+        </button>
+        {running ? <StepThread step={running} /> : null}
+      </div>
       {/* Always drawn and folded with the app's collapse motion, so opening it doesn't jump. */}
       <div
         id={listId}
@@ -239,6 +266,7 @@ const ToolSteps = memo(function ToolSteps({
                 <span className="truncate">
                   {step.state === "running" ? `${step.label}…` : stepLine(step)}
                 </span>
+                <StepThread step={step} />
               </li>
             ))}
           </ol>

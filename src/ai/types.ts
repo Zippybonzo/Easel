@@ -318,6 +318,8 @@ export type AiStreamEvent =
       state: "running" | "done" | "error";
       detail?: string;
       result?: unknown;
+      /** The conversation this step started (another agent's, for `call_agent`). */
+      threadId?: string;
     }
   | { t: "cite"; n: number; pageId?: string; url?: string; title: string; icon?: string | null }
   | { t: "suggest"; id: string; pageId: string; edits: AiSuggestedEdit[] }

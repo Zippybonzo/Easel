@@ -452,7 +452,7 @@ describe("check-ins", () => {
     runKey: `s:${id}:${DUE}`,
   });
 
-  it("is silent and cheap when there is nothing to do: no thread, no notification", async () => {
+  it("is quiet and cheap when there is nothing to do: an archived thread, no notification", async () => {
     const id = await insertAgent(env, {
       triggers: [checkIn],
       nextRunAt: DUE,
@@ -463,9 +463,23 @@ describe("check-ins", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.maxSteps).toBeLessThanOrEqual(6);
     expect(calls[0]?.prompt).toContain("NOTHING_TO_DO");
-    expect(await rows(env, "SELECT id FROM ai_threads")).toHaveLength(0);
-    expect(await rows(env, "SELECT id FROM ai_messages")).toHaveLength(0);
+    // Kept so the run can be reread, but out of the conversation list and not unread.
+    const threads = await rows(env, "SELECT archived, unread FROM ai_threads");
+    expect(threads).toEqual([{ archived: 1, unread: 0 }]);
     expect(await rows(env, "SELECT id FROM notifications")).toHaveLength(0);
+  });
+
+  it("takes a quiet check-in back out of a continuing conversation", async () => {
+    const id = await insertAgent(env, {
+      triggers: [checkIn],
+      nextRunAt: DUE,
+      config: { ...withMessages, conversation: "continuous" },
+    });
+    script = async () => ({ text: "NOTHING_TO_DO" });
+    await jobs.handleAgentRunJob(due(id));
+    expect(calls).toHaveLength(1);
+    // Its history is read again by every later run, so a quiet run adds nothing to it.
+    expect(await rows(env, "SELECT id FROM ai_messages")).toHaveLength(0);
   });
 
   it("leaves a thread when it did act", async () => {

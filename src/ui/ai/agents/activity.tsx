@@ -3,13 +3,17 @@
 import { formatCredits, formatMicros } from "@/ai/models";
 import { cn } from "@/lib/cn";
 import { ApiError, apiGet } from "@/lib/fetcher";
+import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
+import { useWorkspace } from "@/ui/app/providers";
 import { Button } from "@/ui/button";
 import { EmptyState } from "@/ui/empty-state";
 import { ChevronDown, Clock, MessageSquare, Webhook, Zap } from "@/ui/icons";
 import { Skeleton } from "@/ui/skeleton";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { AgentTurn } from "../agent/parts";
+import { AiMark } from "../mark";
 import { STATUS_LABEL, runTitle, triggerLabel } from "./lib";
 import { TurnView } from "./test-chat";
 
@@ -32,8 +36,13 @@ type Overview = {
 };
 type Detail = {
   run: { status: string; error: string | null };
+  /** The conversation the run belongs to; only its owner can open it. */
+  thread: { id: string; mine: boolean } | null;
   messages: { id: string; role: "user" | "assistant"; parts: unknown[] }[];
 };
+
+/** How often the activity list is read again while something in it is still running. */
+const ACTIVITY_REFRESH_MS = 5000;
 
 const dot = (status: string) =>
   status === "error"
@@ -77,8 +86,13 @@ function Trend({ days }: { days: { day: string; costMicros: number }[] }) {
 }
 
 function RunDetail({ agentId, run }: { agentId: string; run: Run }) {
+  const { workspace } = useWorkspace();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Read again as the run moves on (the list is refreshed while it runs), and every so often
+  // while it is running, so its steps fill in.
+  const [tick, setTick] = useState(0);
+  const running = run.status === "running";
   useEffect(() => {
     let live = true;
     apiGet<Detail>(`/api/ai/agents/${agentId}/runs/${run.id}`)
@@ -89,7 +103,15 @@ function RunDetail({ agentId, run }: { agentId: string; run: Run }) {
     return () => {
       live = false;
     };
-  }, [agentId, run.id]);
+    // `tick` and the status are reasons to read it again.
+  }, [agentId, run.id, run.status, tick]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) setTick((n) => n + 1);
+    }, ACTIVITY_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [running]);
   if (error) return <p className="text-[13px] text-[var(--danger-text)]">{error}</p>;
   if (!detail) return <Skeleton className="h-16" radius={8} />;
   const user = detail.messages.find((m) => m.role === "user");
@@ -109,19 +131,33 @@ function RunDetail({ agentId, run }: { agentId: string; run: Run }) {
           </p>
         </div>
       ) : null}
-      {turn ? (
+      {turn?.parts.length ? (
         <div>
           <div className="mb-1 text-[12px] font-medium text-[var(--text-tertiary)]">
-            What it did
+            {running ? "What it has done so far" : "What it did"}
           </div>
           <TurnView turn={turn} running={false} />
         </div>
-      ) : !run.error ? (
+      ) : null}
+      {running ? (
+        <p className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
+          <AiMark size={13} working tone="violet" />
+          <span className="ai-shimmer">Still working…</span>
+        </p>
+      ) : !turn?.parts.length && !run.error ? (
         <p className="text-[13px] text-[var(--text-tertiary)]">
           {run.summary?.includes("nothing to do")
             ? "Nothing needed doing, so nothing was written."
             : "No conversation was kept for this run."}
         </p>
+      ) : null}
+      {detail.thread?.mine ? (
+        <Link
+          href={workspacePath(workspace.slug, `ai/chat/${detail.thread.id}`)}
+          className="inline-block rounded-[4px] text-[13px] text-[var(--text-secondary)] underline underline-offset-2 outline-none hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+        >
+          {running ? "Follow along in the conversation" : "Open the conversation"}
+        </Link>
       ) : null}
     </div>
   );
@@ -143,6 +179,15 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
   useEffect(() => {
     void load();
   }, [load]);
+  // While a run is going, read the list again now and then, so its status and steps move on.
+  const anyRunning = !!data?.runs.some((r) => r.status === "running");
+  useEffect(() => {
+    if (!anyRunning) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void load();
+    }, ACTIVITY_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [anyRunning, load]);
 
   if (error)
     return (

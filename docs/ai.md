@@ -144,6 +144,7 @@ One credit is a tenth of a cent, so $1 is 1,000 credits and a free model costs n
 | Autofill and formula help | a property's menu → Autofill; the formula editor | Database autofill |
 | AI filters: a view's filters and sorts from a sentence | a database's Filter menu | Database autofill |
 | Describe your database: a new database from a sentence | the database templates gallery | Database autofill |
+| Describe records: new rows or base records from a sentence or rough notes | a database's New menu → Describe with AI; a base table's Describe button | Database autofill |
 | Agent API and MCP server | see docs/api.md | Agent API and MCP |
 
 ### AI as a teammate on the page
@@ -239,7 +240,7 @@ workspace default for custom agents), tools, access, triggers, an illustrated av
 | Trigger | Runs |
 |---|---|
 | Schedule | hourly, daily, weekdays, weekly or monthly at a chosen time and time zone |
-| Check-in | on a schedule, to look at what it is responsible for and act only if needed; a run with nothing to do is silent |
+| Check-in | on a schedule, to look at what it is responsible for and act only if needed; a run with nothing to do is quiet (see below) |
 | Watch | when chosen pages, databases or teamspaces change: soon after, or as an hourly or daily digest (see below) |
 | Page created or updated, row created or updated | once edits have settled, never for the agent's own changes |
 | A mention in a comment or a page (no trigger needed; see below) | as the person who mentioned it |
@@ -259,6 +260,18 @@ agent go side by side. *One continuing thread*: each person has a single ongoing
 with the agent, which the panel, the hub and an embedded agent all open; background runs append
 to the creator's thread, are given its history, so the agent remembers what it did last time,
 and mark it unread. Continuing agents run one at a time, since their runs share a thread.
+
+**Every run leaves a conversation, and it can be read while the run works.** Runs nobody is
+chatting in (a schedule, a check-in, a watch, a webhook, a message, an agent asked by another)
+open their conversation before they start: the question first, then the reply as it goes,
+saved at most every few seconds with only the steps that have finished, so a run that dies
+mid-step leaves what it did and never a step that looks busy forever. Opening one while it runs
+shows "still working" and reads it again every few seconds (from D1 alone, paused while the tab
+is hidden) until the run is done. A run with nothing to do is kept but archived, out of the
+list and not unread; in a continuing conversation it is taken back out, since every later run
+pays to read that history again. The agent's Activity shows each run its own question and reply
+(found by the reply's `run_id`, not the conversation's first turn), what it has done so far
+while it is running, and a link to the conversation for the person it belongs to.
 
 ### Personality and memory
 
@@ -345,7 +358,9 @@ in a short note rather than staying silent.
 
 Agents can work together two ways. `call_agent` hands a task to another agent and waits for the
 answer (a sub-agent: its own instructions, model and access, with its scope narrowed to what the
-caller may also reach). `message_agent` sends a message and moves on; the other agent runs when
+caller may also reach). The agent asked gets a conversation of its own ("Asked by Chief of
+Staff: …"), owned by the person, linked from the step that asked ("Follow along" while it
+works, "Open conversation" after), and listed in its Activity. `message_agent` sends a message and moves on; the other agent runs when
 the queue reaches it and may reply. `message_person` starts or continues a conversation with a
 workspace member, which arrives in their agent panel and Inbox; replying runs the agent as them.
 
@@ -414,6 +429,17 @@ shown in the same live preview the templates use, and refined by describing chan
 proposal is an ordinary template spec, so creating it goes through the same builder and
 permission checks as a template. Every field the model returns is validated, and the spec is
 validated again when the browser sends it back to be created.
+
+### Describe records
+
+A database's New menu ("Describe with AI…") and a base table's Describe button take a sentence
+or pasted notes and propose the records to add, checked against the target's fields before
+anything is written: unknown fields are dropped, computed ones refused, selects only take
+options that exist, and values that don't fit (a number, a date, a person, a link) become a
+note on that record rather than a guess. The person ticks what to keep, can refine by typing
+again, and creates up to 25 at once through the normal paths (automations, recompute, live
+updates and notifications behave as for their own rows). One call to the fast model per draft,
+billed as a helper; edit access and the Database autofill switch are required.
 
 ## Understanding a page
 

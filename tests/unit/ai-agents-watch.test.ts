@@ -585,7 +585,7 @@ describe("a look at a watch", () => {
     expect((await agentConfig(id)).watched.w1).toBe(before);
   });
 
-  it("a run that decides there is nothing to do leaves no conversation", async () => {
+  it("a run that decides there is nothing to do adds nothing to a continuing conversation", async () => {
     await seedPlan();
     const id = await insertAgent(env, {
       createdBy: USERS.kit,
@@ -596,7 +596,9 @@ describe("a look at a watch", () => {
     script = async () => ({ text: "NOTHING_TO_DO" });
     await jobs.handleAgentRunJob(watchJob(id));
     expect(calls).toHaveLength(1);
+    // Its history is read again by every later run, so a quiet look leaves no trace in it.
     expect(await rows(env, "SELECT id FROM ai_threads")).toHaveLength(0);
+    expect(await rows(env, "SELECT id FROM ai_messages")).toHaveLength(0);
   });
 
   it("does not look when the agent was switched off, or its trigger is no longer a ‘soon’ watch", async () => {

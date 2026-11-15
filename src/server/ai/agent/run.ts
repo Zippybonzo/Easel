@@ -580,19 +580,26 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
         }
         queue.push(toolEvent(call, tool, args, "running"));
         const targets: CallOutcome["targets"] = [];
+        let threadId: string | undefined;
+        const linkThread = (id: string) => {
+          threadId = id;
+          queue.push(toolEvent(call, tool, args, "running", undefined, id));
+        };
         const emit = (event: AiStreamEvent) => {
           if (event.t === "artifact") targets.push({ type: event.kind, id: event.id });
           if (event.t === "suggest") targets.push({ type: "page", id: event.pageId });
           queue.push(event);
         };
         try {
-          const out = await tool.run(args, { ...ctx, emit });
+          const out = await tool.run(args, { ...ctx, emit, linkThread });
           if (out.target && !out.isError) targets.push(out.target);
           const content = capText(out.content || "(no output)", TOOL_RESULT_CAP);
           // Links in what a tool read (a page, a row, a search result, a fetched page) may be
           // followed; only what the model itself sees counts, so it's taken after the cap.
           knownUrls.addText(content);
-          queue.push(toolEvent(call, tool, args, out.isError ? "error" : "done", out.detail));
+          queue.push(
+            toolEvent(call, tool, args, out.isError ? "error" : "done", out.detail, threadId),
+          );
           return {
             ...base,
             args,
@@ -610,7 +617,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
               : "That didn’t work because of a problem on Easel’s side.";
           if (!(err instanceof ToolError) && !(err instanceof AppError))
             console.error("agent tool failed", tool.name, err);
-          queue.push(toolEvent(call, tool, args, "error", shortError(message)));
+          queue.push(toolEvent(call, tool, args, "error", shortError(message), threadId));
           return { ...base, args, content: `Error: ${message}`, isError: true, targets };
         }
       };
@@ -742,6 +749,7 @@ function toolEvent(
   args: Record<string, unknown>,
   state: "running" | "done" | "error",
   detail?: string,
+  threadId?: string,
 ): AiStreamEvent {
   let label = tool.name.replace(/_/g, " ");
   try {
@@ -754,6 +762,7 @@ function toolEvent(
     label,
     state,
     ...(detail ? { detail } : {}),
+    ...(threadId ? { threadId } : {}),
   };
 }
 

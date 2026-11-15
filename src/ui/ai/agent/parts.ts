@@ -27,6 +27,8 @@ export type ToolStep = {
   label: string;
   state: "running" | "done" | "error";
   detail?: string;
+  /** The conversation this step started (another agent asked to help), to follow or reread. */
+  threadId?: string;
 };
 
 export type CiteSource = {
@@ -89,6 +91,7 @@ export function foldEvent(turn: AgentTurn, event: AiStreamEvent): AgentTurn {
         label: event.label,
         state: event.state,
         ...(event.detail ? { detail: event.detail } : {}),
+        ...(event.threadId ? { threadId: event.threadId } : {}),
       };
       const parts = [...turn.parts];
       const at = parts.findIndex(

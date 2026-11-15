@@ -35,7 +35,15 @@ export type ConversationState = {
   loadError: string | null;
   /** The connection to a running reply dropped and is being re-joined. */
   reconnecting: boolean;
+  /**
+   * A run this view isn't streaming is writing the conversation (a schedule, an agent another
+   * agent asked for help): it is read again every few seconds until that run is done.
+   */
+  following?: boolean;
 };
+
+/** How often a conversation another run is writing is read again while it works. */
+const FOLLOW_EVERY_MS = 3000;
 
 /** How long to wait before each attempt to re-join a reply whose connection dropped. */
 export const REJOIN_DELAYS = [500, 1500, 3500, 7000];
@@ -206,6 +214,7 @@ export class Conversation {
       status: "idle",
       loadError: null,
       reconnecting: false,
+      following: false,
     });
   }
 
@@ -221,12 +230,14 @@ export class Conversation {
       status: "loading",
       loadError: null,
       reconnecting: false,
+      following: false,
       agent: null,
     });
     try {
       const data = await apiGet<{
         thread: { id: string; title: string };
         agent: AgentInfo | null;
+        working?: boolean;
         messages: (
           | { id: string; role: "user"; turn: UserTurn }
           | { id: string; role: "assistant"; turn: AgentTurn }
@@ -244,6 +255,8 @@ export class Conversation {
       void refreshAgentUnread();
       // Still being answered on the server? Pick the live reply up where it is.
       void this.attach(threadId, token);
+      // Or written by a run that has no live reply to join: read it again as it goes.
+      this.follow(threadId, token, !!data.working);
     } catch (error) {
       if (token !== this.loadToken) return;
       this.set({
@@ -537,6 +550,40 @@ export class Conversation {
       this.updateLast((turn) => settleTurn(foldEvent(turn, { t: "error", code, message })), false);
       return "failed";
     }
+  }
+
+  /**
+   * Follows a conversation that a run nobody streams is writing: reads it again every few
+   * seconds until the run is done. Pauses while the tab is hidden, and while a live reply is
+   * streaming (that reply is the newer view), and stops when another conversation is opened.
+   */
+  private follow(threadId: string, token: number, working: boolean) {
+    if (token !== this.loadToken) return;
+    if (this.state.following !== working) this.set({ following: working });
+    if (!working) return;
+    setTimeout(async () => {
+      if (token !== this.loadToken || this.state.threadId !== threadId) return;
+      if (this.working || (typeof document !== "undefined" && document.hidden))
+        return this.follow(threadId, token, true);
+      try {
+        const data = await apiGet<{
+          thread: { id: string; title: string };
+          working?: boolean;
+          messages: (
+            | { id: string; role: "user"; turn: UserTurn }
+            | { id: string; role: "assistant"; turn: AgentTurn }
+          )[];
+        }>(`/api/ai/threads/${threadId}`);
+        if (token !== this.loadToken || this.state.threadId !== threadId) return;
+        if (this.working) return this.follow(threadId, token, true);
+        this.set({ title: data.thread.title, messages: data.messages.map((m) => ({ ...m })) });
+        if (!data.working) announceThreadsChanged();
+        this.follow(threadId, token, !!data.working);
+      } catch {
+        // Gone, or out of reach: what is on screen stays, and it stops following.
+        if (token === this.loadToken) this.set({ following: false });
+      }
+    }, FOLLOW_EVERY_MS);
   }
 
   /** Replaces what is on screen with the stored thread (a reply finished while away). */

@@ -17,7 +17,8 @@ type Params = RouteContext<{ agentId: string }>;
 
 /**
  * An agent's runs, newest first, and what it has spent this month. Anyone who can change the
- * agent sees every run; anyone else sees only their own.
+ * agent sees every run; anyone else sees only their own. A run another agent asked for counts
+ * as this agent's own run (it has its own conversation); other nested runs don't.
  */
 export const GET = route(async (_request, { params }: Params) => {
   const { agentId } = await params;
@@ -43,7 +44,7 @@ export const GET = route(async (_request, { params }: Params) => {
     `SELECT r.id, r.thread_id, r.user_id, r.trigger, r.status, r.model, r.steps, r.cost_micros, r.summary, r.error,
             r.started_at, r.finished_at, COALESCE(u.global_name, u.username) AS name
        FROM ai_runs r LEFT JOIN users u ON u.id = r.user_id
-      WHERE r.agent_id = ? AND r.workspace_id = ? AND r.parent_run_id IS NULL ${editor ? "" : "AND r.user_id = ?"}
+      WHERE r.agent_id = ? AND r.workspace_id = ? AND (r.parent_run_id IS NULL OR r.trigger = 'subagent') ${editor ? "" : "AND r.user_id = ?"}
       ORDER BY r.started_at DESC LIMIT 50`,
     editor ? [agent.id, ctx.workspace.id] : [agent.id, ctx.workspace.id, ctx.user.id],
   );

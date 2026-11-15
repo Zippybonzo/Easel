@@ -16,7 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AiUnavailable } from "..";
+import { AiMark, AiUnavailable } from "..";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar } from "../agent-avatar";
 import { ChatHeader } from "./chat-header";
@@ -214,6 +214,19 @@ export const ConversationView = forwardRef<
               />
             );
           })}
+          {state.following && !working ? (
+            // A run nobody here is streaming (a schedule, an agent another agent asked) is still
+            // writing this conversation; what it has done so far is above, and fills in.
+            <p
+              role="status"
+              className="ai-rise mt-2 flex items-center gap-2 px-1 text-[13px] text-[var(--text-secondary)]"
+            >
+              <AiMark size={13} working tone="violet" />
+              <span className="ai-shimmer">
+                {state.agent?.name ?? "The agent"} is still working on this…
+              </span>
+            </p>
+          ) : null}
         </div>
       </div>
       <div className={cn("relative shrink-0 pb-3", variant === "panel" ? "px-3" : "px-4 sm:px-6")}>
