@@ -141,14 +141,17 @@ export function ConnectionsList() {
                 />
               );
             })}
-            <HubCard
-              icon={<PresetGlyph preset="custom_mcp" name="Your own" size={32} />}
+          </HubGallery>
+          {/* Its own row rather than a fourth card, which would sit alone under three. */}
+          <HubList className="ai-rise mt-2">
+            <HubRow
+              icon={<PresetGlyph preset="custom_mcp" name="Your own" />}
               title="Your own server or endpoint"
               description="Any remote MCP server, or your own code as one https endpoint."
+              meta="See all options"
               href={canConnect ? `${base}/new` : undefined}
-              footer="See all options"
             />
-          </HubGallery>
+          </HubList>
         </HubSection>
       ) : (
         <HubList className="ai-rise">

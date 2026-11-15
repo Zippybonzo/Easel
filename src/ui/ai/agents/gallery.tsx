@@ -75,7 +75,14 @@ function AgentCard({
         description={agent.description || "No description yet."}
         badge={
           status || agent.canEdit ? (
-            <span className={agent.canEdit ? "mr-7" : undefined}>
+            // Flush right at rest; it slides aside for the menu button when that appears.
+            <span
+              className={
+                agent.canEdit
+                  ? "block transition-transform duration-[var(--dur-hover)] ease-[var(--ease-out)] group-focus-within/agent:-translate-x-8 group-hover/agent:-translate-x-8 motion-reduce:transition-none [@media(pointer:coarse)]:-translate-x-8"
+                  : undefined
+              }
+            >
               {status ? <HubBadge tone={status.tone}>{status.label}</HubBadge> : null}
             </span>
           ) : undefined

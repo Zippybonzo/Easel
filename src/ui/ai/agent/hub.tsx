@@ -175,7 +175,7 @@ export function AgentHub({
           autoFocus
         />
       </div>
-      <HubSection className="mt-4">
+      <HubSection className="mt-5">
         <HubList>
           {starters.map((s) => (
             <HubRow

@@ -65,12 +65,19 @@ function Preview({ page }: { page: AgentPageDTO }) {
         This page isn’t shared with you.
       </p>
     );
+  // An untouched page is one quiet line, not two lines of "nothing yet".
+  if (!page.personality && !page.notes)
+    return (
+      <p className="truncate text-[13px] leading-[1.45] text-[var(--text-tertiary)]">
+        No personality written yet · nothing remembered yet
+      </p>
+    );
   return (
     <>
       <p
         className={
           page.personality
-            ? "line-clamp-2 text-[13px] leading-[1.45] text-[var(--text-secondary)]"
+            ? "line-clamp-1 text-[13px] leading-[1.45] text-[var(--text-secondary)]"
             : "text-[13px] leading-[1.45] text-[var(--text-tertiary)]"
         }
       >
@@ -191,17 +198,7 @@ export function EaselAgentPageCard({ className }: { className?: string }) {
   if (!allowed || state.status === "failed") return null;
   return (
     <section aria-label="Personality and memory" className={className}>
-      <PageRow
-        icon={<ScrollText size={18} />}
-        state={state}
-        note={(page) => (
-          <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-tertiary)]">
-            {page.canEdit
-              ? "Easel Agent reads this page whenever it works for anyone here. You can edit it."
-              : "Easel Agent reads this page whenever it works for anyone here. Workspace admins edit it."}
-          </p>
-        )}
-      />
+      <PageRow icon={<ScrollText size={18} />} state={state} />
     </section>
   );
 }

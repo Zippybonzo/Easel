@@ -412,7 +412,7 @@ export function HubEmpty({
   return (
     <div
       className={cn(
-        "flex items-start gap-3 rounded-[10px] px-3 py-3 shadow-[inset_0_0_0_1px_var(--border)] [border-style:dashed]",
+        "flex items-start gap-3 rounded-[10px] border border-dashed border-[var(--border-strong)] px-3 py-3",
         className,
       )}
     >
@@ -444,7 +444,8 @@ export function PropertyList({ className, children }: { className?: string; chil
 
 /**
  * One property: an icon and a label on the left (a fixed column, as page properties have), the
- * control on the right, and a hint under it when it needs one. On a phone the label sits above.
+ * control on the right, and a hint that opens under it on hover or focus. On a phone the label
+ * sits above and the hint always shows.
  */
 export function PropertyRow({
   icon,
@@ -462,7 +463,7 @@ export function PropertyRow({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 py-1 sm:flex-row sm:items-start sm:gap-2 [&+&]:mt-0.5",
+        "group/property flex flex-col gap-1 py-1 sm:flex-row sm:items-start sm:gap-2 [&+&]:mt-0.5",
         className,
       )}
     >
@@ -477,9 +478,13 @@ export function PropertyRow({
       <div className="min-w-0 flex-1">
         <div className="flex min-h-8 items-center">{children}</div>
         {hint ? (
-          <p className="mt-0.5 px-1.5 text-[12px] leading-[1.45] text-[var(--text-tertiary)] [text-wrap:pretty]">
-            {hint}
-          </p>
+          // Page properties stay calm: a hint opens under its property while the pointer or
+          // focus is on it, and is always there on touch screens, which have no hover.
+          <div className="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-[var(--dur-collapse)] ease-[var(--ease-out)] group-hover/property:grid-rows-[1fr] group-hover/property:opacity-100 group-focus-within/property:grid-rows-[1fr] group-focus-within/property:opacity-100 motion-reduce:transition-none [@media(pointer:coarse)]:grid-rows-[1fr] [@media(pointer:coarse)]:opacity-100">
+            <p className="min-h-0 overflow-hidden px-1.5 text-[12px] leading-[1.45] text-[var(--text-tertiary)] [text-wrap:pretty]">
+              <span className="block pt-0.5">{hint}</span>
+            </p>
+          </div>
         ) : null}
       </div>
     </div>
