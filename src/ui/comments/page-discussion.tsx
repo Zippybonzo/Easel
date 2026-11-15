@@ -11,6 +11,7 @@ import { CommentRow } from "./comment-item";
 import { Composer, type Member } from "./composer";
 import { groupThreads } from "./draft";
 import { type PostedComment, useMentionAccessNote } from "./mention-access";
+import { ThreadSummary } from "./thread-summary";
 
 /**
  * Comments on the page as a whole (not on a block), shown inline as part of a database row's
@@ -97,6 +98,7 @@ export function PageDiscussion({ pageId, readOnly }: { pageId: string; readOnly?
         const root = thread[0]!;
         return (
           <div key={root.threadId} className="mb-2 p-1">
+            <ThreadSummary pageId={pageId} thread={thread} />
             {thread.map((c) => (
               <CommentRow
                 key={c.id}

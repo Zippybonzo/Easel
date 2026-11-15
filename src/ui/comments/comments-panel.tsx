@@ -24,6 +24,7 @@ import {
 import { Composer, type Member } from "./composer";
 import { type ThreadFilter, filterThreads, groupThreads } from "./draft";
 import { type PostedComment, useMentionAccessNote } from "./mention-access";
+import { ThreadSummary } from "./thread-summary";
 
 /** The comment a `#comment-…` link points at, if the URL has one. */
 const commentInUrl = () =>
@@ -315,6 +316,7 @@ export function CommentsPanel({ pageId }: { pageId: string }) {
                     {quote}
                   </button>
                 ) : null}
+                <ThreadSummary pageId={pageId} thread={thread} />
                 {thread.map((c) => (
                   <CommentRow
                     key={c.id}

@@ -26,6 +26,7 @@ import {
   setVersionParam,
   useVersionList,
 } from "./api";
+import { ChangeSummaryCard, SummariseChangesButton, useChangeSummary } from "./change-summary";
 import { reasonLabel, versionHeading, versionPhrase } from "./format";
 import { type ListEntry, VersionList } from "./version-list";
 import { VersionPage } from "./version-page";
@@ -171,6 +172,7 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
         ? "This is the version you are looking at on the page"
         : "";
   const noPrevious = !previousId && !awaitingPrevious;
+  const aiSummary = useChangeSummary({ pageId: page.id, versionId, previousId, currentAt });
 
   const afterRestore = useCallback(
     (restored?: VersionDetail) => {
@@ -371,6 +373,7 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
                   aria-label="Loading version"
                 />
               ) : null}
+              <SummariseChangesButton summary={aiSummary} compact={mobile} />
               <Tooltip label="Nothing earlier to compare with" disabled={!noPrevious} side="bottom">
                 <label
                   className={cn(
@@ -407,13 +410,16 @@ export default function HistoryModal({ page, versionId }: { page: PageMeta; vers
                     />
                   </div>
                 ) : view && shown ? (
-                  <VersionPage
-                    view={view}
-                    page={page}
-                    userId={user.id}
-                    documentKey={documentKey}
-                    onReady={onDocumentReady}
-                  />
+                  <>
+                    <ChangeSummaryCard summary={aiSummary} />
+                    <VersionPage
+                      view={view}
+                      page={page}
+                      userId={user.id}
+                      documentKey={documentKey}
+                      onReady={onDocumentReady}
+                    />
+                  </>
                 ) : (
                   <div className="mx-auto flex max-w-[708px] flex-col gap-3 px-6 pt-24">
                     <Skeleton className="h-10 w-[55%]" />
