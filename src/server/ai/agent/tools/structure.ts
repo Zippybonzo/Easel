@@ -433,6 +433,9 @@ function treeOf(
 
 export const buildStructureTool: AgentTool = {
   name: "build_structure",
+  defer: true,
+  group: "Building",
+  summary: "Build a whole system of linked pages and databases in one call",
   description: `Builds a whole structure in one call: a root page, pages under it with markdown, and databases under any of them, linked to each other by ref (relations, rollups, formulas), with views and rows. Rows name related rows by title. The whole plan is checked first: if anything is wrong, nothing is made and every problem is returned. Limits: ${LIMITS.pages} pages (${LIMITS.depth} levels deep), ${LIMITS.databases} databases, ${LIMITS.rowsPerDatabase} rows each (${LIMITS.rows} in all). Keep page bodies short; add more later with edit_page. Only creates new things.`,
   parameters: {
     type: "object",
@@ -708,6 +711,9 @@ async function seedRows(
 
 export const addViewTool: AgentTool = {
   name: "add_view",
+  defer: true,
+  group: "Building",
+  summary: "Add a table, board, calendar, timeline or chart view to a database",
   description:
     "Adds a view to an existing database: table, board, list, gallery, calendar, timeline or chart, with grouping, sorts, filters and the columns shown. Properties are named; filter and sort values are checked against the database, and anything it can’t use is reported rather than ignored.",
   parameters: {

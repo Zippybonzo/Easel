@@ -270,6 +270,9 @@ export const editPageTool: AgentTool = {
 
 export const renamePageTool: AgentTool = {
   name: "rename_page",
+  defer: true,
+  group: "Pages",
+  summary: "Rename a page or change its icon",
   description: "Renames a page or changes its icon (one emoji).",
   parameters: {
     type: "object",
@@ -307,6 +310,9 @@ export const renamePageTool: AgentTool = {
 
 export const trashPageTool: AgentTool = {
   name: "trash_page",
+  defer: true,
+  group: "Pages",
+  summary: "Move a page to Trash (restorable), only when asked",
   description:
     "Moves a page (and everything inside it) to Trash, where it can be restored. Nothing is deleted for good. Only when the person clearly asked.",
   parameters: {
@@ -329,6 +335,9 @@ export const trashPageTool: AgentTool = {
 
 export const movePageTool: AgentTool = {
   name: "move_page",
+  defer: true,
+  group: "Pages",
+  summary: "Move a page under another page, to a teamspace or to Private",
   description:
     "Moves a page, with everything inside it, under another page, to the top of a teamspace, or to the person’s Private section. Who can see it afterwards follows its new place: moving it to Private hides it from everyone else. Only when the person asked.",
   parameters: {
@@ -512,6 +521,9 @@ export const refusal = (what: string, problems: string[]) =>
 
 export const createDatabaseTool: AgentTool = {
   name: "create_database",
+  defer: true,
+  group: "Building",
+  summary: "Create one database with typed properties, views and first rows",
   description: `Creates one database (a table) with typed properties, views and first rows. Property types: ${SPEC_TYPES.join(", ")}. The first column, Name, is always there. Relations take the id of an existing database; to build several linked databases together use build_structure. Row values are text by property name; a relation cell is a list of row titles (or ids) in the related database.`,
   parameters: {
     type: "object",
@@ -661,6 +673,9 @@ export const addRowsTool: AgentTool = {
 
 export const addPropertiesTool: AgentTool = {
   name: "add_properties",
+  defer: true,
+  group: "Building",
+  summary: "Add columns to an existing database, including relations",
   description: `Adds properties (columns) to an existing database. Types: ${SPEC_TYPES.join(", ")}. Properties the database already has are left alone. A relation takes the id of another database and is one-way unless two_way is true (which also adds a back-link there, so needs edit access to it). Fill the new ones in afterwards with update_rows.`,
   parameters: {
     type: "object",

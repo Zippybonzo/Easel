@@ -115,6 +115,7 @@ describe("sending an agent mention from a page", () => {
     await ran(1);
     expect(calls[0]).toMatchObject({ kind: "agent", pageId: PAGE, trigger: "chat" });
     expect(calls[0]?.actor.user.id).toBe(USERS.kit);
+    expect(calls[0]?.preload).toEqual(["add_comment"]);
     const prompt = calls[0]!.prompt;
     expect(prompt).toContain("tighten the intro below");
     expect(prompt).toContain(">>> ⟦b:b2⟧ @Writer tighten the intro below");

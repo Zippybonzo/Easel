@@ -411,6 +411,9 @@ function webAllowed(ctx: ToolContext): boolean {
 
 export const readUrlTool: AgentTool = {
   name: "read_url",
+  defer: true,
+  group: "Reading more",
+  summary: "Open a public web page or document from a link and read it",
   description:
     "Opens a public web page or text document (HTML, text, Markdown, JSON, XML, RSS) by address and returns its text, with its links. Use it for a link the person gave you or one from search results. Long pages come in parts: pass `start` from the previous result. Not for images (view_image) or files in Easel.",
   parameters: {

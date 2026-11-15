@@ -311,6 +311,12 @@ export type MentionOutcome = {
   delivered: "thread" | "private" | "none";
 };
 
+/**
+ * A comment mention reads the thread's page comments and usually answers by commenting, so both
+ * tools are there from the first step instead of one step in.
+ */
+const MENTION_PRELOAD = ["add_comment", "read_comments"];
+
 /** Runs one mention to its end and delivers the answer. See the file comment. */
 export async function runCommentMention(input: {
   ai: ResolvedAi;
@@ -372,6 +378,7 @@ export async function runCommentMention(input: {
             pageId: comment.pageId,
             history: [],
             extraTools,
+            preload: MENTION_PRELOAD,
           })
         : runAgent({
             ai,
@@ -394,6 +401,7 @@ export async function runCommentMention(input: {
             pageId: comment.pageId,
             maxSteps: 16,
             maxCostMicros: BACKGROUND_RUN_COST_CAP_MICROS,
+            preload: MENTION_PRELOAD,
           });
     let next = await stream.next();
     while (!next.done) {

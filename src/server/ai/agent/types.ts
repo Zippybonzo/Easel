@@ -97,6 +97,23 @@ export type AgentTool = {
    * workspace's AI permissions). external: sends data outside Easel (logged too).
    */
   kind: "read" | "write" | "external";
+  /**
+   * Deferred: the run lists it by name and `summary` in its system prompt and sends the full
+   * definition only once the model has loaded it (`load_tools`), called it, or was preloaded
+   * with it. Deferring changes *when* a definition is sent, never *whether* the run may use the
+   * tool: the permission and toolset checks that build the tool list have already run.
+   */
+  defer?: true;
+  /**
+   * One line, at most about 80 characters, saying when to reach for the tool. It is all the model
+   * sees of a deferred tool until it loads it, so lead with the job, not the arguments.
+   */
+  summary?: string;
+  /**
+   * The heading a deferred tool is listed under in the menu ("Building", "Pages"; a connection
+   * uses "Connected tools: <its name>"). Tools without one go under "More".
+   */
+  group?: string;
   /** Present-tense line shown while it runs: "Searching for “Q3 roadmap”". */
   label: (args: Record<string, unknown>) => string;
   run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult>;
@@ -121,6 +138,13 @@ export type RunAgentInput = {
   extraTools?: AgentTool[];
   /** Built-in tools to leave out of an otherwise full toolset (by name). */
   omitTools?: string[];
+  /**
+   * Deferred tools to send from the first step, because the caller knows the run will need them
+   * (research reads links and looks at images; a comment mention comments). Names the run may not
+   * use, or that are not deferred, are ignored. Tools the conversation so far has already called
+   * are preloaded as well, without being listed here.
+   */
+  preload?: string[];
   agentId?: string | null;
   /**
    * What the agent calls itself: a custom agent's own name. Unset means "Easel Agent" for the

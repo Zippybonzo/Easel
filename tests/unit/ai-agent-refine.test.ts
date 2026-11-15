@@ -195,7 +195,7 @@ describe("history across replies", () => {
     });
     expect(prompt).toMatch(/start again at \[1\] in every reply/);
     expect(prompt).toMatch(/needs something your tools can’t do/);
-    expect(prompt).toMatch(/leave comments with add_comment/);
+    expect(prompt).toMatch(/comment with add_comment/);
     expect(prompt).toMatch(/look at the database/);
     expect(prompt).toMatch(/Only move pages when explicitly asked/);
     // With comments to review by, suggestions are for changes, not feedback.

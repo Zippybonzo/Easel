@@ -7,6 +7,7 @@ import { all, db } from "../../db/client";
 import { placeholders } from "../../db/in-list";
 import { type AgentConfig, type AiRunTrigger, aiAgents, aiThreads } from "../../db/schema";
 import { runAgent } from "../agent/run";
+import { DELEGATES_DEFER_ABOVE } from "../agent/tools/defer";
 import {
   type AgentActor,
   type AgentScope,
@@ -94,6 +95,8 @@ export type RunCustomAgentInput = {
   extraInstructions?: string;
   /** Tools for this run only, beside the agent's own (a mention run's `reply_privately`). */
   extraTools?: AgentTool[];
+  /** Deferred tools to send from the first step; see `RunAgentInput.preload`. */
+  preload?: string[];
 };
 
 /** Runs a custom agent once. The caller decides who it acts as (see ./acting.ts). */
@@ -151,6 +154,7 @@ export async function* runCustomAgent(
       prompt: input.prompt,
       toolsets: spec.config.toolsets,
       extraTools: [...ownTools, ...(input.extraTools ?? [])],
+      preload: input.preload,
       agentId: spec.id,
       agentName: spec.name,
       threadId: input.threadId ?? null,
@@ -335,6 +339,14 @@ async function delegateTools(input: {
   return [
     {
       name: "call_agent",
+      // Every agent it may call is named in the description, so a long list is worth deferring.
+      ...(delegable.length > DELEGATES_DEFER_ABOVE
+        ? {
+            defer: true as const,
+            group: "Other agents",
+            summary: "Hand a task to another agent and wait for its answer",
+          }
+        : {}),
       description: `Hand a self-contained task to another agent and wait for its answer, which comes back to you here. Use message_agent instead to hand something off without waiting. Give it everything it needs in "request": it cannot see this conversation. Agents: ${delegable
         .map(
           (d) => `${d.slug} (${d.name}${d.description ? `: ${d.description.slice(0, 120)}` : ""})`,

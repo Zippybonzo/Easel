@@ -288,6 +288,8 @@ describe("a custom agent answering a mention", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ trigger: "mention", pageId: PAGE, agentId: id });
     expect(calls[0]?.actor.user.id).toBe(USERS.kit);
+    // Both are deferred tools; a mention starts with them loaded.
+    expect(calls[0]?.preload).toEqual(["add_comment", "read_comments"]);
 
     const thread = await listComments(PAGE);
     const reply = thread.find((x) => x.agent);
@@ -681,6 +683,7 @@ describe("Easel Agent mentioned in a comment", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ kind: "agent", trigger: "mention", pageId: PAGE });
     expect(calls[0]?.actor.user.id).toBe(USERS.kit);
+    expect(calls[0]?.preload).toEqual(["add_comment", "read_comments"]);
     expect(calls[0]?.toolsets).toContain("write_pages");
     expect(calls[0]?.extraTools?.map((t) => t.name)).toContain("reply_privately");
     const reply = (await listComments(PAGE)).find((x) => x.agent);

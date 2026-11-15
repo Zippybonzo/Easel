@@ -57,6 +57,12 @@ const RESEARCH_INSTRUCTIONS = `Research mode. The person wants a thorough, well-
 3. Don't create a page unless asked: the person can save the report as a page from the chat.`;
 
 /**
+ * What research mode reads and looks at as a matter of course: links and images. Loaded from the
+ * first step (when the run may use them) rather than one step into the work.
+ */
+export const RESEARCH_PRELOAD = ["read_url", "view_image"];
+
+/**
  * A request's `timeZone`: a string of at most 64 characters, kept only if it names a real IANA
  * zone. Something a browser should never send is dropped, not an error: the person’s message
  * still goes through and the agent falls back to UTC.
@@ -85,6 +91,8 @@ export type ChatTurnInput = {
   timeZone?: string | null;
   /** Sending the last message again: replaces the stored exchange instead of adding to it. */
   retry?: boolean;
+  /** Deferred tools to send from the first step (a page mention comments); see `RunAgentInput`. */
+  preload?: string[];
   /**
    * Instructions for this message from Easel itself (an @mention in a page says how to use the
    * page). The model reads them after the request; the person's message shows only the request.
@@ -184,6 +192,12 @@ export async function prepareChatTurn(input: ChatTurnInput) {
   return { thread, model, agentId, page, history, sent, userMessageId, isNew: !thread.title };
 }
 
+/** What a turn preloads: what its caller asked for, and research mode's own reading tools. */
+const preloadFor = (input: ChatTurnInput): string[] | undefined => {
+  const names = [...(input.mode === "research" ? RESEARCH_PRELOAD : []), ...(input.preload ?? [])];
+  return names.length ? names : undefined;
+};
+
 export async function* streamChatTurn(
   input: ChatTurnInput,
   prepared: Awaited<ReturnType<typeof prepareChatTurn>>,
@@ -216,6 +230,7 @@ export async function* streamChatTurn(
           history: prepared.history,
           effort: input.effort ?? undefined,
           interjections: hooks.interjections,
+          preload: preloadFor(input),
           signal,
         })
       : runAgent({
@@ -235,6 +250,7 @@ export async function* streamChatTurn(
           timeZone: input.timeZone,
           effort: input.effort ?? undefined,
           interjections: hooks.interjections,
+          preload: preloadFor(input),
           signal,
         });
     for (;;) {

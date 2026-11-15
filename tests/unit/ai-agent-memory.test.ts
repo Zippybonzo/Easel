@@ -667,10 +667,15 @@ describe("a run through the loop", () => {
     ]);
     const { events, result } = await run({}, "alice");
     expect(result.status).toBe("done");
+    // Memory is deferred, and calling `remember` without loading it first loads it.
     expect(fake.requests[0]!.body.tools.map((t: any) => t.function.name)).toEqual([
       "calculate",
+      "load_tools",
+    ]);
+    expect(fake.requests[1]!.body.tools.map((t: any) => t.function.name)).toEqual([
+      "calculate",
+      "load_tools",
       "remember",
-      "forget",
     ]);
     expect(events.find((e) => e.t === "tool" && e.state === "done")).toMatchObject({
       name: "remember",
@@ -761,7 +766,7 @@ describe("a run through the loop", () => {
     await run({ kind: "agent", agentId: null, agentName: undefined });
     const [easel] = await rows<any>(env, "SELECT id FROM pages WHERE parent_id = 'easel'");
     expect(easel).toBeTruthy();
-    expect(fake.requests[0]!.body.tools.map((t: any) => t.function.name)).toContain("remember");
+    expect(fake.requests[0]!.body.messages[0].content).toMatch(/- remember — /);
     await setBody(
       [PERSONALITY, block("PE1", "paragraph", "Speaks like a lighthouse keeper."), MEMORY],
       easel.id,

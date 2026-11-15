@@ -71,6 +71,9 @@ async function mentionsIn(
 
 export const addCommentTool: AgentTool = {
   name: "add_comment",
+  defer: true,
+  group: "Pages",
+  summary: "Comment on a page or block, to review or give feedback without editing",
   description:
     "Leaves a comment on a page, shown as written by you for the person you act for: notes, questions or review feedback they and others can see and reply to. Pass block_id to attach it to a block (from read_page with block_ids) or thread_id (from read_comments) to reply. Write @Name to mention someone. Doesn’t change the page.",
   parameters: {

@@ -142,6 +142,9 @@ export function viewImageTool(options: { files: boolean; web: boolean }): AgentT
     .join(" or ");
   return {
     name: "view_image",
+    defer: true,
+    group: "Reading more",
+    summary: "Look at an image from a page or a web address before describing it",
     description: `Lets you see an image from ${where}: PNG, JPEG, WebP or GIF, up to ${MAX_IMAGE_BYTES / 1024 / 1024} MB, at most ${MAX_IMAGES_PER_RUN} per run. The picture arrives right after this result. Use it before describing, reading or comparing an image.`,
     parameters: { type: "object", properties, additionalProperties: false },
     kind: "external",

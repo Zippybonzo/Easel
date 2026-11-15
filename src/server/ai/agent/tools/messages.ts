@@ -57,6 +57,9 @@ export function snippetAround(text: string, terms: string[]): string {
 
 export const searchMessagesTool: AgentTool = {
   name: "search_messages",
+  defer: true,
+  group: "People and messages",
+  summary: "Search earlier messages in this conversation, including old ones",
   description:
     "Searches earlier messages, both the person's and yours, including ones too old to still be in your context. Use it when the person refers to something said before, or you need a decision, name, date or detail from earlier in the conversation. Matches messages containing every word of the query. scope \"all\" also searches the person's other conversations with you.",
   parameters: {

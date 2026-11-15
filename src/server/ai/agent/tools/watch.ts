@@ -64,6 +64,9 @@ function requireBuilding(ctx: ToolContext) {
 
 export const watchTool: AgentTool = {
   name: "watch",
+  defer: true,
+  group: "Watching",
+  summary: "Keep an eye on pages or databases and tell the person when they change",
   description:
     "Sets up a personal watcher: it looks at the pages, databases or teamspaces you name and messages the person when something they care about changes. Use when they ask to keep an eye on something or be told when it changes. Pass their wording as `what`. It only tells them; set allow_edits only if they asked it to change things too.",
   parameters: {
@@ -163,6 +166,9 @@ export const watchTool: AgentTool = {
 
 export const listWatchesTool: AgentTool = {
   name: "list_watches",
+  defer: true,
+  group: "Watching",
+  summary: "List the watchers this person has set up",
   description:
     "Lists the personal watchers this person has set up: what each watches and how often.",
   parameters: { type: "object", properties: {}, additionalProperties: false },
@@ -191,6 +197,9 @@ export const listWatchesTool: AgentTool = {
 
 export const stopWatchingTool: AgentTool = {
   name: "stop_watching",
+  defer: true,
+  group: "Watching",
+  summary: "Stop one of the person’s watchers",
   description:
     "Stops one of this person’s watchers, by watch_id from list_watches. Only their own can be stopped.",
   parameters: {

@@ -132,6 +132,9 @@ async function subtree(ctx: ToolContext, rootId: string): Promise<Set<string>> {
 
 export const recentActivityTool: AgentTool = {
   name: "recent_activity",
+  defer: true,
+  group: "Reading more",
+  summary: "What was created or edited lately, by person, team or page",
   description:
     "Lists pages and database rows created or edited recently (default 7 days, at most 30), newest first, with who changed them and when. Optionally filter by teamspace (id or name), person (name or id) or a page and everything under it. Use for “catch me up”, “what did Sam work on”, “what changed in Marketing”. Then read the pages that matter.",
   parameters: {

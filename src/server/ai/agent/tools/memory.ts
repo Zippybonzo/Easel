@@ -91,6 +91,9 @@ async function applyEdit(ctx: ToolContext, pageId: string, edit: SnapshotEdit): 
 
 export const rememberTool: AgentTool = {
   name: "remember",
+  defer: true,
+  group: "Memory",
+  summary: "Save one short lasting note to your own page",
   description: `Adds one short dated note to your Memory (on your own page), for things worth knowing next time: a preference, a decision, a name, a convention. One fact per note, under 300 characters, in your own words. At most ${MAX_MEMORY_NOTES} notes; when it is full, forget one first. Everyone who can open your page reads your memory, so never note something private or something a person told you in confidence unless they asked you to.`,
   parameters: {
     type: "object",
@@ -143,6 +146,9 @@ export const rememberTool: AgentTool = {
 
 export const forgetTool: AgentTool = {
   name: "forget",
+  defer: true,
+  group: "Memory",
+  summary: "Remove an out-of-date note from your memory",
   description:
     "Removes one note from your Memory, by the block id shown beside it (⟦b:…⟧). Use it for a note that is out of date, wrong or no longer needed. It can only remove memory notes: Personality and the rest of your page are for people to edit.",
   parameters: {

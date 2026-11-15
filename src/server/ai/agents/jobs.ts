@@ -71,6 +71,11 @@ export const PAUSE_AFTER_FAILURES = 3;
 const BACKGROUND: AiRunTrigger[] = ["schedule", "event", "webhook", "mention", "message"];
 export const NOTHING_TO_DO = "NOTHING_TO_DO";
 const CHECK_IN_MAX_STEPS = 6;
+/**
+ * A watch run reports what it saw: it messages a person, notifies them or comments on the page.
+ * Loaded from the first step, as a watch has no other use for its tools.
+ */
+const WATCH_PRELOAD = ["message_person", "notify", "add_comment"];
 const PAYLOAD_PROMPT_CHARS = 8000;
 
 const TRIGGER_FOR: Record<AgentRunJob["source"], AiRunTrigger> = {
@@ -546,6 +551,8 @@ async function execute(input: {
       threadId,
       timeZone,
       involved: look?.involved,
+      // A watch's whole job is to tell someone or leave a comment about what changed.
+      preload: look ? WATCH_PRELOAD : undefined,
       maxSteps: input.checkIn ? CHECK_IN_MAX_STEPS : look ? WATCH_MAX_STEPS : undefined,
       message:
         job.source === "message"

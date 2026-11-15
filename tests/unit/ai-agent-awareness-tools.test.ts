@@ -712,6 +712,8 @@ describe("images in the agent loop", () => {
       model: MODEL.id,
       prompt: "What does the chart on Launch notes show?",
       toolsets: ["read"],
+      // Deferred tools are sent once loaded: this run is about an image, so it starts with it.
+      preload: ["view_image"],
     });
 
   it("attaches the picture as one user message right after the tool results, and keeps it out of the stored turn", async () => {

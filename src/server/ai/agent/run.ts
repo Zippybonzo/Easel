@@ -13,7 +13,6 @@ import { bill, providerUserId, streamErrorEvent } from "../complete";
 import {
   type ChatMessage,
   type ChatRequest,
-  type FunctionTool,
   type Tool,
   type ToolCall,
   chatStream,
@@ -25,6 +24,7 @@ import { KnownUrls } from "./known-urls";
 import { buildSystemPrompt, humanDate, safeTimeZone } from "./prompt";
 import { ToolError, builtinTools } from "./tools";
 import { loadPageRef } from "./tools/access";
+import { LOAD_TOOLS, ToolLoader, deferredMenu } from "./tools/defer";
 import {
   type AgentTool,
   MAX_AGENT_DEPTH,
@@ -44,8 +44,9 @@ import {
  * Cost and safety rules, in the order they bite:
  *   - one `ai_runs` insert at the start and one batch at the end (run update + `ai_actions`);
  *   - one usage upsert per run (`bill`), with the run's own model calls;
- *   - the system prompt and tool list are built once, so every step's prefix is byte-identical
- *     and provider prompt caching works (`cache: true`, `sessionId`);
+ *   - the system prompt and the core tool list are built once, so every step's prefix is
+ *     byte-identical and provider prompt caching works (`cache: true`, `sessionId`); deferred
+ *     tools are sent only once loaded, appended after the rest (see `tools/defer.ts`);
  *   - tool results are capped before they re-enter the context;
  *   - a tool call repeated with identical arguments is refused (and after a few refusals the
  *     model must answer), malformed arguments go back as an error the model can correct, and
@@ -303,17 +304,25 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       ...(input.extraTools ?? []),
     ])
       if (/^[a-z0-9_]{1,64}$/.test(tool.name) && !tools.has(tool.name)) tools.set(tool.name, tool);
-    const definitions: Tool[] = [...tools.values()].map(
-      (tool): FunctionTool => ({
-        type: "function",
-        function: { name: tool.name, description: tool.description, parameters: tool.parameters },
-      }),
-    );
-    if (builtin.webSearch)
-      definitions.push({
-        type: "openrouter:web_search",
-        parameters: { max_results: 5, max_total_results: 15 },
-      });
+    // Core tools are sent on every step; deferred ones are listed in the prompt and sent once
+    // loaded (see `tools/defer.ts`). Start with what the caller knows the run needs and what
+    // the conversation so far already used: the caller's first, so the list a research chat
+    // starts with is the same on every turn.
+    const loader = new ToolLoader([...tools.values()]);
+    loader.load(input.preload ?? []);
+    loader.noteHistory(input.history);
+    // Prompt caching: the core definitions and the web search entry always come first and never
+    // move, and loaded definitions are only appended after them. A step that loads tools
+    // therefore changes the list once, which costs one cache miss on the step that follows;
+    // every other step sends the same bytes as the one before it.
+    const webSearchTool: Tool[] = builtin.webSearch
+      ? [{ type: "openrouter:web_search", parameters: { max_results: 5, max_total_results: 15 } }]
+      : [];
+    const currentDefinitions = (): Tool[] => [
+      ...loader.coreDefinitions(),
+      ...webSearchTool,
+      ...loader.loadedDefinitions(),
+    ];
 
     const [workspace, page, spent] = await Promise.all([
       getWorkspaceById(ai.workspaceId),
@@ -335,7 +344,10 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       today: humanDate(new Date(), timeZone),
       timeZone,
       page,
+      // Every tool the run may use, deferred or not: guidance about a tool is shown whether or not
+      // it is loaded yet, and never for a tool the run doesn't have.
       tools: new Set(tools.keys()),
+      menu: deferredMenu([...loader.deferred.values()]),
       webSearch: builtin.webSearch,
       reviewEdits: ai.settings.permissions.reviewEdits,
       skills: skills.map((s) => ({ name: s.name, description: s.description })),
@@ -377,6 +389,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       const lastStep = steps >= maxSteps - 1 || refusals >= REFUSALS_BEFORE_ANSWER;
       steps++;
 
+      const definitions = currentDefinitions();
       const request: ChatRequest = {
         model: input.model,
         messages,
@@ -506,7 +519,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       let wrote = false;
       const record = (outcome: CallOutcome) => {
         if (!outcome.tool || outcome.isError) return;
-        if (outcome.detail) details.push(outcome.detail);
+        if (outcome.detail && outcome.tool.name !== LOAD_TOOLS) details.push(outcome.detail);
         if (outcome.tool.kind === "read") return;
         wrote = true;
         const target =
@@ -531,12 +544,12 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       };
 
       const runCall = async (call: ToolCall): Promise<CallOutcome> => {
-        const tool = tools.get(call.function.name) ?? null;
+        const tool = loader.all.get(call.function.name) ?? null;
         const base = { call, tool, args: {}, targets: [] as CallOutcome["targets"] };
         if (!tool)
           return {
             ...base,
-            content: `There is no tool called “${call.function.name}”. Use one of: ${[...tools.keys()].join(", ")}.`,
+            content: `There is no tool called “${call.function.name}”. Use one of: ${[...loader.all.keys()].join(", ")}.`,
             isError: true,
           };
         let args: Record<string, unknown>;
@@ -602,6 +615,9 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
         }
       };
 
+      // A deferred tool the model calls without loading it first is loaded now, and so are the
+      // names it gives `load_tools`, before anything runs: the call itself needs no extra step.
+      loader.noteCalls(plan);
       const work = (async () => {
         let reads: ToolCall[] = [];
         const flush = async () => {
@@ -609,7 +625,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
           reads = [];
         };
         for (const call of plan) {
-          const kind = tools.get(call.function.name)?.kind ?? "read";
+          const kind = loader.all.get(call.function.name)?.kind ?? "read";
           if (kind === "read") reads.push(call);
           else {
             await flush();

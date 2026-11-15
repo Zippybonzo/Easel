@@ -144,6 +144,8 @@ export async function startPageMention(
     agentId,
     timeZone: input.timeZone,
     guidance: PAGE_MENTION_GUIDANCE,
+    // A mention is a request about this page, and answering one usually means commenting on it.
+    preload: ["add_comment"],
   };
   let prepared = await prepareChatTurn(turn);
   // A conversation of its own is named for the page; a continuing one keeps its name.

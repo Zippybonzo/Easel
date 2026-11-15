@@ -425,6 +425,9 @@ export const queryDatabaseTool: AgentTool = {
 
 export const readCommentsTool: AgentTool = {
   name: "read_comments",
+  defer: true,
+  group: "Reading more",
+  summary: "Read the comment threads on a page",
   description:
     "Reads the comment threads on a page: each thread's id, who said what, when, and whether it is resolved. Replies are indented under their thread.",
   parameters: {
@@ -462,6 +465,9 @@ export const readCommentsTool: AgentTool = {
 
 export const readHistoryTool: AgentTool = {
   name: "read_history",
+  defer: true,
+  group: "Reading more",
+  summary: "List a page’s saved versions and read what changed",
   description:
     "Lists a page's saved versions (who, when). Pass version_id to read that version's content, to see what changed.",
   parameters: {

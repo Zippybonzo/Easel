@@ -50,6 +50,9 @@ type Row = {
 
 export const findPeopleTool: AgentTool = {
   name: "find_people",
+  defer: true,
+  group: "People and messages",
+  summary: "Look up a member by name to assign, @mention or identify them",
   description:
     "Looks up active workspace members by name or username: id, display name, role and the teamspaces they’re in that you can see. With no query, lists members. Use it to assign someone, @mention them in a comment (write the `mention` text as given), or answer who someone is.",
   parameters: {

@@ -510,6 +510,8 @@ describe("a look at a watch", () => {
     expect(run!.prompt).toContain("NOTHING_TO_DO");
     expect(run!.maxSteps).toBeLessThanOrEqual(10);
     expect(run!.extraTools?.map((t) => t.name)).toContain("message_person");
+    // A watch reports what it saw, so the tools it does that with are loaded from the start.
+    expect(run!.preload).toEqual(["message_person", "notify", "add_comment"]);
     // One cheap call and one run: nothing else was asked of a model.
     expect(fake.requests).toHaveLength(1);
     expect(await rows(env, "SELECT id FROM ai_threads")).toHaveLength(1);

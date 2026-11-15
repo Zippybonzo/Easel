@@ -15,6 +15,9 @@ const str = (v: unknown, max = 2000): string =>
 
 export const notifyTool: AgentTool = {
   name: "notify",
+  defer: true,
+  group: "People and messages",
+  summary: "Send an in-app notification to a workspace member",
   description:
     "Sends an in-app notification to a workspace member (by name), optionally about a page. Use only when the person asked you to tell someone, or when that is your job.",
   parameters: {
@@ -113,6 +116,9 @@ export function useSkillTool(skills: SkillDTO[]): AgentTool {
 
 export const generateImageTool: AgentTool = {
   name: "generate_image",
+  defer: true,
+  group: "Building",
+  summary: "Generate an image from a description and add it to a page",
   description:
     "Creates an image from a description and adds it to the end of a page. Describe subject, style and mood in one or two sentences.",
   parameters: {
