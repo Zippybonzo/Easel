@@ -96,6 +96,9 @@ const RUN_LABELS: Record<string, string> = {
   action_items_page: "Finding action items",
 };
 
+/** The line the action-item prompts ask for when there are none (see `src/server/ai/writing.ts`). */
+const NO_ACTION_ITEMS = /^(?:[-*]\s*)?no action items(?: were)? found\.?$/i;
+
 function runLabel(spec: RunSpec): string {
   if (spec.action === "tone")
     return `Making it ${TONE_LABELS[spec.tone ?? "professional"].toLowerCase()}`;
@@ -359,11 +362,32 @@ export function WritingPanel({
         abort.current = null;
         textRef.current = outcome.text;
         flush(true);
-        if (!cleanResult(outcome.text, { source: selection?.text }).trim()) {
+        const written = cleanResult(outcome.text, { source: selection?.text }).trim();
+        if (!written) {
           setPhase("error");
           setError({
             code: "empty",
             message: "AI didn’t write anything for that. Try rewording it.",
+          });
+          return;
+        }
+        // "Nothing to do" is an answer for the person, not text for their page: take the line
+        // back out rather than leave it pending for them to discard.
+        if (
+          (spec.action === "action_items" || spec.action === "action_items_page") &&
+          NO_ACTION_ITEMS.test(written)
+        ) {
+          writer.current?.clear();
+          writer.current?.idle();
+          onAnchor(null);
+          setText("");
+          setPhase("error");
+          setError({
+            code: "empty",
+            message:
+              spec.action === "action_items"
+                ? "There are no action items in the selection."
+                : "There are no action items on this page.",
           });
           return;
         }
