@@ -40,6 +40,7 @@ export const DELEGATES_DEFER_ABOVE = 3;
 const GROUP_ORDER = [
   "Building",
   "Reading more",
+  "Bases",
   "Pages",
   "People and messages",
   "Memory",

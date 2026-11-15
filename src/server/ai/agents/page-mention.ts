@@ -7,6 +7,7 @@ import type { WorkspaceContext } from "../../tenancy/context";
 import { type ChatTurnInput, prepareChatTurn, streamChatTurn } from "../agent/chat";
 import { safeTimeZone } from "../agent/prompt";
 import { ToolError, canReachPage, requirePageAccess } from "../agent/tools/access";
+import { BASE_PRELOAD } from "../agent/tools/bases";
 import { blockPlainText, blockTag, flattenBlocks, pageBlocks } from "../agent/tools/content";
 import type { AgentActor } from "../agent/types";
 import { type ResolvedAi, requireAi } from "../config";
@@ -97,9 +98,11 @@ export async function startPageMention(
 
   // View access, the workspace's excluded teamspaces and the agent's own scope: one check.
   let title: string;
+  let onBase = false;
   try {
     const { page } = await requirePageAccess(accessContext(ai, actor, scope), input.pageId, "view");
     title = page.title;
+    onBase = page.kind === "base";
   } catch (error) {
     if (error instanceof ToolError)
       throw notFound("This page doesn’t exist, or the agent can’t reach it");
@@ -145,7 +148,8 @@ export async function startPageMention(
     timeZone: input.timeZone,
     guidance: PAGE_MENTION_GUIDANCE,
     // A mention is a request about this page, and answering one usually means commenting on it.
-    preload: ["add_comment"],
+    // Called from a base, it will want to read it: nothing else of a base is in the prompt.
+    preload: onBase ? ["add_comment", ...BASE_PRELOAD] : ["add_comment"],
   };
   let prepared = await prepareChatTurn(turn);
   // A conversation of its own is named for the page; a continuing one keeps its name.
