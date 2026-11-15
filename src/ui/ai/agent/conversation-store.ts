@@ -6,6 +6,7 @@ import { type AiEffort, type AiStreamEvent, isAiEffort } from "@/ai/types";
 import { ApiError, apiGet, apiPost } from "@/lib/fetcher";
 import { readStorage, writeStorage } from "@/lib/storage";
 import { useSyncExternalStore } from "react";
+import { draftKey, loadDraft, saveDraft } from "./drafts";
 import { refreshAgentUnread } from "./panel-state";
 import { type AgentTurn, type UserTurn, emptyTurn, foldEvent, settleTurn } from "./parts";
 
@@ -32,7 +33,37 @@ export type ConversationState = {
   status: "idle" | "loading" | "streaming" | "error";
   /** Loading the conversation failed (not a reply failing, which shows in the turn). */
   loadError: string | null;
+  /** The connection to a running reply dropped and is being re-joined. */
+  reconnecting: boolean;
 };
+
+/** How long to wait before each attempt to re-join a reply whose connection dropped. */
+export const REJOIN_DELAYS = [500, 1500, 3500, 7000];
+
+type Run = (options: { signal: AbortSignal; onEvent: (event: AiStreamEvent) => void }) => Promise<{
+  finish: string;
+  dropped?: boolean;
+}>;
+
+/** Waits `ms`, and while the browser says it is offline, for it to come back (up to 20s). */
+function pauseUntilOnline(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+    const timer = setTimeout(finish, offline ? 20_000 : ms);
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      if (typeof window !== "undefined") window.removeEventListener("online", back);
+      resolve();
+    }
+    function back() {
+      clearTimeout(timer);
+      setTimeout(finish, ms);
+    }
+    signal.addEventListener("abort", finish);
+    if (offline && typeof window !== "undefined") window.addEventListener("online", back);
+  });
+}
 
 export type SendInput = {
   prompt: string;
@@ -47,6 +78,9 @@ export type SendInput = {
   skill?: { id: string; name: string } | null;
   mentions?: { id: string; title: string }[];
 };
+
+/** Fired with the draft's key when text is put back in a prompt that is already on screen. */
+export const DRAFT_RESTORED = "easel:ai-draft-restored";
 
 const THREADS_CHANGED = "easel:ai-threads-changed";
 export const announceThreadsChanged = () => window.dispatchEvent(new Event(THREADS_CHANGED));
@@ -66,6 +100,20 @@ const announceLive = () => {
 };
 export const liveConversation = (threadId: string): Conversation | null =>
   live.get(threadId) ?? null;
+
+export const subscribeLive = (fn: () => void) => {
+  liveListeners.add(fn);
+  return () => liveListeners.delete(fn);
+};
+
+/** The threads being answered in this tab right now. A new set only when it changes. */
+let liveSnapshot: ReadonlySet<string> = new Set();
+export function liveThreadIds(): ReadonlySet<string> {
+  const ids = [...live.keys()];
+  if (ids.length !== liveSnapshot.size || ids.some((id) => !liveSnapshot.has(id)))
+    liveSnapshot = new Set(ids);
+  return liveSnapshot;
+}
 
 /** True while any conversation, shown or not, is still working. */
 export function useAnyAgentWorking(): boolean {
@@ -97,6 +145,7 @@ export class Conversation {
       messages: [],
       status: "idle",
       loadError: null,
+      reconnecting: false,
       ...initial,
     };
   }
@@ -156,6 +205,7 @@ export class Conversation {
       messages: [],
       status: "idle",
       loadError: null,
+      reconnecting: false,
     });
   }
 
@@ -170,6 +220,7 @@ export class Conversation {
       messages: [],
       status: "loading",
       loadError: null,
+      reconnecting: false,
       agent: null,
     });
     try {
@@ -229,6 +280,11 @@ export class Conversation {
   }
 
   async send(input: SendInput) {
+    // Still opening this conversation: a message now would land in a thread that isn't there yet.
+    if (this.state.status === "loading") {
+      this.keepDraft(input.prompt);
+      return;
+    }
     if (this.working) {
       // Mid-reply: the agent reads it before its next step rather than it being lost.
       if (!input.retry && input.prompt.trim()) void this.interject(input.prompt.trim());
@@ -299,31 +355,107 @@ export class Conversation {
   /** A message sent while the reply is still being written: it reads it before its next step. */
   async interject(text: string) {
     const threadId = this.state.threadId;
-    if (!threadId || !this.working) return;
+    if (!threadId || !this.working) {
+      // The thread is not made yet (the reply has only just started): there is nowhere to
+      // deliver it, so it goes back in the prompt rather than vanishing.
+      this.keepDraft(text);
+      return;
+    }
+    const id = localId("u");
     const messages = [...this.state.messages];
     // Above the reply that is still growing, which is where it will sit once saved.
     messages.splice(messages.length - 1, 0, {
-      id: localId("u"),
+      id,
       role: "user",
       turn: { text, page: null, selection: null, skill: null, mentions: [], mode: "ask" },
     });
     this.set({ messages });
     try {
       await apiPost(`/api/ai/threads/${threadId}/interject`, { prompt: text });
-    } catch {
+    } catch (error) {
+      // It did not arrive, so it is not shown as sent.
+      this.set({ messages: this.state.messages.filter((m) => m.id !== id) });
       // The reply finished a moment before it arrived: send it as a normal message instead.
-      if (!this.working) void this.send({ prompt: text });
+      if (!this.working && error instanceof ApiError && error.status === 409)
+        void this.send({ prompt: text });
+      // Anything else never reached the agent: back into the prompt, to try again.
+      else this.keepDraft(text);
     }
   }
 
-  private async consume(
-    run: (options: { signal: AbortSignal; onEvent: (event: AiStreamEvent) => void }) => Promise<{
-      finish: string;
-    }>,
-  ) {
+  /** Puts words the person typed back in their prompt, when sending them did not work out. */
+  private keepDraft(text: string) {
+    const key = draftKey(this.state.threadId, this.state.agent?.id ?? null);
+    // After the prompt has finished clearing itself for the send that just failed.
+    setTimeout(() => {
+      const kept = loadDraft(key);
+      saveDraft(key, kept ? `${text}\n${kept}` : text);
+      if (typeof window !== "undefined")
+        window.dispatchEvent(new CustomEvent(DRAFT_RESTORED, { detail: key }));
+    }, 0);
+  }
+
+  private async consume(run: Run) {
     const abort = new AbortController();
     this.abort = abort;
     this.track();
+    try {
+      let result = await this.pump(run, abort, false);
+      // The connection dropped but a reply that someone is waiting for keeps running on the
+      // server: re-join it (everything so far replays) rather than call a cut-off answer done.
+      for (
+        let attempt = 0;
+        result === "dropped" && this.state.threadId && attempt < REJOIN_DELAYS.length;
+        attempt++
+      ) {
+        this.set({ reconnecting: true });
+        await pauseUntilOnline(REJOIN_DELAYS[attempt] as number, abort.signal);
+        if (abort.signal.aborted) {
+          result = "aborted";
+          break;
+        }
+        const threadId = this.state.threadId;
+        result = await this.pump(
+          (options) =>
+            streamAi(`/api/ai/threads/${threadId}/stream`, null, { ...options, method: "GET" }),
+          abort,
+          true,
+        );
+      }
+      if (result === "dropped") {
+        this.updateLast(
+          (turn) =>
+            settleTurn(
+              foldEvent(turn, {
+                t: "error",
+                code: "network",
+                message:
+                  "Lost the connection while it was replying. It may have finished: reopen this conversation to check.",
+              }),
+            ),
+          false,
+        );
+      } else if (result === "aborted") {
+        this.updateLast((turn) => settleTurn({ ...turn, finish: "cancelled" }), false);
+      }
+    } finally {
+      if (this.abort === abort) this.abort = null;
+      this.untrack();
+      this.set({ status: "idle", reconnecting: false });
+      announceThreadsChanged();
+    }
+  }
+
+  /**
+   * Reads one stream into the last message. Text goes through the typewriter; everything else
+   * waits for the text before it. Resolves how it ended; a dropped stream leaves the turn open
+   * for the caller to re-join.
+   */
+  private async pump(
+    run: Run,
+    abort: AbortController,
+    rejoining: boolean,
+  ): Promise<"finished" | "aborted" | "idle" | "dropped" | "failed"> {
     const typewriter = createTypewriter((text) =>
       this.updateLast((turn) => foldEvent(turn, { t: "text", v: text })),
     );
@@ -336,6 +468,9 @@ export class Conversation {
       });
       return typing;
     };
+    // A re-joined stream replays the reply from its start. What is on screen stays until the
+    // first event arrives, then gives way to the replay, so there is no blank in between.
+    let replaced = !rejoining;
     // Non-text events wait for the text before them, so a step never jumps ahead of words.
     const pending: AiStreamEvent[] = [];
     let draining = false;
@@ -345,50 +480,84 @@ export class Conversation {
       draining = true;
       while (pending.length) {
         const next = pending.shift() as AiStreamEvent;
+        if (!replaced) {
+          replaced = true;
+          this.set({ reconnecting: false });
+          this.updateLast(() => emptyTurn());
+        }
         if (next.t !== "text") await typed();
         if (next.t === "text") typewriter.push(next.v);
         else this.handle(next);
       }
       draining = false;
     };
+    const settled = async () => {
+      while (draining) await new Promise((r) => setTimeout(r, 16));
+      await typed();
+      while (draining) await new Promise((r) => setTimeout(r, 16));
+    };
 
     try {
       const outcome = await run({ signal: abort.signal, onEvent: (event) => void apply(event) });
       if (outcome.finish === "idle") {
-        // Nothing was running after all: the stored thread is the whole story.
         typewriter.flush();
+        if (rejoining) {
+          // It finished while the connection was down: the stored thread has the whole answer.
+          await this.reloadStored();
+          return "idle";
+        }
+        // Nothing was running after all: the stored thread is the whole story.
         const messages = [...this.state.messages];
         const last = messages[messages.length - 1];
         if (last?.role === "assistant" && !last.turn.parts.length) messages.pop();
         this.set({ messages });
-        return;
+        return "idle";
       }
       if (outcome.finish === "aborted") {
         // Stop means stop: drop whatever text was still queued for typing.
         typewriter.flush();
-        this.updateLast((turn) => settleTurn({ ...turn, finish: "cancelled" }), false);
-      } else {
-        while (draining) await new Promise((r) => setTimeout(r, 16));
-        await typed();
-        while (draining) await new Promise((r) => setTimeout(r, 16));
-        this.updateLast(
-          (turn) => settleTurn(turn.finish ? turn : { ...turn, finish: "stop" }),
-          false,
-        );
+        return "aborted";
       }
+      await settled();
+      if (outcome.dropped) return "dropped";
+      this.updateLast(
+        (turn) => settleTurn(turn.finish ? turn : { ...turn, finish: "stop" }),
+        false,
+      );
+      return "finished";
     } catch (error) {
       typewriter.flush();
+      // Offline while re-joining is one more reason to wait and try again.
+      if (rejoining && error instanceof ApiError && error.status === 0) return "dropped";
       const message =
         error instanceof ApiError
           ? error.message
           : "Couldn’t reach Easel. Check your connection and try again.";
       const code = error instanceof ApiError ? error.code : "network";
       this.updateLast((turn) => settleTurn(foldEvent(turn, { t: "error", code, message })), false);
-    } finally {
-      if (this.abort === abort) this.abort = null;
-      this.untrack();
-      this.set({ status: "idle" });
-      announceThreadsChanged();
+      return "failed";
+    }
+  }
+
+  /** Replaces what is on screen with the stored thread (a reply finished while away). */
+  private async reloadStored() {
+    const threadId = this.state.threadId;
+    if (!threadId) return;
+    try {
+      const data = await apiGet<{
+        thread: { id: string; title: string };
+        messages: (
+          | { id: string; role: "user"; turn: UserTurn }
+          | { id: string; role: "assistant"; turn: AgentTurn }
+        )[];
+      }>(`/api/ai/threads/${threadId}`);
+      if (this.state.threadId !== threadId) return;
+      this.set({ title: data.thread.title, messages: data.messages.map((m) => ({ ...m })) });
+    } catch {
+      this.updateLast(
+        (turn) => settleTurn(turn.finish ? turn : { ...turn, finish: "stop" }),
+        false,
+      );
     }
   }
 

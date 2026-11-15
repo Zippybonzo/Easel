@@ -25,10 +25,11 @@ import {
   type AgentDTO,
   type AgentDraftState,
   type ConnectionDTO,
+  type DraftProblem,
   TOOLSET_INFO,
   browserTimezone,
   formatUsd,
-  isTimeZone,
+  validateAgentDraft,
 } from "./lib";
 import { CheckRows, PagePicker, Pill, useTeamspaces } from "./pickers";
 import { TestChat } from "./test-chat";
@@ -46,12 +47,28 @@ const toDraft = (a: AgentDTO): AgentDraftState => ({
   enabled: a.enabled,
 });
 
+/** What is wrong with a part of the form, said under it once Save has been tried. */
+function Problem({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="ai-rise mt-2 text-[13px] leading-[19px] text-[var(--danger-text)]">
+      {children}
+    </p>
+  );
+}
+
 function Section({
   id,
   title,
   hint,
+  problem,
   children,
-}: { id: string; title: string; hint?: ReactNode; children: ReactNode }) {
+}: {
+  id: string;
+  title: string;
+  hint?: ReactNode;
+  problem?: string;
+  children: ReactNode;
+}) {
   return (
     <section
       aria-labelledby={id}
@@ -68,6 +85,7 @@ function Section({
         <div className="h-3" />
       )}
       {children}
+      {problem ? <Problem>{problem}</Problem> : null}
     </section>
   );
 }
@@ -176,6 +194,12 @@ export function AgentEditor({
 
   const canEdit = agent ? agent.canEdit : ai.canBuild;
   const dirty = JSON.stringify(draft) !== baseline;
+  // Found as the form changes; shown under the parts it is about once Save has been tried, and
+  // taken away the moment the part is put right.
+  const problems = useMemo(() => validateAgentDraft(draft), [draft]);
+  const [tried, setTried] = useState(false);
+  const problemAt = (section: DraftProblem["section"]) =>
+    tried ? problems.find((p) => p.section === section)?.message : undefined;
   const patch = useCallback((p: Partial<AgentDraftState>) => setDraft((d) => ({ ...d, ...p })), []);
   const patchConfig = useCallback(
     (p: Partial<AgentDraftState["config"]>) =>
@@ -213,56 +237,19 @@ export function AgentEditor({
   }, [dirty]);
 
   const save = useCallback(async () => {
-    if (!draft.name.trim()) {
-      setError("Give the agent a name first.");
-      return;
-    }
-    if (
-      draft.config.access.scope === "selected" &&
-      !draft.config.access.pageIds.length &&
-      !draft.config.access.teamspaceIds.length
-    ) {
-      setError("Choose at least one page or teamspace, or let it use everything it can reach.");
-      return;
-    }
-    if (draft.triggers.some((t) => "databaseId" in t && !t.databaseId)) {
-      setError("Choose a database for the trigger that watches rows, or remove it.");
-      return;
-    }
-    if (
-      draft.triggers.some(
-        (t) =>
-          t.type === "watch" &&
-          !t.targets.pageIds.length &&
-          !t.targets.databaseIds.length &&
-          !t.targets.teamspaceIds.length,
-      )
-    ) {
-      setError(
-        "Choose a page, database or teamspace for the trigger that watches for changes, or remove it.",
+    if (problems.length) {
+      // Say where, under each part of the form, and take the person to the first one.
+      setTried(true);
+      setError(null);
+      const first = problems[0] as DraftProblem;
+      const target = document.getElementById(
+        first.section === "name" ? "agent-name" : first.section,
       );
-      return;
-    }
-    const badZone = draft.triggers.find(
-      (t) =>
-        (t.type === "schedule" || t.type === "watch") &&
-        t.timezone?.trim() &&
-        !isTimeZone(t.timezone.trim()),
-    );
-    if (badZone) {
-      setError("One of the schedules has a time zone we don’t recognise. Pick one from the list.");
-      return;
-    }
-    if (draft.triggers.length > AGENT_LIMITS.triggers) {
-      setError(`An agent can have up to ${AGENT_LIMITS.triggers} triggers.`);
-      return;
-    }
-    if (draft.config.subAgentIds.length > AGENT_LIMITS.subAgents) {
-      setError(`An agent can call up to ${AGENT_LIMITS.subAgents} other agents.`);
-      return;
-    }
-    if (draft.config.connectionIds.length > AGENT_LIMITS.connections) {
-      setError(`An agent can use up to ${AGENT_LIMITS.connections} connected tools.`);
+      target?.scrollIntoView({
+        block: "center",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+      if (target instanceof HTMLInputElement) target.focus({ preventScroll: true });
       return;
     }
     setSaving(true);
@@ -312,7 +299,7 @@ export function AgentEditor({
     } finally {
       setSaving(false);
     }
-  }, [draft, id, base, router, toast]);
+  }, [draft, id, base, router, toast, problems]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -387,7 +374,9 @@ export function AgentEditor({
         </Popover>
         <div className="min-w-0 flex-1">
           <input
+            id="agent-name"
             aria-label="Name"
+            aria-invalid={problemAt("name") ? true : undefined}
             value={draft.name}
             onChange={(e) => patch({ name: e.target.value })}
             disabled={!canEdit}
@@ -404,6 +393,7 @@ export function AgentEditor({
             placeholder="One line on what it does for the team"
             className="mt-0.5 w-full bg-transparent text-[14px] text-[var(--text-secondary)] outline-none placeholder:text-[var(--text-quaternary)]"
           />
+          {problemAt("name") ? <Problem>{problemAt("name")}</Problem> : null}
         </div>
       </div>
 
@@ -425,6 +415,7 @@ export function AgentEditor({
 
       <Section
         id="s-triggers"
+        problem={problemAt("s-triggers")}
         title="Runs when"
         hint="Pick what starts it. It always runs as someone: the person asking, or its creator when nobody is."
       >
@@ -507,6 +498,7 @@ export function AgentEditor({
 
       <Section
         id="s-connections"
+        problem={problemAt("s-connections")}
         title="Connected tools"
         hint="Outside tools it may use, like GitHub or Linear."
       >
@@ -554,6 +546,7 @@ export function AgentEditor({
 
       <Section
         id="s-agents"
+        problem={problemAt("s-agents")}
         title="Other agents it can call"
         hint="It can hand a task to these agents and use what they answer. Each keeps its own instructions, access and model."
       >
@@ -586,6 +579,7 @@ export function AgentEditor({
 
       <Section
         id="s-access"
+        problem={problemAt("s-access")}
         title="What it can see"
         hint="It never sees more than the person it runs as. You can narrow it further."
       >

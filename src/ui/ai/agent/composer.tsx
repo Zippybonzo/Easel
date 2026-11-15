@@ -14,6 +14,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,6 +22,7 @@ import {
 import { AiMark, AiPromptBox, type AiPromptBoxHandle, ModelPicker } from "..";
 import { useWorkspace } from "../../app/providers";
 import {
+  DRAFT_RESTORED,
   type SendInput,
   lastPrompt,
   rememberEffort,
@@ -29,6 +31,7 @@ import {
   rememberedEffort,
   rememberedModel,
 } from "./conversation-store";
+import { clearDraft, isNewDraftKey, loadDraft, saveDraft } from "./drafts";
 import { ContextChip } from "./turn-view";
 
 /**
@@ -110,6 +113,10 @@ export const Composer = forwardRef<
     minRows?: number;
     flat?: boolean;
     disabled?: boolean;
+    /** Why sending is held, shown as the placeholder (“You’re offline”). */
+    disabledReason?: string;
+    /** What is typed here is kept under this key, per conversation (see `draftKey`). */
+    draftKey?: string;
     onEscape?: () => void;
     className?: string;
   }
@@ -125,6 +132,8 @@ export const Composer = forwardRef<
     minRows,
     flat,
     disabled,
+    disabledReason,
+    draftKey,
     onEscape,
     className,
   },
@@ -143,6 +152,50 @@ export const Composer = forwardRef<
   const [skill, setSkill] = useState<SkillLite | null>(null);
   const [mentions, setMentions] = useState<{ id: string; title: string }[]>([]);
   const pendingSend = useRef<{ mode?: "ask" | "research" } | null>(null);
+
+  // ---- drafts: what is typed and not sent waits for the conversation it belongs to
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const loadedKey = useRef<string | undefined>(undefined);
+  const skipSave = useRef(false);
+  useLayoutEffect(() => {
+    const previous = loadedKey.current;
+    loadedKey.current = draftKey;
+    skipSave.current = true;
+    if (!draftKey) return;
+    if (
+      previous &&
+      previous !== draftKey &&
+      isNewDraftKey(previous) &&
+      !isNewDraftKey(draftKey) &&
+      valueRef.current.trim()
+    ) {
+      // A new chat just became a thread while the person was typing the next message.
+      saveDraft(draftKey, valueRef.current);
+      clearDraft(previous);
+      return;
+    }
+    setValue(loadDraft(draftKey));
+  }, [draftKey]);
+  useEffect(() => {
+    if (skipSave.current) {
+      skipSave.current = false;
+      return;
+    }
+    if (draftKey) saveDraft(draftKey, value);
+  }, [draftKey, value]);
+  // Words that could not be sent (the reply moved on, the connection failed) come back here.
+  useEffect(() => {
+    if (!draftKey) return;
+    const onRestored = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === draftKey) {
+        setValue(loadDraft(draftKey));
+        requestAnimationFrame(() => box.current?.focusEnd());
+      }
+    };
+    window.addEventListener(DRAFT_RESTORED, onRestored);
+    return () => window.removeEventListener(DRAFT_RESTORED, onRestored);
+  }, [draftKey]);
 
   // The remembered model, if the workspace still offers it.
   useEffect(() => {
@@ -515,7 +568,7 @@ export const Composer = forwardRef<
         onKeyDown={onKeyDown}
         working={working}
         sendWhileWorking
-        disabled={disabled}
+        sendDisabled={disabled}
         autoFocus={autoFocus}
         minRows={minRows}
         flat={flat}
@@ -523,6 +576,7 @@ export const Composer = forwardRef<
         header={header}
         footer={footer}
         placeholder={
+          (disabled ? disabledReason : undefined) ??
           placeholder ??
           (agentName
             ? `Message ${agentName}…`

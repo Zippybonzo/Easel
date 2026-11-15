@@ -53,6 +53,9 @@ type Unread = { count: number; agents: Record<string, number> };
 let unread: Unread = { count: 0, agents: {} };
 const unreadListeners = new Set<() => void>();
 let inflight: Promise<void> | null = null;
+// Asked again while a read was in flight: that read may predate what changed (a thread just
+// opened and marked read), so one more follows it rather than the stale count staying put.
+let again = false;
 
 const notify = () => {
   for (const listener of unreadListeners) listener();
@@ -60,7 +63,11 @@ const notify = () => {
 
 /** Re-reads the count: one indexed query. Never polls; called on signals. */
 export function refreshAgentUnread(): Promise<void> {
-  inflight ??= apiGet<Unread>("/api/ai/threads/unread")
+  if (inflight) {
+    again = true;
+    return inflight;
+  }
+  inflight = apiGet<Unread>("/api/ai/threads/unread")
     .then((r) => {
       if (r.count === unread.count && JSON.stringify(r.agents) === JSON.stringify(unread.agents))
         return;
@@ -70,6 +77,10 @@ export function refreshAgentUnread(): Promise<void> {
     .catch(() => {})
     .finally(() => {
       inflight = null;
+      if (again) {
+        again = false;
+        void refreshAgentUnread();
+      }
     });
   return inflight;
 }

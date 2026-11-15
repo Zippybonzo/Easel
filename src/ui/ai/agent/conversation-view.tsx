@@ -9,6 +9,7 @@ import { useToast } from "@/ui/toast";
 import {
   type ReactNode,
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -19,7 +20,14 @@ import { AiUnavailable } from "..";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar } from "../agent-avatar";
 import { Composer, type ComposerHandle } from "./composer";
-import { type Conversation, useConversation } from "./conversation-store";
+import {
+  type AgentInfo,
+  type ChatMessage,
+  type Conversation,
+  useConversation,
+} from "./conversation-store";
+import { draftKey } from "./drafts";
+import { distanceFromEnd, readScroll, shouldSnapToEnd } from "./scroll";
 import { AgentMessage, UserMessage } from "./turn-view";
 
 /**
@@ -77,43 +85,70 @@ export const ConversationView = forwardRef<
     if (pinned.current) toBottom();
   }, [state.messages, toBottom]);
 
-  // A new message from the person always brings the view down.
-  const count = state.messages.length;
+  // Their own message, or another conversation, always brings the view down. A reply starting
+  // or a message slipping in above it does not pull someone away from what they scrolled up to.
+  const seen = useRef({ threadId: state.threadId, messages: state.messages });
   useLayoutEffect(() => {
+    const before = seen.current;
+    seen.current = { threadId: state.threadId, messages: state.messages };
+    if (!shouldSnapToEnd(before, seen.current)) return;
     pinned.current = true;
     setAway(false);
     toBottom();
-  }, [count, state.threadId, toBottom]);
+  }, [state.messages, state.threadId, toBottom]);
 
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    pinned.current = distance < 48;
-    setAway(distance > 160);
+    const next = readScroll(distanceFromEnd(el));
+    pinned.current = next.pinned;
+    setAway((was) => (was === next.away ? was : next.away));
   };
 
-  const saveAsPage = async (messageId: string) => {
-    if (!state.threadId) return;
-    try {
-      const page = await apiPost<{ id: string; title: string }>(
-        `/api/ai/threads/${state.threadId}/save`,
-        { messageId },
-      );
-      window.dispatchEvent(new Event("easel:sidebar-refresh"));
-      toast(`Saved as “${page.title}”`, {
-        tone: "success",
-        action: { label: "Open", onClick: () => onNavigate(`/${page.id}`) },
-      });
-    } catch (error) {
-      toast(
-        error instanceof ApiError ? error.message : "Couldn’t save that as a page. Try again.",
-        {
-          tone: "error",
-        },
-      );
-    }
-  };
+  // Content that grows without a message arriving (a tool step opening, markdown settling)
+  // keeps the end in view while following, and never otherwise.
+  useEffect(() => {
+    const el = scroller.current?.firstElementChild;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (pinned.current) toBottom();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [toBottom]);
+
+  const retry = useCallback(() => conversation.retry(), [conversation]);
+  // Rows are memoised: a handler that changed identity on every token would redraw them all.
+  const navigateRef = useRef(onNavigate);
+  navigateRef.current = onNavigate;
+  const navigate = useCallback((url: string) => navigateRef.current(url), []);
+  const threadIdRef = useRef(state.threadId);
+  threadIdRef.current = state.threadId;
+  const saveAsPage = useCallback(
+    async (messageId: string) => {
+      const threadId = threadIdRef.current;
+      if (!threadId) return;
+      try {
+        const page = await apiPost<{ id: string; title: string }>(
+          `/api/ai/threads/${threadId}/save`,
+          { messageId },
+        );
+        window.dispatchEvent(new Event("easel:sidebar-refresh"));
+        toast(`Saved as “${page.title}”`, {
+          tone: "success",
+          action: { label: "Open", onClick: () => navigate(`/${page.id}`) },
+        });
+      } catch (error) {
+        toast(
+          error instanceof ApiError ? error.message : "Couldn’t save that as a page. Try again.",
+          {
+            tone: "error",
+          },
+        );
+      }
+    },
+    [toast, navigate],
+  );
 
   const blocked = !ai.enabled && ai.reason !== "over_budget";
   const overBudget = ai.reason === "over_budget";
@@ -150,35 +185,24 @@ export const ConversationView = forwardRef<
           ) : null}
           {state.agent && state.threadId ? <AgentThreadBar agent={state.agent} /> : null}
           {!state.messages.length && state.status !== "loading" && !state.loadError ? empty : null}
-          {state.messages.map((message, index) =>
-            message.role === "user" ? (
-              <UserMessage key={message.id} turn={message.turn} />
-            ) : (
-              <AgentMessage
+          {state.messages.map((message, index) => {
+            const isLast = index === state.messages.length - 1;
+            return (
+              <MessageRow
                 key={message.id}
-                turn={message.turn}
-                streaming={!!message.streaming}
-                last={index === state.messages.length - 1}
+                message={message}
+                last={isLast}
+                canRetry={isLast && !working && index > 0}
+                canSaveSkill={!!state.threadId && !state.agent && index >= 3}
                 agent={state.agent}
-                onNavigate={onNavigate}
-                onRetry={
-                  index === state.messages.length - 1 && !working && index > 0
-                    ? () => conversation.retry()
-                    : undefined
-                }
-                onSaveAsSkill={
-                  state.threadId && !state.agent && index >= 3
-                    ? () => onNavigate(`${skillsHref}?fromThread=${state.threadId}`)
-                    : undefined
-                }
-                onSaveAsPage={
-                  state.threadId && !message.id.startsWith("a-")
-                    ? () => void saveAsPage(message.id)
-                    : undefined
-                }
+                threadId={state.threadId}
+                skillsHref={skillsHref}
+                onNavigate={navigate}
+                onRetry={retry}
+                onSaveAsPage={saveAsPage}
               />
-            ),
-          )}
+            );
+          })}
         </div>
       </div>
       <div className={cn("relative shrink-0 pb-3", variant === "panel" ? "px-3" : "px-4 sm:px-6")}>
@@ -198,6 +222,13 @@ export const ConversationView = forwardRef<
           </button>
         ) : null}
         <div className={cn(variant === "page" && "mx-auto max-w-[720px]")}>
+          {state.reconnecting || (!online && working) ? (
+            <p className="ai-rise mb-2 px-1 text-[12px] text-[var(--text-secondary)]" role="status">
+              {online
+                ? "Connection lost. Picking the reply back up…"
+                : "You’re offline. The reply carries on and will catch up when you’re back."}
+            </p>
+          ) : null}
           {blocked ? (
             <AiUnavailable className="py-4" />
           ) : (
@@ -205,10 +236,6 @@ export const ConversationView = forwardRef<
               {overBudget ? (
                 <p className="mb-2 px-1 text-[12px] text-[var(--text-secondary)]">
                   This month’s AI budget is used up. It resets on the 1st.
-                </p>
-              ) : !online ? (
-                <p className="mb-2 px-1 text-[12px] text-[var(--text-secondary)]">
-                  You’re offline. Messages will send once you’re back.
                 </p>
               ) : null}
               <Composer
@@ -220,6 +247,12 @@ export const ConversationView = forwardRef<
                 agentName={state.agent?.name ?? null}
                 autoFocus={autoFocus}
                 disabled={overBudget || !online}
+                disabledReason={
+                  overBudget
+                    ? "This month’s AI budget is used up"
+                    : "You’re offline. Your message is kept."
+                }
+                draftKey={draftKey(state.threadId, state.agent?.id ?? null)}
                 onEscape={onEscape}
                 flat={variant === "panel"}
               />
@@ -228,6 +261,51 @@ export const ConversationView = forwardRef<
         </div>
       </div>
     </div>
+  );
+});
+
+/**
+ * One message. Memoised on what it shows, so a long conversation does not redraw every turn on
+ * every token of the reply that is still arriving: only the last one changes.
+ */
+const MessageRow = memo(function MessageRow({
+  message,
+  last,
+  canRetry,
+  canSaveSkill,
+  agent,
+  threadId,
+  skillsHref,
+  onNavigate,
+  onRetry,
+  onSaveAsPage,
+}: {
+  message: ChatMessage;
+  last: boolean;
+  canRetry: boolean;
+  canSaveSkill: boolean;
+  agent: AgentInfo | null;
+  threadId: string | null;
+  skillsHref: string;
+  onNavigate: (url: string) => void;
+  onRetry: () => void;
+  onSaveAsPage: (messageId: string) => Promise<void>;
+}) {
+  if (message.role === "user") return <UserMessage turn={message.turn} />;
+  const saveable = !!threadId && !message.id.startsWith("a-");
+  return (
+    <AgentMessage
+      turn={message.turn}
+      streaming={!!message.streaming}
+      last={last}
+      agent={agent}
+      onNavigate={onNavigate}
+      onRetry={canRetry ? onRetry : undefined}
+      onSaveAsSkill={
+        canSaveSkill ? () => onNavigate(`${skillsHref}?fromThread=${threadId}`) : undefined
+      }
+      onSaveAsPage={saveable ? () => void onSaveAsPage(message.id) : undefined}
+    />
   );
 });
 

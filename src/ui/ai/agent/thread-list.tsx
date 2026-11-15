@@ -6,9 +6,16 @@ import { useConfirm } from "@/ui/confirm";
 import { MessageSquare, MoreHorizontal, Pencil, Search, Trash2 } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useWorkspace } from "../../app/providers";
 import { AgentAvatar } from "../agent-avatar";
-import { announceThreadsChanged, onThreadsChanged } from "./conversation-store";
+import { AiMark } from "../mark";
+import {
+  announceThreadsChanged,
+  liveThreadIds,
+  onThreadsChanged,
+  subscribeLive,
+} from "./conversation-store";
 
 /**
  * The person's conversations: search, open, rename and delete. Threads an agent started are
@@ -76,6 +83,32 @@ export function useThreads(query: string, limit = 30) {
     return () => clearTimeout(timer);
   }, [load, query]);
   useEffect(() => onThreadsChanged(() => void load()), [load]);
+  // A background run or a watcher writes to a conversation with nobody here to say so. Coming
+  // back to the tab, or the workspace hearing about a new notification (which is how an agent
+  // reaching out announces itself), refreshes the order and the unread dots.
+  const { unreadCount } = useWorkspace();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    void load();
+  }, [unreadCount, load]);
+  useEffect(() => {
+    let last = Date.now();
+    const onBack = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 5_000) return;
+      last = Date.now();
+      void load();
+    };
+    document.addEventListener("visibilitychange", onBack);
+    window.addEventListener("focus", onBack);
+    return () => {
+      document.removeEventListener("visibilitychange", onBack);
+      window.removeEventListener("focus", onBack);
+    };
+  }, [load]);
   return { threads, failed, names, reload: load, setThreads };
 }
 
@@ -100,6 +133,7 @@ export function ThreadList({
   const [draft, setDraft] = useState("");
   const confirm = useConfirm();
   const { toast } = useToast();
+  const working = useSyncExternalStore(subscribeLive, liveThreadIds, liveThreadIds);
 
   const rename = async (thread: ThreadRow) => {
     const title = draft.trim();
@@ -228,7 +262,15 @@ export function ThreadList({
                       {agent.name}
                     </span>
                   ) : null}
-                  {thread.unread ? (
+                  {working.has(thread.id) ? (
+                    <span
+                      className="flex h-4 w-4 shrink-0 items-center justify-center"
+                      role="img"
+                      aria-label="Working"
+                    >
+                      <AiMark size={13} working tone="violet" />
+                    </span>
+                  ) : thread.unread ? (
                     <span
                       className="h-2 w-2 shrink-0 rounded-full bg-[var(--ai)]"
                       aria-label={`${thread.unread} unread`}

@@ -216,6 +216,75 @@ export const isTimeZone = (zone: string): boolean => {
 /** The most triggers, sub-agents and tools an agent may have; the server refuses more. */
 export const AGENT_LIMITS = { triggers: 8, subAgents: 8, connections: 12 } as const;
 
+/** Where in the editor a problem is shown: the id of the section (or "name" for the title). */
+export type DraftProblem = {
+  section: "name" | "s-triggers" | "s-access" | "s-connections" | "s-agents";
+  message: string;
+};
+
+/**
+ * What would stop an agent saving, found as it is edited rather than when Save is pressed. The
+ * wording is what the person sees under the part of the form it is about.
+ */
+export function validateAgentDraft(draft: AgentDraftState): DraftProblem[] {
+  const problems: DraftProblem[] = [];
+  if (!draft.name.trim()) problems.push({ section: "name", message: "Give the agent a name." });
+  const access = draft.config.access;
+  if (access.scope === "selected" && !access.pageIds.length && !access.teamspaceIds.length)
+    problems.push({
+      section: "s-access",
+      message: "Choose at least one page or teamspace, or let it use everything it can reach.",
+    });
+  const triggers = draft.triggers;
+  if (triggers.some((t) => "databaseId" in t && !t.databaseId))
+    problems.push({
+      section: "s-triggers",
+      message: "Choose a database for the trigger that watches rows, or remove it.",
+    });
+  else if (
+    triggers.some(
+      (t) =>
+        t.type === "watch" &&
+        !t.targets.pageIds.length &&
+        !t.targets.databaseIds.length &&
+        !t.targets.teamspaceIds.length,
+    )
+  )
+    problems.push({
+      section: "s-triggers",
+      message:
+        "Choose a page, database or teamspace for the trigger that watches for changes, or remove it.",
+    });
+  else if (
+    triggers.some(
+      (t) =>
+        (t.type === "schedule" || t.type === "watch") &&
+        t.timezone?.trim() &&
+        !isTimeZone(t.timezone.trim()),
+    )
+  )
+    problems.push({
+      section: "s-triggers",
+      message: "One of the schedules has a time zone we don’t recognise. Pick one from the list.",
+    });
+  else if (triggers.length > AGENT_LIMITS.triggers)
+    problems.push({
+      section: "s-triggers",
+      message: `An agent can have up to ${AGENT_LIMITS.triggers} triggers.`,
+    });
+  if (draft.config.subAgentIds.length > AGENT_LIMITS.subAgents)
+    problems.push({
+      section: "s-agents",
+      message: `An agent can call up to ${AGENT_LIMITS.subAgents} other agents.`,
+    });
+  if (draft.config.connectionIds.length > AGENT_LIMITS.connections)
+    problems.push({
+      section: "s-connections",
+      message: `An agent can use up to ${AGENT_LIMITS.connections} connected tools.`,
+    });
+  return problems;
+}
+
 export const STATUS_LABEL: Record<string, string> = {
   running: "Running",
   done: "Done",

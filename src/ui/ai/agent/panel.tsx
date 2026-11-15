@@ -331,8 +331,11 @@ export function AgentHost({
   const opener = useRef<HTMLElement | null>(null);
 
   const close = useCallback(() => setAgentPanelOpen(false), []);
-  const launcherWorking =
-    useConversation(usePanelChat()).status === "streaming" || useAnyAgentWorking();
+  // Both hooks run on every render: `a || useB()` would skip the second while the first is true,
+  // changing the hook order the moment a reply starts and crashing the whole panel.
+  const panelWorking = useConversation(usePanelChat()).status === "streaming";
+  const anyWorking = useAnyAgentWorking();
+  const launcherWorking = panelWorking || anyWorking;
   const pathname = usePathname();
 
   // Focus goes back to whatever opened the panel.

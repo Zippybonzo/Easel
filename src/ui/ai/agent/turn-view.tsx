@@ -18,7 +18,7 @@ import {
 } from "@/ui/icons";
 import { Tooltip } from "@/ui/tooltip";
 import { useRouter } from "next/navigation";
-import { type ReactNode, memo, useCallback, useMemo, useState } from "react";
+import { type ReactNode, memo, useCallback, useId, useMemo, useState } from "react";
 import { AiMark, AiMarkdown, AiThinking } from "..";
 import { AgentAvatar } from "../agent-avatar";
 import type { AgentInfo } from "./conversation-store";
@@ -41,7 +41,7 @@ import {
 // ---------------------------------------------------------------------------------------------
 // The person's message
 
-export function UserMessage({ turn }: { turn: UserTurn }) {
+export const UserMessage = memo(function UserMessage({ turn }: { turn: UserTurn }) {
   const chips: ReactNode[] = [];
   if (turn.skill)
     chips.push(
@@ -81,7 +81,7 @@ export function UserMessage({ turn }: { turn: UserTurn }) {
       </div>
     </div>
   );
-}
+});
 
 export function ContextChip({
   icon,
@@ -186,6 +186,7 @@ const ToolSteps = memo(function ToolSteps({
   live: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const listId = useId();
   const running = steps.find((s) => s.state === "running");
   const done = steps.filter((s) => s.state !== "running");
   // One step needs no disclosure; several fold into a summary once they have finished.
@@ -211,6 +212,7 @@ const ToolSteps = memo(function ToolSteps({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
+        aria-controls={listId}
         className="easel-hover -ml-1 flex min-h-6 max-w-full items-center gap-1.5 rounded-[6px] px-1 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
       >
         {running ? <StepIcon state="running" /> : <StepIcon state="done" />}
@@ -220,18 +222,28 @@ const ToolSteps = memo(function ToolSteps({
           className={cn("easel-chevron shrink-0 text-[var(--text-tertiary)]", open && "rotate-90")}
         />
       </button>
-      {open ? (
-        <ol className="mt-0.5 ml-[7px] flex flex-col gap-0.5 border-l border-[var(--border)] pl-3 easel-fade">
-          {steps.map((step) => (
-            <li key={step.id} className="flex min-h-6 items-center gap-1.5">
-              <StepIcon state={step.state} />
-              <span className="truncate">
-                {step.state === "running" ? `${step.label}…` : stepLine(step)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      ) : null}
+      {/* Always drawn and folded with the app's collapse motion, so opening it doesn't jump. */}
+      <div
+        id={listId}
+        inert={!open}
+        className={cn(
+          "grid transition-[grid-template-rows] duration-(--dur-collapse) ease-(--ease-out) [&>*]:transition-opacity [&>*]:duration-(--dur-fade)",
+          open ? "grid-rows-[1fr] [&>*]:opacity-100" : "grid-rows-[0fr] [&>*]:opacity-0",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <ol className="mt-0.5 ml-[7px] flex flex-col gap-0.5 border-l border-[var(--border)] pl-3">
+            {steps.map((step) => (
+              <li key={step.id} className="flex min-h-6 items-center gap-1.5">
+                <StepIcon state={step.state} />
+                <span className="truncate">
+                  {step.state === "running" ? `${step.label}…` : stepLine(step)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
     </div>
   );
 });
@@ -431,7 +443,7 @@ const FINISH_NOTES: Partial<Record<NonNullable<AgentTurn["finish"]>, string>> = 
   length: "The answer hit its length limit. Ask it to continue.",
 };
 
-export function AgentMessage({
+export const AgentMessage = memo(function AgentMessage({
   turn,
   streaming,
   last,
@@ -614,4 +626,4 @@ export function AgentMessage({
       ) : null}
     </div>
   );
-}
+});

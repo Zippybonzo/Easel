@@ -123,6 +123,32 @@ export function EmbeddedAgent({ agentId, pageId, editable, onPick }: EmbeddedAge
   const abort = useRef<AbortController | null>(null);
   const usable = ai.enabled && ai.can("customAgents");
 
+  /** Shows the last exchange of the person's continuing thread with this agent, if they have one. */
+  const resume = useCallback(async (id: string, current: () => boolean) => {
+    try {
+      const { threadId: found } = await apiGet<{ threadId: string | null }>(
+        `/api/ai/agents/${id}/conversation`,
+      );
+      if (!found || !current()) return;
+      const data = await apiGet<{
+        messages: (
+          | { role: "user"; turn: { text: string } }
+          | { role: "assistant"; turn: AgentTurn }
+        )[];
+      }>(`/api/ai/threads/${found}`);
+      if (!current()) return;
+      const reply = [...data.messages].reverse().find((m) => m.role === "assistant");
+      const question = [...data.messages].reverse().find((m) => m.role === "user");
+      setThreadId(found);
+      if (reply?.role === "assistant" && question?.role === "user") {
+        setAsked(question.turn.text);
+        setTurn(reply.turn);
+      }
+    } catch {
+      // Starting fresh is always possible; the server still continues the thread.
+    }
+  }, []);
+
   useEffect(() => {
     setTurn(null);
     setThreadId(null);
@@ -139,6 +165,9 @@ export function EmbeddedAgent({ agentId, pageId, editable, onPick }: EmbeddedAge
         if (!live) return;
         setAgent(r.agent);
         setState(r.agent.archived ? "missing" : "ready");
+        // An agent with one continuing thread picks up where the person left off, rather than
+        // looking as if it has never heard from them (the server continues it either way).
+        if (r.agent.config.conversation === "continuous") void resume(agentId, () => live);
       })
       .catch((e) => {
         if (!live) return;
@@ -149,7 +178,7 @@ export function EmbeddedAgent({ agentId, pageId, editable, onPick }: EmbeddedAge
     return () => {
       live = false;
     };
-  }, [agentId, usable]);
+  }, [agentId, usable, resume]);
   useEffect(() => () => abort.current?.abort(), []);
 
   const ask = useCallback(

@@ -31,6 +31,12 @@ export type StreamOutcome = {
   usage: AiUsage | null;
   finish: Extract<AiStreamEvent, { t: "done" }>["finish"] | "error" | "aborted" | "idle";
   error: { code: string; message: string } | null;
+  /**
+   * The connection ended before the stream said it was finished (a dropped network, a tab that
+   * was asleep). The work may well still be running on the server, so a caller that can
+   * re-join should, rather than treat what arrived as the whole answer.
+   */
+  dropped: boolean;
 };
 
 export async function streamAi(
@@ -38,7 +44,13 @@ export async function streamAi(
   body: unknown,
   { signal, onEvent, method = "POST" }: StreamOptions,
 ): Promise<StreamOutcome> {
-  const outcome: StreamOutcome = { text: "", usage: null, finish: "stop", error: null };
+  const outcome: StreamOutcome = {
+    text: "",
+    usage: null,
+    finish: "stop",
+    error: null,
+    dropped: false,
+  };
   let res: Response;
   try {
     res = await fetch(url, {
@@ -71,6 +83,7 @@ export async function streamAi(
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let ended = false;
   const handle = (line: string) => {
     if (!line.startsWith("data:")) return;
     let event: AiStreamEvent;
@@ -81,9 +94,11 @@ export async function streamAi(
     }
     if (event.t === "text") outcome.text += event.v;
     else if (event.t === "done") {
+      ended = true;
       outcome.usage = event.usage;
       outcome.finish = event.finish;
     } else if (event.t === "error") {
+      ended = true;
       outcome.finish = "error";
       outcome.error = { code: event.code, message: event.message };
     }
@@ -103,10 +118,13 @@ export async function streamAi(
       }
     }
     if (buffer.trim()) handle(buffer.trim());
+    // A stream that simply stops, with no `done` or `error`, was cut off.
+    if (!ended) outcome.dropped = true;
   } catch (error) {
     if ((error as Error)?.name === "AbortError" || signal?.aborted)
       return { ...outcome, finish: "aborted" };
     outcome.finish = "error";
+    outcome.dropped = true;
     outcome.error = { code: "network", message: "The connection dropped. Try again." };
   }
   return outcome;

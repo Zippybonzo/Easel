@@ -40,6 +40,8 @@ export type AiPromptBoxProps = {
   /** Keep sending available while `working` (a message the agent reads mid-reply). */
   sendWhileWorking?: boolean;
   disabled?: boolean;
+  /** Keep the box editable but hold sending (offline, over budget): nothing typed is lost. */
+  sendDisabled?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
   /** Rows the box starts at and the most it grows to before scrolling. */
@@ -73,6 +75,7 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
     working = false,
     sendWhileWorking = false,
     disabled = false,
+    sendDisabled = false,
     placeholder = "Ask anything…",
     autoFocus,
     minRows = 1,
@@ -128,7 +131,10 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
   }, [autoFocus]);
 
   const canSend =
-    !disabled && (!working || sendWhileWorking) && (allowEmpty || value.trim().length > 0);
+    !disabled &&
+    !sendDisabled &&
+    (!working || sendWhileWorking) &&
+    (allowEmpty || value.trim().length > 0);
   // Typing while it works turns the stop button into send; clearing the box brings stop back.
   const sending = working && sendWhileWorking && value.trim().length > 0;
 
