@@ -450,7 +450,13 @@ function Loaded({
                   setActive(0);
                   scrollRef.current?.scrollTo({ top: 0 });
                 }}
-                options={SORTS.map((s) => ({ value: s.value, label: s.label }))}
+                options={SORTS.filter(
+                  // With nothing typed there is nothing to match: the default order is newest.
+                  (s) => s.value !== "newest" || !!filters.query.trim(),
+                ).map((s) => ({
+                  value: s.value,
+                  label: s.value === "relevance" && !filters.query.trim() ? "Newest" : s.label,
+                }))}
                 className="h-6 text-[12px] text-[var(--text-secondary)]"
               />
             </span>
@@ -798,9 +804,9 @@ function ModelRow({
   onToggle: () => void;
 }) {
   const perImage = model.imageOut && !model.completionPrice ? imageCost(model) : null;
-  const priceIn = model.free ? "—" : formatTokenPrice(model.promptPrice);
+  const priceIn = model.free ? "$0" : formatTokenPrice(model.promptPrice);
   const priceOut = model.free
-    ? "—"
+    ? "$0"
     : perImage !== null
       ? `${formatDollars(perImage)}/img`
       : formatTokenPrice(model.completionPrice);

@@ -82,7 +82,7 @@ export const POST = route(async (request, { params }: Params) => {
   const { agentId } = await params;
   const ctx = await requireWorkspaceContext();
   const ai = await requireAi(ctx, "customAgents");
-  const input: { prompt?: string } = await parseBody(request, runBody).catch(() => ({}));
+  const input = await parseBody(request, runBody).catch(() => null);
   const agent = await getAgentFor(ctx, agentId);
   if (agent.archived) throw notFound("Agent not found");
   assertMayRun(agent, { user: ctx.user, role: ctx.role });

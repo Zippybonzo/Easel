@@ -1,5 +1,6 @@
 import { newId } from "@/lib/ids";
 import { HOOK_PREFIX, hashHookToken } from "@/server/ai/agents/store";
+import { MAX_HOOK_BODY_BYTES } from "@/server/ai/agents/webhook";
 import { type RouteContext, clientIp, json, route } from "@/server/api/handler";
 import { all } from "@/server/db/client";
 import { enqueue } from "@/server/queue/producer";

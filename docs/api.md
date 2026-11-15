@@ -180,6 +180,71 @@ the template's defaults; an empty list gives only the core properties. A feature
 properties, sample values and any views that need it, and features that depend on another one
 are dropped unless that one is on too.
 
+## AI
+
+Only where AI is on for the workspace (see [ai.md](ai.md)). Requests signed with a personal
+token also need **Agent API and MCP** switched on in Settings → AI; a token can never do more
+than its owner could do in the app.
+
+```
+POST   /api/ai/v1/responses                 run Easel Agent or a custom agent (JSON, or SSE with stream: true)
+GET    /api/ai/v1/agents                    the custom agents the caller can run
+POST   /api/mcp                             Easel as an MCP server (JSON-RPC over HTTP)
+
+GET    /api/ai/status                       what AI can do for the caller
+POST   /api/ai/threads/:id|new/messages     send a message, stream the reply       GET /api/ai/threads
+POST   /api/ai/write                        writing tools (stream)                 POST /api/ai/image
+POST   /api/ai/autofill                     fill AI properties                     POST /api/ai/formula
+GET/POST /api/ai/agents                     GET/PATCH/DELETE /api/ai/agents/:id     POST /api/ai/agents/:id/run
+POST   /api/ai/hooks/:token                 a custom agent's webhook trigger (no session; the token is the secret)
+GET/POST /api/ai/skills                     GET/POST /api/ai/connections
+GET/PATCH /api/workspace/ai                 GET /api/workspace/ai/usage  /activity  (admin)
+```
+
+### Running an agent from your own code
+
+```bash
+curl https://easel.example.com/api/ai/v1/responses \
+  -H "Authorization: Bearer easel_…" -H "content-type: application/json" \
+  -d '{"input": "Summarise what changed in the Launch teamspace this week"}'
+```
+
+| Field | |
+|---|---|
+| `input` | what to ask or tell the agent (required) |
+| `agent` | a custom agent's id; leave out for Easel Agent |
+| `thread` | continue this conversation; leave out to start one |
+| `model` | one of the models the workspace offers; leave out for the default |
+| `mode` | `ask` (default) or `research` |
+| `page` | a page the request is about |
+| `stream` | `true` for `text/event-stream`; default `false` |
+
+The reply is `{ thread, run, model, output, sources, artifacts, steps, finish, usage }`. `output`
+is markdown; `sources` are the pages and links it cited by number; `artifacts` are the pages,
+databases and rows it made; `usage.costMicros` is what the run cost in millionths of a dollar.
+Pass `thread` back to continue. The conversation also appears in the token owner's history in
+the app, so a person can pick it up where your code left off.
+
+With `stream: true` each `data:` line is one event: `text` (a piece of the answer), `tool` (a
+step starting or finishing), `cite`, `artifact`, `meta` (ids and the model), and a final `done`
+with the usage, or `error`. The agent needs a token with the `write` scope, because it may
+change the workspace.
+
+### MCP
+
+`POST /api/mcp` speaks the Model Context Protocol over HTTP, so Claude, ChatGPT, Cursor or an
+agent of your own can read and write the workspace. Point the client at
+`https://<your domain>/api/mcp` with the header `Authorization: Bearer easel_…`.
+
+It offers the same tools Easel Agent uses (search, read a page, list pages, query a database,
+read comments and history, create and edit pages, create databases, add and update rows), each
+checked against the token owner's permissions and the workspace's AI permissions. A token
+without the `write` scope gets the read-only tools. Nothing here runs a model, so the server
+itself costs no tokens; changes made through it are listed in Settings → AI → Activity.
+
+The server is stateless: every call is one request, there is no session and no server-sent
+stream (`GET` answers 405, which the transport allows).
+
 ## Rate limits
 
 | Endpoint | Limit |
@@ -189,6 +254,10 @@ are dropped unless that one is on too.
 | `POST /api/files/presign` | 120 per minute per user |
 | `GET /api/bookmark` | 60 per minute per user |
 | `GET /api/places` | 30 per minute per user |
+| `POST /api/mcp` | 240 per minute per user |
+| `POST /api/ai/autofill` | 30 per minute per user |
+| `POST /api/ai/formula` | 20 per minute per user |
+| `POST /api/ai/hooks/:token` | per agent, see docs/ai.md |
 
 
 ## Webhooks
