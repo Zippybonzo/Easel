@@ -70,8 +70,8 @@ describe("runAgent", () => {
     expect(result.status).toBe("done");
     expect(result.usage).toMatchObject({ promptTokens: 120, completionTokens: 8, costMicros: 400 });
     expect(fake.requests).toHaveLength(1);
-    // No tools offered: no tool definitions sent at all.
-    expect(fake.requests[0]!.body.tools).toBeUndefined();
+    // No toolsets asked for: only the always-on calculator is offered.
+    expect(fake.requests[0]!.body.tools.map((t: any) => t.function.name)).toEqual(["calculate"]);
 
     const [run] = await rows<any>(env, "SELECT * FROM ai_runs WHERE id = ?", [result.runId]);
     expect(run).toMatchObject({

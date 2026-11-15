@@ -57,6 +57,11 @@ export type ToolResult = {
   detail?: string;
   /** True when the tool failed in a way the model should see and can recover from. */
   isError?: boolean;
+  /**
+   * Pictures for the model to look at, as `data:` URLs. Tool results are text-only, so the loop
+   * attaches these as one user message right after the step's tool results.
+   */
+  images?: string[];
 };
 
 export type AgentTool = {

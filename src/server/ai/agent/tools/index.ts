@@ -2,6 +2,7 @@ import type { AgentToolset } from "../../../db/schema";
 import type { ResolvedAi } from "../../config";
 import type { SkillDTO } from "../../skills";
 import type { AgentActor, AgentTool } from "../types";
+import { capabilityTools } from "./capabilities";
 import { addCommentTool } from "./comments";
 import { searchMessagesTool } from "./messages";
 import { generateImageTool, notifyTool, useSkillTool } from "./misc";
@@ -38,6 +39,8 @@ export function builtinTools(input: {
   actor: AgentActor;
   toolsets: AgentToolset[];
   skills?: SkillDTO[];
+  /** The run's model can look at images, which is what offers `view_image`. */
+  vision?: boolean;
 }): { tools: AgentTool[]; webSearch: boolean } {
   const { ai, actor } = input;
   // Guests never get the agent; a run on their behalf can do nothing.
@@ -79,6 +82,8 @@ export function builtinTools(input: {
   if (input.skills?.length) tools.push(useSkillTool(input.skills));
 
   const webSearch = want.has("web") && p.webSearch && ai.grant.caps.webSearch;
+  // Awareness tools (web pages, images, arithmetic, recent changes, people) come last.
+  tools.push(...capabilityTools({ ai, want, webSearch, vision: !!input.vision }));
   return { tools, webSearch };
 }
 
