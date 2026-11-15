@@ -1,4 +1,5 @@
 import { canReadFile, fileIdsInBlocks, fileObjectKey, getFile, getObject } from "../../../files";
+import { UNKNOWN_URL_MESSAGE } from "../known-urls";
 import type { AgentTool, ToolContext } from "../types";
 import { ToolError, canReachPage, requirePageAccess } from "./access";
 import { cleanBlockId, flattenBlocks, pageBlocks } from "./content";
@@ -162,6 +163,8 @@ export function viewImageTool(options: { files: boolean; web: boolean }): AgentT
           if (!options.web) throw new ToolError("Web access is turned off in this workspace.");
           if (!ctx.ai.settings.permissions.webSearch || !ctx.ai.grant.caps.webSearch)
             throw new ToolError("Web access is turned off in this workspace.");
+          if (ctx.knownUrls && !ctx.knownUrls.has(address))
+            throw new ToolError(UNKNOWN_URL_MESSAGE);
           const fetched = await fetchPublicBytes(address, {
             accept: "image/png,image/jpeg,image/webp,image/gif",
             allow: (type) => IMAGE_TYPES.has(type),

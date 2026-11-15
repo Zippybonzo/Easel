@@ -19,6 +19,7 @@ import {
 import { type SkillDTO, listSkills } from "../skills";
 import { monthSpendMicros } from "../usage";
 import { TOOL_RESULT_CAP, capText } from "./context";
+import { KnownUrls } from "./known-urls";
 import { buildSystemPrompt, humanDate, safeTimeZone } from "./prompt";
 import { ToolError, builtinTools } from "./tools";
 import { loadPageRef } from "./tools/access";
@@ -204,7 +205,15 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
 
   const queue = new EventQueue();
   const cites = new Map<string, number>();
+  // What this run may open on the web: what people, tools and the workspace wrote, never what
+  // a model wrote. A sub-agent's prompt and another agent's message are a model's words.
+  const knownUrls = new KnownUrls();
+  if (input.trigger !== "subagent" && input.trigger !== "message") knownUrls.addText(input.prompt);
+  knownUrls.addText(input.instructions);
+  knownUrls.addText(ai.settings.instructions);
+  knownUrls.addMessages(input.history);
   const ctx: ToolContext = {
+    knownUrls,
     ai,
     actor,
     workspaceId: ai.workspaceId,
@@ -321,6 +330,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       // Anything the person added since the last step goes in as a fresh message, so the model
       // can change course now rather than after it has finished what it was doing.
       for (const text of input.interjections?.() ?? []) {
+        knownUrls.addText(text);
         messages.push({
           role: "user",
           content: `The person sent this while you were working. Take it into account from here:\n\n${text}`,
@@ -363,6 +373,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
               yield { t: "reasoning", v: event.delta };
             } else if (event.type === "citation") {
               produced = true;
+              knownUrls.add(event.url);
               ctx.cite?.({ url: event.url, title: event.title });
               while (queue.size) yield queue.take() as AiStreamEvent;
             } else if (event.type === "done") {
@@ -526,6 +537,9 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
         try {
           const out = await tool.run(args, { ...ctx, emit });
           const content = capText(out.content || "(no output)", TOOL_RESULT_CAP);
+          // Links in what a tool read (a page, a row, a search result, a fetched page) may be
+          // followed; only what the model itself sees counts, so it's taken after the cap.
+          knownUrls.addText(content);
           queue.push(toolEvent(call, tool, args, out.isError ? "error" : "done", out.detail));
           return {
             ...base,

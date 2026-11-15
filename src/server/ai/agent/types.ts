@@ -3,6 +3,7 @@ import type { SessionUser } from "../../auth/session";
 import type { AgentToolset, AiRunStatus, AiRunTrigger, WorkspaceRole } from "../../db/schema";
 import type { ResolvedAi } from "../config";
 import type { ChatMessage } from "../openrouter";
+import type { KnownUrls } from "./known-urls";
 
 /**
  * The contract between the agent loop (run.ts), the things that give it tools (workspace tools,
@@ -48,6 +49,11 @@ export type ToolContext = {
    * build a context by hand (tests, sub-agents) need not supply it; tools fall back to no number.
    */
   cite?: (source: { pageId?: string; url?: string; title: string; icon?: unknown }) => number;
+  /**
+   * Links this run has seen where it may trust them (see `known-urls.ts`). `read_url` and
+   * `view_image` open only these. Unset outside the loop (a test calling a tool directly).
+   */
+  knownUrls?: KnownUrls;
 };
 
 export type ToolResult = {

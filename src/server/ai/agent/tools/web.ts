@@ -1,5 +1,6 @@
 import { AppError } from "@/lib/errors";
 import { assertPublicHttpUrl } from "../../../safe-fetch";
+import { UNKNOWN_URL_MESSAGE } from "../known-urls";
 import type { AgentTool, ToolContext } from "../types";
 import { ToolError } from "./access";
 
@@ -441,6 +442,7 @@ export const readUrlTool: AgentTool = {
           : "That isn’t a web address.",
       );
     }
+    if (ctx.knownUrls && !ctx.knownUrls.has(requested)) throw new ToolError(UNKNOWN_URL_MESSAGE);
     const start = Math.max(0, Math.trunc(Number(args.start) || 0));
 
     let page = cache.get(normal);
