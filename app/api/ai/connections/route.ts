@@ -1,5 +1,10 @@
-import { connectionInputSchema, createConnection, listConnections, toConnectionDTO } from "@/server/ai/connections/store";
 import { requireAi } from "@/server/ai/config";
+import {
+  connectionInputSchema,
+  createConnection,
+  listConnections,
+  toConnectionDTO,
+} from "@/server/ai/connections/store";
 import { json, parseBody, route } from "@/server/api/handler";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 

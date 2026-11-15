@@ -1,6 +1,11 @@
 "use client";
 
-import { type SuggestionSet, addSuggestions, resolveSuggestion, useSuggestions } from "@/ai/suggestions";
+import {
+  type SuggestionSet,
+  addSuggestions,
+  resolveSuggestion,
+  useSuggestions,
+} from "@/ai/suggestions";
 import type { AiSuggestedEdit } from "@/ai/types";
 import { cn } from "@/lib/cn";
 import { inlineToPlain } from "@/lib/rich-text";
@@ -290,12 +295,19 @@ export function SuggestionsLayer({
             <span className="ai-review-note">This page is locked</span>
           ) : (
             <Tooltip label="Accept all" shortcut={SUGGESTION_KEYS.acceptAll}>
-              <button type="button" className="ai-review-button ai-review-button--primary" onClick={() => resolveAll(true)}>
+              <button
+                type="button"
+                className="ai-review-button ai-review-button--primary"
+                onClick={() => resolveAll(true)}
+              >
                 Accept all
               </button>
             </Tooltip>
           )}
-          <Tooltip label={readOnly ? "Dismiss all" : "Reject all"} shortcut={SUGGESTION_KEYS.rejectAll}>
+          <Tooltip
+            label={readOnly ? "Dismiss all" : "Reject all"}
+            shortcut={SUGGESTION_KEYS.rejectAll}
+          >
             <button type="button" className="ai-review-button" onClick={() => resolveAll(false)}>
               {readOnly ? "Dismiss all" : "Reject all"}
             </button>
@@ -327,7 +339,11 @@ function SuggestionCard({
     edit.kind === "delete" ? "Remove this block" : edit.kind === "insert_after" ? "Add" : "Rewrite";
   return (
     <div
-      className={cn("ai-suggest ai-rise", current && "ai-suggest--current", stale && "ai-suggest--stale")}
+      className={cn(
+        "ai-suggest ai-rise",
+        current && "ai-suggest--current",
+        stale && "ai-suggest--stale",
+      )}
       data-kind={edit.kind}
       onMouseDown={(event) => {
         event.stopPropagation();
@@ -352,7 +368,11 @@ function SuggestionCard({
         <span className="flex-1" />
         {!stale && !readOnly ? (
           <Tooltip label="Accept" shortcut={current ? SUGGESTION_KEYS.accept : undefined}>
-            <button type="button" className="ai-suggest-button ai-suggest-button--accept" onClick={onAccept}>
+            <button
+              type="button"
+              className="ai-suggest-button ai-suggest-button--accept"
+              onClick={onAccept}
+            >
               <Check size={14} />
               Accept
             </button>
@@ -406,7 +426,10 @@ function useDevSuggestions(editor: any, pageId: string) {
           kind: "replace",
           blockId: paragraph.id,
           before,
-          after: `${before.replace(/\s+/g, " ").trim().replace(/[.!?]?$/, "")}, said more plainly and with the main point first.`,
+          after: `${before
+            .replace(/\s+/g, " ")
+            .trim()
+            .replace(/[.!?]?$/, "")}, said more plainly and with the main point first.`,
           note: "Tighter opening",
         });
       }
@@ -439,7 +462,7 @@ function useDevSuggestions(editor: any, pageId: string) {
       return set;
     };
     return () => {
-      delete w.easelSuggest;
+      w.easelSuggest = undefined;
     };
   }, [editor, pageId]);
 }

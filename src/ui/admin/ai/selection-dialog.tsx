@@ -85,6 +85,10 @@ export function ModelSelectionDialog({
         fullScreenOnMobile
         className="flex h-[min(88dvh,820px)] flex-col sm:h-[min(88vh,820px)]"
         onOpenAutoFocus={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => {
+          // With a model's details open, Escape closes those, not the whole dialog.
+          if (document.querySelector("[data-catalog-details]")) e.preventDefault();
+        }}
       >
         <DialogHeader title={title} description={description} />
         <CatalogBrowser

@@ -11,7 +11,13 @@ export default async function AgentsPage() {
   return (
     <>
       <PageChrome
-        breadcrumbs={[{ id: "ai-agents", title: "Custom agents", href: workspacePath(ctx.workspace.slug, "ai/agents") }]}
+        breadcrumbs={[
+          {
+            id: "ai-agents",
+            title: "Custom agents",
+            href: workspacePath(ctx.workspace.slug, "ai/agents"),
+          },
+        ]}
         meta={null}
       />
       <Screen>

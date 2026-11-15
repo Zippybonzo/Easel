@@ -1,6 +1,6 @@
-import { json, route, type RouteContext } from "@/server/api/handler";
-import { requireAi } from "@/server/ai/config";
 import { duplicateAgent, toAgentDTO } from "@/server/ai/agents/store";
+import { requireAi } from "@/server/ai/config";
+import { type RouteContext, json, route } from "@/server/api/handler";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 
 export const POST = route(async (_request, { params }: RouteContext<{ agentId: string }>) => {

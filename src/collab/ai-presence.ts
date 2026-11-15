@@ -1,8 +1,8 @@
 "use client";
 
+import { aiParticipants } from "@/editor/ai/cursors";
 import { useEffect, useState } from "react";
 import type { Awareness } from "y-protocols/awareness";
-import { aiParticipants } from "@/editor/ai/cursors";
 
 /**
  * The AI participants at work on a page right now (a person's writing tools, or a server-side

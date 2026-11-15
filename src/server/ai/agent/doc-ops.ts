@@ -147,7 +147,8 @@ export function applyBlockOps(
     }
     // A group left empty would be invalid; the root keeps one empty line, a nested one goes.
     if (found.parent.length === 0) {
-      if (found.parent === group) found.parent.insert(0, containers([{ type: "paragraph" }], build));
+      if (found.parent === group)
+        found.parent.insert(0, containers([{ type: "paragraph" }], build));
       else if (found.parent instanceof Y.XmlElement && found.parent.parent) {
         const holder = found.parent.parent as Y.XmlElement;
         const at = holder.toArray().indexOf(found.parent);

@@ -51,7 +51,7 @@ export function FormulaEditor({
     setAnswer(null);
     try {
       const result = await apiPost<{ formula: string; explanation: string }>("/api/ai/formula", {
-        databaseId: database.id,
+        databaseId: property.databaseId,
         propertyId: property.id,
         request,
         current: viewRef.current?.state.doc.toString() || null,

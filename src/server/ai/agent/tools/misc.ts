@@ -40,7 +40,8 @@ export const notifyTool: AgentTool = {
        LIMIT 3`,
       [ctx.workspaceId, who, who, `${who}%`],
     );
-    if (!people.length) throw new ToolError(`No one called “${str(args.person, 80)}” is in this workspace.`);
+    if (!people.length)
+      throw new ToolError(`No one called “${str(args.person, 80)}” is in this workspace.`);
     if (people.length > 1)
       throw new ToolError(
         `More than one person matches: ${people.map((p) => p.global_name || p.username).join(", ")}. Use their full name.`,
@@ -50,7 +51,9 @@ export const notifyTool: AgentTool = {
     if (args.page_id) {
       const { page } = await requirePageAccess(ctx, args.page_id, "view");
       if ((await resolvePagePermission({ id: person.id } as never, page.id)) === "none")
-        throw new ToolError(`${person.global_name || person.username} can’t open that page, so it can’t be mentioned.`);
+        throw new ToolError(
+          `${person.global_name || person.username} can’t open that page, so it can’t be mentioned.`,
+        );
       pageId = page.id;
     }
     const id = await createNotification({
@@ -139,7 +142,13 @@ export const generateImageTool: AgentTool = {
     await writeLive(ctx, page.id, [
       { op: "append", blocks: [{ type: "image", props: { url: image.url, name: image.name } }] },
     ]);
-    ctx.emit({ t: "artifact", kind: "image", id: image.fileId, title: image.name, url: pageUrl(page.id) });
+    ctx.emit({
+      t: "artifact",
+      kind: "image",
+      id: image.fileId,
+      title: image.name,
+      url: pageUrl(page.id),
+    });
     return {
       content: `Added the image to “${page.title}”.`,
       detail: `Added an image to “${page.title}”`,

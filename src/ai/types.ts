@@ -87,7 +87,8 @@ export const AI_USAGE_KIND_LABELS: Record<AiUsageKind, string> = {
 
 /**
  * A model as Easel remembers it: enough to draw a picker and estimate a price without loading
- * the OpenRouter catalog. Prices are US dollars per million tokens (per image for `image`).
+ * the OpenRouter catalog. Prices are US dollars per million tokens, except `imagePrice`, which
+ * is the estimated price of one generated image (null for models that make no images).
  */
 export type AiModelRef = {
   id: string;
@@ -117,6 +118,8 @@ export type AiCatalogModel = AiModelRef & {
   inputModalities: string[];
   outputModalities: string[];
   cacheReadPrice: number | null;
+  /** Dollars per million image-output tokens: the figure `imagePrice` is estimated from. */
+  imageTokenPrice: number | null;
   webSearchPrice: number | null;
   moderated: boolean;
   expiresAt: string | null;

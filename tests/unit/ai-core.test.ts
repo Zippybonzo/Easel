@@ -67,7 +67,13 @@ describe("catalog slimmer", () => {
         pricing: { prompt: "0.0000005", completion: "0.000003", image_output: "0.00003" },
       }),
     )!;
-    expect(image).toMatchObject({ imageOut: true, vision: true, imagePrice: 30, free: false });
+    expect(image).toMatchObject({
+      imageOut: true,
+      vision: true,
+      imageTokenPrice: 30,
+      imagePrice: 0.0387,
+      free: false,
+    });
   });
 
   it("flags models that cannot use tools", () => {

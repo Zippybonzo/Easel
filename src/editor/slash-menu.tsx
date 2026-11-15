@@ -445,7 +445,8 @@ export function buildSlashItems(
         }),
     );
 
-  if (context.ai) for (const item of aiSlashItems(editor, context.ai)) items.push(item);
+  if (context.ai)
+    for (const item of aiSlashItems(editor, context.ai)) items.push(item as unknown as SlashItem);
 
   add(
     "image",

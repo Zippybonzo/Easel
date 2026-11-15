@@ -1,5 +1,7 @@
+import { formatMicros } from "@/ai/models";
 import { adminOrNotFound } from "@/server/admin/guard";
 import { listAdminWorkspaces } from "@/server/admin/workspaces";
+import { listWorkspaceAi } from "@/server/ai/admin";
 import { all } from "@/server/db/client";
 import {
   Badge,
@@ -34,12 +36,14 @@ export default async function WorkspacesPage({
   const { q: rawQ, status } = await searchParams;
   const q = rawQ?.trim().slice(0, 100) || undefined;
   const valid = ["active", "suspended", "deleted"].includes(status ?? "") ? status : undefined;
-  const [rows, counts] = await Promise.all([
+  const [rows, counts, aiRows] = await Promise.all([
     listAdminWorkspaces({ q, status: valid }),
     all<{ status: string; n: number }>(
       "SELECT status, COUNT(*) AS n FROM workspace GROUP BY status",
     ),
+    listWorkspaceAi(),
   ]);
+  const ai = new Map(aiRows.map((r) => [r.id, r]));
   const count = Object.fromEntries(counts.map((c) => [c.status, c.n])) as Record<string, number>;
   const total = counts.reduce((sum, c) => sum + c.n, 0);
   const href = (params: { q?: string; status?: string }) => {
@@ -84,6 +88,7 @@ export default async function WorkspacesPage({
                 <Th className="hidden md:table-cell">Owner</Th>
                 <Th>Status</Th>
                 <Th className="text-right">Members</Th>
+                <Th className="hidden lg:table-cell">AI</Th>
                 <Th className="hidden text-right sm:table-cell">Pages</Th>
                 <Th className="hidden text-right sm:table-cell">Storage</Th>
                 <Th className="hidden lg:table-cell">Created</Th>
@@ -117,6 +122,16 @@ export default async function WorkspacesPage({
                     <Badge>{w.status}</Badge>
                   </Td>
                   <Td className="text-right">{formatNumber(w.members)}</Td>
+                  <Td className="hidden whitespace-nowrap lg:table-cell">
+                    {ai.get(w.id)?.enabled ? (
+                      <Link href={`/admin/workspaces/${w.id}#ai`} className={linkClass}>
+                        On · {ai.get(w.id)?.modelCount} models ·{" "}
+                        {formatMicros(ai.get(w.id)?.spendMicros ?? 0)}
+                      </Link>
+                    ) : (
+                      <span className="text-[var(--text-tertiary)]">Off</span>
+                    )}
+                  </Td>
                   <Td className="hidden text-right sm:table-cell">{formatNumber(w.pages)}</Td>
                   <Td className="hidden whitespace-nowrap text-right sm:table-cell">
                     {formatBytes(w.storage_bytes)}

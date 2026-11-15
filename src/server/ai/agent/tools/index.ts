@@ -56,7 +56,13 @@ export function builtinTools(input: {
     if (p.createPages) tools.push(createDatabaseTool);
     tools.push(addRowsTool, updateRowsTool);
   }
-  if (want.has("images") && ai.features.images && ai.models.image.length && (p.editPages || p.createPages) && !p.reviewEdits)
+  if (
+    want.has("images") &&
+    ai.features.images &&
+    ai.models.image.length &&
+    (p.editPages || p.createPages) &&
+    !p.reviewEdits
+  )
     tools.push(generateImageTool);
   if (want.has("notify")) tools.push(notifyTool);
   if (input.skills?.length) tools.push(useSkillTool(input.skills));

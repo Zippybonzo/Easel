@@ -10,9 +10,9 @@ export const GET = route(async (request) => {
     request,
     z.object({ range: z.enum(["7", "30", "90", "month"]).default("30") }),
   );
-  const window = usageRange(range);
+  const window = usageRange(range ?? "30");
   return json({
-    range,
+    range: range ?? "30",
     label: window.label,
     ...(await usageSummary(ctx.workspace.id, window.from, window.to)),
   });

@@ -1,6 +1,11 @@
 import { rateLimited } from "@/lib/errors";
 import { requireAi, requireBuilder } from "@/server/ai/config";
-import { probeConnection, testInputSchema, getConnectionForEdit, targetOf } from "@/server/ai/connections/store";
+import {
+  getConnectionForEdit,
+  probeConnection,
+  targetOf,
+  testInputSchema,
+} from "@/server/ai/connections/store";
 import { validateMcpUrl } from "@/server/ai/mcp/client";
 import { json, parseBody, route } from "@/server/api/handler";
 import { rateLimit } from "@/server/rate-limit";
@@ -15,7 +20,8 @@ export const POST = route(async (request) => {
   const ai = await requireAi(ctx, "connectors");
   if (ctx.role === "guest") requireBuilder(ai);
   const input = await parseBody(request, testInputSchema);
-  if (!(await rateLimit(`conn-test:${ctx.user.id}`, 20, 60)).ok) throw rateLimited("Slow down a moment");
+  if (!(await rateLimit(`conn-test:${ctx.user.id}`, 20, 60)).ok)
+    throw rateLimited("Slow down a moment");
   const url = validateMcpUrl(input.url).href;
   // Testing an edit to a saved connection without retyping its credential.
   let secret = input.token || null;
@@ -24,12 +30,27 @@ export const POST = route(async (request) => {
     secret = (await targetOf(saved)).secret;
   }
   const result = await probeConnection(
-    { kind: input.kind, url, secret, authHeader: input.authHeader, authScheme: input.authScheme, tool: input.tool },
+    {
+      kind: input.kind,
+      url,
+      secret,
+      authHeader: input.authHeader,
+      authScheme: input.authScheme,
+      tool: input.tool,
+    },
     request.signal,
   );
   return json(
     result.ok
-      ? { ok: true, serverName: result.serverName, tools: result.tools.map((t) => ({ name: t.name, description: t.description, readOnly: !!t.readOnly })) }
+      ? {
+          ok: true,
+          serverName: result.serverName,
+          tools: result.tools.map((t) => ({
+            name: t.name,
+            description: t.description,
+            readOnly: !!t.readOnly,
+          })),
+        }
       : { ok: false, message: result.message },
   );
 });

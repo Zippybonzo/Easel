@@ -1,6 +1,13 @@
-import { type AgentTurn, type UserTurn, emptyTurn, foldEvent, settleTurn, turnText } from "@/ui/ai/agent/parts";
 import type { AiStreamEvent } from "@/ai/types";
 import { AppError } from "@/lib/errors";
+import {
+  type AgentTurn,
+  type UserTurn,
+  emptyTurn,
+  foldEvent,
+  settleTurn,
+  turnText,
+} from "@/ui/ai/agent/parts";
 import { waitUntil } from "../../cf";
 import { first } from "../../db/client";
 import type { AgentToolset } from "../../db/schema";
@@ -19,8 +26,8 @@ import {
   setThreadTitle,
   threadHistory,
 } from "../threads";
-import { requirePageAccess } from "./tools/access";
 import { runAgent } from "./run";
+import { requirePageAccess } from "./tools/access";
 import type { AgentActor, RunResult, ToolContext } from "./types";
 
 /**
@@ -77,7 +84,10 @@ const accessCtx = (ai: ResolvedAi, actor: AgentActor): ToolContext => ({
 export async function prepareChatTurn(input: ChatTurnInput) {
   const { ai, actor } = input;
   const check = accessCtx(ai, actor);
-  let thread = input.threadId === "new" ? null : await requireThread(ai.workspaceId, actor.user.id, input.threadId);
+  let thread =
+    input.threadId === "new"
+      ? null
+      : await requireThread(ai.workspaceId, actor.user.id, input.threadId);
   const agentId = thread?.agentId ?? input.agentId ?? null;
   if (agentId && !ai.features.customAgents)
     throw new AppError("forbidden", "Custom agents are turned off in this workspace");
@@ -101,7 +111,9 @@ export async function prepareChatTurn(input: ChatTurnInput) {
   // What the model reads: the request, with what the person attached spelled out.
   const context: string[] = [];
   if (selection)
-    context.push(`Text the person selected${page ? ` on “${page.title}”` : ""}:\n"""\n${selection}\n"""`);
+    context.push(
+      `Text the person selected${page ? ` on “${page.title}”` : ""}:\n"""\n${selection}\n"""`,
+    );
   if (mentions.length)
     context.push(
       `Pages the person pointed to: ${mentions.map((m) => `“${m.title}” (id ${m.id})`).join(", ")}.`,
@@ -152,6 +164,12 @@ export async function* streamChatTurn(
   let turn: AgentTurn = emptyTurn();
   let result: RunResult | null = null;
   let model = prepared.model ?? "";
+  let savedId: string | null = null;
+  // A new conversation's title is written from the request alongside the reply, so it is
+  // ready the moment the answer ends rather than a round trip later.
+  const titleWork = prepared.isNew
+    ? generateTitle(ai, actor.user.id, input.prompt, "").catch(() => null)
+    : null;
   try {
     const run = agentId
       ? runCustomAgent({
@@ -210,20 +228,24 @@ export async function* streamChatTurn(
       threadId: thread.id,
       workspaceId: ai.workspaceId,
       turn,
-      context: result?.context ?? (turnText(turn) ? [{ role: "assistant", content: turnText(turn) }] : []),
+      context:
+        result?.context ?? (turnText(turn) ? [{ role: "assistant", content: turnText(turn) }] : []),
       model,
       runId: result?.runId ?? null,
     });
     // A closed stream can't wait for the write; the isolate finishes it.
     if (signal.aborted) waitUntil(save.catch((e) => console.error("save reply failed", e)));
-    else await save.catch((e) => console.error("save reply failed", e));
+    else
+      savedId = await save.catch((e) => {
+        console.error("save reply failed", e);
+        return null;
+      });
   }
+  // The stored id of the reply, for "Save as page".
+  if (savedId) yield { t: "meta", messageId: savedId, ...(result ? { runId: result.runId } : {}) };
 
   if (prepared.isNew && !signal.aborted) {
-    const answer = turnText(turn);
-    const title =
-      (answer ? await generateTitle(ai, actor.user.id, input.prompt, answer) : null) ??
-      fallbackTitle(input.prompt);
+    const title = (await titleWork) ?? fallbackTitle(input.prompt);
     await setThreadTitle(thread.id, title);
     yield { t: "meta", threadId: thread.id, title };
   } else if (prepared.isNew) {

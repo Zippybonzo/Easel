@@ -1,5 +1,6 @@
 "use client";
 
+import { useAi } from "@/ai/context";
 import { alt, isMac, mod, shift } from "@/lib/keyboard";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/ui/dialog";
 import { NEW_PAGE_KEYS } from "./new-page-key";
@@ -8,7 +9,7 @@ import { NEW_PAGE_KEYS } from "./new-page-key";
 export const OPEN_SHORTCUTS_EVENT = "easel:open-shortcuts";
 export const openShortcutsHelp = () => window.dispatchEvent(new Event(OPEN_SHORTCUTS_EVENT));
 
-type Row = { label: string; keys: string[][] };
+type Row = { label: string; keys: string[][]; ai?: boolean };
 
 /** "Turn into": ⌘⌥ and a digit on a Mac, Ctrl+Shift and a digit elsewhere. */
 const turnInto = (...digits: string[]) =>
@@ -32,6 +33,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       { label: "Switch between light and dark", keys: [["Mod", "Shift", "L"]] },
       { label: "Undo the last action", keys: [["Mod", "Z"]] },
       { label: "Keyboard shortcuts", keys: [["Mod", "/"], ["?"]] },
+      { label: "Ask Easel Agent", keys: [["Mod", "J"]], ai: true },
     ],
   },
   {
@@ -133,6 +135,7 @@ export function ShortcutsHelp({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const agent = useAi().can("agent");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent maxWidth={560}>
@@ -144,19 +147,21 @@ export function ShortcutsHelp({
                 {group.title}
               </h3>
               <dl className="flex flex-col">
-                {group.rows.map((row) => (
-                  <div
-                    key={row.label}
-                    className="flex min-h-8 items-center justify-between gap-4 border-b border-[var(--border)] py-1 last:border-b-0"
-                  >
-                    <dt className="min-w-0 text-[14px] [text-wrap:pretty]">{row.label}</dt>
-                    <dd className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                      {row.keys.map((keys) => (
-                        <Combo key={keys.join("+")} keys={keys} />
-                      ))}
-                    </dd>
-                  </div>
-                ))}
+                {group.rows
+                  .filter((row) => agent || !row.ai)
+                  .map((row) => (
+                    <div
+                      key={row.label}
+                      className="flex min-h-8 items-center justify-between gap-4 border-b border-[var(--border)] py-1 last:border-b-0"
+                    >
+                      <dt className="min-w-0 text-[14px] [text-wrap:pretty]">{row.label}</dt>
+                      <dd className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                        {row.keys.map((keys) => (
+                          <Combo key={keys.join("+")} keys={keys} />
+                        ))}
+                      </dd>
+                    </div>
+                  ))}
               </dl>
             </section>
           ))}

@@ -1,13 +1,13 @@
 "use client";
 
 import { useAi } from "@/ai/context";
-import { ApiError, api } from "@/lib/fetcher";
 import { cn } from "@/lib/cn";
+import { ApiError, api } from "@/lib/fetcher";
 import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking, ModelPicker } from "@/ui/ai";
 import { Check, CornerDownRight, RotateCcw, X } from "@/ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { undoBoundary } from "../insert-lines";
 import type { Awareness } from "y-protocols/awareness";
+import { undoBoundary } from "../insert-lines";
 import type { AiOpenRequest } from "./controller";
 import { clearAiCursor, newSessionKey, showAiCursorAt } from "./live";
 

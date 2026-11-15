@@ -26,7 +26,14 @@ const MAX_TOOL_PAGES = 5;
 export class McpError extends Error {
   constructor(
     message: string,
-    readonly kind: "http" | "rpc" | "timeout" | "protocol" | "too_large" | "network" | "unauthorized",
+    readonly kind:
+      | "http"
+      | "rpc"
+      | "timeout"
+      | "protocol"
+      | "too_large"
+      | "network"
+      | "unauthorized",
     readonly status?: number,
   ) {
     super(message);
@@ -66,9 +73,12 @@ export function validateMcpUrl(raw: string): URL {
   // Test runs talk to a fake server on this machine; nothing else gets to skip the checks.
   const loopback = test && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
   if (!loopback) assertPublicHttpUrl(url.href);
-  if (url.protocol !== "https:" && !test) throw badRequest("Tool addresses must start with https://");
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw badRequest("Expected an http(s) URL");
-  if (url.username || url.password) throw badRequest("Put the credential in the token field, not the address");
+  if (url.protocol !== "https:" && !test)
+    throw badRequest("Tool addresses must start with https://");
+  if (url.protocol !== "https:" && url.protocol !== "http:")
+    throw badRequest("Expected an http(s) URL");
+  if (url.username || url.password)
+    throw badRequest("Put the credential in the token field, not the address");
   return url;
 }
 
@@ -88,14 +98,16 @@ export async function safeFetch(
     const location = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && location) {
       await res.body?.cancel().catch(() => {});
-      if (hop >= MAX_REDIRECTS) throw new McpError("The server redirected too many times", "network");
+      if (hop >= MAX_REDIRECTS)
+        throw new McpError("The server redirected too many times", "network");
       if (res.status !== 307 && res.status !== 308)
         throw new McpError("The server redirected somewhere unexpected", "network", res.status);
       url = validateMcpUrl(new URL(location, url).href);
       if (!sameOrigin(origin, url)) {
         headers = new Headers(headers);
         headers.delete("authorization");
-        for (const name of [...headers.keys()]) if (/key|token|secret|auth/i.test(name)) headers.delete(name);
+        for (const name of [...headers.keys()])
+          if (/key|token|secret|auth/i.test(name)) headers.delete(name);
       }
       continue;
     }
@@ -197,7 +209,10 @@ export class McpClient {
 
   private signalFor(ms: number): { signal: AbortSignal; done: () => void } {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new McpError("The server took too long to answer", "timeout")), ms);
+    const timer = setTimeout(
+      () => controller.abort(new McpError("The server took too long to answer", "timeout")),
+      ms,
+    );
     const upstream = this.options.signal;
     const onAbort = () => controller.abort(upstream?.reason);
     if (upstream) {
@@ -302,9 +317,13 @@ export class McpClient {
   }
 
   private async notify(method: string): Promise<void> {
-    await this.send({ jsonrpc: "2.0", method }, this.options.timeoutMs ?? MCP_DEFAULT_TIMEOUT_MS, async (res) => {
-      await res.body?.cancel().catch(() => {});
-    });
+    await this.send(
+      { jsonrpc: "2.0", method },
+      this.options.timeoutMs ?? MCP_DEFAULT_TIMEOUT_MS,
+      async (res) => {
+        await res.body?.cancel().catch(() => {});
+      },
+    );
   }
 
   /** The handshake. Safe to call twice; a client built with a session id has already done it. */
@@ -360,11 +379,11 @@ export class McpClient {
 
   async callTool(name: string, args: Record<string, unknown>): Promise<McpCallResult> {
     await this.initialize();
-    const result = await this.request<{ content?: McpContent[]; isError?: boolean; structuredContent?: unknown }>(
-      "tools/call",
-      { name, arguments: args },
-      this.options.timeoutMs ?? MCP_CALL_TIMEOUT_MS,
-    );
+    const result = await this.request<{
+      content?: McpContent[];
+      isError?: boolean;
+      structuredContent?: unknown;
+    }>("tools/call", { name, arguments: args }, this.options.timeoutMs ?? MCP_CALL_TIMEOUT_MS);
     const content = Array.isArray(result?.content) ? result.content : [];
     if (!content.length && result?.structuredContent !== undefined)
       content.push({ type: "text", text: JSON.stringify(result.structuredContent) });
@@ -377,10 +396,15 @@ export function contentToText(content: McpContent[], maxChars: number): string {
   const parts: string[] = [];
   for (const c of content) {
     if (c.type === "text" && typeof c.text === "string") parts.push(c.text);
-    else if (c.type === "resource" && typeof (c.resource as { text?: unknown } | undefined)?.text === "string")
+    else if (
+      c.type === "resource" &&
+      typeof (c.resource as { text?: unknown } | undefined)?.text === "string"
+    )
       parts.push((c.resource as { text: string }).text);
     else parts.push(`[${c.type} content not shown]`);
   }
   const text = parts.join("\n\n");
-  return text.length > maxChars ? `${text.slice(0, maxChars)}\n\n[Cut off: the tool returned more than ${maxChars} characters.]` : text;
+  return text.length > maxChars
+    ? `${text.slice(0, maxChars)}\n\n[Cut off: the tool returned more than ${maxChars} characters.]`
+    : text;
 }

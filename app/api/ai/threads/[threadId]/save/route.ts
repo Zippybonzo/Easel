@@ -1,4 +1,5 @@
 import { notFound } from "@/lib/errors";
+import { nowIso } from "@/lib/time";
 import { markdownBlocks } from "@/server/ai/agent/tools/write";
 import { requireAi } from "@/server/ai/config";
 import { assistantMessage, requireThread } from "@/server/ai/threads";
@@ -10,7 +11,6 @@ import { blocksToPlainText } from "@/server/durable-objects/yjs-blocks";
 import { enqueue } from "@/server/queue/producer";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { turnText } from "@/ui/ai/agent/parts";
-import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -27,7 +27,8 @@ export const POST = route(async (request, { params }) => {
   // Citation markers mean nothing outside the chat.
   let text = turnText(message.turn).replace(/\s?\[\d{1,3}\](?!\()/g, "");
   const heading = /^\s*#{1,3}\s+(.+)\n/.exec(text);
-  const title = (heading?.[1] ?? thread.title ?? "").trim().slice(0, 200) || "Saved from Easel Agent";
+  const title =
+    (heading?.[1] ?? thread.title ?? "").trim().slice(0, 200) || "Saved from Easel Agent";
   if (heading) text = text.slice(heading[0].length);
   const sources = message.turn.cites.filter((c) => c.pageId || c.url);
   if (sources.length)

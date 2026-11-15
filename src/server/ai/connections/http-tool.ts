@@ -31,7 +31,8 @@ export async function callHttpTool(
     if (method === "GET") {
       const u = new URL(url);
       for (const [k, v] of Object.entries(args))
-        if (v !== undefined && v !== null) u.searchParams.set(k, typeof v === "string" ? v : JSON.stringify(v));
+        if (v !== undefined && v !== null)
+          u.searchParams.set(k, typeof v === "string" ? v : JSON.stringify(v));
       url = u.href;
     } else {
       headers["content-type"] = "application/json";
@@ -42,10 +43,12 @@ export async function callHttpTool(
     return { status: res.status, text: await readCapped(res, HTTP_MAX_BYTES) };
   } catch (error) {
     if (error instanceof McpError) {
-      if (error.kind === "too_large") return { status: 200, text: "[The endpoint’s answer was too large to read.]" };
+      if (error.kind === "too_large")
+        return { status: 200, text: "[The endpoint’s answer was too large to read.]" };
       throw error;
     }
-    if (controller.signal.aborted) throw new McpError("The endpoint took too long to answer", "timeout");
+    if (controller.signal.aborted)
+      throw new McpError("The endpoint took too long to answer", "timeout");
     throw error;
   } finally {
     clearTimeout(timer);

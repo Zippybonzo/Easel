@@ -163,7 +163,7 @@ export function ActivitySettings() {
             <div data-head className="gap-3">
               <span className="min-w-0 flex-1">What happened</span>
               <span className="hidden w-[170px] sm:block">On</span>
-              <span className="w-[84px] text-right">When</span>
+              <span className="w-[112px] text-right">When</span>
             </div>
             {rows.map((r) => (
               <div key={r.id} data-tr data-align="start" className="gap-3 py-2.5">
@@ -203,7 +203,7 @@ export function ActivitySettings() {
                   dateTime={r.createdAt}
                   title={new Date(r.createdAt).toLocaleString()}
                   suppressHydrationWarning
-                  className="w-[84px] shrink-0 text-right text-[13px] tabular-nums text-[var(--text-secondary)]"
+                  className="w-[112px] shrink-0 text-right text-[13px] tabular-nums text-[var(--text-secondary)]"
                 >
                   {relativeTime(r.createdAt)}
                 </time>

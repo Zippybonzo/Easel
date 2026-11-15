@@ -294,15 +294,8 @@ export const SCENARIOS: (UsageScenario & { input: number; output: number; count:
   },
 ];
 
-/** Image models bill output images in tokens; one image is about this many. */
-export const IMAGE_TOKENS = 1290;
-
-/** Dollars for one generated image, or null when the model's image price is not known. */
-export function imageCost(m: AiModelRef): number | null {
-  if (!m.imagePrice) return null;
-  // Image prices over a dollar can only be per million image tokens; smaller ones are per image.
-  return m.imagePrice > 1 ? (m.imagePrice * IMAGE_TOKENS) / 1_000_000 : m.imagePrice;
-}
+/** Dollars for one generated image (an estimate the catalog already worked out), or null. */
+export const imageCost = (m: AiModelRef): number | null => m.imagePrice || null;
 
 export type Estimate = { id: string; label: string; assumption: string; dollars: number | null };
 
@@ -313,7 +306,7 @@ export function estimateCosts(m: AiModelRef): Estimate[] {
       {
         id: "image-1",
         label: "One image",
-        assumption: "about 1,290 image tokens",
+        assumption: "estimated from the model\u2019s image token price",
         dollars: m.free ? 0 : one,
       },
       { id: "image-50", label: "50 images", assumption: "", dollars: m.free ? 0 : one && one * 50 },

@@ -1,5 +1,8 @@
 "use client";
 
+import { useAi } from "@/ai/context";
+import { SidebarAgentRows } from "@/ui/ai/agent/sidebar-agents";
+
 import { SidebarViewItem } from "@/database/ui/sidebar-view-item";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPatch, apiPost } from "@/lib/fetcher";
@@ -532,6 +535,7 @@ export const Sidebar = memo(function Sidebar({
   onMobileClose?: () => void;
 }) {
   const { user, workspace, unreadCount, setUnreadCount } = useWorkspace();
+  const ai = useAi();
   const guest = user.role === "guest";
   const { toast } = useToast();
   const links = useLinkActions();
@@ -941,6 +945,8 @@ export const Sidebar = memo(function Sidebar({
   ];
 
   const startsCollapsed = (id: SidebarSectionId) => prefs.collapsedByDefault.includes(id);
+  // The Agents section (Easel Agent and custom agents) exists whenever either is on.
+  const aiHub = ai.can("agent") || ai.can("customAgents");
   const homePath = workspacePath(workspace.slug);
   const screenPath = (screen: "calendar" | "updates" | "templates") =>
     workspacePath(workspace.slug, screen);
@@ -1096,22 +1102,39 @@ export const Sidebar = memo(function Sidebar({
         );
       case "teamspaces":
         return guest ? null : (
-          <TeamspacesSection
-            key={id}
-            teamspaces={data.teamspaces}
-            hidden={prefs.hiddenTeamspaces}
-            order={prefs.teamspaceOrder}
-            showCounts={prefs.showCounts}
-            defaultOpen={!startsCollapsed("teamspaces")}
-            onReorder={(teamspaceOrder) => updatePrefs({ teamspaceOrder })}
-            onHide={(tsId) =>
-              updatePrefs((prev) => ({ hiddenTeamspaces: [...prev.hiddenTeamspaces, tsId] }))
-            }
-            onCreatePage={createPage}
-            onCreateDatabase={createDatabase}
-            onRefresh={refresh}
-            toast={toast}
-          />
+          <Fragment key={id}>
+            {aiHub ? (
+              <Section
+                id={"agents" as SidebarSectionId}
+                title="Agents"
+                defaultOpen
+                onAdd={
+                  ai.can("customAgents") && ai.canBuild
+                    ? () => router.push(workspacePath(workspace.slug, "ai/agents/new"))
+                    : undefined
+                }
+                addLabel="New agent"
+              >
+                <SidebarAgentRows />
+              </Section>
+            ) : null}
+            <TeamspacesSection
+              key={id}
+              teamspaces={data.teamspaces}
+              hidden={prefs.hiddenTeamspaces}
+              order={prefs.teamspaceOrder}
+              showCounts={prefs.showCounts}
+              defaultOpen={!startsCollapsed("teamspaces")}
+              onReorder={(teamspaceOrder) => updatePrefs({ teamspaceOrder })}
+              onHide={(tsId) =>
+                updatePrefs((prev) => ({ hiddenTeamspaces: [...prev.hiddenTeamspaces, tsId] }))
+              }
+              onCreatePage={createPage}
+              onCreateDatabase={createDatabase}
+              onRefresh={refresh}
+              toast={toast}
+            />
+          </Fragment>
         );
       case "shared":
         return data.shared.length ? (

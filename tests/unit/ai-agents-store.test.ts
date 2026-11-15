@@ -1,6 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { USERS, freshEnv, setupAi, signIn } from "./ai-agents-support";
-import { DEFAULT_WORKSPACE, type TestEnv, call, rows, seedMembership, seedTeamspace, seedUser, seedWorkspace } from "./support/harness";
+import {
+  DEFAULT_WORKSPACE,
+  type TestEnv,
+  call,
+  rows,
+  seedMembership,
+  seedTeamspace,
+  seedUser,
+  seedWorkspace,
+} from "./support/harness";
 
 vi.mock("next/headers", () => import("./support/next-headers"));
 
@@ -73,7 +82,9 @@ describe("agent CRUD authorisation", () => {
     const a = await create({ visibility: "private" });
     signIn(USERS.admin);
     expect((await call(one.GET, { params: { agentId: a.id } })).status).toBe(404);
-    expect((await call(one.PATCH, { params: { agentId: a.id }, body: { name: "x" } })).status).toBe(404);
+    expect((await call(one.PATCH, { params: { agentId: a.id }, body: { name: "x" } })).status).toBe(
+      404,
+    );
     expect((await call(list.GET)).body.agents).toHaveLength(0);
     signIn(USERS.kit);
     expect((await call(list.GET)).body.agents).toHaveLength(1);
@@ -84,7 +95,9 @@ describe("agent CRUD authorisation", () => {
     const a = await create();
     await seedWorkspace(env, "ws-other");
     await seedUser(env, "01TESTELSE0000000000000000", "member", { workspaceId: "ws-other" });
-    await env.DB.prepare("UPDATE ai_agents SET workspace_id = 'ws-other' WHERE id = ?").bind(a.id).run();
+    await env.DB.prepare("UPDATE ai_agents SET workspace_id = 'ws-other' WHERE id = ?")
+      .bind(a.id)
+      .run();
     expect((await call(one.GET, { params: { agentId: a.id } })).status).toBe(404);
     expect((await call(one.DELETE, { params: { agentId: a.id } })).status).toBe(404);
   });
@@ -92,14 +105,26 @@ describe("agent CRUD authorisation", () => {
   it("rejects references to things outside the workspace", async () => {
     signIn(USERS.kit);
     const bad = await call(list.POST, {
-      body: input({ config: { ...input().config, access: { scope: "selected", pageIds: [], teamspaceIds: ["nope"] } } }),
+      body: input({
+        config: {
+          ...input().config,
+          access: { scope: "selected", pageIds: [], teamspaceIds: ["nope"] },
+        },
+      }),
     });
     expect(bad.status).toBe(400);
-    const conn = await call(list.POST, { body: input({ config: { ...input().config, connectionIds: ["missing"] } }) });
+    const conn = await call(list.POST, {
+      body: input({ config: { ...input().config, connectionIds: ["missing"] } }),
+    });
     expect(conn.status).toBe(400);
     await seedTeamspace(env, "ts-1");
     const fine = await call(list.POST, {
-      body: input({ config: { ...input().config, access: { scope: "selected", pageIds: [], teamspaceIds: ["ts-1"] } } }),
+      body: input({
+        config: {
+          ...input().config,
+          access: { scope: "selected", pageIds: [], teamspaceIds: ["ts-1"] },
+        },
+      }),
     });
     expect(fine.status).toBe(201);
   });
@@ -114,9 +139,15 @@ describe("agent CRUD authorisation", () => {
     signIn(USERS.kit);
     const a = await create({ name: "A" });
     const b = await create({ name: "B", config: { ...input().config, subAgentIds: [a.id] } });
-    const loop = await call(one.PATCH, { params: { agentId: a.id }, body: { config: { subAgentIds: [b.id] } } });
+    const loop = await call(one.PATCH, {
+      params: { agentId: a.id },
+      body: { config: { subAgentIds: [b.id] } },
+    });
     expect(loop.status).toBe(400);
-    const self = await call(one.PATCH, { params: { agentId: a.id }, body: { config: { subAgentIds: [a.id] } } });
+    const self = await call(one.PATCH, {
+      params: { agentId: a.id },
+      body: { config: { subAgentIds: [a.id] } },
+    });
     expect(self.status).toBe(400);
   });
 
@@ -129,17 +160,53 @@ describe("agent CRUD authorisation", () => {
   });
 });
 
+describe("icons", () => {
+  it("accepts an avatar or a short emoji and nothing else", async () => {
+    signIn(USERS.kit);
+    for (const icon of ["art:robot:teal", "🧹", null])
+      expect((await call(list.POST, { body: input({ icon }) })).status).toBe(201);
+    for (const icon of [
+      "<img src=x onerror=1>",
+      "javascript:alert(1)",
+      "art:robot:teal:extra",
+      "abc",
+      "🧹🧹🧹🧹🧹🧹🧹🧹🧹🧹",
+    ])
+      expect((await call(list.POST, { body: input({ icon }) })).status, icon).toBe(400);
+  });
+});
+
 describe("enable, archive, duplicate", () => {
   it("computes next_run_at on save and clears it when switched off or archived", async () => {
     signIn(USERS.kit);
-    const a = await create({ triggers: [{ type: "schedule", every: "day", hour: 9, timezone: "UTC" }] });
-    const [row] = await rows<{ next_run_at: string | null }>(env, "SELECT next_run_at FROM ai_agents WHERE id = ?", [a.id]);
+    const a = await create({
+      triggers: [{ type: "schedule", every: "day", hour: 9, timezone: "UTC" }],
+    });
+    const [row] = await rows<{ next_run_at: string | null }>(
+      env,
+      "SELECT next_run_at FROM ai_agents WHERE id = ?",
+      [a.id],
+    );
     expect(row?.next_run_at).toMatch(/T09:00:00/);
     await call(one.PATCH, { params: { agentId: a.id }, body: { enabled: false } });
-    expect((await rows<{ n: string | null }>(env, "SELECT next_run_at AS n FROM ai_agents WHERE id = ?", [a.id]))[0]?.n).toBeNull();
+    expect(
+      (
+        await rows<{ n: string | null }>(
+          env,
+          "SELECT next_run_at AS n FROM ai_agents WHERE id = ?",
+          [a.id],
+        )
+      )[0]?.n,
+    ).toBeNull();
     await call(one.PATCH, { params: { agentId: a.id }, body: { enabled: true } });
     await call(one.DELETE, { params: { agentId: a.id } });
-    const after = (await rows<{ n: string | null; archived: number; enabled: number }>(env, "SELECT next_run_at AS n, archived, enabled FROM ai_agents WHERE id = ?", [a.id]))[0];
+    const after = (
+      await rows<{ n: string | null; archived: number; enabled: number }>(
+        env,
+        "SELECT next_run_at AS n, archived, enabled FROM ai_agents WHERE id = ?",
+        [a.id],
+      )
+    )[0];
     expect(after).toMatchObject({ n: null, archived: 1, enabled: 0 });
     expect((await call(list.GET)).body.agents).toHaveLength(0);
   });
@@ -151,7 +218,12 @@ describe("enable, archive, duplicate", () => {
     signIn(USERS.ada);
     const copy = await call(dup.POST, { params: { agentId: a.id } });
     expect(copy.status).toBe(201);
-    expect(copy.body.agent).toMatchObject({ visibility: "private", enabled: false, hasWebhook: false, createdBy: USERS.ada });
+    expect(copy.body.agent).toMatchObject({
+      visibility: "private",
+      enabled: false,
+      hasWebhook: false,
+      createdBy: USERS.ada,
+    });
   });
 });
 
@@ -162,7 +234,11 @@ describe("webhook tokens", () => {
     const made = await call(hook.POST, { params: { agentId: a.id } });
     expect(made.body.token).toMatch(/^eah_[0-9a-f]{48}$/);
     expect(made.body.url).toContain(made.body.token);
-    const [row] = await rows<{ webhook_token_hash: string }>(env, "SELECT webhook_token_hash FROM ai_agents WHERE id = ?", [a.id]);
+    const [row] = await rows<{ webhook_token_hash: string }>(
+      env,
+      "SELECT webhook_token_hash FROM ai_agents WHERE id = ?",
+      [a.id],
+    );
     expect(row?.webhook_token_hash).toBeTruthy();
     expect(row?.webhook_token_hash).not.toContain(made.body.token);
     const read = await call(one.GET, { params: { agentId: a.id } });

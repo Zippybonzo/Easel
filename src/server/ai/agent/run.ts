@@ -5,6 +5,7 @@ import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { db } from "../../db/client";
 import { aiActions, aiRuns } from "../../db/schema";
+import { resolvePagePermission } from "../../permissions";
 import { getWorkspaceById } from "../../tenancy/workspaces";
 import { bill, providerUserId, streamErrorEvent } from "../complete";
 import {
@@ -28,7 +29,6 @@ import {
   type RunResult,
   type ToolContext,
 } from "./types";
-import { resolvePagePermission } from "../../permissions";
 
 /**
  * The agent loop: model → tool calls → results → model, until it answers or runs out of steps.
@@ -296,7 +296,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
 
       let stepText = "";
       let calls: ToolCall[] = [];
-      let stepFinish: string = "stop";
+      let stepFinish = "stop";
       let finished = false;
       try {
         for await (const event of chatStream(request)) {
@@ -651,6 +651,10 @@ async function closeRun(
   const statements: unknown[] = [update];
   // D1 caps bound parameters per statement, so actions go in slices of 8 rows (11 columns each).
   for (let i = 0; i < end.actions.length; i += 8)
-    statements.push(db().insert(aiActions).values(end.actions.slice(i, i + 8)));
+    statements.push(
+      db()
+        .insert(aiActions)
+        .values(end.actions.slice(i, i + 8)),
+    );
   await db().batch(statements as [never, ...never[]]);
 }

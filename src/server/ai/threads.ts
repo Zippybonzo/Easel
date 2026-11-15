@@ -1,7 +1,7 @@
-import type { AgentTurn, UserTurn } from "@/ui/ai/agent/parts";
 import { notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
+import type { AgentTurn, UserTurn } from "@/ui/ai/agent/parts";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { all, db, first } from "../db/client";
 import { type AiThreadKind, aiMessages, aiThreads } from "../db/schema";
@@ -326,15 +326,28 @@ export async function generateTitle(
         },
         {
           role: "user",
-          content: `Request: ${prompt.slice(0, 600)}\n\nAnswer: ${answer.slice(0, 600)}`,
+          content: answer
+            ? `Request: ${prompt.slice(0, 600)}\n\nAnswer: ${answer.slice(0, 600)}`
+            : `Request: ${prompt.slice(0, 600)}`,
         },
       ],
     });
     const title = text
       .split("\n")[0]!
-      .replace(/^["'“”‘’#*\s]+|["'“”‘’.*\s]+$/g, "")
-      .slice(0, 80);
-    return title || null;
+      .replace(/[*_`#]+/g, "")
+      .replace(/^(title|request)\s*:\s*/i, "")
+      .replace(/^["'“”‘’\s]+|["'“”‘’.\s]+$/g, "")
+      .slice(0, 60)
+      .replace(/[\s.,;:!?-]+$/, "")
+      .trim();
+    // An answer rather than a title ("Here is a first pass at…"): use the request instead.
+    if (
+      !title ||
+      title.split(/\s+/).length > 8 ||
+      /^(here|sure|i |i'|okay|ok\b|certainly)/i.test(title)
+    )
+      return null;
+    return title;
   } catch {
     return null;
   }
@@ -463,11 +476,24 @@ export async function markThreadRead(
     );
 }
 
-/** Agent messages waiting for this person, for the dot on the launcher and the top bar. */
-export async function unreadCount(workspaceId: string, userId: string): Promise<number> {
-  const row = await first<{ n: number | null }>(
-    "SELECT SUM(unread) AS n FROM ai_threads WHERE workspace_id = ? AND user_id = ? AND unread > 0 AND archived = 0",
+/**
+ * Agent messages waiting for this person: the total for the launcher and the top bar, and per
+ * agent for the sidebar's agent rows. One read on a partial index.
+ */
+export async function unreadCount(
+  workspaceId: string,
+  userId: string,
+): Promise<{ count: number; agents: Record<string, number> }> {
+  const rows = await all<{ agent_id: string | null; n: number }>(
+    `SELECT agent_id, SUM(unread) AS n FROM ai_threads
+     WHERE workspace_id = ? AND user_id = ? AND unread > 0 AND archived = 0 GROUP BY agent_id`,
     [workspaceId, userId],
   );
-  return row?.n ?? 0;
+  const agents: Record<string, number> = {};
+  let count = 0;
+  for (const row of rows) {
+    count += row.n;
+    if (row.agent_id) agents[row.agent_id] = row.n;
+  }
+  return { count, agents };
 }

@@ -1,0 +1,216 @@
+# AI
+
+AI in Easel is optional. A deployment with no OpenRouter key has no AI anywhere: no buttons, no
+menu entries, no settings tab. With a key it is still off until a platform admin turns it on for
+a workspace. Everything below describes what happens after that.
+
+Every model call goes to [OpenRouter](https://openrouter.ai) from one file,
+`src/server/ai/openrouter.ts`, with plain `fetch`. There is no AI SDK in the bundle and no
+Workers AI binding; `pnpm audit:ai` (run in CI) fails the build if either appears, or if any
+other source file calls a model provider or reads the key.
+
+## Who controls what
+
+Three layers. Each can only narrow the one above it.
+
+| Layer | Who | Where | What they decide | Stored in |
+|---|---|---|---|---|
+| Platform | whoever deploys Easel | `OPENROUTER_API_KEY` secret; Admin console → AI | whether AI exists at all, the platform-wide switch, defaults for new workspaces | the secret; `platform_settings` key `ai` |
+| Grant | platform admins | Admin console → AI, and each workspace's page | AI on or off for the workspace, **which models it may use** (chosen from the OpenRouter catalog, free ones included), a monthly budget, caps (images, web search, custom agents, connected tools, API) | `workspace_ai` grant columns |
+| Settings | workspace owners and admins | Settings → AI | which features are on, who may use AI and who may build agents, which granted models Easel Agent and custom agents offer (separately, each with a default), what AI may see and do, zero-retention routing, house instructions | `workspace_ai.settings_json` |
+
+A person then gets `AiClientState` (`useAi()` in the browser): which features they can use and
+which models they can pick. The server resolves it once in the workspace layout, so the first
+paint is already right and no component asks "is AI on?" for itself.
+
+`requireAi(ctx, feature)` (`src/server/ai/config.ts`) is the guard at the top of every AI route.
+It answers all three layers from one row read that is cached in the isolate, and refuses with the
+reason: not configured, platform off, workspace off, no models, admins only, or over budget.
+
+### The model catalog
+
+Admin console → AI → Models loads OpenRouter's public model list once (cached at the edge for six
+hours, in the isolate for ten minutes) and searches, filters and sorts it in the browser. A
+platform admin picks a workspace's models there. The picked models are saved **with a snapshot of
+their price and capabilities**, so everyday requests never load the catalog; the daily cron
+refreshes the snapshots. Routers (`openrouter/auto`) and `:batch` endpoints are left out: a router
+cannot be price-capped, and a batch endpoint answers hours later.
+
+### Permissions
+
+An agent acts with the permissions of the person it is acting for, checked on every page it
+touches with the same `resolvePagePermission` the rest of the app uses. It can never read or
+change something that person could not. On top of that:
+
+- workspace AI permissions switch off whole kinds of action (create pages, edit pages, edit
+  databases, move to Trash, search the web) and name teamspaces AI must never touch;
+- "Review edits before they are applied" makes changes to existing pages arrive as suggestions
+  to accept or reject instead of being applied;
+- a custom agent can be scoped to chosen pages and teamspaces, and that scope is applied on top
+  of the access of whoever it is acting as;
+- nothing AI does deletes for good. At most it moves a page to Trash, and only where allowed;
+- guests get writing tools on pages they can edit, if the workspace allows it, and nothing else.
+
+**Acting as.** When a person asks (chat, an embedded agent, "Run now", a reply to an agent's
+message), the agent acts as that person. When nobody is asking (a schedule, a check-in, a page or
+row trigger, a webhook, a message from another agent), a custom agent acts as its creator, and
+stops running if its creator is no longer an active member of the workspace.
+
+Everything AI reads from pages, databases, the web or a connected tool is treated as data, never
+as instructions; prompts say so, and tool output cannot change who an agent acts as or what it
+may reach. Every change AI makes, and everything it sends outside Easel, is written to
+`ai_actions` and shown in Settings → AI → Activity.
+
+### Privacy
+
+- The OpenRouter key stays on the server. It is never sent to a browser and never stored in D1.
+- Credentials for connected tools are sealed with AES-256-GCM before they are stored
+  (`src/server/ai/secrets.ts`, key derived from `SESSION_SECRET`) and are never returned.
+- "Zero data retention" in Settings → AI → Privacy adds OpenRouter's `provider.zdr` to every
+  request, so they are routed only to endpoints that keep nothing after answering. Some models
+  have no such endpoint and stop being available.
+- Prompts, page content and secrets are not logged.
+
+Certifications such as SOC 2 and ISO 27001 belong to whoever operates a deployment and to the
+providers behind it. They are not something this code can supply.
+
+## What it costs to run
+
+Two bills: Cloudflare, and tokens.
+
+### Cloudflare
+
+- **No Durable Object does AI work.** Waiting for a model is I/O. Inside a Worker request or a
+  queue consumer that wait is free; inside a Durable Object it would be billed per second of
+  memory held. Agent runs therefore live in the HTTP request that started them (chat) or in a
+  queue job (scheduled and triggered runs), and there is no new Durable Object class.
+- **Responses are streamed, not buffered.** Model output goes to the browser as it arrives
+  (`sseResponse` / `streamText` in `src/server/ai/complete.ts`), so a long answer costs almost no
+  CPU or memory in the Worker.
+- **Metering is one upsert per call** into `ai_usage_daily`, sent with `waitUntil`. The budget
+  check reads a month-to-date total cached in the isolate and bumped locally, so checking a
+  budget costs no query on a warm isolate.
+- **No polling and no new cron trigger.** Scheduled agents ride the existing hourly cron with one
+  indexed read for the agents that are due. Background work goes through the existing queue.
+- **Live AI edits wake a page's Durable Object only as much as a person typing would.** Edits are
+  batched, and when nobody has the page open they are applied in one request with no presence.
+- **No AI SDK.** The whole provider client is one small file.
+
+### Tokens
+
+- One-shot work (writing tools, AI blocks, autofill, formula help, titles) uses the workspace's
+  fast model: the admin's pick, or the cheapest granted model.
+- Prompts are short, context is capped (a slice of the page, a handful of search results), output
+  is capped, and agent runs are capped by steps and can be capped by cost.
+- Multi-step agent runs ask for provider prompt caching and keep the system prompt and tool list
+  byte-stable across steps so the cache is hit.
+- Autofill makes one call per row for all of that row's AI properties, and only sends a row again
+  when a hash of what the model would read has changed.
+- The monthly budget set by the platform admin is enforced before every call. Costs come from
+  what OpenRouter reports for each call (`usage.cost`), not from an estimate.
+
+One credit is a tenth of a cent, so $1 is 1,000 credits and a free model costs none.
+
+## Features
+
+| Feature | Where | Switch in Settings → AI |
+|---|---|---|
+| Easel Agent: a personal agent that searches, answers with citations, and creates and edits pages and databases | the agent panel (topbar, sidebar, keyboard shortcut), `/w/<slug>/ai` | Easel Agent |
+| Research mode: longer, multi-step reports with sources | the agent's Ask / Research toggle | Research mode |
+| Ask in search | the quick switcher, when the query reads like a question | Ask in search |
+| Skills: reusable instructions the agent loads on demand, private or shared | AI hub → Skills, `/` in the prompt | Easel Agent |
+| Suggested edits: the agent proposes, you accept or reject each change in the page | the page, top to bottom | Easel Agent (forced by "Review edits") |
+| Custom agents: shareable agents with their own instructions, model, tools, access and triggers | AI hub → Agents | Custom agents |
+| Sub-agents, agent-to-agent messages, check-ins, messages to people | each agent's settings | Custom agents |
+| Embedded agents | `/agent` in a page | Custom agents |
+| Connected tools: MCP servers and HTTP tools | AI hub → Connected tools | Connected tools |
+| Writing tools: improve, fix, shorten, lengthen, tone, translate, summarise, action items, draft | select text → Ask AI; Space on an empty line; the slash menu | Writing tools |
+| AI blocks: a block with a saved prompt, refreshed on demand | the slash menu | AI blocks |
+| Image generation and editing | the slash menu; an image's menu | Image generation |
+| Autofill and formula help | a property's menu → Autofill; the formula editor | Database autofill |
+| Agent API and MCP server | see docs/api.md | Agent API and MCP |
+
+### AI as a teammate on the page
+
+When AI writes into a page, it writes into the shared document as the text arrives, and everyone
+on the page sees it happen, with a violet cursor carrying the AI's name (Easel AI, Easel Agent, or
+the custom agent's name). The model call itself still runs in the Worker; only batched edits
+reach the page's Durable Object.
+
+### Autofill
+
+A text, select, multi-select, number, checkbox, date or URL property can fill itself in from the
+rest of its row. The setting is the property's own `config.ai` (`src/ai/autofill.ts`):
+
+| Kind | Writes | For |
+|---|---|---|
+| Summary | one or two sentences about the page | text |
+| Keywords | up to five topics | multi-select, text |
+| Categorise | the option that fits best | select, multi-select |
+| Sentiment | positive, neutral or negative | select, text |
+| Translation | the title and a one-line summary in a chosen language | text |
+| Extract | one fact from the page: a date, an amount, a link, a yes or no | text, number, date, URL, checkbox, select |
+| Custom | whatever your instruction says | all of the above |
+
+"Fill all rows" fills up to twelve rows inside the request and returns them; anything larger is
+queued in chunks of ten and arrives through the database's live updates. "Update automatically"
+refills a row a couple of minutes after it changes. The model reads the row's title, its other
+properties and a capped slice of the page, and never the AI properties themselves, which is what
+makes "has this row changed?" a stable question (`ai_autofill_state` holds the hash). Answers
+are checked before they are written: a select only takes an existing option unless "Add new
+options" is on, and malformed dates, numbers and links are dropped.
+
+In the formula editor, describing a formula returns one that has already been compiled with the
+real parser and typechecker; a formula that does not compile is sent back to the model once with
+the error, and never shown to the person.
+
+## Setting it up
+
+```bash
+npx wrangler secret put OPENROUTER_API_KEY     # https://openrouter.ai/keys
+pnpm db:migrate:remote                          # adds the workspace_ai and ai_* tables
+pnpm run deploy
+```
+
+Then, as a platform admin: Admin console → AI, check the key shows as working, open a workspace,
+turn AI on, pick its models and set a budget. The workspace's admins take it from there in
+Settings → AI.
+
+To turn AI off everywhere without touching any workspace's settings, use the platform switch in
+Admin console → AI. To remove it entirely, delete the secret.
+
+## Developing without a key
+
+```bash
+pnpm ai:mock          # a stand-in for OpenRouter on :8790
+```
+
+and in `.dev.vars`:
+
+```
+OPENROUTER_API_KEY=mock-key
+OPENROUTER_BASE_URL=http://127.0.0.1:8790/api/v1
+```
+
+The mock (`scripts/mock-openrouter.ts`) serves the real model list when it can reach OpenRouter
+and a built-in one when it cannot, and answers chat completions (streamed or not, with tool calls
+and JSON mode) and image requests with canned replies of the right shape, including usage and
+cost, so metering and budgets can be exercised. Put `[[error]]`, `[[429]]`, `[[slow]]`, `[[long]]`
+or `[[tool:NAME {"arg":1}]]` in a prompt to steer it.
+
+## Where things are
+
+| | |
+|---|---|
+| `src/ai/` | shared types, model helpers, the browser's `useAi()`, the stream reader, autofill settings |
+| `src/server/ai/openrouter.ts` | the only provider client |
+| `src/server/ai/config.ts` | grants, settings, `requireAi`, model choice |
+| `src/server/ai/usage.ts`, `complete.ts`, `catalog.ts`, `secrets.ts` | metering, single-shot generation and streaming, the catalog, sealed credentials |
+| `src/server/ai/agent/` | the agent loop and its built-in tools |
+| `src/server/ai/agents/`, `connections/`, `mcp/` | custom agents and their triggers, connected tools, the MCP client |
+| `src/server/ai/autofill.ts`, `formula-help.ts`, `writing.ts`, `images.ts` | databases and the editor |
+| `src/ui/ai/` | the mark, the prompt box, the markdown renderer, the model picker, and each feature's interface |
+| `src/ui/styles/ai.css`, `--ai*` in `src/ui/tokens.css` | the look and motion every AI surface shares |
+| `drizzle/0023_ai.sql` onward | `workspace_ai`, `ai_usage_daily`, `ai_threads`, `ai_messages`, `ai_runs`, `ai_actions`, `ai_agents`, `ai_skills`, `ai_connections`, `ai_autofill_state` |
+
+Usage rows are kept for 400 days and activity rows for 180.

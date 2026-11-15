@@ -53,7 +53,10 @@ export function scopeOf(row: Pick<AgentRow, "configJson">): AgentScope | null {
  * name outright is kept (a page that is merely somewhere under the caller's pages is not
  * assumed to be inside them). Returns "none" when nothing is left.
  */
-export function narrowScope(parent: AgentScope | null, own: AgentScope | null): AgentScope | null | "none" {
+export function narrowScope(
+  parent: AgentScope | null,
+  own: AgentScope | null,
+): AgentScope | null | "none" {
   if (!parent) return own;
   if (!own) return parent;
   const pageIds = own.pageIds.filter((id) => parent.pageIds.includes(id));
@@ -63,7 +66,10 @@ export function narrowScope(parent: AgentScope | null, own: AgentScope | null): 
 
 /** A person may run a workspace agent; a private one only its creator. */
 export function assertMayRun(
-  row: Pick<AgentRow, "visibility" | "createdBy" | "enabled" | "archived">,
+  row: Pick<AgentRow, "visibility" | "createdBy"> & {
+    enabled: boolean | number;
+    archived: boolean | number;
+  },
   actor: AgentActor,
   options: { draft?: boolean } = {},
 ): void {

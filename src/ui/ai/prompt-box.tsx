@@ -144,6 +144,8 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
         {leading ? <div className="flex h-[21px] shrink-0 items-center">{leading}</div> : null}
         <textarea
           ref={area}
+          // The box draws the focus state (its glow), so the field opts out of the usual ring.
+          data-bare=""
           rows={minRows}
           value={value}
           disabled={disabled}

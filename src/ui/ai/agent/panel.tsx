@@ -1,0 +1,445 @@
+"use client";
+
+import { useAi } from "@/ai/context";
+import { type OpenAgentRequest, onOpenAgent } from "@/ai/open";
+import { cn } from "@/lib/cn";
+import { apiGet } from "@/lib/fetcher";
+import { matches } from "@/lib/keyboard";
+import { usePresence } from "@/lib/motion";
+import { workspacePath } from "@/lib/paths";
+import { History, Maximize2, Plus, X } from "@/ui/icons";
+import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
+import { Tooltip } from "@/ui/tooltip";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AiMark } from "..";
+import { useWorkspace } from "../../app/providers";
+import { AgentAvatar, EaselAgentFace } from "../agent-avatar";
+import type { ComposerHandle } from "./composer";
+import { type AgentInfo, panelChat, useConversation } from "./conversation-store";
+import { ConversationView } from "./conversation-view";
+import { AGENT_SHORTCUT, UnreadBadge } from "./entry";
+import {
+  AGENT_SKILL_EVENT,
+  type SkillPick,
+  setAgentPanelOpen,
+  toggleAgentPanel,
+  useAgentPanelOpen,
+  useAgentUnread,
+} from "./panel-state";
+import { ThreadList } from "./thread-list";
+
+/**
+ * Easel Agent beside whatever is open: a right-hand panel on desktop, a full-height sheet on
+ * phones. Opened from the top bar, the floating launcher, ⌘J / Ctrl+J, or `openAgent(...)`
+ * from anywhere in the app. The conversation lives outside the panel, so closing it mid-reply
+ * loses nothing.
+ */
+
+export { AGENT_SHORTCUT };
+
+async function loadAgent(agentId: string): Promise<AgentInfo | null> {
+  try {
+    const res = await apiGet<{
+      agent: { id: string; name: string; icon: string | null; description?: string };
+    }>(`/api/ai/agents/${agentId}`);
+    return {
+      id: res.agent.id,
+      name: res.agent.name,
+      icon: res.agent.icon ?? null,
+      description: res.agent.description,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function pageTitle(pageId: string): Promise<string | null> {
+  try {
+    const res = await apiGet<{ title?: string; page?: { title?: string } }>(`/api/pages/${pageId}`);
+    return res.page?.title ?? res.title ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function Starters({
+  page,
+  onPick,
+}: {
+  page: { id: string; title: string } | null;
+  onPick: (prompt: string, send: boolean) => void;
+}) {
+  const starters = page
+    ? [
+        {
+          label: "Summarise this page",
+          prompt: "Summarise this page in a few bullet points.",
+          send: true,
+        },
+        {
+          label: "Suggest edits to tighten it",
+          prompt: "Suggest edits that make this page clearer and shorter.",
+          send: true,
+        },
+        {
+          label: "Find related pages",
+          prompt: "Find pages related to this one and say how they connect.",
+          send: true,
+        },
+        {
+          label: "Turn it into tasks",
+          prompt: "Turn the action items on this page into a task database.",
+          send: false,
+        },
+      ]
+    : [
+        {
+          label: "What changed this week?",
+          prompt: "What changed in the workspace this week? Group it by project.",
+          send: true,
+        },
+        { label: "Draft a project brief", prompt: "Draft a project brief page for ", send: false },
+        { label: "Find a page", prompt: "Find the page about ", send: false },
+        {
+          label: "Make a task tracker",
+          prompt: "Make a task tracker database with Status, Owner and Due date.",
+          send: false,
+        },
+      ];
+  return (
+    <div className="flex flex-col gap-4 pt-6 easel-arrive">
+      <div className="flex flex-col items-start gap-2">
+        <EaselAgentFace size={40} className="text-[var(--text-secondary)]" />
+        <h2 className="text-[18px] font-semibold leading-[24px] text-[var(--text-primary)]">
+          {page ? "What should we do with this page?" : "How can I help?"}
+        </h2>
+        <p className="text-[13px] leading-[19px] text-[var(--text-secondary)]">
+          I can search the workspace, answer with sources, and make or edit pages and databases for
+          you.
+        </p>
+      </div>
+      <div className="flex flex-col gap-0.5">
+        {starters.map((s) => (
+          <button
+            key={s.label}
+            type="button"
+            onClick={() => onPick(s.prompt, s.send)}
+            className="easel-hover -mx-2 flex h-8 items-center gap-2 rounded-[8px] px-2 text-left text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+          >
+            <AiMark size={14} tone="current" className="text-[var(--text-tertiary)]" />
+            {s.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function AgentPanel({
+  page,
+  mobile,
+  closing,
+  onClose,
+  composer,
+}: {
+  page: { id: string; title: string } | null;
+  mobile: boolean;
+  closing: boolean;
+  onClose: () => void;
+  composer: React.RefObject<ComposerHandle | null>;
+}) {
+  const router = useRouter();
+  const { workspace } = useWorkspace();
+  const conversation = panelChat();
+  const state = useConversation(conversation);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  const navigate = useCallback(
+    (url: string) => {
+      router.push(url);
+      if (mobile) onClose();
+    },
+    [router, mobile, onClose],
+  );
+
+  const title =
+    state.agent?.name ?? (state.title || (state.messages.length ? "New chat" : "Easel Agent"));
+  const fullPage = state.threadId
+    ? workspacePath(workspace.slug, `ai/chat/${state.threadId}`)
+    : workspacePath(workspace.slug, "ai");
+
+  return (
+    <aside
+      className={cn(
+        "flex flex-col bg-[var(--bg-primary)]",
+        mobile
+          ? "easel-sheet fixed inset-0 z-50"
+          : "easel-panel-slot h-full border-l border-[var(--border)]",
+      )}
+      data-state={closing ? "closed" : "open"}
+      style={
+        mobile ? { paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" } : undefined
+      }
+      aria-label="Easel Agent"
+      {...(mobile ? { role: "dialog", "aria-modal": true } : {})}
+    >
+      <div className="flex h-[var(--topbar-height)] shrink-0 items-center gap-1 pl-3 pr-2 md:w-[calc(var(--panel-width)-1px)]">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center text-[var(--text-secondary)]">
+          {state.agent ? (
+            <AgentAvatar icon={state.agent.icon} seed={state.agent.id} size={22} />
+          ) : (
+            <EaselAgentFace size={22} working={state.status === "streaming"} />
+          )}
+        </span>
+        <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</h2>
+        <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
+          <Tooltip label="Conversations">
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label="Conversations"
+                className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+              >
+                <History size={16} />
+              </button>
+            </PopoverTrigger>
+          </Tooltip>
+          <PopoverContent align="end" className="w-[320px] p-1">
+            <ThreadList
+              compact
+              activeId={state.threadId}
+              onOpen={(thread) => {
+                setHistoryOpen(false);
+                void conversation.load(thread.id);
+                requestAnimationFrame(() => composer.current?.focus());
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+        <Tooltip label="New chat">
+          <button
+            type="button"
+            aria-label="New chat"
+            onClick={() => {
+              conversation.reset(null);
+              requestAnimationFrame(() => composer.current?.focus());
+            }}
+            className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          >
+            <Plus size={16} />
+          </button>
+        </Tooltip>
+        {mobile ? null : (
+          <Tooltip label="Open as a page">
+            <button
+              type="button"
+              aria-label="Open as a page"
+              onClick={() => {
+                router.push(fullPage);
+                onClose();
+              }}
+              className="easel-hover easel-press flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+            >
+              <Maximize2 size={16} />
+            </button>
+          </Tooltip>
+        )}
+        <Tooltip label="Close" shortcut={AGENT_SHORTCUT}>
+          <button
+            type="button"
+            aria-label="Close Easel Agent"
+            onClick={onClose}
+            className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
+          >
+            <X size={16} />
+          </button>
+        </Tooltip>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col md:w-[calc(var(--panel-width)-1px)]">
+        <ConversationView
+          ref={composer}
+          conversation={conversation}
+          page={page}
+          onNavigate={navigate}
+          autoFocus={!mobile}
+          onEscape={onClose}
+          empty={
+            state.agent ? (
+              <div className="flex flex-col items-start gap-2 pt-6 easel-arrive">
+                <AgentAvatar icon={state.agent.icon} seed={state.agent.id} size={40} />
+                <h2 className="text-[18px] font-semibold">{state.agent.name}</h2>
+                {state.agent.description ? (
+                  <p className="text-[13px] text-[var(--text-secondary)]">
+                    {state.agent.description}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <Starters
+                page={page}
+                onPick={(prompt, send) => composer.current?.fill(prompt, { send })}
+              />
+            )
+          }
+        />
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * Mounted once by the shell: the panel, the floating launcher, the shortcut and the
+ * `openAgent` listener.
+ */
+export function AgentHost({
+  page,
+  mobile,
+  besidePanel = false,
+}: {
+  page: { id: string; title: string } | null;
+  mobile: boolean;
+  /** Another panel (comments, history) is open on the right: the launcher sits beside it. */
+  besidePanel?: boolean;
+}) {
+  const ai = useAi();
+  const enabled = ai.can("agent");
+  const open = useAgentPanelOpen();
+  const presence = usePresence(open && enabled, 100);
+  const composer = useRef<ComposerHandle>(null);
+  const pending = useRef<OpenAgentRequest | null>(null);
+  const [contextPage, setContextPage] = useState<{ id: string; title: string } | null>(null);
+  const unread = useAgentUnread(enabled);
+  const opener = useRef<HTMLElement | null>(null);
+
+  const close = useCallback(() => setAgentPanelOpen(false), []);
+  const launcherWorking = useConversation(panelChat()).status === "streaming";
+  const pathname = usePathname();
+
+  // Focus goes back to whatever opened the panel.
+  useEffect(() => {
+    if (open) {
+      opener.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      return;
+    }
+    const back = opener.current;
+    opener.current = null;
+    if (back?.isConnected && !back.closest("aside[aria-label='Easel Agent']"))
+      requestAnimationFrame(() => back.focus({ preventScroll: true }));
+  }, [open]);
+
+  // The page that is open, unless a request pointed at another one.
+  useEffect(() => setContextPage(null), [page?.id]);
+  const effectivePage = contextPage ?? page;
+
+  const apply = useCallback(
+    async (request: OpenAgentRequest) => {
+      const conversation = panelChat();
+      if (request.threadId) await conversation.load(request.threadId);
+      else if (request.agentId && conversation.get().agent?.id !== request.agentId) {
+        const agent = await loadAgent(request.agentId);
+        conversation.reset(agent);
+      } else if (!request.agentId && conversation.get().agent && (request.prompt || request.send)) {
+        conversation.reset(null);
+      }
+      if (request.pageId && request.pageId !== page?.id) {
+        const title = await pageTitle(request.pageId);
+        if (title !== null) setContextPage({ id: request.pageId, title });
+      }
+      const handle = composer.current;
+      if (!handle) return;
+      if (request.selection) handle.setSelection(request.selection);
+      if (request.prompt) handle.fill(request.prompt, { send: !!request.send, mode: request.mode });
+      else handle.focus();
+    },
+    [page?.id],
+  );
+
+  useEffect(
+    () =>
+      onOpenAgent((request) => {
+        if (!enabled) return;
+        setAgentPanelOpen(true);
+        pending.current = request;
+        // The composer mounts with the panel; apply once it is there.
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const next = pending.current;
+            pending.current = null;
+            if (next) void apply(next);
+          }),
+        );
+      }),
+    [enabled, apply],
+  );
+
+  useEffect(() => {
+    const onSkill = (event: Event) => {
+      const skill = (event as CustomEvent<SkillPick>).detail;
+      if (!skill) return;
+      if (panelChat().get().agent) panelChat().reset(null);
+      composer.current?.setSkill(skill);
+      composer.current?.focus();
+    };
+    window.addEventListener(AGENT_SKILL_EVENT, onSkill);
+    return () => window.removeEventListener(AGENT_SKILL_EVENT, onSkill);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (matches(e, AGENT_SHORTCUT)) {
+        e.preventDefault();
+        toggleAgentPanel();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!mobile || !open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [mobile, open]);
+
+  if (!enabled) return null;
+  // The hub is already the agent: no launcher floating over it.
+  const onHub = /^\/w\/[^/]+\/ai(\/|$)/.test(pathname);
+  return (
+    <>
+      {presence.mounted ? (
+        <AgentPanel
+          page={effectivePage}
+          mobile={mobile}
+          closing={!open}
+          onClose={close}
+          composer={composer}
+        />
+      ) : null}
+      {!open && !onHub ? (
+        <Tooltip label="Ask Easel Agent" shortcut={AGENT_SHORTCUT} side="left">
+          <button
+            type="button"
+            onClick={() => setAgentPanelOpen(true)}
+            aria-label={unread ? `Ask Easel Agent (${unread} unread)` : "Ask Easel Agent"}
+            className="easel-press ai-rise fixed z-30 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-primary)] text-[var(--text-secondary)] outline-none transition-[right,transform] duration-[var(--dur-panel)] ease-[var(--ease-spatial)] hover:-translate-y-px hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+            style={{
+              boxShadow: "var(--shadow-popover)",
+              right: besidePanel ? "calc(var(--panel-width) + 16px)" : "16px",
+              bottom: "calc(var(--safe-bottom, 0px) + 16px)",
+            }}
+            data-agent-launcher
+          >
+            <EaselAgentFace size={28} working={launcherWorking} />
+            <UnreadBadge count={unread} className="right-0 top-0" />
+          </button>
+        </Tooltip>
+      ) : null}
+    </>
+  );
+}

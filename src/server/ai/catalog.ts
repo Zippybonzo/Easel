@@ -18,6 +18,9 @@ const EDGE_TTL_S = 6 * 3600;
 const LOCAL_KEY = "ai:catalog";
 const LOCAL_TTL_MS = 10 * 60_000;
 
+/** Output tokens a provider counts for one standard image. */
+export const IMAGE_TOKENS = 1290;
+
 const perMillion = (raw: unknown): number => {
   const n = typeof raw === "string" ? Number(raw) : typeof raw === "number" ? raw : 0;
   if (!Number.isFinite(n) || n <= 0) return 0;
@@ -48,12 +51,14 @@ export function slimModel(raw: unknown): AiCatalogModel | null {
   const colon = fullName.indexOf(": ");
   const promptPrice = perMillion(m.pricing?.prompt);
   const completionPrice = perMillion(m.pricing?.completion);
+  // Image models bill generated images as output tokens. A standard 1024px image is about
+  // 1,290 of them, which turns the per-token price into the per-image figure people budget in.
+  const imageTokenPrice =
+    imageOut && m.pricing?.image_output !== undefined ? perMillion(m.pricing.image_output) : null;
   const imagePrice =
-    m.pricing?.image_output !== undefined
-      ? perMillion(m.pricing.image_output)
-      : m.pricing?.image !== undefined && imageOut
-        ? Number(m.pricing.image) || 0
-        : null;
+    imageTokenPrice !== null
+      ? Number(((imageTokenPrice * IMAGE_TOKENS) / 1_000_000).toPrecision(3))
+      : null;
   return {
     id: m.id,
     name: (colon > 0 ? fullName.slice(colon + 2) : fullName).replace(/\s*\(free\)\s*$/i, ""),
@@ -66,6 +71,7 @@ export function slimModel(raw: unknown): AiCatalogModel | null {
     promptPrice,
     completionPrice,
     imagePrice,
+    imageTokenPrice,
     cacheReadPrice: m.pricing?.input_cache_read ? perMillion(m.pricing.input_cache_read) : null,
     webSearchPrice: m.pricing?.web_search ? Number(m.pricing.web_search) || null : null,
     free: m.id.endsWith(":free") || (promptPrice === 0 && completionPrice === 0 && !imagePrice),

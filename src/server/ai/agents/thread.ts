@@ -15,12 +15,24 @@ import type { RunResult } from "../agent/types";
  */
 
 /** Folds a run's events (and its final text) into the turn the chat UI draws. */
-export function turnFromRun(events: AiStreamEvent[], finalText: string, errorText?: string | null): AgentTurn {
+export function turnFromRun(
+  events: AiStreamEvent[],
+  finalText: string,
+  errorText?: string | null,
+): AgentTurn {
   let turn = emptyTurn();
-  for (const e of events) if (e.t === "tool" || e.t === "artifact" || e.t === "cite" || e.t === "suggest") turn = foldEvent(turn, e);
+  for (const e of events)
+    if (e.t === "tool" || e.t === "artifact" || e.t === "cite" || e.t === "suggest")
+      turn = foldEvent(turn, e);
   const text = finalText.trim();
-  if (text && !turn.parts.some((p) => p.type === "text")) turn = { ...turn, parts: [...turn.parts, { type: "text", text: finalText }] };
-  if (!text && errorText) turn = { ...turn, parts: [...turn.parts, { type: "error", code: "failed", message: errorText }], finish: "error" };
+  if (text && !turn.parts.some((p) => p.type === "text"))
+    turn = { ...turn, parts: [...turn.parts, { type: "text", text: finalText }] };
+  if (!text && errorText)
+    turn = {
+      ...turn,
+      parts: [...turn.parts, { type: "error", code: "failed", message: errorText }],
+      finish: "error",
+    };
   else turn = { ...turn, finish: "stop" };
   return turn;
 }

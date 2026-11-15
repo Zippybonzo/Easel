@@ -11,13 +11,13 @@ import {
   aiAgents,
   aiConnections,
 } from "../../db/schema";
-import { roleAtLeast } from "../../tenancy/membership";
 import type { WorkspaceContext } from "../../tenancy/context";
+import { roleAtLeast } from "../../tenancy/membership";
 import { type ResolvedAi, requireAi, requireBuilder } from "../config";
 import { McpClient, McpError, validateMcpUrl } from "../mcp/client";
 import { openSecret, sealSecret, secretHint } from "../secrets";
-import { presetById } from "./presets";
 import { callHttpTool } from "./http-tool";
+import { presetById } from "./presets";
 import { type ConnectionTarget, authHeaders } from "./target";
 
 export type ConnectionRow = typeof aiConnections.$inferSelect;
@@ -42,7 +42,9 @@ const BLOCKED_HEADERS = new Set([
   "set-cookie",
 ]);
 
-const toolName = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/, "Use letters, numbers, dashes and underscores");
+const toolName = z
+  .string()
+  .regex(/^[A-Za-z0-9_.-]{1,64}$/, "Use letters, numbers, dashes and underscores");
 
 export const httpToolSchema = z.object({
   name: toolName,
@@ -50,7 +52,10 @@ export const httpToolSchema = z.object({
   method: z.enum(["GET", "POST"]),
   inputSchema: z
     .record(z.string(), z.unknown())
-    .refine((s) => s.type === "object", 'The input schema must be an object schema ("type": "object")')
+    .refine(
+      (s) => s.type === "object",
+      'The input schema must be an object schema ("type": "object")',
+    )
     .refine((s) => JSON.stringify(s).length <= 8000, "The input schema is too large"),
   readOnly: z.boolean().optional(),
 });
@@ -102,7 +107,9 @@ export const connectionPatchSchema = z
   .strict();
 export type ConnectionPatch = z.infer<typeof connectionPatchSchema>;
 
-export const testInputSchema = withHttpCheck(base.omit({ scope: true }).extend({ connectionId: z.string().max(64).optional() }));
+export const testInputSchema = withHttpCheck(
+  base.omit({ scope: true }).extend({ connectionId: z.string().max(64).optional() }),
+);
 
 // ---------------------------------------------------------------------------------------------
 // DTO: the credential never leaves the server, only a hint of which one is saved.
@@ -136,12 +143,20 @@ export type ConnectionDTO = {
   createdAt: string;
 };
 
-export function canEditConnection(row: ConnectionRow, ctx: Pick<Caller, "user" | "role">, ai: ResolvedAi): boolean {
+export function canEditConnection(
+  row: ConnectionRow,
+  ctx: Pick<Caller, "user" | "role">,
+  ai: ResolvedAi,
+): boolean {
   if (row.ownerId) return row.ownerId === ctx.user.id;
   return ai.canBuild && (row.createdBy === ctx.user.id || roleAtLeast(ctx.role, "admin"));
 }
 
-export function toConnectionDTO(row: ConnectionRow, ctx: Pick<Caller, "user" | "role">, ai: ResolvedAi): ConnectionDTO {
+export function toConnectionDTO(
+  row: ConnectionRow,
+  ctx: Pick<Caller, "user" | "role">,
+  ai: ResolvedAi,
+): ConnectionDTO {
   const config = row.configJson ?? {};
   const disabled = new Set(config.disabledTools ?? []);
   const canEdit = canEditConnection(row, ctx, ai);
@@ -191,7 +206,11 @@ export async function getConnectionFor(ctx: Caller, id: string): Promise<Connect
 }
 
 export async function listConnections(ctx: Caller, ai: ResolvedAi): Promise<ConnectionDTO[]> {
-  const rows = await db().select().from(aiConnections).where(usableBy(ctx)).limit(MAX_CONNECTIONS + 20);
+  const rows = await db()
+    .select()
+    .from(aiConnections)
+    .where(usableBy(ctx))
+    .limit(MAX_CONNECTIONS + 20);
   return rows
     .map((r) => toConnectionDTO(r, ctx, ai))
     .sort((a, b) => a.scope.localeCompare(b.scope) || a.name.localeCompare(b.name));
@@ -220,14 +239,20 @@ const explain = (error: unknown): string => {
 };
 
 /** Connects and lists the tools, without saving anything. */
-export async function probeConnection(target: ConnectionTarget, signal?: AbortSignal): Promise<ProbeResult> {
+export async function probeConnection(
+  target: ConnectionTarget,
+  signal?: AbortSignal,
+): Promise<ProbeResult> {
   try {
     if (target.kind === "http") {
       if (!target.tool) return { ok: false, message: "Describe the tool first" };
       validateMcpUrl(target.url);
       const reply = await callHttpTool(target, {}, signal, { probe: true });
       if (reply.status === 401 || reply.status === 403)
-        return { ok: false, message: `The endpoint refused the request (${reply.status}). Check the secret.` };
+        return {
+          ok: false,
+          message: `The endpoint refused the request (${reply.status}). Check the secret.`,
+        };
       if (reply.status >= 500 || reply.status === 404)
         return { ok: false, message: `The endpoint answered ${reply.status}.` };
       const { method: _m, ...tool } = target.tool;
@@ -268,7 +293,10 @@ export async function targetOf(row: ConnectionRow): Promise<ConnectionTarget> {
 
 const invalidate = () => localDeletePrefix("ai:conn-tools:");
 
-async function requireConnectors(ctx: Caller, scope: "workspace" | "personal"): Promise<ResolvedAi> {
+async function requireConnectors(
+  ctx: Caller,
+  scope: "workspace" | "personal",
+): Promise<ResolvedAi> {
   const ai = await requireAi(ctx, "connectors");
   if (ctx.role === "guest") throw forbidden("Guests can’t connect tools");
   if (scope === "workspace") requireBuilder(ai);
@@ -281,12 +309,17 @@ function defaultDisabled(tools: AiConnectionTool[]): string[] {
   return ordered.slice(DEFAULT_TOOL_LIMIT).map((t) => t.name);
 }
 
-export async function createConnection(ctx: Caller, input: ConnectionInput): Promise<ConnectionRow> {
+export async function createConnection(
+  ctx: Caller,
+  input: ConnectionInput,
+): Promise<ConnectionRow> {
   await requireConnectors(ctx, input.scope);
-  const count = await first<{ n: number }>("SELECT COUNT(*) AS n FROM ai_connections WHERE workspace_id = ?", [
-    ctx.workspace.id,
-  ]);
-  if ((count?.n ?? 0) >= MAX_CONNECTIONS) throw badRequest(`A workspace can have up to ${MAX_CONNECTIONS} connections`);
+  const count = await first<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM ai_connections WHERE workspace_id = ?",
+    [ctx.workspace.id],
+  );
+  if ((count?.n ?? 0) >= MAX_CONNECTIONS)
+    throw badRequest(`A workspace can have up to ${MAX_CONNECTIONS} connections`);
   const url = validateMcpUrl(input.url).href;
   const preset = presetById(input.preset);
   const probe = await probeConnection({
@@ -334,13 +367,21 @@ export async function createConnection(ctx: Caller, input: ConnectionInput): Pro
   return row;
 }
 
-export async function getConnectionForEdit(ctx: Caller, id: string, ai: ResolvedAi): Promise<ConnectionRow> {
+export async function getConnectionForEdit(
+  ctx: Caller,
+  id: string,
+  ai: ResolvedAi,
+): Promise<ConnectionRow> {
   const row = await getConnectionFor(ctx, id);
   if (!canEditConnection(row, ctx, ai)) throw forbidden("You can’t change this connection");
   return row;
 }
 
-export async function updateConnection(ctx: Caller, id: string, patch: ConnectionPatch): Promise<ConnectionRow> {
+export async function updateConnection(
+  ctx: Caller,
+  id: string,
+  patch: ConnectionPatch,
+): Promise<ConnectionRow> {
   const ai = await requireAi(ctx, "connectors");
   const row = await getConnectionForEdit(ctx, id, ai);
   const config: AiConnectionConfig = { ...(row.configJson ?? {}) };
@@ -366,7 +407,10 @@ export async function updateConnection(ctx: Caller, id: string, patch: Connectio
   }
   if (patch.readOnlyTools) {
     const wanted = new Set(patch.readOnlyTools);
-    set.toolsJson = (set.toolsJson ?? row.toolsJson ?? []).map((t) => ({ ...t, readOnly: wanted.has(t.name) }));
+    set.toolsJson = (set.toolsJson ?? row.toolsJson ?? []).map((t) => ({
+      ...t,
+      readOnly: wanted.has(t.name),
+    }));
   }
   set.configJson = config;
   // A changed address or credential invalidates the last check.
@@ -383,7 +427,11 @@ export async function updateConnection(ctx: Caller, id: string, patch: Connectio
 }
 
 /** Connects again, lists the tools and records the outcome. New tools arrive switched on. */
-export async function refreshConnection(ctx: Caller, id: string, signal?: AbortSignal): Promise<{ row: ConnectionRow; ok: boolean; message: string | null }> {
+export async function refreshConnection(
+  ctx: Caller,
+  id: string,
+  signal?: AbortSignal,
+): Promise<{ row: ConnectionRow; ok: boolean; message: string | null }> {
   const ai = await requireAi(ctx, "connectors");
   const row = await getConnectionForEdit(ctx, id, ai);
   const probe = await probeConnection(await targetOf(row), signal);
@@ -402,7 +450,9 @@ export async function refreshConnection(ctx: Caller, id: string, signal?: AbortS
       readOnly: t.readOnly || !!previous.get(t.name)?.readOnly,
     }));
     const config = { ...(row.configJson ?? {}) };
-    config.disabledTools = (config.disabledTools ?? []).filter((n) => probe.tools.some((t) => t.name === n));
+    config.disabledTools = (config.disabledTools ?? []).filter((n) =>
+      probe.tools.some((t) => t.name === n),
+    );
     set.configJson = config;
   }
   await db()
@@ -410,7 +460,11 @@ export async function refreshConnection(ctx: Caller, id: string, signal?: AbortS
     .set(set)
     .where(and(eq(aiConnections.id, row.id), eq(aiConnections.workspaceId, ctx.workspace.id)));
   invalidate();
-  return { row: { ...row, ...set } as ConnectionRow, ok: probe.ok, message: probe.ok ? null : probe.message };
+  return {
+    row: { ...row, ...set } as ConnectionRow,
+    ok: probe.ok,
+    message: probe.ok ? null : probe.message,
+  };
 }
 
 export async function deleteConnection(ctx: Caller, id: string): Promise<void> {
@@ -423,13 +477,26 @@ export async function deleteConnection(ctx: Caller, id: string): Promise<void> {
 }
 
 /** Agents (visible to the caller) that use this connection, for the detail view. */
-export async function agentsUsing(ctx: Caller, id: string): Promise<{ id: string; name: string }[]> {
+export async function agentsUsing(
+  ctx: Caller,
+  id: string,
+): Promise<{ id: string; name: string }[]> {
   const rows = await db()
-    .select({ id: aiAgents.id, name: aiAgents.name, config: aiAgents.configJson, visibility: aiAgents.visibility, createdBy: aiAgents.createdBy })
+    .select({
+      id: aiAgents.id,
+      name: aiAgents.name,
+      config: aiAgents.configJson,
+      visibility: aiAgents.visibility,
+      createdBy: aiAgents.createdBy,
+    })
     .from(aiAgents)
     .where(and(eq(aiAgents.workspaceId, ctx.workspace.id), eq(aiAgents.archived, 0)));
   return rows
-    .filter((r) => (r.visibility === "workspace" || r.createdBy === ctx.user.id) && r.config?.connectionIds?.includes(id))
+    .filter(
+      (r) =>
+        (r.visibility === "workspace" || r.createdBy === ctx.user.id) &&
+        r.config?.connectionIds?.includes(id),
+    )
     .map((r) => ({ id: r.id, name: r.name }));
 }
 

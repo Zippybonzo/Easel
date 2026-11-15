@@ -51,7 +51,10 @@ function shrink(message: ChatMessage): ChatMessage {
           ? call
           : {
               ...call,
-              function: { ...call.function, arguments: JSON.stringify({ omitted: "long arguments" }) },
+              function: {
+                ...call.function,
+                arguments: JSON.stringify({ omitted: "long arguments" }),
+              },
             },
       ),
     };

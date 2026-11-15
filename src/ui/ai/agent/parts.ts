@@ -62,7 +62,8 @@ export function foldEvent(turn: AgentTurn, event: AiStreamEvent): AgentTurn {
     case "text": {
       const parts = [...turn.parts];
       const last = parts[parts.length - 1];
-      if (last?.type === "text") parts[parts.length - 1] = { type: "text", text: last.text + event.v };
+      if (last?.type === "text")
+        parts[parts.length - 1] = { type: "text", text: last.text + event.v };
       else parts.push({ type: "text", text: event.v });
       return { ...turn, parts };
     }
@@ -75,18 +76,23 @@ export function foldEvent(turn: AgentTurn, event: AiStreamEvent): AgentTurn {
         ...(event.detail ? { detail: event.detail } : {}),
       };
       const parts = [...turn.parts];
-      const at = parts.findIndex((p) => p.type === "tools" && p.steps.some((s) => s.id === step.id));
+      const at = parts.findIndex(
+        (p) => p.type === "tools" && p.steps.some((s) => s.id === step.id),
+      );
       if (at !== -1) {
         const group = parts[at] as Extract<AgentPart, { type: "tools" }>;
         parts[at] = {
           type: "tools",
           steps: group.steps.map((s) =>
-            s.id === step.id ? { ...s, ...step, label: step.state === "running" ? step.label : s.label } : s,
+            s.id === step.id
+              ? { ...s, ...step, label: step.state === "running" ? step.label : s.label }
+              : s,
           ),
         };
       } else {
         const last = parts[parts.length - 1];
-        if (last?.type === "tools") parts[parts.length - 1] = { type: "tools", steps: [...last.steps, step] };
+        if (last?.type === "tools")
+          parts[parts.length - 1] = { type: "tools", steps: [...last.steps, step] };
         else parts.push({ type: "tools", steps: [step] });
       }
       return { ...turn, parts };
@@ -122,7 +128,10 @@ export function foldEvent(turn: AgentTurn, event: AiStreamEvent): AgentTurn {
     case "suggest":
       return {
         ...turn,
-        parts: [...turn.parts, { type: "suggest", id: event.id, pageId: event.pageId, edits: event.edits }],
+        parts: [
+          ...turn.parts,
+          { type: "suggest", id: event.id, pageId: event.pageId, edits: event.edits },
+        ],
       };
     case "error":
       return {
@@ -151,7 +160,12 @@ export function settleTurn(turn: AgentTurn): AgentTurn {
     ...turn,
     parts: turn.parts.map((p) =>
       p.type === "tools" && p.steps.some((s) => s.state === "running")
-        ? { type: "tools", steps: p.steps.map((s) => (s.state === "running" ? { ...s, state: "error", detail: s.detail ?? "Stopped" } : s)) }
+        ? {
+            type: "tools",
+            steps: p.steps.map((s) =>
+              s.state === "running" ? { ...s, state: "error", detail: s.detail ?? "Stopped" } : s,
+            ),
+          }
         : p,
     ),
   };

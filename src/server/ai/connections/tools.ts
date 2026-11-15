@@ -28,10 +28,19 @@ const slug = (text: string, max: number) =>
     .slice(0, max);
 
 /** `github__create_issue`: the connection, then the tool, safe for every provider's name rules. */
-export function toolNameFor(connectionName: string, tool: string, taken: Set<string>, id: string): string {
+export function toolNameFor(
+  connectionName: string,
+  tool: string,
+  taken: Set<string>,
+  id: string,
+): string {
   const prefix = slug(connectionName, 20) || "tool";
   let name = `${prefix}__${slug(tool, 40) || "run"}`;
-  if (taken.has(name)) name = `${name.slice(0, 55)}_${id.slice(-4).toLowerCase().replace(/[^a-z0-9]/g, "x")}`;
+  if (taken.has(name))
+    name = `${name.slice(0, 55)}_${id
+      .slice(-4)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "x")}`;
   let i = 2;
   const stem = name;
   while (taken.has(name)) name = `${stem.slice(0, 60)}_${i++}`;
@@ -39,7 +48,11 @@ export function toolNameFor(connectionName: string, tool: string, taken: Set<str
   return name.slice(0, 64);
 }
 
-const humanise = (tool: string) => tool.replace(/[_.-]+/g, " ").trim().toLowerCase();
+const humanise = (tool: string) =>
+  tool
+    .replace(/[_.-]+/g, " ")
+    .trim()
+    .toLowerCase();
 
 function schemaFor(tool: AiConnectionTool): Record<string, unknown> {
   const schema = tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : {};
@@ -72,11 +85,21 @@ async function usableConnections(
   );
 }
 
-async function callMcp(row: ConnectionRow, name: string, args: Record<string, unknown>, signal: AbortSignal) {
+async function callMcp(
+  row: ConnectionRow,
+  name: string,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+) {
   const target = await targetOf(row);
   const key = sessionKey(row.id, row.updatedAt);
   const attempt = async (sessionId: string | null) => {
-    const client = new McpClient({ url: target.url, headers: authHeaders(target), signal, sessionId });
+    const client = new McpClient({
+      url: target.url,
+      headers: authHeaders(target),
+      signal,
+      sessionId,
+    });
     const result = await client.callTool(name, args);
     rememberSession(key, client.sessionId);
     return result;
@@ -85,7 +108,12 @@ async function callMcp(row: ConnectionRow, name: string, args: Record<string, un
     return await attempt(cachedSession(key));
   } catch (error) {
     // The server restarted and forgot the session: start a fresh one once.
-    if (error instanceof McpError && error.kind === "http" && error.status === 404 && cachedSession(key)) {
+    if (
+      error instanceof McpError &&
+      error.kind === "http" &&
+      error.status === 404 &&
+      cachedSession(key)
+    ) {
       rememberSession(key, null);
       return attempt(null);
     }
@@ -131,14 +159,28 @@ export async function connectionTools(input: {
           try {
             if (row.kind === "http") {
               const reply = await callHttpTool(await targetOf(row), args, ctx.signal);
-              const text = reply.text.length > TOOL_RESULT_CHARS ? `${reply.text.slice(0, TOOL_RESULT_CHARS)}\n\n[Cut off.]` : reply.text;
+              const text =
+                reply.text.length > TOOL_RESULT_CHARS
+                  ? `${reply.text.slice(0, TOOL_RESULT_CHARS)}\n\n[Cut off.]`
+                  : reply.text;
               return reply.status >= 400
-                ? { content: `The endpoint answered ${reply.status}. ${text}`.slice(0, TOOL_RESULT_CHARS), detail: `Error ${reply.status}`, isError: true }
+                ? {
+                    content: `The endpoint answered ${reply.status}. ${text}`.slice(
+                      0,
+                      TOOL_RESULT_CHARS,
+                    ),
+                    detail: `Error ${reply.status}`,
+                    isError: true,
+                  }
                 : { content: text || "(empty answer)", detail: row.name };
             }
             const result = await callMcp(row, tool.name, args, ctx.signal);
             const text = contentToText(result.content, TOOL_RESULT_CHARS);
-            return { content: text || "(empty answer)", detail: result.isError ? "Failed" : row.name, isError: result.isError };
+            return {
+              content: text || "(empty answer)",
+              detail: result.isError ? "Failed" : row.name,
+              isError: result.isError,
+            };
           } catch (error) {
             if (ctx.signal.aborted) throw error;
             return failure(error, `${row.name}: ${humanise(tool.name)}`);

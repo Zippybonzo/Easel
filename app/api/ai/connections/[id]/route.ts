@@ -1,3 +1,4 @@
+import { requireAi } from "@/server/ai/config";
 import {
   agentsUsing,
   connectionPatchSchema,
@@ -6,8 +7,7 @@ import {
   toConnectionDTO,
   updateConnection,
 } from "@/server/ai/connections/store";
-import { requireAi } from "@/server/ai/config";
-import { json, parseBody, route, type RouteContext } from "@/server/api/handler";
+import { type RouteContext, json, parseBody, route } from "@/server/api/handler";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 
 type Params = RouteContext<{ id: string }>;

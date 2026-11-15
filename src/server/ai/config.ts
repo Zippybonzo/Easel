@@ -463,7 +463,7 @@ const REASON_MESSAGE: Record<AiUnavailableReason, string> = {
  * (or this feature) is not available to the caller.
  */
 export async function requireAi(
-  ctx: { workspace: { id: string }; role: WorkspaceRole },
+  ctx: { workspace: { id: string }; role: WorkspaceRole; scopes?: string[] | null },
   feature: AiFeature,
 ): Promise<ResolvedAi> {
   const ai = await resolveAi(ctx.workspace.id, ctx.role);
@@ -471,6 +471,10 @@ export async function requireAi(
   if (ai.reason === "role") throw forbidden(REASON_MESSAGE.role);
   if (ai.reason) throw new AppError("ai_unavailable", REASON_MESSAGE[ai.reason]);
   if (!ai.features[feature]) throw forbidden("That AI feature is turned off in this workspace");
+  // A request signed with a personal token is the agent API, whichever route it reaches, so one
+  // switch in Settings → AI decides whether code outside Easel may drive AI at all.
+  if (ctx.scopes && !ai.features.api)
+    throw forbidden("The agent API is turned off in this workspace");
   return ai;
 }
 

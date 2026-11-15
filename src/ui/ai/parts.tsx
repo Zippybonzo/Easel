@@ -144,12 +144,16 @@ export function PriceTag({
   );
 }
 
+/** "$0.039", "$0.15": the estimated price of one generated image. */
+export const formatImagePrice = (dollars: number): string =>
+  `$${dollars.toFixed(dollars < 0.1 ? 3 : 2)}`;
+
 /** "200K context · $3.00 in · $15.00 out": the one-line spec under a model's name. */
 export function modelSpecLine(model: AiModelRef): string {
   const parts = [`${formatContext(model.contextLength)} context`];
   if (model.free) parts.push("Free");
-  else if (model.imageOut && model.imagePrice && !model.completionPrice)
-    parts.push(`${formatTokenPrice(model.imagePrice)} per image`);
+  else if (model.imageOut && model.imagePrice && !model.tools)
+    parts.push(`about ${formatImagePrice(model.imagePrice)} per image`);
   else
     parts.push(
       `${formatTokenPrice(model.promptPrice)} in`,

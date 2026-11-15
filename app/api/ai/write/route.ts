@@ -35,7 +35,10 @@ const body = z.object({
   action: z.enum(WRITING_ACTIONS),
   selection: z
     .string()
-    .max(MAX_SELECTION_CHARS, "That’s more text than AI can rework at once. Select less and try again.")
+    .max(
+      MAX_SELECTION_CHARS,
+      "That’s more text than AI can rework at once. Select less and try again.",
+    )
     .optional(),
   context: text(60_000),
   before: text(20_000),

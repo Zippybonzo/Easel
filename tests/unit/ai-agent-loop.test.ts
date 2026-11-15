@@ -113,7 +113,9 @@ describe("runAgent", () => {
     await seedPage(env, "01JA0000000000000000000001", {
       title: "Roadmap",
       createdBy: "u1",
-      snapshot: [{ id: "b1", type: "paragraph", props: {}, content: "Ship the agent", children: [] }],
+      snapshot: [
+        { id: "b1", type: "paragraph", props: {}, content: "Ship the agent", children: [] },
+      ],
     });
     const fake = fakeOpenRouter([
       { calls: [{ name: "read_page", args: { page_id: "01JA0000000000000000000001" } }] },
@@ -236,7 +238,11 @@ describe("runAgent", () => {
       { text: "Ok.", usage: { prompt: 300, completion: 30, cost: 0.002 } },
     ]);
     const { events, result } = await drain(await start());
-    expect(result.usage).toMatchObject({ promptTokens: 400, completionTokens: 40, costMicros: 3000 });
+    expect(result.usage).toMatchObject({
+      promptTokens: 400,
+      completionTokens: 40,
+      costMicros: 3000,
+    });
     expect(events.at(-1)).toMatchObject({ t: "done", usage: { costMicros: 3000 } });
     const [run] = await rows<any>(env, "SELECT cost_micros, steps FROM ai_runs");
     expect(run).toEqual({ cost_micros: 3000, steps: 2 });

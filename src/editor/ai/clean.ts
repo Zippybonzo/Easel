@@ -73,7 +73,10 @@ export function cleanResult(raw: string, options: { partial?: boolean } = {}): s
     /[:.!—–-]\s*$|\*\*$/.test(firstLine) &&
     lines.slice(1).join("\n").trim()
   )
-    text = lines.slice(1).join("\n").replace(/^\s*\n/, "");
+    text = lines
+      .slice(1)
+      .join("\n")
+      .replace(/^\s*\n/, "");
   else if (
     paragraphs.length > 1 &&
     (paragraphs[0] ?? "").length <= 200 &&
@@ -107,7 +110,27 @@ export function cleanResult(raw: string, options: { partial?: boolean } = {}): s
     break;
   }
 
-  return partial ? text.replace(/^\s+/, "") : text.trim();
+  return partial ? hideOpenMarkers(text.replace(/^\s+/, "")) : text.trim();
+}
+
+/**
+ * While text streams, a `**` or backtick whose partner has not arrived yet would show as a
+ * literal for a moment and then vanish. The newest line holds such a marker back until it closes.
+ */
+function hideOpenMarkers(text: string): string {
+  const cut = text.lastIndexOf("\n") + 1;
+  let line = text.slice(cut);
+  if (/^\s*(```|~~~|\$\$)/.test(line)) return text;
+  for (const marker of ["**", "~~", "`"]) {
+    const count = line.split(marker).length - 1;
+    if (count % 2 === 1) {
+      const at = line.lastIndexOf(marker);
+      line = line.slice(0, at) + line.slice(at + marker.length);
+    }
+  }
+  // A lone `*` or `_` opening emphasis at the very end of what has arrived.
+  line = line.replace(/(^|\s)[*_]$/, "$1");
+  return text.slice(0, cut) + line;
 }
 
 /** Markdown with nothing but whitespace in it, after cleaning. */

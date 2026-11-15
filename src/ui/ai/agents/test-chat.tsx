@@ -1,14 +1,14 @@
 "use client";
 
-import { cn } from "@/lib/cn";
 import { streamAi } from "@/ai/client";
+import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
 import { RotateCw } from "@/ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type AgentTurn, emptyTurn, foldEvent } from "../agent/parts";
 import { AiMarkdown } from "../markdown";
-import { AiPromptBox } from "../prompt-box";
 import { AiThinking } from "../parts";
+import { AiPromptBox } from "../prompt-box";
 import { AgentIcon } from "./agent-icon";
 import type { AgentDraftState } from "./lib";
 
@@ -16,7 +16,10 @@ type Turn = { id: number; prompt: string; turn: AgentTurn; running: boolean; err
 
 /** What a turn looks like while the draft is being tried: steps kept to one quiet line each. */
 export function TurnView({ turn, running }: { turn: AgentTurn; running: boolean }) {
-  const text = turn.parts.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join("\n\n");
+  const text = turn.parts
+    .filter((p) => p.type === "text")
+    .map((p) => (p as { text: string }).text)
+    .join("\n\n");
   const steps = turn.parts.flatMap((p) => (p.type === "tools" ? p.steps : []));
   const active = steps.find((s) => s.state === "running");
   return (
@@ -24,13 +27,24 @@ export function TurnView({ turn, running }: { turn: AgentTurn; running: boolean 
       {steps.length ? (
         <ul className="space-y-0.5 text-[12px] text-[var(--text-tertiary)]" aria-label="Steps">
           {steps.map((s) => (
-            <li key={s.id} className={cn("truncate", s.state === "error" && "text-[var(--danger-text)]")}>
-              {s.state === "running" ? <span className="ai-shimmer">{s.label}…</span> : `${s.label}${s.detail ? ` · ${s.detail}` : ""}`}
+            <li
+              key={s.id}
+              className={cn("truncate", s.state === "error" && "text-[var(--danger-text)]")}
+            >
+              {s.state === "running" ? (
+                <span className="ai-shimmer">{s.label}…</span>
+              ) : (
+                `${s.label}${s.detail ? ` · ${s.detail}` : ""}`
+              )}
             </li>
           ))}
         </ul>
       ) : null}
-      {text ? <AiMarkdown text={text} streaming={running && !active} /> : running && !active ? <AiThinking /> : null}
+      {text ? (
+        <AiMarkdown text={text} streaming={running && !active} />
+      ) : running && !active ? (
+        <AiThinking />
+      ) : null}
     </div>
   );
 }
@@ -67,7 +81,17 @@ export function TestChat({
       const id = Date.now();
       const history = turns.flatMap((t) => [
         { role: "user" as const, content: t.prompt },
-        ...(t.turn.parts.some((p) => p.type === "text") ? [{ role: "assistant" as const, content: t.turn.parts.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join("\n") }] : []),
+        ...(t.turn.parts.some((p) => p.type === "text")
+          ? [
+              {
+                role: "assistant" as const,
+                content: t.turn.parts
+                  .filter((p) => p.type === "text")
+                  .map((p) => (p as { text: string }).text)
+                  .join("\n"),
+              },
+            ]
+          : []),
       ]);
       setValue("");
       setTurns((t) => [...t, { id, prompt: text, turn: emptyTurn(), running: true, error: null }]);
@@ -80,16 +104,39 @@ export function TestChat({
           {
             prompt: text,
             turns: history.slice(-8),
-            draft: { name: d.name || "Draft", instructions: d.instructions, model: d.model, config: d.config, visibility: d.visibility },
+            draft: {
+              name: d.name || "Draft",
+              instructions: d.instructions,
+              model: d.model,
+              config: d.config,
+              visibility: d.visibility,
+            },
           },
           {
             signal: controller.signal,
-            onEvent: (event) => setTurns((all) => all.map((t) => (t.id === id ? { ...t, turn: foldEvent(t.turn, event) } : t))),
+            onEvent: (event) =>
+              setTurns((all) =>
+                all.map((t) => (t.id === id ? { ...t, turn: foldEvent(t.turn, event) } : t)),
+              ),
           },
         );
-        setTurns((all) => all.map((t) => (t.id === id ? { ...t, running: false, error: outcome.error?.message ?? null } : t)));
+        setTurns((all) =>
+          all.map((t) =>
+            t.id === id ? { ...t, running: false, error: outcome.error?.message ?? null } : t,
+          ),
+        );
       } catch (e) {
-        setTurns((all) => all.map((t) => (t.id === id ? { ...t, running: false, error: e instanceof Error ? e.message : "Something went wrong. Try again." } : t)));
+        setTurns((all) =>
+          all.map((t) =>
+            t.id === id
+              ? {
+                  ...t,
+                  running: false,
+                  error: e instanceof Error ? e.message : "Something went wrong. Try again.",
+                }
+              : t,
+          ),
+        );
       }
     },
     [agentId, turns, working],
@@ -100,14 +147,25 @@ export function TestChat({
     <section aria-label="Test chat" className="flex h-full min-h-0 flex-col">
       <header className="flex items-center justify-between gap-2 px-4 pb-2 pt-3">
         <div className="flex min-w-0 items-center gap-2">
-          <AgentIcon icon={draft.icon} size={24} />
+          <AgentIcon icon={draft.icon} size={24} seed={agentId ?? draft.name} />
           <div className="min-w-0">
-            <h2 className="truncate text-[14px] font-medium leading-[18px]">{draft.name || "New agent"}</h2>
-            <p className="text-[12px] leading-[16px] text-[var(--text-tertiary)]">Try it with your unsaved changes</p>
+            <h2 className="truncate text-[14px] font-medium leading-[18px]">
+              {draft.name || "New agent"}
+            </h2>
+            <p className="text-[12px] leading-[16px] text-[var(--text-tertiary)]">
+              Try it with your unsaved changes
+            </p>
           </div>
         </div>
         {turns.length ? (
-          <Button size="sm" variant="subtle" onClick={() => { abort.current?.abort(); setTurns([]); }}>
+          <Button
+            size="sm"
+            variant="subtle"
+            onClick={() => {
+              abort.current?.abort();
+              setTurns([]);
+            }}
+          >
             <RotateCw size={13} /> Start over
           </Button>
         ) : null}
@@ -116,12 +174,19 @@ export function TestChat({
         {turns.length === 0 ? (
           <div className="flex h-full flex-col justify-center gap-3 py-6 text-center">
             <p className="mx-auto max-w-[260px] text-[13px] leading-[19px] text-[var(--text-secondary)]">
-              {canTest ? "Ask it something to see how it behaves. Nothing is saved and it can read and change what your tools and access allow." : reason}
+              {canTest
+                ? "Ask it something to see how it behaves. Nothing is saved and it can read and change what your tools and access allow."
+                : reason}
             </p>
             {canTest && starters.length ? (
               <div className="flex flex-wrap justify-center gap-1.5">
                 {starters.map((s) => (
-                  <button key={s} type="button" onClick={() => void send(s)} className="easel-hover max-w-full truncate rounded-full border border-[var(--border)] px-3 py-1 text-[13px] hover:bg-[var(--bg-hover)]">
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => void send(s)}
+                    className="easel-hover max-w-full truncate rounded-full border border-[var(--border)] px-3 py-1 text-[13px] hover:bg-[var(--bg-hover)]"
+                  >
                     {s}
                   </button>
                 ))}
@@ -132,12 +197,16 @@ export function TestChat({
           <div className="space-y-5 pt-1">
             {turns.map((t) => (
               <div key={t.id} className="space-y-2.5">
-                <div className="ml-auto w-fit max-w-[88%] rounded-[12px] bg-[var(--bg-hover)] px-3 py-1.5 text-[14px] leading-[20px] [overflow-wrap:anywhere]">{t.prompt}</div>
+                <div className="ml-auto w-fit max-w-[88%] rounded-[12px] bg-[var(--bg-hover)] px-3 py-1.5 text-[14px] leading-[20px] [overflow-wrap:anywhere]">
+                  {t.prompt}
+                </div>
                 <TurnView turn={t.turn} running={t.running} />
                 {t.error ? (
                   <p role="alert" className="text-[13px] text-[var(--danger-text)]">
                     {t.error}{" "}
-                    <button type="button" className="underline" onClick={() => void send(t.prompt)}>Try again</button>
+                    <button type="button" className="underline" onClick={() => void send(t.prompt)}>
+                      Try again
+                    </button>
                   </p>
                 ) : null}
               </div>

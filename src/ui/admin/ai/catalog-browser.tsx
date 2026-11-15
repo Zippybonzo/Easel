@@ -250,6 +250,19 @@ function Loaded({
   };
 
   const open = openId ? (byId.get(openId) ?? null) : null;
+
+  // Escape closes the details first. The dialog around the browser checks for the marker below
+  // and lets this one through instead of closing itself.
+  useEffect(() => {
+    if (!openId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpenId(null);
+      listRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [openId]);
   const count = activeFilterCount(filters) + (filters.query.trim() ? 1 : 0);
 
   const selectedModels = useMemo(
@@ -265,10 +278,10 @@ function Loaded({
   };
 
   return (
-    <div className={cn("@container relative flex min-h-0 flex-col", className)}>
+    <div className={cn("relative flex min-h-0 flex-col", className)}>
       <div className="flex min-h-0 flex-1">
-        {/* The list side */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        {/* The list side. Its own width, not the dialog's, decides which columns show. */}
+        <div className="@container flex min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-2 px-4 pt-3">
             <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] bg-[var(--bg-input)] px-3 shadow-[inset_0_0_0_1px_var(--border-strong)] transition-shadow focus-within:shadow-[var(--shadow-focus)]">
               <Search size={15} className="shrink-0 text-[var(--text-tertiary)]" />
@@ -455,7 +468,7 @@ function Loaded({
               results[active] ? `model-${results[active]!.model.id}` : undefined
             }
             onKeyDown={onListKey}
-            className="relative min-h-0 flex-1 outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]"
+            className="group/list relative min-h-0 flex-1 outline-none"
           >
             <div
               ref={scrollRef}
@@ -524,6 +537,7 @@ function Loaded({
         {/* The details side: beside the list on a wide screen, over it on a narrow one */}
         {open ? (
           <div
+            data-catalog-details=""
             className={cn(
               "easel-fade absolute inset-0 z-10 flex min-h-0 flex-col bg-[var(--bg-primary)]",
               "lg:static lg:inset-auto lg:z-auto lg:w-[392px] lg:shrink-0 lg:border-l lg:border-[var(--border)]",
@@ -802,7 +816,7 @@ function ModelRow({
         selected && "bg-[var(--accent-bg)]",
         !selected && opened && "bg-[var(--bg-active)]",
         !selected && !opened && "hover:bg-[var(--bg-hover)]",
-        active && "shadow-[inset_0_0_0_1.5px_var(--accent)]",
+        active && "group-focus-within/list:shadow-[inset_0_0_0_1.5px_var(--accent)]",
       )}
     >
       <div className="flex min-w-0 items-center gap-3">

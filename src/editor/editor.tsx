@@ -56,8 +56,8 @@ import {
 } from "@/ui/context-menu";
 import { PageBodySkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
-import { AiLayer } from "./ai/layer";
 import { renderCollabCursor } from "./ai/cursors";
+import { AiLayer } from "./ai/layer";
 import { aiExtension } from "./ai/plugin";
 import { AskAiButton, EditImageButton } from "./ai/toolbar";
 import { blockMarqueeExtension, marqueeBlocks, selectCaretBlocks } from "./block-marquee";

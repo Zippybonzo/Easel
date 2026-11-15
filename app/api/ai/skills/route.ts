@@ -1,5 +1,11 @@
 import { requireAi } from "@/server/ai/config";
-import { SKILL_TEMPLATES, createSkill, listSkills, skillInputSchema } from "@/server/ai/skills";
+import {
+  SKILL_TEMPLATES,
+  type SkillInput,
+  createSkill,
+  listSkills,
+  skillInputSchema,
+} from "@/server/ai/skills";
 import { json, parseBody, route } from "@/server/api/handler";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 
@@ -17,6 +23,7 @@ export const GET = route(async () => {
 export const POST = route(async (request) => {
   const ctx = await requireWorkspaceContext();
   const ai = await requireAi(ctx, "agent");
-  const input = await parseBody(request, skillInputSchema);
+  // Parsed, so the defaults (no description, not shared) are filled in.
+  const input = (await parseBody(request, skillInputSchema)) as SkillInput;
   return json({ skill: await createSkill(ai, ctx.user.id, input) }, { status: 201 });
 });

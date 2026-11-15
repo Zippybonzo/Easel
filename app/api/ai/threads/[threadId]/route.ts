@@ -29,7 +29,10 @@ export const PATCH = route(async (request, { params }) => {
   await requireAi(ctx, "agent");
   const body = await parseBody(
     request,
-    z.object({ title: z.string().trim().min(1).max(200).optional(), read: z.literal(true).optional() }),
+    z.object({
+      title: z.string().trim().min(1).max(200).optional(),
+      read: z.literal(true).optional(),
+    }),
   );
   if (body.title) await renameThread(ctx.workspace.id, ctx.user.id, threadId, body.title);
   if (body.read) await markThreadRead(ctx.workspace.id, ctx.user.id, threadId);

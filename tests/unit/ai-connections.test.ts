@@ -31,16 +31,34 @@ function mcp(status = 200) {
       if (status !== 200) return new Response("no", { status });
       const j = (result: unknown) => Response.json({ jsonrpc: "2.0", id: body.id, result });
       if (!body.id) return new Response(null, { status: 202 });
-      if (body.method === "initialize") return j({ protocolVersion: "2025-06-18", serverInfo: { name: "Fake" } });
+      if (body.method === "initialize")
+        return j({ protocolVersion: "2025-06-18", serverInfo: { name: "Fake" } });
       if (body.method === "tools/list")
-        return j({ tools: tools.map((t) => ({ name: t.name, description: `${t.name} tool`, inputSchema: { type: "object", properties: {} }, annotations: t.readOnly ? { readOnlyHint: true } : undefined })) });
+        return j({
+          tools: tools.map((t) => ({
+            name: t.name,
+            description: `${t.name} tool`,
+            inputSchema: { type: "object", properties: {} },
+            annotations: t.readOnly ? { readOnlyHint: true } : undefined,
+          })),
+        });
       return j({ content: [{ type: "text", text: "z".repeat(20000) }] });
     }),
   );
 }
 
 const make = (over: Record<string, unknown> = {}) =>
-  call(list.POST, { body: { kind: "mcp", preset: "github", name: "GitHub", url: "http://localhost:9999/mcp", token: "ghp_secret_value_1a2b", scope: "workspace", ...over } });
+  call(list.POST, {
+    body: {
+      kind: "mcp",
+      preset: "github",
+      name: "GitHub",
+      url: "http://localhost:9999/mcp",
+      token: "ghp_secret_value_1a2b",
+      scope: "workspace",
+      ...over,
+    },
+  });
 
 beforeEach(async () => {
   env = freshEnv();
@@ -56,12 +74,21 @@ describe("connections: secrets", () => {
     expect(res.status).toBe(201);
     expect(JSON.stringify(res.body)).not.toContain("ghp_secret_value_1a2b");
     expect(res.body.connection.secretHint).toBe("••••1a2b");
-    const [row] = await rows<{ secret_enc: string; config_json: string }>(env, "SELECT secret_enc, config_json FROM ai_connections");
+    const [row] = await rows<{ secret_enc: string; config_json: string }>(
+      env,
+      "SELECT secret_enc, config_json FROM ai_connections",
+    );
     expect(row?.secret_enc).not.toContain("ghp_secret");
     expect(await openSecret(row?.secret_enc)).toBe("ghp_secret_value_1a2b");
-    for (const read of [await call(list.GET), await call(one.GET, { params: { id: res.body.connection.id } })])
+    for (const read of [
+      await call(list.GET),
+      await call(one.GET, { params: { id: res.body.connection.id } }),
+    ])
       expect(JSON.stringify(read.body)).not.toContain("ghp_secret");
-    const patched = await call(one.PATCH, { params: { id: res.body.connection.id }, body: { name: "GH" } });
+    const patched = await call(one.PATCH, {
+      params: { id: res.body.connection.id },
+      body: { name: "GH" },
+    });
     expect(JSON.stringify(patched.body)).not.toContain("ghp_secret");
   });
 
@@ -100,11 +127,20 @@ describe("connections: access", () => {
     const shared = await make({ name: "Shared" });
     signIn(USERS.ada);
     expect((await call(one.GET, { params: { id: mine.body.connection.id } })).status).toBe(404);
-    const seenList = (await call(list.GET)).body.connections as { name: string; url: string | null; canEdit: boolean }[];
+    const seenList = (await call(list.GET)).body.connections as {
+      name: string;
+      url: string | null;
+      canEdit: boolean;
+    }[];
     expect(seenList.map((c) => c.name)).toEqual(["Shared"]);
     expect(seenList[0]).toMatchObject({ url: null, canEdit: false });
-    expect((await call(one.PATCH, { params: { id: shared.body.connection.id }, body: { name: "x" } })).status).toBe(403);
-    expect((await call(one.DELETE, { params: { id: shared.body.connection.id } })).status).toBe(403);
+    expect(
+      (await call(one.PATCH, { params: { id: shared.body.connection.id }, body: { name: "x" } }))
+        .status,
+    ).toBe(403);
+    expect((await call(one.DELETE, { params: { id: shared.body.connection.id } })).status).toBe(
+      403,
+    );
   });
 
   it("is refused when connected tools are off", async () => {
@@ -114,11 +150,21 @@ describe("connections: access", () => {
 
   it("refuses private addresses outside test mode and bad headers", async () => {
     const { createConnection } = await import("@/server/ai/connections/store");
-    const ctx = { workspace: { id: DEFAULT_WORKSPACE }, user: fakeUser(USERS.owner), role: "owner" } as never;
+    const ctx = {
+      workspace: { id: DEFAULT_WORKSPACE },
+      user: fakeUser(USERS.owner),
+      role: "owner",
+    } as never;
     (env as unknown as Record<string, string>).E2E_TEST_MODE = "0";
     const input = { kind: "mcp" as const, name: "x", scope: "workspace" as const };
-    for (const url of ["https://10.0.0.5/mcp", "http://example.com/mcp", "https://169.254.169.254/"])
-      await expect(createConnection(ctx, { ...input, url }), url).rejects.toMatchObject({ code: "bad_request" });
+    for (const url of [
+      "https://10.0.0.5/mcp",
+      "http://example.com/mcp",
+      "https://169.254.169.254/",
+    ])
+      await expect(createConnection(ctx, { ...input, url }), url).rejects.toMatchObject({
+        code: "bad_request",
+      });
     expect(seen).toHaveLength(0);
     (env as unknown as Record<string, string>).E2E_TEST_MODE = "1";
     expect((await make({ authHeader: "Host" })).status).toBe(400);
@@ -145,10 +191,17 @@ describe("connections: tools", () => {
   });
 
   it("tests unsaved settings without saving anything", async () => {
-    const ok = await call(probe.POST, { body: { kind: "mcp", url: "http://localhost:9999/mcp", name: "x", token: "t" } });
-    expect(ok.body).toMatchObject({ ok: true, tools: [{ name: "list_issues", readOnly: true }, {}, {}] });
+    const ok = await call(probe.POST, {
+      body: { kind: "mcp", url: "http://localhost:9999/mcp", name: "x", token: "t" },
+    });
+    expect(ok.body).toMatchObject({
+      ok: true,
+      tools: [{ name: "list_issues", readOnly: true }, {}, {}],
+    });
     mcp(403);
-    const bad = await call(probe.POST, { body: { kind: "mcp", url: "http://localhost:9999/mcp", name: "x", token: "t" } });
+    const bad = await call(probe.POST, {
+      body: { kind: "mcp", url: "http://localhost:9999/mcp", name: "x", token: "t" },
+    });
     expect(bad.body.ok).toBe(false);
     expect(await rows(env, "SELECT id FROM ai_connections")).toHaveLength(0);
   });
@@ -158,17 +211,27 @@ describe("connections: tools", () => {
     const id = body.connection.id;
     tools = [{ name: "list_issues", readOnly: true }, { name: "new_tool" }];
     const ok = await call(refresh.POST, { params: { id } });
-    expect(ok.body.connection.tools.map((t: { name: string }) => t.name)).toEqual(["list_issues", "new_tool"]);
+    expect(ok.body.connection.tools.map((t: { name: string }) => t.name)).toEqual([
+      "list_issues",
+      "new_tool",
+    ]);
     mcp(401);
     const broken = await call(refresh.POST, { params: { id } });
     expect(broken.body).toMatchObject({ ok: false, connection: { status: "error" } });
     expect(broken.body.connection.statusDetail).toMatch(/credential/i);
-    tools = [{ name: "list_issues", readOnly: true }, { name: "create_issue" }, { name: "Search Code!" }];
+    tools = [
+      { name: "list_issues", readOnly: true },
+      { name: "create_issue" },
+      { name: "Search Code!" },
+    ];
   });
 
   it("namespaces tools, marks read-only ones as reads and honours per-tool switches", async () => {
     const { body } = await make();
-    await call(one.PATCH, { params: { id: body.connection.id }, body: { disabledTools: ["Search Code!"] } });
+    await call(one.PATCH, {
+      params: { id: body.connection.id },
+      body: { disabledTools: ["Search Code!"] },
+    });
     const ai = await resolveAi(DEFAULT_WORKSPACE, "member");
     const got = await connectionTools({ ai, userId: USERS.kit });
     expect(got.map((t) => [t.name, t.kind])).toEqual([
@@ -186,7 +249,9 @@ describe("connections: tools", () => {
     const a = toolNameFor("GitHub", "create_issue", taken, "ABCD1234");
     const b = toolNameFor("GitHub", "create_issue", taken, "ZZZZ5678");
     expect(a).not.toBe(b);
-    expect(toolNameFor("A very long connection name indeed", "x".repeat(100), new Set(), "ID").length).toBeLessThanOrEqual(64);
+    expect(
+      toolNameFor("A very long connection name indeed", "x".repeat(100), new Set(), "ID").length,
+    ).toBeLessThanOrEqual(64);
   });
 
   it("calls the tool with the saved credential and caps what comes back", async () => {
@@ -198,7 +263,10 @@ describe("connections: tools", () => {
     const res = await tool.run({ q: 1 }, ctx);
     expect(res.content.length).toBeLessThan(8300);
     expect(res.content).toContain("Cut off");
-    expect(seen.at(-1)).toMatchObject({ auth: "Bearer ghp_secret_value_1a2b", body: { method: "tools/call", params: { name: "list_issues", arguments: { q: 1 } } } });
+    expect(seen.at(-1)).toMatchObject({
+      auth: "Bearer ghp_secret_value_1a2b",
+      body: { method: "tools/call", params: { name: "list_issues", arguments: { q: 1 } } },
+    });
   });
 
   it("turns a failing server into an error the model can read, not an exception", async () => {
@@ -216,22 +284,46 @@ describe("connections: tools", () => {
     const ai = await resolveAi(DEFAULT_WORKSPACE, "member");
     expect((await connectionTools({ ai, userId: USERS.kit })).length).toBe(3);
     expect(await connectionTools({ ai, userId: USERS.ada })).toEqual([]);
-    expect(await connectionTools({ ai: { ...ai, features: { ...ai.features, connectors: false } }, userId: USERS.kit })).toEqual([]);
+    expect(
+      await connectionTools({
+        ai: { ...ai, features: { ...ai.features, connectors: false } },
+        userId: USERS.kit,
+      }),
+    ).toEqual([]);
   });
 });
 
 describe("HTTP tools", () => {
-  const def = { name: "lookup_order", description: "Look up an order", method: "POST", inputSchema: { type: "object", properties: { id: { type: "string" } } } };
+  const def = {
+    name: "lookup_order",
+    description: "Look up an order",
+    method: "POST",
+    inputSchema: { type: "object", properties: { id: { type: "string" } } },
+  };
 
   it("exposes one endpoint as one tool, sending the arguments as JSON", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init: RequestInit) => {
-        seen.push({ url, auth: new Headers(init.headers).get("authorization"), body: init.body ? JSON.parse(String(init.body)) : null });
+        seen.push({
+          url,
+          auth: new Headers(init.headers).get("authorization"),
+          body: init.body ? JSON.parse(String(init.body)) : null,
+        });
         return new Response('{"status":"shipped"}', { status: 200 });
       }),
     );
-    const res = await call(list.POST, { body: { kind: "http", preset: "http_tool", name: "Orders", url: "http://localhost:8787/orders", token: "s3cret", tool: def, scope: "workspace" } });
+    const res = await call(list.POST, {
+      body: {
+        kind: "http",
+        preset: "http_tool",
+        name: "Orders",
+        url: "http://localhost:8787/orders",
+        token: "s3cret",
+        tool: def,
+        scope: "workspace",
+      },
+    });
     expect(res.status).toBe(201);
     expect(res.body.connection.tools).toMatchObject([{ name: "lookup_order" }]);
     const ai = await resolveAi(DEFAULT_WORKSPACE, "member");
@@ -244,8 +336,22 @@ describe("HTTP tools", () => {
   });
 
   it("requires a tool definition with an object schema", async () => {
-    expect((await call(list.POST, { body: { kind: "http", name: "x", url: "http://localhost:8787/x", scope: "workspace" } })).status).toBe(400);
-    const bad = await call(list.POST, { body: { kind: "http", name: "x", url: "http://localhost:8787/x", scope: "workspace", tool: { ...def, inputSchema: { type: "string" } } } });
+    expect(
+      (
+        await call(list.POST, {
+          body: { kind: "http", name: "x", url: "http://localhost:8787/x", scope: "workspace" },
+        })
+      ).status,
+    ).toBe(400);
+    const bad = await call(list.POST, {
+      body: {
+        kind: "http",
+        name: "x",
+        url: "http://localhost:8787/x",
+        scope: "workspace",
+        tool: { ...def, inputSchema: { type: "string" } },
+      },
+    });
     expect(bad.status).toBe(400);
   });
 });
@@ -264,7 +370,14 @@ describe("setting up a tool through the agent", () => {
 
   it("is honest about which presets take a pasted token", () => {
     const by = Object.fromEntries(CONNECTION_PRESETS.map((p) => [p.id, p.support]));
-    expect(by).toMatchObject({ github: "token", linear: "token", slack: "own_url", notion: "own_url", google_drive: "own_url", atlassian: "maybe" });
+    expect(by).toMatchObject({
+      github: "token",
+      linear: "token",
+      slack: "own_url",
+      notion: "own_url",
+      google_drive: "own_url",
+      atlassian: "maybe",
+    });
     for (const p of CONNECTION_PRESETS) {
       expect(p.steps.length).toBeGreaterThan(0);
       expect(p.docsUrl).toMatch(/^https:\/\//);

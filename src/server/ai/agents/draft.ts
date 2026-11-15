@@ -5,8 +5,8 @@ import { visibleTeamspaceIds } from "../../permissions/resolve";
 import type { WorkspaceContext } from "../../tenancy/context";
 import { generateJson } from "../complete";
 import { type ResolvedAi, modelFor } from "../config";
-import { defaultConfig } from "./store";
 import { validTimezone } from "./schedule";
+import { defaultConfig } from "./store";
 
 /**
  * Turns "every Monday summarise last week's meeting notes and post the action items" into a
@@ -25,6 +25,42 @@ export const TOOLSET_HELP: Record<(typeof AGENT_TOOLSETS)[number], string> = {
   messages: "Message other agents and start conversations with people",
 };
 
+/** The avatar doodles and colours (kept equal to `src/ui/ai/agent-avatar.tsx` by a unit test). */
+export const AVATAR_ARTS = {
+  spark: "a spark: general helpers",
+  bulb: "a light bulb: ideas",
+  book: "an open book: knowledge, Q&A",
+  apple: "an apple: teaching, onboarding",
+  check: "a tick: checking, approvals",
+  pencil: "a pencil: writing",
+  search: "a magnifier: finding things",
+  mail: "an envelope: messages",
+  calendar: "a calendar: schedules, planning",
+  chart: "a chart: analysis, reports",
+  robot: "a robot: automation",
+  cat: "a cat",
+  ghost: "a ghost",
+  planet: "a planet: exploring, research",
+  sprout: "a sprout: growth, housekeeping",
+  cup: "a cup: routines, check-ins",
+  bell: "a bell: reminders",
+  cloud: "a cloud",
+  heart: "a heart: support, community",
+  flag: "a flag: milestones, launches",
+} as const;
+export const AVATAR_COLORS = [
+  "purple",
+  "coral",
+  "yellow",
+  "pink",
+  "blue",
+  "green",
+  "orange",
+  "teal",
+  "sand",
+  "gray",
+] as const;
+
 const TRIGGER_TYPES = [
   "none",
   "schedule",
@@ -39,10 +75,20 @@ const TRIGGER_TYPES = [
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["name", "icon", "description", "instructions", "toolsets", "trigger", "starters"],
+  required: [
+    "name",
+    "art",
+    "color",
+    "description",
+    "instructions",
+    "toolsets",
+    "trigger",
+    "starters",
+  ],
   properties: {
     name: { type: "string" },
-    icon: { type: "string" },
+    art: { type: "string", enum: Object.keys(AVATAR_ARTS) },
+    color: { type: "string", enum: [...AVATAR_COLORS] },
     description: { type: "string" },
     instructions: { type: "string" },
     toolsets: { type: "array", items: { type: "string", enum: [...AGENT_TOOLSETS] } },
@@ -66,7 +112,8 @@ const SCHEMA = {
 
 type Raw = {
   name?: string;
-  icon?: string;
+  art?: string;
+  color?: string;
   description?: string;
   instructions?: string;
   toolsets?: string[];
@@ -84,17 +131,24 @@ type Raw = {
 
 export type AgentDraft = {
   name: string;
-  icon: string;
+  /** An avatar (`art:<doodle>:<colour>`), or null to let the editor pick a default. */
+  icon: string | null;
   description: string;
   instructions: string;
   config: AgentConfig;
   triggers: AgentTrigger[];
 };
 
-const match = <T extends { name: string }>(items: T[], wanted: string | null | undefined): T | undefined => {
+const match = <T extends { name: string }>(
+  items: T[],
+  wanted: string | null | undefined,
+): T | undefined => {
   const w = wanted?.trim().toLowerCase();
   if (!w) return undefined;
-  return items.find((i) => i.name.toLowerCase() === w) ?? items.find((i) => i.name.toLowerCase().includes(w));
+  return (
+    items.find((i) => i.name.toLowerCase() === w) ??
+    items.find((i) => i.name.toLowerCase().includes(w))
+  );
 };
 
 export async function draftAgent(
@@ -113,14 +167,23 @@ export async function draftAgent(
   const databases = visible.length
     ? await all<{ id: string; name: string }>(
         `SELECT id, title AS name FROM pages WHERE workspace_id = ? AND kind = 'database' AND archived = 0
-           AND teamspace_id IN (${visible.slice(0, 80).map(() => "?").join(",")}) AND title <> '' ORDER BY updated_at DESC LIMIT 30`,
+           AND teamspace_id IN (${visible
+             .slice(0, 80)
+             .map(() => "?")
+             .join(",")}) AND title <> '' ORDER BY updated_at DESC LIMIT 30`,
         [ctx.workspace.id, ...visible.slice(0, 80)],
       )
     : [];
 
   const system = [
     "You turn a plain-language request into the settings of a workspace agent. Reply with JSON only.",
-    "name: two to four words. icon: one emoji. description: one sentence on what it does for the team.",
+    `name: two to four words. art: the illustration for its avatar, one of ${Object.entries(
+      AVATAR_ARTS,
+    )
+      .map(([k, v]) => `${k} (${v})`)
+      .join(
+        "; ",
+      )}. color: one of ${AVATAR_COLORS.join(", ")}. description: one sentence on what it does for the team.`,
     "instructions: second person, direct and specific, what to do each time it runs, what to look at, what to produce and where to put it, and what not to do. 80 to 220 words. No headings.",
     `toolsets: only what the work needs, from: ${AGENT_TOOLSETS.map((t) => `${t} (${TOOLSET_HELP[t]})`).join("; ")}. Reading work needs search and read. Producing pages needs write_pages. Row work needs write_databases.`,
     `trigger.type is one of: ${TRIGGER_TYPES.join(", ")}. Use "none" when it is something people ask for. schedule needs every (hour, day, week, month) with hour 0-23, weekday 0-6 (0 is Sunday) for week, day 1-31 for month; leave the others null. For row_created or row_updated set database to one of the names below; for page_created or page_updated you may set teamspace to one of the names below.`,
@@ -143,12 +206,20 @@ export async function draftAgent(
     maxTokens: 1200,
     temperature: 0.4,
   });
-  if (!value || typeof value !== "object") throw new AppError("upstream_failed", "That didn’t work. Try again.");
+  if (!value || typeof value !== "object")
+    throw new AppError("upstream_failed", "That didn’t work. Try again.");
 
-  const toolsets = [...new Set((value.toolsets ?? []).filter((t): t is (typeof AGENT_TOOLSETS)[number] => (AGENT_TOOLSETS as readonly string[]).includes(t)))];
+  const toolsets = [
+    ...new Set(
+      (value.toolsets ?? []).filter((t): t is (typeof AGENT_TOOLSETS)[number] =>
+        (AGENT_TOOLSETS as readonly string[]).includes(t),
+      ),
+    ),
+  ];
   // Writing tools are only ever suggested when the workspace lets AI write at all.
   const allowed = toolsets.filter((t) => {
-    if (t === "write_pages") return ai.settings.permissions.createPages || ai.settings.permissions.editPages;
+    if (t === "write_pages")
+      return ai.settings.permissions.createPages || ai.settings.permissions.editPages;
     if (t === "write_databases") return ai.settings.permissions.editDatabases;
     if (t === "web") return ai.settings.permissions.webSearch && ai.grant.caps.webSearch;
     if (t === "images") return ai.features.images;
@@ -161,8 +232,14 @@ export async function draftAgent(
   const raw = value.trigger ?? {};
   const triggers: AgentTrigger[] = [];
   const id = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-  const int = (n: unknown, lo: number, hi: number) => (typeof n === "number" && Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.trunc(n))) : undefined);
-  if (raw.type === "schedule" && (raw.every === "hour" || raw.every === "day" || raw.every === "week" || raw.every === "month"))
+  const int = (n: unknown, lo: number, hi: number) =>
+    typeof n === "number" && Number.isFinite(n)
+      ? Math.min(hi, Math.max(lo, Math.trunc(n)))
+      : undefined;
+  if (
+    raw.type === "schedule" &&
+    (raw.every === "hour" || raw.every === "day" || raw.every === "week" || raw.every === "month")
+  )
     triggers.push({
       id: id(),
       type: "schedule",
@@ -173,23 +250,39 @@ export async function draftAgent(
       timezone: tz,
     });
   else if (raw.type === "page_created" || raw.type === "page_updated")
-    triggers.push({ id: id(), type: raw.type, teamspaceId: match(teamspaces, raw.teamspace)?.id ?? null });
+    triggers.push({
+      id: id(),
+      type: raw.type,
+      teamspaceId: match(teamspaces, raw.teamspace)?.id ?? null,
+    });
   else if (raw.type === "row_created" || raw.type === "row_updated") {
     const db = match(databases, raw.database);
     if (db) triggers.push({ id: id(), type: raw.type, databaseId: db.id });
   } else if (raw.type === "comment_mention") triggers.push({ id: id(), type: "comment_mention" });
   else if (raw.type === "webhook") triggers.push({ id: id(), type: "webhook" });
 
-  const icon = (value.icon ?? "").trim();
+  const art = String(value.art ?? "")
+    .trim()
+    .toLowerCase();
+  const color = String(value.color ?? "")
+    .trim()
+    .toLowerCase();
+  const icon =
+    art in AVATAR_ARTS && (AVATAR_COLORS as readonly string[]).includes(color)
+      ? `art:${art}:${color}`
+      : null;
   return {
     name: (value.name ?? "").trim().slice(0, 80) || "New agent",
-    icon: icon && [...icon].length <= 4 ? icon : "✨",
+    icon,
     description: (value.description ?? "").trim().slice(0, 400),
     instructions: (value.instructions ?? "").trim().slice(0, 8000),
     config: {
       ...defaultConfig(),
       toolsets: allowed,
-      starters: (value.starters ?? []).map((s) => String(s).trim()).filter(Boolean).slice(0, 3),
+      starters: (value.starters ?? [])
+        .map((s) => String(s).trim())
+        .filter(Boolean)
+        .slice(0, 3),
     },
     triggers,
   };

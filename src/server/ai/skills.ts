@@ -160,7 +160,8 @@ export const SKILL_TEMPLATES: Omit<SkillInput, "shared">[] = [
   {
     name: "Meeting notes",
     icon: "🗒️",
-    description: "Turn rough meeting notes or a transcript into clean notes with decisions and action items.",
+    description:
+      "Turn rough meeting notes or a transcript into clean notes with decisions and action items.",
     instructions: [
       "Turn the notes the person gives you (or the page they point to) into meeting notes.",
       "Structure: a one-line summary, then **Decisions**, **Action items** (as to-dos, each with an owner and a date when one is mentioned) and **Open questions**.",
@@ -192,7 +193,8 @@ export const SKILL_TEMPLATES: Omit<SkillInput, "shared">[] = [
   {
     name: "Tighten writing",
     icon: "✂️",
-    description: "Suggest edits that make a page clearer and shorter, without changing what it says.",
+    description:
+      "Suggest edits that make a page clearer and shorter, without changing what it says.",
     instructions: [
       "Read the page the person is on (with block ids) and suggest edits that make it clearer and shorter.",
       "Cut repetition and filler, prefer short sentences and plain words, fix grammar, keep the author's voice and every fact.",

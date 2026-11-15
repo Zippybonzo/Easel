@@ -139,7 +139,10 @@ export function removePending(editor: any, key: string): void {
       const text = content?.textContent ?? "";
       let pending = 0;
       content?.descendants((n) => {
-        if (n.isText && n.marks.some((m) => m.type.name === AI_PENDING && m.attrs.stringValue === key))
+        if (
+          n.isText &&
+          n.marks.some((m) => m.type.name === AI_PENDING && m.attrs.stringValue === key)
+        )
           pending += n.text?.length ?? 0;
         return true;
       });
@@ -225,8 +228,23 @@ export class LiveWriter {
     const manager = undoManager(this.editor);
     if (!manager) return;
     manager.stopCapturing();
+    this.mergeUndo(manager);
     if (this.savedTimeout !== null) manager.captureTimeout = this.savedTimeout;
     this.savedTimeout = null;
+  }
+
+  /**
+   * Folds every undo step made since `begin` into one. The capture window usually does this
+   * already, but anything that interrupts capturing (a transaction marked not for history,
+   * say) would otherwise split the AI's work into several steps.
+   */
+  private mergeUndo(manager: Y.UndoManager): void {
+    if (this.undoStart < 0 || manager.undoStack.length - this.undoStart < 2) return;
+    const items = manager.undoStack.splice(this.undoStart);
+    const first = items[0] as any;
+    first.insertions = Y.mergeDeleteSets(items.map((item: any) => item.insertions));
+    first.deletions = Y.mergeDeleteSets(items.map((item: any) => item.deletions));
+    manager.undoStack.push(first);
   }
 
   get hasWritten(): boolean {
@@ -468,7 +486,8 @@ export class LiveWriter {
     const manager = undoManager(this.editor);
     if (manager && this.undoStart >= 0 && manager.undoStack.length > this.undoStart) {
       manager.stopCapturing();
-      while (manager.undoStack.length > this.undoStart) manager.undo();
+      this.mergeUndo(manager);
+      manager.undo();
       manager.redoStack.splice(0);
     }
     this.ids = [];

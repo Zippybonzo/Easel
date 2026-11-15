@@ -17,7 +17,9 @@ export type InlineRun = TextRun | LinkRun;
 export type PartialBlock = {
   type: string;
   props?: Record<string, unknown>;
-  content?: InlineRun[] | { type: "tableContent"; headerRows?: number; rows: { cells: InlineRun[][] }[] };
+  content?:
+    | InlineRun[]
+    | { type: "tableContent"; headerRows?: number; rows: { cells: InlineRun[][] }[] };
   children?: PartialBlock[];
 };
 
@@ -94,7 +96,8 @@ export function parseInline(text: string, styles: Styles = {}): InlineRun[] {
     } else {
       const raw = match[12] ?? match[13] ?? "";
       const href = safeHref(raw);
-      if (href) pushRuns(out, [{ type: "link", href, content: [{ type: "text", text: raw, styles }] }]);
+      if (href)
+        pushRuns(out, [{ type: "link", href, content: [{ type: "text", text: raw, styles }] }]);
       else pushText(out, raw, styles);
     }
   }
@@ -245,7 +248,11 @@ function parseLines(lines: string[]): PartialBlock[] {
       const head = cells(line);
       const rows: string[][] = [];
       i += 2;
-      while (i < lines.length && (lines[i] as string).includes("|") && (lines[i] as string).trim()) {
+      while (
+        i < lines.length &&
+        (lines[i] as string).includes("|") &&
+        (lines[i] as string).trim()
+      ) {
         rows.push(cells(lines[i] as string));
         i++;
       }
@@ -379,7 +386,7 @@ function parseList(lines: string[], start: number): [PartialBlock[], number] {
       const next = lines[i] as string;
       if (!next.trim()) {
         const after = lines[i + 1];
-        if (after !== undefined && after.trim() && indentOf(after) > base) {
+        if (after?.trim() && indentOf(after) > base) {
           nested.push("");
           i++;
           continue;

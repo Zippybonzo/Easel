@@ -2,8 +2,8 @@
 
 import { createTypewriter, streamAi } from "@/ai/client";
 import { useAi } from "@/ai/context";
-import { ApiError } from "@/lib/fetcher";
 import { cn } from "@/lib/cn";
+import { ApiError } from "@/lib/fetcher";
 import { relativeTime } from "@/lib/time";
 import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking } from "@/ui/ai";
 import { Copy, MoreHorizontal, Pencil, RefreshCw, Trash2, Unlink } from "@/ui/icons";
@@ -63,7 +63,6 @@ function AiBlockView({ block, editor }: { block: any; editor: any }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const textRef = useRef("");
-  textRef.current = text;
   const abort = useRef<AbortController | null>(null);
   const box = useRef<AiPromptBoxHandle>(null);
   const fresh = useRef(isFreshBlock(block.id));
@@ -270,7 +269,9 @@ function AiBlockView({ block, editor }: { block: any; editor: any }) {
   const unwrap = () => {
     const current = editor.getBlock(block.id);
     if (!current) return;
-    const children = current.children?.length ? withoutIds(current.children) : [{ type: "paragraph" }];
+    const children = current.children?.length
+      ? withoutIds(current.children)
+      : [{ type: "paragraph" }];
     editor.replaceBlocks([current.id], children);
   };
 
@@ -290,7 +291,8 @@ function AiBlockView({ block, editor }: { block: any; editor: any }) {
       data-inline-composer=""
       contentEditable={false}
       onMouseDown={(event) => {
-        if ((event.target as Element).closest("button, textarea, input, a")) event.stopPropagation();
+        if ((event.target as Element).closest("button, textarea, input, a"))
+          event.stopPropagation();
       }}
     >
       {!showPrompt ? (
@@ -413,7 +415,11 @@ function AiBlockView({ block, editor }: { block: any; editor: any }) {
           {error ? (
             <div className="ai-writing-error" role="alert">
               <span className="min-w-0 flex-1">{error}</span>
-              <button type="button" className="ai-writing-link" onClick={() => void generate(draft)}>
+              <button
+                type="button"
+                className="ai-writing-link"
+                onClick={() => void generate(draft)}
+              >
                 Try again
               </button>
             </div>
@@ -440,7 +446,9 @@ function AiBlockView({ block, editor }: { block: any; editor: any }) {
 
       {!filled && !canGenerate && !working ? (
         <p className="ai-block-off">
-          {ai.can("blocks") ? "This AI block hasn’t been generated yet." : "AI blocks are turned off in this workspace."}
+          {ai.can("blocks")
+            ? "This AI block hasn’t been generated yet."
+            : "AI blocks are turned off in this workspace."}
         </p>
       ) : null}
     </div>

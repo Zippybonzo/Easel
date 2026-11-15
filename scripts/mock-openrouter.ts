@@ -117,6 +117,14 @@ const textOf = (message: Raw | undefined): string => {
 const clean = (s: string) => s.replace(/\[\[[^\]]*\]\]/g, "").trim();
 
 function writeReply(system: string, user: string, long: boolean): string {
+  // Conversation titles: a few plain words, as a real model gives.
+  if (/write a title/i.test(system))
+    return clean(user)
+      .replace(/^request:\s*/i, "")
+      .replace(/[?!.].*$/s, "")
+      .split(/\s+/)
+      .slice(0, 5)
+      .join(" ");
   const ask = clean(user);
   const topic = ask.replace(/\s+/g, " ").slice(0, 80) || "your request";
   const sys = system.toLowerCase();

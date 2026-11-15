@@ -60,6 +60,10 @@ const RightPanel = dynamic(() => import("./panels").then((m) => m.RightPanel), {
   ),
 });
 
+const AgentHost = dynamic(() => import("../ai/agent/panel").then((m) => m.AgentHost), {
+  ssr: false,
+});
+
 const QuickFind = dynamic(() => import("./quick-find").then((m) => m.QuickFind), { ssr: false });
 
 const SettingsDialog = dynamic(() => import("./settings/dialog").then((m) => m.SettingsDialog), {
@@ -557,6 +561,13 @@ export function Shell({
                 />
               </ErrorBoundary>
             ) : null}
+            <ErrorBoundary label="Easel Agent" fallback={() => null}>
+              <AgentHost
+                page={pageMeta ? { id: pageMeta.id, title: pageMeta.title } : null}
+                mobile={isMobile}
+                besidePanel={!!activePanel && !isMobile}
+              />
+            </ErrorBoundary>
           </div>
         </div>
       </div>

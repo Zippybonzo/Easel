@@ -1,7 +1,7 @@
 import { setMuted } from "@/server/ai/agents/messaging";
 import { getAgentFor } from "@/server/ai/agents/store";
 import { requireAi } from "@/server/ai/config";
-import { json, route, type RouteContext } from "@/server/api/handler";
+import { type RouteContext, json, route } from "@/server/api/handler";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 
 type Params = RouteContext<{ agentId: string }>;

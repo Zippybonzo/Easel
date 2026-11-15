@@ -1,10 +1,10 @@
 "use client";
 
-import { streamAi, createTypewriter } from "@/ai/client";
+import { createTypewriter, streamAi } from "@/ai/client";
 import { useAi } from "@/ai/context";
 import { openAgent } from "@/ai/open";
-import { ApiError } from "@/lib/fetcher";
 import { cn } from "@/lib/cn";
+import { ApiError } from "@/lib/fetcher";
 import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking } from "@/ui/ai";
 import {
   ArrowLeft,
@@ -26,9 +26,10 @@ import {
   useRef,
   useState,
 } from "react";
+import type { Awareness } from "y-protocols/awareness";
 import { liveView } from "../live-view";
 import { INSERTS_BELOW, MAX_SELECTION_CHARS, SHAPE_LABELS, TONE_LABELS } from "./actions";
-import { type Placement } from "./apply";
+import type { Placement } from "./apply";
 import { cleanResult } from "./clean";
 import {
   type Command,
@@ -43,7 +44,6 @@ import { type AiTarget, pageText, surroundingText, textBefore, todayText } from 
 import type { RunSpec } from "./controller";
 import { LiveWriter } from "./live";
 import { aiSessionOf } from "./plugin";
-import type { Awareness } from "y-protocols/awareness";
 
 /**
  * The writing tools' one surface: the prompt and its commands, then the result streaming in
@@ -90,7 +90,8 @@ const RUN_LABELS: Record<string, string> = {
 };
 
 function runLabel(spec: RunSpec): string {
-  if (spec.action === "tone") return `Making it ${TONE_LABELS[spec.tone ?? "professional"].toLowerCase()}`;
+  if (spec.action === "tone")
+    return `Making it ${TONE_LABELS[spec.tone ?? "professional"].toLowerCase()}`;
   if (spec.action === "translate") return `Translating to ${spec.language ?? "English"}`;
   if (spec.instruction) return spec.instruction;
   return RUN_LABELS[spec.action] ?? "Writing";
@@ -98,7 +99,7 @@ function runLabel(spec: RunSpec): string {
 
 function friendlyError(error: unknown): { code: string; message: string } {
   if (error instanceof ApiError) {
-    if (error.code === "internal")
+    if (error.code === "internal" || error.code === "upstream_failed")
       return { code: error.code, message: "Something went wrong on our side. Try again." };
     return { code: error.code, message: error.message };
   }
@@ -126,6 +127,8 @@ export function WritingPanel({
   const [active, setActive] = useState(0);
   const [text, setText] = useState("");
   const writer = useRef<LiveWriter | null>(null);
+  /** What was typed for the run in flight, given back if it is stopped before writing. */
+  const lastAsked = useRef("");
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
   const [stopped, setStopped] = useState<"stop" | "length" | null>(null);
@@ -140,7 +143,6 @@ export function WritingPanel({
   const abort = useRef<AbortController | null>(null);
   const following = useRef(true);
   const textRef = useRef("");
-  textRef.current = text;
 
   const selection = target.kind === "selection" ? target : null;
 
@@ -207,12 +209,13 @@ export function WritingPanel({
 
   /** Writes what has arrived so far into the page and moves the AI caret to its end. */
   const flush = useCallback(
-    (final: boolean) => {
+    (final: boolean, complete = final) => {
       if (flushTimer.current) clearTimeout(flushTimer.current);
       flushTimer.current = null;
       const live = writer.current;
       if (!live) return;
-      const markdown = cleanResult(textRef.current, { partial: !final });
+      // Stopped early, the answer is still partial: an unfinished lead-in stays held back.
+      const markdown = cleanResult(textRef.current, { partial: !complete });
       if (!markdown.trim()) return;
       if (!live.write(markdown)) {
         stopStream();
@@ -293,6 +296,10 @@ export function WritingPanel({
       } else writer.current.clear();
       onAnchor(null);
       setPhase("running");
+      lastAsked.current = spec.action === "refine" ? "" : (spec.instruction ?? "");
+      setQuery("");
+      setShape(undefined);
+      setSubmenu("root");
       textRef.current = "";
       setText("");
       following.current = true;
@@ -323,10 +330,12 @@ export function WritingPanel({
           setError({
             code: outcome.error?.code ?? "internal",
             message:
-              outcome.error?.code === "internal" || !outcome.error?.message
+              ["internal", "upstream_failed"].includes(outcome.error?.code ?? "") ||
+              !outcome.error?.message
                 ? PROVIDER_FAILURE
                 : outcome.error.message,
           });
+          setQuery(lastAsked.current);
           return;
         }
         await typewriter.done();
@@ -336,7 +345,10 @@ export function WritingPanel({
         flush(true);
         if (!cleanResult(outcome.text).trim()) {
           setPhase("error");
-          setError({ code: "empty", message: "AI didn’t write anything for that. Try rewording it." });
+          setError({
+            code: "empty",
+            message: "AI didn’t write anything for that. Try rewording it.",
+          });
           return;
         }
         if (outcome.finish === "length") setStopped("length");
@@ -349,6 +361,7 @@ export function WritingPanel({
         writer.current?.idle();
         onAnchor(null);
         setText("");
+        setQuery(lastAsked.current);
         setPhase("error");
         setError(friendlyError(caught));
       }
@@ -360,8 +373,8 @@ export function WritingPanel({
     abort.current?.abort();
     abort.current = null;
     // What has been written stays, still pending: it can be kept, retried or discarded.
-    if (cleanResult(textRef.current).trim()) {
-      flush(true);
+    if (cleanResult(textRef.current, { partial: true }).trim()) {
+      flush(true, false);
       setStopped("stop");
       setPhase("done");
     } else {
@@ -370,6 +383,7 @@ export function WritingPanel({
       writer.current?.idle();
       onAnchor(null);
       setText("");
+      setQuery(lastAsked.current);
       setPhase("prompt");
       requestAnimationFrame(() => prompt.current?.focusEnd());
     }
@@ -437,7 +451,8 @@ export function WritingPanel({
     const room = window.innerHeight - 340;
     if (rect.top > room) {
       const scroller = scrollParent(el);
-      if (scroller) scroller.scrollTo({ top: scroller.scrollTop + rect.top - room, behavior: "smooth" });
+      if (scroller)
+        scroller.scrollTo({ top: scroller.scrollTop + rect.top - room, behavior: "smooth" });
     }
   }, []);
 
@@ -669,7 +684,8 @@ export function WritingPanel({
           submitLabel={phase === "done" ? (query.trim() ? "Send" : "Accept") : "Send"}
           aria-label={placeholder}
         />
-        {phase === "prompt" || (phase === "error" && error?.code !== "ai_over_budget") ? (
+        {phase === "prompt" ||
+        (phase === "error" && query.trim() && error?.code !== "ai_over_budget") ? (
           commands.length ? (
             <CommandList
               commands={commands}
@@ -724,12 +740,16 @@ export function WritingPanel({
           <ActionButton
             icon={<ChevronsDownUp size={14} />}
             label="Shorter"
-            onClick={() => void run({ action: "refine", instruction: "Make it shorter." }, { refine: true })}
+            onClick={() =>
+              void run({ action: "refine", instruction: "Make it shorter." }, { refine: true })
+            }
           />
           <ActionButton
             icon={<Maximize2 size={14} />}
             label="Longer"
-            onClick={() => void run({ action: "refine", instruction: "Make it longer." }, { refine: true })}
+            onClick={() =>
+              void run({ action: "refine", instruction: "Make it longer." }, { refine: true })
+            }
           />
           <ActionButton icon={<X size={14} />} label="Discard" onClick={discard} />
           <span className="ai-writing-hint" aria-hidden>
@@ -794,11 +814,18 @@ function CommandList({
   const list = useRef<HTMLDivElement>(null);
   const [above, setAbove] = useState(false);
 
-  useLayoutEffect(() => {
-    const el = list.current?.parentElement;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    setAbove(window.innerHeight - rect.bottom < 220 && rect.top > 340);
+  useEffect(() => {
+    // Measured once the host is in the page and settled: below unless there is truly no room.
+    const id = requestAnimationFrame(() => {
+      const menu = list.current?.parentElement;
+      const anchor = menu?.parentElement;
+      if (!menu || !anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      if (!rect.height) return;
+      const below = window.innerHeight - rect.bottom;
+      setAbove(below < 240 && rect.top > below + 120);
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   useLayoutEffect(() => {
@@ -818,7 +845,12 @@ function CommandList({
         above ? "ai-writing-menu--above" : null,
       )}
     >
-      <div ref={list} className="easel-scroll ai-writing-menu-scroll" role="listbox" aria-label={title ?? "AI commands"}>
+      <div
+        ref={list}
+        className="easel-scroll ai-writing-menu-scroll"
+        role="listbox"
+        aria-label={title ?? "AI commands"}
+      >
         {title ? <div className="ai-writing-menu-group">{title}</div> : null}
         {commands.map((command, index) => {
           const header = !title && command.group && command.group !== lastGroup;

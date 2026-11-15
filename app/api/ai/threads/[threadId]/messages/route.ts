@@ -32,7 +32,7 @@ export const POST = route(async (request, { params }) => {
     threadId: threadId === "new" ? ("new" as const) : threadId,
     prompt: input.prompt,
     model: input.model ?? null,
-    mode: input.mode,
+    mode: input.mode ?? ("ask" as const),
     pageId: input.pageId ?? null,
     selection: input.selection ?? null,
     skillId: input.skillId ?? null,

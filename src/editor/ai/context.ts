@@ -1,10 +1,10 @@
-import { MAX_CONTEXT_CHARS, MAX_PAGE_CHARS } from "./actions";
-import { findBlock } from "./plugin";
 import type { Mark, Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { marqueeBlocks } from "../block-marquee";
 import { liveView } from "../live-view";
+import { MAX_CONTEXT_CHARS, MAX_PAGE_CHARS } from "./actions";
+import { findBlock } from "./plugin";
 
 /**
  * What the writing tools send with a request, read from the editor the person already has
@@ -102,7 +102,12 @@ export function selectionTarget(editor: any): SelectionTarget | null {
   const view = liveView(editor);
   if (!view) return null;
   const marquee = marqueeBlocks(editor) as { id: string }[];
-  if (marquee.length) return wholeBlocks(editor, view, marquee.map((b) => b.id));
+  if (marquee.length)
+    return wholeBlocks(
+      editor,
+      view,
+      marquee.map((b) => b.id),
+    );
   const { selection, doc } = view.state;
   if (selection.empty || "$anchorCell" in selection) return null;
   if (selection instanceof NodeSelection) {

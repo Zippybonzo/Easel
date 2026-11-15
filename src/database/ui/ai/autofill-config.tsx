@@ -99,7 +99,7 @@ export function AutofillConfigEditor({
     setNote(null);
     try {
       const result = await apiPost<FillResult>("/api/ai/autofill", {
-        databaseId: database.id,
+        databaseId: property.databaseId,
         all: true,
         propertyIds: [property.id],
       });
@@ -240,7 +240,8 @@ export function AutofillConfigEditor({
             <button
               type="button"
               onClick={fill}
-              disabled={!ready || filling || !total}
+              disabled={!ready || !total}
+              aria-busy={filling || undefined}
               className="easel-hover easel-press flex h-8 w-full items-center justify-center gap-1.5 rounded-[8px] bg-[var(--ai-bg)] px-2 text-[14px] font-medium text-[var(--ai-text)] outline-none hover:bg-[var(--ai-bg-strong)] focus-visible:shadow-[var(--shadow-focus)] disabled:pointer-events-none disabled:opacity-50"
             >
               {filling ? (

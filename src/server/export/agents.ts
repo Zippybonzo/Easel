@@ -27,7 +27,10 @@ export function applyAgentNames(blocks: Block[], names: Map<string, string>): Bl
       block.type === "agentEmbed"
         ? {
             ...block,
-            props: { ...block.props, agentName: names.get(String(block.props?.agentId ?? "")) ?? "" },
+            props: {
+              ...block.props,
+              agentName: names.get(String(block.props?.agentId ?? "")) ?? "",
+            },
           }
         : block;
     return block.children?.length

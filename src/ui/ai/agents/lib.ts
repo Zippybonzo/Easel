@@ -5,7 +5,16 @@ import type { AgentConfig, AgentTrigger } from "@/server/db/schema";
 export type { AgentDTO } from "@/server/ai/agents/store";
 export type { ConnectionDTO } from "@/server/ai/connections/store";
 
-export const AGENT_TOOLSETS = ["search", "read", "write_pages", "write_databases", "web", "images", "notify", "messages"] as const satisfies readonly AgentConfig["toolsets"][number][];
+export const AGENT_TOOLSETS = [
+  "search",
+  "read",
+  "write_pages",
+  "write_databases",
+  "web",
+  "images",
+  "notify",
+  "messages",
+] as const satisfies readonly AgentConfig["toolsets"][number][];
 export type Toolset = (typeof AGENT_TOOLSETS)[number];
 
 export const TOOLSET_INFO: Record<Toolset, { label: string; hint: string }> = {
@@ -22,7 +31,15 @@ export const TOOLSET_INFO: Record<Toolset, { label: string; hint: string }> = {
   },
 };
 
-export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`;
 const ordinal = (n: number) => {
@@ -31,7 +48,10 @@ const ordinal = (n: number) => {
   return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
 };
 
-export type TriggerNames = { teamspace?: (id: string) => string | undefined; database?: (id: string) => string | undefined };
+export type TriggerNames = {
+  teamspace?: (id: string) => string | undefined;
+  database?: (id: string) => string | undefined;
+};
 
 /** "Every Monday at 9:00 AM", "When a row is added to Art tasks": the line on a card and in the editor. */
 export function triggerSummary(t: AgentTrigger, names: TriggerNames = {}): string {
@@ -53,7 +73,11 @@ export function triggerSummary(t: AgentTrigger, names: TriggerNames = {}): strin
     case "page_created":
     case "page_updated": {
       const verb = t.type === "page_created" ? "created" : "edited";
-      const where = t.teamspaceId ? ` in ${names.teamspace?.(t.teamspaceId) ?? "a teamspace"}` : t.parentPageId ? " under a page" : "";
+      const where = t.teamspaceId
+        ? ` in ${names.teamspace?.(t.teamspaceId) ?? "a teamspace"}`
+        : t.parentPageId
+          ? " under a page"
+          : "";
       return `When a page is ${verb}${where}`;
     }
     case "row_created":
@@ -73,15 +97,35 @@ export function triggersSummary(triggers: AgentTrigger[], names?: TriggerNames):
   return triggers.length > 1 ? `${first} and ${triggers.length - 1} more` : first;
 }
 
-export const TRIGGER_TYPES: { type: AgentTrigger["type"] | "checkin"; label: string; hint: string }[] = [
+export const TRIGGER_TYPES: {
+  type: AgentTrigger["type"] | "checkin";
+  label: string;
+  hint: string;
+}[] = [
   { type: "schedule", label: "On a schedule", hint: "Every hour, day, week or month." },
-  { type: "checkin", label: "Check in", hint: "Looks at what it is responsible for and acts only if something needs it." },
-  { type: "page_created", label: "A page is created", hint: "Anywhere, in a teamspace, or under a page." },
-  { type: "page_updated", label: "A page is edited", hint: "Runs once the edits settle, not on every keystroke." },
+  {
+    type: "checkin",
+    label: "Check in",
+    hint: "Looks at what it is responsible for and acts only if something needs it.",
+  },
+  {
+    type: "page_created",
+    label: "A page is created",
+    hint: "Anywhere, in a teamspace, or under a page.",
+  },
+  {
+    type: "page_updated",
+    label: "A page is edited",
+    hint: "Runs once the edits settle, not on every keystroke.",
+  },
   { type: "row_created", label: "A row is added", hint: "To a database you choose." },
   { type: "row_updated", label: "A row changes", hint: "In a database you choose." },
   { type: "comment_mention", label: "It is mentioned", hint: "In a comment, by @ and its name." },
-  { type: "webhook", label: "A webhook is called", hint: "From another tool, with a private web address." },
+  {
+    type: "webhook",
+    label: "A webhook is called",
+    hint: "From another tool, with a private web address.",
+  },
 ];
 
 export type AgentDraftState = {
@@ -118,7 +162,8 @@ export const blankAgent = (): AgentDraftState => ({
   enabled: true,
 });
 
-export const newTriggerId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+export const newTriggerId = () =>
+  Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 export const browserTimezone = (): string => {
   try {
@@ -151,9 +196,14 @@ export const triggerLabel = (trigger: string): string =>
   })[trigger] ?? trigger;
 
 /** What a run was, in words: "Message from Triage bot", "Check-in · nothing to do". */
-export function runTitle(run: { trigger: string; summary: string | null; by: { name: string | null } | null }): string {
+export function runTitle(run: {
+  trigger: string;
+  summary: string | null;
+  by: { name: string | null } | null;
+}): string {
   if (run.summary) return run.summary;
-  if (run.trigger === "chat" || run.trigger === "embed") return run.by?.name ? `Asked by ${run.by.name}` : "Asked";
+  if (run.trigger === "chat" || run.trigger === "embed")
+    return run.by?.name ? `Asked by ${run.by.name}` : "Asked";
   if (run.trigger === "manual") return run.by?.name ? `Run now by ${run.by.name}` : "Run now";
   if (run.trigger === "mention") return "Mentioned in a comment";
   if (run.trigger === "event") return "Workspace event";

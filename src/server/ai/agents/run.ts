@@ -6,12 +6,18 @@ import { and, eq } from "drizzle-orm";
 import { all, db } from "../../db/client";
 import { placeholders } from "../../db/in-list";
 import { type AgentConfig, type AiRunTrigger, aiAgents, aiThreads } from "../../db/schema";
-import { threadHistory } from "../threads";
-import { type AgentActor, type AgentScope, type AgentTool, MAX_AGENT_DEPTH, type RunResult } from "../agent/types";
 import { runAgent } from "../agent/run";
+import {
+  type AgentActor,
+  type AgentScope,
+  type AgentTool,
+  MAX_AGENT_DEPTH,
+  type RunResult,
+} from "../agent/types";
 import { type ResolvedAi, modelFor } from "../config";
 import { connectionTools } from "../connections/tools";
 import type { ChatMessage } from "../openrouter";
+import { threadHistory } from "../threads";
 import { assertMayRun, narrowScope, scopeOf } from "./acting";
 import { type RunMessage, messagingTools } from "./messaging";
 import { type AgentRow, normaliseConfig } from "./store";
@@ -85,7 +91,8 @@ export async function* runCustomAgent(
   const spec = input.draft ?? (await loadSpec(input.ai.workspaceId, input.agentId));
   if (spec.workspaceId !== input.ai.workspaceId) throw notFound("Agent not found");
   assertMayRun(spec, input.actor, { draft: !!input.draft });
-  if (!input.ai.features.customAgents) throw forbidden("Custom agents are turned off in this workspace");
+  if (!input.ai.features.customAgents)
+    throw forbidden("Custom agents are turned off in this workspace");
 
   const depth = input.depth ?? 0;
   if (depth > MAX_AGENT_DEPTH) throw new AppError("bad_request", "Agents are nested too deeply");
@@ -109,7 +116,11 @@ export async function* runCustomAgent(
     draft: !!input.draft,
   });
 
-  const background = input.trigger !== "chat" && input.trigger !== "embed" && input.trigger !== "manual" && input.trigger !== "subagent";
+  const background =
+    input.trigger !== "chat" &&
+    input.trigger !== "embed" &&
+    input.trigger !== "manual" &&
+    input.trigger !== "subagent";
   let result: RunResult | null = null;
   try {
     result = yield* runAgent({
@@ -119,7 +130,9 @@ export async function* runCustomAgent(
       trigger: input.trigger,
       model,
       instructions: await instructionsFor(spec, input.actor),
-      history: input.history ?? (await ownThreadHistory(input.threadId, input.actor.user.id, spec.workspaceId)),
+      history:
+        input.history ??
+        (await ownThreadHistory(input.threadId, input.actor.user.id, spec.workspaceId)),
       prompt: input.prompt,
       toolsets: spec.config.toolsets,
       extraTools,
@@ -128,7 +141,8 @@ export async function* runCustomAgent(
       pageId: input.pageId ?? null,
       scope,
       maxSteps: Math.min(spec.config.maxSteps, input.maxSteps ?? spec.config.maxSteps),
-      maxCostMicros: input.maxCostMicros ?? (background ? BACKGROUND_RUN_COST_CAP_MICROS : undefined),
+      maxCostMicros:
+        input.maxCostMicros ?? (background ? BACKGROUND_RUN_COST_CAP_MICROS : undefined),
       parentRunId: input.parentRunId ?? null,
       depth,
       signal: input.signal,
@@ -146,10 +160,18 @@ export async function* runCustomAgent(
 }
 
 /** Earlier turns of a conversation, but only when it is the actor's own. */
-async function ownThreadHistory(threadId: string | null | undefined, userId: string, workspaceId: string): Promise<ChatMessage[] | undefined> {
+async function ownThreadHistory(
+  threadId: string | null | undefined,
+  userId: string,
+  workspaceId: string,
+): Promise<ChatMessage[] | undefined> {
   if (!threadId) return undefined;
   const thread = await db().query.aiThreads.findFirst({
-    where: and(eq(aiThreads.id, threadId), eq(aiThreads.userId, userId), eq(aiThreads.workspaceId, workspaceId)),
+    where: and(
+      eq(aiThreads.id, threadId),
+      eq(aiThreads.userId, userId),
+      eq(aiThreads.workspaceId, workspaceId),
+    ),
     columns: { id: true },
   });
   return thread ? threadHistory(threadId) : undefined;
@@ -289,7 +311,9 @@ async function delegateTools(input: {
     {
       name: "call_agent",
       description: `Hand a self-contained task to another agent and wait for its answer, which comes back to you here. Use message_agent instead to hand something off without waiting. Give it everything it needs in "request": it cannot see this conversation. Agents: ${delegable
-        .map((d) => `${d.slug} (${d.name}${d.description ? `: ${d.description.slice(0, 120)}` : ""})`)
+        .map(
+          (d) => `${d.slug} (${d.name}${d.description ? `: ${d.description.slice(0, 120)}` : ""})`,
+        )
         .join("; ")}.`,
       parameters: {
         type: "object",
@@ -313,7 +337,10 @@ async function delegateTools(input: {
         if (ctx.depth + 1 > MAX_AGENT_DEPTH)
           return { content: "Agents are nested too deeply to call another one.", isError: true };
         if (input.chain.includes(target.id))
-          return { content: `${target.name} is already part of this chain of agents.`, isError: true };
+          return {
+            content: `${target.name} is already part of this chain of agents.`,
+            isError: true,
+          };
         try {
           const generator = runCustomAgent({
             ai: ctx.ai,
@@ -339,7 +366,9 @@ async function delegateTools(input: {
               isError: true,
             };
           return {
-            content: result.text.trim().slice(0, SUB_RESULT_CHARS) || `${target.name} had nothing to report.`,
+            content:
+              result.text.trim().slice(0, SUB_RESULT_CHARS) ||
+              `${target.name} had nothing to report.`,
             detail: target.name,
           };
         } catch (error) {
@@ -368,7 +397,13 @@ export async function subAgentTools(input: {
 }): Promise<AgentTool[]> {
   if (input.depth >= MAX_AGENT_DEPTH) return [];
   if (!input.agentId)
-    return delegateTools({ ai: input.ai, actor: input.actor, allowedIds: null, chain: [], scope: null });
+    return delegateTools({
+      ai: input.ai,
+      actor: input.actor,
+      allowedIds: null,
+      chain: [],
+      scope: null,
+    });
   const spec = await loadSpec(input.ai.workspaceId, input.agentId).catch(() => null);
   if (!spec?.config.subAgentIds.length) return [];
   return delegateTools({
@@ -379,4 +414,3 @@ export async function subAgentTools(input: {
     scope: scopeOf({ configJson: spec.config }),
   });
 }
-

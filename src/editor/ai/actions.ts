@@ -19,12 +19,7 @@ export const SELECTION_ACTIONS = [
 ] as const;
 
 /** Actions that work from the caret, with nothing selected. */
-export const CARET_ACTIONS = [
-  "continue",
-  "draft",
-  "summarize_page",
-  "action_items_page",
-] as const;
+export const CARET_ACTIONS = ["continue", "draft", "summarize_page", "action_items_page"] as const;
 
 /** Reworks a result that has not been accepted yet ("make it shorter", a follow-up). */
 export const REFINE_ACTIONS = ["refine"] as const;
@@ -53,14 +48,7 @@ export const TONE_LABELS: Record<Tone, string> = {
 };
 
 /** Starting shapes for a draft. The prompt box fills in a lead-in and waits for the topic. */
-export const SHAPES = [
-  "brainstorm",
-  "outline",
-  "blog",
-  "agenda",
-  "pros_cons",
-  "email",
-] as const;
+export const SHAPES = ["brainstorm", "outline", "blog", "agenda", "pros_cons", "email"] as const;
 export type Shape = (typeof SHAPES)[number];
 
 export const SHAPE_LABELS: Record<Shape, { label: string; lead: string }> = {

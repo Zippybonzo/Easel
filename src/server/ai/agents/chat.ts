@@ -4,13 +4,13 @@ import { newId } from "@/lib/ids";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../db/client";
 import { aiThreads } from "../../db/schema";
-import { threadHistory } from "../threads";
 import { resolvePagePermission } from "../../permissions/resolve";
 import type { WorkspaceContext } from "../../tenancy/context";
 import type { RunResult } from "../agent/types";
 import { sseResponse } from "../complete";
 import { type ResolvedAi, modelFor } from "../config";
 import type { ChatMessage } from "../openrouter";
+import { threadHistory } from "../threads";
 import { type AgentSpec, runCustomAgent, specOfRow } from "./run";
 import { type AgentRow, normaliseConfig } from "./store";
 import { saveRunThread } from "./thread";
@@ -40,7 +40,9 @@ export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 /** The draft chat sends its own recent turns as plain text; nothing about it is stored. */
 export function historyFromTurns(turns: ChatTurn[] | undefined): ChatMessage[] {
-  return (turns ?? []).slice(-8).map((t) => ({ role: t.role, content: t.content.slice(0, 4000) }) as ChatMessage);
+  return (turns ?? [])
+    .slice(-8)
+    .map((t) => ({ role: t.role, content: t.content.slice(0, 4000) }) as ChatMessage);
 }
 
 export function streamAgentChat(input: {
@@ -87,7 +89,8 @@ export function streamAgentChat(input: {
       });
       let next = await stream.next();
       while (!next.done) {
-        if (next.value.t === "tool" || next.value.t === "artifact" || next.value.t === "cite") events.push(next.value);
+        if (next.value.t === "tool" || next.value.t === "artifact" || next.value.t === "cite")
+          events.push(next.value);
         yield next.value;
         next = await stream.next();
       }

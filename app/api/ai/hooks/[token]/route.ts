@@ -1,13 +1,12 @@
 import { newId } from "@/lib/ids";
-import { hashHookToken, HOOK_PREFIX } from "@/server/ai/agents/store";
-import { json, route, clientIp, type RouteContext } from "@/server/api/handler";
+import { HOOK_PREFIX, hashHookToken } from "@/server/ai/agents/store";
+import { type RouteContext, clientIp, json, route } from "@/server/api/handler";
 import { all } from "@/server/db/client";
 import { enqueue } from "@/server/queue/producer";
 import { rateLimit } from "@/server/rate-limit";
 
-export const MAX_HOOK_BODY_BYTES = 64 * 1024;
-
-const notFound = () => json({ error: { code: "not_found", message: "Not found" } }, { status: 404 });
+const notFound = () =>
+  json({ error: { code: "not_found", message: "Not found" } }, { status: 404 });
 
 async function readCapped(request: Request): Promise<string | null> {
   const declared = Number(request.headers.get("content-length") ?? 0);
@@ -54,10 +53,15 @@ export const POST = route(async (request, { params }: RouteContext<{ token: stri
 
   const body = await readCapped(request);
   if (body === null)
-    return json({ error: { code: "payload_too_large", message: "The body is limited to 64 KB" } }, { status: 413 });
+    return json(
+      { error: { code: "payload_too_large", message: "The body is limited to 64 KB" } },
+      { status: 413 },
+    );
 
   const idempotency = request.headers.get("idempotency-key")?.slice(0, 100);
-  const runId = idempotency ? `webhook:${agent.id}:${idempotency}` : `webhook:${agent.id}:${newId()}`;
+  const runId = idempotency
+    ? `webhook:${agent.id}:${idempotency}`
+    : `webhook:${agent.id}:${newId()}`;
   await enqueue({
     type: "agent_run",
     agentId: agent.id,

@@ -54,7 +54,13 @@ export type AgentEventData = {
 };
 
 type Listener = { id: string; name: string; createdBy: string; triggers: AgentTrigger[] };
-const EVENT_TYPES = new Set<string>(["page_created", "page_updated", "row_created", "row_updated", "comment_mention"]);
+const EVENT_TYPES = new Set<string>([
+  "page_created",
+  "page_updated",
+  "row_created",
+  "row_updated",
+  "comment_mention",
+]);
 
 /** workspace id → the enabled agents there that listen for at least one event. */
 function listeners(): Promise<Map<string, Listener[]>> {
@@ -116,7 +122,8 @@ async function matches(trigger: AgentTrigger, event: AgentEvent): Promise<boolea
   if (trigger.type !== event.type) return false;
   if (trigger.type === "page_created" || trigger.type === "page_updated") {
     if (trigger.teamspaceId && trigger.teamspaceId !== event.teamspaceId) return false;
-    if (trigger.parentPageId && !(await insideParent(event.pageId, trigger.parentPageId))) return false;
+    if (trigger.parentPageId && !(await insideParent(event.pageId, trigger.parentPageId)))
+      return false;
     return true;
   }
   if (trigger.type === "row_created" || trigger.type === "row_updated")
@@ -152,7 +159,10 @@ export async function emitAgentEvent(event: AgentEvent): Promise<number> {
         workspaceId: event.workspaceId,
         source: event.type === "comment_mention" ? "mention" : "event",
         triggerId: trigger.id,
-        runKey: event.type === "comment_mention" ? runKey : `${runKey}:${Math.floor(Date.now() / (delay * 1000 || 1))}`,
+        runKey:
+          event.type === "comment_mention"
+            ? runKey
+            : `${runKey}:${Math.floor(Date.now() / (delay * 1000 || 1))}`,
         event: {
           type: event.type,
           pageId: event.pageId,
@@ -179,7 +189,10 @@ type PageFacts = {
 };
 
 const pageFacts = (pageId: string) =>
-  first<PageFacts>("SELECT id, workspace_id, database_id, teamspace_id, kind FROM pages WHERE id = ?", [pageId]);
+  first<PageFacts>(
+    "SELECT id, workspace_id, database_id, teamspace_id, kind FROM pages WHERE id = ?",
+    [pageId],
+  );
 
 /** From `recordActivity`: a page was created, or a comment was written. */
 export async function agentEventFromActivity(input: {
@@ -254,7 +267,10 @@ async function mentionedAgents(
   walk(body);
   const plain = text.join("").toLowerCase();
   for (const a of here)
-    if (a.triggers.some((t) => t.type === "comment_mention") && plain.includes(`@${a.name.toLowerCase()}`))
+    if (
+      a.triggers.some((t) => t.type === "comment_mention") &&
+      plain.includes(`@${a.name.toLowerCase()}`)
+    )
       ids.add(a.id);
   void workspaceId;
   return [...ids].filter((id) => here.some((a) => a.id === id));
@@ -303,7 +319,11 @@ export async function agentEventFromPageText(pageId: string): Promise<void> {
 }
 
 /** Whether a custom agent wrote to this page or row recently (its own writes must not wake agents). */
-export async function agentWroteRecently(workspaceId: string, targetId: string, sinceMs = 15 * 60_000): Promise<boolean> {
+export async function agentWroteRecently(
+  workspaceId: string,
+  targetId: string,
+  sinceMs = 15 * 60_000,
+): Promise<boolean> {
   const since = new Date(Date.now() - sinceMs).toISOString();
   const rows = await all<{ n: number }>(
     "SELECT 1 AS n FROM ai_actions WHERE workspace_id = ? AND created_at >= ? AND target_id = ? AND agent_id IS NOT NULL LIMIT 1",

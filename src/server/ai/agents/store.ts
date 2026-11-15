@@ -17,8 +17,8 @@ import {
   aiAgents,
 } from "../../db/schema";
 import { filterVisiblePageIds } from "../../permissions/resolve";
-import { roleAtLeast } from "../../tenancy/membership";
 import type { WorkspaceContext } from "../../tenancy/context";
+import { roleAtLeast } from "../../tenancy/membership";
 import { type ResolvedAi, requireAi, requireBuilder } from "../config";
 import { EVENT_CACHE_KEY } from "./events-cache";
 import { nextRunFor, validTimezone } from "./schedule";
@@ -33,6 +33,20 @@ export const DEFAULT_MAX_STEPS = 12;
 // Validation
 
 const id = z.string().min(1).max(64);
+
+/**
+ * An agent's icon is drawn in other people's sidebars, so only two shapes are stored: an
+ * avatar ("art:<doodle>:<colour>", checked again when drawn) or a short emoji string.
+ */
+const ICON_ART = /^art:[a-z]{2,20}:[a-z]{2,20}$/;
+const iconSchema = z
+  .string()
+  .trim()
+  .max(24)
+  .refine(
+    (v) => ICON_ART.test(v) || (/^\P{ASCII}+$/u.test(v) && [...v].length <= 8),
+    "That isn’t a valid icon",
+  );
 
 const schedule = z.object({
   id: id.optional(),
@@ -66,7 +80,11 @@ export const triggerSchema = z.discriminatedUnion("type", [
     type: z.literal("comment_mention"),
     prompt: z.string().max(2000).optional(),
   }),
-  z.object({ id: id.optional(), type: z.literal("webhook"), prompt: z.string().max(2000).optional() }),
+  z.object({
+    id: id.optional(),
+    type: z.literal("webhook"),
+    prompt: z.string().max(2000).optional(),
+  }),
 ]);
 
 const idList = (max: number) => z.array(id).max(max);
@@ -99,7 +117,7 @@ export const configSchema = z.object({
 export const agentInputSchema = z.object({
   name: z.string().trim().min(1, "Give the agent a name").max(80),
   description: z.string().trim().max(400).default(""),
-  icon: z.string().trim().max(16).nullable().optional(),
+  icon: iconSchema.nullable().optional(),
   instructions: z.string().max(8000).default(""),
   model: z.string().min(3).max(200).nullable().optional(),
   config: configSchema,
@@ -144,14 +162,16 @@ export function normaliseConfig(stored: Partial<AgentConfig> | null | undefined)
     connectionIds: list(s.connectionIds),
     skillIds: list(s.skillIds),
     maxSteps:
-      typeof s.maxSteps === "number" ? Math.min(40, Math.max(1, Math.trunc(s.maxSteps))) : d.maxSteps,
+      typeof s.maxSteps === "number"
+        ? Math.min(40, Math.max(1, Math.trunc(s.maxSteps)))
+        : d.maxSteps,
     starters: list(s.starters).slice(0, 6),
     dailyRunCap:
       typeof s.dailyRunCap === "number" ? Math.min(200, Math.max(1, s.dailyRunCap)) : undefined,
     notifyUserIds: list(s.notifyUserIds),
-    mayMessage:
-      s.mayMessage === "talked" || s.mayMessage === "anyone" ? s.mayMessage : undefined,
-    messageLimits: s.messageLimits && typeof s.messageLimits === "object" ? s.messageLimits : undefined,
+    mayMessage: s.mayMessage === "talked" || s.mayMessage === "anyone" ? s.mayMessage : undefined,
+    messageLimits:
+      s.messageLimits && typeof s.messageLimits === "object" ? s.messageLimits : undefined,
   };
 }
 
@@ -271,7 +291,8 @@ export async function getAgentFor(ctx: Caller, agentId: string): Promise<AgentRo
 
 export async function getAgentForEdit(ctx: Caller, agentId: string): Promise<AgentRow> {
   const row = await getAgentFor(ctx, agentId);
-  if (!canEditAgent(row, ctx)) throw forbidden("Only the agent’s creator or a workspace admin can change it");
+  if (!canEditAgent(row, ctx))
+    throw forbidden("Only the agent’s creator or a workspace admin can change it");
   return row;
 }
 
@@ -284,7 +305,10 @@ async function creatorsOf(rows: AgentRow[]): Promise<Map<string, AgentDTO["creat
       username: string;
       global_name: string | null;
       avatar_url: string | null;
-    }>(`SELECT id, username, global_name, avatar_url FROM users WHERE id IN (${placeholders(slice)})`, slice);
+    }>(
+      `SELECT id, username, global_name, avatar_url FROM users WHERE id IN (${placeholders(slice)})`,
+      slice,
+    );
     for (const u of found)
       out.set(u.id, { id: u.id, name: u.global_name || u.username, avatarUrl: u.avatar_url });
   }
@@ -300,7 +324,10 @@ export async function listAgents(
     .from(aiAgents)
     .where(and(visibleTo(ctx), eq(aiAgents.archived, options.archived ? 1 : 0)))
     .limit(MAX_AGENTS + 20);
-  const creators = await creatorsOf(rows);
+  // Without `withLastRun` this is one indexed read (the sidebar's list); creators and runs are for the gallery.
+  const creators = options.withLastRun
+    ? await creatorsOf(rows)
+    : new Map<string, AgentDTO["creator"]>();
   const lastRuns = new Map<string, { status: string; startedAt: string }>();
   const lastAutos = new Map<string, NonNullable<AgentDTO["lastAuto"]>>();
   const waiting = new Map<string, string[]>();
@@ -312,8 +339,15 @@ export async function listAgents(
        FROM ai_agents a WHERE a.workspace_id = ? AND a.archived = ?`,
       [ctx.workspace.id, options.archived ? 1 : 0],
     );
-    for (const f of found) if (f.status && f.started_at) lastRuns.set(f.id, { status: f.status, startedAt: f.started_at });
-    const autos = await all<{ agent_id: string; at: string; trigger: string; summary: string | null }>(
+    for (const f of found)
+      if (f.status && f.started_at)
+        lastRuns.set(f.id, { status: f.status, startedAt: f.started_at });
+    const autos = await all<{
+      agent_id: string;
+      at: string;
+      trigger: string;
+      summary: string | null;
+    }>(
       `SELECT r.agent_id, r.started_at AS at, r.trigger, r.summary FROM ai_runs r
         WHERE r.workspace_id = ? AND r.id IN (
           SELECT (SELECT r2.id FROM ai_runs r2 WHERE r2.agent_id = a.id AND r2.parent_run_id IS NULL
@@ -321,10 +355,16 @@ export async function listAgents(
             FROM ai_agents a WHERE a.workspace_id = ? AND a.archived = 0)`,
       [ctx.workspace.id, ctx.workspace.id],
     );
-    for (const a of autos) lastAutos.set(a.agent_id, { at: a.at, trigger: a.trigger, summary: a.summary });
+    for (const a of autos)
+      lastAutos.set(a.agent_id, { at: a.at, trigger: a.trigger, summary: a.summary });
     // Who an agent wrote to and has not heard back from: its latest message to them is newer than their last reply.
     const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
-    const sentTo = await all<{ agent_id: string; target_id: string; at: string; name: string | null }>(
+    const sentTo = await all<{
+      agent_id: string;
+      target_id: string;
+      at: string;
+      name: string | null;
+    }>(
       `SELECT a.agent_id, a.target_id, MAX(a.created_at) AS at, COALESCE(u.global_name, u.username) AS name
          FROM ai_actions a LEFT JOIN users u ON u.id = a.target_id
         WHERE a.workspace_id = ? AND a.tool = 'message_person' AND a.created_at >= ? GROUP BY a.agent_id, a.target_id LIMIT 200`,
@@ -348,7 +388,8 @@ export async function listAgents(
         creator: creators.get(row.createdBy) ?? null,
         lastRun: options.withLastRun ? (lastRuns.get(row.id) ?? null) : undefined,
         lastAuto: options.withLastRun ? (lastAutos.get(row.id) ?? null) : undefined,
-        waitingOn: options.withLastRun && canEditAgent(row, ctx) ? (waiting.get(row.id) ?? []) : undefined,
+        waitingOn:
+          options.withLastRun && canEditAgent(row, ctx) ? (waiting.get(row.id) ?? []) : undefined,
         canBuild: options.ai.canBuild,
       }),
     )
@@ -361,7 +402,11 @@ export async function getAgentDTO(ctx: Caller, agentId: string, ai: ResolvedAi):
   const muted = !!(await db().query.aiAgentMutes.findFirst({
     where: and(eq(aiAgentMutes.userId, ctx.user.id), eq(aiAgentMutes.agentId, row.id)),
   }));
-  return toAgentDTO(row, ctx, { creator: creators.get(row.createdBy) ?? null, canBuild: ai.canBuild, muted });
+  return toAgentDTO(row, ctx, {
+    creator: creators.get(row.createdBy) ?? null,
+    canBuild: ai.canBuild,
+    muted,
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -393,11 +438,7 @@ async function checkReferences(
       .select({ id: aiAgents.id })
       .from(aiAgents)
       .where(
-        and(
-          inArray(aiAgents.id, config.subAgentIds),
-          eq(aiAgents.archived, 0),
-          visibleTo(ctx),
-        ),
+        and(inArray(aiAgents.id, config.subAgentIds), eq(aiAgents.archived, 0), visibleTo(ctx)),
       );
     if (found.length !== new Set(config.subAgentIds).size)
       throw badRequest("One of the agents it should call isn’t available");
@@ -444,7 +485,8 @@ async function checkReferences(
       `SELECT user_id FROM workspace_members WHERE workspace_id = ? AND status = 'active' AND user_id IN (${placeholders(ids)})`,
       [ws, ...ids],
     );
-    if (found.length !== ids.length) throw badRequest("You can only notify members of this workspace");
+    if (found.length !== ids.length)
+      throw badRequest("You can only notify members of this workspace");
   }
 }
 
@@ -488,7 +530,9 @@ export async function createAgent(
     [ctx.workspace.id],
   );
   if ((count?.n ?? 0) >= MAX_AGENTS)
-    throw badRequest(`A workspace can have up to ${MAX_AGENTS} agents. Archive one you no longer use.`);
+    throw badRequest(
+      `A workspace can have up to ${MAX_AGENTS} agents. Archive one you no longer use.`,
+    );
   const config = normaliseConfig(input.config);
   const triggers = cleanTriggers(input.triggers);
   await checkReferences(ctx, config, triggers, null);
@@ -519,7 +563,10 @@ export async function createAgent(
 }
 
 /** A model the workspace offers to custom agents, or null to follow the workspace default. */
-async function allowedModel(ai: ResolvedAi, model: string | null | undefined): Promise<string | null> {
+async function allowedModel(
+  ai: ResolvedAi,
+  model: string | null | undefined,
+): Promise<string | null> {
   if (!model) return null;
   if (!ai.models.customAgents.some((m) => m.id === model))
     throw badRequest("That model isn’t available to custom agents in this workspace");
@@ -543,12 +590,7 @@ export async function updateAgent(
   if (patch.visibility && patch.visibility !== row.visibility && row.createdBy !== ctx.user.id)
     throw forbidden("Only the creator can change who an agent is shared with");
   const enabled = patch.enabled === undefined ? !!row.enabled : patch.enabled;
-  await checkReferences(
-    ctx,
-    config,
-    triggers,
-    row.id,
-  );
+  await checkReferences(ctx, config, triggers, row.id);
   const set: Partial<AgentRow> = {
     name: patch.name ?? row.name,
     description: patch.description ?? row.description,
@@ -570,11 +612,21 @@ export async function updateAgent(
   return { ...row, ...set } as AgentRow;
 }
 
-export async function setAgentEnabled(ctx: Caller, agentId: string, enabled: boolean, ai: ResolvedAi) {
+export async function setAgentEnabled(
+  ctx: Caller,
+  agentId: string,
+  enabled: boolean,
+  ai: ResolvedAi,
+) {
   return updateAgent(ctx, agentId, { enabled }, { ai });
 }
 
-export async function archiveAgent(ctx: Caller, agentId: string, archived: boolean, ai?: ResolvedAi) {
+export async function archiveAgent(
+  ctx: Caller,
+  agentId: string,
+  archived: boolean,
+  ai?: ResolvedAi,
+) {
   const resolved = ai ?? (await requireAi(ctx, "customAgents"));
   requireBuilder(resolved);
   const row = await getAgentForEdit(ctx, agentId);
@@ -592,7 +644,11 @@ export async function archiveAgent(ctx: Caller, agentId: string, archived: boole
   invalidateAgentEvents();
 }
 
-export async function duplicateAgent(ctx: Caller, agentId: string, ai?: ResolvedAi): Promise<AgentRow> {
+export async function duplicateAgent(
+  ctx: Caller,
+  agentId: string,
+  ai?: ResolvedAi,
+): Promise<AgentRow> {
   const resolved = ai ?? (await requireAi(ctx, "customAgents"));
   requireBuilder(resolved);
   const source = await getAgentFor(ctx, agentId);
@@ -662,4 +718,3 @@ export async function revokeWebhook(ctx: Caller, agentId: string, ai?: ResolvedA
     .set({ webhookTokenHash: null, updatedAt: nowIso() })
     .where(and(eq(aiAgents.id, row.id), eq(aiAgents.workspaceId, ctx.workspace.id)));
 }
-

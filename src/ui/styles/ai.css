@@ -588,29 +588,7 @@
   font-weight: 500;
 }
 
-/* AI blocks. Children (the generated content) sit flush under the header. */
-.easel-editor .bn-block-content[data-content-type="aiBlock"] {
-  position: relative;
-  width: 100%;
-}
-.easel-editor .bn-block-content[data-content-type="aiBlock"] + .bn-block-group {
-  margin-left: 0;
-}
-.easel-editor
-  .bn-block-content[data-content-type="aiBlock"]
-  + .bn-block-group
-  > .bn-block-outer::before {
-  display: none;
-}
-.easel-editor .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]) {
-  position: relative;
-  border-radius: 10px;
-  transition: box-shadow var(--dur-hover) var(--ease-out);
-}
-.easel-editor .bn-editor[contenteditable="true"] .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):hover,
-.easel-editor .bn-editor[contenteditable="true"] .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):focus-within {
-  box-shadow: 0 0 0 1px var(--ai-border);
-}
+/* AI blocks (the layout rules that must beat BlockNote live in src/editor/theme/notion.css). */
 .ai-block {
   width: 100%;
 }
@@ -630,8 +608,12 @@
 }
 .ai-block-header--pinned,
 .ai-block-header:has([data-state="open"]),
-.easel-editor .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):hover .ai-block-header,
-.easel-editor .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):focus-within .ai-block-header {
+.easel-editor
+  .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):hover
+  .ai-block-header,
+.easel-editor
+  .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):focus-within
+  .ai-block-header {
   opacity: 1;
 }
 @media (hover: none) {
@@ -974,4 +956,69 @@ button.ai-block-prompt:hover {
   background: var(--bg-secondary);
   color: var(--text-secondary);
   font-size: 13px;
+}
+
+/* An AI panel is open in the page: the selection's formatting toolbar steps aside. */
+[data-ai-session] .bn-toolbar {
+  display: none !important;
+}
+
+/* The prompt draws its own focus (the glow), so its field needs no second ring. */
+.ai-prompt textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Easel Agent's face (src/ui/ai/agent-avatar.tsx): it blinks now and then, and looks from side
+   to side while it is working. */
+.agent-face {
+  color: var(--text-primary);
+  overflow: visible;
+}
+.agent-face__eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: agent-blink 5.2s var(--ease-in-out) infinite;
+}
+.agent-face__spark {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.agent-face--working .agent-face__eyes {
+  animation: agent-look 1.8s var(--ease-in-out) infinite;
+}
+.agent-face--working .agent-face__spark {
+  animation: ai-mark-turn 2.4s var(--ease-in-out) infinite;
+}
+@keyframes agent-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95.500% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes agent-look {
+  0%,
+  100% {
+    transform: translateX(-1.6px);
+  }
+  50% {
+    transform: translateX(1.6px);
+  }
+}
+
+/* The text a request is about, kept visibly selected while the prompt has focus. */
+.ai-source-text {
+  background: var(--selection);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* The prompt's working line sits on its bottom edge. */
+.ai-prompt > .ai-progress {
+  position: absolute;
 }

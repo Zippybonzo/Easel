@@ -56,7 +56,11 @@ export type Recorded = { body: any; url: string };
 
 const encoder = new TextEncoder();
 
-function sse(chunks: unknown[], hang = false, signal?: AbortSignal | null): ReadableStream<Uint8Array> {
+function sse(
+  chunks: unknown[],
+  hang = false,
+  signal?: AbortSignal | null,
+): ReadableStream<Uint8Array> {
   return new ReadableStream({
     start(controller) {
       signal?.addEventListener("abort", () =>
@@ -73,7 +77,10 @@ function sse(chunks: unknown[], hang = false, signal?: AbortSignal | null): Read
 }
 
 /** Installs a fake `fetch` that answers chat completions from `steps`, in order. */
-export function fakeOpenRouter(steps: Step[]): { requests: Recorded[]; remaining: () => number } {
+export function fakeOpenRouter(
+  steps: Step[],
+  options: { oneShot?: string } = {},
+): { requests: Recorded[]; remaining: () => number } {
   const queue = [...steps];
   const requests: Recorded[] = [];
   vi.stubGlobal(
@@ -81,6 +88,15 @@ export function fakeOpenRouter(steps: Step[]): { requests: Recorded[]; remaining
     vi.fn(async (url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body));
       requests.push({ body, url });
+      // One-shot calls (titles, drafts) answer from `oneShot` without using up the script.
+      if (!body.stream && options.oneShot !== undefined)
+        return Response.json({
+          model: body.model,
+          choices: [
+            { finish_reason: "stop", message: { role: "assistant", content: options.oneShot } },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 2, cost: 0 },
+        });
       const step = queue.shift() ?? { text: "(script ran out)" };
       if ("status" in step)
         return new Response(JSON.stringify({ error: { message: step.error, code: step.status } }), {
@@ -96,6 +112,12 @@ export function fakeOpenRouter(steps: Step[]): { requests: Recorded[]; remaining
         completion_tokens: usage.completion,
         cost: usage.cost,
       };
+      if (!body.stream && "text" in step && !("calls" in step))
+        return Response.json({
+          model: body.model,
+          choices: [{ finish_reason: "stop", message: { role: "assistant", content: step.text } }],
+          usage: usageRaw,
+        });
       const chunks: unknown[] = [];
       if ("calls" in step) {
         if (step.text) chunks.push({ choices: [{ delta: { content: step.text } }] });

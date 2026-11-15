@@ -2,22 +2,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type TestEnv, installTestEnv } from "./support/harness";
 
 vi.mock("next/headers", () => import("./support/next-headers"));
-const { McpClient, McpError, contentToText, validateMcpUrl } = await import("@/server/ai/mcp/client");
+const { McpClient, McpError, contentToText, validateMcpUrl } = await import(
+  "@/server/ai/mcp/client"
+);
 
 let env: TestEnv;
 type Req = { url: string; headers: Headers; body: any };
 let seen: Req[] = [];
 
 const json = (body: unknown, init: ResponseInit = {}) =>
-  new Response(JSON.stringify(body), { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) } });
+  new Response(JSON.stringify(body), {
+    ...init,
+    headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+  });
 const sse = (...events: unknown[]) =>
-  new Response(events.map((e) => `event: message\ndata: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+  new Response(events.map((e) => `event: message\ndata: ${JSON.stringify(e)}\n\n`).join(""), {
+    headers: { "content-type": "text/event-stream" },
+  });
 
 function server(handler: (req: Req) => Response | Promise<Response>) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
-      const req = { url, headers: new Headers(init.headers), body: init.body ? JSON.parse(String(init.body)) : null };
+      const req = {
+        url,
+        headers: new Headers(init.headers),
+        body: init.body ? JSON.parse(String(init.body)) : null,
+      };
       seen.push(req);
       if (init.signal?.aborted) throw new DOMException("aborted", "AbortError");
       return handler(req);
@@ -28,7 +39,14 @@ function server(handler: (req: Req) => Response | Promise<Response>) {
 const standard = (req: Req): Response => {
   const { method, id } = req.body;
   if (method === "initialize")
-    return json({ jsonrpc: "2.0", id, result: { protocolVersion: "2025-06-18", serverInfo: { name: "Fake" }, capabilities: {} } }, { headers: { "mcp-session-id": "sess-1" } });
+    return json(
+      {
+        jsonrpc: "2.0",
+        id,
+        result: { protocolVersion: "2025-06-18", serverInfo: { name: "Fake" }, capabilities: {} },
+      },
+      { headers: { "mcp-session-id": "sess-1" } },
+    );
   if (method === "notifications/initialized") return new Response(null, { status: 202 });
   if (method === "tools/list")
     return json({
@@ -36,13 +54,27 @@ const standard = (req: Req): Response => {
       id,
       result: {
         tools: [
-          { name: "list_issues", description: "List", inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
-          { name: "create_issue", description: "Create", inputSchema: { type: "object", properties: { title: { type: "string" } } } },
+          {
+            name: "list_issues",
+            description: "List",
+            inputSchema: { type: "object", properties: {} },
+            annotations: { readOnlyHint: true },
+          },
+          {
+            name: "create_issue",
+            description: "Create",
+            inputSchema: { type: "object", properties: { title: { type: "string" } } },
+          },
           { description: "no name" },
         ],
       },
     });
-  if (method === "tools/call") return json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: `called ${req.body.params.name}` }] } });
+  if (method === "tools/call")
+    return json({
+      jsonrpc: "2.0",
+      id,
+      result: { content: [{ type: "text", text: `called ${req.body.params.name}` }] },
+    });
   return json({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
 };
 
@@ -53,7 +85,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const client = (over: Record<string, unknown> = {}) =>
-  new McpClient({ url: "http://localhost:9999/mcp", headers: { Authorization: "Bearer tok" }, ...over });
+  new McpClient({
+    url: "http://localhost:9999/mcp",
+    headers: { Authorization: "Bearer tok" },
+    ...over,
+  });
 
 describe("MCP client", () => {
   it("does the handshake, lists tools (read-only from annotations) and carries the session id", async () => {
@@ -64,7 +100,11 @@ describe("MCP client", () => {
       ["list_issues", true],
       ["create_issue", false],
     ]);
-    expect(seen.map((r) => r.body.method)).toEqual(["initialize", "notifications/initialized", "tools/list"]);
+    expect(seen.map((r) => r.body.method)).toEqual([
+      "initialize",
+      "notifications/initialized",
+      "tools/list",
+    ]);
     expect(seen[0]?.headers.get("mcp-session-id")).toBeNull();
     expect(seen[2]?.headers.get("mcp-session-id")).toBe("sess-1");
     expect(seen[2]?.headers.get("mcp-protocol-version")).toBe("2025-06-18");
@@ -87,7 +127,11 @@ describe("MCP client", () => {
       if (req.body.method !== "tools/call") return standard(req);
       return sse(
         { jsonrpc: "2.0", method: "notifications/progress", params: { progress: 1 } },
-        { jsonrpc: "2.0", id: req.body.id, result: { content: [{ type: "text", text: "from sse" }], isError: false } },
+        {
+          jsonrpc: "2.0",
+          id: req.body.id,
+          result: { content: [{ type: "text", text: "from sse" }], isError: false },
+        },
       );
     });
     const result = await client().callTool("t", {});
@@ -95,9 +139,24 @@ describe("MCP client", () => {
   });
 
   it("turns a JSON-RPC error and an isError result into something readable", async () => {
-    server((req) => (req.body.method === "tools/call" ? json({ jsonrpc: "2.0", id: req.body.id, error: { code: -1, message: "Bad arguments" } }) : standard(req)));
-    await expect(client().callTool("t", {})).rejects.toMatchObject({ kind: "rpc", message: "Bad arguments" });
-    server((req) => (req.body.method === "tools/call" ? json({ jsonrpc: "2.0", id: req.body.id, result: { content: [{ type: "text", text: "nope" }], isError: true } }) : standard(req)));
+    server((req) =>
+      req.body.method === "tools/call"
+        ? json({ jsonrpc: "2.0", id: req.body.id, error: { code: -1, message: "Bad arguments" } })
+        : standard(req),
+    );
+    await expect(client().callTool("t", {})).rejects.toMatchObject({
+      kind: "rpc",
+      message: "Bad arguments",
+    });
+    server((req) =>
+      req.body.method === "tools/call"
+        ? json({
+            jsonrpc: "2.0",
+            id: req.body.id,
+            result: { content: [{ type: "text", text: "nope" }], isError: true },
+          })
+        : standard(req),
+    );
     expect((await client().callTool("t", {})).isError).toBe(true);
   });
 
@@ -113,7 +172,14 @@ describe("MCP client", () => {
   it("times out a server that never answers", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))),
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) =>
+            init.signal?.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "AbortError")),
+            ),
+          ),
+      ),
     );
     await expect(client({ timeoutMs: 40 }).listTools()).rejects.toMatchObject({ kind: "timeout" });
   });
@@ -125,7 +191,9 @@ describe("MCP client", () => {
         const stream = new ReadableStream({
           start(controller) {
             controller.enqueue(new TextEncoder().encode("data: {"));
-            init.signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+            init.signal?.addEventListener("abort", () =>
+              controller.error(new DOMException("aborted", "AbortError")),
+            );
           },
         });
         return new Response(stream, { headers: { "content-type": "text/event-stream" } });
@@ -136,13 +204,28 @@ describe("MCP client", () => {
 
   it("refuses responses over the size cap, JSON or stream", async () => {
     server(() => json({ jsonrpc: "2.0", id: 1, result: { pad: "x".repeat(5000) } }));
-    await expect(client({ maxBytes: 1000 }).listTools()).rejects.toMatchObject({ kind: "too_large" });
-    server(() => new Response(`data: ${"x".repeat(5000)}\n\n`, { headers: { "content-type": "text/event-stream" } }));
-    await expect(client({ maxBytes: 1000 }).listTools()).rejects.toMatchObject({ kind: "too_large" });
+    await expect(client({ maxBytes: 1000 }).listTools()).rejects.toMatchObject({
+      kind: "too_large",
+    });
+    server(
+      () =>
+        new Response(`data: ${"x".repeat(5000)}\n\n`, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+    );
+    await expect(client({ maxBytes: 1000 }).listTools()).rejects.toMatchObject({
+      kind: "too_large",
+    });
   });
 
   it("caps what a tool result may hand the model", () => {
-    const text = contentToText([{ type: "text", text: "y".repeat(500) }, { type: "image", data: "…" }], 100);
+    const text = contentToText(
+      [
+        { type: "text", text: "y".repeat(500) },
+        { type: "image", data: "…" },
+      ],
+      100,
+    );
     expect(text.length).toBeLessThan(260);
     expect(text).toContain("Cut off");
     expect(contentToText([{ type: "image" }], 100)).toContain("image content not shown");
@@ -152,7 +235,11 @@ describe("MCP client", () => {
     let calls = 0;
     server((req) => {
       calls++;
-      if (req.url.startsWith("http://localhost:9999")) return new Response(null, { status: 307, headers: { location: "http://127.0.0.1:8888/mcp" } });
+      if (req.url.startsWith("http://localhost:9999"))
+        return new Response(null, {
+          status: 307,
+          headers: { location: "http://127.0.0.1:8888/mcp" },
+        });
       expect(req.headers.get("authorization")).toBeNull();
       return standard(req);
     });
@@ -185,8 +272,12 @@ describe("addresses", () => {
   });
 
   it("refuses a redirect into a private address", async () => {
-    server(() => new Response(null, { status: 307, headers: { location: "https://169.254.169.254/" } }));
-    await expect(new McpClient({ url: "https://mcp.example.com/mcp" }).listTools()).rejects.toThrow();
+    server(
+      () => new Response(null, { status: 307, headers: { location: "https://169.254.169.254/" } }),
+    );
+    await expect(
+      new McpClient({ url: "https://mcp.example.com/mcp" }).listTools(),
+    ).rejects.toThrow();
     expect(seen).toHaveLength(1);
   });
 });

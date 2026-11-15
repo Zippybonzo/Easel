@@ -8,8 +8,8 @@ import { liveView } from "../live-view";
 import { type AiTarget, caretTarget, selectionTarget } from "./context";
 import { type AiOpenRequest, aiController } from "./controller";
 import { ImagePanel } from "./image-panel";
-import { aiSessionOf, setAiSession } from "./plugin";
 import { PendingOrphans } from "./orphans";
+import { aiSessionOf, setAiSession } from "./plugin";
 import { SuggestionsLayer } from "./suggestions";
 import { WritingPanel, restoreSelection } from "./writing-panel";
 
@@ -130,7 +130,8 @@ export function AiLayer({
         return true;
       },
       onAsk: () => {
-        const target: AiTarget | null = selectionTarget(editor) ?? caretTarget(editor);
+        if (sessionRef.current) return false;
+        const target: AiTarget | null = selectionTarget(editor);
         if (!target) return false;
         open({ mode: "write", target });
         return true;
@@ -170,6 +171,15 @@ export function AiLayer({
     },
     [editor],
   );
+
+  // While a panel is open the formatting toolbar would sit on top of it: hide it.
+  useEffect(() => {
+    if (!session) return;
+    document.documentElement.setAttribute("data-ai-session", "");
+    return () => {
+      document.documentElement.removeAttribute("data-ai-session");
+    };
+  }, [session]);
 
   // The block it all hangs off was deleted (by someone else, or by undo): let it go. Anything
   // AI had written stays pending, for anyone to keep or remove.
@@ -226,7 +236,7 @@ export function AiLayer({
               initialPrompt={request.prompt}
               onClose={close}
               onSwitch={switchTo}
-              awareness={awareness}
+              awareness={awareness ?? null}
               onAnchor={moveAnchor}
             />,
             session.host,

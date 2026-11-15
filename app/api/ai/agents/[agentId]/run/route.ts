@@ -1,14 +1,21 @@
 import { badRequest, rateLimited } from "@/lib/errors";
 import { zId } from "@/lib/zod";
-import { streamAgentChat, draftSpec } from "@/server/ai/agents/chat";
-import { agentInputSchema, getAgentFor, getAgentForEdit, cleanTriggers } from "@/server/ai/agents/store";
+import { draftSpec, streamAgentChat } from "@/server/ai/agents/chat";
+import {
+  agentInputSchema,
+  cleanTriggers,
+  getAgentFor,
+  getAgentForEdit,
+} from "@/server/ai/agents/store";
 import { requireAi, requireBuilder } from "@/server/ai/config";
-import { parseBody, route, type RouteContext } from "@/server/api/handler";
+import { type RouteContext, parseBody, route } from "@/server/api/handler";
 import { rateLimit } from "@/server/rate-limit";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 import { z } from "zod";
 
-const draftSchema = agentInputSchema.pick({ name: true, instructions: true, model: true, config: true, visibility: true }).partial({ name: true, instructions: true });
+const draftSchema = agentInputSchema
+  .pick({ name: true, instructions: true, model: true, config: true, visibility: true })
+  .partial({ name: true, instructions: true });
 
 const body = z.object({
   prompt: z.string().trim().min(1, "Write something to ask").max(8000),
@@ -33,7 +40,8 @@ export const POST = route(async (request, { params }: RouteContext<{ agentId: st
   const ctx = await requireWorkspaceContext();
   const ai = await requireAi(ctx, "customAgents");
   const input = await parseBody(request, body);
-  if (!(await rateLimit(`agent-run:${ctx.user.id}`, 40, 60)).ok) throw rateLimited("Slow down a moment");
+  if (!(await rateLimit(`agent-run:${ctx.user.id}`, 40, 60)).ok)
+    throw rateLimited("Slow down a moment");
   const isNew = agentId === "draft";
   if (isNew && !input.draft) throw badRequest("Nothing to test yet");
 
@@ -53,7 +61,15 @@ export const POST = route(async (request, { params }: RouteContext<{ agentId: st
       },
       row?.createdBy ?? ctx.user.id,
     );
-    return streamAgentChat({ ctx, ai, row, draft: spec, prompt: input.prompt, pageId: input.pageId, turns: input.turns });
+    return streamAgentChat({
+      ctx,
+      ai,
+      row,
+      draft: spec,
+      prompt: input.prompt,
+      pageId: input.pageId,
+      turns: input.turns,
+    });
   }
   const row = await getAgentFor(ctx, agentId);
   return streamAgentChat({

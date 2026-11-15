@@ -117,14 +117,20 @@ export function PendingOrphans({
         createPortal(
           <div className="ai-orphan ai-rise" onMouseDown={(event) => event.stopPropagation()}>
             <AiMark size={14} tone="current" className="opacity-70" />
-            <span className="min-w-0 flex-1 truncate">
-              AI text that wasn’t kept or discarded
-            </span>
-            <button type="button" className="ai-suggest-button ai-suggest-button--accept" onClick={() => settle(orphan.key, true)}>
+            <span className="min-w-0 flex-1 truncate">AI text that wasn’t kept or discarded</span>
+            <button
+              type="button"
+              className="ai-suggest-button ai-suggest-button--accept"
+              onClick={() => settle(orphan.key, true)}
+            >
               <Check size={14} />
               Keep
             </button>
-            <button type="button" className="ai-suggest-button" onClick={() => settle(orphan.key, false)}>
+            <button
+              type="button"
+              className="ai-suggest-button"
+              onClick={() => settle(orphan.key, false)}
+            >
               <X size={14} />
               Remove
             </button>

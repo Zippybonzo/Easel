@@ -102,7 +102,11 @@ function build(
     if (!block) continue;
     const host = orphan.host;
     decorations.push(
-      Decoration.widget(block.pos + block.node.nodeSize, () => host, widgetSpec(`ai-orphan-${orphan.key}`)),
+      Decoration.widget(
+        block.pos + block.node.nodeSize,
+        () => host,
+        widgetSpec(`ai-orphan-${orphan.key}`),
+      ),
     );
   }
   if (session) {
@@ -116,13 +120,16 @@ function build(
     }
     const range = session.highlight;
     if (range && range.to > range.from && range.to <= doc.content.size)
-      decorations.push(Decoration.inline(range.from, range.to, { class: "ai-pending-text" }));
+      decorations.push(Decoration.inline(range.from, range.to, { class: "ai-source-text" }));
   }
   for (const suggestion of suggestions) {
     const host = suggestion.host;
     if (!suggestion.blockId) {
       decorations.push(
-        Decoration.widget(1, () => host, { ...widgetSpec(`ai-suggest-${suggestion.key}`), side: -1 }),
+        Decoration.widget(1, () => host, {
+          ...widgetSpec(`ai-suggest-${suggestion.key}`),
+          side: -1,
+        }),
       );
       continue;
     }
@@ -137,7 +144,9 @@ function build(
       .filter(Boolean)
       .join(" ");
     decorations.push(Decoration.node(block.pos, end, { class: classes }));
-    decorations.push(Decoration.widget(end, () => host, widgetSpec(`ai-suggest-${suggestion.key}`)));
+    decorations.push(
+      Decoration.widget(end, () => host, widgetSpec(`ai-suggest-${suggestion.key}`)),
+    );
   }
   return DecorationSet.create(doc, decorations);
 }
@@ -148,7 +157,8 @@ function apply(tr: Transaction, value: PluginState, state: EditorState): PluginS
   if (meta && "session" in meta) session = meta.session;
   else if (meta && "suggestions" in meta) suggestions = meta.suggestions;
   else if (meta && "orphans" in meta) orphans = meta.orphans;
-  else if (meta && "highlight" in meta && session) session = { ...session, highlight: meta.highlight };
+  else if (meta && "highlight" in meta && session)
+    session = { ...session, highlight: meta.highlight };
   if (!meta && !tr.docChanged) return value;
   if (tr.docChanged && session?.highlight) {
     const from = tr.mapping.map(session.highlight.from, 1);
@@ -183,7 +193,12 @@ export function aiPlugin(keys: () => AiKeys | null) {
   return new Plugin<PluginState>({
     key: aiPluginKey,
     state: {
-      init: () => ({ session: null, suggestions: [], orphans: [], decorations: DecorationSet.empty }),
+      init: () => ({
+        session: null,
+        suggestions: [],
+        orphans: [],
+        decorations: DecorationSet.empty,
+      }),
       apply: (tr, value, _old, state) => apply(tr, value, state),
     },
     props: {
@@ -204,9 +219,14 @@ export function aiPlugin(keys: () => AiKeys | null) {
           (event.metaKey || event.ctrlKey) &&
           !event.altKey &&
           !event.shiftKey &&
-          event.code === "KeyJ"
-        )
-          return handlers.onAsk(view);
+          event.code === "KeyJ" &&
+          handlers.onAsk(view)
+        ) {
+          // Inside the page with text selected, ⌘J is "ask AI about this"; anywhere else it
+          // still reaches Easel Agent's own shortcut.
+          event.stopPropagation();
+          return true;
+        }
         return false;
       },
     },

@@ -36,6 +36,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactElement, memo, useEffect, useMemo, useRef, useState } from "react";
+import { AgentTopbarButton } from "../ai/agent/entry";
 import { AvatarStack } from "../avatar";
 import { Button } from "../button";
 import {
@@ -478,6 +479,8 @@ function TopbarImpl({
               Published
             </span>
           ) : null}
+
+          <AgentTopbarButton className={topbarIconClass} />
 
           {page ? (
             <>

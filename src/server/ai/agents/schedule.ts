@@ -71,7 +71,14 @@ export function localParts(ms: number, tz: string): LocalParts {
 /** Offset of the timezone from UTC at an instant, in milliseconds. */
 function offsetAt(ms: number, tz: string): number {
   const p = localParts(ms, tz);
-  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, new Date(ms).getUTCSeconds());
+  const asUtc = Date.UTC(
+    p.year,
+    p.month - 1,
+    p.day,
+    p.hour,
+    p.minute,
+    new Date(ms).getUTCSeconds(),
+  );
   return asUtc - Math.floor(ms / 1000) * 1000;
 }
 
@@ -98,13 +105,19 @@ export function zonedTimeToUtc(
   return offsetAt(t2, tz) === off2 ? t2 : t1;
 }
 
-const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+const daysInMonth = (year: number, month: number) =>
+  new Date(Date.UTC(year, month, 0)).getUTCDate();
 
 const clamp = (n: number | undefined, lo: number, hi: number, fallback: number) =>
-  typeof n === "number" && Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.trunc(n))) : fallback;
+  typeof n === "number" && Number.isFinite(n)
+    ? Math.min(hi, Math.max(lo, Math.trunc(n)))
+    : fallback;
 
 /** The first time after `from` this schedule fires, as an ISO string. */
-export function nextScheduleRun(trigger: ScheduleTrigger, from: Date | number = new Date()): string {
+export function nextScheduleRun(
+  trigger: ScheduleTrigger,
+  from: Date | number = new Date(),
+): string {
   const fromMs = typeof from === "number" ? from : from.getTime();
   const tz = validTimezone(trigger.timezone) ? trigger.timezone : "UTC";
   const hour = clamp(trigger.hour, 0, 23, DEFAULT_SCHEDULE_HOUR);
@@ -160,7 +173,10 @@ export function nextRunFor(
 }
 
 /** Which schedule trigger produced `scheduledFor` (its first occurrence after the instant before). */
-export function triggerDueAt(triggers: AgentTrigger[], scheduledFor: string): ScheduleTrigger | null {
+export function triggerDueAt(
+  triggers: AgentTrigger[],
+  scheduledFor: string,
+): ScheduleTrigger | null {
   const at = new Date(scheduledFor).getTime();
   const schedules = triggers.filter((t): t is ScheduleTrigger => t.type === "schedule");
   return (

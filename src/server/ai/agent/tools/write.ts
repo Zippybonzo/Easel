@@ -1,6 +1,7 @@
 import type { AiSuggestedEdit } from "@/ai/types";
 import { propertyType } from "@/database/properties/registry";
-import type { PropertyDTO, PropertyTypeId } from "@/database/types";
+import type { PropertyTypeId } from "@/database/properties/registry.types";
+import type { PropertyDTO } from "@/database/types";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
@@ -35,7 +36,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const MAX_MARKDOWN = 60_000;
 
 /** Markdown to editor blocks, dropping a leading `# Title` that only repeats the title. */
-export function markdownBlocks(markdown: string, title?: string): ReturnType<typeof markdownToBlocks> {
+export function markdownBlocks(
+  markdown: string,
+  title?: string,
+): ReturnType<typeof markdownToBlocks> {
   let body = markdown.slice(0, MAX_MARKDOWN).replace(/\r\n?/g, "\n");
   const heading = /^\s*#\s+(.+)\n?/.exec(body);
   if (heading && title && heading[1]!.trim().toLowerCase() === title.trim().toLowerCase())
@@ -125,7 +129,11 @@ export const createPageTool: AgentTool = {
     const blocks = markdownBlocks(str(args.markdown, MAX_MARKDOWN), title);
     let id: string;
     if (parent.parentType === "database") {
-      const row = await createRow({ databaseId: parent.parentId, actorId: ctx.actor.user.id, title });
+      const row = await createRow({
+        databaseId: parent.parentId,
+        actorId: ctx.actor.user.id,
+        title,
+      });
       id = row.id;
       if (icon) await updatePage(id, { icon }, ctx.actor.user.id);
     } else {
@@ -158,7 +166,8 @@ const editSchema = {
       op: { type: "string", enum: ["append", "insert_after", "replace", "delete"] },
       block_id: {
         type: "string",
-        description: "From read_page with block_ids. insert_after with no block_id inserts at the top.",
+        description:
+          "From read_page with block_ids. insert_after with no block_id inserts at the top.",
       },
       to_block_id: {
         type: "string",
@@ -232,7 +241,11 @@ export const renamePageTool: AgentTool = {
   description: "Renames a page or changes its icon (one emoji).",
   parameters: {
     type: "object",
-    properties: { page_id: { type: "string" }, title: { type: "string" }, icon: { type: "string" } },
+    properties: {
+      page_id: { type: "string" },
+      title: { type: "string" },
+      icon: { type: "string" },
+    },
     required: ["page_id"],
     additionalProperties: false,
   },
@@ -243,7 +256,11 @@ export const renamePageTool: AgentTool = {
     const title = str(args.title, 300);
     const icon = emojiIcon(args.icon);
     if (!title && !icon) throw new ToolError("Give a new title or an icon.");
-    await updatePage(page.id, { ...(title ? { title } : {}), ...(icon ? { icon } : {}) }, ctx.actor.user.id);
+    await updatePage(
+      page.id,
+      { ...(title ? { title } : {}), ...(icon ? { icon } : {}) },
+      ctx.actor.user.id,
+    );
     artifact(ctx, page.databaseId ? "row" : page.kind === "database" ? "database" : "page", {
       id: page.id,
       title: title || page.title,
@@ -397,14 +414,19 @@ async function valuesFromText(
       continue;
     }
     if (prop.type === "multi_select") {
-      const names = text.split(",").map((s) => s.trim()).filter(Boolean);
+      const names = text
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
       values[prop.id] = names.map(
-        (n) => prop.options?.find((o) => o.name.toLowerCase() === n.toLowerCase())?.id ?? `new:${n}`,
+        (n) =>
+          prop.options?.find((o) => o.name.toLowerCase() === n.toLowerCase())?.id ?? `new:${n}`,
       );
       continue;
     }
     const parsed = core.parse(text, prop.config, { options: prop.options });
-    if (parsed === undefined) problems.push(`couldn’t read “${text.slice(0, 40)}” for ${prop.name}`);
+    if (parsed === undefined)
+      problems.push(`couldn’t read “${text.slice(0, 40)}” for ${prop.name}`);
     else values[prop.id] = parsed;
   }
   return { values, title, problems };
@@ -435,7 +457,8 @@ export const createDatabaseTool: AgentTool = {
       rows: {
         type: "array",
         maxItems: 50,
-        description: 'Each row maps property names to values, e.g. {"Name":"Kickoff","Status":"Done"}.',
+        description:
+          'Each row maps property names to values, e.g. {"Name":"Kickoff","Status":"Done"}.',
         items: { type: "object" },
       },
     },
@@ -468,15 +491,22 @@ export const createDatabaseTool: AgentTool = {
         : "text";
       const name = str(spec.name, 100);
       if (!name || name.toLowerCase() === "name") continue;
-      const options = Array.isArray(spec.options)
-        ? spec.options
+      const names = Array.isArray(spec.options) ? (spec.options as unknown[]) : null;
+      const options = names
+        ? names
             .map((o) => str(o, 100))
             .filter(Boolean)
             .slice(0, 30)
             .map((n, i) => ({
               name: n,
               ...(type === "status"
-                ? { group: (i === 0 ? "todo" : i === spec.options!.length - 1 ? "complete" : "in_progress") as never }
+                ? {
+                    group: (i === 0
+                      ? "todo"
+                      : i === names.length - 1
+                        ? "complete"
+                        : "in_progress") as never,
+                  }
                 : {}),
             }))
         : undefined;
@@ -532,8 +562,7 @@ export const addRowsTool: AgentTool = {
     additionalProperties: false,
   },
   kind: "write",
-  label: (args) =>
-    `Adding ${plural(Array.isArray(args.rows) ? args.rows.length : 0, "row")}`,
+  label: (args) => `Adding ${plural(Array.isArray(args.rows) ? args.rows.length : 0, "row")}`,
   async run(args, ctx) {
     const { page } = await requirePageAccess(ctx, args.database_id, "edit");
     if (page.kind !== "database") throw new ToolError(`“${page.title}” is not a database.`);

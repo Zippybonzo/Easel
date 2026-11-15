@@ -1,5 +1,6 @@
 "use client";
 
+import { useAi } from "@/ai/context";
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import { useIsMobile } from "@/lib/use-media-query";
@@ -256,7 +257,8 @@ const TABS: Tab[] = [
     title: "AI",
     group: "Admin",
     icon: <AiMark size={16} tone="current" />,
-    description: "Which AI features, models and permissions this workspace uses, and what it costs.",
+    description:
+      "Which AI features, models and permissions this workspace uses, and what it costs.",
     keywords: [
       "agent",
       "models",
@@ -369,7 +371,13 @@ export function SettingsDialog({
 }) {
   const { user } = useWorkspace();
   const isAdmin = user.role === "owner" || user.role === "admin";
-  const tabs = useMemo(() => tabsFor(user.role), [user.role]);
+  const aiState = useAi();
+  // With no provider key, or AI switched off for the whole Easel, nothing AI shows anywhere.
+  const aiExists = aiState.reason !== "not_configured" && aiState.reason !== "platform_off";
+  const tabs = useMemo(
+    () => tabsFor(user.role).filter((t) => t.id !== "ai" || aiExists),
+    [user.role, aiExists],
+  );
   const [tab, setTab] = useState<TabId>(() => resolveSettingsTab(initialTab, user.role));
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState<string | null>(null);

@@ -3,7 +3,7 @@
 import { formatContext, formatTokenPrice } from "@/ai/models";
 import type { AiCatalogModel } from "@/ai/types";
 import { cn } from "@/lib/cn";
-import { ProviderGlyph } from "@/ui/ai";
+import { ProviderGlyph, formatImagePrice } from "@/ui/ai";
 import { Button } from "@/ui/button";
 import { Check, ChevronLeft, Copy, Plus, TriangleAlert, X } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
@@ -13,7 +13,6 @@ import {
   daysUntil,
   estimateCosts,
   formatDollars,
-  imageCost,
   modalityList,
   parameterList,
 } from "./catalog-logic";
@@ -71,7 +70,6 @@ export function ModelDetails({
 }) {
   const { toast } = useToast();
   const left = daysUntil(model.expiresAt);
-  const perImage = imageCost(model);
   const estimates = estimateCosts(model);
   const params = parameterList(model.supportedParameters);
 
@@ -199,13 +197,11 @@ export function ModelDetails({
               <Line
                 label="Image output"
                 hint={
-                  model.imagePrice > 1 ? `About ${formatDollars(perImage)} per image` : undefined
+                  model.imageTokenPrice
+                    ? `${formatTokenPrice(model.imageTokenPrice)} / M image tokens`
+                    : undefined
                 }
-                value={
-                  model.imagePrice > 1
-                    ? `${formatTokenPrice(model.imagePrice)} / M tokens`
-                    : `${formatDollars(model.imagePrice)} per image`
-                }
+                value={`about ${formatImagePrice(model.imagePrice)} per image`}
               />
             ) : null}
             {model.webSearchPrice ? (

@@ -4,7 +4,7 @@ import { assertMayRun } from "@/server/ai/agents/acting";
 import { canEditAgent, getAgentFor } from "@/server/ai/agents/store";
 import { requireAi } from "@/server/ai/config";
 import { monthOf } from "@/server/ai/usage";
-import { json, parseBody, route, type RouteContext } from "@/server/api/handler";
+import { type RouteContext, json, parseBody, route } from "@/server/api/handler";
 import { all } from "@/server/db/client";
 import { enqueue } from "@/server/queue/producer";
 import { rateLimit } from "@/server/rate-limit";
@@ -82,12 +82,13 @@ export const POST = route(async (request, { params }: Params) => {
   const { agentId } = await params;
   const ctx = await requireWorkspaceContext();
   const ai = await requireAi(ctx, "customAgents");
-  const input = await parseBody(request, runBody).catch(() => ({}) as z.infer<typeof runBody>);
+  const input: { prompt?: string } = await parseBody(request, runBody).catch(() => ({}));
   const agent = await getAgentFor(ctx, agentId);
   if (agent.archived) throw notFound("Agent not found");
   assertMayRun(agent, { user: ctx.user, role: ctx.role });
   if (!ai.features.customAgents) throw notFound("Agent not found");
-  if (!(await rateLimit(`agent-manual:${ctx.user.id}`, 10, 60)).ok) throw rateLimited("Slow down a moment");
+  if (!(await rateLimit(`agent-manual:${ctx.user.id}`, 10, 60)).ok)
+    throw rateLimited("Slow down a moment");
   const runKey = `manual:${agent.id}:${newId()}`;
   await enqueue({
     type: "agent_run",
@@ -96,7 +97,7 @@ export const POST = route(async (request, { params }: Params) => {
     source: "manual",
     runKey,
     userId: ctx.user.id,
-    prompt: input.prompt,
+    prompt: input?.prompt,
   });
   return json({ queued: true, runKey }, { status: 202 });
 });

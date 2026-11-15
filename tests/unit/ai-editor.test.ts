@@ -89,9 +89,7 @@ describe("markdown → Easel blocks", () => {
   });
 
   it("drops unsafe links and keeps a model's image as a link", () => {
-    expect(parseInline("[x](javascript:void)")).toEqual([
-      { type: "text", text: "x", styles: {} },
-    ]);
+    expect(parseInline("[x](javascript:void)")).toEqual([{ type: "text", text: "x", styles: {} }]);
     const [image] = markdownToBlocks("![A chart](https://example.com/a.png)");
     expect(image!.type).toBe("paragraph");
     expect((image!.content as any[])[0].type).toBe("link");

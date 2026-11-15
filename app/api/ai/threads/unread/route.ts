@@ -7,6 +7,6 @@ import { requireWorkspaceContext } from "@/server/tenancy/context";
 export const GET = route(async () => {
   const ctx = await requireWorkspaceContext();
   const ai = await resolveAi(ctx.workspace.id, ctx.role);
-  if (ai.reason !== null && ai.reason !== "over_budget") return json({ count: 0 });
-  return json({ count: await unreadCount(ctx.workspace.id, ctx.user.id) });
+  if (ai.reason !== null && ai.reason !== "over_budget") return json({ count: 0, agents: {} });
+  return json(await unreadCount(ctx.workspace.id, ctx.user.id));
 });

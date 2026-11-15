@@ -1,6 +1,12 @@
-import { json, parseBody, route, type RouteContext } from "@/server/api/handler";
+import {
+  agentPatchSchema,
+  archiveAgent,
+  getAgentDTO,
+  toAgentDTO,
+  updateAgent,
+} from "@/server/ai/agents/store";
 import { requireAi } from "@/server/ai/config";
-import { agentPatchSchema, archiveAgent, getAgentDTO, toAgentDTO, updateAgent } from "@/server/ai/agents/store";
+import { type RouteContext, json, parseBody, route } from "@/server/api/handler";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
 
 type Params = RouteContext<{ agentId: string }>;

@@ -1,0 +1,317 @@
+"use client";
+
+import { createTypewriter, streamAi } from "@/ai/client";
+import { addSuggestions } from "@/ai/suggestions";
+import type { AiStreamEvent } from "@/ai/types";
+import { ApiError, apiGet } from "@/lib/fetcher";
+import { readStorage, writeStorage } from "@/lib/storage";
+import { useSyncExternalStore } from "react";
+import { refreshAgentUnread } from "./panel-state";
+import { type AgentTurn, type UserTurn, emptyTurn, foldEvent, settleTurn } from "./parts";
+
+/**
+ * A conversation in the browser: its messages, the turn being streamed and how to send, stop
+ * and retry. Kept outside React so the agent panel can close and reopen (or the person can
+ * navigate) without losing a reply that is still arriving; the full-page chat makes its own.
+ *
+ * Text arrives through a typewriter so a bursty provider still reads as steady writing; every
+ * other event (tool steps, sources, artifacts) is applied at once.
+ */
+
+export type ChatMessage =
+  | { id: string; role: "user"; turn: UserTurn }
+  | { id: string; role: "assistant"; turn: AgentTurn; streaming?: boolean };
+
+export type AgentInfo = { id: string; name: string; icon: string | null; description?: string };
+
+export type ConversationState = {
+  threadId: string | null;
+  title: string;
+  agent: AgentInfo | null;
+  messages: ChatMessage[];
+  status: "idle" | "loading" | "streaming" | "error";
+  /** Loading the conversation failed (not a reply failing, which shows in the turn). */
+  loadError: string | null;
+};
+
+export type SendInput = {
+  prompt: string;
+  model?: string | null;
+  mode?: "ask" | "research";
+  page?: { id: string; title: string } | null;
+  selection?: string | null;
+  skill?: { id: string; name: string } | null;
+  mentions?: { id: string; title: string }[];
+};
+
+const THREADS_CHANGED = "easel:ai-threads-changed";
+export const announceThreadsChanged = () => window.dispatchEvent(new Event(THREADS_CHANGED));
+export const onThreadsChanged = (fn: () => void) => {
+  window.addEventListener(THREADS_CHANGED, fn);
+  return () => window.removeEventListener(THREADS_CHANGED, fn);
+};
+
+let localIds = 0;
+const localId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${localIds++}`;
+
+export class Conversation {
+  private state: ConversationState;
+  private listeners = new Set<() => void>();
+  private abort: AbortController | null = null;
+  private lastSend: SendInput | null = null;
+  private loadToken = 0;
+  /** Called with the new id when the first message creates the thread. */
+  onThreadCreated: ((threadId: string) => void) | null = null;
+
+  constructor(initial?: Partial<ConversationState>) {
+    this.state = {
+      threadId: null,
+      title: "",
+      agent: null,
+      messages: [],
+      status: "idle",
+      loadError: null,
+      ...initial,
+    };
+  }
+
+  get = () => this.state;
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  private set(patch: Partial<ConversationState>) {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+
+  private updateLast(fn: (turn: AgentTurn) => AgentTurn, streaming = true) {
+    const messages = [...this.state.messages];
+    const last = messages[messages.length - 1];
+    if (last?.role !== "assistant") return;
+    messages[messages.length - 1] = { ...last, turn: fn(last.turn), streaming };
+    this.set({ messages });
+  }
+
+  get working() {
+    return this.state.status === "streaming";
+  }
+
+  /** Starts over: a new, empty conversation (optionally with a custom agent). */
+  reset(agent: AgentInfo | null = null) {
+    this.stop();
+    this.loadToken++;
+    this.set({
+      threadId: null,
+      title: "",
+      agent,
+      messages: [],
+      status: "idle",
+      loadError: null,
+    });
+  }
+
+  /** Opens a stored conversation exactly as it looked. */
+  async load(threadId: string) {
+    if (this.state.threadId === threadId && this.state.messages.length) return;
+    this.stop();
+    const token = ++this.loadToken;
+    this.set({
+      threadId,
+      title: "",
+      messages: [],
+      status: "loading",
+      loadError: null,
+      agent: null,
+    });
+    try {
+      const data = await apiGet<{
+        thread: { id: string; title: string };
+        agent: AgentInfo | null;
+        messages: (
+          | { id: string; role: "user"; turn: UserTurn }
+          | { id: string; role: "assistant"; turn: AgentTurn }
+        )[];
+      }>(`/api/ai/threads/${threadId}`);
+      if (token !== this.loadToken) return;
+      this.set({
+        title: data.thread.title,
+        agent: data.agent,
+        messages: data.messages.map((m) => ({ ...m }) as ChatMessage),
+        status: "idle",
+      });
+      announceThreadsChanged();
+      // Opening it marked an agent's messages read.
+      void refreshAgentUnread();
+    } catch (error) {
+      if (token !== this.loadToken) return;
+      this.set({
+        status: "error",
+        loadError:
+          error instanceof ApiError && error.status === 404
+            ? "This conversation was deleted, or it isn’t yours."
+            : "This conversation couldn’t be loaded.",
+      });
+    }
+  }
+
+  stop() {
+    this.abort?.abort();
+    this.abort = null;
+  }
+
+  /** Sends the last message again, replacing the failed or stopped reply. */
+  retry() {
+    if (!this.lastSend || this.working) return;
+    const messages = [...this.state.messages];
+    if (messages[messages.length - 1]?.role === "assistant") messages.pop();
+    if (messages[messages.length - 1]?.role === "user") messages.pop();
+    this.set({ messages });
+    void this.send(this.lastSend);
+  }
+
+  async send(input: SendInput) {
+    if (this.working) return;
+    this.lastSend = input;
+    const userTurn: UserTurn = {
+      text: input.prompt,
+      page: input.page ?? null,
+      selection: input.selection ?? null,
+      skill: input.skill ?? null,
+      mentions: input.mentions ?? [],
+      mode: input.mode ?? "ask",
+    };
+    this.set({
+      status: "streaming",
+      loadError: null,
+      messages: [
+        ...this.state.messages,
+        { id: localId("u"), role: "user", turn: userTurn },
+        { id: localId("a"), role: "assistant", turn: emptyTurn(), streaming: true },
+      ],
+    });
+    const abort = new AbortController();
+    this.abort = abort;
+    const typewriter = createTypewriter((text) =>
+      this.updateLast((turn) => foldEvent(turn, { t: "text", v: text })),
+    );
+    // Non-text events wait for the text before them, so a step never jumps ahead of words.
+    const pending: AiStreamEvent[] = [];
+    let draining = false;
+    const apply = async (event: AiStreamEvent) => {
+      pending.push(event);
+      if (draining) return;
+      draining = true;
+      while (pending.length) {
+        const next = pending.shift() as AiStreamEvent;
+        if (next.t !== "text") await typewriter.done();
+        if (next.t === "text") typewriter.push(next.v);
+        else this.handle(next);
+      }
+      draining = false;
+    };
+
+    const url = `/api/ai/threads/${this.state.threadId ?? "new"}/messages`;
+    try {
+      const outcome = await streamAi(
+        url,
+        {
+          prompt: input.prompt,
+          model: this.state.agent ? null : (input.model ?? null),
+          mode: input.mode ?? "ask",
+          pageId: input.page?.id ?? null,
+          selection: input.selection ?? null,
+          skillId: input.skill?.id ?? null,
+          mentions: input.mentions?.map((m) => m.id) ?? [],
+          agentId: this.state.agent?.id ?? null,
+        },
+        { signal: abort.signal, onEvent: (event) => void apply(event) },
+      );
+      if (outcome.finish === "aborted") {
+        // Stop means stop: drop whatever text was still queued for typing.
+        typewriter.flush();
+        this.updateLast((turn) => settleTurn({ ...turn, finish: "cancelled" }), false);
+      } else {
+        await typewriter.done();
+        while (draining) await new Promise((r) => setTimeout(r, 16));
+        this.updateLast(
+          (turn) => settleTurn(turn.finish ? turn : { ...turn, finish: "stop" }),
+          false,
+        );
+      }
+    } catch (error) {
+      typewriter.flush();
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "Couldn’t reach Easel. Check your connection and try again.";
+      const code = error instanceof ApiError ? error.code : "network";
+      this.updateLast((turn) => settleTurn(foldEvent(turn, { t: "error", code, message })), false);
+    } finally {
+      if (this.abort === abort) this.abort = null;
+      this.set({ status: "idle" });
+      announceThreadsChanged();
+    }
+  }
+
+  private handle(event: AiStreamEvent) {
+    if (event.t === "meta") {
+      if (event.messageId && !event.threadId) {
+        // The reply's stored id, once it is saved.
+        const messages = [...this.state.messages];
+        const last = messages[messages.length - 1];
+        if (last?.role === "assistant")
+          messages[messages.length - 1] = { ...last, id: event.messageId };
+        this.set({ messages });
+      }
+      if (event.threadId && event.threadId !== this.state.threadId) {
+        this.set({ threadId: event.threadId });
+        this.onThreadCreated?.(event.threadId);
+      }
+      if (event.title) {
+        this.set({ title: event.title });
+        announceThreadsChanged();
+      }
+      return;
+    }
+    if (event.t === "suggest")
+      addSuggestions({
+        id: event.id,
+        pageId: event.pageId,
+        source: this.state.agent?.name ?? "Easel Agent",
+        edits: event.edits,
+        createdAt: Date.now(),
+      });
+    if (event.t === "artifact" && (event.kind === "page" || event.kind === "database"))
+      // The sidebar refetches on its own signal; nudge it in this tab without waiting.
+      window.dispatchEvent(new Event("easel:sidebar-refresh"));
+    this.updateLast((turn) => foldEvent(turn, event));
+  }
+}
+
+export function useConversation(conversation: Conversation): ConversationState {
+  return useSyncExternalStore(conversation.subscribe, conversation.get, conversation.get);
+}
+
+/** The panel's conversation: one per tab, alive while the panel is closed. */
+let panelConversation: Conversation | null = null;
+export function panelChat(): Conversation {
+  panelConversation ??= new Conversation();
+  return panelConversation;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Small per-person memories (this browser only)
+
+const MODEL_KEY = "easel-ai-model";
+const RECALL_KEY = "easel-ai-recall";
+
+export const rememberedModel = (workspaceId: string): string | null =>
+  readStorage(`${MODEL_KEY}:${workspaceId}`);
+export const rememberModel = (workspaceId: string, id: string | null) =>
+  writeStorage(`${MODEL_KEY}:${workspaceId}`, id ?? "");
+
+export const lastPrompt = (): string => readStorage(RECALL_KEY, "session") ?? "";
+export const rememberPrompt = (prompt: string) => writeStorage(RECALL_KEY, prompt, "session");

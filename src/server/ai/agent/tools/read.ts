@@ -8,6 +8,7 @@ import { lookupContext } from "../../../db/queries/lookup";
 import { pageChildren, recentPages } from "../../../db/queries/pages";
 import { loadRows, queryRows } from "../../../db/queries/rows";
 import { listVersions, versionDetail } from "../../../db/queries/versions";
+import type { Block } from "../../../export/markdown";
 import { filterVisiblePageIds } from "../../../permissions";
 import { breadcrumbPaths, searchPages } from "../../../search";
 import type { AgentTool, ToolContext } from "../types";
@@ -20,7 +21,7 @@ import {
   pageUrl,
   requirePageAccess,
 } from "./access";
-import { type Block, blocksForModel, pageBlocks, window } from "./content";
+import { blocksForModel, pageBlocks, window } from "./content";
 
 /**
  * The tools that look: search, read a page, list pages, query a database, read comments and
@@ -28,7 +29,8 @@ import { type Block, blocksForModel, pageBlocks, window } from "./content";
  * person's access before anything about it is returned.
  */
 
-const str = (v: unknown, max = 500): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const str = (v: unknown, max = 500): string =>
+  typeof v === "string" ? v.trim().slice(0, max) : "";
 const int = (v: unknown, fallback: number, min: number, max: number): number => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : Number.NaN;
   return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.trunc(n))) : fallback;
@@ -216,7 +218,10 @@ export const listPagesTool: AgentTool = {
       if (!visible.has(row.id) || out.length >= 60) continue;
       const ref = await loadPageRef(row.id);
       if (!ref || ref.archived) continue;
-      if (ref.teamspaceId && ctx.ai.settings.permissions.excludedTeamspaceIds.includes(ref.teamspaceId))
+      if (
+        ref.teamspaceId &&
+        ctx.ai.settings.permissions.excludedTeamspaceIds.includes(ref.teamspaceId)
+      )
         continue;
       if (!(await inScope(ctx, ref))) continue;
       out.push({ id: row.id, title: row.title || "Untitled", kind: row.kind });
@@ -250,11 +255,7 @@ function schemaText(props: PropertyDTO[]): string {
     .join("\n");
 }
 
-async function rowsText(
-  rows: RowDTO[],
-  props: PropertyDTO[],
-  ctx: ToolContext,
-): Promise<string> {
+async function rowsText(rows: RowDTO[], props: PropertyDTO[], ctx: ToolContext): Promise<string> {
   const map = new Map(props.map((p) => [p.id, p]));
   const lookup = await lookupContext(
     new Map(rows.map((r) => [r.id, r.values])),
@@ -372,7 +373,8 @@ export const queryDatabaseTool: AgentTool = {
         );
       let value = f.value;
       if (prop.options?.length && typeof value === "string") {
-        const option = prop.options.find((o) => o.name.toLowerCase() === value.toLowerCase());
+        const wanted = value.toLowerCase();
+        const option = prop.options.find((o) => o.name.toLowerCase() === wanted);
         if (!option && !operator.includes("empty"))
           throw new ToolError(
             `“${prop.name}” has no option “${value}”. Options: ${prop.options.map((o) => o.name).join(", ")}.`,
@@ -385,7 +387,8 @@ export const queryDatabaseTool: AgentTool = {
     if (args.sort && typeof args.sort === "object") {
       const s = args.sort as { property?: unknown; direction?: unknown };
       const prop = findProp(props, s.property);
-      if (prop) sorts.push({ property: prop.id, direction: s.direction === "desc" ? "desc" : "asc" });
+      if (prop)
+        sorts.push({ property: prop.id, direction: s.direction === "desc" ? "desc" : "asc" });
     }
     const limit = int(args.limit, 25, 1, MAX_ROWS);
     const result = await queryRows({

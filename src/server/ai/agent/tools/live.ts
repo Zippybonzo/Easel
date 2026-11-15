@@ -48,7 +48,8 @@ export function paceOps(ops: BlockOp[], maxRequests = MAX_REQUESTS): BlockOp[][]
       continue;
     }
     const chunks: unknown[][] = [];
-    for (let i = 0; i < op.blocks.length; i += perChunk) chunks.push(op.blocks.slice(i, i + perChunk));
+    for (let i = 0; i < op.blocks.length; i += perChunk)
+      chunks.push(op.blocks.slice(i, i + perChunk));
     steps.push([{ ...op, blocks: chunks[0]! } as BlockOp]);
     let after = (chunks[0]!.at(-1) as BlockLike | undefined)?.id;
     for (const chunk of chunks.slice(1)) {

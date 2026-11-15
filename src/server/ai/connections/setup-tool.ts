@@ -31,7 +31,9 @@ export function connectToolTool(): AgentTool {
       return p ? `Looking up how to connect ${p.name}` : "Looking up connected tools";
     },
     run: async (args, ctx) => {
-      const ws = await db().query.workspace.findFirst({ where: and(eq(workspace.id, ctx.workspaceId)) });
+      const ws = await db().query.workspace.findFirst({
+        where: and(eq(workspace.id, ctx.workspaceId)),
+      });
       const base = `/w/${ws?.slug ?? ""}/ai/connections`;
       const chosen = presetById(typeof args.tool === "string" ? args.tool : null);
       if (chosen) {
@@ -50,7 +52,10 @@ export function connectToolTool(): AgentTool {
       return {
         content: [
           "Tools that can be connected:",
-          ...CONNECTION_PRESETS.map((p) => `- ${p.name} (${p.support === "token" ? "token" : p.support === "maybe" ? "token if enabled by an admin" : "bring your own MCP address"}): ${p.blurb}`),
+          ...CONNECTION_PRESETS.map(
+            (p) =>
+              `- ${p.name} (${p.support === "token" ? "token" : p.support === "maybe" ? "token if enabled by an admin" : "bring your own MCP address"}): ${p.blurb}`,
+          ),
           `Point the person to [Connected tools](${base}/new) to choose one. Never ask for a token in this chat.`,
         ].join("\n"),
         detail: "Connected tools",
