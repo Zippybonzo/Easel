@@ -10,6 +10,7 @@ import { ToolError, canReachPage, requirePageAccess } from "../agent/tools/acces
 import { blockPlainText, blockTag, flattenBlocks, pageBlocks } from "../agent/tools/content";
 import type { AgentActor } from "../agent/types";
 import { type ResolvedAi, requireAi } from "../config";
+import { threadRunLive } from "../run-live";
 import { requireThread, setThreadTitle } from "../threads";
 import { scopeOf } from "./acting";
 import { resumableThreadId } from "./conversation";
@@ -182,10 +183,8 @@ export async function pageMentionState(ctx: Caller, threadId: string): Promise<M
   // Only the person whose conversation it is: anyone else gets a 404, so the chip stays plain.
   await requireThread(ctx.workspace.id, ctx.user.id, threadId);
   const stub = agentRunStub(threadId);
-  if (stub) {
-    const status = (await (await stub.fetch("https://do/status")).json()) as { running?: boolean };
-    if (status.running) return "working";
-  }
+  // D1 first: a chip whose run finished long ago shouldn't wake the conversation's object.
+  if (await threadRunLive(ctx.workspace.id, threadId)) return "working";
   const last = await first<{ role: string; parts_json: string | null; created_at: string }>(
     "SELECT role, parts_json, created_at FROM ai_messages WHERE thread_id = ? ORDER BY id DESC LIMIT 1",
     [threadId],

@@ -3,6 +3,7 @@ import { conflict } from "@/lib/errors";
 import { prepareChatTurn, streamChatTurn, timeZoneInput } from "@/server/ai/agent/chat";
 import { SSE_HEADERS, sseResponse } from "@/server/ai/complete";
 import { requireAi } from "@/server/ai/config";
+import { threadRunLive } from "@/server/ai/run-live";
 import { parseBody, route } from "@/server/api/handler";
 import { agentRunStub } from "@/server/durable-objects/client";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
@@ -50,15 +51,11 @@ export const POST = route(async (request, { params }) => {
   };
   // A reply already being written takes extra messages as interjections instead (see
   // `../interject`); starting a second run beside it would write over the first.
-  if (turn.threadId !== "new") {
-    const live = agentRunStub(turn.threadId);
-    if (live && !turn.retry) {
-      const status = (await (await live.fetch("https://do/status")).json()) as {
-        running?: boolean;
-      };
-      if (status.running) throw conflict("This conversation is still answering.");
-    }
-  }
+  // Asked of D1 first, so sending into a quiet conversation doesn't wake its object just to
+  // hear that nothing is running (see `run-live.ts`).
+  if (turn.threadId !== "new" && !turn.retry && agentRunStub(turn.threadId))
+    if (await threadRunLive(ctx.workspace.id, turn.threadId))
+      throw conflict("This conversation is still answering.");
   // Errors before the stream starts (not your thread, AI off) are ordinary JSON responses.
   const prepared = await prepareChatTurn(turn);
   // The run happens in the conversation's own object, so a refresh or a closed tab doesn't end
