@@ -97,6 +97,8 @@ export type ChatStreamEvent =
   | { type: "reasoning"; delta: string }
   /** Sent once per tool call as soon as its name is known, so the UI can show it starting. */
   | { type: "tool_start"; index: number; id: string; name: string }
+  /** A web source a server tool (`openrouter:web_search`) used, sent once per URL. */
+  | { type: "citation"; url: string; title: string }
   | ({ type: "done" } & ChatResult);
 
 // ---------------------------------------------------------------------------------------------
@@ -233,6 +235,7 @@ export async function* chatStream(req: ChatRequest): AsyncGenerator<ChatStreamEv
   let model = req.model;
   let finish: FinishReason = "stop";
   const calls: ToolCall[] = [];
+  const cited = new Set<string>();
 
   for await (const data of sseData(res.body)) {
     if (data === "[DONE]") break;
@@ -249,6 +252,13 @@ export async function* chatStream(req: ChatRequest): AsyncGenerator<ChatStreamEv
     if (!choice) continue;
     if (choice.finish_reason) finish = finishOf(choice.finish_reason);
     const delta = choice.delta ?? {};
+    for (const note of [...(delta.annotations ?? []), ...(choice.message?.annotations ?? [])]) {
+      const url = note?.type === "url_citation" ? note.url_citation?.url : null;
+      if (typeof url !== "string" || !/^https?:\/\//.test(url) || cited.has(url)) continue;
+      cited.add(url);
+      const title = String(note.url_citation?.title || url).slice(0, 200);
+      yield { type: "citation", url, title };
+    }
     if (typeof delta.reasoning === "string" && delta.reasoning)
       yield { type: "reasoning", delta: delta.reasoning };
     if (typeof delta.content === "string" && delta.content) {

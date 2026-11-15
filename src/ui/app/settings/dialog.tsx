@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import { useIsMobile } from "@/lib/use-media-query";
+import { AiMark } from "@/ui/ai";
 import { Avatar } from "@/ui/avatar";
 import {
   Bell,
@@ -32,6 +33,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ErrorBoundary } from "../../error-boundary";
 import { type CurrentUser, useWorkspace } from "../providers";
 import { AccountSettings, PreferencesSettings } from "./account";
+import { AiSettings } from "./ai";
 import { ConnectionsSettings } from "./connections";
 import { DeveloperSettings } from "./developer";
 import { EmojiSettings } from "./emoji";
@@ -69,6 +71,7 @@ export type TabId =
   | "emoji"
   | "developer"
   | "security"
+  | "ai"
   | "identity"
   | "jobs";
 
@@ -245,6 +248,28 @@ const TABS: Tab[] = [
     icon: <ShieldCheck size={16} />,
     description: "Control sharing, guests and exports, and see platform access.",
     keywords: ["disable publishing", "guest invites", "export", "audit", "inspection"],
+    roles: ADMINS,
+  },
+  {
+    id: "ai",
+    label: "AI",
+    title: "AI",
+    group: "Admin",
+    icon: <AiMark size={16} tone="current" />,
+    description: "Which AI features, models and permissions this workspace uses, and what it costs.",
+    keywords: [
+      "agent",
+      "models",
+      "budget",
+      "credits",
+      "usage",
+      "privacy",
+      "zero retention",
+      "instructions",
+      "activity",
+      "writing tools",
+      "autofill",
+    ],
     roles: ADMINS,
   },
   {
@@ -561,6 +586,8 @@ export function SettingsDialog({
         return <DeveloperSettings canManage={isAdmin} />;
       case "security":
         return <SecuritySettings canManage={isAdmin} />;
+      case "ai":
+        return <AiSettings canManage={isAdmin} />;
       case "identity":
         return data.ws?.workspace ? (
           <IdentitySettings

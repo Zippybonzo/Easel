@@ -1,6 +1,7 @@
 "use client";
 
-import { apiPatch } from "@/lib/fetcher";
+import { useAi } from "@/ai/context";
+import { ApiError, apiPatch, apiPost } from "@/lib/fetcher";
 import {
   FUNCTIONS,
   compileFormula,
@@ -9,6 +10,8 @@ import {
   runFormula,
 } from "@/server/formulas";
 import { propTypeMap, toFormulaValue } from "@/server/formulas/bridge";
+import { AiMark } from "@/ui/ai/mark";
+import { AiPromptBox } from "@/ui/ai/prompt-box";
 import { Button } from "@/ui/button";
 import { AlertCircle } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
@@ -33,6 +36,53 @@ export function FormulaEditor({
   const [expression, setExpression] = useState(property.config?.expression ?? "");
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
+  const ai = useAi();
+  const [ask, setAsk] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [answer, setAnswer] = useState<{ text: string; error?: boolean } | null>(null);
+  const askAbort = useRef<AbortController | null>(null);
+
+  /** Describe it, get a formula that is known to compile, written into the editor. */
+  const describe = async (request: string) => {
+    if (!database || asking) return;
+    const controller = new AbortController();
+    askAbort.current = controller;
+    setAsking(true);
+    setAnswer(null);
+    try {
+      const result = await apiPost<{ formula: string; explanation: string }>("/api/ai/formula", {
+        databaseId: database.id,
+        propertyId: property.id,
+        request,
+        current: viewRef.current?.state.doc.toString() || null,
+      });
+      if (controller.signal.aborted) return;
+      const view = viewRef.current;
+      if (view)
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: result.formula },
+          selection: { anchor: result.formula.length },
+        });
+      setAnswer({ text: result.explanation || "Written. Check the result below, then save." });
+      setAsk("");
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      setAnswer({
+        text:
+          e instanceof ApiError
+            ? e.message
+            : "Couldn’t reach the server. Check your connection and try again.",
+        error: true,
+      });
+    } finally {
+      if (askAbort.current === controller) {
+        askAbort.current = null;
+        setAsking(false);
+      }
+    }
+  };
+
+  useEffect(() => () => askAbort.current?.abort(), []);
 
   const propTypes = useMemo(
     () => propTypeMap((database?.properties ?? []).filter((p) => p.id !== property.id)),
@@ -112,6 +162,47 @@ export function FormulaEditor({
 
   return (
     <div className="w-[420px] max-w-[calc(100vw-24px)] p-2">
+      {ai.can("autofill") ? (
+        <div className="mb-2">
+          <AiPromptBox
+            flat
+            value={ask}
+            onChange={setAsk}
+            onSubmit={describe}
+            onStop={() => {
+              askAbort.current?.abort();
+              askAbort.current = null;
+              setAsking(false);
+            }}
+            working={asking}
+            maxRows={4}
+            leading={<AiMark size={15} working={asking} />}
+            placeholder={
+              expression.trim()
+                ? "Describe a change, or ask what is wrong…"
+                : "Describe what to calculate…"
+            }
+            aria-label="Describe the formula"
+            submitLabel="Write formula"
+            onKeyDown={(e) => {
+              // Typing would otherwise run the menu's type-ahead and move focus away.
+              if (e.key.length === 1 || e.key === " ") e.stopPropagation();
+            }}
+          />
+          {answer ? (
+            <p
+              className={
+                answer.error
+                  ? "ai-rise mt-1.5 px-0.5 text-[12px] leading-[16px] text-[var(--danger-text)] [text-wrap:pretty]"
+                  : "ai-rise mt-1.5 px-0.5 text-[12px] leading-[16px] text-[var(--text-secondary)] [text-wrap:pretty]"
+              }
+              aria-live="polite"
+            >
+              {answer.text}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <div
         ref={host}
         className="overflow-hidden rounded-[8px] bg-[var(--bg-input)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]"

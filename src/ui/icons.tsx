@@ -312,6 +312,15 @@ export const Zap = /* @__PURE__ */ icon("Zap", ph.Lightning_regular, "line");
 export const ZoomIn = /* @__PURE__ */ icon("ZoomIn", ph.MagnifyingGlassPlus_regular, "line");
 export const ZoomOut = /* @__PURE__ */ icon("ZoomOut", ph.MagnifyingGlassMinus_regular, "line");
 
+export const Archive = /* @__PURE__ */ icon("Archive", ph.Archive_regular, "line");
+export const KeyRound = /* @__PURE__ */ icon("KeyRound", ph.Key_regular, "line");
+export const Play = /* @__PURE__ */ icon("Play", ph.Play_regular, "line");
+export const Plug = /* @__PURE__ */ icon("Plug", ph.PlugsConnected_regular, "line");
+export const RotateCw = /* @__PURE__ */ icon("RotateCw", ph.ArrowClockwise_regular, "line");
+export const SendHorizontal = /* @__PURE__ */ icon("SendHorizontal", ph.PaperPlaneTilt_regular, "line");
+export const Webhook = /* @__PURE__ */ icon("Webhook", ph.WebhooksLogo_regular, "line");
+export const Wrench = /* @__PURE__ */ icon("Wrench", ph.Wrench_regular, "line");
+
 // ---------------------------------------------------------------------------------------------
 // Lucide fallback: names with no good match in the set above. Add new names here, sorted,
 // when the set above has nothing that fits.

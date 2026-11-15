@@ -47,5 +47,5 @@ jobs:
       - name: Durable Object tests
         run: pnpm test:do
 
-      - name: No-AI audit
-        run: pnpm audit:no-ai
+      - name: AI boundary audit
+        run: pnpm audit:ai

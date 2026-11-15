@@ -274,6 +274,14 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
       fullWidth: { type: "boolean", default: false },
     }),
     tab: atomBlock({ title: text(), icon: text() }),
+    aiBlock: atomBlock({
+      ...defaultProps,
+      prompt: text(),
+      generatedAt: text(),
+      generatedBy: text(),
+      generatedByName: text(),
+    }),
+    agentEmbed: atomBlock({ ...defaultProps, agentId: text() }),
     column: { content: "none", group: "bnBlock", props: { width: { type: "number", default: 1 } } },
     columnList: { content: "none", group: "bnBlock", props: {} },
   },
@@ -300,6 +308,7 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
     code: "boolean",
     textColor: "string",
     backgroundColor: "string",
+    aiPending: "string",
   },
 };
 

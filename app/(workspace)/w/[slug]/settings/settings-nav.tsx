@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { workspacePath } from "@/lib/paths";
+import { AiMark } from "@/ui/ai";
 import {
   Bell,
   Clock,
@@ -17,6 +18,10 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+const AiIcon = ({ size, className }: { size?: number; className?: string }) => (
+  <AiMark size={size} tone="current" className={className} />
+);
+
 const NAV = [
   { sub: "settings", label: "My account", icon: User },
   { sub: "settings/notifications", label: "Notifications", icon: Bell },
@@ -24,6 +29,7 @@ const NAV = [
   { sub: "settings/members", label: "Members", icon: Users },
   { sub: "settings/guests", label: "Guests", icon: UserPlus, admin: true },
   { sub: "settings/security", label: "Security", icon: ShieldCheck, admin: true },
+  { sub: "settings/ai", label: "AI", icon: AiIcon, admin: true },
   { sub: "settings/teamspaces", label: "Teamspaces", icon: LayoutGrid },
   { sub: "settings/storage", label: "Storage", icon: HardDrive },
   { sub: "settings/import", label: "Import", icon: Download },

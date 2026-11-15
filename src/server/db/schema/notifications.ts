@@ -13,7 +13,8 @@ export type NotificationKind =
   | "teamspace_invite"
   | "export_ready"
   | "verification_expired"
-  | "automation";
+  | "automation"
+  | "agent_message";
 
 export const notifications = sqliteTable(
   "notifications",

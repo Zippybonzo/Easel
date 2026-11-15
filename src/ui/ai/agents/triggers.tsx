@@ -1,0 +1,257 @@
+"use client";
+
+import type { AgentTrigger } from "@/server/db/schema";
+import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
+import { Button } from "@/ui/button";
+import { Input, Select, Textarea } from "@/ui/inputs";
+import { ChevronDown, Clock, Copy, Plus, RotateCw, Trash2, Webhook, Zap } from "@/ui/icons";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
+import { useToast } from "@/ui/toast";
+import { useEffect, useState } from "react";
+import { PagePicker, Pill, useTeamspaces } from "./pickers";
+import { TRIGGER_TYPES, WEEKDAYS, browserTimezone, newTriggerId, triggerSummary } from "./lib";
+
+const hourOptions = Array.from({ length: 24 }, (_, h) => ({
+  value: String(h),
+  label: `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`,
+}));
+
+/** Titles of pages the triggers refer to, looked up once. */
+function usePageTitles(ids: string[]): Record<string, string> {
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const key = ids.join(",");
+  useEffect(() => {
+    for (const id of ids)
+      if (!(id in titles))
+        void apiGet<{ title: string }>(`/api/pages/${id}?summary=1`)
+          .then((p) => setTitles((t) => ({ ...t, [id]: p.title || "Untitled" })))
+          .catch(() => setTitles((t) => ({ ...t, [id]: "A page you can’t open" })));
+  }, [key]);
+  return titles;
+}
+
+const makeTrigger = (kind: (typeof TRIGGER_TYPES)[number]["type"]): AgentTrigger => {
+  const id = newTriggerId();
+  switch (kind) {
+    case "schedule":
+      return { id, type: "schedule", every: "week", weekday: 1, hour: 9, timezone: browserTimezone() };
+    case "checkin":
+      return { id, type: "schedule", every: "weekday", hour: 9, timezone: browserTimezone(), checkIn: true };
+    case "row_created":
+    case "row_updated":
+      return { id, type: kind, databaseId: "" };
+    case "page_created":
+    case "page_updated":
+      return { id, type: kind };
+    case "comment_mention":
+      return { id, type: "comment_mention" };
+    case "webhook":
+      return { id, type: "webhook" };
+  }
+};
+
+function ScheduleFields({ t, set }: { t: Extract<AgentTrigger, { type: "schedule" }>; set: (t: AgentTrigger) => void }) {
+  const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="block text-[12px] text-[var(--text-secondary)]">
+        Repeats
+        <Select
+          className="mt-1 w-full"
+          value={t.every}
+          onValueChange={(v) => set({ ...t, every: v as typeof t.every, hour: v === "hour" ? undefined : (t.hour ?? 9), weekday: v === "week" ? (t.weekday ?? 1) : undefined, day: v === "month" ? (t.day ?? 1) : undefined })}
+          options={[
+            { value: "hour", label: "Every hour" },
+            { value: "day", label: "Every day" },
+            { value: "weekday", label: "Every weekday" },
+            { value: "week", label: "Every week" },
+            { value: "month", label: "Every month" },
+          ]}
+          aria-label="Repeats"
+        />
+      </label>
+      {t.every === "week" ? (
+        <label className="block text-[12px] text-[var(--text-secondary)]">
+          On
+          <Select className="mt-1 w-full" value={String(t.weekday ?? 1)} onValueChange={(v) => set({ ...t, weekday: Number(v) })} options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))} aria-label="Day of the week" />
+        </label>
+      ) : null}
+      {t.every === "month" ? (
+        <label className="block text-[12px] text-[var(--text-secondary)]">
+          On day
+          <Select className="mt-1 w-full" value={String(t.day ?? 1)} onValueChange={(v) => set({ ...t, day: Number(v) })} options={Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} aria-label="Day of the month" />
+        </label>
+      ) : null}
+      {t.every !== "hour" ? (
+        <label className="block text-[12px] text-[var(--text-secondary)]">
+          At
+          <Select className="mt-1 w-full" value={String(t.hour ?? 9)} onValueChange={(v) => set({ ...t, hour: Number(v) })} options={hourOptions} aria-label="Time of day" />
+        </label>
+      ) : null}
+      {t.every !== "hour" ? (
+        <label className="block text-[12px] text-[var(--text-secondary)]">
+          Timezone
+          <Input className="mt-1" list="agent-timezones" value={t.timezone ?? ""} onChange={(e) => set({ ...t, timezone: e.target.value })} placeholder={browserTimezone()} aria-label="Timezone" />
+          <datalist id="agent-timezones">{zones.map((z) => <option key={z} value={z} />)}</datalist>
+        </label>
+      ) : null}
+    </div>
+  );
+}
+
+function WebhookBox({ agentId, hasWebhook, onChanged }: { agentId: string | null; hasWebhook: boolean; onChanged: (has: boolean) => void }) {
+  const { toast } = useToast();
+  const [shown, setShown] = useState<{ url: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const copy = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(`${what} copied`);
+    } catch {
+      toast("Couldn’t copy. Select it and copy by hand.", { tone: "error" });
+    }
+  };
+  const make = async () => {
+    if (!agentId) return;
+    setBusy(true);
+    try {
+      const res = await apiPost<{ url: string }>(`/api/ai/agents/${agentId}/webhook`);
+      setShown({ url: res.url.startsWith("http") ? res.url : `${window.location.origin}${res.url}` });
+      onChanged(true);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn’t make the address.", { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const curl = shown ? `curl -X POST '${shown.url}' \\\n  -H 'content-type: application/json' \\\n  -d '{"event":"deploy","status":"failed"}'` : "";
+  if (!agentId) return <p className="text-[13px] text-[var(--text-secondary)]">Save the agent first, then make its web address here.</p>;
+  return (
+    <div className="space-y-2">
+      {shown ? (
+        <>
+          <p className="text-[13px] text-[var(--text-secondary)]">This is the only time the address is shown. Anyone who has it can start this agent, so keep it private.</p>
+          <div className="flex items-center gap-1.5">
+            <Input readOnly value={shown.url} onFocus={(e) => e.currentTarget.select()} aria-label="Webhook address" className="font-mono text-[12px]" />
+            <Button size="md" onClick={() => copy(shown.url, "Address")}><Copy size={14} /> Copy</Button>
+          </div>
+          <pre className="easel-scroll overflow-x-auto rounded-[8px] bg-[var(--bg-hover)] p-2.5 font-mono text-[12px] leading-[18px]">{curl}</pre>
+          <Button size="sm" variant="subtle" onClick={() => copy(curl, "Command")}><Copy size={13} /> Copy the example</Button>
+        </>
+      ) : hasWebhook ? (
+        <p className="text-[13px] text-[var(--text-secondary)]">A web address is set up. For safety it can’t be shown again; make a new one if you’ve lost it. The old one stops working.</p>
+      ) : (
+        <p className="text-[13px] text-[var(--text-secondary)]">Other tools send a request to a private address and the body is handed to the agent as data.</p>
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" loading={busy} onClick={make}>
+          {hasWebhook || shown ? <RotateCw size={13} /> : <Plus size={13} />} {hasWebhook || shown ? "Make a new address" : "Make web address"}
+        </Button>
+        {hasWebhook || shown ? (
+          <Button size="sm" variant="danger" onClick={async () => { await apiDelete(`/api/ai/agents/${agentId}/webhook`).catch(() => {}); setShown(null); onChanged(false); }}>
+            Turn off
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function TriggersEditor({
+  triggers,
+  onChange,
+  agentId,
+  hasWebhook,
+  onWebhookChange,
+}: {
+  triggers: AgentTrigger[];
+  onChange: (next: AgentTrigger[]) => void;
+  agentId: string | null;
+  hasWebhook: boolean;
+  onWebhookChange: (has: boolean) => void;
+}) {
+  const teamspaces = useTeamspaces();
+  const pageIds = triggers.flatMap((t) => (t.type === "row_created" || t.type === "row_updated" ? [t.databaseId] : (t.type === "page_created" || t.type === "page_updated") && t.parentPageId ? [t.parentPageId] : [])).filter(Boolean);
+  const titles = usePageTitles(pageIds);
+  const [open, setOpen] = useState<string | null>(null);
+  const names = { teamspace: (id: string) => teamspaces?.find((t) => t.id === id)?.name, database: (id: string) => titles[id] };
+  const update = (t: AgentTrigger) => onChange(triggers.map((x) => (x.id === t.id ? t : x)));
+
+  return (
+    <div className="space-y-2">
+      {triggers.length === 0 ? <p className="text-[13px] text-[var(--text-secondary)]">With no triggers it runs only when someone asks it, in chat or where it is embedded.</p> : null}
+      {triggers.map((t) => {
+        const isOpen = open === t.id;
+        const Icon = t.type === "schedule" ? Clock : t.type === "webhook" ? Webhook : Zap;
+        return (
+          <div key={t.id} className="rounded-[10px] border border-[var(--border)]">
+            <div className="flex items-center">
+              <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : t.id)} className="easel-hover flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-[10px] px-3 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]">
+                <Icon size={15} className="shrink-0 text-[var(--text-tertiary)]" />
+                <span className="min-w-0 flex-1 truncate text-[14px]">{triggerSummary(t, names)}</span>
+                <ChevronDown size={14} className={`shrink-0 text-[var(--text-tertiary)] transition-transform ${isOpen ? "rotate-180" : ""}`} />
+              </button>
+              <button type="button" aria-label={`Remove: ${triggerSummary(t, names)}`} className="easel-hover mr-1 flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger-text)]" onClick={() => onChange(triggers.filter((x) => x.id !== t.id))}>
+                <Trash2 size={14} />
+              </button>
+            </div>
+            {isOpen ? (
+              <div className="space-y-3 border-t border-[var(--border)] px-3 py-3">
+                {t.type === "schedule" ? <ScheduleFields t={t} set={update} /> : null}
+                {t.type === "page_created" || t.type === "page_updated" ? (
+                  <div className="space-y-2">
+                    <label className="block text-[12px] text-[var(--text-secondary)]">
+                      Where
+                      <Select className="mt-1 w-full" value={t.teamspaceId ?? "any"} onValueChange={(v) => update({ ...t, teamspaceId: v === "any" ? null : v })} options={[{ value: "any", label: "Anywhere I can reach" }, ...(teamspaces ?? []).map((ts) => ({ value: ts.id, label: ts.name }))]} aria-label="Teamspace" />
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[12px] text-[var(--text-secondary)]">Only under</span>
+                      {t.parentPageId ? <Pill onRemove={() => update({ ...t, parentPageId: null })} label="Remove page filter">{titles[t.parentPageId] ?? "…"}</Pill> : <PagePicker kinds={["page"]} label="Choose a page" onPick={(p) => update({ ...t, parentPageId: p.id })} />}
+                    </div>
+                    {t.type === "page_updated" ? <p className="text-[12px] text-[var(--text-tertiary)]">It runs once a page has stopped changing for a minute, never on every keystroke.</p> : null}
+                  </div>
+                ) : null}
+                {t.type === "row_created" || t.type === "row_updated" ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[12px] text-[var(--text-secondary)]">Database</span>
+                    {t.databaseId ? <Pill onRemove={() => update({ ...t, databaseId: "" })} label="Choose another database">{titles[t.databaseId] ?? "…"}</Pill> : <PagePicker kinds={["database"]} label="Choose a database" onPick={(p) => update({ ...t, databaseId: p.id })} />}
+                  </div>
+                ) : null}
+                {t.type === "comment_mention" ? <p className="text-[13px] text-[var(--text-secondary)]">When someone writes @ and this agent’s name in a comment, it reads the comment and replies to them in their Inbox.</p> : null}
+                {t.type === "webhook" ? <WebhookBox agentId={agentId} hasWebhook={hasWebhook} onChanged={onWebhookChange} /> : null}
+                {t.type === "schedule" && t.checkIn ? <p className="text-[13px] text-[var(--text-secondary)]">A check-in looks at what the agent is responsible for and acts only if something needs it. When nothing does, it stays silent: no notification and no conversation.</p> : null}
+                {t.type !== "webhook" ? (
+                  <label className="block text-[12px] text-[var(--text-secondary)]">
+                    {t.type === "schedule" && t.checkIn ? "What to look at (optional)" : "What to do this time (optional)"}
+                    <Textarea className="mt-1 min-h-[60px]" value={t.prompt ?? ""} onChange={(e) => update({ ...t, prompt: e.target.value || undefined })} placeholder="Leave empty to follow its instructions." maxLength={2000} />
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+      <Menu>
+        <MenuTrigger asChild>
+          <Button size="sm" variant="outline"><Plus size={14} /> Add a trigger</Button>
+        </MenuTrigger>
+        <MenuContent align="start" className="w-[300px]">
+          {TRIGGER_TYPES.map((tt) => (
+            <MenuItem
+              key={tt.type}
+              description={tt.hint}
+              disabled={tt.type === "webhook" && triggers.some((t) => t.type === "webhook")}
+              onSelect={() => {
+                const next = makeTrigger(tt.type);
+                onChange([...triggers, next]);
+                setOpen(next.id);
+              }}
+            >
+              {tt.label}
+            </MenuItem>
+          ))}
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+}

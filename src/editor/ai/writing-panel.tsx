@@ -1,0 +1,909 @@
+"use client";
+
+import { streamAi, createTypewriter } from "@/ai/client";
+import { useAi } from "@/ai/context";
+import { openAgent } from "@/ai/open";
+import { ApiError } from "@/lib/fetcher";
+import { cn } from "@/lib/cn";
+import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking } from "@/ui/ai";
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  ChevronsDownUp,
+  CornerDownRight,
+  Maximize2,
+  RotateCcw,
+  X,
+} from "@/ui/icons";
+import { TextSelection } from "@tiptap/pm/state";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { liveView } from "../live-view";
+import { INSERTS_BELOW, MAX_SELECTION_CHARS, SHAPE_LABELS, TONE_LABELS } from "./actions";
+import { type Placement } from "./apply";
+import { cleanResult } from "./clean";
+import {
+  type Command,
+  browserLanguages,
+  caretCommands,
+  filterCommands,
+  languageCommands,
+  selectionCommands,
+  toneCommands,
+} from "./commands";
+import { type AiTarget, pageText, surroundingText, textBefore, todayText } from "./context";
+import type { RunSpec } from "./controller";
+import { LiveWriter } from "./live";
+import { aiSessionOf } from "./plugin";
+import type { Awareness } from "y-protocols/awareness";
+
+/**
+ * The writing tools' one surface: the prompt and its commands, then the result streaming in
+ * where it will live, then what to do with it. Rendered into a host under the selection (or in
+ * place of the empty line being drafted on) by the AI layer.
+ *
+ * The answer is written into the shared page as it arrives (see ./live.ts), marked as pending
+ * for everyone with an AI caret at its end, and settled by Keep or Replace (one undo step with
+ * the writing) or removed by Discard.
+ */
+
+type Phase = "prompt" | "running" | "done" | "error";
+type Submenu = "root" | "tone" | "translate";
+
+export type WritingPanelProps = {
+  editor: any;
+  pageId: string;
+  target: AiTarget;
+  initialRun?: RunSpec;
+  initialPrompt?: string;
+  onClose: (restore: boolean) => void;
+  /** Opens a different AI surface at the same spot (an image prompt, an AI block). */
+  onSwitch: (to: "image" | "aiBlock") => void;
+  awareness: Awareness | null;
+  /** The panel follows the last block written, so it always sits under the answer. */
+  onAnchor: (blockId: string | null) => void;
+};
+
+/** How often streamed text is written into the shared document. */
+const WRITE_EVERY_MS = 90;
+
+const RUN_LABELS: Record<string, string> = {
+  improve: "Improving writing",
+  fix: "Fixing spelling and grammar",
+  shorter: "Making it shorter",
+  longer: "Making it longer",
+  simplify: "Simplifying",
+  explain: "Explaining",
+  summarize: "Summarising",
+  action_items: "Finding action items",
+  continue: "Writing",
+  summarize_page: "Summarising the page",
+  action_items_page: "Finding action items",
+};
+
+function runLabel(spec: RunSpec): string {
+  if (spec.action === "tone") return `Making it ${TONE_LABELS[spec.tone ?? "professional"].toLowerCase()}`;
+  if (spec.action === "translate") return `Translating to ${spec.language ?? "English"}`;
+  if (spec.instruction) return spec.instruction;
+  return RUN_LABELS[spec.action] ?? "Writing";
+}
+
+function friendlyError(error: unknown): { code: string; message: string } {
+  if (error instanceof ApiError) {
+    if (error.code === "internal")
+      return { code: error.code, message: "Something went wrong on our side. Try again." };
+    return { code: error.code, message: error.message };
+  }
+  return { code: "internal", message: "Something went wrong. Try again." };
+}
+
+const PROVIDER_FAILURE = "The AI model didn’t answer. Try again in a moment.";
+
+export function WritingPanel({
+  editor,
+  pageId,
+  target,
+  initialRun,
+  initialPrompt,
+  onClose,
+  onSwitch,
+  awareness,
+  onAnchor,
+}: WritingPanelProps) {
+  const ai = useAi();
+  const [phase, setPhase] = useState<Phase>("prompt");
+  const [query, setQuery] = useState(initialPrompt ?? "");
+  const [submenu, setSubmenu] = useState<Submenu>("root");
+  const [shape, setShape] = useState<RunSpec["shape"]>();
+  const [active, setActive] = useState(0);
+  const [text, setText] = useState("");
+  const writer = useRef<LiveWriter | null>(null);
+  const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [error, setError] = useState<{ code: string; message: string } | null>(null);
+  const [stopped, setStopped] = useState<"stop" | "length" | null>(null);
+  const [lastRun, setLastRun] = useState<RunSpec | null>(null);
+  /** The run that decides where the result goes (refinements keep the first one's). */
+  const [baseRun, setBaseRun] = useState<RunSpec | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const prompt = useRef<AiPromptBoxHandle>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLSpanElement>(null);
+  const abort = useRef<AbortController | null>(null);
+  const following = useRef(true);
+  const textRef = useRef("");
+  textRef.current = text;
+
+  const selection = target.kind === "selection" ? target : null;
+
+  // ---------------------------------------------------------------------------------------
+  // Menu
+
+  const menuContext = useMemo(() => {
+    let canContinue = false;
+    let pageHasText = false;
+    if (target.kind === "caret") {
+      try {
+        canContinue = !!textBefore(editor, target.blockId, 400).trim();
+        pageHasText = !!pageText(editor, { max: 200 }).trim();
+      } catch {}
+    }
+    return {
+      canContinue,
+      pageHasText,
+      agent: ai.can("agent"),
+      images: ai.can("images"),
+      blocks: ai.can("blocks"),
+    };
+  }, [editor, target, ai]);
+
+  const languages = useMemo(() => languageCommands(browserLanguages()), []);
+
+  const commands = useMemo<Command[]>(() => {
+    if (submenu === "tone") return filterCommands(toneCommands(), query);
+    if (submenu === "translate") return filterCommands(languages, query);
+    const base = selection ? selectionCommands(menuContext) : caretCommands(menuContext);
+    // With a lead-in typed ("Write a blog post about …"), the list has nothing more to offer.
+    if (shape) return [];
+    const matches = filterCommands(base, query);
+    if (!query.trim()) return base;
+    const ask: Command = {
+      key: "ask",
+      label: query.trim(),
+      group: "",
+      icon: <AiMark size={16} tone="current" />,
+      run: selection
+        ? { action: "custom", instruction: query.trim() }
+        : { action: "draft", instruction: query.trim() },
+    };
+    return [ask, ...matches];
+  }, [submenu, query, languages, selection, menuContext, shape]);
+
+  // New results start from the top.
+  const signature = commands.map((c) => c.key).join("|");
+  const [seen, setSeen] = useState(signature);
+  if (seen !== signature) {
+    setSeen(signature);
+    setActive(0);
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Running
+
+  const stopStream = useCallback(() => {
+    abort.current?.abort();
+    abort.current = null;
+    if (flushTimer.current) clearTimeout(flushTimer.current);
+    flushTimer.current = null;
+  }, []);
+
+  /** Writes what has arrived so far into the page and moves the AI caret to its end. */
+  const flush = useCallback(
+    (final: boolean) => {
+      if (flushTimer.current) clearTimeout(flushTimer.current);
+      flushTimer.current = null;
+      const live = writer.current;
+      if (!live) return;
+      const markdown = cleanResult(textRef.current, { partial: !final });
+      if (!markdown.trim()) return;
+      if (!live.write(markdown)) {
+        stopStream();
+        setPhase("error");
+        setError({ code: "gone", message: "The place this was being written to was removed." });
+        return;
+      }
+      if (final) live.idle();
+      else live.showCursor(true);
+      onAnchor(live.lastId);
+    },
+    [onAnchor, stopStream],
+  );
+
+  const scheduleFlush = useCallback(() => {
+    if (flushTimer.current) return;
+    flushTimer.current = setTimeout(() => {
+      flushTimer.current = null;
+      flush(false);
+    }, WRITE_EVERY_MS);
+  }, [flush]);
+
+  // Leaving with an answer still undecided leaves it on the page as pending: anyone who can
+  // edit can keep or remove it (the orphan chip), and the undo window is closed.
+  useEffect(
+    () => () => {
+      stopStream();
+      writer.current?.finish();
+    },
+    [stopStream],
+  );
+
+  const run = useCallback(
+    async (spec: RunSpec, options: { refine?: boolean } = {}) => {
+      stopStream();
+      setError(null);
+      setNotice(null);
+      setStopped(null);
+      const previous = options.refine ? cleanResult(textRef.current) : undefined;
+      const body: Record<string, unknown> = {
+        pageId,
+        action: spec.action,
+        tone: spec.tone,
+        language: spec.language,
+        shape: spec.shape,
+        instruction: spec.instruction,
+        previous,
+        today: todayText(),
+      };
+      if (selection) {
+        const understanding = ["explain", "summarize", "action_items"].includes(spec.action);
+        if (selection.text.length > MAX_SELECTION_CHARS && !understanding && !options.refine) {
+          setPhase("error");
+          setError({
+            code: "too_long",
+            message:
+              "That’s more text than AI can rework at once, about 4,000 words. Select less and try again.",
+          });
+          return;
+        }
+        body.selection = selection.text.slice(0, MAX_SELECTION_CHARS);
+        body.context = surroundingText(editor, selection.blockIds);
+      } else if (target.kind === "caret") {
+        if (spec.action === "continue") body.before = textBefore(editor, target.blockId);
+        else if (spec.action === "summarize_page" || spec.action === "action_items_page")
+          body.context = pageText(editor);
+        else body.context = textBefore(editor, target.blockId);
+      }
+      if (options.refine) {
+        body.action = "refine";
+        body.instruction = spec.instruction;
+      }
+      if (!options.refine) setBaseRun(spec);
+      setLastRun(spec);
+      if (!writer.current) {
+        writer.current = new LiveWriter({ editor, awareness, target });
+        writer.current.begin();
+      } else writer.current.clear();
+      onAnchor(null);
+      setPhase("running");
+      textRef.current = "";
+      setText("");
+      following.current = true;
+      const controller = new AbortController();
+      abort.current = controller;
+      const typewriter = createTypewriter((chunk) => {
+        if (abort.current !== controller) return;
+        textRef.current += chunk;
+        setText(textRef.current);
+        scheduleFlush();
+      });
+      try {
+        const outcome = await streamAi("/api/ai/write", body, {
+          signal: controller.signal,
+          onEvent: (event) => {
+            if (event.t === "text") typewriter.push(event.v);
+          },
+        });
+        if (abort.current !== controller) return;
+        if (outcome.finish === "error") {
+          typewriter.flush();
+          stopStream();
+          writer.current?.clear();
+          writer.current?.idle();
+          onAnchor(null);
+          setText("");
+          setPhase("error");
+          setError({
+            code: outcome.error?.code ?? "internal",
+            message:
+              outcome.error?.code === "internal" || !outcome.error?.message
+                ? PROVIDER_FAILURE
+                : outcome.error.message,
+          });
+          return;
+        }
+        await typewriter.done();
+        if (abort.current !== controller) return;
+        abort.current = null;
+        textRef.current = outcome.text;
+        flush(true);
+        if (!cleanResult(outcome.text).trim()) {
+          setPhase("error");
+          setError({ code: "empty", message: "AI didn’t write anything for that. Try rewording it." });
+          return;
+        }
+        if (outcome.finish === "length") setStopped("length");
+        setPhase("done");
+      } catch (caught) {
+        typewriter.flush();
+        if (abort.current !== controller) return;
+        stopStream();
+        writer.current?.clear();
+        writer.current?.idle();
+        onAnchor(null);
+        setText("");
+        setPhase("error");
+        setError(friendlyError(caught));
+      }
+    },
+    [editor, pageId, selection, target, stopStream, awareness, onAnchor, scheduleFlush, flush],
+  );
+
+  const stop = useCallback(() => {
+    abort.current?.abort();
+    abort.current = null;
+    // What has been written stays, still pending: it can be kept, retried or discarded.
+    if (cleanResult(textRef.current).trim()) {
+      flush(true);
+      setStopped("stop");
+      setPhase("done");
+    } else {
+      stopStream();
+      writer.current?.clear();
+      writer.current?.idle();
+      onAnchor(null);
+      setText("");
+      setPhase("prompt");
+      requestAnimationFrame(() => prompt.current?.focusEnd());
+    }
+  }, [stopStream, flush, onAnchor]);
+
+  // Started from a slash command or a shortcut that already knows what to do.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !initialRun) return;
+    started.current = true;
+    void run(initialRun);
+  }, [initialRun, run]);
+
+  // Esc stops while writing, wherever focus is (the prompt is disabled then).
+  useEffect(() => {
+    if (phase !== "running") return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      stop();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [phase, stop]);
+
+  // Focus follows the phase: the prompt when there is something to say next.
+  useEffect(() => {
+    if (phase === "done" || phase === "prompt" || phase === "error")
+      requestAnimationFrame(() => prompt.current?.focus());
+  }, [phase]);
+
+  // Keep the newest words in view while they arrive, unless the person scrolled away.
+  useEffect(() => {
+    if (phase !== "running") return;
+    const stopFollowing = () => {
+      following.current = false;
+    };
+    window.addEventListener("wheel", stopFollowing, { passive: true });
+    window.addEventListener("touchmove", stopFollowing, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", stopFollowing);
+      window.removeEventListener("touchmove", stopFollowing);
+    };
+  }, [phase]);
+
+  useLayoutEffect(() => {
+    if (!following.current || (phase !== "running" && phase !== "done")) return;
+    const el = phase === "done" ? root.current : end.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const limit = window.innerHeight - (phase === "done" ? 24 : 160);
+    if (rect.bottom > limit) {
+      const scroller = scrollParent(el);
+      const delta = rect.bottom - limit;
+      if (scroller) scroller.scrollTop += phase === "done" ? delta : Math.min(delta, 48);
+    }
+  }, [text, phase]);
+
+  // On open: make sure the prompt is on screen without jumping the page about.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const room = window.innerHeight - 340;
+    if (rect.top > room) {
+      const scroller = scrollParent(el);
+      if (scroller) scroller.scrollTo({ top: scroller.scrollTop + rect.top - room, behavior: "smooth" });
+    }
+  }, []);
+
+  // A click elsewhere while nothing has been asked yet just closes the prompt.
+  useEffect(() => {
+    if (phase !== "prompt" || query.trim()) return;
+    const onDown = (event: PointerEvent) => {
+      const el = root.current;
+      if (!el || !(event.target instanceof Node) || el.contains(event.target)) return;
+      if ((event.target as Element).closest?.('[role="menu"], [role="listbox"], [role="dialog"]'))
+        return;
+      onClose(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [phase, query, onClose]);
+
+  // ---------------------------------------------------------------------------------------
+  // Acting on the result
+
+  const primary: Placement =
+    target.kind === "caret"
+      ? "insert"
+      : baseRun && INSERTS_BELOW.has(baseRun.action)
+        ? "insert"
+        : "replace";
+
+  const accept = useCallback(
+    (placement: Placement) => {
+      const view = liveView(editor);
+      const live = writer.current;
+      if (!view || !live || !live.hasWritten) return;
+      const highlight = aiSessionOf(view.state)?.highlight ?? null;
+      if (!live.keep(placement, highlight)) {
+        setNotice("What AI wrote has been removed from the page.");
+        return;
+      }
+      writer.current = null;
+      onClose(false);
+    },
+    [editor, onClose],
+  );
+
+  const discard = useCallback(() => {
+    stopStream();
+    writer.current?.discard();
+    writer.current = null;
+    onClose(true);
+  }, [stopStream, onClose]);
+
+  const runCommand = (command: Command | undefined) => {
+    if (!command) return;
+    if (command.submenu) {
+      setSubmenu(command.submenu);
+      setQuery("");
+      return;
+    }
+    if (command.lead) {
+      setShape(command.lead.shape);
+      setQuery(command.lead.text);
+      requestAnimationFrame(() => prompt.current?.focusEnd());
+      return;
+    }
+    if (command.special === "agent") {
+      openAgent({ pageId, selection: selection?.text });
+      onClose(true);
+      return;
+    }
+    if (command.special === "image" || command.special === "aiBlock") {
+      onSwitch(command.special);
+      return;
+    }
+    if (command.run) void run(command.run);
+  };
+
+  const submitPrompt = (value: string) => {
+    const instruction = value.trim();
+    if (phase === "done") {
+      if (!instruction) return accept(primary);
+      void run({ action: "refine", instruction }, { refine: true });
+      setQuery("");
+      return;
+    }
+    if (!instruction) return;
+    if (shape) {
+      void run({ action: "draft", instruction, shape });
+      return;
+    }
+    runCommand(commands[active] ?? commands[0]);
+  };
+
+  const onPromptKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (phase === "done") {
+      if (event.key === "Enter" && !event.shiftKey && !query.trim()) {
+        event.preventDefault();
+        accept(primary);
+      }
+      return;
+    }
+    if (phase !== "prompt" && phase !== "error") return;
+    const list = commands;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!list.length) return;
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive((index) => (index + step + list.length) % list.length);
+      return;
+    }
+    if (event.key === "ArrowRight" && list[active]?.submenu && !query) {
+      event.preventDefault();
+      runCommand(list[active]);
+      return;
+    }
+    if ((event.key === "ArrowLeft" || event.key === "Backspace") && !query && submenu !== "root") {
+      event.preventDefault();
+      setSubmenu("root");
+      return;
+    }
+    if (event.key === "Backspace" && !query && submenu === "root") {
+      // Backspace on an empty prompt hands the line back, unchanged.
+      event.preventDefault();
+      if (shape) setShape(undefined);
+      else onClose(true);
+      return;
+    }
+    if (event.key === "Enter" && !event.shiftKey) {
+      if (shape) return;
+      event.preventDefault();
+      runCommand(list[active]);
+    }
+  };
+
+  const onEscape = () => {
+    if (phase === "done" || phase === "error") return discard();
+    if (submenu !== "root") {
+      setSubmenu("root");
+      setQuery("");
+      return;
+    }
+    if (shape) {
+      setShape(undefined);
+      setQuery("");
+      return;
+    }
+    onClose(true);
+  };
+
+  // ---------------------------------------------------------------------------------------
+
+  const display = cleanResult(text, { partial: phase === "running" });
+  const working = phase === "running";
+  const showResult = phase === "running" || phase === "done";
+  const placeholder =
+    phase === "done"
+      ? "Tell AI what to change…"
+      : submenu === "translate"
+        ? "Search languages…"
+        : submenu === "tone"
+          ? "Choose a tone…"
+          : selection
+            ? "Ask AI to edit or write…"
+            : "Ask AI to write anything…";
+
+  return (
+    <div
+      ref={root}
+      className="ai-writing"
+      data-phase={phase}
+      data-streaming={working || undefined}
+      onMouseDown={(event) => event.stopPropagation()}
+    >
+      {showResult && !display ? (
+        <div className="ai-writing-result ai-rise" aria-live="polite" aria-busy={working}>
+          <AiThinking label="Thinking" className="ai-writing-thinking" />
+        </div>
+      ) : null}
+      <span ref={end} aria-hidden className="block h-0" />
+
+      {phase === "error" && error ? (
+        <div className="ai-writing-error ai-rise" role="alert">
+          <AiMark size={15} tone="current" className="shrink-0 opacity-70" />
+          <span className="min-w-0 flex-1 [text-wrap:pretty]">{error.message}</span>
+          {error.code !== "ai_over_budget" && error.code !== "too_long" && lastRun ? (
+            <button type="button" className="ai-writing-link" onClick={() => void run(lastRun)}>
+              Try again
+            </button>
+          ) : null}
+          <button type="button" className="ai-writing-link" onClick={discard}>
+            Close
+          </button>
+        </div>
+      ) : null}
+
+      <div className="ai-writing-prompt">
+        <AiPromptBox
+          ref={prompt}
+          value={working ? (lastRun ? runLabel(lastRun) : "") : query}
+          onChange={(value) => {
+            setQuery(value);
+            if (shape && !value.startsWith(SHAPE_LABELS[shape].lead.trim())) setShape(undefined);
+          }}
+          onSubmit={submitPrompt}
+          onStop={stop}
+          onEscape={onEscape}
+          onKeyDown={onPromptKey}
+          working={working}
+          autoFocus={!initialRun}
+          placeholder={placeholder}
+          leading={
+            submenu !== "root" && phase === "prompt" ? (
+              <button
+                type="button"
+                className="ai-writing-back"
+                aria-label="Back"
+                onClick={() => {
+                  setSubmenu("root");
+                  setQuery("");
+                  prompt.current?.focus();
+                }}
+              >
+                <ArrowLeft size={14} />
+              </button>
+            ) : (
+              <AiMark size={16} working={working} />
+            )
+          }
+          allowEmpty={phase === "done"}
+          submitLabel={phase === "done" ? (query.trim() ? "Send" : "Accept") : "Send"}
+          aria-label={placeholder}
+        />
+        {phase === "prompt" || (phase === "error" && error?.code !== "ai_over_budget") ? (
+          commands.length ? (
+            <CommandList
+              commands={commands}
+              active={active}
+              onHover={setActive}
+              onPick={runCommand}
+              title={
+                submenu === "tone" ? "Change tone" : submenu === "translate" ? "Translate to" : null
+              }
+            />
+          ) : null
+        ) : null}
+      </div>
+
+      {phase === "done" ? (
+        <div className="ai-writing-actions ai-rise">
+          {notice ? (
+            <p className="w-full pb-1 text-[13px] text-[var(--text-secondary)]" role="alert">
+              {notice}
+            </p>
+          ) : null}
+          {target.kind === "selection" ? (
+            <>
+              <ActionButton
+                primary={primary === "replace"}
+                icon={<Check size={14} />}
+                label="Replace"
+                onClick={() => accept("replace")}
+              />
+              <ActionButton
+                primary={primary === "insert"}
+                icon={<CornerDownRight size={14} />}
+                label="Keep below"
+                onClick={() => accept("insert")}
+              />
+            </>
+          ) : (
+            <ActionButton
+              primary
+              icon={<Check size={14} />}
+              label="Keep"
+              onClick={() => accept("insert")}
+            />
+          )}
+          {lastRun ? (
+            <ActionButton
+              icon={<RotateCcw size={14} />}
+              label="Try again"
+              onClick={() => void run(baseRun ?? lastRun)}
+            />
+          ) : null}
+          <ActionButton
+            icon={<ChevronsDownUp size={14} />}
+            label="Shorter"
+            onClick={() => void run({ action: "refine", instruction: "Make it shorter." }, { refine: true })}
+          />
+          <ActionButton
+            icon={<Maximize2 size={14} />}
+            label="Longer"
+            onClick={() => void run({ action: "refine", instruction: "Make it longer." }, { refine: true })}
+          />
+          <ActionButton icon={<X size={14} />} label="Discard" onClick={discard} />
+          <span className="ai-writing-hint" aria-hidden>
+            {stopped === "length"
+              ? "Stopped at the length limit"
+              : stopped === "stop"
+                ? "Stopped"
+                : null}
+            {stopped ? <span className="px-1">·</span> : null}
+            <span className="easel-kbd">↵</span> {primary === "replace" ? "replace" : "keep"}
+            <span className="px-1">·</span>
+            <span className="easel-kbd">esc</span> discard
+          </span>
+        </div>
+      ) : null}
+      {working ? (
+        <span className="sr-only" aria-live="polite">
+          Writing. Press Escape to stop.
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function ActionButton({
+  icon,
+  label,
+  onClick,
+  primary,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  primary?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={cn("ai-writing-action", primary && "ai-writing-action--primary")}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function CommandList({
+  commands,
+  active,
+  onHover,
+  onPick,
+  title,
+}: {
+  commands: Command[];
+  active: number;
+  onHover: (index: number) => void;
+  onPick: (command: Command) => void;
+  title: string | null;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const [above, setAbove] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = list.current?.parentElement;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setAbove(window.innerHeight - rect.bottom < 220 && rect.top > 340);
+  }, []);
+
+  useLayoutEffect(() => {
+    list.current
+      ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  // Pointer movement (not a list scrolling under a resting pointer) moves the highlight.
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+
+  let lastGroup = "";
+  return (
+    <div
+      className={cn(
+        "ai-writing-menu easel-suggestion-menu easel-popper",
+        above ? "ai-writing-menu--above" : null,
+      )}
+    >
+      <div ref={list} className="easel-scroll ai-writing-menu-scroll" role="listbox" aria-label={title ?? "AI commands"}>
+        {title ? <div className="ai-writing-menu-group">{title}</div> : null}
+        {commands.map((command, index) => {
+          const header = !title && command.group && command.group !== lastGroup;
+          lastGroup = command.group;
+          return (
+            <div key={command.key}>
+              {header ? <div className="ai-writing-menu-group">{command.group}</div> : null}
+              <button
+                type="button"
+                role="option"
+                data-index={index}
+                aria-selected={index === active}
+                className={cn("ai-writing-menu-item", index === active && "bg-[var(--bg-hover)]")}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseMove={(event) => {
+                  const last = pointer.current;
+                  pointer.current = { x: event.clientX, y: event.clientY };
+                  if (last && last.x === event.clientX && last.y === event.clientY) return;
+                  if (index !== active) onHover(index);
+                }}
+                onClick={() => onPick(command)}
+              >
+                <span
+                  className={cn(
+                    "flex h-5 w-5 shrink-0 items-center justify-center",
+                    command.key === "ask" ? "text-[var(--ai)]" : "text-[var(--text-secondary)]",
+                  )}
+                >
+                  {command.icon}
+                </span>
+                <span className="min-w-0 flex-1 truncate">
+                  {command.key === "ask" ? (
+                    <>
+                      <span className="text-[var(--text-secondary)]">Ask AI: </span>
+                      {command.label}
+                    </>
+                  ) : (
+                    command.label
+                  )}
+                </span>
+                {command.submenu ? (
+                  <ChevronRight size={14} className="shrink-0 text-[var(--text-tertiary)]" />
+                ) : command.key === "ask" ? (
+                  <span className="easel-kbd shrink-0">↵</span>
+                ) : null}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  let node: HTMLElement | null = el.parentElement;
+  while (node) {
+    const style = getComputedStyle(node);
+    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) return node;
+    node = node.parentElement;
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? null;
+}
+
+/** Puts the caret back where it was before the prompt opened. */
+export function restoreSelection(editor: any, target: AiTarget) {
+  const view = liveView(editor);
+  if (!view) return;
+  try {
+    if (target.kind === "selection") {
+      const highlight = aiSessionOf(view.state)?.highlight;
+      const from = highlight?.from ?? target.from;
+      const to = highlight?.to ?? target.to;
+      const size = view.state.doc.content.size;
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(view.state.doc, Math.min(from, size), Math.min(to, size)),
+        ),
+      );
+      view.focus();
+    } else {
+      editor.setTextCursorPosition(target.blockId, "end");
+      editor.focus();
+    }
+  } catch {
+    editor.focus?.();
+  }
+}

@@ -46,6 +46,12 @@ NEXT_PUBLIC_TURNSTILE_SITE_KEY=
 # Optional: Unsplash API access key (https://unsplash.com/developers); enables the Unsplash tab in the cover picker.
 UNSPLASH_ACCESS_KEY=
 
+# Optional: OpenRouter API key (https://openrouter.ai/keys). Without it there is no AI anywhere. With it, AI still stays off until a platform admin turns it on for a workspace in the admin console.
+OPENROUTER_API_KEY=
+
+# Optional: point AI at something other than OpenRouter, e.g. the local mock (`pnpm ai:mock`, http://127.0.0.1:8790/api/v1).
+OPENROUTER_BASE_URL=
+
 # Playwright only: "1" lets tests sign in with the x-easel-test-user header. Never set this in production.
 E2E_TEST_MODE=
 

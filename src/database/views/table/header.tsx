@@ -1,8 +1,10 @@
 "use client";
 
+import { autofillOf } from "@/ai/autofill";
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
 import type { MenuInput } from "@/lib/menu-entries";
+import { AiMark } from "@/ui/ai/mark";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { Icon } from "@/ui/icon";
 import {
@@ -254,6 +256,9 @@ function ColumnHeader({
                 aria-hidden
               />
               <span className="truncate">{property.name}</span>
+              {autofillOf(property) ? (
+                <AiMark size={12} className="shrink-0" title="Autofilled by AI" />
+              ) : null}
             </button>
           </PropertyMenu>
           <div

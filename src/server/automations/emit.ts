@@ -22,6 +22,13 @@ export async function emitAutomationEvent(input: {
       propertyIds: Object.keys(input.changes ?? {}),
       actorId: input.actorId,
     });
+  if (depth === 0)
+    await (await import("../ai/agents/events")).agentEventFromRow({
+      databaseId: input.databaseId,
+      pageId: input.pageId,
+      event: input.event,
+      actorId: input.actorId,
+    });
   if (depth >= MAX_AUTOMATION_DEPTH) return false;
   try {
     const interest = await databaseInterest(input.databaseId);

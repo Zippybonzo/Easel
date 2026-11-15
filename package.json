@@ -25,7 +25,7 @@
     "test:watch": "vitest --project unit",
     "test:do": "vitest run --config vitest.do.config.ts",
     "test:e2e": "playwright test",
-    "audit:no-ai": "tsx scripts/audit-no-ai.ts",
+    "audit:ai": "tsx scripts/audit-ai.ts",
     "ai:mock": "tsx scripts/mock-openrouter.ts",
     "docs:api": "tsx scripts/build-openapi.ts",
     "prepare": "husky",

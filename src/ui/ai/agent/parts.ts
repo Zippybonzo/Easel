@@ -1,0 +1,158 @@
+import type { AiStreamEvent, AiSuggestedEdit, AiUsage } from "@/ai/types";
+
+/**
+ * How an agent's turn is drawn, and stored so a conversation reopens exactly as it looked. One
+ * pure reducer folds stream events into parts; the server uses it to save the turn and the
+ * browser to draw it live, so the two can never disagree. No React and no server imports.
+ */
+
+export type ToolStep = {
+  id: string;
+  name: string;
+  label: string;
+  state: "running" | "done" | "error";
+  detail?: string;
+};
+
+export type CiteSource = {
+  n: number;
+  pageId?: string;
+  url?: string;
+  title: string;
+  icon?: string | null;
+};
+
+export type AgentPart =
+  | { type: "text"; text: string }
+  | { type: "tools"; steps: ToolStep[] }
+  | {
+      type: "artifact";
+      kind: "page" | "database" | "row" | "image";
+      id: string;
+      title: string;
+      icon?: string | null;
+      url?: string;
+    }
+  | { type: "suggest"; id: string; pageId: string; edits: AiSuggestedEdit[] }
+  | { type: "error"; code: string; message: string };
+
+export type AgentTurn = {
+  parts: AgentPart[];
+  cites: CiteSource[];
+  /** Set once the turn is over. */
+  finish?: Extract<AiStreamEvent, { t: "done" }>["finish"] | "error";
+  usage?: AiUsage;
+};
+
+/** What the person sent, with the context they attached. */
+export type UserTurn = {
+  text: string;
+  page?: { id: string; title: string } | null;
+  selection?: string | null;
+  skill?: { id: string; name: string } | null;
+  mentions?: { id: string; title: string }[];
+  mode?: "ask" | "research";
+};
+
+export const emptyTurn = (): AgentTurn => ({ parts: [], cites: [] });
+
+/** Folds one event into a turn. Returns a new object when anything changed. */
+export function foldEvent(turn: AgentTurn, event: AiStreamEvent): AgentTurn {
+  switch (event.t) {
+    case "text": {
+      const parts = [...turn.parts];
+      const last = parts[parts.length - 1];
+      if (last?.type === "text") parts[parts.length - 1] = { type: "text", text: last.text + event.v };
+      else parts.push({ type: "text", text: event.v });
+      return { ...turn, parts };
+    }
+    case "tool": {
+      const step: ToolStep = {
+        id: event.id,
+        name: event.name,
+        label: event.label,
+        state: event.state,
+        ...(event.detail ? { detail: event.detail } : {}),
+      };
+      const parts = [...turn.parts];
+      const at = parts.findIndex((p) => p.type === "tools" && p.steps.some((s) => s.id === step.id));
+      if (at !== -1) {
+        const group = parts[at] as Extract<AgentPart, { type: "tools" }>;
+        parts[at] = {
+          type: "tools",
+          steps: group.steps.map((s) =>
+            s.id === step.id ? { ...s, ...step, label: step.state === "running" ? step.label : s.label } : s,
+          ),
+        };
+      } else {
+        const last = parts[parts.length - 1];
+        if (last?.type === "tools") parts[parts.length - 1] = { type: "tools", steps: [...last.steps, step] };
+        else parts.push({ type: "tools", steps: [step] });
+      }
+      return { ...turn, parts };
+    }
+    case "cite":
+      if (turn.cites.some((c) => c.n === event.n)) return turn;
+      return {
+        ...turn,
+        cites: [
+          ...turn.cites,
+          {
+            n: event.n,
+            title: event.title,
+            ...(event.pageId ? { pageId: event.pageId } : {}),
+            ...(event.url ? { url: event.url } : {}),
+            icon: event.icon ?? null,
+          },
+        ],
+      };
+    case "artifact": {
+      // The same page touched twice (created, then edited) shows once, with its latest title.
+      const parts = turn.parts.filter((p) => !(p.type === "artifact" && p.id === event.id));
+      parts.push({
+        type: "artifact",
+        kind: event.kind,
+        id: event.id,
+        title: event.title,
+        icon: event.icon ?? null,
+        ...(event.url ? { url: event.url } : {}),
+      });
+      return { ...turn, parts };
+    }
+    case "suggest":
+      return {
+        ...turn,
+        parts: [...turn.parts, { type: "suggest", id: event.id, pageId: event.pageId, edits: event.edits }],
+      };
+    case "error":
+      return {
+        ...turn,
+        parts: [...turn.parts, { type: "error", code: event.code, message: event.message }],
+        finish: "error",
+      };
+    case "done":
+      return { ...turn, finish: event.finish, usage: event.usage };
+    default:
+      return turn;
+  }
+}
+
+/** Every text part joined: what "Copy" and "Save as page" take. */
+export const turnText = (turn: Pick<AgentTurn, "parts">): string =>
+  turn.parts
+    .filter((p): p is Extract<AgentPart, { type: "text" }> => p.type === "text")
+    .map((p) => p.text.trim())
+    .filter(Boolean)
+    .join("\n\n");
+
+/** Tool steps still marked running when a turn ended (stopped, failed) read as stopped. */
+export function settleTurn(turn: AgentTurn): AgentTurn {
+  return {
+    ...turn,
+    parts: turn.parts.map((p) =>
+      p.type === "tools" && p.steps.some((s) => s.state === "running")
+        ? { type: "tools", steps: p.steps.map((s) => (s.state === "running" ? { ...s, state: "error", detail: s.detail ?? "Stopped" } : s)) }
+        : p,
+    ),
+  };
+}

@@ -181,6 +181,15 @@ function writeReply(system: string, user: string, long: boolean): string {
 function sampleFromSchema(schema: Raw | undefined, hint: string, key = ""): unknown {
   if (!schema || typeof schema !== "object") return hint.slice(0, 40) || "Sample";
   if (Array.isArray(schema.enum)) return schema.enum[0];
+  if (Array.isArray(schema.anyOf))
+    return sampleFromSchema(
+      {
+        ...(schema.anyOf.find((s: Raw) => s.type !== "null") ?? {}),
+        description: schema.description,
+      },
+      hint,
+      key,
+    );
   const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
   if (type === "object" || schema.properties) {
     const out: Raw = {};
@@ -191,12 +200,25 @@ function sampleFromSchema(schema: Raw | undefined, hint: string, key = ""): unkn
   if (type === "array") {
     const item = schema.items ?? {};
     const count = Math.min(3, schema.maxItems ?? 3);
+    const about = String(schema.description ?? "").toLowerCase();
+    if (/topics|keywords|categories/.test(about) && !item.enum) return ["Illustration", "Review"];
     return Array.from({ length: Math.max(schema.minItems ?? 1, Math.min(count, 2)) }, (_, i) =>
       sampleFromSchema(item, `${hint} ${i + 1}`, key),
     );
   }
   if (type === "number" || type === "integer") return 3;
   if (type === "boolean") return true;
+  // Autofill describes each field instead of naming it, so read the description too.
+  const about = String(schema.description ?? "").toLowerCase();
+  const subject = /Title:\s*(.+)/.exec(hint)?.[1]?.trim() ?? clean(hint).slice(0, 48);
+  if (/summary of the page/.test(about))
+    return `${subject} is under way: the brief is agreed, a first pass exists, and the open question is how much polish it needs before review.`;
+  if (/topics|keywords/.test(about))
+    return key === "" ? "Illustration" : ["Illustration", "Review"][Math.abs(subject.length) % 2];
+  if (/written in /.test(about))
+    return `${subject} (${/written in ([^.]+)/.exec(about)?.[1] ?? "translated"})`;
+  if (/yyyy-mm-dd/.test(about)) return "2026-12-01";
+  if (/https url/.test(about)) return null;
   const k = key.toLowerCase();
   if (/title|name/.test(k)) return clean(hint).slice(0, 48) || "Untitled";
   if (/icon|emoji/.test(k)) return "✨";
@@ -204,7 +226,9 @@ function sampleFromSchema(schema: Raw | undefined, hint: string, key = ""): unkn
     return `A short summary of ${clean(hint).slice(0, 60) || "this"}.`;
   if (/instruction|prompt/.test(k))
     return `You help with ${clean(hint).slice(0, 80) || "this task"}. Be brief, be specific, and say when you are unsure.`;
-  if (/formula|expression/.test(k)) return 'if(prop("Done"), "✅", "⏳")';
+  // Compiles in any database, whatever its properties are called.
+  if (/formula|expression/.test(k))
+    return 'dateBetween(now(), today(), "hours") >= 0 ? "On time" : "Overdue"';
   if (/sentiment/.test(k)) return "Positive";
   return clean(hint).slice(0, 60) || "Sample";
 }

@@ -23,6 +23,45 @@ export async function replaceDocument(
   });
 }
 
+/**
+ * Block edits applied to the live document by the page's Durable Object (see
+ * `src/server/ai/agent/doc-ops.ts`), so they merge with anyone typing instead of replacing.
+ */
+export async function applyDocumentOps(
+  pageId: string,
+  ops: import("../ai/agent/doc-ops").BlockOp[],
+  actorId: string | null,
+  presence?: { id: string; name: string; color: string; agentId?: string | null } | null,
+): Promise<import("../ai/agent/doc-ops").BlockOpsResult & { watching: boolean }> {
+  const res = await pageDocStub(pageId).fetch("https://do/ops", {
+    method: "POST",
+    body: JSON.stringify({ pageId, ops, actorId, presence: presence ?? null }),
+    headers: { "content-type": "application/json" },
+  });
+  if (!res.ok) throw new Error(`page document refused the edit (${res.status})`);
+  const body = (await res.json()) as {
+    applied?: number;
+    missing?: string[];
+    lastBlockId?: string | null;
+    watching?: boolean;
+  };
+  return {
+    applied: body.applied ?? 0,
+    missing: body.missing ?? [],
+    lastBlockId: body.lastBlockId ?? null,
+    watching: !!body.watching,
+  };
+}
+
+/** Removes an agent's cursor from a page (see `applyDocumentOps`' presence). */
+export async function clearAgentPresence(pageId: string, id: string): Promise<void> {
+  await pageDocStub(pageId).fetch("https://do/agent-presence", {
+    method: "POST",
+    body: JSON.stringify({ id }),
+    headers: { "content-type": "application/json" },
+  });
+}
+
 export async function broadcastToPage(
   pageId: string,
   event: string,

@@ -62,12 +62,20 @@ export const aiThreads = sqliteTable(
     pageId: text("page_id"),
     model: text("model"),
     archived: bool("archived").notNull().default(0),
+    /** Agent messages the person has not read yet (0027). */
+    unread: integer("unread").notNull().default(0),
     lastMessageAt: text("last_message_at").notNull(),
     ...timestamps,
   },
   (t) => [
     index("ai_threads_user_idx").on(t.workspaceId, t.userId, t.archived, t.lastMessageAt),
     index("ai_threads_agent_idx").on(t.agentId, t.lastMessageAt),
+    index("ai_threads_unread_idx")
+      .on(t.workspaceId, t.userId)
+      .where(sql`unread > 0`),
+    index("ai_threads_agent_user_idx")
+      .on(t.agentId, t.userId, t.kind)
+      .where(sql`agent_id IS NOT NULL`),
   ],
 );
 
@@ -99,6 +107,8 @@ export type AiRunTrigger =
   | "mention"
   | "embed"
   | "subagent"
+  /** Another agent sent this one a message. */
+  | "message"
   | "manual";
 export type AiRunStatus = "running" | "done" | "error" | "cancelled" | "budget";
 
@@ -151,6 +161,8 @@ export const aiActions = sqliteTable(
   (t) => [
     index("ai_actions_ws_idx").on(t.workspaceId, t.createdAt),
     index("ai_actions_run_idx").on(t.runId),
+    // The daily retention sweep deletes by age across every workspace.
+    index("ai_actions_created_idx").on(t.createdAt),
   ],
 );
 
@@ -163,6 +175,8 @@ export const AGENT_TOOLSETS = [
   "web",
   "images",
   "notify",
+  /** Message other agents, and start or continue a conversation with a person. */
+  "messages",
 ] as const;
 export type AgentToolset = (typeof AGENT_TOOLSETS)[number];
 
@@ -170,12 +184,14 @@ export type AgentTrigger =
   | {
       id: string;
       type: "schedule";
-      every: "hour" | "day" | "week" | "month";
+      every: "hour" | "day" | "weekday" | "week" | "month";
       hour?: number;
       weekday?: number;
       day?: number;
       timezone?: string;
       prompt?: string;
+      /** A check-in: look at what the agent is responsible for and act only if something needs it. */
+      checkIn?: boolean;
     }
   | {
       id: string;
@@ -202,6 +218,19 @@ export type AgentConfig = {
   maxSteps: number;
   /** Conversation starters shown where the agent is embedded. */
   starters: string[];
+  /** Most background runs (schedule, events, webhook) per day. Defaults to 24. */
+  dailyRunCap?: number;
+  /** People the agent may send in-app notifications to. Empty means only its creator. */
+  notifyUserIds?: string[];
+  /** Who `message_person` may reach. Defaults to the creator only. */
+  mayMessage?: "creator" | "talked" | "anyone";
+  /** Daily caps for what the agent does on its own. Each has a default (see agents/messaging.ts). */
+  messageLimits?: {
+    runsFromMessages?: number;
+    messagesToPeople?: number;
+    messagesPerPerson?: number;
+    checkIns?: number;
+  };
 };
 
 export const aiAgents = sqliteTable(
@@ -273,6 +302,8 @@ export type AiConnectionConfig = {
   tool?: AiConnectionTool & { method: "GET" | "POST" };
   /** Tool names switched off by an admin. */
   disabledTools?: string[];
+  /** "••••1a2b": which credential is saved, without it. */
+  secretHint?: string;
 };
 
 /** A tool connection: a remote MCP server, or one HTTP endpoint exposed as a tool. */
@@ -299,4 +330,34 @@ export const aiConnections = sqliteTable(
     ...timestamps,
   },
   (t) => [index("ai_connections_ws_idx").on(t.workspaceId)],
+);
+
+/**
+ * What each row's AI properties were last filled from. A row goes back to a model only when
+ * this hash of its content changes, so repeated triggers for the same edit cost one read.
+ */
+export const aiAutofillState = sqliteTable(
+  "ai_autofill_state",
+  {
+    pageId: text("page_id").primaryKey(),
+    workspaceId: text("workspace_id").notNull(),
+    databaseId: text("database_id").notNull(),
+    hash: text("hash").notNull(),
+    filledAt: text("filled_at").notNull(),
+  },
+  (t) => [index("ai_autofill_state_db_idx").on(t.databaseId)],
+);
+
+/** A person muting a custom agent: it stops starting conversations with them. */
+export const aiAgentMutes = sqliteTable(
+  "ai_agent_mutes",
+  {
+    userId: text("user_id").notNull(),
+    agentId: text("agent_id").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.agentId] }),
+    index("ai_agent_mutes_agent_idx").on(t.agentId),
+  ],
 );

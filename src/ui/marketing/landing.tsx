@@ -127,7 +127,7 @@ const FEATURES: Feature[] = [
     points: [
       "Open source under the AGPL",
       "Discord sign-in with role sync, or invite links",
-      "No AI features, by design",
+      "AI is optional, and off until you turn it on",
     ],
     art: SelfHostIllustration,
   },
@@ -276,7 +276,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
       <main id="main">
         <section className="mk-hero" aria-labelledby="mk-hero-title">
           <div className="mk-hero-copy">
-            <p className="mk-pill mk-rise">Open source · Self-hosted · No AI</p>
+            <p className="mk-pill mk-rise">Open source · Self-hosted · AI on your terms</p>
             <h1 id="mk-hero-title" className="mk-h1 mk-rise" style={{ "--d": 1 } as CSSProperties}>
               Where your team’s work takes shape.
             </h1>
@@ -356,7 +356,7 @@ export function Landing({ signInHref }: { signInHref: string }) {
             <Mark />
             <span>Easel</span>
           </span>
-          <p>Open source under the AGPL. Runs on Cloudflare. No AI features.</p>
+          <p>Open source under the AGPL. Runs on Cloudflare. AI only if you switch it on.</p>
           <a href={signInHref}>Sign in</a>
         </div>
       </footer>

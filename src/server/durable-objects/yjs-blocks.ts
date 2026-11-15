@@ -535,6 +535,8 @@ const INDEXED_BLOCKS = new Set([
   "chart",
   "syncedBlock",
   "linkedBase",
+  "aiBlock",
+  "agentEmbed",
 ]);
 
 const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);

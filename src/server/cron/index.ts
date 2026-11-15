@@ -1,5 +1,7 @@
 import { nowIso } from "@/lib/time";
 import { eq, lt } from "drizzle-orm";
+import { deleteOldAiRows } from "../ai/admin";
+import { refreshGrantSnapshots } from "../ai/config";
 import { purgeOldAnalytics } from "../analytics";
 import { purgeExpiredSessions } from "../auth/session";
 import type { SessionUser } from "../auth/session";
@@ -104,6 +106,16 @@ export async function runDailyCron(): Promise<Record<string, number>> {
     return 0;
   });
 
+  // AI housekeeping. Each part is wrapped so one failure never stops the rest of the cron.
+  const aiSnapshotsRefreshed = await refreshGrantSnapshots().catch((e) => {
+    console.error("ai grant snapshot refresh", e);
+    return 0;
+  });
+  const aiRetention = await deleteOldAiRows().catch((e) => {
+    console.error("ai retention", e);
+    return { usage: 0, actions: 0 };
+  });
+
   return {
     pagesPurged: toPurge.length,
     indexRowsRemoved,
@@ -112,6 +124,9 @@ export async function runDailyCron(): Promise<Record<string, number>> {
     sessionsRemoved,
     workspacesPurging: purgeable.length,
     basesPurged,
+    aiSnapshotsRefreshed,
+    aiUsageRemoved: aiRetention.usage,
+    aiActionsRemoved: aiRetention.actions,
   };
 }
 
@@ -134,10 +149,16 @@ export async function runHourlyCron(): Promise<Record<string, number>> {
       console.error("base schedules", e);
       return 0;
     });
+  // Scheduled custom agents: one indexed read, one queue message per due agent.
+  const agentsDue = await (await import("../ai/agents/jobs")).enqueueDueAgents().catch((e) => {
+    console.error("agent schedules", e);
+    return 0;
+  });
   return {
     workspacesQueued: syncable.length,
     recomputed,
     automations,
+    agentsDue,
     reminders,
     verificationsExpired,
     digests,
