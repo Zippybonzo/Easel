@@ -156,10 +156,36 @@ The browser sends the person's time zone with each message, so "today", "this we
 "tomorrow at 9" mean their day; a custom agent's scheduled run uses its schedule's time zone.
 
 Besides searching and reading, the agent can create pages and databases, edit and rename pages,
-propose suggested edits, add rows and properties, move pages, leave comments (anchored to a
-block or as a reply in a thread) and, where allowed, move pages to Trash. Each tool appears only
-when the workspace's AI permissions allow it; a change is reported as done only when a tool
+propose suggested edits, add rows, properties and views, move pages, leave comments (anchored to
+a block or as a reply in a thread) and, where allowed, move pages to Trash. Each tool appears
+only when the workspace's AI permissions allow it; a change is reported as done only when a tool
 result confirms it.
+
+**Building structures.** Databases can be made with relations (one- or two-way), rollups,
+formulas (compiled with the real formula engine before anything is created), unique IDs, number
+formats, coloured options, status groups and views (table, board, list, gallery, calendar,
+timeline, chart, with grouping, sorts and filters). `build_structure` makes a whole system in
+one call: a page tree, up to eight databases linked to each other, and rows whose relations
+point at other rows by title. The whole plan is checked before anything is written, and every
+problem comes back at once; a plan with problems writes nothing. Person cells take names,
+@handles or "me", and a name that matches nobody, or more than one person, is reported rather
+than guessed.
+
+**Reading beyond the page.** With web access on, the agent can open a specific link
+(`read_url`: public addresses only, checked again on every redirect, text types only, size and
+count capped) as well as search. With a vision model it can look at an image on a page the
+person can see, or on the web (`view_image`). `calculate` does exact arithmetic and date maths
+with the formula engine instead of in the model's head. `recent_activity` answers "what changed
+this week" and "what did Sam work on" from the pages and activity the person can see, and
+`find_people` looks up members by name (no email addresses) so rows can be assigned and people
+mentioned.
+
+**Links a run may open.** A run that can read private pages and fetch from the web could be
+steered by a hostile page into opening an address with private data in it. So `read_url` and
+`view_image` open only links that have already appeared, verbatim, where the run can trust them:
+the person's messages, a page, row or search result a tool returned, a link on a page it opened,
+or the workspace's and agent's instructions. The model can follow a link but never build one;
+its own words, a sub-agent's prompt and another agent's message don't count.
 
 Conversations are private to the person who had them: other members and admins cannot read
 them. Long conversations are trimmed before they are sent again (old tool results shortened,
