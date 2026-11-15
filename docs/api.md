@@ -217,6 +217,7 @@ curl https://easel.example.com/api/ai/v1/responses \
 | `model` | one of the models the workspace offers; leave out for the default |
 | `mode` | `ask` (default) or `research` |
 | `page` | a page the request is about |
+| `timeZone` | an IANA time zone such as `Europe/London`, so “today” and “this week” mean the caller's day; anything that isn't a real zone is ignored and the agent uses UTC |
 | `stream` | `true` for `text/event-stream`; default `false` |
 
 The reply is `{ thread, run, model, output, sources, artifacts, steps, finish, usage }`. `output`

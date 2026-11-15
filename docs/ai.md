@@ -124,10 +124,15 @@ One credit is a tenth of a cent, so $1 is 1,000 credits and a free model costs n
 | Sub-agents, agent-to-agent messages, check-ins, messages to people | each agent's settings | Custom agents |
 | Embedded agents | `/agent` in a page | Custom agents |
 | Connected tools: MCP servers and HTTP tools | AI hub → Connected tools | Connected tools |
-| Writing tools: improve, fix, shorten, lengthen, tone, translate, summarise, action items, draft | select text → Ask AI; Space on an empty line; the slash menu | Writing tools |
+| Writing tools: improve, fix, shorten, lengthen, tone, translate, reformat, summarise, action items, draft | select text → Ask AI; Space on an empty line; the slash menu | Writing tools |
+| Summarise changes: what changed between two versions of a page | page history | Writing tools |
+| Summarise thread: what a comment thread raised, decided and left open | a thread of four or more comments | Writing tools |
+| Describe a query: PromQL for a Grafana chart, checked against Grafana before it is shown | each query of a Grafana block | Writing tools |
 | AI blocks: a block with a saved prompt, refreshed on demand | the slash menu | AI blocks |
 | Image generation and editing | the slash menu; an image's menu | Image generation |
 | Autofill and formula help | a property's menu → Autofill; the formula editor | Database autofill |
+| AI filters: a view's filters and sorts from a sentence | a database's Filter menu | Database autofill |
+| Describe your database: a new database from a sentence | the database templates gallery | Database autofill |
 | Agent API and MCP server | see docs/api.md | Agent API and MCP |
 
 ### AI as a teammate on the page
@@ -142,10 +147,19 @@ reach the page's Durable Object.
 Opens from the round button at the bottom right of a page, the top bar, the Agents section of
 the sidebar, or ⌘J / Ctrl+J. A run is a loop: the model asks for tools, Easel runs them, the
 results go back, until it answers. Reads run in parallel and writes in order. A run stops at its
-step cap (16, or 30 in research mode), when the workspace budget is reached, or when you press
+step cap (30, or 60 in research mode), when the workspace budget is reached, or when you press
 Stop; a tool call repeated without anything changing in between is refused, which is what stops
 a model going round in circles. Each run is one `ai_runs` row written at the start and updated
 once at the end, with the changes it made batched into `ai_actions` in the same write.
+
+The browser sends the person's time zone with each message, so "today", "this week" and
+"tomorrow at 9" mean their day; a custom agent's scheduled run uses its schedule's time zone.
+
+Besides searching and reading, the agent can create pages and databases, edit and rename pages,
+propose suggested edits, add rows and properties, move pages, leave comments (anchored to a
+block or as a reply in a thread) and, where allowed, move pages to Trash. Each tool appears only
+when the workspace's AI permissions allow it; a change is reported as done only when a tool
+result confirms it.
 
 Conversations are private to the person who had them: other members and admins cannot read
 them. Long conversations are trimmed before they are sent again (old tool results shortened,
@@ -159,7 +173,12 @@ run's first edit to it, since those edits are not in anyone's undo history.
 ### Writing in a page
 
 Select text and choose Ask AI, press Space on an empty line, or use the AI group in the slash
-menu. Text arrives in the shared document marked as pending (a violet wash) until the person who
+menu. Selected text can be improved, fixed, shortened, lengthened, simplified, put in another
+tone, translated, explained, summarised, mined for action items, or reformatted as a table, a
+bulleted, numbered or check list, or paragraphs (layout only: every fact stays). From the caret
+it can continue writing, summarise the page, find its action items, or draft a brainstorm,
+outline, blog post, agenda, pros and cons, email, meeting notes, project brief or status update;
+the team-page shapes leave unknown details as [placeholders] rather than inventing them. Text arrives in the shared document marked as pending (a violet wash) until the person who
 asked keeps or discards it; the whole exchange is one undo step for them. If they leave before
 deciding, anyone who can edit the page can keep or remove what was written. Pending marking
 never reaches exports, search or published pages.
@@ -224,13 +243,61 @@ rest of its row. The setting is the property's own `config.ai` (`src/ai/autofill
 queued in chunks of ten and arrives through the database's live updates. "Update automatically"
 refills a row a couple of minutes after it changes. The model reads the row's title, its other
 properties and a capped slice of the page, and never the AI properties themselves, which is what
-makes "has this row changed?" a stable question (`ai_autofill_state` holds the hash). Answers
-are checked before they are written: a select only takes an existing option unless "Add new
-options" is on, and malformed dates, numbers and links are dropped.
+makes "has this row changed?" a stable question (`ai_autofill_state` holds a hash per AI
+property, so filling one never makes another look out of date). Answers are checked before they
+are written: a select only takes an existing option unless "Add new options" is on, matched
+ignoring case, spacing and accents, so rows filled side by side share one new option rather than
+each making their own; dates in common written forms and numbers such as "1,200" or "$40" are
+normalised; anything that still doesn't fit is dropped.
 
 In the formula editor, describing a formula returns one that has already been compiled with the
 real parser and typechecker; a formula that does not compile is sent back to the model once with
-the error, and never shown to the person.
+the error, and never shown to the person. Asking what is wrong with a formula sends its current
+compile error along with it.
+
+### AI filters
+
+In a view's Filter menu, a sentence such as "my open tasks due this week, most urgent first"
+becomes ordinary filters and sorts the person can see and edit. The model is shown the data
+source's properties with the operators each type allows, the option and status-group names, and
+the relative dates the filter engine understands; its answer is mapped back onto real property
+and option ids, and anything that doesn't fit (an unknown property, an operator the type doesn't
+have, an option that doesn't exist) is dropped and listed rather than guessed. Only what the
+sentence mentions is replaced, it is applied like a manual change, and Undo restores both
+filters and sorts.
+
+### Describe your database
+
+The templates gallery offers "Describe your database": a sentence becomes a proposed database
+(title, icon, typed properties with options, status groups, a first view, a few example rows)
+shown in the same live preview the templates use, and refined by describing changes. The
+proposal is an ordinary template spec, so creating it goes through the same builder and
+permission checks as a template. Every field the model returns is validated, and the spec is
+validated again when the browser sends it back to be created.
+
+## Understanding a page
+
+**Summarise changes**, in page history, explains what changed between the version on screen and
+the one before it. The model is sent a compact list of added, removed and edited blocks (with
+before and after text, capped), never two whole pages; identical versions and formatting-only
+changes are answered without a model call.
+
+**Summarise thread**, on a comment thread of four or more comments, says what was raised, what
+was decided, what is still open and who is waiting on whom. The thread is loaded on the server
+from what is on the page, and the summary is shown, not saved as a comment.
+
+Both need view access to the page, as history and comments do; guests get them only on pages
+they can edit, as with the writing tools.
+
+## Grafana queries
+
+Each query in a Grafana block can be described ("95th percentile latency by route") or changed
+("split by status code"). The model sees the data source's real metric names, cut down to those
+that match the request, and the label names of the closest few, read through the same cached
+Grafana paths the query builder's autocomplete uses. Nothing unchecked is shown: a query that
+names a metric the data source doesn't have, or that Grafana rejects when it is run once as an
+instant query, goes back to the model with the reason, once. The answer lands in the builder
+when the builder can show it, otherwise as code, with Undo.
 
 ## Setting it up
 
@@ -281,7 +348,8 @@ or `[[tool:NAME {"arg":1}]]` in a prompt to steer it.
 | `src/server/ai/usage.ts`, `complete.ts`, `catalog.ts`, `secrets.ts` | metering, single-shot generation and streaming, the catalog, sealed credentials |
 | `src/server/ai/agent/` | the agent loop and its built-in tools |
 | `src/server/ai/agents/`, `connections/`, `mcp/` | custom agents and their triggers, connected tools, the MCP client |
-| `src/server/ai/autofill.ts`, `formula-help.ts`, `writing.ts`, `images.ts` | databases and the editor |
+| `src/server/ai/autofill.ts`, `formula-help.ts`, `view-filter.ts`, `database-draft*.ts` | databases |
+| `src/server/ai/writing.ts`, `images.ts`, `summaries.ts`, `promql-help.ts` | the editor, history, comments and Grafana blocks |
 | `src/ui/ai/` | the mark, the prompt box, the markdown renderer, the model picker, and each feature's interface |
 | `src/ui/styles/ai.css`, `--ai*` in `src/ui/tokens.css` | the look and motion every AI surface shares |
 | `drizzle/0023_ai.sql` onward | `workspace_ai`, `ai_usage_daily`, `ai_threads`, `ai_messages`, `ai_runs`, `ai_actions`, `ai_agents`, `ai_skills`, `ai_connections`, `ai_autofill_state` |
