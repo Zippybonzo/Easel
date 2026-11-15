@@ -1461,3 +1461,71 @@ describe("guidance and size", () => {
     }
   });
 });
+
+describe("add_rows and update_rows: person values", () => {
+  const ownerOf = async (db: string, title: string) => {
+    const [prop] = await rows<{ id: string }>(
+      env,
+      "SELECT id FROM properties WHERE database_id = ? AND name = 'Owner'",
+      [db],
+    );
+    return valueIn(await rowId(db, title), prop!.id);
+  };
+
+  it("takes names, @handles and “me”, and never empties a cell over a name it can't place", async () => {
+    await env.DB.prepare("UPDATE users SET global_name = 'Ada Lovelace' WHERE id = 'ada'").run();
+    const c = await ctx("kit");
+    const db = JSON.parse(
+      (
+        await createDatabaseTool.run(
+          { title: "Tasks", properties: [{ name: "Owner", type: "person" }] },
+          c,
+        )
+      ).content,
+    ).id;
+    const out = JSON.parse(
+      (
+        await addRowsTool.run(
+          {
+            database_id: db,
+            rows: [
+              { Name: "One", Owner: "ada lovelace" },
+              { Name: "Two", Owner: "me and @boss" },
+              { Name: "Three", Owner: "Zed" },
+            ],
+          },
+          c,
+        )
+      ).content,
+    );
+    expect(await ownerOf(db, "One")).toEqual(["ada"]);
+    expect(await ownerOf(db, "Two")).toEqual(["kit", "boss"]);
+    expect(JSON.stringify(out)).toContain("no active member called “Zed”");
+
+    const one = await rowId(db, "One");
+    const res = await updateRowsTool.run(
+      { database_id: db, updates: [{ row_id: one, values: { Owner: "Zed" } }] },
+      c,
+    );
+    expect(res.content).toContain("Zed");
+    // A name that matches nobody leaves the owner as it was.
+    expect(await ownerOf(db, "One")).toEqual(["ada"]);
+  });
+
+  it("asks for a handle when two members share a name", async () => {
+    await env.DB.prepare("UPDATE users SET global_name = 'Sam' WHERE id IN ('ada', 'boss')").run();
+    const c = await ctx("kit");
+    const db = JSON.parse(
+      (
+        await createDatabaseTool.run(
+          { title: "Tasks", properties: [{ name: "Owner", type: "person" }] },
+          c,
+        )
+      ).content,
+    ).id;
+    const out = await addRowsTool.run({ database_id: db, rows: [{ Name: "X", Owner: "Sam" }] }, c);
+    expect(out.content).toContain("more than one member is called “Sam”");
+    expect(out.content).toContain("@ada");
+    expect(out.content).toContain("@boss");
+  });
+});

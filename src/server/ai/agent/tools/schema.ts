@@ -925,6 +925,8 @@ export function relationTokens(raw: unknown): string[] {
 export function valuesFromText(
   props: PropertyDTO[],
   input: unknown,
+  /** Workspace members, for person properties (see `peopleIndex`). Without it they can't be set. */
+  people?: PeopleIndex,
 ): {
   values: Record<string, unknown>;
   title: string | null;
@@ -958,6 +960,18 @@ export function valuesFromText(
       problems.push(`“${prop.name}” is computed`);
       continue;
     }
+    if (prop.type === "person") {
+      if (!people) {
+        problems.push(`can’t set people for ${prop.name} here`);
+        continue;
+      }
+      const found = resolvePeople(people, text);
+      problems.push(...found.problems.map((p) => `${prop.name}: ${p}`));
+      // A cell where no name resolved is left alone rather than emptied: "Sam" mistyped must
+      // not clear who it was assigned to.
+      if (found.ids.length || !text.trim()) values[prop.id] = found.ids;
+      continue;
+    }
     if (prop.type === "multi_select") {
       const wanted = text
         .split(",")
@@ -975,6 +989,75 @@ export function valuesFromText(
     else values[prop.id] = parsed;
   }
   return { values, title, relations, problems };
+}
+
+/** Active members of a workspace, for turning names in a row's person cells into user ids. */
+export type PeopleIndex = {
+  /** The person the run acts for: what "me" means. */
+  actorId: string;
+  members: { id: string; username: string; name: string | null }[];
+};
+
+const MAX_MEMBERS = 5000;
+
+/** Loads the index once per tool call, and only when a person property is involved. */
+export async function peopleIndex(
+  ctx: Pick<ToolContext, "workspaceId" | "actor">,
+): Promise<PeopleIndex> {
+  const members = await all<{ id: string; username: string; name: string | null }>(
+    `SELECT u.id, u.username, u.global_name AS name FROM workspace_members m
+       JOIN users u ON u.id = m.user_id
+      WHERE m.workspace_id = ? AND m.status = 'active' LIMIT ${MAX_MEMBERS}`,
+    [ctx.workspaceId],
+  );
+  return { actorId: ctx.actor.user.id, members };
+}
+
+/** The index only if one of these properties is a person property; otherwise no query. */
+export const peopleFor = (
+  props: PropertyDTO[],
+  ctx: Pick<ToolContext, "workspaceId" | "actor">,
+): Promise<PeopleIndex | undefined> =>
+  props.some((p) => p.type === "person") ? peopleIndex(ctx) : Promise.resolve(undefined);
+
+/**
+ * "Sam, @ada, me" → user ids. A name matches a member's display name or handle exactly, ignoring
+ * case and accents; a name two members share, or nobody has, is a problem, never a guess.
+ */
+export function resolvePeople(
+  people: PeopleIndex,
+  text: string,
+): { ids: string[]; problems: string[] } {
+  const ids: string[] = [];
+  const problems: string[] = [];
+  const tokens = text
+    .split(/[,;]|\band\b/i)
+    .map((t) => t.trim().replace(/^@/, ""))
+    .filter(Boolean)
+    .slice(0, 20);
+  for (const token of tokens) {
+    const folded = foldName(token);
+    if (folded === "me" || folded === "myself") {
+      if (people.members.some((m) => m.id === people.actorId)) ids.push(people.actorId);
+      continue;
+    }
+    const byId = people.members.find((m) => m.id === token);
+    const matches = byId
+      ? [byId]
+      : people.members.filter(
+          (m) => foldName(m.username) === folded || (m.name && foldName(m.name) === folded),
+        );
+    if (matches.length === 1) ids.push(matches[0]!.id);
+    else if (matches.length > 1)
+      problems.push(
+        `more than one member is called “${token}” (${matches
+          .slice(0, 4)
+          .map((m) => `@${m.username}`)
+          .join(", ")}); use their @handle`,
+      );
+    else problems.push(`no active member called “${token}”`);
+  }
+  return { ids: [...new Set(ids)], problems };
 }
 
 const ULID = /^[0-9A-Z]{26}$/;

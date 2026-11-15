@@ -10,6 +10,7 @@ import type { AgentTool, ToolContext } from "../types";
 import { ToolError, pageUrl, requirePageAccess, requireParent } from "./access";
 import {
   MAX_PROPERTIES,
+  type PeopleIndex,
   type PropertiesPlan,
   SPEC_TYPES,
   type TargetInfo,
@@ -18,6 +19,7 @@ import {
   applyViews,
   lookupLinkedRows,
   mirrorStandIn,
+  peopleIndex,
   planProperties,
   planView,
   propertySpecItem,
@@ -118,6 +120,8 @@ async function planStructure(
   const problems: string[] = [];
   const notes: string[] = [];
   const bad = (text: string) => problems.push(text);
+  // Person cells are checked against the members now, so a wrong name fails the plan, not a row.
+  const people = await peopleIndex(ctx);
 
   const rootTitle = str(args.title, 300);
   if (!rootTitle) bad("the root page needs a title");
@@ -309,7 +313,7 @@ async function planStructure(
       );
     const rows: RowPlan[] = [];
     rawRows.slice(0, LIMITS.rowsPerDatabase).forEach((input, i) => {
-      const parsed = valuesFromText(checked ? properties.props : [titleStandIn()], input);
+      const parsed = valuesFromText(checked ? properties.props : [titleStandIn()], input, people);
       const at = `${label}, row ${i + 1}${parsed.title ? ` (${quote(parsed.title)})` : ""}`;
       if (!parsed.title) bad(`${at} has no Name`);
       if (checked) for (const p of parsed.problems) bad(`${at}: ${p}`);
@@ -345,7 +349,7 @@ async function planStructure(
   for (const d of planned.filter((x) => x.checked)) {
     for (const [index, row] of d.rows.entries()) {
       const at = `database ${quote(d.title)}, row ${index + 1} (${quote(row.title)})`;
-      for (const cell of valuesFromText(d.properties.props, row.input).relations) {
+      for (const cell of valuesFromText(d.properties.props, row.input, people).relations) {
         const key = String(cell.prop.config?.targetDatabaseId ?? "");
         if (!cell.tokens.length) continue;
         if (cell.prop.config?.limit === "single" && cell.tokens.length > 1)
@@ -563,7 +567,7 @@ export const buildStructureTool: AgentTool = {
             d.views,
             actorId,
           );
-      await seedRows(plan, ids, counts, actorId);
+      await seedRows(plan, ids, counts, actorId, await peopleIndex(ctx));
 
       // Page bodies last: the structure is whole by the time they fill in.
       const bodies = [
@@ -613,6 +617,7 @@ async function seedRows(
   ids: Map<string, string>,
   counts: Map<string, { properties: number; views: number; rows: number }>,
   actorId: string,
+  people: PeopleIndex,
 ) {
   const refOf = new Map([...ids].map(([ref, id]) => [id, ref]));
   const rowIds = new Map<string, Map<string, string>>();
@@ -632,7 +637,7 @@ async function seedRows(
     realProps.set(d.ref, props);
     const byTitle = new Map<string, string>();
     for (const [index, row] of d.rows.entries()) {
-      const parsed = valuesFromText(props, row.input);
+      const parsed = valuesFromText(props, row.input, people);
       const created = await createRow({
         databaseId,
         actorId,

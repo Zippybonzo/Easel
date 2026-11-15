@@ -31,6 +31,7 @@ import {
   type TargetInfo,
   applyProperties,
   applyViews,
+  peopleFor,
   planProperties,
   planView,
   propertySpecs,
@@ -588,11 +589,12 @@ async function addRows(databaseId: string, input: unknown, ctx: ToolContext) {
   if (!rows.length) return { count: 0, problems: [] as string[], ids: [] as string[] };
   const props = await loadProperties(databaseId);
   const map = new Map(props.map((p) => [p.id, p]));
+  const people = await peopleFor(props, ctx);
   const problems: string[] = [];
   const ids: string[] = [];
   let failure: unknown = null;
   for (const row of rows) {
-    const parsed = valuesFromText(props, row);
+    const parsed = valuesFromText(props, row, people);
     problems.push(...parsed.problems);
     const linked = await resolveRelationCells(ctx, parsed.relations, { databaseId, props: map });
     problems.push(...linked.problems);
@@ -742,6 +744,7 @@ export const updateRowsTool: AgentTool = {
     });
     const props = await loadProperties(page.id);
     const map = new Map(props.map((p) => [p.id, p]));
+    const people = await peopleFor(props, ctx);
     const problems: string[] = [];
     let changed = 0;
     for (const update of updates) {
@@ -751,7 +754,7 @@ export const updateRowsTool: AgentTool = {
         problems.push(`can’t edit row ${rowId}`);
         continue;
       }
-      const parsed = valuesFromText(props, update.values);
+      const parsed = valuesFromText(props, update.values, people);
       problems.push(...parsed.problems);
       const linked = await resolveRelationCells(ctx, parsed.relations, {
         databaseId: page.id,
