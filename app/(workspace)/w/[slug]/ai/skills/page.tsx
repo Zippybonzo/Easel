@@ -1,6 +1,7 @@
 import { workspacePath } from "@/lib/paths";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { SkillsScreen } from "@/ui/ai/agent/skills";
+import { AiHubScreen } from "@/ui/ai/hub/screen";
 import { PageChrome } from "@/ui/app/shell";
 import { Suspense } from "react";
 
@@ -18,9 +19,11 @@ export default async function SkillsPage() {
         ]}
         meta={null}
       />
-      <Suspense fallback={null}>
-        <SkillsScreen />
-      </Suspense>
+      <AiHubScreen>
+        <Suspense fallback={null}>
+          <SkillsScreen />
+        </Suspense>
+      </AiHubScreen>
     </>
   );
 }

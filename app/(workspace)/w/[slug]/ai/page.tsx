@@ -3,6 +3,7 @@ import { recentPages } from "@/server/db/queries/pages";
 import { filterVisiblePageIds } from "@/server/permissions";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { AgentHub } from "@/ui/ai/agent/hub";
+import { AiHubScreen } from "@/ui/ai/hub/screen";
 import { PageChrome } from "@/ui/app/shell";
 
 export const metadata = { title: "Easel Agent" };
@@ -28,13 +29,15 @@ export default async function AgentHubPage() {
         ]}
         meta={null}
       />
-      <AgentHub
-        firstName={name}
-        recent={recent
-          .filter((r) => visible.has(r.id) && r.title && r.kind !== "database")
-          .slice(0, 3)
-          .map((r) => ({ id: r.id, title: r.title as string }))}
-      />
+      <AiHubScreen width="narrow">
+        <AgentHub
+          firstName={name}
+          recent={recent
+            .filter((r) => visible.has(r.id) && r.title && r.kind !== "database")
+            .slice(0, 3)
+            .map((r) => ({ id: r.id, title: r.title as string }))}
+        />
+      </AiHubScreen>
     </>
   );
 }

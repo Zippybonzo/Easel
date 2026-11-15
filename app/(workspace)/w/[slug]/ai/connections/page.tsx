@@ -1,7 +1,7 @@
 import { workspacePath } from "@/lib/paths";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { ConnectionsList } from "@/ui/ai/connections/list";
-import { Screen } from "@/ui/app/screen";
+import { AiHubScreen } from "@/ui/ai/hub/screen";
 import { PageChrome } from "@/ui/app/shell";
 
 export const metadata = { title: "Connected tools" };
@@ -20,9 +20,9 @@ export default async function ConnectionsPage() {
         ]}
         meta={null}
       />
-      <Screen>
+      <AiHubScreen width="default">
         <ConnectionsList />
-      </Screen>
+      </AiHubScreen>
     </>
   );
 }

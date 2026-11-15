@@ -1,7 +1,7 @@
 import { workspacePath } from "@/lib/paths";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { AgentsGallery } from "@/ui/ai/agents/gallery";
-import { Screen } from "@/ui/app/screen";
+import { AiHubScreen } from "@/ui/ai/hub/screen";
 import { PageChrome } from "@/ui/app/shell";
 
 export const metadata = { title: "Custom agents" };
@@ -20,9 +20,9 @@ export default async function AgentsPage() {
         ]}
         meta={null}
       />
-      <Screen>
+      <AiHubScreen width="wide">
         <AgentsGallery />
-      </Screen>
+      </AiHubScreen>
     </>
   );
 }
