@@ -107,6 +107,14 @@ Two bills: Cloudflare, and tokens.
   is capped, and agent runs are capped by steps and can be capped by cost.
 - Multi-step agent runs ask for provider prompt caching and keep the system prompt and tool list
   byte-stable across steps so the cache is hit.
+- Rarely used tools are deferred. A run is sent its everyday tools in full (search, read, create
+  and edit pages, query and change rows, calculate) and a one-line menu of the rest; the model
+  loads what it needs with `load_tools`, or simply calls one, which loads it then and there.
+  Tools a conversation already used, and ones a run plainly needs (reading links in research,
+  commenting in a mention, messaging in a watch), are loaded from the start. Connected tools are
+  deferred once a run has more than four. That cuts the tool definitions a step carries to
+  about a third (a default chat goes from about 9,200 tokens to 2,500), and a step that loads
+  tools appends them after the rest, so it costs one prompt-cache miss and no more.
 - Autofill makes one call per row for all of that row's AI properties, and only sends a row again
   when a hash of what the model would read has changed.
 - The monthly budget set by the platform admin is enforced before every call. Costs come from

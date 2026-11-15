@@ -216,10 +216,8 @@ function loadToolsTool(loader: ToolLoader): AgentTool {
       additionalProperties: false,
     },
     kind: "read",
-    label: (args) =>
-      Array.isArray(args.names) && args.names.length
-        ? `Loading ${list(args.names.filter((n) => typeof n === "string").slice(0, 4))}`
-        : "Loading tools",
+    // People see the step, not the tool names: it's housekeeping, said as such.
+    label: () => "Getting the right tools ready",
     run: async (args) => {
       const names = Array.isArray(args.names)
         ? args.names.filter((n): n is string => typeof n === "string").slice(0, 40)
