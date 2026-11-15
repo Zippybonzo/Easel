@@ -33,6 +33,7 @@ import { Selection } from "@tiptap/pm/state";
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "@blocknote/core/fonts/inter.css";
 import "@blocknote/shadcn/style.css";
+import { useAi } from "@/ai/context";
 import { type SchemaSource, describeSchema, normaliseBlocks } from "@/lib/block-schema";
 import { apiGet } from "@/lib/fetcher";
 import { isMac } from "@/lib/keyboard";
@@ -55,6 +56,10 @@ import {
 } from "@/ui/context-menu";
 import { PageBodySkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
+import { renderCollabCursor } from "./ai/cursors";
+import { AiLayer } from "./ai/layer";
+import { aiExtension } from "./ai/plugin";
+import { AskAiButton, EditImageButton } from "./ai/toolbar";
 import { blockMarqueeExtension, marqueeBlocks, selectCaretBlocks } from "./block-marquee";
 import { BlockMarqueeLayer } from "./block-marquee-layer";
 import { copyBlockLink } from "./block-menu";
@@ -154,6 +159,16 @@ const dictionary = {
       file: "Upload or embed a file",
       pdf: "Upload or embed a PDF",
     },
+  },
+};
+
+/** With the writing tools on, an empty line says Space opens them, as Notion's does. */
+const aiDictionary = {
+  ...dictionary,
+  placeholders: {
+    ...dictionary.placeholders,
+    default: "Press 'space' for AI, '/' for commands",
+    emptyDocument: "Press 'space' for AI, '/' for commands",
   },
 };
 
@@ -324,6 +339,8 @@ function CollaborativeEditor({
 }) {
   const { openPanel } = useShell();
   const { theme } = useTheme();
+  const ai = useAi();
+  const aiWriting = ai.can("writing") && editable;
   const { toast } = useToast();
   // A comment that @-mentions someone who can't open the page says so, and offers to share it.
   const mentioned = useRef<{ id: string; name: string }[]>([]);
@@ -373,10 +390,11 @@ function CollaborativeEditor({
       pageId,
       teamspaceId,
       userId: user.id,
+      userName: user.name,
       doc: provider.doc,
       awareness: provider.awareness,
     }),
-    [pageId, teamspaceId, user.id, provider],
+    [pageId, teamspaceId, user.id, user.name, provider],
   );
   const fragment = useMemo(() => provider.doc.getXmlFragment("document"), [provider]);
 
@@ -396,12 +414,13 @@ function CollaborativeEditor({
     {
       schema: easelSchemaWithColumns,
       dropCursor: multiColumnDropCursor,
-      dictionary,
+      dictionary: aiWriting ? aiDictionary : dictionary,
       collaboration: {
         provider: provider as any,
         fragment,
         user: { name: user.name, color: user.color },
         showCursorLabels: "activity",
+        renderCursor: renderCollabCursor as any,
       },
       comments: { threadStore: threadStore as any },
       resolveUsers,
@@ -475,6 +494,7 @@ function CollaborativeEditor({
         markdownShortcutsExtension(),
         blockMarqueeExtension(),
         tableEditingExtension(),
+        aiExtension(provider.awareness),
       ],
     },
     [pageId],
@@ -578,6 +598,15 @@ function CollaborativeEditor({
     };
   }, [editor, pageId]);
 
+  const aiSlash = useMemo(
+    () => ({
+      writing: ai.can("writing"),
+      blocks: ai.can("blocks"),
+      images: ai.can("images"),
+      customAgents: ai.can("customAgents"),
+    }),
+    [ai],
+  );
   const slashItems = useMemo(
     () =>
       editor
@@ -585,9 +614,10 @@ function CollaborativeEditor({
             pageId,
             teamspaceId,
             onError: (message) => toast(message, { tone: "error" }),
+            ai: Object.values(aiSlash).some(Boolean) ? aiSlash : undefined,
           })
         : [],
-    [editor, pageId, teamspaceId, toast],
+    [editor, pageId, teamspaceId, toast, aiSlash],
   );
 
   const FilePanel = useMemo(() => createFilePanel({ teamspaceId }), [teamspaceId]);
@@ -939,6 +969,8 @@ function CollaborativeEditor({
                     floatingOptions={toolbarFloatingOptions}
                     formattingToolbar={() => (
                       <FormattingToolbar>
+                        <AskAiButton key="askAiButton" />
+                        <EditImageButton key="editImageAiButton" />
                         <TurnIntoButton key="turnIntoButton" />
                         <FileCaptionButton key="fileCaptionButton" />
                         <FileOnlyReplaceButton key="fileReplaceButton" />
@@ -957,6 +989,7 @@ function CollaborativeEditor({
                       </FormattingToolbar>
                     )}
                   />
+                  <AiLayer editor={editor} pageId={pageId} readOnly={readOnly} />
                 </BlockNoteView>
               </div>
             </ContextMenuTrigger>

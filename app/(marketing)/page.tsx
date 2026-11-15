@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const TITLE = "Easel · Pages, databases and forms you host yourself";
 const DESCRIPTION =
-  "An open source workspace for pages, databases, forms and realtime collaboration. Self-hosted on your own Cloudflare account, with no AI features.";
+  "An open source workspace for pages, databases, forms and realtime collaboration. Self-hosted on your own Cloudflare account, with AI that stays off until you turn it on.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const h = await headers();

@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { AiMark } from "@/ui/ai";
 import {
   Activity,
   Building2,
@@ -14,12 +15,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
+/** The AI mark drawn like the console's other icons: one colour, sized by the nav. */
+const AiIcon = ({ size, className }: { size?: number; className?: string }) => (
+  <AiMark size={size} tone="current" className={className} />
+);
+
 const ITEMS = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/admin/requests", label: "Requests", icon: Inbox, badge: true },
   { href: "/admin/workspaces", label: "Workspaces", icon: Building2 },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/admins", label: "Admins", icon: ShieldCheck },
+  { href: "/admin/ai", label: "AI", icon: AiIcon },
   { href: "/admin/audit", label: "Audit log", icon: ScrollText },
   { href: "/admin/jobs", label: "Jobs", icon: Activity },
 ];

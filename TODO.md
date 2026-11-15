@@ -262,4 +262,4 @@ Notion-fidelity pass. `[ ]` open, `[x]` done.
 - The repo had no `drizzle/meta/0000_snapshot.json`, so `db:generate` could not diff and emitted
   a full re-create. `0001_page_description.sql` was replaced with the correct `ALTER TABLE`, and
   `0001_snapshot.json` now describes the whole schema so future generates diff properly.
-- No AI features (`pnpm audit:no-ai` enforces it).
+- AI is optional and goes through OpenRouter only (`pnpm audit:ai` enforces the boundary; see docs/ai.md).

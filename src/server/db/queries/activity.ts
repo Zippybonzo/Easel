@@ -62,6 +62,8 @@ export async function recordActivity(input: {
     ],
   );
   await webhookFromActivity(input);
+  // A cached Map read unless some custom agent listens for page or comment events.
+  await (await import("../../ai/agents/events")).agentEventFromActivity(input);
 }
 
 export async function pageActivity(pageId: string, limit = 50) {

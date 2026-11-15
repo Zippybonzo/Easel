@@ -1,3 +1,5 @@
+import { AiProvider } from "@/ai/context";
+import { resolveAi, toClientState } from "@/server/ai/config";
 import { getAuth } from "@/server/auth/current-user";
 import { unreadCount } from "@/server/db/queries/notifications";
 import { sidebarTree } from "@/server/db/queries/sidebar";
@@ -21,10 +23,12 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   }
   if (!ctx) redirect("/welcome");
 
-  const [tree, unread, viewer] = await Promise.all([
+  const [tree, unread, viewer, ai] = await Promise.all([
     sidebarTree(ctx),
     unreadCount(auth.user.id, ctx.workspace.id),
     viewerFormat(auth.user.id, ctx.workspace.settingsJson.startWeekOn),
+    // One row read, cached in the isolate; without it every AI affordance would flash in late.
+    resolveAi(ctx.workspace.id, ctx.role),
   ]);
 
   const name = auth.user.globalName || auth.user.username;
@@ -54,7 +58,9 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       initialUnread={unread}
     >
       <RememberWorkspace name={ctx.workspace.name} />
-      <Shell tree={tree}>{children}</Shell>
+      <AiProvider initial={toClientState(ai)}>
+        <Shell tree={tree}>{children}</Shell>
+      </AiProvider>
     </WorkspaceProvider>
   );
 

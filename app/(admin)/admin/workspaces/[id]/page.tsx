@@ -1,6 +1,8 @@
 import { listAudit } from "@/server/admin/audit";
 import { adminOrNotFound } from "@/server/admin/guard";
 import { getAdminWorkspace } from "@/server/admin/workspaces";
+import { adminWorkspaceAi } from "@/server/ai/admin";
+import { WorkspaceAiControls } from "@/ui/admin/ai/workspace-ai-controls";
 import { AuditTable } from "@/ui/admin/audit-table";
 import {
   Badge,
@@ -25,9 +27,10 @@ export const metadata = { title: "Workspace" };
 export default async function WorkspaceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   await adminOrNotFound();
   const { id } = await params;
-  const [detail, audit] = await Promise.all([
+  const [detail, audit, ai] = await Promise.all([
     getAdminWorkspace(id),
     listAudit({ workspaceId: id, limit: 10 }),
+    adminWorkspaceAi(id),
   ]);
   const { workspace: ws, usage, quotas, members, live } = detail;
   const latest = usage[usage.length - 1];
@@ -199,6 +202,8 @@ export default async function WorkspaceDetailPage({ params }: { params: Promise<
           <p className="text-[13px] text-[var(--text-secondary)]">No active members.</p>
         )}
       </Section>
+
+      <WorkspaceAiControls workspaceId={ws.id} initial={ai} />
 
       <WorkspaceControls
         key={`${ws.updatedAt}`}

@@ -38,8 +38,19 @@ const EMBED_TIMEOUT = 8000;
 
 export async function handleJob(job: Job): Promise<void> {
   switch (job.type) {
-    case "index_page":
-      return void (await indexPage(job.pageId));
+    case "index_page": {
+      await indexPage(job.pageId);
+      // A page's body changed: if it is a row with automatic AI properties, refill it later.
+      const { noteRowChanged } = await import("../ai/autofill");
+      await noteRowChanged(job.pageId);
+      // Costs a cached Map read unless some agent listens for page changes.
+      const { agentEventFromPageText } = await import("../ai/agents/events");
+      return agentEventFromPageText(job.pageId);
+    }
+    case "agent_run": {
+      const { handleAgentRunJob } = await import("../ai/agents/jobs");
+      return handleAgentRunJob(job);
+    }
     case "sync_file_refs":
       return handleSyncFileRefs(job);
     case "maybe_version":
@@ -108,6 +119,10 @@ export async function handleJob(job: Job): Promise<void> {
     case "base_sync": {
       const { handleBaseSyncJob } = await import("../bases/connectors/sync");
       return handleBaseSyncJob(job);
+    }
+    case "ai_autofill": {
+      const { handleAutofillJob } = await import("../ai/autofill");
+      return handleAutofillJob(job);
     }
     default:
       return;

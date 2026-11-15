@@ -82,6 +82,7 @@ import {
 } from "@/ui/icons";
 import type { DefaultReactSuggestionItem } from "@blocknote/react";
 import type { ReactNode } from "react";
+import { type AiSlashFeatures, aiSlashItems } from "./ai/slash";
 import { markFreshBlock } from "./blocks/editor-context";
 import { tabsBlock } from "./blocks/tabs-block";
 import { EMBED_PROVIDERS, type EmbedProvider } from "./embed-url";
@@ -99,6 +100,7 @@ export type SlashItem = DefaultReactSuggestionItem & {
 export const GROUPS = {
   suggested: "Suggested",
   basic: "Basic blocks",
+  ai: "AI",
   media: "Media",
   database: "Database",
   advanced: "Advanced blocks",
@@ -235,6 +237,8 @@ export function buildSlashItems(
     pageId: string;
     teamspaceId: string | null;
     onError?: (message: string) => void;
+    /** AI features this person can use here; none when absent. */
+    ai?: AiSlashFeatures;
   },
 ): SlashItem[] {
   const items: SlashItem[] = [];
@@ -440,6 +444,9 @@ export function buildSlashItems(
           content: [],
         }),
     );
+
+  if (context.ai)
+    for (const item of aiSlashItems(editor, context.ai)) items.push(item as unknown as SlashItem);
 
   add(
     "image",

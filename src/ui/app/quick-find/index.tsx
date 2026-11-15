@@ -1,5 +1,6 @@
 "use client";
 
+import { useAi } from "@/ai/context";
 import { cn } from "@/lib/cn";
 import { apiGet, apiPost } from "@/lib/fetcher";
 import { alt, isMac, mod } from "@/lib/keyboard";
@@ -7,6 +8,8 @@ import { workspacePath } from "@/lib/paths";
 import { readStorage, writeStorage } from "@/lib/storage";
 import { useIsMobile } from "@/lib/use-media-query";
 import type { HomeItem } from "@/server/search/home";
+import { ASK_VALUE, AskAnswer, continueInChat, looksLikeQuestion } from "@/ui/ai/agent/ask";
+import { AiMark } from "@/ui/ai/mark";
 import { Filter, Loader2, Search, SquareTerminal } from "@/ui/icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
@@ -108,6 +111,8 @@ export function QuickFind({
   const { toast } = useToast();
   const isMobile = useIsMobile();
 
+  const ai = useAi();
+  const [asking, setAsking] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [filters, setFilters] = useState<SearchFilters>(EMPTY_SEARCH);
   /** The filters in the order they were set, so Backspace takes off the latest. */
@@ -533,7 +538,10 @@ export function QuickFind({
   );
 
   const values = useMemo(() => sections.flatMap((s) => s.entries.map(entryValue)), [sections]);
-  const firstValue = values[0] ?? "";
+  // Ask in search: a question gets "Ask Easel Agent" as the first, highlighted row.
+  const askable = ai.can("qa") && !commandMode && !op && looksLikeQuestion(searchText);
+  const answering = askable && asking === searchText;
+  const firstValue = askable && !answering ? ASK_VALUE : (values[0] ?? "");
   const pageCount = sections.reduce(
     (n, s) => n + s.entries.filter((e) => e.type === "page").length,
     0,
@@ -857,6 +865,35 @@ export function QuickFind({
                     userMoved.current = true;
                   }}
                 >
+                  {askable ? (
+                    answering ? (
+                      <AskAnswer
+                        question={searchText}
+                        onNavigate={(url) => {
+                          onOpenChange(false);
+                          router.push(url);
+                        }}
+                        onContinue={() => {
+                          onOpenChange(false);
+                          continueInChat(searchText);
+                        }}
+                      />
+                    ) : (
+                      <Command.Group className={groupClass}>
+                        <Command.Item
+                          value={ASK_VALUE}
+                          onSelect={() => setAsking(searchText)}
+                          className="flex h-9 cursor-default items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-primary)] data-[selected=true]:bg-[var(--bg-hover)]"
+                        >
+                          <AiMark size={16} />
+                          <span className="min-w-0 truncate">
+                            Ask Easel Agent:{" "}
+                            <span className="text-[var(--text-secondary)]">{searchText}</span>
+                          </span>
+                        </Command.Item>
+                      </Command.Group>
+                    )
+                  ) : null}
                   <ListStates
                     commandMode={commandMode}
                     operator={op ? { value: op.value, key: op.key } : null}

@@ -6,6 +6,9 @@ import {
   defaultStyleSpecs,
 } from "@blocknote/core";
 import { multiColumnDropCursor, withMultiColumn } from "@blocknote/xl-multi-column";
+import { AgentEmbed } from "./ai/agent-embed";
+import { AiBlock } from "./ai/ai-block";
+import { AiPendingStyle } from "./ai/pending-style";
 import {
   ActionButton,
   Bookmark,
@@ -66,13 +69,15 @@ export const easelSchema = BlockNoteSchema.create({
     grafana: GrafanaBlock(),
     tabs: Tabs(),
     tab: Tab(),
+    aiBlock: AiBlock(),
+    agentEmbed: AgentEmbed(),
   },
   inlineContentSpecs: {
     ...defaultInlineContentSpecs,
     mention: Mention,
     inlineEquation: InlineEquation,
   },
-  styleSpecs: { ...defaultStyleSpecs },
+  styleSpecs: { ...defaultStyleSpecs, aiPending: AiPendingStyle },
 });
 
 export const easelSchemaWithColumns = withMultiColumn(easelSchema);

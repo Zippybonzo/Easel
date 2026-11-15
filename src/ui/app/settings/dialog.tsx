@@ -1,8 +1,10 @@
 "use client";
 
+import { useAi } from "@/ai/context";
 import { cn } from "@/lib/cn";
 import { apiGet } from "@/lib/fetcher";
 import { useIsMobile } from "@/lib/use-media-query";
+import { AiMark } from "@/ui/ai";
 import { Avatar } from "@/ui/avatar";
 import {
   Bell,
@@ -32,6 +34,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ErrorBoundary } from "../../error-boundary";
 import { type CurrentUser, useWorkspace } from "../providers";
 import { AccountSettings, PreferencesSettings } from "./account";
+import { AiSettings } from "./ai";
 import { ConnectionsSettings } from "./connections";
 import { DeveloperSettings } from "./developer";
 import { EmojiSettings } from "./emoji";
@@ -69,6 +72,7 @@ export type TabId =
   | "emoji"
   | "developer"
   | "security"
+  | "ai"
   | "identity"
   | "jobs";
 
@@ -248,6 +252,29 @@ const TABS: Tab[] = [
     roles: ADMINS,
   },
   {
+    id: "ai",
+    label: "AI",
+    title: "AI",
+    group: "Admin",
+    icon: <AiMark size={16} tone="current" />,
+    description:
+      "Which AI features, models and permissions this workspace uses, and what it costs.",
+    keywords: [
+      "agent",
+      "models",
+      "budget",
+      "credits",
+      "usage",
+      "privacy",
+      "zero retention",
+      "instructions",
+      "activity",
+      "writing tools",
+      "autofill",
+    ],
+    roles: ADMINS,
+  },
+  {
     id: "identity",
     label: "Identity",
     group: "Admin",
@@ -344,7 +371,13 @@ export function SettingsDialog({
 }) {
   const { user } = useWorkspace();
   const isAdmin = user.role === "owner" || user.role === "admin";
-  const tabs = useMemo(() => tabsFor(user.role), [user.role]);
+  const aiState = useAi();
+  // With no provider key, or AI switched off for the whole Easel, nothing AI shows anywhere.
+  const aiExists = aiState.reason !== "not_configured" && aiState.reason !== "platform_off";
+  const tabs = useMemo(
+    () => tabsFor(user.role).filter((t) => t.id !== "ai" || aiExists),
+    [user.role, aiExists],
+  );
   const [tab, setTab] = useState<TabId>(() => resolveSettingsTab(initialTab, user.role));
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState<string | null>(null);
@@ -561,6 +594,8 @@ export function SettingsDialog({
         return <DeveloperSettings canManage={isAdmin} />;
       case "security":
         return <SecuritySettings canManage={isAdmin} />;
+      case "ai":
+        return <AiSettings canManage={isAdmin} />;
       case "identity":
         return data.ws?.workspace ? (
           <IdentitySettings

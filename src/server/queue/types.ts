@@ -76,9 +76,36 @@ export type Job =
       data: Record<string, unknown>;
     }
   | { type: "data_operation"; runId: string; databaseId: string }
+  | {
+      type: "agent_run";
+      agentId: string;
+      workspaceId: string;
+      source: "schedule" | "event" | "webhook" | "mention" | "manual" | "message";
+      /** Identifies this run: a retried or duplicated message with the same key runs once. */
+      runKey: string;
+      triggerId?: string;
+      /** Schedule runs: the `next_run_at` that made the agent due. */
+      scheduledFor?: string;
+      event?: import("../ai/agents/events").AgentEventData;
+      /** Webhook runs: the request body, as text, already size-capped. */
+      payload?: string;
+      /** Manual and mention runs: who asked (the run acts as them). */
+      userId?: string | null;
+      prompt?: string;
+      /** Message runs: who sent it, the text (data), and how far along the chain of messages this is. */
+      from?: { agentId: string; name: string; runId: string | null };
+      message?: string;
+      hops?: number;
+      /** Agents that have already run in this chain of messages, oldest first. */
+      chain?: string[];
+      originRunId?: string | null;
+      /** How many times the job has been put back because the agent was busy. */
+      attempt?: number;
+    }
   | import("../bases/automations/dispatch").BaseAutomationJob
   | import("../bases/automations/dispatch").BaseSyncJob
-  | import("../bases/formula-store").BaseFormulasJob;
+  | import("../bases/formula-store").BaseFormulasJob
+  | import("../ai/autofill").AutofillJob;
 
 export type JobType = Job["type"];
 
@@ -94,6 +121,8 @@ export const dedupKey = (job: Job): string | null => {
       return `shares:${job.pageId}`;
     case "automation":
       return `automation:${job.databaseId}:${job.pageId ?? ""}:${job.event}:${job.automationId ?? ""}:${job.signature ?? ""}`;
+    case "agent_run":
+      return `agent_run:${job.runKey}`;
     case "gc_files":
       return "gc_files";
     case "repeat_templates":
@@ -109,6 +138,8 @@ export const dedupWindowMs = (job: Job): number => {
       return 2000;
     case "maybe_version":
       return 60_000;
+    case "agent_run":
+      return 120_000;
     default:
       return 5000;
   }

@@ -2210,3 +2210,31 @@ html[data-easel-marquee] .bn-side-menu {
   transition: color var(--dur-hover) var(--ease-out);
 }
 /* ==== end motion ==== */
+
+/* AI blocks. Children (the generated content) sit flush under the header. */
+.easel-editor .bn-block-content[data-content-type="aiBlock"] {
+  position: relative;
+  width: 100%;
+}
+.easel-editor .bn-block-content[data-content-type="aiBlock"] + .bn-block-group {
+  margin-left: 0;
+}
+.easel-editor
+  .bn-block-content[data-content-type="aiBlock"]
+  + .bn-block-group
+  > .bn-block-outer::before {
+  display: none;
+}
+.easel-editor .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]) {
+  position: relative;
+  border-radius: 10px;
+  transition: box-shadow var(--dur-hover) var(--ease-out);
+}
+.easel-editor
+  .bn-editor[contenteditable="true"]
+  .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):hover,
+.easel-editor
+  .bn-editor[contenteditable="true"]
+  .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):focus-within {
+  box-shadow: 0 0 0 1px var(--ai-border);
+}

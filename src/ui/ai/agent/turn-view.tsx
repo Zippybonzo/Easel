@@ -1,0 +1,613 @@
+"use client";
+
+import { addSuggestions } from "@/ai/suggestions";
+import { cn } from "@/lib/cn";
+import {
+  AlertCircle,
+  Check,
+  ChevronRight,
+  Copy,
+  Database,
+  FilePlus,
+  FileText,
+  Globe,
+  Image as ImageIcon,
+  PenLine,
+  RotateCcw,
+  X,
+} from "@/ui/icons";
+import { Tooltip } from "@/ui/tooltip";
+import { useRouter } from "next/navigation";
+import { type ReactNode, memo, useCallback, useMemo, useState } from "react";
+import { AiMark, AiMarkdown, AiThinking } from "..";
+import { AgentAvatar } from "../agent-avatar";
+import type { AgentInfo } from "./conversation-store";
+import {
+  type AgentPart,
+  type AgentTurn,
+  type CiteSource,
+  type ToolStep,
+  type UserTurn,
+  turnText,
+} from "./parts";
+
+/**
+ * One turn of a conversation, drawn from its parts: streamed text, a compact timeline of what
+ * the agent did, cards for what it made or proposed, and its sources. The same component shows
+ * a reply as it arrives and as it was stored, so a reopened conversation looks the same.
+ */
+
+// ---------------------------------------------------------------------------------------------
+// The person's message
+
+export function UserMessage({ turn }: { turn: UserTurn }) {
+  const chips: ReactNode[] = [];
+  if (turn.skill)
+    chips.push(
+      <ContextChip key="skill" icon={<AiMark size={12} tone="current" />}>
+        {turn.skill.name}
+      </ContextChip>,
+    );
+  if (turn.page)
+    chips.push(
+      <ContextChip key="page" icon={<FileText size={14} />}>
+        {turn.page.title}
+      </ContextChip>,
+    );
+  for (const m of turn.mentions ?? [])
+    chips.push(
+      <ContextChip key={`m:${m.id}`} icon={<FileText size={14} />}>
+        {m.title}
+      </ContextChip>,
+    );
+  return (
+    <div className="flex flex-col items-end gap-1.5 ai-rise">
+      {chips.length || turn.mode === "research" ? (
+        <div className="flex max-w-[90%] flex-wrap justify-end gap-1">
+          {turn.mode === "research" ? (
+            <ContextChip icon={<Globe size={14} />}>Research</ContextChip>
+          ) : null}
+          {chips}
+        </div>
+      ) : null}
+      {turn.selection ? (
+        <blockquote className="max-w-[85%] border-l-2 border-[var(--ai-border)] pl-2 text-[13px] leading-[19px] text-[var(--text-secondary)] line-clamp-3">
+          {turn.selection}
+        </blockquote>
+      ) : null}
+      <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-[14px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[21px] text-[var(--text-primary)]">
+        {turn.text}
+      </div>
+    </div>
+  );
+}
+
+export function ContextChip({
+  icon,
+  children,
+  onRemove,
+  removeLabel,
+}: {
+  icon?: ReactNode;
+  children: ReactNode;
+  onRemove?: () => void;
+  removeLabel?: string;
+}) {
+  return (
+    <span className="inline-flex h-[22px] max-w-[220px] items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg-primary)] pl-1.5 pr-1.5 text-[12px] text-[var(--text-secondary)]">
+      {icon ? <span className="flex shrink-0 text-[var(--text-tertiary)]">{icon}</span> : null}
+      <span className="truncate">{children}</span>
+      {onRemove ? (
+        <button
+          type="button"
+          aria-label={removeLabel ?? "Remove"}
+          onClick={onRemove}
+          className="easel-tap-target -mr-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+        >
+          <X size={14} />
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tool steps
+
+const PAST: Record<string, string> = {
+  Searching: "Searched",
+  Reading: "Read",
+  Looking: "Looked",
+  Listing: "Listed",
+  Querying: "Queried",
+  Creating: "Created",
+  Editing: "Edited",
+  Renaming: "Renamed",
+  Changing: "Changed",
+  Moving: "Moved",
+  Suggesting: "Suggested",
+  Adding: "Added",
+  Updating: "Updated",
+  Notifying: "Notified",
+  Using: "Used",
+  Calling: "Called",
+  Asking: "Asked",
+  Sending: "Sent",
+  Running: "Ran",
+  Fetching: "Fetched",
+  Checking: "Checked",
+  Finding: "Found",
+  Writing: "Wrote",
+  Messaging: "Messaged",
+};
+
+/** "Searching for “x”" → "Searched for “x”"; tools that did not say keep their words. */
+export function pastTense(label: string): string {
+  const [first, ...rest] = label.split(" ");
+  const past = first ? PAST[first] : undefined;
+  return past ? [past, ...rest].join(" ") : label;
+}
+
+/** One line for a finished step: the detail usually says more than the label. */
+function stepLine(step: ToolStep): string {
+  if (step.state === "error") return `${step.label} · ${step.detail ?? "didn’t work"}`;
+  if (!step.detail) return pastTense(step.label);
+  // "Created “Plan”", "Added 3 rows": a detail that already reads as a sentence stands alone.
+  if (/^[A-Z][a-z]+ed\b|^Read\b|^Sent\b|^Notified\b/.test(step.detail)) return step.detail;
+  return `${pastTense(step.label)} · ${step.detail}`;
+}
+
+function StepIcon({ state }: { state: ToolStep["state"] }) {
+  if (state === "running")
+    return (
+      <span className="flex h-4 w-4 items-center justify-center">
+        <AiMark size={13} working tone="violet" />
+      </span>
+    );
+  if (state === "error")
+    return (
+      <span className="flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]">
+        <X size={14} />
+      </span>
+    );
+  return (
+    <span className="flex h-4 w-4 items-center justify-center text-[var(--text-tertiary)]">
+      <Check size={14} />
+    </span>
+  );
+}
+
+const ToolSteps = memo(function ToolSteps({
+  steps,
+  live,
+}: {
+  steps: ToolStep[];
+  live: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const running = steps.find((s) => s.state === "running");
+  const done = steps.filter((s) => s.state !== "running");
+  // One step needs no disclosure; several fold into a summary once they have finished.
+  if (steps.length === 1 || (running && done.length === 0)) {
+    const step = (running ?? steps[0]) as ToolStep;
+    return (
+      <div className="ai-rise flex min-h-6 items-center gap-1.5 text-[13px] text-[var(--text-secondary)]">
+        <StepIcon state={step.state} />
+        {step.state === "running" ? (
+          <span className="ai-shimmer truncate">{step.label}…</span>
+        ) : (
+          <span className="truncate">{stepLine(step)}</span>
+        )}
+      </div>
+    );
+  }
+  const summary = running
+    ? `${running.label}…`
+    : `${steps.length} steps · ${stepLine(steps[steps.length - 1] as ToolStep)}`;
+  return (
+    <div className="ai-rise text-[13px] text-[var(--text-secondary)]">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="easel-hover -ml-1 flex min-h-6 max-w-full items-center gap-1.5 rounded-[6px] px-1 outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+      >
+        {running ? <StepIcon state="running" /> : <StepIcon state="done" />}
+        <span className={cn("truncate", running && live && "ai-shimmer")}>{summary}</span>
+        <ChevronRight
+          size={14}
+          className={cn("easel-chevron shrink-0 text-[var(--text-tertiary)]", open && "rotate-90")}
+        />
+      </button>
+      {open ? (
+        <ol className="mt-0.5 ml-[7px] flex flex-col gap-0.5 border-l border-[var(--border)] pl-3 easel-fade">
+          {steps.map((step) => (
+            <li key={step.id} className="flex min-h-6 items-center gap-1.5">
+              <StepIcon state={step.state} />
+              <span className="truncate">
+                {step.state === "running" ? `${step.label}…` : stepLine(step)}
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </div>
+  );
+});
+
+// ---------------------------------------------------------------------------------------------
+// Cards
+
+const ARTIFACT_WORDS = {
+  page: "Page",
+  database: "Database",
+  row: "Row",
+  image: "Image",
+} as const;
+
+function ArtifactCard({
+  part,
+  onOpen,
+}: {
+  part: Extract<AgentPart, { type: "artifact" }>;
+  onOpen: (url: string) => void;
+}) {
+  const edited = part.url?.includes("edited=1");
+  const url = part.url?.replace(/[?&]edited=1/, "") ?? null;
+  const Icon =
+    part.kind === "database"
+      ? Database
+      : part.kind === "image"
+        ? ImageIcon
+        : edited
+          ? PenLine
+          : FilePlus;
+  return (
+    <button
+      type="button"
+      disabled={!url}
+      onClick={() => url && onOpen(url)}
+      className="ai-rise easel-hover group flex w-full items-center gap-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--bg-primary)] px-2.5 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+    >
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--ai-bg)] text-[16px] text-[var(--ai-text)]">
+        {part.icon ? (
+          <span className="text-[var(--emoji-ink)]">{part.icon}</span>
+        ) : (
+          <Icon size={16} />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14px] font-medium text-[var(--text-primary)]">
+          {part.title || "Untitled"}
+        </span>
+        <span className="block truncate text-[12px] text-[var(--text-secondary)]">
+          {edited
+            ? "Edited · the version before is in page history"
+            : part.kind === "image"
+              ? "Image added to the page"
+              : `${ARTIFACT_WORDS[part.kind]} created`}
+        </span>
+      </span>
+      <span className="shrink-0 text-[12px] text-[var(--text-tertiary)] opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+        Open
+      </span>
+    </button>
+  );
+}
+
+function SuggestCard({
+  part,
+  title,
+  source,
+  onOpen,
+}: {
+  part: Extract<AgentPart, { type: "suggest" }>;
+  title: string | null;
+  source: string;
+  onOpen: (url: string) => void;
+}) {
+  const n = part.edits.length;
+  return (
+    <div className="ai-rise flex items-center gap-2.5 rounded-[10px] border border-[var(--ai-border)] bg-[var(--ai-bg)] px-2.5 py-2">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--bg-primary)] text-[var(--ai-text)]">
+        <PenLine size={16} />
+      </span>
+      <span className="min-w-0 flex-1 text-[14px] text-[var(--text-primary)]">
+        <span className="block truncate font-medium">
+          {n} suggested {n === 1 ? "edit" : "edits"}
+          {title ? ` to “${title}”` : ""}
+        </span>
+        <span className="block truncate text-[12px] text-[var(--text-secondary)]">
+          Nothing changes until you accept them
+        </span>
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          addSuggestions({
+            id: part.id,
+            pageId: part.pageId,
+            source,
+            edits: part.edits,
+            createdAt: Date.now(),
+          });
+          onOpen(`/${part.pageId}`);
+        }}
+        className="easel-press h-7 shrink-0 rounded-[8px] bg-[var(--ai-fill)] px-2.5 text-[13px] font-medium text-white outline-none hover:bg-[var(--ai-fill-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+      >
+        Review
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sources
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+/** Citation numbers used in the text, in the order they first appear. */
+function usedCites(text: string): number[] {
+  const seen: number[] = [];
+  for (const match of text.matchAll(/\[(\d{1,3})\](?!\()/g)) {
+    const n = Number(match[1]);
+    if (!seen.includes(n)) seen.push(n);
+  }
+  return seen;
+}
+
+export function Sources({
+  cites,
+  text,
+  onOpen,
+}: {
+  cites: CiteSource[];
+  text: string;
+  onOpen: (url: string, external: boolean) => void;
+}) {
+  const used = usedCites(text);
+  const list = used.map((n) => cites.find((c) => c.n === n)).filter(Boolean) as CiteSource[];
+  // Web sources the model linked without numbering still count as sources.
+  for (const c of cites) if (c.url && !list.includes(c) && text.includes(c.url)) list.push(c);
+  if (!list.length) return null;
+  return (
+    <div className="ai-rise flex flex-wrap gap-1" aria-label="Sources">
+      {list.map((c) => {
+        const external = !!c.url;
+        const href = c.url ?? (c.pageId ? `/${c.pageId}` : null);
+        return (
+          <Tooltip
+            key={c.n}
+            label={c.title}
+            description={external ? hostOf(c.url!) : "Page in this workspace"}
+          >
+            <a
+              href={href ?? "#"}
+              onClick={(e) => {
+                if (!href) return;
+                if (!external && !e.metaKey && !e.ctrlKey) {
+                  e.preventDefault();
+                  onOpen(href, false);
+                }
+              }}
+              {...(external ? { target: "_blank", rel: "noreferrer noopener" } : {})}
+              className="easel-hover inline-flex h-6 max-w-[220px] items-center gap-1 rounded-[6px] bg-[var(--bg-hover)] pl-1 pr-1.5 text-[12px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+            >
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-[var(--bg-primary)] px-0.5 text-[10px] font-semibold tabular-nums text-[var(--ai-text)]">
+                {c.n}
+              </span>
+              {c.icon ? (
+                <span className="text-[var(--emoji-ink)]">{c.icon}</span>
+              ) : external ? (
+                <Globe size={14} className="shrink-0" />
+              ) : (
+                <FileText size={14} className="shrink-0" />
+              )}
+              <span className="truncate">{external ? hostOf(c.url!) : c.title}</span>
+            </a>
+          </Tooltip>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The agent's turn
+
+const FINISH_NOTES: Partial<Record<NonNullable<AgentTurn["finish"]>, string>> = {
+  cancelled: "Stopped",
+  steps: "Stopped at the step limit. Ask it to carry on if there is more to do.",
+  budget: "Stopped: the AI budget ran out.",
+  length: "The answer hit its length limit. Ask it to continue.",
+};
+
+export function AgentMessage({
+  turn,
+  streaming,
+  last,
+  agent,
+  onRetry,
+  onSaveAsPage,
+  onSaveAsSkill,
+  onNavigate,
+}: {
+  turn: AgentTurn;
+  streaming: boolean;
+  last: boolean;
+  agent: AgentInfo | null;
+  onRetry?: () => void;
+  onSaveAsPage?: () => void;
+  onSaveAsSkill?: () => void;
+  onNavigate: (url: string) => void;
+}) {
+  const router = useRouter();
+  const [copied, setCopied] = useState(false);
+  const text = useMemo(() => turnText(turn), [turn]);
+  const citeOf = useCallback(
+    (n: number) => {
+      const c = turn.cites.find((s) => s.n === n);
+      if (!c) return null;
+      return { title: c.title, href: c.url ?? (c.pageId ? `/${c.pageId}` : undefined) };
+    },
+    [turn.cites],
+  );
+  const openCite = useCallback(
+    (n: number) => {
+      const c = turn.cites.find((s) => s.n === n);
+      if (c?.url) window.open(c.url, "_blank", "noopener,noreferrer");
+      else if (c?.pageId) onNavigate(`/${c.pageId}`);
+    },
+    [turn.cites, onNavigate],
+  );
+  const open = useCallback((url: string) => onNavigate(url), [onNavigate]);
+  const titleOf = (pageId: string) => turn.cites.find((c) => c.pageId === pageId)?.title ?? null;
+
+  const lastText = turn.parts.reduce((at, p, i) => (p.type === "text" ? i : at), -1);
+  const toolsRunning = turn.parts.some(
+    (p) => p.type === "tools" && p.steps.some((s) => s.state === "running"),
+  );
+  const empty = !turn.parts.length;
+  const errored = turn.parts.some((p) => p.type === "error");
+  const note = !streaming && turn.finish ? FINISH_NOTES[turn.finish] : undefined;
+
+  return (
+    <div className="group/turn flex flex-col gap-2" aria-busy={streaming || undefined}>
+      {agent ? (
+        <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)]">
+          <AgentAvatar icon={agent.icon} seed={agent.id} size={20} />
+          {agent.name}
+        </div>
+      ) : null}
+      {empty && streaming ? (
+        <AiThinking label="Thinking" className="text-[var(--text-secondary)]" />
+      ) : null}
+      {turn.parts.map((part, index) => {
+        switch (part.type) {
+          case "text":
+            return part.text.trim() ? (
+              <div key={index} className="ai-ink">
+                <AiMarkdown
+                  text={part.text}
+                  streaming={streaming && index === lastText && index === turn.parts.length - 1}
+                  onCite={citeOf}
+                  onCiteClick={openCite}
+                />
+              </div>
+            ) : null;
+          case "tools":
+            return <ToolSteps key={index} steps={part.steps} live={streaming} />;
+          case "artifact":
+            return <ArtifactCard key={`${part.id}`} part={part} onOpen={open} />;
+          case "suggest":
+            return (
+              <SuggestCard
+                key={part.id}
+                part={part}
+                title={titleOf(part.pageId)}
+                source={agent?.name ?? "Easel Agent"}
+                onOpen={open}
+              />
+            );
+          case "error":
+            return (
+              <div
+                key={index}
+                role="alert"
+                className="ai-rise flex items-start gap-2 rounded-[10px] bg-[var(--bg-hover)] px-3 py-2 text-[14px] leading-[20px] text-[var(--text-primary)]"
+              >
+                <AlertCircle size={16} className="mt-0.5 shrink-0 text-[var(--text-tertiary)]" />
+                <span className="min-w-0 flex-1">{part.message}</span>
+                {last && onRetry ? (
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="easel-hover -my-0.5 h-6 shrink-0 rounded-[6px] px-1.5 text-[13px] font-medium text-[var(--text-primary)] underline-offset-2 outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
+                  >
+                    Try again
+                  </button>
+                ) : null}
+              </div>
+            );
+          default:
+            return null;
+        }
+      })}
+      {streaming && !empty && !toolsRunning && turn.parts.at(-1)?.type !== "text" ? (
+        <AiThinking label="Working" className="text-[13px] text-[var(--text-secondary)]" />
+      ) : null}
+      {!streaming ? (
+        <Sources cites={turn.cites} text={text} onOpen={(url) => router.push(url)} />
+      ) : null}
+      {note ? <p className="text-[12px] text-[var(--text-tertiary)]">{note}</p> : null}
+      {!streaming && text && !errored ? (
+        <div
+          className={cn(
+            "-ml-1 flex items-center gap-0.5 text-[var(--text-tertiary)] transition-opacity",
+            last
+              ? "opacity-100"
+              : "opacity-0 group-hover/turn:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100",
+          )}
+        >
+          <Tooltip label={copied ? "Copied" : "Copy"}>
+            <button
+              type="button"
+              aria-label="Copy answer"
+              className="easel-hover flex h-7 w-7 items-center justify-center rounded-[8px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+              onClick={() => {
+                void navigator.clipboard?.writeText(text.replace(/\s?\[\d{1,3}\](?!\()/g, ""));
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1400);
+              }}
+            >
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+            </button>
+          </Tooltip>
+          {last && onRetry ? (
+            <Tooltip label="Regenerate">
+              <button
+                type="button"
+                aria-label="Regenerate answer"
+                onClick={onRetry}
+                className="easel-hover flex h-7 w-7 items-center justify-center rounded-[8px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+              >
+                <RotateCcw size={14} />
+              </button>
+            </Tooltip>
+          ) : null}
+          {onSaveAsPage && text.length > 400 ? (
+            <button
+              type="button"
+              onClick={onSaveAsPage}
+              className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[12px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+            >
+              <FilePlus size={14} />
+              Save as page
+            </button>
+          ) : null}
+          {last && onSaveAsSkill ? (
+            <Tooltip
+              label="Save as skill"
+              description="Turn what you asked for here into something it can do on command."
+            >
+              <button
+                type="button"
+                onClick={onSaveAsSkill}
+                className="easel-hover flex h-7 items-center gap-1 rounded-[8px] px-1.5 text-[12px] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)] focus-visible:shadow-[var(--shadow-focus)]"
+              >
+                <AiMark size={13} tone="current" />
+                Save as skill
+              </button>
+            </Tooltip>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

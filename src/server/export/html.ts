@@ -3,6 +3,7 @@ import { mentionHref, mentionText } from "@/lib/block-schema";
 import { parseConfig, runnableQueries } from "@/lib/grafana/config";
 import { inlineToPlain, mergeRuns, textStyles } from "@/lib/rich-text";
 import { sceneToSvg } from "@/lib/whiteboard/render";
+import { agentLine } from "./agents";
 import { type Block, tabTitle } from "./markdown";
 
 const esc = (s: string) =>
@@ -169,6 +170,12 @@ export function blocksToHtml(blocks: Block[]): string {
         break;
       case "syncedBlock":
         out.push(`<div class="synced-block">${children}</div>`);
+        break;
+      case "aiBlock":
+        out.push(`<div class="ai-block">${children}</div>`);
+        break;
+      case "agentEmbed":
+        out.push(`<p class="agent-embed">${esc(agentLine(block))}</p>`);
         break;
       case "linkedBase":
         out.push(

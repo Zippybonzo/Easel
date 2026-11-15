@@ -9,9 +9,12 @@ Sign-in is Discord by default, and workspace roles can follow Discord guild role
 need a Discord server: admins can share invite links that let people join with a username and
 password.
 
-**Easel has no AI features.** `pnpm audit:no-ai` fails the build if an AI dependency, an `ai`
-binding in a `wrangler*.json*` config, or an "Ask AI" string appears anywhere in the repo, and CI
-runs it on every push and pull request.
+**AI is optional and off by default.** Without an OpenRouter key there is no AI anywhere in
+Easel. With one, it still stays off until a platform admin turns it on for a workspace and picks
+that workspace's models and monthly budget; the workspace's own admins then choose how it is
+used. Every model call goes through [OpenRouter](https://openrouter.ai) from one file, and
+`pnpm audit:ai` fails the build if an AI SDK, an `ai` binding in a `wrangler*.json*` config, or a
+provider call outside that file appears. See [docs/ai.md](docs/ai.md).
 
 ## What is in the box
 
@@ -52,6 +55,12 @@ runs it on every push and pull request.
 - **History** — a version at the end of each editing session, a full-screen viewer that renders
   any version with its changes highlighted, restore (which is itself versioned), and
   per-property change history.
+- **AI** (optional) — Easel Agent, a personal agent that searches, answers with citations,
+  and creates and edits pages and databases with your permissions; custom agents that run on a
+  schedule, a trigger or a webhook, call each other, and can be embedded in a page; skills;
+  writing tools, AI blocks and image generation in the editor; database autofill; connected
+  tools over MCP; an agent API and an MCP server. Admins choose models from the OpenRouter
+  catalog per workspace, set budgets, and see usage and every action AI took.
 - **Sharing** — Notion's permission model exactly, including teamspace access types, page-level
   overrides, guests, access requests, and publishing to the web.
 
@@ -106,6 +115,7 @@ npx wrangler secret put R2_SECRET_ACCESS_KEY
 npx wrangler secret put R2_BUCKET                # defaults to easel-files
 npx wrangler secret put TURNSTILE_SECRET_KEY     # optional, for anonymous forms
 npx wrangler secret put UNSPLASH_ACCESS_KEY      # optional, enables the Unsplash tab in the cover picker
+npx wrangler secret put OPENROUTER_API_KEY       # optional, enables AI (still off per workspace until an admin turns it on)
 ```
 
 Locally the same names go in `.dev.vars`; `.dev.vars.example` lists every variable with a
@@ -150,7 +160,8 @@ pnpm run deploy
 | `pnpm test` | unit tests (properties, filters, formulas, permissions, aggregations) |
 | `pnpm test:do` | Durable Object and Yjs convergence tests |
 | `pnpm test:e2e` | Playwright against the preview build |
-| `pnpm audit:no-ai` | fail if anything AI-shaped appears |
+| `pnpm audit:ai` | fail if an AI SDK, an `ai` binding, or a provider call outside `src/server/ai/openrouter.ts` appears |
+| `pnpm ai:mock` | a local stand-in for OpenRouter, for developing AI features without a key |
 | `pnpm docs:api` | regenerate `docs/openapi.json` |
 
 To preview without Cloudflare credentials, build and serve against the local bindings in
@@ -166,7 +177,7 @@ pnpm exec wrangler dev -c wrangler.local-verify.jsonc
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push and pull request: `pnpm install --frozen-lockfile`,
-then `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:do` and `pnpm audit:no-ai`. The pnpm
+then `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:do` and `pnpm audit:ai`. The pnpm
 version comes from `packageManager` in `package.json` and Node is 22. Playwright is not part of
 CI; run `pnpm test:e2e` locally against a preview build.
 
@@ -201,6 +212,7 @@ opens the page.
 - [docs/tenancy.md](docs/tenancy.md) — workspaces, roles from Discord, quotas, rollout
 - [docs/formulas.md](docs/formulas.md) — the formula language reference
 - [docs/bases.md](docs/bases.md) — Bases: storage, limits, automations, interfaces and forms
+- [docs/ai.md](docs/ai.md) — AI: how it is controlled, what it costs, and how each feature works
 - [docs/api.md](docs/api.md) — REST API, with OpenAPI generated from the same zod schemas
 - [docs/ui-tokens.md](docs/ui-tokens.md) — design tokens and the rules they encode
 

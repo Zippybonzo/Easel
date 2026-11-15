@@ -32,6 +32,10 @@ export type EaselEnv = {
   CLOUDFLARE_ACCOUNT_ID?: string;
   /** API token with D1 Edit; without it bases use shared storage in DB. */
   CLOUDFLARE_D1_API_TOKEN?: string;
+  /** OpenRouter key every AI call is made with. Without it there is no AI anywhere. */
+  OPENROUTER_API_KEY?: string;
+  /** Override for tests and local mocks (scripts/mock-openrouter.ts). */
+  OPENROUTER_BASE_URL?: string;
   /** "1" logs per-request D1/KV/DO counts; see src/server/perf-log.ts. */
   EASEL_PERF_LOG?: string;
 };

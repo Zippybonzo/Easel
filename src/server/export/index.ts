@@ -10,6 +10,7 @@ import { loadRows, queryRows } from "../db/queries/rows";
 import { pageDocuments, pages } from "../db/schema";
 import { filterVisiblePageIds } from "../permissions/resolve";
 import { getWorkspaceById } from "../tenancy/workspaces";
+import { withAgentNames } from "./agents";
 import { rowsToCsv } from "./csv";
 import { blocksToHtml, esc, pageToHtml } from "./html";
 import { type Block, pageToMarkdown } from "./markdown";
@@ -28,9 +29,12 @@ export async function exportPageMarkdown(
   const properties = page?.databaseId
     ? await pagePropertyText(pageId, page.databaseId, viewer)
     : [];
-  const blocks = await resolveSyncedCopies(
-    await withWhiteboards(pageId, (doc?.snapshotJson ?? []) as Block[]),
-    viewer,
+  const blocks = await withAgentNames(
+    await resolveSyncedCopies(
+      await withWhiteboards(pageId, (doc?.snapshotJson ?? []) as Block[]),
+      viewer,
+      page?.workspaceId ?? null,
+    ),
     page?.workspaceId ?? null,
   );
   return {
@@ -47,9 +51,12 @@ export async function exportPageHtml(
   const doc = await db().query.pageDocuments.findFirst({
     where: eq(pageDocuments.pageId, pageId),
   });
-  const blocks = await resolveSyncedCopies(
-    await withWhiteboards(pageId, (doc?.snapshotJson ?? []) as Block[]),
-    viewer,
+  const blocks = await withAgentNames(
+    await resolveSyncedCopies(
+      await withWhiteboards(pageId, (doc?.snapshotJson ?? []) as Block[]),
+      viewer,
+      page?.workspaceId ?? null,
+    ),
     page?.workspaceId ?? null,
   );
   return {

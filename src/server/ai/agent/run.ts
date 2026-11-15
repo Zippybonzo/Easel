@@ -1,0 +1,660 @@
+import { type AiModelRef, type AiStreamEvent, type AiUsage, ZERO_USAGE } from "@/ai/types";
+import { AppError } from "@/lib/errors";
+import { newId } from "@/lib/ids";
+import { nowIso } from "@/lib/time";
+import { eq } from "drizzle-orm";
+import { db } from "../../db/client";
+import { aiActions, aiRuns } from "../../db/schema";
+import { resolvePagePermission } from "../../permissions";
+import { getWorkspaceById } from "../../tenancy/workspaces";
+import { bill, providerUserId, streamErrorEvent } from "../complete";
+import {
+  type ChatMessage,
+  type ChatRequest,
+  type FunctionTool,
+  type Tool,
+  type ToolCall,
+  chatStream,
+} from "../openrouter";
+import { type SkillDTO, listSkills } from "../skills";
+import { monthSpendMicros } from "../usage";
+import { TOOL_RESULT_CAP, capText } from "./context";
+import { buildSystemPrompt, humanDate } from "./prompt";
+import { ToolError, builtinTools } from "./tools";
+import { loadPageRef } from "./tools/access";
+import {
+  type AgentTool,
+  MAX_AGENT_DEPTH,
+  type RunAgentInput,
+  type RunResult,
+  type ToolContext,
+} from "./types";
+
+/**
+ * The agent loop: model → tool calls → results → model, until it answers or runs out of steps.
+ * Yields what the person watching should see and returns the finished run.
+ *
+ * Runs inside whatever invoked it (an HTTP request for chat, a queue job for scheduled agents),
+ * never in a Durable Object: waiting on the model is I/O, which a Worker is not billed for,
+ * while a Durable Object would be billed for every second it sat in memory.
+ *
+ * Cost and safety rules, in the order they bite:
+ *   - one `ai_runs` insert at the start and one batch at the end (run update + `ai_actions`);
+ *   - one usage upsert per run (`bill`), with the run's own model calls;
+ *   - the system prompt and tool list are built once, so every step's prefix is byte-identical
+ *     and provider prompt caching works (`cache: true`, `sessionId`);
+ *   - tool results are capped before they re-enter the context;
+ *   - a tool call repeated with identical arguments is refused (and after a few refusals the
+ *     model must answer), malformed arguments go back as an error the model can correct, and
+ *     a tool that throws becomes an error result, never a dead run;
+ *   - `maxSteps`, `maxCostMicros`, the workspace's remaining budget and `signal` all stop it.
+ */
+
+const DEFAULT_MAX_STEPS = 16;
+const MAX_CALLS_PER_STEP = 8;
+/** An identical call may run this many times (between writes) before it is refused. */
+const REPEAT_LIMIT = 2;
+/** Refusals after which the model must answer with what it has. */
+const REFUSALS_BEFORE_ANSWER = 3;
+const STEP_MAX_TOKENS = { default: 6000, research: 10000 } as const;
+
+type Finish = Extract<AiStreamEvent, { t: "done" }>["finish"];
+
+const addUsage = (a: AiUsage, b: AiUsage): AiUsage => ({
+  promptTokens: a.promptTokens + b.promptTokens,
+  completionTokens: a.completionTokens + b.completionTokens,
+  cachedTokens: a.cachedTokens + b.cachedTokens,
+  costMicros: a.costMicros + b.costMicros,
+});
+
+const isAbort = (error: unknown, signal: AbortSignal) =>
+  signal.aborted || (error as Error)?.name === "AbortError";
+
+/** Stable key for "the same call": tool name plus its arguments with keys sorted. */
+function callKey(name: string, args: Record<string, unknown>): string {
+  const sort = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(sort)
+      : v && typeof v === "object"
+        ? Object.fromEntries(
+            Object.keys(v as object)
+              .sort()
+              .map((k) => [k, sort((v as Record<string, unknown>)[k])]),
+          )
+        : v;
+  return `${name}:${JSON.stringify(sort(args))}`;
+}
+
+/** Events from tools arrive while they run; this lets the generator yield them as they come. */
+class EventQueue {
+  private items: AiStreamEvent[] = [];
+  private wake: (() => void) | null = null;
+  push(event: AiStreamEvent) {
+    this.items.push(event);
+    this.poke();
+  }
+  poke() {
+    const wake = this.wake;
+    this.wake = null;
+    wake?.();
+  }
+  take(): AiStreamEvent | undefined {
+    return this.items.shift();
+  }
+  get size() {
+    return this.items.length;
+  }
+  wait(): Promise<void> {
+    return new Promise((resolve) => {
+      this.wake = resolve;
+    });
+  }
+}
+
+type CallOutcome = {
+  call: ToolCall;
+  tool: AgentTool | null;
+  args: Record<string, unknown>;
+  content: string;
+  detail?: string;
+  isError: boolean;
+  /** Pages or rows this call touched, for `ai_actions`. */
+  targets: { type: string; id: string }[];
+};
+
+type ActionRow = typeof aiActions.$inferInsert;
+
+export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEvent, RunResult> {
+  const { ai, actor } = input;
+  const runId = newId();
+  const depth = input.depth ?? 0;
+  const signal = input.signal ?? new AbortController().signal;
+  const maxSteps = Math.max(1, Math.min(input.maxSteps ?? DEFAULT_MAX_STEPS, 60));
+  const startedAt = nowIso();
+
+  let own: AiUsage = { ...ZERO_USAGE };
+  let extra: AiUsage = { ...ZERO_USAGE };
+  const total = () => addUsage(own, extra);
+  let steps = 0;
+  let status: RunResult["status"] = "running";
+  let finish: Finish = "stop";
+  let error: string | null = null;
+  const textParts: string[] = [];
+  const turn: ChatMessage[] = [];
+  const actions: ActionRow[] = [];
+  const details: string[] = [];
+
+  const result = (): RunResult => ({
+    runId,
+    status,
+    text: textParts.join("").trim(),
+    context: turn,
+    usage: total(),
+    steps,
+    error,
+  });
+
+  if (depth > MAX_AGENT_DEPTH) {
+    status = "error";
+    error = "Agents can only call each other a few levels deep.";
+    yield { t: "error", code: "depth", message: error };
+    return result();
+  }
+
+  await db()
+    .insert(aiRuns)
+    .values({
+      id: runId,
+      workspaceId: ai.workspaceId,
+      threadId: input.threadId ?? null,
+      agentId: input.agentId ?? null,
+      userId: actor.user.id,
+      parentRunId: input.parentRunId ?? null,
+      trigger: input.trigger,
+      status: "running",
+      model: input.model,
+      startedAt,
+    });
+  yield { t: "meta", runId, model: input.model };
+
+  const queue = new EventQueue();
+  const cites = new Map<string, number>();
+  const ctx: ToolContext = {
+    ai,
+    actor,
+    workspaceId: ai.workspaceId,
+    runId,
+    agentId: input.agentId ?? null,
+    pageId: input.pageId ?? null,
+    scope: input.scope ?? null,
+    depth,
+    signal,
+    emit: (event) => queue.push(event),
+    addUsage: (usage) => {
+      extra = addUsage(extra, usage);
+    },
+    cite: (source) => {
+      const key = source.pageId ? `p:${source.pageId}` : `u:${source.url ?? source.title}`;
+      const known = cites.get(key);
+      if (known) return known;
+      const n = cites.size + 1;
+      cites.set(key, n);
+      queue.push({
+        t: "cite",
+        n,
+        ...(source.pageId ? { pageId: source.pageId } : {}),
+        ...(source.url ? { url: source.url } : {}),
+        title: source.title || "Untitled",
+        icon: typeof source.icon === "string" ? source.icon : null,
+      });
+      return n;
+    },
+  };
+
+  try {
+    // ---- Setup: tools, system prompt, budget. Everything here is fixed for the whole run.
+    const skills: SkillDTO[] =
+      input.toolsets.length && actor.role !== "guest"
+        ? await listSkills(ai, actor.user.id).catch(() => [])
+        : [];
+    const builtin = builtinTools({ ai, actor, toolsets: input.toolsets, skills });
+    const tools = new Map<string, AgentTool>();
+    for (const tool of [...builtin.tools, ...(input.extraTools ?? [])])
+      if (/^[a-z0-9_]{1,64}$/.test(tool.name) && !tools.has(tool.name)) tools.set(tool.name, tool);
+    const definitions: Tool[] = [...tools.values()].map(
+      (tool): FunctionTool => ({
+        type: "function",
+        function: { name: tool.name, description: tool.description, parameters: tool.parameters },
+      }),
+    );
+    if (builtin.webSearch)
+      definitions.push({
+        type: "openrouter:web_search",
+        parameters: { max_results: 5, max_total_results: 15 },
+      });
+
+    const [workspace, page, spent] = await Promise.all([
+      getWorkspaceById(ai.workspaceId),
+      input.pageId ? currentPage(ctx, input.pageId) : Promise.resolve(null),
+      ai.grant.monthlyBudgetMicros !== null ? monthSpendMicros(ai.workspaceId) : Promise.resolve(0),
+    ]);
+    const budgetLeft =
+      ai.grant.monthlyBudgetMicros !== null
+        ? Math.max(0, ai.grant.monthlyBudgetMicros - spent)
+        : Number.POSITIVE_INFINITY;
+    const costCap = Math.min(input.maxCostMicros ?? Number.POSITIVE_INFINITY, budgetLeft);
+
+    const system = buildSystemPrompt({
+      agentName: input.agentId ? "an Easel agent" : "Easel Agent",
+      personName: actor.user.globalName || actor.user.username,
+      workspaceName: workspace?.name ?? null,
+      today: humanDate(),
+      page,
+      tools: new Set(tools.keys()),
+      webSearch: builtin.webSearch,
+      reviewEdits: ai.settings.permissions.reviewEdits,
+      skills: skills.map((s) => ({ name: s.name, description: s.description })),
+      house: ai.settings.instructions,
+      instructions: input.instructions,
+    });
+    const messages: ChatMessage[] = [
+      { role: "system", content: system },
+      ...(input.history ?? []),
+      { role: "user", content: input.prompt },
+    ];
+    const modelRef = ai.grant.models.find((m) => m.id === input.model);
+    const seen = new Map<string, number>();
+    let refusals = 0;
+
+    // ---- The loop.
+    for (;;) {
+      if (signal.aborted) {
+        status = "cancelled";
+        finish = "cancelled";
+        break;
+      }
+      if (total().costMicros >= costCap) {
+        status = "budget";
+        finish = "budget";
+        break;
+      }
+      const lastStep = steps >= maxSteps - 1 || refusals >= REFUSALS_BEFORE_ANSWER;
+      steps++;
+
+      const request: ChatRequest = {
+        model: input.model,
+        messages,
+        tools: definitions.length ? definitions : undefined,
+        toolChoice: definitions.length ? (lastStep ? "none" : "auto") : undefined,
+        maxTokens: input.kind === "research" ? STEP_MAX_TOKENS.research : STEP_MAX_TOKENS.default,
+        zeroRetention: ai.settings.privacy.zeroRetention,
+        sessionId: input.threadId ?? runId,
+        cache: true,
+        user: providerUserId(ai.workspaceId, actor.user.id),
+        signal,
+      };
+
+      let stepText = "";
+      let calls: ToolCall[] = [];
+      let stepFinish = "stop";
+      let finished = false;
+      try {
+        for await (const event of chatStream(request)) {
+          if (event.type === "text") {
+            stepText += event.delta;
+            yield { t: "text", v: event.delta };
+          } else if (event.type === "reasoning") {
+            yield { t: "reasoning", v: event.delta };
+          } else if (event.type === "citation") {
+            ctx.cite?.({ url: event.url, title: event.title });
+            while (queue.size) yield queue.take() as AiStreamEvent;
+          } else if (event.type === "done") {
+            own = addUsage(own, event.usage);
+            calls = event.toolCalls.filter((c) => c.function.name);
+            stepFinish = event.finish;
+            finished = true;
+          }
+        }
+      } catch (err) {
+        // Stopped mid-reply: the provider has read the prompt and sent some text, and bills for
+        // both even though it never reported usage. Estimate it rather than record nothing.
+        if (!finished && isAbort(err, signal))
+          own = addUsage(own, estimateUsage(modelRef, messages, stepText));
+        throw err;
+      }
+      if (stepText) textParts.push(stepText);
+      if (cites.size && builtin.webSearch && !calls.length && stepText)
+        actions.push(actionRow(ctx, "web_search", "external", null, "Searched the web"));
+
+      const assistant: ChatMessage = {
+        role: "assistant",
+        content: stepText || null,
+        ...(calls.length ? { tool_calls: calls } : {}),
+      };
+      messages.push(assistant);
+      turn.push(assistant);
+
+      if (!calls.length) {
+        finish =
+          stepFinish === "length"
+            ? "length"
+            : lastStep && steps >= maxSteps && definitions.length
+              ? "steps"
+              : "stop";
+        status = "done";
+        break;
+      }
+      if (lastStep) {
+        // The model ignored "none"; answer its calls with a stop so the context stays valid.
+        for (const call of calls) {
+          const stop: ChatMessage = {
+            role: "tool",
+            tool_call_id: call.id,
+            content: "Not run: the step limit was reached.",
+          };
+          messages.push(stop);
+          turn.push(stop);
+        }
+        finish = "steps";
+        status = "done";
+        break;
+      }
+
+      // ---- Tool calls: reads side by side, writes one at a time in order.
+      const outcomes = new Map<string, CallOutcome>();
+      const plan = calls.slice(0, MAX_CALLS_PER_STEP);
+      for (const call of calls.slice(MAX_CALLS_PER_STEP))
+        outcomes.set(call.id, {
+          call,
+          tool: null,
+          args: {},
+          content: `Not run: at most ${MAX_CALLS_PER_STEP} tool calls per step.`,
+          isError: true,
+          targets: [],
+        });
+
+      const execute = async (call: ToolCall): Promise<void> => {
+        const outcome = await runCall(call);
+        outcomes.set(call.id, outcome);
+      };
+
+      const runCall = async (call: ToolCall): Promise<CallOutcome> => {
+        const tool = tools.get(call.function.name) ?? null;
+        const base = { call, tool, args: {}, targets: [] as CallOutcome["targets"] };
+        if (!tool)
+          return {
+            ...base,
+            content: `There is no tool called “${call.function.name}”. Use one of: ${[...tools.keys()].join(", ")}.`,
+            isError: true,
+          };
+        let args: Record<string, unknown>;
+        try {
+          const parsed = call.function.arguments.trim() ? JSON.parse(call.function.arguments) : {};
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+            throw new Error("not an object");
+          args = parsed as Record<string, unknown>;
+        } catch {
+          queue.push(toolEvent(call, tool, {}, "error", "Couldn’t read the request"));
+          return {
+            ...base,
+            content: `Your arguments for ${tool.name} were not valid JSON. Send them again as one JSON object matching the tool's schema.`,
+            isError: true,
+          };
+        }
+        const key = callKey(tool.name, args);
+        const count = (seen.get(key) ?? 0) + 1;
+        seen.set(key, count);
+        if (count > REPEAT_LIMIT) {
+          refusals++;
+          return {
+            ...base,
+            args,
+            content: `You already called ${tool.name} with exactly these arguments and have the result above. Don't repeat it: use what you have, try something different, or answer.`,
+            isError: true,
+          };
+        }
+        queue.push(toolEvent(call, tool, args, "running"));
+        const targets: CallOutcome["targets"] = [];
+        const emit = (event: AiStreamEvent) => {
+          if (event.t === "artifact") targets.push({ type: event.kind, id: event.id });
+          if (event.t === "suggest") targets.push({ type: "page", id: event.pageId });
+          queue.push(event);
+        };
+        try {
+          const out = await tool.run(args, { ...ctx, emit });
+          const content = capText(out.content || "(no output)", TOOL_RESULT_CAP);
+          queue.push(toolEvent(call, tool, args, out.isError ? "error" : "done", out.detail));
+          return { ...base, args, content, detail: out.detail, isError: !!out.isError, targets };
+        } catch (err) {
+          if (isAbort(err, signal)) throw err;
+          const message =
+            err instanceof ToolError || err instanceof AppError
+              ? err.message
+              : "That didn’t work because of a problem on Easel’s side.";
+          if (!(err instanceof ToolError) && !(err instanceof AppError))
+            console.error("agent tool failed", tool.name, err);
+          queue.push(toolEvent(call, tool, args, "error", shortError(message)));
+          return { ...base, args, content: `Error: ${message}`, isError: true, targets };
+        }
+      };
+
+      const work = (async () => {
+        let reads: ToolCall[] = [];
+        const flush = async () => {
+          if (reads.length) await Promise.all(reads.map(execute));
+          reads = [];
+        };
+        for (const call of plan) {
+          const kind = tools.get(call.function.name)?.kind ?? "read";
+          if (kind === "read") reads.push(call);
+          else {
+            await flush();
+            if (signal.aborted) break;
+            await execute(call);
+          }
+        }
+        await flush();
+      })();
+      let settled = false;
+      let failure: unknown = null;
+      work.then(
+        () => {
+          settled = true;
+          queue.poke();
+        },
+        (err) => {
+          failure = err;
+          settled = true;
+          queue.poke();
+        },
+      );
+      while (!settled || queue.size) {
+        const next = queue.take();
+        if (next) yield next;
+        else await queue.wait();
+      }
+      if (failure) throw failure;
+
+      // Results go back in the order the model asked, whatever order they finished in.
+      let wrote = false;
+      for (const call of calls) {
+        const outcome = outcomes.get(call.id);
+        const message: ChatMessage = {
+          role: "tool",
+          tool_call_id: call.id,
+          content: outcome?.content ?? "Not run.",
+        };
+        messages.push(message);
+        turn.push(message);
+        if (!outcome?.tool || outcome.isError) continue;
+        if (outcome.detail) details.push(outcome.detail);
+        if (outcome.tool.kind !== "read") {
+          wrote = true;
+          const target =
+            outcome.targets[0] ??
+            idArg(outcome.args, "page_id", "page") ??
+            idArg(outcome.args, "database_id", "database");
+          actions.push(
+            actionRow(
+              ctx,
+              outcome.tool.name,
+              outcome.tool.kind,
+              target,
+              (outcome.detail ?? outcome.tool.label(outcome.args)).slice(0, 300),
+            ),
+          );
+        }
+      }
+      // A write changes what a repeated read would return, so repeats are fair again.
+      if (wrote) seen.clear();
+    }
+  } catch (err) {
+    if (isAbort(err, signal)) {
+      status = "cancelled";
+      finish = "cancelled";
+    } else {
+      status = "error";
+      const event = streamErrorEvent(err);
+      error = event.t === "error" ? event.message : "Something went wrong.";
+      yield event;
+    }
+  } finally {
+    // Always: bill what was used, close the run, log what changed. One upsert, one batch.
+    bill(
+      { ai, kind: input.kind, userId: actor.user.id, agentId: input.agentId ?? null },
+      input.model,
+      own,
+    );
+    if (status === "running") {
+      // The consumer stopped reading (the browser went away): the generator is being closed.
+      status = "cancelled";
+      finish = "cancelled";
+    }
+    await closeRun(runId, {
+      status,
+      steps,
+      usage: own,
+      summary: details.slice(0, 12).join(" · ").slice(0, 400) || null,
+      error,
+      actions,
+    }).catch((e) => console.error("ai run close failed", e));
+  }
+
+  if (status !== "error") yield { t: "done", usage: total(), finish };
+  return result();
+}
+
+// ---------------------------------------------------------------------------------------------
+
+async function currentPage(
+  ctx: ToolContext,
+  pageId: string,
+): Promise<{ id: string; title: string } | null> {
+  const page = await loadPageRef(pageId);
+  if (!page || page.workspaceId !== ctx.workspaceId) return null;
+  if (
+    page.teamspaceId &&
+    ctx.ai.settings.permissions.excludedTeamspaceIds.includes(page.teamspaceId)
+  )
+    return null;
+  if ((await resolvePagePermission(ctx.actor.user, page.id)) === "none") return null;
+  return { id: page.id, title: page.title };
+}
+
+function toolEvent(
+  call: ToolCall,
+  tool: AgentTool,
+  args: Record<string, unknown>,
+  state: "running" | "done" | "error",
+  detail?: string,
+): AiStreamEvent {
+  let label = tool.name.replace(/_/g, " ");
+  try {
+    label = tool.label(args) || label;
+  } catch {}
+  return {
+    t: "tool",
+    id: call.id,
+    name: tool.name,
+    label,
+    state,
+    ...(detail ? { detail } : {}),
+  };
+}
+
+/** About four characters a token; priced from the model's list price. */
+function estimateUsage(
+  model: AiModelRef | undefined,
+  messages: ChatMessage[],
+  text: string,
+): AiUsage {
+  const promptTokens = Math.ceil(JSON.stringify(messages).length / 4);
+  const completionTokens = Math.ceil(text.length / 4);
+  const costMicros = model
+    ? Math.round(promptTokens * model.promptPrice + completionTokens * model.completionPrice)
+    : 0;
+  return { promptTokens, completionTokens, cachedTokens: 0, costMicros };
+}
+
+const shortError = (message: string) =>
+  message.length > 120 ? `${message.slice(0, 117)}…` : message;
+
+const idArg = (args: Record<string, unknown>, key: string, type: string) =>
+  typeof args[key] === "string" ? { type, id: args[key] as string } : null;
+
+function actionRow(
+  ctx: ToolContext,
+  tool: string,
+  kind: "read" | "write" | "external",
+  target: { type: string; id: string } | null,
+  summary: string,
+): ActionRow {
+  return {
+    id: newId(),
+    workspaceId: ctx.workspaceId,
+    runId: ctx.runId,
+    userId: ctx.actor.user.id,
+    agentId: ctx.agentId,
+    tool,
+    kind: kind === "external" ? "external" : "write",
+    targetType: target?.type ?? null,
+    targetId: target?.id ?? null,
+    summary,
+    createdAt: nowIso(),
+  };
+}
+
+async function closeRun(
+  runId: string,
+  end: {
+    status: RunResult["status"];
+    steps: number;
+    usage: AiUsage;
+    summary: string | null;
+    error: string | null;
+    actions: ActionRow[];
+  },
+): Promise<void> {
+  const update = db()
+    .update(aiRuns)
+    .set({
+      status: end.status,
+      steps: end.steps,
+      promptTokens: end.usage.promptTokens,
+      completionTokens: end.usage.completionTokens,
+      costMicros: end.usage.costMicros,
+      summary: end.summary,
+      error: end.error,
+      finishedAt: nowIso(),
+    })
+    .where(eq(aiRuns.id, runId));
+  const statements: unknown[] = [update];
+  // D1 caps bound parameters per statement, so actions go in slices of 8 rows (11 columns each).
+  for (let i = 0; i < end.actions.length; i += 8)
+    statements.push(
+      db()
+        .insert(aiActions)
+        .values(end.actions.slice(i, i + 8)),
+    );
+  await db().batch(statements as [never, ...never[]]);
+}

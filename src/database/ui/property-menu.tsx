@@ -1,8 +1,11 @@
 "use client";
 
+import { autofillOf, canAutofill } from "@/ai/autofill";
+import { useAi } from "@/ai/context";
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
 import type { MenuInput } from "@/lib/menu-entries";
 import { inlineToPlain } from "@/lib/rich-text";
+import { AiMark } from "@/ui/ai";
 import { useConfirm } from "@/ui/confirm";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/ui/context-menu";
 import { Icon } from "@/ui/icon";
@@ -29,6 +32,7 @@ import {
 } from "@/ui/menu";
 import { ContextMenuEntries, MenuEntries } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
+import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { convertibleTypes, isDestructive } from "../convert";
 import { type LineMode, lineMode, lineModeConfig, supportsLines } from "../lines";
@@ -57,6 +61,11 @@ const DUPLICABLE_WITH_VALUES = new Set([
   "relation",
   "place",
 ]);
+
+const AutofillConfigEditor = dynamic(
+  () => import("./ai/autofill-config").then((m) => m.AutofillConfigEditor),
+  { ssr: false, loading: () => <div className="h-[72px] w-[280px]" /> },
+);
 
 /**
  * The property actions that do not need a form, as menu entries. The column
@@ -317,6 +326,10 @@ export function PropertyMenu({
 }) {
   const { refresh } = store;
   const { toast } = useToast();
+  const ai = useAi();
+  // Offered where AI is on; a property that already autofills keeps its entry either way, so
+  // it can still be read and turned off.
+  const autofill = canAutofill(property.type) && (ai.can("autofill") || !!autofillOf(property));
   const [name, setName] = useState(property.name);
   const [innerOpen, setInnerOpen] = useState(false);
   const editRequested = useRef(false);
@@ -402,6 +415,28 @@ export function PropertyMenu({
             <PropertyConfigEditor property={property} store={store} />
           </MenuSubContent>
         </MenuSub>
+        {autofill ? (
+          <MenuSub>
+            <MenuSubTrigger icon={<AiMark size={15} tone="current" />}>
+              <span className="flex items-baseline justify-between gap-3">
+                <span>Autofill</span>
+                {autofillOf(property) ? (
+                  <span className="text-[12px] text-[var(--text-secondary)]">On</span>
+                ) : null}
+              </span>
+            </MenuSubTrigger>
+            <MenuSubContent>
+              {ai.can("autofill") ? (
+                <AutofillConfigEditor property={property} store={store} />
+              ) : (
+                <p className="w-[240px] p-3 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+                  Autofill is turned off in this workspace, so this property keeps the values it
+                  has.
+                </p>
+              )}
+            </MenuSubContent>
+          </MenuSub>
+        ) : null}
         <MenuEntries entries={[entries.lines]} />
         {extra}
         <MenuSeparator />

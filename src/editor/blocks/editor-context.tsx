@@ -8,6 +8,8 @@ export type EaselEditorContextValue = {
   pageId: string | null;
   teamspaceId: string | null;
   userId: string | null;
+  /** The signed-in person's display name (an AI block records who last generated it). */
+  userName?: string | null;
   /** The page's shared Y.Doc, for blocks that keep state beside the document (whiteboards). */
   doc?: Doc | null;
   awareness?: Awareness | null;

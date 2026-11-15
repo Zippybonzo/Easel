@@ -1,0 +1,119 @@
+import type { AiStreamEvent, AiUsage, AiUsageKind } from "@/ai/types";
+import type { SessionUser } from "../../auth/session";
+import type { AgentToolset, AiRunStatus, AiRunTrigger, WorkspaceRole } from "../../db/schema";
+import type { ResolvedAi } from "../config";
+import type { ChatMessage } from "../openrouter";
+
+/**
+ * The contract between the agent loop (run.ts), the things that give it tools (workspace tools,
+ * tool connections, sub-agents) and the things that start it (chat, custom agents, the API).
+ */
+
+/** Whose permissions a run acts with. An agent can never do what this person could not. */
+export type AgentActor = {
+  user: SessionUser;
+  role: WorkspaceRole;
+};
+
+/** A further limit on top of the actor's own access, for custom agents scoped to some pages. */
+export type AgentScope = {
+  /** When set, only these pages and everything under them. */
+  pageIds: string[];
+  /** When set, also everything in these teamspaces. */
+  teamspaceIds: string[];
+};
+
+export type ToolContext = {
+  ai: ResolvedAi;
+  actor: AgentActor;
+  workspaceId: string;
+  runId: string;
+  /** The custom agent this run belongs to, if any. */
+  agentId: string | null;
+  /** The page the person had open when they asked, if any. */
+  pageId: string | null;
+  scope: AgentScope | null;
+  /** 0 for a top-level run; a sub-agent runs at its caller's depth + 1. */
+  depth: number;
+  signal: AbortSignal;
+  /** Sends an event to whoever is watching the run (sources, created pages, suggestions). */
+  emit: (event: AiStreamEvent) => void;
+  /** Adds a sub-call's cost to this run's total (sub-agents, images made by a tool). */
+  addUsage: (usage: AiUsage) => void;
+  /**
+   * Registers a source and returns its citation number for this run, emitting the `cite` event
+   * the first time. The same page or URL always gets the same number. Optional so callers that
+   * build a context by hand (tests, sub-agents) need not supply it; tools fall back to no number.
+   */
+  cite?: (source: { pageId?: string; url?: string; title: string; icon?: unknown }) => number;
+};
+
+export type ToolResult = {
+  /** What the model reads back. Keep it compact: it is paid for on every later step. */
+  content: string;
+  /** One line for the step in the UI once it is done ("3 pages", "Created “Launch plan”"). */
+  detail?: string;
+  /** True when the tool failed in a way the model should see and can recover from. */
+  isError?: boolean;
+};
+
+export type AgentTool = {
+  /** `[a-z0-9_]{1,64}`. Connection tools are namespaced by the caller. */
+  name: string;
+  description: string;
+  /** JSON Schema of the arguments. */
+  parameters: Record<string, unknown>;
+  /**
+   * read: looks at the workspace. write: changes it (logged to `ai_actions`, and subject to the
+   * workspace's AI permissions). external: sends data outside Easel (logged too).
+   */
+  kind: "read" | "write" | "external";
+  /** Present-tense line shown while it runs: "Searching for “Q3 roadmap”". */
+  label: (args: Record<string, unknown>) => string;
+  run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult>;
+};
+
+export type RunAgentInput = {
+  ai: ResolvedAi;
+  actor: AgentActor;
+  /** What the run is billed as. */
+  kind: AiUsageKind;
+  trigger: AiRunTrigger;
+  model: string;
+  /** Instructions added after Easel's own system prompt (a custom agent's, a skill's, a mode's). */
+  instructions?: string;
+  /** Earlier turns of the conversation, oldest first, in provider format. */
+  history?: ChatMessage[];
+  /** The new message. */
+  prompt: string;
+  /** Built-in tool groups to offer. The workspace's AI permissions still apply on top. */
+  toolsets: AgentToolset[];
+  /** Tools beyond the built-in ones: tool connections, sub-agents. */
+  extraTools?: AgentTool[];
+  agentId?: string | null;
+  threadId?: string | null;
+  pageId?: string | null;
+  scope?: AgentScope | null;
+  /** Hard stop on model round-trips. Defaults to 16; research runs ask for more. */
+  maxSteps?: number;
+  /** Stop once the run has cost this much, whatever the workspace budget says. */
+  maxCostMicros?: number;
+  parentRunId?: string | null;
+  depth?: number;
+  signal?: AbortSignal;
+};
+
+export type RunResult = {
+  runId: string;
+  status: AiRunStatus;
+  /** The final answer as markdown. */
+  text: string;
+  /** This turn in provider format (assistant messages and tool results), for the next turn. */
+  context: ChatMessage[];
+  usage: AiUsage;
+  steps: number;
+  error: string | null;
+};
+
+/** How deep sub-agents may nest. An agent calling itself in a loop stops here. */
+export const MAX_AGENT_DEPTH = 3;

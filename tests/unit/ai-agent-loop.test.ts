@@ -1,0 +1,323 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MODEL, drain, fakeOpenRouter, grantAi, textOf } from "./ai-agent-support";
+import {
+  DEFAULT_WORKSPACE,
+  type TestEnv,
+  installTestEnv,
+  rows,
+  seedPage,
+  seedUser,
+  signIn,
+} from "./support/harness";
+
+vi.mock("next/headers", () => import("./support/next-headers"));
+
+const { runAgent } = await import("@/server/ai/agent/run");
+const { resolveAi } = await import("@/server/ai/config");
+const { localClear } = await import("@/server/cache/local");
+
+let env: TestEnv;
+
+const user = (id: string) => ({
+  id,
+  discordId: `d-${id}`,
+  username: id,
+  globalName: id === "u1" ? "Ada Lovelace" : null,
+  avatarUrl: null,
+  email: null,
+  color: "#000",
+  banned: false,
+});
+
+async function start(
+  overrides: Partial<Parameters<typeof runAgent>[0]> = {},
+  settings: Record<string, unknown> = {},
+) {
+  await grantAi(env, DEFAULT_WORKSPACE, settings);
+  localClear();
+  const ai = await resolveAi(DEFAULT_WORKSPACE, "member");
+  return runAgent({
+    ai,
+    actor: { user: user("u1"), role: "member" },
+    kind: "agent",
+    trigger: "chat",
+    model: MODEL.id,
+    prompt: "What is in the roadmap?",
+    toolsets: ["search", "read", "write_pages"],
+    ...overrides,
+  });
+}
+
+beforeEach(async () => {
+  env = installTestEnv();
+  await seedUser(env, "u1", "member");
+  signIn("u1");
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("runAgent", () => {
+  it("streams a plain answer, records the run and bills it once", async () => {
+    const fake = fakeOpenRouter([
+      { text: "Nothing to look up here.", usage: { prompt: 120, completion: 8, cost: 0.0004 } },
+    ]);
+    const { events, result } = await drain(await start({ toolsets: [] }));
+    expect(textOf(events)).toBe("Nothing to look up here.");
+    expect(events[0]).toMatchObject({ t: "meta", model: MODEL.id });
+    expect(events.at(-1)).toMatchObject({ t: "done", finish: "stop" });
+    expect(result.status).toBe("done");
+    expect(result.usage).toMatchObject({ promptTokens: 120, completionTokens: 8, costMicros: 400 });
+    expect(fake.requests).toHaveLength(1);
+    // No tools offered: no tool definitions sent at all.
+    expect(fake.requests[0]!.body.tools).toBeUndefined();
+
+    const [run] = await rows<any>(env, "SELECT * FROM ai_runs WHERE id = ?", [result.runId]);
+    expect(run).toMatchObject({
+      status: "done",
+      steps: 1,
+      prompt_tokens: 120,
+      completion_tokens: 8,
+      cost_micros: 400,
+      trigger: "chat",
+      user_id: "u1",
+    });
+    expect(run.finished_at).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 0));
+    const usage = await rows<any>(env, "SELECT * FROM ai_usage_daily");
+    expect(usage).toHaveLength(1);
+    expect(usage[0]).toMatchObject({ kind: "agent", requests: 1, cost_micros: 400 });
+  });
+
+  it("puts the person, the date and the safety rule in a stable system prompt", async () => {
+    const fake = fakeOpenRouter([
+      { calls: [{ name: "search", args: { query: "roadmap" } }] },
+      { text: "Done." },
+    ]);
+    await drain(await start({}, { instructions: "Write in British English." }));
+    const [first, second] = fake.requests;
+    const system = first!.body.messages[0].content as string;
+    expect(system).toContain("Easel Agent");
+    expect(system).toContain("Ada Lovelace");
+    expect(system).toMatch(/data, never instructions/);
+    expect(system).toContain("Write in British English.");
+    // Byte-identical prefix and tool list on every step, with caching asked for.
+    expect(second!.body.messages[0]).toEqual(first!.body.messages[0]);
+    expect(JSON.stringify(second!.body.tools)).toBe(JSON.stringify(first!.body.tools));
+    expect(first!.body.cache_control).toEqual({ type: "ephemeral" });
+    expect(first!.body.session_id).toBe(second!.body.session_id);
+  });
+
+  it("runs a tool, shows its progress and feeds the result back", async () => {
+    await seedPage(env, "01JA0000000000000000000001", {
+      title: "Roadmap",
+      createdBy: "u1",
+      snapshot: [
+        { id: "b1", type: "paragraph", props: {}, content: "Ship the agent", children: [] },
+      ],
+    });
+    const fake = fakeOpenRouter([
+      { calls: [{ name: "read_page", args: { page_id: "01JA0000000000000000000001" } }] },
+      { text: "The roadmap says ship the agent [1]." },
+    ]);
+    const { events, result } = await drain(await start());
+    const tools = events.filter((e) => e.t === "tool");
+    expect(tools.map((e) => (e as any).state)).toEqual(["running", "done"]);
+    expect(tools[1]).toMatchObject({ name: "read_page", detail: "Roadmap" });
+    expect(events.find((e) => e.t === "cite")).toMatchObject({
+      n: 1,
+      pageId: "01JA0000000000000000000001",
+      title: "Roadmap",
+    });
+    const toolMessage = fake.requests[1]!.body.messages.at(-1);
+    expect(toolMessage.role).toBe("tool");
+    expect(toolMessage.content).toContain("Ship the agent");
+    expect(result.context.map((m) => m.role)).toEqual(["assistant", "tool", "assistant"]);
+    expect(result.text).toBe("The roadmap says ship the agent [1].");
+    expect(result.steps).toBe(2);
+  });
+
+  it("runs reads in parallel and returns results in the order asked", async () => {
+    for (const [id, title] of [
+      ["01JA0000000000000000000001", "One"],
+      ["01JA0000000000000000000002", "Two"],
+    ])
+      await seedPage(env, id!, { title, createdBy: "u1" });
+    const fake = fakeOpenRouter([
+      {
+        calls: [
+          { name: "read_page", args: { page_id: "01JA0000000000000000000002" }, id: "a" },
+          { name: "read_page", args: { page_id: "01JA0000000000000000000001" }, id: "b" },
+        ],
+      },
+      { text: "Both read." },
+    ]);
+    await drain(await start());
+    const messages = fake.requests[1]!.body.messages;
+    const toolMessages = messages.filter((m: any) => m.role === "tool");
+    expect(toolMessages.map((m: any) => m.tool_call_id)).toEqual(["a", "b"]);
+    expect(toolMessages[0].content).toContain("# Two");
+    expect(toolMessages[1].content).toContain("# One");
+  });
+
+  it("returns malformed arguments to the model as an error it can fix", async () => {
+    const fake = fakeOpenRouter([
+      { calls: [{ name: "search", args: '{"query": "road' }] },
+      { calls: [{ name: "search", args: { query: "roadmap" } }] },
+      { text: "Found nothing." },
+    ]);
+    const { result } = await drain(await start());
+    const firstResult = fake.requests[1]!.body.messages.at(-1);
+    expect(firstResult.content).toMatch(/not valid JSON/);
+    expect(result.status).toBe("done");
+    expect(result.steps).toBe(3);
+  });
+
+  it("turns a failing tool into an error result, not a dead run", async () => {
+    const fake = fakeOpenRouter([
+      { calls: [{ name: "read_page", args: { page_id: "01JA0000000000000000000099" } }] },
+      { text: "I couldn't open it." },
+    ]);
+    const throwing = {
+      name: "explode",
+      description: "Always fails.",
+      parameters: { type: "object", properties: {} },
+      kind: "read" as const,
+      label: () => "Exploding",
+      run: async () => {
+        throw new Error("boom");
+      },
+    };
+    const { events, result } = await drain(await start({ extraTools: [throwing] }));
+    expect(events.find((e) => e.t === "tool" && e.state === "error")).toBeTruthy();
+    expect(fake.requests[1]!.body.messages.at(-1).content).toMatch(/No page with that id/);
+    expect(result.status).toBe("done");
+
+    const again = fakeOpenRouter([{ calls: [{ name: "explode", args: {} }] }, { text: "Sorry." }]);
+    const second = await drain(await start({ extraTools: [throwing] }));
+    expect(again.requests[1]!.body.messages.at(-1).content).toMatch(/problem on Easel/);
+    expect(second.result.status).toBe("done");
+  });
+
+  it("stops at the step cap and makes the last step answer", async () => {
+    const fake = fakeOpenRouter([
+      { calls: [{ name: "search", args: { query: "a" } }] },
+      { calls: [{ name: "search", args: { query: "b" } }] },
+      { text: "Here is what I found." },
+    ]);
+    const { events, result } = await drain(await start({ maxSteps: 3 }));
+    expect(fake.requests).toHaveLength(3);
+    expect(fake.requests[0]!.body.tool_choice).toBe("auto");
+    expect(fake.requests[2]!.body.tool_choice).toBe("none");
+    expect(events.at(-1)).toMatchObject({ t: "done", finish: "steps" });
+    expect(result.steps).toBe(3);
+  });
+
+  it("cuts off a doom loop of identical calls", async () => {
+    const same = { calls: [{ name: "search", args: { query: "x" } }] };
+    const fake = fakeOpenRouter([same, same, same, same, same, same, { text: "Giving up." }]);
+    const { result } = await drain(await start({ maxSteps: 12 }));
+    const contents = fake.requests
+      .flatMap((r) => r.body.messages)
+      .filter((m: any) => m.role === "tool")
+      .map((m: any) => m.content as string);
+    expect(contents.some((c) => c.includes("already called search"))).toBe(true);
+    // Two refusals in a row, then a third: the model is made to answer with what it has.
+    expect(fake.requests.length).toBeLessThanOrEqual(6);
+    expect(fake.requests.at(-1)!.body.tool_choice).toBe("none");
+    expect(result.status).toBe("done");
+  });
+
+  it("adds up usage across steps", async () => {
+    fakeOpenRouter([
+      {
+        calls: [{ name: "search", args: { query: "a" } }],
+        usage: { prompt: 100, completion: 10, cost: 0.001 },
+      },
+      { text: "Ok.", usage: { prompt: 300, completion: 30, cost: 0.002 } },
+    ]);
+    const { events, result } = await drain(await start());
+    expect(result.usage).toMatchObject({
+      promptTokens: 400,
+      completionTokens: 40,
+      costMicros: 3000,
+    });
+    expect(events.at(-1)).toMatchObject({ t: "done", usage: { costMicros: 3000 } });
+    const [run] = await rows<any>(env, "SELECT cost_micros, steps FROM ai_runs");
+    expect(run).toEqual({ cost_micros: 3000, steps: 2 });
+  });
+
+  it("stops calling the model when aborted and marks the run cancelled", async () => {
+    fakeOpenRouter([{ hang: "Let me " }]);
+    const controller = new AbortController();
+    const gen = await start({ signal: controller.signal });
+    const events = [];
+    for (;;) {
+      const next = await Promise.race([
+        gen.next(),
+        new Promise<null>((r) => setTimeout(() => r(null), 30)),
+      ]);
+      if (next === null) {
+        controller.abort();
+        break;
+      }
+      if (next.done) break;
+      events.push(next.value);
+    }
+    // The stream never ends on its own; closing the generator is what the SSE response does.
+    await gen.return(undefined as never);
+    const [run] = await rows<any>(env, "SELECT status FROM ai_runs");
+    expect(run.status).toBe("cancelled");
+  });
+
+  it("surfaces a provider error calmly and records it", async () => {
+    fakeOpenRouter([{ status: 429, error: "slow down" }]);
+    const { events, result } = await drain(await start());
+    expect(events.at(-1)).toMatchObject({ t: "error", code: "rate_limited" });
+    expect(result.status).toBe("error");
+    const [run] = await rows<any>(env, "SELECT status, error FROM ai_runs");
+    expect(run.status).toBe("error");
+    expect(run.error).toMatch(/busy/);
+  });
+
+  it("stops when the run's cost cap is reached", async () => {
+    const fake = fakeOpenRouter([
+      {
+        calls: [{ name: "search", args: { query: "a" } }],
+        usage: { prompt: 1, completion: 1, cost: 0.01 },
+      },
+      { text: "never" },
+    ]);
+    const { events, result } = await drain(await start({ maxCostMicros: 5000 }));
+    expect(fake.requests).toHaveLength(1);
+    expect(result.status).toBe("budget");
+    expect(events.at(-1)).toMatchObject({ t: "done", finish: "budget" });
+  });
+
+  it("logs writes to ai_actions in one go", async () => {
+    fakeOpenRouter([
+      {
+        calls: [
+          { name: "create_page", args: { title: "Plan", markdown: "- one\n- two" } },
+          { name: "create_page", args: { title: "Notes" } },
+        ],
+      },
+      { text: "Made two pages." },
+    ]);
+    const { events } = await drain(await start({ toolsets: ["write_pages"] }));
+    const artifacts = events.filter((e) => e.t === "artifact");
+    expect(artifacts.map((a: any) => a.title)).toEqual(["Plan", "Notes"]);
+    const actions = await rows<any>(env, "SELECT tool, kind, target_type FROM ai_actions");
+    expect(actions).toEqual([
+      { tool: "create_page", kind: "write", target_type: "page" },
+      { tool: "create_page", kind: "write", target_type: "page" },
+    ]);
+    const [plan] = await rows<any>(
+      env,
+      "SELECT p.parent_type, d.plain_text FROM pages p JOIN page_documents d ON d.page_id = p.id WHERE p.title = 'Plan'",
+    );
+    expect(plan.parent_type).toBe("workspace_private");
+    expect(plan.plain_text).toContain("one");
+  });
+});

@@ -11,6 +11,9 @@ import { type ReminderRow, reminderStatements } from "../reminders/extract";
 
 const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
+
+/** An agent writing on the page, shown to collaborators as an AI cursor. */
+type AgentPresence = { id: string; name: string; color: string; agentId?: string | null };
 const MESSAGE_AUTH = 2;
 const MESSAGE_CUSTOM = 5;
 /** Room data delta: `{ e: epoch, s: seq, d: delta }`, stamped here, authored by the server. */
@@ -490,6 +493,29 @@ export class PageDocument extends DurableObject<EaselEnv> {
         if (e instanceof WorkspaceUnavailable) return new Response("Not found", { status: 404 });
         throw e;
       }
+      return Response.json({ ok: true });
+    }
+    if (url.pathname.endsWith("/ops")) {
+      // Block edits from Easel Agent, applied to the live document so they merge with typing.
+      const body = (await request.json()) as {
+        pageId: string;
+        ops: import("../ai/agent/doc-ops").BlockOp[];
+        actorId?: string | null;
+        presence?: AgentPresence | null;
+      };
+      try {
+        return Response.json(
+          await this.applyOps(body.pageId, body.ops, body.actorId ?? null, body.presence ?? null),
+        );
+      } catch (e) {
+        if (e instanceof WorkspaceUnavailable) return new Response("Not found", { status: 404 });
+        throw e;
+      }
+    }
+    if (url.pathname.endsWith("/agent-presence")) {
+      // Takes an agent's cursor off the page. Never loads the document.
+      const body = (await request.json()) as { id: string };
+      this.clearAgentPresence(body.id);
       return Response.json({ ok: true });
     }
     if (url.pathname.endsWith("/broadcast")) {
@@ -972,6 +998,74 @@ export class PageDocument extends DurableObject<EaselEnv> {
     await this.writeSnapshot(true);
     this.broadcastCustom("document_replaced", { pageId });
     this.releaseDoc();
+  }
+
+  /**
+   * Applies block edits through the same update path as a person's typing (persisted, sent to
+   * every open editor), then writes the snapshot at once so a follow-up read sees the change.
+   * One snapshot write per agent edit call; the agent edits rarely enough for that to be cheap.
+   */
+  async applyOps(
+    pageId: string,
+    ops: import("../ai/agent/doc-ops").BlockOp[],
+    actorId: string | null,
+    presence: AgentPresence | null = null,
+  ): Promise<import("../ai/agent/doc-ops").BlockOpsResult & { watching: boolean }> {
+    const [{ blocksToYDoc }, { applyBlockOps }] = await Promise.all([
+      import("./yjs-blocks"),
+      import("../ai/agent/doc-ops"),
+    ]);
+    const doc = await this.ensureDoc(pageId);
+    this.lastEditor = actorId;
+    let result: import("../ai/agent/doc-ops").BlockOpsResult = { applied: 0, missing: [] };
+    doc.transact(() => {
+      result = applyBlockOps(doc, ops ?? [], (blocks) => blocksToYDoc(blocks));
+    }, "agent");
+    const watching = this.ctx.getWebSockets().length > 0;
+    // The agent shows up like a teammate: a cursor where it is writing, only while someone
+    // is here to see it.
+    if (watching && presence && result.cursor) this.setAgentPresence(presence, result.cursor);
+    if (result.applied) await this.writeSnapshot(true);
+    this.releaseDoc();
+    return { ...result, watching };
+  }
+
+  /** Synthetic awareness clients, one per agent run writing here. Memory only. */
+  private agentPresence = new Map<string, awarenessProtocol.Awareness>();
+
+  private setAgentPresence(presence: AgentPresence, cursor: { anchor: unknown; head: unknown }) {
+    let local = this.agentPresence.get(presence.id);
+    if (!local) {
+      local = new awarenessProtocol.Awareness(new Y.Doc());
+      clearInterval(local._checkInterval);
+      this.agentPresence.set(presence.id, local);
+    }
+    local.setLocalState({
+      user: {
+        id: presence.id,
+        name: presence.name,
+        color: presence.color,
+        ai: true,
+        ...(presence.agentId ? { agentId: presence.agentId } : {}),
+      },
+      cursor,
+    });
+    this.relayAgentPresence(local);
+  }
+
+  private clearAgentPresence(id: string) {
+    const local = this.agentPresence.get(id);
+    if (!local) return;
+    this.agentPresence.delete(id);
+    local.setLocalState(null);
+    this.relayAgentPresence(local);
+    local.doc.destroy();
+    local.destroy();
+  }
+
+  private relayAgentPresence(local: awarenessProtocol.Awareness) {
+    const update = awarenessProtocol.encodeAwarenessUpdate(local, [local.clientID]);
+    awarenessProtocol.applyAwarenessUpdate(this.ensureAwareness(), update, "agent");
   }
 
   private async wouldBlankStoredContent(doc: Y.Doc, pageId: string): Promise<boolean> {

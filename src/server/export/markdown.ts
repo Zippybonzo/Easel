@@ -1,6 +1,7 @@
 import { providerName, providerOf } from "@/editor/embed-url";
 import { parseConfig, runnableQueries } from "@/lib/grafana/config";
 import { inlineToMarkdown, inlineToPlain } from "@/lib/rich-text";
+import { agentLine } from "./agents";
 
 export type Block = {
   id: string;
@@ -138,7 +139,11 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
         out.push(`**[${block.props?.label || "Button"}]**`);
         break;
       case "syncedBlock":
+      case "aiBlock":
         out.push(blocksToMarkdown(block.children ?? [], depth));
+        break;
+      case "agentEmbed":
+        out.push(`*${agentLine(block)}*`);
         break;
       case "columnList":
         out.push(
@@ -160,7 +165,10 @@ export function blocksToMarkdown(blocks: Block[], depth = 0): string {
         if (text) out.push(`${indent}${text}`);
         else out.push("");
     }
-    if (block.children?.length && !["syncedBlock", "columnList", "tabs"].includes(block.type))
+    if (
+      block.children?.length &&
+      !["syncedBlock", "aiBlock", "columnList", "tabs"].includes(block.type)
+    )
       out.push(blocksToMarkdown(block.children, depth + 1));
     if (
       !["bulletListItem", "numberedListItem", "checkListItem", "toggleListItem"].includes(

@@ -1,5 +1,6 @@
 "use client";
 
+import { openAgent } from "@/ai/open";
 import { cn } from "@/lib/cn";
 import { ApiError, apiDelete, apiPost, apiPut } from "@/lib/fetcher";
 import {
@@ -26,6 +27,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
+import { AgentIcon } from "../ai/agents/agent-icon";
 import { Avatar } from "../avatar";
 import { Button, iconButtonClass } from "../button";
 import { requestComment } from "../comments/compose-request";
@@ -64,6 +66,7 @@ const LABELS: Record<string, string> = {
   export_ready: "Your export is ready",
   verification_expired: "Page verification expired",
   automation: "Automation",
+  agent_message: "messaged you",
 };
 
 export function useInboxActions(
@@ -171,6 +174,16 @@ export function InboxRow({
   const comment = inboxComment(item);
   const href = inboxHref(item, workspacePath(workspace.slug));
   const prefetch = useIntentPrefetch(platformHref(item) ? null : href);
+  // A custom agent writing to the person first: its name and icon, and a click that opens the conversation.
+  const agentMessage =
+    item.kind === "agent_message"
+      ? (parseJsonField(item.payload_json) as {
+          agentId?: string;
+          agentName?: string;
+          agentIcon?: string | null;
+          threadId?: string;
+        } | null)
+      : null;
   const unread = !item.read_at;
   const toggleRead = unread ? onMarkRead : onMarkUnread;
   // Every row has the same button, so its name says which notification it acts on.
@@ -240,6 +253,11 @@ export function InboxRow({
           {...prefetch}
           onClick={(event) => {
             onOpen(item, event);
+            if (agentMessage?.agentId) {
+              event.preventDefault();
+              openAgent({ agentId: agentMessage.agentId, threadId: agentMessage.threadId });
+              return;
+            }
             const plain =
               event.button === 0 &&
               !event.metaKey &&
@@ -262,12 +280,16 @@ export function InboxRow({
           }}
           className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
         >
-          <Avatar
-            name={item.global_name || item.username || "Easel"}
-            src={item.avatar_url}
-            userId={item.actor_id ?? "system"}
-            size={26}
-          />
+          {agentMessage ? (
+            <AgentIcon icon={agentMessage.agentIcon} size={26} seed={agentMessage.agentId ?? ""} />
+          ) : (
+            <Avatar
+              name={item.global_name || item.username || "Easel"}
+              src={item.avatar_url}
+              userId={item.actor_id ?? "system"}
+              size={26}
+            />
+          )}
           <span className="min-w-0 flex-1">
             <span
               className={cn(
@@ -276,7 +298,7 @@ export function InboxRow({
               )}
             >
               <span className="font-medium text-[var(--text-primary)]">
-                {item.global_name || item.username || "Easel"}
+                {agentMessage?.agentName ?? (item.global_name || item.username || "Easel")}
               </span>{" "}
               {LABELS[item.kind] ?? item.kind.replace(/_/g, " ")}
               {role ? ` as ${role}` : ""}

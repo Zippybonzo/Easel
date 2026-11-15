@@ -1,0 +1,274 @@
+import type { AiStreamEvent } from "@/ai/types";
+import { AppError } from "@/lib/errors";
+import {
+  type AgentTurn,
+  type UserTurn,
+  emptyTurn,
+  foldEvent,
+  settleTurn,
+  turnText,
+} from "@/ui/ai/agent/parts";
+import { waitUntil } from "../../cf";
+import { first } from "../../db/client";
+import type { AgentToolset } from "../../db/schema";
+import { runCustomAgent, subAgentTools } from "../agents/run";
+import { type ResolvedAi, modelFor } from "../config";
+import { connectionTools } from "../connections/tools";
+import type { ChatMessage } from "../openrouter";
+import { getSkill } from "../skills";
+import {
+  createThread,
+  fallbackTitle,
+  generateTitle,
+  requireThread,
+  saveAssistantMessage,
+  saveUserMessage,
+  setThreadTitle,
+  threadHistory,
+} from "../threads";
+import { runAgent } from "./run";
+import { requirePageAccess } from "./tools/access";
+import type { AgentActor, RunResult, ToolContext } from "./types";
+
+/**
+ * One chat turn: validate what the person attached, save their message, run the agent (or the
+ * custom agent the conversation is with) and stream it, then save the reply with its display
+ * parts and its provider context. The title of a new conversation comes from the fast model
+ * after the first answer and is streamed in as a `meta` event.
+ */
+
+export const EASEL_AGENT_TOOLSETS: AgentToolset[] = [
+  "search",
+  "read",
+  "write_pages",
+  "write_databases",
+  "web",
+  "images",
+  "notify",
+];
+
+const RESEARCH_INSTRUCTIONS = `Research mode. The person wants a thorough, well-sourced report, not a quick answer.
+1. Plan first: decide the 3–6 questions the report must answer, then search the workspace for each (and the web, if you have it), reading the most relevant sources. Ask for several reads at once.
+2. Write the report in markdown: a title as a level-2 heading, a 2–3 sentence summary, then a section per question with specific findings, numbers and names, each claim cited [n]. End with "Open questions" if anything stayed unclear.
+3. Don't create a page unless asked: the person can save the report as a page from the chat.`;
+
+export type ChatTurnInput = {
+  ai: ResolvedAi;
+  actor: AgentActor;
+  threadId: string | "new";
+  prompt: string;
+  model?: string | null;
+  mode: "ask" | "research";
+  pageId?: string | null;
+  selection?: string | null;
+  skillId?: string | null;
+  mentions?: string[];
+  agentId?: string | null;
+};
+
+/** The access check a tool would make, for ids the browser sent. */
+const accessCtx = (ai: ResolvedAi, actor: AgentActor): ToolContext => ({
+  ai,
+  actor,
+  workspaceId: ai.workspaceId,
+  runId: "check",
+  agentId: null,
+  pageId: null,
+  scope: null,
+  depth: 0,
+  signal: new AbortController().signal,
+  emit: () => {},
+  addUsage: () => {},
+});
+
+export async function prepareChatTurn(input: ChatTurnInput) {
+  const { ai, actor } = input;
+  const check = accessCtx(ai, actor);
+  let thread =
+    input.threadId === "new"
+      ? null
+      : await requireThread(ai.workspaceId, actor.user.id, input.threadId);
+  const agentId = thread?.agentId ?? input.agentId ?? null;
+  if (agentId && !ai.features.customAgents)
+    throw new AppError("forbidden", "Custom agents are turned off in this workspace");
+  if (input.mode === "research" && !ai.features.research)
+    throw new AppError("forbidden", "Research mode is turned off in this workspace");
+  const model = agentId ? null : modelFor(ai, "agent", input.model ?? thread?.model);
+
+  const page = input.pageId
+    ? await requirePageAccess(check, input.pageId, "view", { allowArchived: true })
+        .then(({ page: p }) => ({ id: p.id, title: p.title }))
+        .catch(() => null)
+    : null;
+  const mentions: { id: string; title: string }[] = [];
+  for (const id of [...new Set(input.mentions ?? [])].slice(0, 8)) {
+    const found = await requirePageAccess(check, id, "view").catch(() => null);
+    if (found) mentions.push({ id: found.page.id, title: found.page.title });
+  }
+  const skill = input.skillId ? await getSkill(ai, actor.user.id, input.skillId) : null;
+  const selection = input.selection?.trim().slice(0, 8000) || null;
+
+  // What the model reads: the request, with what the person attached spelled out.
+  const context: string[] = [];
+  if (selection)
+    context.push(
+      `Text the person selected${page ? ` on “${page.title}”` : ""}:\n"""\n${selection}\n"""`,
+    );
+  if (mentions.length)
+    context.push(
+      `Pages the person pointed to: ${mentions.map((m) => `“${m.title}” (id ${m.id})`).join(", ")}.`,
+    );
+  if (skill)
+    context.push(
+      `The person chose the skill “${skill.name}”. Follow its instructions:\n${skill.instructions}`,
+    );
+  const sent = context.length ? `${context.join("\n\n")}\n\n${input.prompt}` : input.prompt;
+
+  if (!thread)
+    thread = await createThread({
+      workspaceId: ai.workspaceId,
+      userId: actor.user.id,
+      kind: agentId ? "agent" : input.mode === "research" ? "research" : "chat",
+      agentId,
+      pageId: page?.id ?? null,
+      model: model ?? "",
+    });
+  const history = input.threadId === "new" ? [] : await threadHistory(thread.id);
+  const userTurn: UserTurn = {
+    text: input.prompt,
+    page,
+    selection,
+    skill: skill ? { id: skill.id, name: skill.name } : null,
+    mentions,
+    mode: input.mode,
+  };
+  const userMessage: ChatMessage = { role: "user", content: sent };
+  const userMessageId = await saveUserMessage({
+    threadId: thread.id,
+    workspaceId: ai.workspaceId,
+    turn: userTurn,
+    context: userMessage,
+  });
+  return { thread, model, agentId, page, history, sent, userMessageId, isNew: !thread.title };
+}
+
+export async function* streamChatTurn(
+  input: ChatTurnInput,
+  prepared: Awaited<ReturnType<typeof prepareChatTurn>>,
+  signal: AbortSignal,
+): AsyncGenerator<AiStreamEvent> {
+  const { ai, actor } = input;
+  const { thread, agentId, page } = prepared;
+  yield { t: "meta", threadId: thread.id, messageId: prepared.userMessageId };
+
+  let turn: AgentTurn = emptyTurn();
+  let result: RunResult | null = null;
+  let model = prepared.model ?? "";
+  let savedId: string | null = null;
+  // A new conversation's title is written from the request alongside the reply, so it is
+  // ready the moment the answer ends rather than a round trip later.
+  const titleWork = prepared.isNew
+    ? generateTitle(ai, actor.user.id, input.prompt, "").catch(() => null)
+    : null;
+  try {
+    const run = agentId
+      ? runCustomAgent({
+          ai,
+          agentId,
+          actor,
+          prompt: prepared.sent,
+          trigger: "chat",
+          threadId: thread.id,
+          pageId: page?.id ?? null,
+          history: prepared.history,
+          signal,
+        })
+      : runAgent({
+          ai,
+          actor,
+          kind: input.mode === "research" ? "research" : "agent",
+          trigger: "chat",
+          model: prepared.model!,
+          instructions: input.mode === "research" ? RESEARCH_INSTRUCTIONS : undefined,
+          history: prepared.history,
+          prompt: prepared.sent,
+          toolsets: EASEL_AGENT_TOOLSETS,
+          extraTools: await extraTools(ai, actor),
+          threadId: thread.id,
+          pageId: page?.id ?? null,
+          maxSteps: input.mode === "research" ? 30 : 16,
+          signal,
+        });
+    for (;;) {
+      const next = await run.next();
+      if (next.done) {
+        result = next.value;
+        break;
+      }
+      const event = next.value;
+      if (event.t === "meta" && event.model) model = event.model;
+      turn = foldEvent(turn, event);
+      // The reply's own meta (run id, model) is kept server-side; the browser has the thread's.
+      if (event.t !== "meta") yield event;
+    }
+  } catch (error) {
+    if (!signal.aborted) {
+      const event: AiStreamEvent =
+        error instanceof AppError
+          ? { t: "error", code: error.code, message: error.message }
+          : { t: "error", code: "internal", message: "Something went wrong. Try again." };
+      if (!(error instanceof AppError)) console.error("chat turn failed", error);
+      turn = foldEvent(turn, event);
+      yield event;
+    }
+  } finally {
+    if (signal.aborted && !turn.finish) turn = { ...turn, finish: "cancelled" };
+    turn = settleTurn(turn);
+    const save = saveAssistantMessage({
+      threadId: thread.id,
+      workspaceId: ai.workspaceId,
+      turn,
+      context:
+        result?.context ?? (turnText(turn) ? [{ role: "assistant", content: turnText(turn) }] : []),
+      model,
+      runId: result?.runId ?? null,
+    });
+    // A closed stream can't wait for the write; the isolate finishes it.
+    if (signal.aborted) waitUntil(save.catch((e) => console.error("save reply failed", e)));
+    else
+      savedId = await save.catch((e) => {
+        console.error("save reply failed", e);
+        return null;
+      });
+  }
+  // The stored id of the reply, for "Save as page".
+  if (savedId) yield { t: "meta", messageId: savedId, ...(result ? { runId: result.runId } : {}) };
+
+  if (prepared.isNew && !signal.aborted) {
+    const title = (await titleWork) ?? fallbackTitle(input.prompt);
+    await setThreadTitle(thread.id, title);
+    yield { t: "meta", threadId: thread.id, title };
+  } else if (prepared.isNew) {
+    waitUntil(setThreadTitle(thread.id, fallbackTitle(input.prompt)));
+  }
+}
+
+async function extraTools(ai: ResolvedAi, actor: AgentActor) {
+  const [connections, agents] = await Promise.all([
+    ai.features.connectors
+      ? connectionTools({ ai, userId: actor.user.id }).catch(() => [])
+      : Promise.resolve([]),
+    ai.features.customAgents
+      ? subAgentTools({ ai, actor, agentId: null, depth: 0 }).catch(() => [])
+      : Promise.resolve([]),
+  ]);
+  return [...connections, ...agents];
+}
+
+/** The agent a conversation is with, for the header and replies. */
+export async function agentHeader(workspaceId: string, agentId: string) {
+  return first<{ id: string; name: string; icon: string | null; description: string }>(
+    "SELECT id, name, icon, description FROM ai_agents WHERE id = ? AND workspace_id = ?",
+    [agentId, workspaceId],
+  );
+}

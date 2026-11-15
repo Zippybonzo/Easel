@@ -1,0 +1,1024 @@
+/*
+ * AI surfaces. The rules that make every AI feature read as one thing:
+ *
+ *   - Violet (--ai) means "AI is here or is working". It is never decoration elsewhere.
+ *   - Text being written fades in a few characters at a time (.ai-ink) with a soft caret
+ *     (.ai-caret). Waiting is a shimmer across words (.ai-shimmer), never a spinner.
+ *   - The prompt (.ai-prompt) is the one place with a glow, and only while focused or working.
+ *   - Motion follows the rest of the app: quick, eased out, nothing bounces, and it all stops
+ *     under prefers-reduced-motion (the global rule in globals.css collapses the durations).
+ */
+
+/* The mark: a four-point spark with a small companion. Gradient-filled when .ai-mark--color. */
+.ai-mark {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.125em;
+  color: var(--ai);
+}
+.ai-mark--working .ai-mark__big {
+  transform-origin: 9.5px 12.5px;
+  animation: ai-mark-turn 2.4s var(--ease-in-out) infinite;
+}
+.ai-mark--working .ai-mark__small {
+  transform-origin: 18.5px 5.5px;
+  animation: ai-mark-pulse 1.2s var(--ease-in-out) infinite;
+}
+@keyframes ai-mark-turn {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(90deg) scale(0.82);
+  }
+}
+@keyframes ai-mark-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+/* "Thinking…", "Searching the workspace…": a highlight that sweeps across the words. */
+.ai-shimmer {
+  background: linear-gradient(
+      100deg,
+      var(--ai-shimmer-base) 0%,
+      var(--ai-shimmer-base) 38%,
+      var(--ai-shimmer-peak) 50%,
+      var(--ai-shimmer-base) 62%,
+      var(--ai-shimmer-base) 100%
+    )
+    0 0 / 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ai-shimmer 1.7s linear infinite;
+}
+@keyframes ai-shimmer {
+  from {
+    background-position: 110% 0;
+  }
+  to {
+    background-position: -110% 0;
+  }
+}
+
+/* The caret that trails text while it is being written. */
+.ai-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 1px;
+  border-radius: 1px;
+  background: var(--ai);
+  vertical-align: -0.16em;
+  animation: ai-caret 1s steps(1, end) infinite;
+}
+@keyframes ai-caret {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  56%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* A freshly written run of text. */
+.ai-ink {
+  animation: ai-ink 240ms var(--ease-out) both;
+}
+@keyframes ai-ink {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+/* Something arriving: a result card, a tool step, a suggestion. */
+.ai-rise {
+  animation: ai-rise 180ms var(--ease-out) both;
+}
+@keyframes ai-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* A hairline that travels while work is in flight (top of a block, bottom of the prompt). */
+.ai-progress {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--ai-bg-strong);
+}
+.ai-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--ai-gradient);
+  animation: ai-progress 1.25s var(--ease-in-out) infinite;
+}
+@keyframes ai-progress {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+
+/* The prompt box. */
+.ai-prompt {
+  position: relative;
+  border-radius: 14px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  transition: box-shadow var(--dur-fade) var(--ease-out);
+}
+.ai-prompt:focus-within,
+.ai-prompt[data-working="true"] {
+  box-shadow: var(--ai-glow);
+}
+.ai-prompt[data-flat="true"] {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.ai-prompt[data-flat="true"]:focus-within,
+.ai-prompt[data-flat="true"][data-working="true"] {
+  box-shadow: inset 0 0 0 1px var(--ai-border), var(--ai-ring);
+}
+.ai-prompt textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  line-height: 1.5;
+}
+.ai-prompt textarea::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* Text highlighted as "AI is rewriting this" or "AI wrote this, not yet accepted". */
+.ai-pending-text {
+  background: var(--ai-bg-strong);
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* A violet wash for the header of an AI surface (an AI block, an agent card). */
+.ai-wash {
+  background: linear-gradient(180deg, var(--ai-bg) 0%, transparent 100%);
+}
+
+/* Rendered model output (see src/ui/ai/markdown.tsx). Typography matches the editor's. */
+.ai-md {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.ai-md[data-size="page"] {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.ai-md > :first-child {
+  margin-top: 0;
+}
+.ai-md > :last-child {
+  margin-bottom: 0;
+}
+.ai-md p {
+  margin: 0.55em 0;
+}
+.ai-md h1,
+.ai-md h2,
+.ai-md h3,
+.ai-md h4 {
+  margin: 1.1em 0 0.35em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ai-md h1 {
+  font-size: 1.4em;
+}
+.ai-md h2 {
+  font-size: 1.22em;
+}
+.ai-md h3,
+.ai-md h4 {
+  font-size: 1.08em;
+}
+.ai-md ul,
+.ai-md ol {
+  margin: 0.45em 0;
+  padding-left: 1.5em;
+}
+.ai-md ul {
+  list-style: disc;
+}
+.ai-md ol {
+  list-style: decimal;
+}
+.ai-md li {
+  margin: 0.15em 0;
+}
+.ai-md li > p {
+  margin: 0;
+}
+.ai-md li.ai-md-task {
+  list-style: none;
+  margin-left: -1.35em;
+  display: flex;
+  gap: 0.5em;
+  align-items: baseline;
+}
+.ai-md-check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.5px var(--text-tertiary);
+  transform: translateY(2px);
+}
+.ai-md-check[data-checked="true"] {
+  background: var(--accent);
+  box-shadow: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 7.2l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.ai-md a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--text-tertiary);
+  text-underline-offset: 2px;
+}
+.ai-md a:hover {
+  text-decoration-color: currentColor;
+}
+.ai-md strong {
+  font-weight: 600;
+}
+.ai-md code {
+  padding: 0.12em 0.36em;
+  border-radius: 4px;
+  background: var(--code-inline-bg);
+  color: var(--code-inline-text);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+.ai-md pre {
+  margin: 0.7em 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  line-height: 1.55;
+}
+.ai-md pre code {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+.ai-md blockquote {
+  margin: 0.6em 0;
+  padding-left: 0.9em;
+  border-left: 3px solid var(--text-primary);
+}
+.ai-md hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.ai-md table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 0.7em 0;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.93em;
+}
+.ai-md th,
+.ai-md td {
+  padding: 5px 9px;
+  border: 1px solid var(--border-strong);
+  text-align: left;
+  vertical-align: top;
+}
+.ai-md th {
+  background: var(--bg-secondary);
+  font-weight: 500;
+}
+
+/* A numbered source, inline in an answer. */
+.ai-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  margin: 0 1px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none !important;
+  vertical-align: 0.14em;
+  cursor: pointer;
+  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+.ai-cite:hover {
+  background: var(--ai-bg-strong);
+  color: var(--ai-text);
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Editor: writing tools, AI blocks, images, suggested edits (src/editor/ai)
+ * ------------------------------------------------------------------------------------------- */
+
+/* Text AI wrote that has not been kept yet. Shared in the document; washed only while editing. */
+.easel-editor .bn-editor[contenteditable="true"] .ai-pending-mark {
+  background: var(--ai-bg-strong);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background var(--dur-fade) var(--ease-out);
+}
+
+/* The AI's caret, for everyone on the page. */
+.ai-cursor {
+  position: relative;
+  pointer-events: none;
+}
+.ai-cursor-caret {
+  position: absolute;
+  top: -0.05em;
+  bottom: -0.05em;
+  left: -1px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ai);
+  animation: ai-caret 1s steps(1, end) infinite;
+}
+.ai-cursor-label {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: -1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 4px;
+  border-radius: 6px 6px 6px 2px;
+  background: var(--ai-fill);
+  color: white;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  user-select: none;
+  animation: ai-rise 180ms var(--ease-out) both;
+}
+.ai-cursor-label svg {
+  flex: none;
+}
+
+/* The host the AI panels render into, between blocks. */
+.ai-host {
+  position: relative;
+  display: block;
+  margin: 2px 0 6px;
+  cursor: auto;
+  user-select: text;
+}
+.ai-host:empty {
+  display: none;
+}
+
+/* The empty line a draft is about to take over. */
+.ai-draft-anchor {
+  display: none !important;
+}
+
+.ai-writing {
+  position: relative;
+  z-index: 3;
+  font-size: 14px;
+}
+.ai-writing-result {
+  min-height: 24px;
+  padding: 3px 2px 6px;
+}
+.ai-writing-thinking {
+  font-size: 15px;
+}
+.ai-writing-prompt {
+  position: relative;
+}
+.ai-writing-back {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--text-secondary);
+}
+.ai-writing-back:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.ai-writing-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(320px, 100%);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--bg-primary);
+  animation: ai-rise 140ms var(--ease-out) both;
+}
+.ai-writing-menu--above {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.ai-writing-menu-scroll {
+  max-height: min(340px, 46vh);
+  overflow-y: auto;
+  padding: 4px;
+}
+.ai-writing-menu-group {
+  display: flex;
+  height: 26px;
+  align-items: center;
+  padding: 0 8px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ai-writing-menu-item {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-writing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 2px 2px;
+}
+.ai-writing-action {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+.ai-writing-action:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.ai-writing-action:focus-visible,
+.ai-writing-menu-item:focus-visible,
+.ai-suggest-button:focus-visible,
+.ai-review-button:focus-visible,
+.ai-review-icon:focus-visible,
+.ai-block-action:focus-visible,
+.ai-block-icon:focus-visible,
+.ai-block-prompt:focus-visible,
+.ai-starter:focus-visible,
+.ai-ratio:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+.ai-writing-action--primary {
+  background: var(--ai-fill);
+  color: white;
+}
+.ai-writing-action--primary:hover {
+  background: var(--ai-fill-hover);
+  color: white;
+}
+.ai-writing-hint {
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .ai-writing-hint {
+    display: none;
+  }
+}
+
+.ai-writing-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.ai-writing-link {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.ai-writing-link:hover {
+  background: var(--bg-hover);
+}
+
+/* Formatting toolbar: "Ask AI" reads as the AI entry point. */
+.bn-button.easel-ask-ai {
+  color: var(--ai-text) !important;
+  font-weight: 500;
+}
+
+/* AI blocks (the layout rules that must beat BlockNote live in src/editor/theme/notion.css). */
+.ai-block {
+  width: 100%;
+}
+.ai-block[data-readonly] {
+  display: none;
+}
+.ai-block-header {
+  display: flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 6px;
+  border-radius: 8px;
+  color: var(--ai-text);
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.ai-block-header--pinned,
+.ai-block-header:has([data-state="open"]),
+.easel-editor
+  .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):hover
+  .ai-block-header,
+.easel-editor
+  .bn-block:has(> .bn-block-content[data-content-type="aiBlock"]):focus-within
+  .ai-block-header {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ai-block-header {
+    opacity: 1;
+  }
+}
+.ai-block-prompt {
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 4px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.ai-block-prompt:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.ai-block-meta {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .ai-block-meta {
+    display: none;
+  }
+}
+.ai-block-action {
+  display: inline-flex;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.ai-block-action:hover,
+.ai-block-icon:hover,
+.ai-block-icon[data-state="open"] {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.ai-block-icon {
+  display: flex;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  color: var(--text-tertiary);
+}
+.ai-block-ask {
+  padding: 4px 0;
+}
+.ai-block-preview {
+  position: relative;
+  padding: 2px 6px 4px;
+}
+.ai-block-preview .ai-progress {
+  margin-bottom: 6px;
+}
+.ai-block-off {
+  padding: 4px 6px;
+  color: var(--text-tertiary);
+  font-size: 14px;
+}
+.ai-starter {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 12px;
+  background: var(--ai-bg);
+  color: var(--ai-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background var(--dur-hover) var(--ease-out);
+}
+.ai-starter:hover {
+  background: var(--ai-bg-strong);
+}
+
+/* Embedded agents */
+.ai-agent-embed {
+  width: 100%;
+}
+.ai-agent-embed--off {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--text-tertiary);
+  font-size: 14px;
+}
+
+/* AI images */
+.ai-image-placeholder {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-height: 460px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--ai-bg);
+}
+.ai-image-placeholder-prompt {
+  max-width: 80%;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-image-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.ai-image-compare figure {
+  margin: 0;
+}
+.ai-image-compare img {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.ai-image-compare figcaption {
+  padding-top: 4px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.ai-ratio {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border-radius: 7px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.ai-ratio:hover {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+.ai-ratio--on {
+  background: var(--ai-bg);
+  color: var(--ai-text);
+}
+.ai-ratio-shape {
+  display: inline-block;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+@media (max-width: 520px) {
+  .ai-ratio-label {
+    display: none;
+  }
+}
+
+/* Suggested edits, in place. */
+.easel-editor .ai-suggest-strike .bn-inline-content {
+  color: var(--color-text-red, var(--danger));
+  opacity: 0.75;
+  text-decoration: line-through;
+  text-decoration-color: currentColor;
+}
+.easel-editor .ai-suggest-current > .bn-block-content {
+  border-radius: 4px;
+  box-shadow: -6px 0 0 -3px var(--ai);
+}
+.ai-suggest {
+  margin: 2px 0 4px;
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.ai-suggest--current {
+  box-shadow: inset 0 0 0 1px var(--ai-border), var(--ai-ring);
+}
+.ai-suggest-after {
+  padding: 6px 10px;
+  background: var(--ai-bg);
+}
+.ai-suggest-stale {
+  padding: 8px 10px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+}
+.ai-suggest-bar {
+  display: flex;
+  min-height: 34px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 10px;
+  background: var(--bg-primary);
+}
+.ai-suggest-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ai-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.ai-suggest-note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-suggest-button {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ai-suggest-button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.ai-suggest-button--accept {
+  color: var(--ai-text);
+}
+.ai-suggest-button--accept:hover {
+  background: var(--ai-bg);
+  color: var(--ai-text);
+}
+
+.ai-review-bar {
+  position: fixed;
+  z-index: 45;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  display: flex;
+  max-width: calc(100vw - 24px);
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px 5px 12px;
+  border-radius: 14px;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-popover);
+  transform: translateX(-50%);
+  font-size: 13px;
+}
+.ai-review-count {
+  padding: 0 4px;
+  color: var(--text-primary);
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ai-review-source {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+@media (max-width: 520px) {
+  .ai-review-source {
+    display: none;
+  }
+}
+.ai-review-icon {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--text-secondary);
+}
+.ai-review-icon:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.ai-review-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border);
+}
+.ai-review-button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ai-review-button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.ai-review-button--primary {
+  background: var(--ai-fill);
+  color: white;
+}
+.ai-review-button--primary:hover {
+  background: var(--ai-fill-hover);
+  color: white;
+}
+.ai-review-note {
+  padding: 0 6px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* AI text whose writer left before deciding. */
+.ai-orphan {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 4px;
+  padding: 3px 6px 3px 10px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* An AI panel is open in the page: the selection's formatting toolbar steps aside. */
+[data-ai-session] .bn-toolbar {
+  display: none !important;
+}
+
+/* The prompt draws its own focus (the glow), so its field needs no second ring. */
+.ai-prompt textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Easel Agent's face (src/ui/ai/agent-avatar.tsx): it blinks now and then, and looks from side
+   to side while it is working. */
+.agent-face {
+  color: var(--text-primary);
+  overflow: visible;
+}
+.agent-face__eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: agent-blink 5.2s var(--ease-in-out) infinite;
+}
+.agent-face__spark {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.agent-face--working .agent-face__eyes {
+  animation: agent-look 1.8s var(--ease-in-out) infinite;
+}
+.agent-face--working .agent-face__spark {
+  animation: ai-mark-turn 2.4s var(--ease-in-out) infinite;
+}
+@keyframes agent-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95.500% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes agent-look {
+  0%,
+  100% {
+    transform: translateX(-1.6px);
+  }
+  50% {
+    transform: translateX(1.6px);
+  }
+}
+
+/* The text a request is about, kept visibly selected while the prompt has focus. */
+.ai-source-text {
+  background: var(--selection);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* The prompt's working line sits on its bottom edge. */
+.ai-prompt > .ai-progress {
+  position: absolute;
+}
