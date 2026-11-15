@@ -39,6 +39,7 @@ import { Tooltip } from "@/ui/tooltip";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { countConditions } from "../filter-eval";
 import type { BaseField, BaseTable, ColorRule, ViewConfig, ViewType } from "../types";
+import { DescribeRecordsButton } from "./describe-records-button";
 import { FilterEditor, boxedSelectClass } from "./filter-editor";
 import { cardFieldState } from "./grid/layout";
 import { FIELD_META } from "./meta";
@@ -475,6 +476,9 @@ export function Toolbar({
               <Combine size={14} aria-hidden /> Query
             </button>
           </Tooltip>
+        ) : null}
+        {canEdit && viewType !== "basic" ? (
+          <DescribeRecordsButton table={table} className={tool(false)} />
         ) : null}
         {onImport && canEdit ? (
           <button type="button" className={tool(false)} onClick={onImport}>
