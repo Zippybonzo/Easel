@@ -289,9 +289,12 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
   const [layoutOpen, setLayoutOpen] = useState(false);
   const ai = useAi();
   const [describeOpen, setDescribeOpen] = useState(false);
-  // Set when "Describe with AI" is picked, so the menu does not hand focus back to its button
-  // over the prompt that is about to open.
+  // Set when "Describe with AI" is picked. The prompt opens only once the menu has gone: opened
+  // while the menu is still closing, it lands over the item under the pointer, the menu takes
+  // focus back as the pointer "leaves" that item, and the popover reads that as focus moving
+  // away and closes at once.
   const describeRequested = useRef(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   // Like the table's own "+ New": a row added while the view filters on "Status is Doing"
   // starts as Doing instead of vanishing from the view the moment it's made.
   const create = (templateId?: string) =>
@@ -476,6 +479,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
           >
             <MenuTrigger asChild>
               <button
+                ref={menuButton}
                 type="button"
                 className="easel-hover flex w-6 items-center justify-center rounded-r-[8px] text-white hover:bg-[var(--accent-fill-hover)] active:brightness-95 data-[state=open]:bg-[var(--accent-fill-hover)]"
                 aria-label="New from template"
@@ -490,6 +494,7 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
                 if (!describeRequested.current) return;
                 describeRequested.current = false;
                 event.preventDefault();
+                setDescribeOpen(true);
               }}
             >
               {ai.can("autofill") && databaseId ? (
@@ -499,7 +504,6 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
                     description="Add several rows from a few sentences or rough notes"
                     onSelect={() => {
                       describeRequested.current = true;
-                      setDescribeOpen(true);
                     }}
                   >
                     Describe with AI…
@@ -592,6 +596,11 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
           align="end"
           className="w-[min(520px,calc(100vw-24px))] p-0"
           onOpenAutoFocus={(event) => event.preventDefault()}
+          // Anchored rather than triggered, so Radix has no button to hand focus back to.
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            menuButton.current?.focus({ preventScroll: true });
+          }}
         >
           <DescribeRecords
             target={{ databaseId, viewId: store.view?.id }}
