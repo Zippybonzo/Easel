@@ -58,8 +58,8 @@ provider call outside that file appears. See [docs/ai.md](docs/ai.md).
 - **AI** (optional) — Easel Agent, a personal agent that searches, answers with citations,
   reads links and images, and creates and edits pages and databases with your permissions, up to
   whole linked systems in one go; custom agents that run on a schedule, a trigger or a webhook,
-  keep one continuing conversation or a thread per task, call each other, and can be embedded in
-  a page; @-mention any agent in a comment or a page and it answers there or privately; skills;
+  keep one continuing conversation or a thread per task, watch pages and databases and reach out
+  when something changes, call each other, and can be embedded in a page; @-mention any agent in a comment or a page and it answers there or privately; skills;
   writing tools, AI blocks and image generation in the editor; summaries of page history and
   comment threads; database autofill, filters from a sentence and databases from a description;
   Grafana queries from a description; connected tools over MCP; an agent API and an MCP server. Admins choose models from the OpenRouter

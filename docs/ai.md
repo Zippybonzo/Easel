@@ -221,6 +221,7 @@ workspace default for custom agents), tools, access, triggers, an illustrated av
 |---|---|
 | Schedule | hourly, daily, weekdays, weekly or monthly at a chosen time and time zone |
 | Check-in | on a schedule, to look at what it is responsible for and act only if needed; a run with nothing to do is silent |
+| Watch | when chosen pages, databases or teamspaces change: soon after, or as an hourly or daily digest (see below) |
 | Page created or updated, row created or updated | once edits have settled, never for the agent's own changes |
 | A mention in a comment or a page (no trigger needed; see below) | as the person who mentioned it |
 | Webhook | `POST /api/ai/hooks/<token>`; the token is shown once and stored hashed |
@@ -239,6 +240,37 @@ agent go side by side. *One continuing thread*: each person has a single ongoing
 with the agent, which the panel, the hub and an embedded agent all open; background runs append
 to the creator's thread, are given its history, so the agent remembers what it did last time,
 and mark it unread. Continuing agents run one at a time, since their runs share a thread.
+
+### Watching for change
+
+A watch lets an agent notice change and reach out about it. It names pages (with everything
+under them), databases and teamspaces inside the agent's access, a cadence, and optionally what
+to look out for ("tell me if a launch date slips").
+
+- **What the agent sees.** Not "page X was edited", but what changed since it last looked: a
+  block-level diff of each page against the version saved before its last look, with title
+  changes; for rows, property changes ("Status: In progress → Blocked"), new rows and rows moved
+  to Trash; each with who made it and when. Only what the agent's creator can open counts, inside
+  its scope and outside excluded teamspaces; changes agents made don't count, and a page that
+  only changed in formatting is dropped. The digest is capped and says how much was left out.
+- **When.** *Soon* looks once edits have been quiet for a few minutes (one look per burst, and at
+  most 8 an hour and 48 a day; past that it waits, losing nothing). *Hourly* and *daily* gather
+  everything into one digest on the existing hourly cron. Nothing is read until something has
+  changed.
+- **Cost.** One small call to the fast model first decides whether anything is worth reaching
+  out about. A no is recorded quietly and costs only that call; only a yes starts the agent,
+  which gets the digest and the reason.
+- **Reaching out.** The agent messages someone (into their conversation with it and their
+  Inbox), comments on the changed page as itself, sends a notification, or acts in the
+  workspace. "May message: people involved" lets it reach whoever made the change, a row's
+  assignees and the page's creator, if they can open the page; the daily caps on messages to
+  people still apply, and it sends one message per person per look. New watchers keep one
+  continuing thread, so they remember what they already flagged.
+- **"Keep an eye on this for me."** Easel Agent can set up a personal watcher from a chat: a
+  private agent scoped to what it watches, that tells only the person who asked (up to 10 each).
+  `list_watches` and `stop_watching` manage them, and the AI hub lists them under Watching with a
+  Stop button. Pages a watcher reports on get a version saved, so its next look starts from what
+  it last reported.
 
 ### Mentions
 
