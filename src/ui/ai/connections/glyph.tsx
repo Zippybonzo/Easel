@@ -1,7 +1,9 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { HubBadge } from "@/ui/ai/hub/kit";
 import { Plug, Wrench } from "@/ui/icons";
+import type { ReactNode } from "react";
 
 const HUES: Record<string, number> = {
   github: 250,
@@ -35,7 +37,11 @@ export function PresetGlyph({
         height: size,
         fontSize: size * 0.42,
         ...(hue !== undefined
-          ? { background: `oklch(0.93 0.05 ${hue})`, color: `oklch(0.42 0.12 ${hue})` }
+          ? {
+              // Mixed from the theme's own ink, so the tile follows light and dark.
+              background: `color-mix(in oklch, oklch(0.62 0.14 ${hue}) 16%, transparent)`,
+              color: `color-mix(in oklch, oklch(0.62 0.14 ${hue}) 65%, var(--text-primary))`,
+            }
           : {}),
       }}
     >
@@ -48,27 +54,34 @@ export function PresetGlyph({
   );
 }
 
-export function StatusDot({ status }: { status: "ok" | "error" | "unchecked"; enabled?: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "inline-block h-2 w-2 shrink-0 rounded-full",
-        status === "ok"
-          ? "bg-[var(--color-text-green)]"
-          : status === "error"
-            ? "bg-[var(--danger)]"
-            : "bg-[var(--text-quaternary)]",
-      )}
-    />
-  );
+type Status = { status: "ok" | "error" | "unchecked"; enabled: boolean };
+
+/** A connection’s state as a hub badge: Working, Needs attention, Off or Not checked yet. */
+export function StatusBadge({ c }: { c: Status }) {
+  if (!c.enabled) return <HubBadge tone="off">Off</HubBadge>;
+  if (c.status === "ok") return <HubBadge tone="working">Working</HubBadge>;
+  if (c.status === "error") return <HubBadge tone="attention">Needs attention</HubBadge>;
+  return <HubBadge tone="neutral">Not checked yet</HubBadge>;
 }
 
-export const statusText = (c: { status: "ok" | "error" | "unchecked"; enabled: boolean }) =>
-  !c.enabled
-    ? "Off"
-    : c.status === "ok"
-      ? "Connected"
-      : c.status === "error"
-        ? "Needs attention"
-        : "Not checked yet";
+/** The host of an address, for a quiet second line: `api.githubcopilot.com`. */
+export function hostOf(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Meta for a `HubRow` that also has hover actions: it steps aside while the actions show (and
+ * on touch screens, where they always show), so the two never print over each other.
+ */
+export function RowMeta({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-2 transition-opacity duration-[var(--dur-hover)] [li:focus-within_&]:opacity-0 [li:hover_&]:opacity-0 [@media(pointer:coarse)]:hidden">
+      {children}
+    </span>
+  );
+}

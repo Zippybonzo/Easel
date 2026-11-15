@@ -1,7 +1,7 @@
 import { workspacePath } from "@/lib/paths";
 import { requireShellContext } from "@/server/tenancy/shell";
 import { ConnectionSetup } from "@/ui/ai/connections/setup";
-import { Screen } from "@/ui/app/screen";
+import { AiHubScreen } from "@/ui/ai/hub/screen";
 import { PageChrome } from "@/ui/app/shell";
 import { Suspense } from "react";
 
@@ -19,11 +19,11 @@ export default async function NewConnectionPage() {
         ]}
         meta={null}
       />
-      <Screen>
+      <AiHubScreen>
         <Suspense>
           <ConnectionSetup />
         </Suspense>
-      </Screen>
+      </AiHubScreen>
     </>
   );
 }
