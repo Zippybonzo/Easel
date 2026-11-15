@@ -749,6 +749,62 @@ export function AgentEditor({
       </Section>
 
       <Section
+        id="s-conversations"
+        title="Conversations"
+        hint="How its chats and the things that wake it are kept."
+      >
+        <Row
+          id="conv-l"
+          label="Conversations"
+          hint={
+            draft.config.conversation === "continuous"
+              ? "One continuing conversation per person. Chats and background runs all add to it, so it remembers earlier ones."
+              : "Each new chat is a conversation, and so is each time it is woken up: a schedule, a page or row change, a webhook, a message or a mention."
+          }
+          control={
+            <Select
+              aria-labelledby="conv-l"
+              className="w-[190px]"
+              value={draft.config.conversation ?? "threads"}
+              onValueChange={(v) => patchConfig({ conversation: v as "threads" | "continuous" })}
+              disabled={!canEdit}
+              options={[
+                { value: "threads", label: "A thread for each" },
+                { value: "continuous", label: "One continuing thread" },
+              ]}
+            />
+          }
+        />
+        <Row
+          id="ment-l"
+          label="When someone mentions it in a comment"
+          hint="Anyone who can use it can @ it in a comment. It answers as the person who asked."
+          control={
+            <Select
+              aria-labelledby="ment-l"
+              className="w-[190px]"
+              value={draft.config.mentionReply ?? "auto"}
+              onValueChange={(v) =>
+                patchConfig({ mentionReply: v as "thread" | "private" | "auto" | "off" })
+              }
+              disabled={!canEdit}
+              options={[
+                { value: "thread", label: "Reply in the thread" },
+                { value: "private", label: "Reply privately" },
+                { value: "auto", label: "Decide each time" },
+                { value: "off", label: "Don’t respond" },
+              ]}
+            />
+          }
+        />
+        <p className="text-[12px] leading-[17px] text-[var(--text-secondary)]">
+          A reply in the thread is visible to everyone who can open the page. A private reply goes
+          to the person’s own conversation with it. “Decide each time” replies in the thread unless
+          asked otherwise, or unless the answer uses pages other readers can’t open.
+        </p>
+      </Section>
+
+      <Section
         id="s-limits"
         title="Limits"
         hint="Caps that keep an agent from spending more than you meant it to."

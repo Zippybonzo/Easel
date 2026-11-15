@@ -3,6 +3,7 @@ import { newId } from "@/lib/ids";
 import { inlineToPlain } from "@/lib/rich-text";
 import { nowIso } from "@/lib/time";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { EASEL_AGENT_ID, EASEL_AGENT_NAME, emitCommentMentions } from "../../ai/agents/mentions";
 import { toSessionUser } from "../../auth/session";
 import { canView, resolvePagePermission } from "../../permissions";
 import { enqueue } from "../../queue/producer";
@@ -13,13 +14,19 @@ import { commentReactions, comments, users } from "../schema";
 import { recordActivity } from "./activity";
 import { workspaceOfPage } from "./lookup";
 
+/** An agent as a comment shows it. `color` is the colour id of a custom agent's avatar, if it has one. */
+export type CommentAgent = { id: string; name: string; icon: string | null; color: string | null };
+
 export type CommentDTO = {
   id: string;
   pageId: string;
   threadId: string;
   parentCommentId: string | null;
+  /** The person it was written by, or on behalf of (see `agent`). */
   authorId: string;
   author?: { id: string; name: string; avatarUrl: string | null };
+  /** Set when an agent wrote it for `author`: Easel Agent or a custom agent. */
+  agent: CommentAgent | null;
   body: any[];
   blockId: string | null;
   markId: string | null;
@@ -32,6 +39,38 @@ export type CommentDTO = {
 };
 
 export const MAX_EMOJI_LENGTH = 16;
+
+const ICON_COLOUR = /^art:[a-z]{2,20}:([a-z]{2,20})$/;
+
+/** Who the agents behind a page's comments are. One read, and only when some comment has one. */
+async function commentAgents(ids: string[]): Promise<Map<string, CommentAgent>> {
+  const out = new Map<string, CommentAgent>();
+  const custom = ids.filter((id) => id !== EASEL_AGENT_ID);
+  if (ids.includes(EASEL_AGENT_ID))
+    out.set(EASEL_AGENT_ID, {
+      id: EASEL_AGENT_ID,
+      name: EASEL_AGENT_NAME,
+      icon: null,
+      color: null,
+    });
+  for (const slice of chunked(custom, 89)) {
+    const found = await all<{ id: string; name: string; icon: string | null }>(
+      `SELECT id, name, icon FROM ai_agents WHERE id IN (${placeholders(slice)})`,
+      slice,
+    );
+    for (const a of found)
+      out.set(a.id, {
+        id: a.id,
+        name: a.name,
+        icon: a.icon,
+        color: ICON_COLOUR.exec(a.icon ?? "")?.[1] ?? null,
+      });
+  }
+  // An agent that has since been deleted still wrote what it wrote.
+  for (const id of custom)
+    if (!out.has(id)) out.set(id, { id, name: "Agent", icon: null, color: null });
+  return out;
+}
 
 export async function listComments(pageId: string): Promise<CommentDTO[]> {
   const rows = await all<any>(
@@ -63,6 +102,10 @@ export async function listComments(pageId: string): Promise<CommentDTO[]> {
     m.set(r.emoji, entry);
     byComment.set(r.comment_id, m);
   }
+  const agentIds = [...new Set(rows.map((r) => r.agent_id as string | null).filter(Boolean))];
+  const agents = agentIds.length
+    ? await commentAgents(agentIds as string[])
+    : new Map<string, CommentAgent>();
   return rows.map((r) => ({
     id: r.id,
     pageId: r.page_id,
@@ -70,6 +113,7 @@ export async function listComments(pageId: string): Promise<CommentDTO[]> {
     parentCommentId: r.parent_comment_id,
     authorId: r.author_id,
     author: { id: r.author_id, name: r.global_name || r.username, avatarUrl: r.avatar_url },
+    agent: r.agent_id ? (agents.get(r.agent_id) ?? null) : null,
     body: r.body_json ? JSON.parse(r.body_json) : [],
     blockId: r.block_id,
     markId: r.mark_id,
@@ -93,6 +137,11 @@ export async function createComment(input: {
   body: any[];
   blockId?: string | null;
   markId?: string | null;
+  /**
+   * An agent wrote this for `authorId` ("easel" or a custom agent's id). The comment is still
+   * theirs (they answer for it and can delete it), and it never starts another agent.
+   */
+  agentId?: string | null;
 }): Promise<CommentDTO> {
   const workspaceId = await workspaceOfPage(input.pageId);
   if (!workspaceId) throw notFound("Page not found");
@@ -109,6 +158,7 @@ export async function createComment(input: {
       threadId,
       parentCommentId: input.parentCommentId ?? null,
       authorId: input.authorId,
+      agentId: input.agentId ?? null,
       bodyJson: input.body,
       blockId: input.blockId ?? null,
       markId: input.markId ?? null,
@@ -120,7 +170,23 @@ export async function createComment(input: {
     actorId: input.authorId,
     pageId: input.pageId,
     kind: "comment.created",
-    payload: { commentId: id, threadId, snippet: inlineToPlain(input.body).slice(0, 140) },
+    payload: {
+      commentId: id,
+      threadId,
+      snippet: inlineToPlain(input.body).slice(0, 140),
+      ...(input.agentId ? { agentId: input.agentId } : {}),
+    },
+  });
+  // An agent named in the comment answers it. Queued, so writing a comment never waits for it,
+  // and never for a comment an agent wrote itself (see `emitCommentMentions`).
+  await emitCommentMentions({
+    workspaceId,
+    pageId: input.pageId,
+    commentId: id,
+    threadId,
+    authorId: input.authorId,
+    agentId: input.agentId ?? null,
+    body: input.body,
   });
 
   const viewers = await usersWhoCanView(
@@ -229,6 +295,9 @@ export async function updateComment(
   });
   if (!existing) throw notFound("Comment not found");
   if (existing.authorId !== actorId) throw forbidden("You can only edit your own comments");
+  // What an agent wrote is not edited into something that sounds like the person (or into a
+  // mention that wakes another agent). They can delete it.
+  if (existing.agentId) throw forbidden("You can’t edit what an agent wrote");
   const workspaceId = await workspaceOfPage(existing.pageId);
   if (!workspaceId) throw notFound("Comment not found");
   const people = await requireMentionable(workspaceId, body, existing.bodyJson);
@@ -237,6 +306,18 @@ export async function updateComment(
     .update(comments)
     .set({ bodyJson: body, editedAt: now, updatedAt: now })
     .where(eq(comments.id, commentId));
+  // An agent added by editing answers, just as if it had been there from the start.
+  await emitCommentMentions({
+    workspaceId,
+    pageId: existing.pageId,
+    commentId,
+    threadId: existing.threadId,
+    authorId: actorId,
+    agentId: null,
+    body,
+    previousBody: existing.bodyJson,
+    runSuffix: now,
+  });
   const known = new Set(collectMentions(existing.bodyJson));
   const added = collectMentions(body).filter(
     (userId) => !known.has(userId) && userId !== actorId && people.has(userId),

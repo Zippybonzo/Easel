@@ -140,6 +140,7 @@ describe("normaliseBlocks for read-only rendering", () => {
           reminder: "",
           remindUser: "",
           url: "",
+          threadId: "",
         },
       },
     ]);

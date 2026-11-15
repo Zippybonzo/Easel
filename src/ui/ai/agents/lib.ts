@@ -120,7 +120,6 @@ export const TRIGGER_TYPES: {
   },
   { type: "row_created", label: "A row is added", hint: "To a database you choose." },
   { type: "row_updated", label: "A row changes", hint: "In a database you choose." },
-  { type: "comment_mention", label: "It is mentioned", hint: "In a comment, by @ and its name." },
   {
     type: "webhook",
     label: "A webhook is called",

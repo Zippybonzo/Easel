@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import { AgentAvatar, EaselAgentFace } from "@/ui/ai";
 import { Avatar } from "@/ui/avatar";
 import { AlarmClock, CalendarDays, Plus } from "@/ui/icons";
 import { markOnboardingStep } from "@/ui/onboarding/use-onboarding";
@@ -13,10 +14,13 @@ import type { SlashItem } from "./slash-menu";
 export type MentionItem = {
   title: string;
   onItemClick: () => void;
-  kind: "user" | "page" | "date" | "reminder" | "new-page";
+  kind: "user" | "page" | "date" | "reminder" | "new-page" | "agent";
   group?: string;
   userId?: string;
   avatarUrl?: string | null;
+  /** Agent rows: "easel" for Easel Agent, else a custom agent's id, and its avatar. */
+  agentId?: string;
+  agentIcon?: string | null;
   pageIcon?: any;
   pageKind?: "page" | "database";
   subtitle?: string;
@@ -25,6 +29,12 @@ export type MentionItem = {
 };
 
 function MentionIcon({ item }: { item: MentionItem }) {
+  if (item.kind === "agent")
+    return item.agentId === "easel" ? (
+      <EaselAgentFace size={20} className="text-[var(--text-secondary)]" />
+    ) : (
+      <AgentAvatar icon={item.agentIcon} seed={item.agentId ?? item.title} size={20} />
+    );
   if (item.kind === "user")
     return <Avatar name={item.title} src={item.avatarUrl} userId={item.userId} size={20} />;
   if (item.kind === "date")

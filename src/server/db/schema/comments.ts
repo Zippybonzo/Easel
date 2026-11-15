@@ -8,7 +8,10 @@ export const comments = sqliteTable(
     pageId: text("page_id").notNull(),
     threadId: text("thread_id").notNull(),
     parentCommentId: text("parent_comment_id"),
+    /** The person it was written by, or (with `agentId`) on behalf of. */
     authorId: text("author_id").notNull(),
+    /** Set when an agent wrote it for `authorId`: "easel" for Easel Agent, else a custom agent's id. */
+    agentId: text("agent_id"),
     bodyJson: json<any[]>("body_json").notNull(),
     blockId: text("block_id"),
     markId: text("mark_id"),

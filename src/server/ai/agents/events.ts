@@ -1,4 +1,3 @@
-import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
 import { localCached, localGet, localSet } from "../../cache/local";
@@ -8,8 +7,9 @@ import { enqueue } from "../../queue/producer";
 import { EVENT_CACHE_KEY } from "./events-cache";
 
 /**
- * Workspace events that start agents: a page or database row created or changed, and a comment
- * that mentions an agent.
+ * Workspace events that start agents: a page or database row created or changed. (An @mention in
+ * a comment is not an event any more: any agent can be mentioned, with no trigger. See
+ * `mentions.ts`.)
  *
  * Cost: every emit point calls in here, so the first thing each does is a lookup of "does any
  * enabled agent listen for events at all", cached in the isolate for a minute (and cleared when
@@ -27,7 +27,7 @@ import { EVENT_CACHE_KEY } from "./events-cache";
 
 export type AgentEventType = Extract<
   AgentTrigger["type"],
-  "page_created" | "page_updated" | "row_created" | "row_updated" | "comment_mention"
+  "page_created" | "page_updated" | "row_created" | "row_updated"
 >;
 
 export type AgentEvent = {
@@ -36,16 +36,14 @@ export type AgentEvent = {
   pageId: string;
   databaseId?: string | null;
   teamspaceId?: string | null;
-  commentId?: string | null;
   actorId: string | null;
-  /** Comment mentions: the agents named. */
-  agentIds?: string[];
   occurredAt?: string;
 };
 
 /** What the queue job carries about the event. No page text: the agent reads that itself. */
 export type AgentEventData = {
-  type: AgentEventType;
+  /** Or "comment_mention", for a run started by an @mention in a comment (see `mentions.ts`). */
+  type: AgentEventType | "comment_mention";
   pageId: string;
   databaseId?: string | null;
   commentId?: string | null;
@@ -54,13 +52,7 @@ export type AgentEventData = {
 };
 
 type Listener = { id: string; name: string; createdBy: string; triggers: AgentTrigger[] };
-const EVENT_TYPES = new Set<string>([
-  "page_created",
-  "page_updated",
-  "row_created",
-  "row_updated",
-  "comment_mention",
-]);
+const EVENT_TYPES = new Set<string>(["page_created", "page_updated", "row_created", "row_updated"]);
 
 /** workspace id → the enabled agents there that listen for at least one event. */
 function listeners(): Promise<Map<string, Listener[]>> {
@@ -97,7 +89,6 @@ const DELAY_SECONDS: Record<AgentEventType, number> = {
   row_created: 10,
   page_updated: 90,
   row_updated: 60,
-  comment_mention: 0,
 };
 /** Updates wait for this long without a change before the agent runs. */
 export const SETTLE_MS: Partial<Record<AgentEventType, number>> = {
@@ -139,14 +130,10 @@ export async function emitAgentEvent(event: AgentEvent): Promise<number> {
   const occurredAt = event.occurredAt ?? nowIso();
   let queued = 0;
   for (const agent of here) {
-    if (event.type === "comment_mention" && !event.agentIds?.includes(agent.id)) continue;
     let trigger: AgentTrigger | undefined;
     for (const t of agent.triggers) if (await matches(t, event)) trigger = t;
     if (!trigger) continue;
-    const runKey =
-      event.type === "comment_mention"
-        ? `mention:${agent.id}:${event.commentId ?? newId()}`
-        : `event:${agent.id}:${event.type}:${event.pageId}`;
+    const runKey = `event:${agent.id}:${event.type}:${event.pageId}`;
     const delay = DELAY_SECONDS[event.type];
     // One queue message per burst: the same key inside the delay window is already on its way.
     const seen = `agent-evt:${runKey}`;
@@ -157,21 +144,16 @@ export async function emitAgentEvent(event: AgentEvent): Promise<number> {
         type: "agent_run",
         agentId: agent.id,
         workspaceId: event.workspaceId,
-        source: event.type === "comment_mention" ? "mention" : "event",
+        source: "event",
         triggerId: trigger.id,
-        runKey:
-          event.type === "comment_mention"
-            ? runKey
-            : `${runKey}:${Math.floor(Date.now() / (delay * 1000 || 1))}`,
+        runKey: `${runKey}:${Math.floor(Date.now() / (delay * 1000 || 1))}`,
         event: {
           type: event.type,
           pageId: event.pageId,
           databaseId: event.databaseId ?? null,
-          commentId: event.commentId ?? null,
           actorId: event.actorId,
           occurredAt,
         },
-        userId: event.type === "comment_mention" ? event.actorId : undefined,
       },
       delay || undefined,
     );
@@ -194,7 +176,7 @@ const pageFacts = (pageId: string) =>
     [pageId],
   );
 
-/** From `recordActivity`: a page was created, or a comment was written. */
+/** From `recordActivity`: a page was created. */
 export async function agentEventFromActivity(input: {
   kind: string;
   actorId: string | null;
@@ -202,78 +184,22 @@ export async function agentEventFromActivity(input: {
   payload?: Record<string, unknown>;
 }): Promise<void> {
   try {
-    if (!input.pageId) return;
-    if (input.kind !== "page.created" && input.kind !== "comment.created") return;
+    if (!input.pageId || input.kind !== "page.created") return;
     if (!(await anyAgentListening())) return;
     const page = await pageFacts(input.pageId);
     if (!page?.workspace_id) return;
-    if (input.kind === "page.created") {
-      // Rows have their own trigger (row_created), fired where rows are made.
-      if (page.database_id) return;
-      await emitAgentEvent({
-        type: "page_created",
-        workspaceId: page.workspace_id,
-        pageId: page.id,
-        teamspaceId: page.teamspace_id,
-        actorId: input.actorId,
-      });
-      return;
-    }
-    const here = (await listeners()).get(page.workspace_id);
-    if (!here?.some((a) => a.triggers.some((t) => t.type === "comment_mention"))) return;
-    const agentIds = await mentionedAgents(page.workspace_id, here, input.payload);
-    if (!agentIds.length) return;
+    // Rows have their own trigger (row_created), fired where rows are made.
+    if (page.database_id) return;
     await emitAgentEvent({
-      type: "comment_mention",
+      type: "page_created",
       workspaceId: page.workspace_id,
       pageId: page.id,
-      commentId: typeof input.payload?.commentId === "string" ? input.payload.commentId : null,
+      teamspaceId: page.teamspace_id,
       actorId: input.actorId,
-      agentIds,
     });
   } catch (error) {
     console.error("agent event failed", error);
   }
-}
-
-/** Which listening agents a comment names: an agent mention, or its name written after an @. */
-async function mentionedAgents(
-  workspaceId: string,
-  here: Listener[],
-  payload: Record<string, unknown> | undefined,
-): Promise<string[]> {
-  const commentId = typeof payload?.commentId === "string" ? payload.commentId : null;
-  if (!commentId) return [];
-  const row = await first<{ body_json: string | null }>(
-    "SELECT body_json FROM comments WHERE id = ?",
-    [commentId],
-  );
-  if (!row?.body_json) return [];
-  let body: unknown;
-  try {
-    body = JSON.parse(row.body_json);
-  } catch {
-    return [];
-  }
-  const ids = new Set<string>();
-  const text: string[] = [];
-  const walk = (n: any) => {
-    if (!n) return;
-    if (Array.isArray(n)) return n.forEach(walk);
-    if (n.type === "mention" && n.props?.kind === "agent" && n.props?.id) ids.add(n.props.id);
-    if (typeof n.text === "string") text.push(n.text);
-    if (n.content) walk(n.content);
-  };
-  walk(body);
-  const plain = text.join("").toLowerCase();
-  for (const a of here)
-    if (
-      a.triggers.some((t) => t.type === "comment_mention") &&
-      plain.includes(`@${a.name.toLowerCase()}`)
-    )
-      ids.add(a.id);
-  void workspaceId;
-  return [...ids].filter((id) => here.some((a) => a.id === id));
 }
 
 /** From the row emit point (`emitAutomationEvent`). */

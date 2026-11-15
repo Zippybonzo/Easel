@@ -1,8 +1,8 @@
 import type { AiStreamEvent } from "@/ai/types";
-import { newId } from "@/lib/ids";
+import { newId, newIdAt } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { type AgentTurn, type UserTurn, emptyTurn, foldEvent } from "@/ui/ai/agent/parts";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import { aiMessages, aiThreads } from "../../db/schema";
 import type { RunResult } from "../agent/types";
@@ -40,7 +40,8 @@ export function turnFromRun(
 export async function saveRunThread(input: {
   workspaceId: string;
   userId: string;
-  agentId: string;
+  /** Null is Easel Agent. */
+  agentId: string | null;
   title: string;
   model: string;
   prompt: string;
@@ -52,9 +53,11 @@ export async function saveRunThread(input: {
   threadId?: string;
   /** The conversation already exists: add to it instead of starting one. */
   existing?: boolean;
-  kind?: "agent" | "embed";
+  kind?: "agent" | "embed" | "chat";
   /** What to show as the prompt, when the model was given more than the person would read. */
   displayPrompt?: string;
+  /** Nobody was watching: count the new messages as unread until the person opens it. */
+  unread?: boolean;
 }): Promise<string> {
   const now = nowIso();
   const threadId = input.threadId ?? newId();
@@ -64,7 +67,11 @@ export async function saveRunThread(input: {
     input.existing
       ? db()
           .update(aiThreads)
-          .set({ lastMessageAt: now, updatedAt: now })
+          .set({
+            lastMessageAt: now,
+            updatedAt: now,
+            ...(input.unread ? { unread: sql`${aiThreads.unread} + 1` } : {}),
+          })
           .where(and(eq(aiThreads.id, threadId), eq(aiThreads.workspaceId, input.workspaceId)))
       : db()
           .insert(aiThreads)
@@ -78,7 +85,7 @@ export async function saveRunThread(input: {
             pageId: input.pageId ?? null,
             model: input.model,
             archived: 0,
-            unread: 0,
+            unread: input.unread ? 1 : 0,
             lastMessageAt: now,
             createdAt: now,
             updatedAt: now,
@@ -86,7 +93,9 @@ export async function saveRunThread(input: {
     db()
       .insert(aiMessages)
       .values({
-        id: newId(),
+        // Messages are read back in id order and both are written in the same millisecond, so
+        // the answer's id is made a millisecond later: it can never sort ahead of its question.
+        id: newIdAt(Date.parse(now)),
         threadId,
         workspaceId: input.workspaceId,
         role: "user",
@@ -99,7 +108,7 @@ export async function saveRunThread(input: {
     db()
       .insert(aiMessages)
       .values({
-        id: newId(),
+        id: newIdAt(Date.parse(now) + 1),
         threadId,
         workspaceId: input.workspaceId,
         role: "assistant",

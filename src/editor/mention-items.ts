@@ -8,7 +8,9 @@ import {
   readRecentPeople,
   rememberPickedPerson,
 } from "@/lib/rank-people";
+import { loadMentionableAgents } from "@/ui/comments/mentionable-agents";
 import type { Awareness } from "y-protocols/awareness";
+import { noteAgentMentionInserted } from "./agent-mention";
 import { dateSuggestions, formatLongDate, parseIsoDay, parseNaturalDate } from "./natural-date";
 import type { MentionItem } from "./suggestion-menu";
 
@@ -130,10 +132,12 @@ export async function atMenuItems(
 ): Promise<MentionItem[]> {
   const pageId = context?.pageId ?? null;
   const workspaceId = workspaceHeaders()["x-easel-workspace"] ?? null;
-  const [members, pages, around] = await Promise.all([
+  const [members, pages, around, agentList] = await Promise.all([
     workspaceMembers(),
     findPages(query, query.trim() ? 6 : 3, pageId),
     pagePeople(pageId),
+    // Easel Agent and the custom agents this person may use; none for a guest or with AI off.
+    editor.isEditable ? loadMentionableAgents() : Promise.resolve([]),
   ]);
   const ranked = rankPeople(members, query, {
     me: userId,
@@ -165,6 +169,26 @@ export async function atMenuItems(
       if (pageId && u.id !== userId) announceMention(editor, pageId, u.id);
     },
   }));
+  // Picking an agent drops its chip and waits for the instruction: nothing runs until Enter.
+  const agents: MentionItem[] = agentList
+    .filter((a) => matchQuality({ id: a.id, name: a.name }, query) !== null)
+    .slice(0, 3)
+    .map((a) => ({
+      title: a.name,
+      subtitle: "Agent",
+      kind: "agent" as const,
+      group: "Agents",
+      agentId: a.id,
+      agentIcon: a.icon,
+      onItemClick: () => {
+        insertMention(editor, { kind: "agent", id: a.id, label: a.name });
+        let blockId: string | undefined;
+        try {
+          blockId = editor.getTextCursorPosition().block?.id;
+        } catch {}
+        noteAgentMentionInserted(blockId, a.name);
+      },
+    }));
   const dates: MentionItem[] = dateSuggestions(query).map((d) => ({
     title: d.title,
     subtitle: d.title === d.subtitle ? undefined : d.subtitle,
@@ -188,7 +212,9 @@ export async function atMenuItems(
     dates.length > 0 &&
     (!!parseNaturalDate(query) || /^remind\b/i.test(query.trim())) &&
     !ranked.some((u) => matchQuality(u, query) === "word");
-  return meansDate ? [...dates, ...people, ...links] : [...people, ...links, ...dates];
+  return meansDate
+    ? [...dates, ...people, ...agents, ...links]
+    : [...people, ...agents, ...links, ...dates];
 }
 
 export async function pageLinkItems(

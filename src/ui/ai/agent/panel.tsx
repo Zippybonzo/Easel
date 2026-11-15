@@ -62,6 +62,16 @@ async function loadAgent(agentId: string): Promise<AgentInfo | null> {
   }
 }
 
+/** The person's one continuing conversation with an agent that keeps one, if they have started it. */
+async function continuingThread(agentId: string): Promise<string | null> {
+  try {
+    return (await apiGet<{ threadId: string | null }>(`/api/ai/agents/${agentId}/conversation`))
+      .threadId;
+  } catch {
+    return null;
+  }
+}
+
 async function pageTitle(pageId: string): Promise<string | null> {
   try {
     const res = await apiGet<{ title?: string; page?: { title?: string } }>(`/api/pages/${pageId}`);
@@ -345,7 +355,9 @@ export function AgentHost({
   const apply = useCallback(
     async (request: OpenAgentRequest) => {
       const conversation = panelChat();
-      if (request.threadId) await openThreadInPanel(request.threadId);
+      const threadId =
+        request.threadId ?? (request.agentId ? await continuingThread(request.agentId) : null);
+      if (threadId) await openThreadInPanel(threadId);
       else if (request.agentId && conversation.get().agent?.id !== request.agentId) {
         const agent = await loadAgent(request.agentId);
         resetPanelChat(agent);

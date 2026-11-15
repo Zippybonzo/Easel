@@ -408,6 +408,25 @@ export async function assistantMessage(
 // Conversations an agent starts
 
 /**
+ * The one conversation a person has with a custom agent that keeps a single thread per person
+ * (`conversation: "continuous"`): their newest conversation with it. Chats, background runs and
+ * messages the agent sends them all go here. Null until the first of them.
+ */
+export async function continuingThreadId(
+  workspaceId: string,
+  userId: string,
+  agentId: string,
+): Promise<string | null> {
+  const row = await first<{ id: string }>(
+    `SELECT id FROM ai_threads
+     WHERE agent_id = ? AND user_id = ? AND kind = 'agent' AND workspace_id = ? AND archived = 0
+     ORDER BY last_message_at DESC LIMIT 1`,
+    [agentId, userId, workspaceId],
+  );
+  return row?.id ?? null;
+}
+
+/**
  * Posts a message from a custom agent to a person: appended to that agent's ongoing
  * conversation with them (created on first contact), counted as unread, and moved to the top
  * of their list. The caller checks the person may be messaged (mutes, membership) and sends
@@ -421,14 +440,9 @@ export async function postAgentMessage(input: {
   runId?: string | null;
   model?: string | null;
 }): Promise<{ threadId: string; messageId: string }> {
-  const existing = await first<{ id: string }>(
-    `SELECT id FROM ai_threads
-     WHERE agent_id = ? AND user_id = ? AND kind = 'agent' AND workspace_id = ? AND archived = 0
-     ORDER BY last_message_at DESC LIMIT 1`,
-    [input.agentId, input.userId, input.workspaceId],
-  );
+  const existing = await continuingThreadId(input.workspaceId, input.userId, input.agentId);
   const now = nowIso();
-  const threadId = existing?.id ?? newId();
+  const threadId = existing ?? newId();
   const messageId = newId();
   const text = input.text.trim().slice(0, 20_000);
   const turn: AgentTurn = { parts: [{ type: "text", text }], cites: [], finish: "stop" };

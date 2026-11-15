@@ -393,7 +393,13 @@ describe("block schema additions", () => {
   it("stays in lockstep with the editor", () => {
     expect(EASEL_BLOCK_SCHEMA).toEqual(live);
     expect(live.blocks.embed!.props.provider).toEqual({ type: "string", default: "" });
-    expect(live.inline.mention!.props.kind!.values).toEqual(["user", "page", "date", "link"]);
+    expect(live.inline.mention!.props.kind!.values).toEqual([
+      "user",
+      "page",
+      "date",
+      "link",
+      "agent",
+    ]);
     expect(live.inline.mention!.props.url).toEqual({ type: "string", default: "" });
     expect(live.blocks.button!.props.label!.default).toBe("New button");
   });

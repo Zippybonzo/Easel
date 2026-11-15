@@ -416,8 +416,8 @@ export function TriggersEditor({
                 ) : null}
                 {t.type === "comment_mention" ? (
                   <p className="text-[13px] text-[var(--text-secondary)]">
-                    When someone writes @ and this agent’s name in a comment, it reads the comment
-                    and replies to them in their Inbox.
+                    This isn’t needed any more: any agent can be mentioned in a comment, and answers
+                    as set under Conversations. You can remove it.
                   </p>
                 ) : null}
                 {t.type === "webhook" ? (

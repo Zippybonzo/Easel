@@ -88,6 +88,10 @@ export type RunCustomAgentInput = {
   interjections?: () => string[];
   /** An IANA time zone for "today": the person's, or the schedule's. Unset reads as UTC. */
   timeZone?: string | null;
+  /** Added after the agent's own instructions (what this particular run is for, and its rules). */
+  extraInstructions?: string;
+  /** Tools for this run only, beside the agent's own (a mention run's `reply_privately`). */
+  extraTools?: AgentTool[];
 };
 
 /** Runs a custom agent once. The caller decides who it acts as (see ./acting.ts). */
@@ -111,7 +115,7 @@ export async function* runCustomAgent(
   if (scope === "none") throw forbidden("This agent can’t reach anything its caller can reach");
 
   const model = modelFor(input.ai, "customAgent", spec.model);
-  const extraTools = await agentTools({
+  const ownTools = await agentTools({
     ai: input.ai,
     actor: input.actor,
     spec,
@@ -135,13 +139,15 @@ export async function* runCustomAgent(
       kind: "custom_agent",
       trigger: input.trigger,
       model,
-      instructions: await instructionsFor(spec, input.actor),
+      instructions: [await instructionsFor(spec, input.actor), input.extraInstructions]
+        .filter(Boolean)
+        .join("\n\n"),
       history:
         input.history ??
         (await ownThreadHistory(input.threadId, input.actor.user.id, spec.workspaceId)),
       prompt: input.prompt,
       toolsets: spec.config.toolsets,
-      extraTools,
+      extraTools: [...ownTools, ...(input.extraTools ?? [])],
       agentId: spec.id,
       agentName: spec.name,
       threadId: input.threadId ?? null,

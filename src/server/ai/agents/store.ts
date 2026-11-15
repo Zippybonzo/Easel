@@ -4,7 +4,7 @@ import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
-import { localDelete } from "../../cache/local";
+import { localDelete, localDeletePrefix } from "../../cache/local";
 import { env } from "../../cf";
 import { all, db, first } from "../../db/client";
 import { chunked, placeholders } from "../../db/in-list";
@@ -20,7 +20,7 @@ import { filterVisiblePageIds } from "../../permissions/resolve";
 import type { WorkspaceContext } from "../../tenancy/context";
 import { roleAtLeast } from "../../tenancy/membership";
 import { type ResolvedAi, requireAi, requireBuilder } from "../config";
-import { EVENT_CACHE_KEY } from "./events-cache";
+import { EVENT_CACHE_KEY, NAMES_CACHE_PREFIX } from "./events-cache";
 import { nextRunFor, validTimezone } from "./schedule";
 
 export type AgentRow = typeof AgentsTable.$inferSelect;
@@ -101,6 +101,8 @@ export const configSchema = z.object({
   skillIds: idList(12),
   maxSteps: z.number().int().min(1).max(100),
   starters: z.array(z.string().trim().min(1).max(200)).max(6),
+  conversation: z.enum(["threads", "continuous"]).optional(),
+  mentionReply: z.enum(["thread", "private", "auto", "off"]).optional(),
   dailyRunCap: z.number().int().min(1).max(200).optional(),
   notifyUserIds: idList(20).optional(),
   mayMessage: z.enum(["creator", "talked", "anyone"]).optional(),
@@ -166,6 +168,11 @@ export function normaliseConfig(stored: Partial<AgentConfig> | null | undefined)
         ? Math.min(100, Math.max(1, Math.trunc(s.maxSteps)))
         : d.maxSteps,
     starters: list(s.starters).slice(0, 6),
+    conversation: s.conversation === "continuous" ? "continuous" : undefined,
+    mentionReply:
+      s.mentionReply === "thread" || s.mentionReply === "private" || s.mentionReply === "off"
+        ? s.mentionReply
+        : undefined,
     dailyRunCap:
       typeof s.dailyRunCap === "number" ? Math.min(200, Math.max(1, s.dailyRunCap)) : undefined,
     notifyUserIds: list(s.notifyUserIds),
@@ -554,7 +561,11 @@ async function reaches(workspaceId: string, fromIds: string[], target: string): 
 // ---------------------------------------------------------------------------------------------
 // Writes
 
-export const invalidateAgentEvents = () => localDelete(EVENT_CACHE_KEY);
+export const invalidateAgentEvents = () => {
+  localDelete(EVENT_CACHE_KEY);
+  // The names an @mention can match change with every save, rename, switch-off or archive.
+  localDeletePrefix(NAMES_CACHE_PREFIX);
+};
 
 /** The parts of a schedule that decide when it fires (not its id or its prompt). */
 const scheduleKey = (triggers: AgentTrigger[]) =>
