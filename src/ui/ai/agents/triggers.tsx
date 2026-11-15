@@ -8,7 +8,15 @@ import { Input, Select, Textarea } from "@/ui/inputs";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
-import { TRIGGER_TYPES, WEEKDAYS, browserTimezone, newTriggerId, triggerSummary } from "./lib";
+import {
+  AGENT_LIMITS,
+  TRIGGER_TYPES,
+  WEEKDAYS,
+  browserTimezone,
+  isTimeZone,
+  newTriggerId,
+  triggerSummary,
+} from "./lib";
 import { PagePicker, Pill, useTeamspaces } from "./pickers";
 
 const hourOptions = Array.from({ length: 24 }, (_, h) => ({
@@ -70,6 +78,7 @@ function ScheduleFields({
 }: { t: Extract<AgentTrigger, { type: "schedule" }>; set: (t: AgentTrigger) => void }) {
   const zones =
     typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  const zoneProblem = !!t.timezone?.trim() && !isTimeZone(t.timezone.trim());
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="block text-[12px] text-[var(--text-secondary)]">
@@ -145,7 +154,17 @@ function ScheduleFields({
             onChange={(e) => set({ ...t, timezone: e.target.value })}
             placeholder={browserTimezone()}
             aria-label="Timezone"
+            aria-invalid={zoneProblem}
           />
+          {zoneProblem ? (
+            <span role="alert" className="mt-1 block text-[12px] text-[var(--danger-text)]">
+              That isn’t a time zone we know. Pick one from the list, like Europe/London.
+            </span>
+          ) : (
+            <span className="mt-1 block text-[12px] text-[var(--text-tertiary)]">
+              Leave it empty to use {browserTimezone()}.
+            </span>
+          )}
           <datalist id="agent-timezones">
             {zones.map((z) => (
               <option key={z} value={z} />
@@ -245,7 +264,14 @@ function WebhookBox({
             size="sm"
             variant="danger"
             onClick={async () => {
-              await apiDelete(`/api/ai/agents/${agentId}/webhook`).catch(() => {});
+              try {
+                await apiDelete(`/api/ai/agents/${agentId}/webhook`);
+              } catch (e) {
+                toast(e instanceof ApiError ? e.message : "Couldn’t turn the address off.", {
+                  tone: "error",
+                });
+                return;
+              }
               setShown(null);
               onChanged(false);
             }}
@@ -429,8 +455,11 @@ export function TriggersEditor({
       })}
       <Menu>
         <MenuTrigger asChild>
-          <Button size="sm" variant="outline">
-            <Plus size={14} /> Add a trigger
+          <Button size="sm" variant="outline" disabled={triggers.length >= AGENT_LIMITS.triggers}>
+            <Plus size={14} />{" "}
+            {triggers.length >= AGENT_LIMITS.triggers
+              ? `Up to ${AGENT_LIMITS.triggers} triggers`
+              : "Add a trigger"}
           </Button>
         </MenuTrigger>
         <MenuContent align="start" className="w-[300px]">

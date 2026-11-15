@@ -1,5 +1,6 @@
 import { notFound, rateLimited } from "@/lib/errors";
 import { newId } from "@/lib/ids";
+import { safeTimeZone } from "@/server/ai/agent/prompt";
 import { assertMayRun } from "@/server/ai/agents/acting";
 import { canEditAgent, getAgentFor } from "@/server/ai/agents/store";
 import { requireAi } from "@/server/ai/config";
@@ -75,7 +76,17 @@ export const GET = route(async (_request, { params }: Params) => {
   });
 });
 
-const runBody = z.object({ prompt: z.string().trim().max(4000).optional() }).default({});
+const runBody = z
+  .object({
+    prompt: z.string().trim().max(4000).optional(),
+    /** The browser's IANA time zone; one that isn't recognised is ignored. */
+    timeZone: z
+      .string()
+      .max(64)
+      .optional()
+      .transform((v) => safeTimeZone(v) ?? undefined),
+  })
+  .default({});
 
 /** "Run now": queues one run that acts as the person who clicked. */
 export const POST = route(async (request, { params }: Params) => {
@@ -98,6 +109,7 @@ export const POST = route(async (request, { params }: Params) => {
     runKey,
     userId: ctx.user.id,
     prompt: input?.prompt,
+    timeZone: input?.timeZone,
   });
   return json({ queued: true, runKey }, { status: 202 });
 });

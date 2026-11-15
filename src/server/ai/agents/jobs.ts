@@ -9,6 +9,7 @@ import { type AiRunTrigger, aiAgents, aiRuns } from "../../db/schema";
 import { resolvePagePermission } from "../../permissions/resolve";
 import { enqueue, enqueueMany } from "../../queue/producer";
 import type { Job } from "../../queue/types";
+import { safeTimeZone } from "../agent/prompt";
 import type { AgentActor, RunResult } from "../agent/types";
 import { requireAiForWorkspace } from "../config";
 import { modelFor } from "../config";
@@ -16,7 +17,7 @@ import { ACTOR_REASON, lookupActor } from "./acting";
 import { SETTLE_MS, agentWroteRecently } from "./events";
 import { MAX_MESSAGE_HOPS, limitsOf, messageRunsToday } from "./messaging";
 import { runCustomAgent } from "./run";
-import { nextRunFor, triggerDueAt } from "./schedule";
+import { nextRunFor, scheduleZoneOf, triggerDueAt } from "./schedule";
 import { DEFAULT_DAILY_RUN_CAP, invalidateAgentEvents, normaliseConfig } from "./store";
 import { saveRunThread } from "./thread";
 
@@ -273,7 +274,7 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
           : settle;
         if (quietFor < settle && (job.attempt ?? 0) < MAX_BUSY_RETRIES) {
           await enqueue(
-            { ...job, attempt: (job.attempt ?? 0) + 1 },
+            { ...job, attempt: (job.attempt ?? 0) + 1, force: true },
             Math.ceil((settle - quietFor) / 1000) + 5,
           );
           return;
@@ -342,7 +343,7 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
   const lockKey = `agent_lock:${agent.id}`;
   if (!(await claim(lockKey, LOCK_TTL_MS))) {
     if ((job.attempt ?? 0) < MAX_BUSY_RETRIES)
-      await enqueue({ ...job, attempt: (job.attempt ?? 0) + 1 }, 60);
+      await enqueue({ ...job, attempt: (job.attempt ?? 0) + 1, force: true }, 60);
     return;
   }
   try {
@@ -365,6 +366,15 @@ async function execute(input: {
 }): Promise<void> {
   const { job, agent, actor, ai, trigger } = input;
   const prompt = promptFor(job, agent, input.title);
+  // "Today" for the run: the browser's zone for Run now, otherwise the schedule's own zone (a
+  // check-in or scheduled run), otherwise the agent's first schedule, otherwise unset (UTC).
+  const triggers = agent.triggersJson ?? [];
+  const timeZone =
+    (job.source === "manual" ? safeTimeZone(job.timeZone) : null) ??
+    scheduleZoneOf(
+      triggers,
+      job.source === "schedule" ? triggerDueAt(triggers, job.scheduledFor ?? "") : null,
+    );
   // Made up front so the run row points at the conversation it leaves behind.
   const threadId = newId();
   const events: AiStreamEvent[] = [];
@@ -381,6 +391,7 @@ async function execute(input: {
       trigger,
       pageId: job.event?.pageId ?? null,
       threadId,
+      timeZone,
       maxSteps: input.checkIn ? CHECK_IN_MAX_STEPS : undefined,
       message:
         job.source === "message"

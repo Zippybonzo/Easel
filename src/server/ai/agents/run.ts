@@ -86,6 +86,8 @@ export type RunCustomAgentInput = {
   effort?: AiEffort;
   /** Messages the person sent mid-run; see `RunAgentInput.interjections`. */
   interjections?: () => string[];
+  /** An IANA time zone for "today": the person's, or the schedule's. Unset reads as UTC. */
+  timeZone?: string | null;
 };
 
 /** Runs a custom agent once. The caller decides who it acts as (see ./acting.ts). */
@@ -152,6 +154,7 @@ export async function* runCustomAgent(
       depth,
       effort: input.effort,
       interjections: input.interjections,
+      timeZone: input.timeZone,
       signal: input.signal,
     });
     return result;

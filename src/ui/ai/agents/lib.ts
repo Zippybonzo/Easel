@@ -173,6 +173,19 @@ export const browserTimezone = (): string => {
   }
 };
 
+/** Whether the browser knows this time zone: what the server will accept in a schedule. */
+export const isTimeZone = (zone: string): boolean => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The most triggers, sub-agents and tools an agent may have; the server refuses more. */
+export const AGENT_LIMITS = { triggers: 8, subAgents: 8, connections: 12 } as const;
+
 export const STATUS_LABEL: Record<string, string> = {
   running: "Running",
   done: "Done",

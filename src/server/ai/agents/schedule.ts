@@ -86,6 +86,9 @@ function offsetAt(ms: number, tz: string): number {
  * The instant a wall-clock time happens in a timezone. A time that does not exist (the hour
  * skipped when clocks go forward) resolves to the same wall time on the new offset, i.e. an hour
  * later; a time that happens twice resolves to its first occurrence.
+ *
+ * The offsets on either side of any change nearby are tried in turn rather than guessing from
+ * one: a guess made on the wrong side of a change lands an hour early in zones east of UTC.
  */
 export function zonedTimeToUtc(
   year: number,
@@ -96,13 +99,15 @@ export function zonedTimeToUtc(
   tz: string,
 ): number {
   const guess = Date.UTC(year, month - 1, day, hour, minute);
-  const off1 = offsetAt(guess, tz);
-  const t1 = guess - off1;
-  const off2 = offsetAt(t1, tz);
-  if (off2 === off1) return t1;
-  const t2 = guess - off2;
-  // Both offsets disagree with the instant they produce only inside a gap.
-  return offsetAt(t2, tz) === off2 ? t2 : t1;
+  const before = offsetAt(guess - 24 * HOUR_MS, tz);
+  const after = offsetAt(guess + 24 * HOUR_MS, tz);
+  const candidates = [...new Set([guess - before, guess - after])].filter(
+    (t) => offsetAt(t, tz) === guess - t,
+  );
+  // Two candidates: the wall time happens twice, take the first. None: it falls in the gap, and
+  // the later reading of it is the same wall time on the new offset.
+  if (candidates.length) return Math.min(...candidates);
+  return Math.max(guess - before, guess - after);
 }
 
 const daysInMonth = (year: number, month: number) =>
@@ -184,4 +189,18 @@ export function triggerDueAt(
     schedules[0] ??
     null
   );
+}
+
+/**
+ * The time zone a background run should call "today": the one on its own schedule, or failing
+ * that the first schedule the agent has. Agents with no schedule have none, and read as UTC.
+ */
+export function scheduleZoneOf(
+  triggers: AgentTrigger[],
+  prefer?: ScheduleTrigger | null,
+): string | null {
+  if (prefer && validTimezone(prefer.timezone)) return prefer.timezone;
+  for (const t of triggers)
+    if (t.type === "schedule" && validTimezone(t.timezone)) return t.timezone;
+  return null;
 }

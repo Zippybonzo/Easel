@@ -39,6 +39,7 @@ const { localClear } = await import("@/server/cache/local");
 const hookRoute = await import("@app/api/ai/hooks/[token]/route");
 const agentWebhook = await import("@app/api/ai/agents/[agentId]/webhook/route");
 const agentsRoute = await import("@app/api/ai/agents/route");
+const runsRoute = await import("@app/api/ai/agents/[agentId]/runs/route");
 
 let env: TestEnv;
 type Job = Parameters<typeof jobs.handleAgentRunJob>[0];
@@ -140,6 +141,46 @@ describe("the agent_run job", () => {
     expect(calls[0]?.prompt).toBe("now");
   });
 
+  it("tells a scheduled run the schedule's time zone, and a manual run the browser's", async () => {
+    const paris = { ...schedule, id: "p", timezone: "Europe/Paris" };
+    const id = await insertAgent(env, {
+      createdBy: USERS.kit,
+      triggers: [paris, { id: "w", type: "webhook" }],
+      nextRunAt: DUE,
+    });
+    await jobs.handleAgentRunJob(job(id, { scheduledFor: DUE }));
+    expect(calls[0]?.timeZone).toBe("Europe/Paris");
+    // Another background trigger falls back to the agent's schedule zone.
+    await jobs.handleAgentRunJob(
+      job(id, { source: "webhook", scheduledFor: undefined, runKey: "w1", triggerId: "w" }),
+    );
+    expect(calls[1]?.timeZone).toBe("Europe/Paris");
+    // A person's own zone wins for Run now; an unknown one is ignored.
+    const manual = (runKey: string, timeZone?: string) =>
+      job(id, {
+        source: "manual",
+        scheduledFor: undefined,
+        runKey,
+        userId: USERS.kit,
+        timeZone,
+      });
+    await jobs.handleAgentRunJob(manual("m-tz", "Asia/Tokyo"));
+    expect(calls[2]?.timeZone).toBe("Asia/Tokyo");
+    await jobs.handleAgentRunJob(manual("m-bad", "Mars/Olympus"));
+    expect(calls[3]?.timeZone).toBe("Europe/Paris");
+  });
+
+  it("leaves the time zone unset for an agent with no schedule", async () => {
+    const id = await insertAgent(env, {
+      createdBy: USERS.kit,
+      triggers: [{ id: "w", type: "webhook" }],
+    });
+    await jobs.handleAgentRunJob(
+      job(id, { source: "webhook", scheduledFor: undefined, runKey: "w2", triggerId: "w" }),
+    );
+    expect(calls[0]?.timeZone ?? null).toBeNull();
+  });
+
   it("stops, switches off and tells admins when the creator is no longer a member", async () => {
     const id = await insertAgent(env, {
       createdBy: USERS.kit,
@@ -209,7 +250,9 @@ describe("the agent_run job", () => {
       job(id, { source: "webhook", scheduledFor: undefined, runKey: "busy" }),
     );
     expect(calls).toHaveLength(0);
-    expect(sent()).toMatchObject([{ agentId: id, attempt: 1 }]);
+    // `force` is what lets the put-back message past the consumer's duplicate check, which
+    // would otherwise drop it: it carries the same run key as the message it came from.
+    expect(sent()).toMatchObject([{ agentId: id, attempt: 1, force: true }]);
   });
 
   it("releases its lock when the run ends, so the next one can start", async () => {
@@ -399,7 +442,7 @@ describe("event triggers", () => {
     const id = await insertAgent(env, { createdBy: USERS.owner });
     await runEvent(id, "pg", "page_updated", "2020-01-01T00:00:00.000Z");
     expect(calls).toHaveLength(0);
-    expect(sent()).toMatchObject([{ agentId: id, attempt: 1 }]);
+    expect(sent()).toMatchObject([{ agentId: id, attempt: 1, force: true }]);
     await env.DB.prepare(
       "UPDATE pages SET last_edited_at = '2020-01-01T00:00:00.000Z' WHERE id = 'pg'",
     ).run();
@@ -415,6 +458,18 @@ describe("event triggers", () => {
     const id = await insertAgent(env, { createdBy: USERS.kit });
     await runEvent(id, "private-page", "row_created", new Date().toISOString());
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("Run now", () => {
+  it("queues the browser's time zone, and drops one that is not a zone", async () => {
+    const id = await insertAgent(env, { createdBy: USERS.kit });
+    signIn(USERS.kit);
+    await call(runsRoute.POST, { params: { agentId: id }, body: { timeZone: "Asia/Tokyo" } });
+    await call(runsRoute.POST, { params: { agentId: id }, body: { timeZone: "Mars/Olympus" } });
+    const queued = sent();
+    expect(queued[0]).toMatchObject({ source: "manual", timeZone: "Asia/Tokyo" });
+    expect(queued[1]?.timeZone).toBeUndefined();
   });
 });
 

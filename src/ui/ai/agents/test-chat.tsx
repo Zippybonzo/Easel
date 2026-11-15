@@ -10,7 +10,7 @@ import { AiMarkdown } from "../markdown";
 import { AiThinking } from "../parts";
 import { AiPromptBox } from "../prompt-box";
 import { AgentIcon } from "./agent-icon";
-import type { AgentDraftState } from "./lib";
+import { type AgentDraftState, browserTimezone } from "./lib";
 
 type Turn = { id: number; prompt: string; turn: AgentTurn; running: boolean; error: string | null };
 
@@ -103,12 +103,14 @@ export function TestChat({
           `/api/ai/agents/${agentId ?? "draft"}/run`,
           {
             prompt: text,
+            timeZone: browserTimezone(),
             turns: history.slice(-8),
             draft: {
               name: d.name || "Draft",
               instructions: d.instructions,
               model: d.model,
-              config: d.config,
+              // A starter still being typed is empty, which the server refuses.
+              config: { ...d.config, starters: d.config.starters.filter((x) => x.trim()) },
               visibility: d.visibility,
             },
           },

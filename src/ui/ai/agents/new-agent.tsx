@@ -7,7 +7,7 @@ import { useWorkspace } from "@/ui/app/providers";
 import { Button } from "@/ui/button";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AiMark } from "../mark";
 import { AiThinking } from "../parts";
 import { AiPromptBox } from "../prompt-box";
@@ -33,6 +33,8 @@ export function NewAgent() {
   const [value, setValue] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Which request the screen is waiting for; Stop moves it on, so a late answer is ignored. */
+  const latest = useRef(0);
   const base = workspacePath(workspace.slug, "ai/agents");
 
   if (draft) return <AgentEditor agent={null} initial={draft} />;
@@ -49,6 +51,7 @@ export function NewAgent() {
 
   const describe = async (text: string) => {
     if (!text.trim() || working) return;
+    const mine = ++latest.current;
     setWorking(true);
     setError(null);
     try {
@@ -62,6 +65,7 @@ export function NewAgent() {
           triggers: AgentDraftState["triggers"];
         };
       }>("/api/ai/agents/draft", { description: text, timezone: browserTimezone() });
+      if (latest.current !== mine) return;
       const d = res.draft;
       setDraft({
         ...blankAgent(),
@@ -73,6 +77,7 @@ export function NewAgent() {
         triggers: d.triggers,
       });
     } catch (e) {
+      if (latest.current !== mine) return;
       setError(
         e instanceof ApiError ? e.message : "That didn’t work. Try again, or start from scratch.",
       );
@@ -103,7 +108,10 @@ export function NewAgent() {
         onChange={setValue}
         onSubmit={(v) => void describe(v)}
         working={working}
-        onStop={() => setWorking(false)}
+        onStop={() => {
+          latest.current++;
+          setWorking(false);
+        }}
         placeholder="Every Friday, post a summary of what shipped…"
         autoFocus
         minRows={3}

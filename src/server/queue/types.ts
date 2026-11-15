@@ -92,6 +92,8 @@ export type Job =
       /** Manual and mention runs: who asked (the run acts as them). */
       userId?: string | null;
       prompt?: string;
+      /** Manual runs: the browser's IANA time zone, so "today" means the person's today. */
+      timeZone?: string;
       /** Message runs: who sent it, the text (data), and how far along the chain of messages this is. */
       from?: { agentId: string; name: string; runId: string | null };
       message?: string;
@@ -101,6 +103,11 @@ export type Job =
       originRunId?: string | null;
       /** How many times the job has been put back because the agent was busy. */
       attempt?: number;
+      /**
+       * Set on a job put back for later: it carries the key of the message it came from, so the
+       * consumer's duplicate check would otherwise swallow it. The run's own claims still apply.
+       */
+      force?: boolean;
     }
   | import("../bases/automations/dispatch").BaseAutomationJob
   | import("../bases/automations/dispatch").BaseSyncJob
