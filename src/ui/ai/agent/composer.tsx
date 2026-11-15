@@ -469,7 +469,8 @@ export const Composer = forwardRef<
                 )}
               >
                 <Globe size={14} />
-                Research
+                {/* Just the globe on a phone; the tooltip and pressed state still say what it is. */}
+                <span className="max-sm:sr-only">Research</span>
               </button>
             </Tooltip>
           ) : null}

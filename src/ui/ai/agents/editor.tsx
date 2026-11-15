@@ -530,14 +530,20 @@ export function AgentEditor({
           placeholder="Name your agent"
           className="mt-4 w-full rounded-[6px] bg-transparent text-[length:var(--title-size)] font-bold leading-[1.2] tracking-[-0.01em] outline-none placeholder:text-[var(--text-quaternary)] disabled:opacity-100"
         />
-        <input
+        {/* One line of text that wraps on a narrow screen instead of running out of sight. */}
+        <PageText
           aria-label="What it does"
           value={draft.description}
-          onChange={(e) => patch({ description: e.target.value })}
+          onChange={(description) => patch({ description: description.replace(/\s*\n\s*/g, " ") })}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.preventDefault();
+          }}
           disabled={!canEdit}
           maxLength={400}
+          rows={1}
+          minHeight={0}
           placeholder="One line on what it does for the team"
-          className="mt-1 w-full rounded-[6px] bg-transparent text-[16px] leading-[1.5] text-[var(--text-secondary)] outline-none placeholder:text-[var(--text-quaternary)] disabled:opacity-100"
+          className="mt-1 py-0.5 text-[16px] leading-[1.5] text-[var(--text-secondary)] focus:bg-transparent"
         />
         {problemAt("name") ? <Problem>{problemAt("name")}</Problem> : null}
       </div>
@@ -1222,8 +1228,9 @@ function PageText({
   value,
   onChange,
   className,
+  minHeight = 140,
   ...rest
-}: { value: string; onChange: (v: string) => void } & Omit<
+}: { value: string; onChange: (v: string) => void; minHeight?: number } & Omit<
   React.TextareaHTMLAttributes<HTMLTextAreaElement>,
   "value" | "onChange"
 >) {
@@ -1232,8 +1239,8 @@ function PageText({
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.max(140, el.scrollHeight)}px`;
-  }, [value]);
+    el.style.height = `${Math.max(minHeight, el.scrollHeight)}px`;
+  }, [value, minHeight]);
   return (
     <textarea
       ref={ref}

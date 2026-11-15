@@ -75,7 +75,9 @@ export function HubHeader({
           {icon}
         </div>
       ) : null}
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      {/* Actions sit at the end of the title on wide screens, and under the text on a phone,
+          where beside it they would squeeze the description into a narrow column. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
         <div className="min-w-0 flex-1">
           <h1 className="text-[length:var(--title-size)] font-bold leading-[1.2] tracking-[-0.01em] [text-wrap:balance]">
             {title}
