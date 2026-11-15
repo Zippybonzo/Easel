@@ -54,7 +54,9 @@ export function builtinTools(input: {
     if (p.createPages) tools.push(createPageTool);
     // With review on, changes to existing pages are proposed, never applied.
     if (p.editPages && !p.reviewEdits) tools.push(editPageTool, renamePageTool);
-    if (p.editPages || p.reviewEdits) tools.push(suggestEditsTool);
+    // Review changes how edits arrive, never whether AI may edit: with "Edit pages" off there is
+    // nothing to propose. (Comments are feedback, not edits, so review alone still allows them.)
+    if (p.editPages) tools.push(suggestEditsTool);
     if (p.trash && !p.reviewEdits) tools.push(trashPageTool);
     // New tools go after the older ones so a workspace's cached tool list shifts as little as
     // it can. Moving rearranges existing pages, so review mode (changes are proposed) has none.

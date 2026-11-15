@@ -246,6 +246,17 @@ describe("add_comment", () => {
     expect(names(off, ["write_pages"])).not.toContain("add_comment");
     expect(names(await ctx("kit"), ["read", "search"])).not.toContain("add_comment");
   });
+
+  it("leaves suggestions to agents that may edit: turning review on never adds them", async () => {
+    const reviewOnly = await ctx("kit", {
+      settings: { permissions: { editPages: false, reviewEdits: true } },
+    });
+    expect(names(reviewOnly, ["write_pages"])).not.toContain("suggest_edits");
+    expect(names(reviewOnly, ["write_pages"])).toContain("add_comment");
+    const review = await ctx("kit", { settings: { permissions: { reviewEdits: true } } });
+    expect(names(review, ["write_pages"])).toContain("suggest_edits");
+    expect(names(review, ["write_pages"])).not.toContain("edit_page");
+  });
 });
 
 describe("move_page", () => {

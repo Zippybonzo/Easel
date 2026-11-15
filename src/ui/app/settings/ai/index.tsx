@@ -422,7 +422,7 @@ function Permissions({ data, save }: { data: AiSettingsData; save: SaveAi }) {
         {flag(
           "reviewEdits",
           "Review edits before they are applied",
-          "Changes to existing pages show up as suggestions that the person accepts or rejects. While this is on, AI can’t rename pages, move them to Trash or add images. New pages are still created straight away, and database rows are still changed as soon as AI writes them.",
+          "When AI may edit pages, its changes to existing pages show up as suggestions that the person accepts or rejects. While this is on, AI can’t rename pages, move them to Trash or add images. New pages are still created straight away, and database rows are still changed as soon as AI writes them.",
         )}
       </SettingsSection>
 
