@@ -2,6 +2,7 @@ import type { AgentToolset } from "../../../db/schema";
 import type { ResolvedAi } from "../../config";
 import type { SkillDTO } from "../../skills";
 import type { AgentActor, AgentTool } from "../types";
+import { addCommentTool } from "./comments";
 import { searchMessagesTool } from "./messages";
 import { generateImageTool, notifyTool, useSkillTool } from "./misc";
 import {
@@ -13,10 +14,12 @@ import {
   searchTool,
 } from "./read";
 import {
+  addPropertiesTool,
   addRowsTool,
   createDatabaseTool,
   createPageTool,
   editPageTool,
+  movePageTool,
   renamePageTool,
   suggestEditsTool,
   trashPageTool,
@@ -52,10 +55,17 @@ export function builtinTools(input: {
     if (p.editPages && !p.reviewEdits) tools.push(editPageTool, renamePageTool);
     if (p.editPages || p.reviewEdits) tools.push(suggestEditsTool);
     if (p.trash && !p.reviewEdits) tools.push(trashPageTool);
+    // New tools go after the older ones so a workspace's cached tool list shifts as little as
+    // it can. Moving rearranges existing pages, so review mode (changes are proposed) has none.
+    if (p.editPages && !p.reviewEdits) tools.push(movePageTool);
+    // Commenting changes no page: it is how an agent reviews when it may not edit.
+    if (p.editPages || p.reviewEdits) tools.push(addCommentTool);
   }
   if (want.has("write_databases") && p.editDatabases) {
     if (p.createPages) tools.push(createDatabaseTool);
     tools.push(addRowsTool, updateRowsTool);
+    // A new column changes an existing database's structure, which review mode can't propose.
+    if (!p.reviewEdits) tools.push(addPropertiesTool);
   }
   if (
     want.has("images") &&

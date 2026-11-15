@@ -1,6 +1,6 @@
 "use client";
 
-import { createTypewriter, streamAi } from "@/ai/client";
+import { browserTimeZone, createTypewriter, streamAi } from "@/ai/client";
 import { addSuggestions } from "@/ai/suggestions";
 import { type AiEffort, type AiStreamEvent, isAiEffort } from "@/ai/types";
 import { ApiError, apiGet, apiPost } from "@/lib/fetcher";
@@ -267,6 +267,7 @@ export class Conversation {
           skillId: input.skill?.id ?? null,
           mentions: input.mentions?.map((m) => m.id) ?? [],
           agentId: this.state.agent?.id ?? null,
+          timeZone: browserTimeZone(),
         },
         options,
       ),

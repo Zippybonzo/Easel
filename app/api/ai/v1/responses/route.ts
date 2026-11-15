@@ -1,6 +1,6 @@
 import type { AiStreamEvent, AiUsage } from "@/ai/types";
 import { AppError } from "@/lib/errors";
-import { prepareChatTurn, streamChatTurn } from "@/server/ai/agent/chat";
+import { prepareChatTurn, streamChatTurn, timeZoneInput } from "@/server/ai/agent/chat";
 import { sseResponse } from "@/server/ai/complete";
 import { requireAi } from "@/server/ai/config";
 import { json, parseBody, route } from "@/server/api/handler";
@@ -18,6 +18,8 @@ const body = z.object({
   mode: z.enum(["ask", "research"]).default("ask"),
   /** A page the request is about. */
   page: z.string().max(64).nullable().optional(),
+  /** The caller's IANA time zone, so “today” means their day. Optional; UTC when left out. */
+  timeZone: timeZoneInput,
   /** true: `text/event-stream` of events as they happen. false: one JSON reply at the end. */
   stream: z.boolean().default(false),
 });
@@ -48,6 +50,7 @@ export const POST = route(async (request) => {
     mode: input.mode ?? ("ask" as const),
     pageId: input.page ?? null,
     agentId: input.agent ?? null,
+    timeZone: input.timeZone,
   };
   const prepared = await prepareChatTurn(turn);
   if (input.stream)

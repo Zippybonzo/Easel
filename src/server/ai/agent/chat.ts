@@ -8,6 +8,7 @@ import {
   settleTurn,
   turnText,
 } from "@/ui/ai/agent/parts";
+import { z } from "zod";
 import { waitUntil } from "../../cf";
 import { first } from "../../db/client";
 import type { AgentToolset } from "../../db/schema";
@@ -27,6 +28,7 @@ import {
   setThreadTitle,
   threadHistory,
 } from "../threads";
+import { safeTimeZone } from "./prompt";
 import { runAgent } from "./run";
 import { requirePageAccess } from "./tools/access";
 import type { AgentActor, RunResult, ToolContext } from "./types";
@@ -53,6 +55,18 @@ const RESEARCH_INSTRUCTIONS = `Research mode. The person wants a thorough, well-
 2. Write the report in markdown: a title as a level-2 heading, a 2–3 sentence summary, then a section per question with specific findings, numbers and names, each claim cited [n]. End with "Open questions" if anything stayed unclear.
 3. Don't create a page unless asked: the person can save the report as a page from the chat.`;
 
+/**
+ * A request's `timeZone`: a string of at most 64 characters, kept only if it names a real IANA
+ * zone. Something a browser should never send is dropped, not an error: the person’s message
+ * still goes through and the agent falls back to UTC.
+ */
+export const timeZoneInput = z
+  .string()
+  .max(64)
+  .nullable()
+  .optional()
+  .transform((zone) => safeTimeZone(zone));
+
 export type ChatTurnInput = {
   ai: ResolvedAi;
   actor: AgentActor;
@@ -66,6 +80,8 @@ export type ChatTurnInput = {
   mentions?: string[];
   agentId?: string | null;
   effort?: AiEffort | null;
+  /** The person's IANA time zone, from their browser. Dropped by the run unless it is real. */
+  timeZone?: string | null;
   /** Sending the last message again: replaces the stored exchange instead of adding to it. */
   retry?: boolean;
 };
@@ -205,6 +221,7 @@ export async function* streamChatTurn(
           threadId: thread.id,
           pageId: page?.id ?? null,
           maxSteps: input.mode === "research" ? 60 : 30,
+          timeZone: input.timeZone,
           effort: input.effort ?? undefined,
           interjections: hooks.interjections,
           signal,

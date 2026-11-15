@@ -34,15 +34,29 @@ export function forStorage(context: ChatMessage[]): ChatMessage[] {
   );
 }
 
+/**
+ * Citation numbers belong to one reply: the next run numbers its sources from [1] again. A
+ * number left in an old tool result would point at the wrong source if the model reused it, so
+ * old results lose them (the model is told to read a source again to cite it).
+ */
+export function withoutCitations(text: string): string {
+  return text
+    .replace(/ · cite as \[\d+\]/g, "")
+    .replace(/\{"n":\d+,/g, "{")
+    .replace(/ \[\d+\]:/g, ":");
+}
+
 function shrink(message: ChatMessage): ChatMessage {
-  if (message.role === "tool")
+  if (message.role === "tool") {
+    const content = withoutCitations(message.content);
     return {
       ...message,
       content:
-        message.content.length <= OLD_RESULT_CAP
-          ? message.content
-          : `${message.content.slice(0, OLD_RESULT_CAP)}… [earlier result shortened; call the tool again if you need it]`,
+        content.length <= OLD_RESULT_CAP
+          ? content
+          : `${content.slice(0, OLD_RESULT_CAP)}… [earlier result shortened; call the tool again if you need it]`,
     };
+  }
   if (message.role === "assistant" && message.tool_calls?.length)
     return {
       ...message,

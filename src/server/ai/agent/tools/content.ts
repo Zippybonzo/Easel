@@ -4,7 +4,7 @@ import type { SessionUser } from "../../../auth/session";
 import { db } from "../../../db/client";
 import { pageDocuments } from "../../../db/schema";
 import { type Block, blocksToMarkdown } from "../../../export/markdown";
-import { resolveSyncedCopies } from "../../../export/synced";
+import { collectSyncedRefs, resolveSyncedCopies } from "../../../export/synced";
 
 /**
  * Page bodies as the model reads them: markdown, capped and paged so one long page cannot fill
@@ -14,20 +14,61 @@ import { resolveSyncedCopies } from "../../../export/synced";
 
 export const PAGE_CHUNK_CHARS = 9000;
 
+/**
+ * A page's blocks with synced copies filled in from their sources. `allow` says which source
+ * pages the run may read: a synced block whose source is out of reach (an excluded teamspace,
+ * outside a custom agent's scope) is left empty rather than filled in, so a page the run may
+ * read cannot carry text from one it may not.
+ */
 export async function pageBlocks(
   pageId: string,
   viewer: SessionUser,
   workspaceId: string,
+  allow?: (sourcePageId: string) => Promise<boolean>,
 ): Promise<Block[]> {
   const doc = await db().query.pageDocuments.findFirst({
     columns: { snapshotJson: true },
     where: eq(pageDocuments.pageId, pageId),
   });
   const blocks = (Array.isArray(doc?.snapshotJson) ? doc.snapshotJson : []) as Block[];
-  return resolveSyncedCopies(blocks, viewer, workspaceId);
+  if (!allow) return resolveSyncedCopies(blocks, viewer, workspaceId);
+  const blocked = new Set<string>();
+  for (const id of new Set(collectSyncedRefs(blocks).map((r) => r.pageId)))
+    if (!(await allow(id))) blocked.add(id);
+  return resolveSyncedCopies(
+    blocked.size ? withoutSources(blocks, blocked) : blocks,
+    viewer,
+    workspaceId,
+  );
+}
+
+/** Cuts the link from synced blocks that point at `blocked` pages, so nothing is filled in. */
+function withoutSources(blocks: Block[], blocked: Set<string>): Block[] {
+  return (blocks ?? []).map((block) => {
+    const source = block.props?.sourcePageId;
+    const props =
+      block.type === "syncedBlock" && typeof source === "string" && blocked.has(source)
+        ? { ...block.props, sourcePageId: "", sourceBlockId: "" }
+        : block.props;
+    return {
+      ...block,
+      props,
+      children: block.children?.length ? withoutSources(block.children, blocked) : block.children,
+    };
+  });
 }
 
 export const blockTag = (id: string) => `⟦b:${id}⟧`;
+
+/**
+ * A block id as the model passes it back. `read_page` tags blocks `⟦b:ID⟧`, and models often
+ * copy the whole tag, so the wrapper is peeled off rather than reported as an unknown block.
+ */
+export const cleanBlockId = (v: unknown): string | null => {
+  const raw = typeof v === "string" ? v.trim().slice(0, 80) : "";
+  const id = /^⟦b:(.*?)⟧?$/.exec(raw)?.[1] ?? raw;
+  return id.trim().slice(0, 64) || null;
+};
 
 /** One line per top-level block, nested children indented beneath it. */
 export function blocksForModel(blocks: Block[], withIds: boolean): string {

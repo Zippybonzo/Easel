@@ -7,23 +7,32 @@ import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { db } from "../../../db/client";
 import { loadProperties } from "../../../db/queries/database";
-import { archivePage, createPage, updatePage } from "../../../db/queries/pages";
+import { archivePage, createPage, movePage, updatePage } from "../../../db/queries/pages";
 import { createDatabase, createProperty } from "../../../db/queries/properties";
 import { createRow, updateRowValues } from "../../../db/queries/row-writes";
 import { requireRowsOf } from "../../../db/queries/rows";
+import { invalidateSidebar } from "../../../db/queries/sidebar";
 import { pageDocuments } from "../../../db/schema";
 import { blocksToPlainText } from "../../../durable-objects/yjs-blocks";
 import { markdownToBlocks } from "../../../import/markdown-parser";
+import { requireParentPermission } from "../../../permissions/targets";
 import { enqueue } from "../../../queue/producer";
 import type { BlockOp } from "../doc-ops";
 import type { AgentTool, ToolContext } from "../types";
-import { ToolError, iconText, pageUrl, requirePageAccess, requireParent } from "./access";
-import { blockPlainText, flattenBlocks, pageBlocks } from "./content";
+import {
+  ToolError,
+  canReachPage,
+  iconText,
+  pageUrl,
+  requirePageAccess,
+  requireParent,
+} from "./access";
+import { blockPlainText, cleanBlockId, flattenBlocks, pageBlocks } from "./content";
 import { versionBeforeEdit, writeLive } from "./live";
 
 /**
- * The tools that change things: pages (create, edit, rename, move to Trash), databases (create,
- * add rows, update rows) and suggested edits (proposed, never applied). Each one goes through
+ * The tools that change things: pages (create, edit, rename, move, move to Trash), databases
+ * (create, add properties, add rows, update rows) and suggested edits (proposed, never applied). Each one goes through
  * the same write paths a person's edit does, so recompute jobs, live updates, search indexing
  * and activity all still happen, and checks the person's permission on every id first.
  */
@@ -199,15 +208,27 @@ export const editPageTool: AgentTool = {
     const ops: BlockOp[] = edits.map((raw) => {
       const e = raw as Record<string, unknown>;
       const op = str(e.op, 20);
-      const blockId = str(e.block_id, 64) || null;
-      const toBlockId = str(e.to_block_id, 64) || null;
-      const blocks = markdownBlocks(str(e.markdown, MAX_MARKDOWN));
+      const blockId = cleanBlockId(e.block_id);
+      const toBlockId = cleanBlockId(e.to_block_id);
+      const markdown = str(e.markdown, MAX_MARKDOWN);
+      const blocks = markdownBlocks(markdown);
+      if (op === "delete") {
+        if (!blockId) throw new ToolError("delete needs a block_id.");
+        return { op: "delete", blockId, toBlockId };
+      }
+      if (op !== "append" && op !== "insert_after" && op !== "replace")
+        throw new ToolError(`Unknown op “${op}”. Use append, insert_after, replace or delete.`);
+      // An empty body would apply nothing (or, for replace, quietly delete the block).
+      if (!markdown)
+        throw new ToolError(
+          op === "replace"
+            ? "replace needs markdown. To remove a block, use delete."
+            : `${op} needs markdown to add.`,
+        );
       if (op === "append") return { op: "append", blocks };
       if (op === "insert_after") return { op: "insert_after", blockId, blocks };
-      if (!blockId) throw new ToolError(`${op || "That edit"} needs a block_id.`);
-      if (op === "replace") return { op: "replace", blockId, toBlockId, blocks };
-      if (op === "delete") return { op: "delete", blockId, toBlockId };
-      throw new ToolError(`Unknown op “${op}”. Use append, insert_after, replace or delete.`);
+      if (!blockId) throw new ToolError("replace needs a block_id.");
+      return { op: "replace", blockId, toBlockId, blocks };
     });
     await versionBeforeEdit(ctx, page.id);
     const result = await writeLive(ctx, page.id, ops).catch(() => {
@@ -295,6 +316,66 @@ export const trashPageTool: AgentTool = {
   },
 };
 
+export const movePageTool: AgentTool = {
+  name: "move_page",
+  description:
+    "Moves a page, with everything inside it, under another page, to the top of a teamspace, or to the person’s Private section. Who can see it afterwards follows its new place: moving it to Private hides it from everyone else. Only when the person asked.",
+  parameters: {
+    type: "object",
+    properties: {
+      page_id: { type: "string" },
+      parent: {
+        ...parentSchema,
+        description:
+          'The destination, required. {"type":"page","id":…}, {"type":"teamspace","id":…} or {"type":"private"}.',
+      },
+    },
+    required: ["page_id", "parent"],
+    additionalProperties: false,
+  },
+  kind: "write",
+  label: () => "Moving a page",
+  async run(args, ctx) {
+    // A move has no safe default destination: leaving `parent` out must not mean “Private”.
+    const wanted = args.parent as { type?: unknown; id?: unknown } | undefined;
+    if (!wanted || typeof wanted !== "object" || (!wanted.type && !wanted.id))
+      throw new ToolError(
+        'Say where to move it: {"type":"page","id":…}, {"type":"teamspace","id":…} or {"type":"private"}.',
+      );
+    // The same rules as the move in the app: full access to the page, edit access to the place.
+    const { page } = await requirePageAccess(ctx, args.page_id, "full");
+    if (page.databaseId)
+      throw new ToolError(
+        `“${page.title}” is a row of a database. Rows stay in their database; to change one, use update_rows.`,
+      );
+    const parent = await requireParent(ctx, wanted, "move");
+    if (parent.parentType === "database")
+      throw new ToolError(
+        `“${parent.label}” is a database, which holds rows rather than pages. Pick a page or a teamspace.`,
+      );
+    await requireParentPermission(
+      ctx.actor.user,
+      parent.parentType,
+      parent.parentId,
+      "edit",
+      page.workspaceId,
+    );
+    if (page.parentType === parent.parentType && page.parentId === parent.parentId)
+      return { content: `“${page.title}” is already in ${parent.label}.`, detail: "Already there" };
+    await movePage(
+      page.id,
+      { parentType: parent.parentType, parentId: parent.parentId },
+      ctx.actor.user.id,
+    );
+    await invalidateSidebar();
+    artifact(ctx, page.kind === "database" ? "database" : "page", page);
+    return {
+      content: `Moved “${page.title}” to ${parent.label}. Its sub-pages moved with it.`,
+      detail: `Moved ${quote(page.title)} to ${quote(parent.label)}`,
+    };
+  },
+};
+
 // ---------------------------------------------------------------------------------------------
 // Suggested edits
 
@@ -329,23 +410,31 @@ export const suggestEditsTool: AgentTool = {
   async run(args, ctx) {
     const { page } = await requirePageAccess(ctx, args.page_id, "edit");
     if (page.kind !== "page") throw new ToolError(`“${page.title}” has no page body to edit.`);
-    const byId = flattenBlocks(await pageBlocks(page.id, ctx.actor.user, ctx.workspaceId));
+    const byId = flattenBlocks(
+      await pageBlocks(page.id, ctx.actor.user, ctx.workspaceId, (id) => canReachPage(ctx, id)),
+    );
     const raw = Array.isArray(args.edits) ? args.edits.slice(0, 30) : [];
     const edits: AiSuggestedEdit[] = [];
     const unknown: string[] = [];
+    let incomplete = 0;
     for (const item of raw) {
       const e = item as Record<string, unknown>;
       const kind = str(e.kind, 20) as AiSuggestedEdit["kind"];
-      if (!["replace", "insert_after", "delete"].includes(kind)) continue;
-      const blockId = str(e.block_id, 64) || null;
+      if (!["replace", "insert_after", "delete"].includes(kind)) {
+        incomplete++;
+        continue;
+      }
+      const blockId = cleanBlockId(e.block_id);
       const block = blockId ? byId.get(blockId) : null;
       if (blockId && !block) {
         unknown.push(blockId);
         continue;
       }
-      if (!blockId && kind !== "insert_after") continue;
       const after = kind === "delete" ? "" : str(e.markdown, 20_000);
-      if (kind !== "delete" && !after) continue;
+      if ((!blockId && kind !== "insert_after") || (kind !== "delete" && !after)) {
+        incomplete++;
+        continue;
+      }
       edits.push({
         id: newId(),
         kind,
@@ -365,6 +454,10 @@ export const suggestEditsTool: AgentTool = {
     return {
       content: `Proposed ${plural(edits.length, "edit")} to “${page.title}”. They wait on the page for the person to accept or reject; do not apply them yourself.${
         unknown.length ? ` Skipped unknown blocks: ${unknown.join(", ")}.` : ""
+      }${
+        incomplete
+          ? ` Skipped ${plural(incomplete, "incomplete edit")} (each needs a kind, a block_id except for insert_after at the top, and markdown except for delete).`
+          : ""
       }`,
       detail: `${plural(edits.length, "suggested edit")} to ${quote(page.title)}`,
     };
@@ -432,6 +525,83 @@ async function valuesFromText(
   return { values, title, problems };
 }
 
+const propertySpecs = {
+  type: "array",
+  maxItems: 20,
+  items: {
+    type: "object",
+    properties: {
+      name: { type: "string" },
+      type: { type: "string", enum: PROPERTY_TYPES },
+      options: { type: "array", items: { type: "string" } },
+    },
+    required: ["name", "type"],
+  },
+};
+
+/**
+ * Creates properties from the model's `{ name, type, options }` specs, in order. Shared by
+ * `create_database` and `add_properties`, so both read types and options the same way. A name
+ * the database already has (any case) is skipped rather than made again as “Status 2”; so is
+ * a spec with no name. `notes` carries what the model should know was adjusted.
+ */
+async function createProperties(
+  databaseId: string,
+  input: unknown,
+  actorId: string,
+  taken: string[],
+) {
+  const names = new Set(taken.map((n) => n.toLowerCase()));
+  const created: { name: string; type: string }[] = [];
+  const notes: string[] = [];
+  for (const raw of Array.isArray(input) ? input.slice(0, 20) : []) {
+    const spec = (raw && typeof raw === "object" ? raw : {}) as {
+      name?: unknown;
+      type?: unknown;
+      options?: unknown;
+    };
+    const name = str(spec.name, 100);
+    if (!name) {
+      notes.push("a property with no name was skipped");
+      continue;
+    }
+    if (names.has(name.toLowerCase())) {
+      notes.push(`“${name}” already exists, so it was left as it is`);
+      continue;
+    }
+    const known = PROPERTY_TYPES.includes(spec.type as PropertyTypeId);
+    const type = known ? (spec.type as PropertyTypeId) : "text";
+    if (!known) notes.push(`“${name}”: unknown type, made it text`);
+    const choices =
+      type === "select" || type === "multi_select" || type === "status"
+        ? Array.isArray(spec.options)
+          ? (spec.options as unknown[])
+              .map((o) => str(o, 100))
+              .filter(Boolean)
+              .slice(0, 30)
+          : []
+        : [];
+    const options = choices.length
+      ? choices.map((n, i) => ({
+          name: n,
+          ...(type === "status"
+            ? {
+                group: (i === 0
+                  ? "todo"
+                  : i === choices.length - 1
+                    ? "complete"
+                    : "in_progress") as never,
+              }
+            : {}),
+        }))
+      : undefined;
+    const property = await createProperty({ databaseId, name, type, actorId, options });
+    names.add(name.toLowerCase());
+    created.push({ name: property.name, type });
+  }
+  return { created, notes };
+}
+
 export const createDatabaseTool: AgentTool = {
   name: "create_database",
   description: `Creates a database (a table) with typed properties and, optionally, its first rows. Property types: ${PROPERTY_TYPES.join(", ")}. Give select, multi_select and status their options. The first column, Name, is always there.`,
@@ -441,19 +611,7 @@ export const createDatabaseTool: AgentTool = {
       title: { type: "string" },
       parent: parentSchema,
       icon: { type: "string" },
-      properties: {
-        type: "array",
-        maxItems: 20,
-        items: {
-          type: "object",
-          properties: {
-            name: { type: "string" },
-            type: { type: "string", enum: PROPERTY_TYPES },
-            options: { type: "array", items: { type: "string" } },
-          },
-          required: ["name", "type"],
-        },
-      },
+      properties: propertySpecs,
       rows: {
         type: "array",
         maxItems: 50,
@@ -483,44 +641,22 @@ export const createDatabaseTool: AgentTool = {
     });
     const icon = emojiIcon(args.icon);
     if (icon) await updatePage(databaseId, { icon }, actorId);
-    const specs = Array.isArray(args.properties) ? args.properties.slice(0, 20) : [];
-    for (const raw of specs) {
-      const spec = raw as { name?: unknown; type?: unknown; options?: unknown };
-      const type = PROPERTY_TYPES.includes(spec.type as PropertyTypeId)
-        ? (spec.type as PropertyTypeId)
-        : "text";
-      const name = str(spec.name, 100);
-      if (!name || name.toLowerCase() === "name") continue;
-      const names = Array.isArray(spec.options) ? (spec.options as unknown[]) : null;
-      const options = names
-        ? names
-            .map((o) => str(o, 100))
-            .filter(Boolean)
-            .slice(0, 30)
-            .map((n, i) => ({
-              name: n,
-              ...(type === "status"
-                ? {
-                    group: (i === 0
-                      ? "todo"
-                      : i === names.length - 1
-                        ? "complete"
-                        : "in_progress") as never,
-                  }
-                : {}),
-            }))
-        : undefined;
-      await createProperty({ databaseId, name, type, actorId, options });
-    }
+    const made = await createProperties(
+      databaseId,
+      args.properties,
+      actorId,
+      (await loadProperties(databaseId)).map((p) => p.name),
+    );
     const added = await addRows(databaseId, args.rows, ctx);
     artifact(ctx, "database", { id: databaseId, title, icon });
+    const problems = [...made.notes, ...added.problems];
     return {
       content: JSON.stringify({
         id: databaseId,
         title,
         in: parent.label,
         rows: added.count,
-        ...(added.problems.length ? { problems: added.problems.slice(0, 8) } : {}),
+        ...(problems.length ? { problems: problems.slice(0, 8) } : {}),
       }),
       detail: `Created ${quote(title)}${added.count ? ` with ${plural(added.count, "row")}` : ""}`,
     };
@@ -533,20 +669,37 @@ async function addRows(databaseId: string, input: unknown, ctx: ToolContext) {
   const props = await loadProperties(databaseId);
   const problems: string[] = [];
   const ids: string[] = [];
+  let failure: unknown = null;
   for (const row of rows) {
     const { values, title, problems: rowProblems } = await valuesFromText(props, row);
     problems.push(...rowProblems);
-    const created = await createRow({
-      databaseId,
-      actorId: ctx.actor.user.id,
-      values,
-      title: title ?? "",
-      notifyAssignees: true,
-    });
-    ids.push(created.id);
+    try {
+      const created = await createRow({
+        databaseId,
+        actorId: ctx.actor.user.id,
+        values,
+        title: title ?? "",
+        notifyAssignees: true,
+      });
+      ids.push(created.id);
+    } catch (error) {
+      if (isAbortLike(error, ctx.signal)) throw error;
+      // Earlier rows are already in the database: report what happened instead of an error that
+      // would make the model send every row again and duplicate them.
+      if (!ids.length) throw error;
+      failure = error;
+      break;
+    }
   }
+  if (failure)
+    problems.push(
+      `only the first ${plural(ids.length, "row")} of ${rows.length} could be added; check the database before adding the rest`,
+    );
   return { count: ids.length, problems: [...new Set(problems)], ids };
 }
+
+const isAbortLike = (error: unknown, signal: AbortSignal) =>
+  signal.aborted || (error as Error)?.name === "AbortError";
 
 export const addRowsTool: AgentTool = {
   name: "add_rows",
@@ -576,6 +729,45 @@ export const addRowsTool: AgentTool = {
         ...(added.problems.length ? { problems: added.problems.slice(0, 8) } : {}),
       }),
       detail: `Added ${plural(added.count, "row")} to ${quote(page.title)}`,
+    };
+  },
+};
+
+export const addPropertiesTool: AgentTool = {
+  name: "add_properties",
+  description: `Adds properties (columns) to an existing database. Types: ${PROPERTY_TYPES.join(", ")}. Give select, multi_select and status their options. Properties the database already has are left alone. Fill the new ones in afterwards with update_rows.`,
+  parameters: {
+    type: "object",
+    properties: { database_id: { type: "string" }, properties: propertySpecs },
+    required: ["database_id", "properties"],
+    additionalProperties: false,
+  },
+  kind: "write",
+  label: (args) =>
+    `Adding ${plural(Array.isArray(args.properties) ? args.properties.length : 0, "property", "properties")}`,
+  async run(args, ctx) {
+    const { page } = await requirePageAccess(ctx, args.database_id, "edit");
+    if (page.kind !== "database") throw new ToolError(`“${page.title}” is not a database.`);
+    if (!Array.isArray(args.properties) || !args.properties.length)
+      throw new ToolError("Give at least one property with a name and a type.");
+    const existing = await loadProperties(page.id);
+    const made = await createProperties(
+      page.id,
+      args.properties,
+      ctx.actor.user.id,
+      existing.map((p) => p.name),
+    );
+    if (made.created.length) artifact(ctx, "database", page);
+    return {
+      content: JSON.stringify({
+        added: made.created,
+        ...(made.notes.length ? { notes: made.notes.slice(0, 8) } : {}),
+      }),
+      detail: made.created.length
+        ? `Added ${plural(made.created.length, "property", "properties")} to ${quote(page.title)}`
+        : "Nothing new to add",
+      // Nothing was created: a failure, so it isn't reported to the person as done.
+      ...(made.created.length ? {} : { isError: true }),
     };
   },
 };
@@ -639,6 +831,8 @@ export const updateRowsTool: AgentTool = {
         problems.length ? ` Problems: ${[...new Set(problems)].slice(0, 8).join("; ")}.` : ""
       }`,
       detail: `Updated ${plural(changed, "row")}`,
+      // Nothing was written: say so as a failure, so it isn't reported to the person as done.
+      ...(changed ? {} : { isError: true }),
     };
   },
 };

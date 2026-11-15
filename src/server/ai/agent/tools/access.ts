@@ -117,12 +117,26 @@ export async function requirePageAccess(
   if (!atLeast(level, need))
     throw new ToolError(
       need === "edit" || need === "full"
-        ? `You can only view “${page.title}”, so it can’t be changed.`
-        : NOT_FOUND,
+        ? `You can only ${level === "comment" ? "view and comment on" : "view"} “${page.title}”, so it can’t be changed.`
+        : need === "comment"
+          ? `You can only view “${page.title}”, so it can’t be commented on.`
+          : NOT_FOUND,
     );
   if ((need === "edit" || need === "full") && page.locked)
     throw new ToolError(`“${page.title}” is locked. Someone needs to unlock it first.`);
   return { page, level };
+}
+
+/**
+ * Can this run look inside the page with this id? For content pulled into another page (a
+ * synced block shows its source's text) where the source itself was never asked for: the
+ * workspace's excluded teamspaces and the run's scope still apply to it.
+ */
+export async function canReachPage(ctx: ToolContext, pageId: string): Promise<boolean> {
+  const page = await loadPageRef(pageId);
+  if (!page || page.workspaceId !== ctx.workspaceId) return false;
+  if (excluded(ctx, page.teamspaceId)) return false;
+  return inScope(ctx, page);
 }
 
 export type ParentChoice =
@@ -130,16 +144,21 @@ export type ParentChoice =
   | { parentType: "teamspace"; parentId: string; workspaceId: string; label: string }
   | { parentType: "workspace_private"; parentId: null; workspaceId: string; label: string };
 
-/** Where a new page may go, checked the same way the pages API checks it, plus AI's limits. */
+/**
+ * Where a page may go, checked the same way the pages API checks it, plus AI's limits.
+ * `action` only changes the wording of a refusal; a move is refused for the same reasons.
+ */
 export async function requireParent(
   ctx: ToolContext,
   parent: { type?: unknown; id?: unknown } | undefined,
+  action: "create" | "move" = "create",
 ): Promise<ParentChoice> {
-  if (ctx.actor.role === "guest") throw new ToolError("Guests can’t create pages.");
+  const noun = action === "move" ? "move pages" : "create pages";
+  if (ctx.actor.role === "guest") throw new ToolError(`Guests can’t ${noun}.`);
   const type = typeof parent?.type === "string" ? parent.type : parent?.id ? "page" : "private";
   if (type === "private" || type === "workspace_private") {
     if (ctx.scope)
-      throw new ToolError("This agent can only create pages inside the pages it was given.");
+      throw new ToolError(`This agent can only ${noun} inside the pages it was given.`);
     return {
       parentType: "workspace_private",
       parentId: null,
@@ -156,7 +175,7 @@ export async function requireParent(
     if (!row || row.workspace_id !== ctx.workspaceId || excluded(ctx, row.id))
       throw new ToolError("No teamspace with that id exists, or you can’t open it.");
     if (ctx.scope && !ctx.scope.teamspaceIds.includes(row.id))
-      throw new ToolError("This agent can only create pages inside the pages it was given.");
+      throw new ToolError(`This agent can only ${noun} inside the pages it was given.`);
     const level = await resolveTeamspacePermission(ctx.actor.user, row.id);
     if (!atLeast(level, "edit"))
       throw new ToolError(`You can’t add pages to the “${row.name}” teamspace.`);

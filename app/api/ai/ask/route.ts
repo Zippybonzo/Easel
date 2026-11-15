@@ -1,3 +1,4 @@
+import { timeZoneInput } from "@/server/ai/agent/chat";
 import { runAgent } from "@/server/ai/agent/run";
 import { sseResponse } from "@/server/ai/complete";
 import { modelFor, requireAi } from "@/server/ai/config";
@@ -14,11 +15,12 @@ const INSTRUCTIONS = `You are answering a question typed into the search box. Se
 export const POST = route(async (request) => {
   const ctx = await requireWorkspaceContext();
   const ai = await requireAi(ctx, "qa");
-  const { question, pageId } = await parseBody(
+  const { question, pageId, timeZone } = await parseBody(
     request,
     z.object({
       question: z.string().trim().min(2).max(500),
       pageId: z.string().max(64).nullable().optional(),
+      timeZone: timeZoneInput,
     }),
   );
   const model = modelFor(ai, "agent");
@@ -34,6 +36,9 @@ export const POST = route(async (request) => {
           instructions: INSTRUCTIONS,
           prompt: question,
           toolsets: ["search", "read"],
+          // A question typed into search is answered from the workspace, not from old chats.
+          omitTools: ["search_messages"],
+          timeZone,
           pageId: pageId ?? null,
           maxSteps: 4,
           signal,

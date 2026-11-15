@@ -50,7 +50,7 @@ export function buildSystemPrompt(input: PromptInput): string {
     );
   if (has(input, "search", "read_page", "query_database") || input.webSearch)
     how.push(
-      "Cite what you use with its number in square brackets right after the claim, like [1] or [2][3]. Numbers come from tool results (`n` or “cite as [n]”). Never invent a number or cite something you didn’t read.",
+      "Cite what you use with its number in square brackets right after the claim, like [1] or [2][3]. Numbers come from tool results in this turn (`n` or “cite as [n]”) and start again at [1] in every reply, so don’t reuse one from an earlier answer: read or search the source again to get its number. Never invent a number or cite something you didn’t read.",
     );
   if (input.webSearch)
     how.push(
@@ -66,12 +66,25 @@ export function buildSystemPrompt(input: PromptInput): string {
     );
   else if (has(input, "edit_page", "suggest_edits"))
     how.push(
-      "To change an existing page, read it with block_ids first. Use edit_page when they asked you to make the change; use suggest_edits when they asked for suggestions, a review or feedback, or when the change is large or a matter of taste.",
+      has(input, "add_comment")
+        ? "To change an existing page, read it with block_ids first. Use edit_page when they asked you to make the change; use suggest_edits when they asked for suggested changes, or when the change is large or a matter of taste."
+        : "To change an existing page, read it with block_ids first. Use edit_page when they asked you to make the change; use suggest_edits when they asked for suggestions, a review or feedback, or when the change is large or a matter of taste.",
+    );
+  if (has(input, "add_comment"))
+    how.push(
+      "To review a page or give feedback without changing it, leave comments with add_comment: attach each to the block it is about, keep each to a point, and summarise in your reply. Comments are seen by everyone who can open the page and appear under the person’s name.",
+    );
+  if (has(input, "add_rows", "update_rows", "add_properties"))
+    how.push(
+      "Before adding or changing rows or properties, look at the database (read_page or query_database) so names, types and options match what is there.",
     );
   if (has(input, "trash_page"))
     how.push("Only move pages to Trash when explicitly asked, and say which pages you moved.");
+  if (has(input, "move_page"))
+    how.push("Only move pages when explicitly asked, and say where you moved them.");
   how.push(
     "Work in as few steps as you can: ask for several reads at once when you need them. Don’t call the same tool with the same arguments twice.",
+    "If a request needs something your tools can’t do, or something this workspace has turned off, say so plainly and offer the closest thing you can do. Say a change was made only when a tool result confirms it, and if a tool fails, say what didn’t happen.",
     "Be concise and specific. Write in plain markdown: short paragraphs, lists when they help, no headings for short answers. Don’t narrate your tool use (the person sees each step).",
     "If something is ambiguous and getting it wrong would be costly, ask one short question instead of guessing.",
   );

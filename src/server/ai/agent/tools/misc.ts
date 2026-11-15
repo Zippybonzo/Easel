@@ -33,13 +33,19 @@ export const notifyTool: AgentTool = {
     const who = str(args.person, 80).replace(/^@/, "").toLowerCase();
     const message = str(args.message, 300);
     if (!who || !message) throw new ToolError("Name a person and a message.");
-    const people = await all<{ id: string; username: string; global_name: string | null }>(
+    const candidates = await all<{ id: string; username: string; global_name: string | null }>(
       `SELECT u.id, u.username, u.global_name FROM workspace_members m JOIN users u ON u.id = m.user_id
        WHERE m.workspace_id = ? AND m.status = 'active'
-         AND (lower(u.username) = ? OR lower(u.global_name) = ? OR lower(u.global_name) LIKE ?)
-       LIMIT 3`,
-      [ctx.workspaceId, who, who, `${who}%`],
+         AND (lower(u.username) = ? OR lower(u.global_name) = ? OR lower(u.global_name) LIKE ? ESCAPE '\\')
+       LIMIT 8`,
+      // `%` and `_` in a name are letters, not wildcards: “%” must not match everyone.
+      [ctx.workspaceId, who, who, `${who.replace(/[\\%_]/g, (c) => `\\${c}`)}%`],
     );
+    // “Ada” is Ada, even when an Adam is also a member.
+    const exact = candidates.filter(
+      (p) => p.username.toLowerCase() === who || p.global_name?.toLowerCase() === who,
+    );
+    const people = exact.length === 1 ? exact : candidates;
     if (!people.length)
       throw new ToolError(`No one called “${str(args.person, 80)}” is in this workspace.`);
     if (people.length > 1)

@@ -1,6 +1,6 @@
 import { AI_EFFORTS } from "@/ai/types";
 import { conflict } from "@/lib/errors";
-import { prepareChatTurn, streamChatTurn } from "@/server/ai/agent/chat";
+import { prepareChatTurn, streamChatTurn, timeZoneInput } from "@/server/ai/agent/chat";
 import { SSE_HEADERS, sseResponse } from "@/server/ai/complete";
 import { requireAi } from "@/server/ai/config";
 import { parseBody, route } from "@/server/api/handler";
@@ -18,6 +18,7 @@ const body = z.object({
   mentions: z.array(z.string().max(64)).max(8).optional(),
   agentId: z.string().max(64).nullable().optional(),
   effort: z.enum(AI_EFFORTS).nullable().optional(),
+  timeZone: timeZoneInput,
   retry: z.boolean().optional(),
 });
 
@@ -44,6 +45,7 @@ export const POST = route(async (request, { params }) => {
     mentions: input.mentions,
     agentId: input.agentId ?? null,
     effort: input.effort ?? null,
+    timeZone: input.timeZone,
     retry: input.retry ?? false,
   };
   // A reply already being written takes extra messages as interjections instead (see
