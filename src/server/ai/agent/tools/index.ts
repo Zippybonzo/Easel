@@ -13,6 +13,7 @@ import {
   readPageTool,
   searchTool,
 } from "./read";
+import { addViewTool, buildStructureTool } from "./structure";
 import {
   addPropertiesTool,
   addRowsTool,
@@ -65,8 +66,13 @@ export function builtinTools(input: {
     if (p.createPages) tools.push(createDatabaseTool);
     tools.push(addRowsTool, updateRowsTool);
     // A new column changes an existing database's structure, which review mode can't propose.
-    if (!p.reviewEdits) tools.push(addPropertiesTool);
+    // Nor can a new view, which changes how an existing database looks.
+    if (!p.reviewEdits) tools.push(addPropertiesTool, addViewTool);
   }
+  // A whole structure at once: new pages and databases only (nothing existing is touched, so
+  // review mode allows it, as it allows create_page). It needs both kinds of making.
+  if (want.has("write_pages") && want.has("write_databases") && p.createPages && p.editDatabases)
+    tools.push(buildStructureTool);
   if (
     want.has("images") &&
     ai.features.images &&

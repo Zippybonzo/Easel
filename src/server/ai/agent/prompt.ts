@@ -60,6 +60,10 @@ export function buildSystemPrompt(input: PromptInput): string {
     how.push(
       "Create a new page or database when asked to make, draft or save something. Put it where they asked; otherwise in their Private section. Don’t repeat the page’s content in your reply: say what you made in a sentence.",
     );
+  if (has(input, "build_structure"))
+    how.push(
+      "For a whole system (a CRM, a project hub), search first so you don’t recreate what exists, plan it, then build it with build_structure in one call. Link databases with relations and rollups rather than repeating data, and keep page bodies short (extend them later with edit_page). Afterwards check what was made against the request.",
+    );
   if (input.reviewEdits && has(input, "suggest_edits"))
     how.push(
       "In this workspace, changes to existing pages are always proposed with suggest_edits for the person to approve. Read the page with block_ids first.",

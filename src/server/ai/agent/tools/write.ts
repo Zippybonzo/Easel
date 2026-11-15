@@ -1,14 +1,11 @@
 import type { AiSuggestedEdit } from "@/ai/types";
-import { propertyType } from "@/database/properties/registry";
-import type { PropertyTypeId } from "@/database/properties/registry.types";
-import type { PropertyDTO } from "@/database/types";
 import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { eq } from "drizzle-orm";
 import { db } from "../../../db/client";
 import { loadProperties } from "../../../db/queries/database";
 import { archivePage, createPage, movePage, updatePage } from "../../../db/queries/pages";
-import { createDatabase, createProperty } from "../../../db/queries/properties";
+import { createDatabase } from "../../../db/queries/properties";
 import { createRow, updateRowValues } from "../../../db/queries/row-writes";
 import { requireRowsOf } from "../../../db/queries/rows";
 import { invalidateSidebar } from "../../../db/queries/sidebar";
@@ -29,6 +26,19 @@ import {
 } from "./access";
 import { blockPlainText, cleanBlockId, flattenBlocks, pageBlocks } from "./content";
 import { versionBeforeEdit, writeLive } from "./live";
+import {
+  SPEC_TYPES,
+  type TargetInfo,
+  applyProperties,
+  applyViews,
+  planProperties,
+  planView,
+  propertySpecs,
+  resolveRelationCells,
+  titleStandIn,
+  valuesFromText,
+  viewSpecItem,
+} from "./schema";
 
 /**
  * The tools that change things: pages (create, edit, rename, move, move to Trash), databases
@@ -37,12 +47,12 @@ import { versionBeforeEdit, writeLive } from "./live";
  * and activity all still happen, and checks the person's permission on every id first.
  */
 
-const str = (v: unknown, max = 2000): string =>
+export const str = (v: unknown, max = 2000): string =>
   typeof v === "string" ? v.trim().slice(0, max) : "";
-const quote = (s: string) => `“${s.length > 48 ? `${s.slice(0, 46)}…` : s}”`;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const quote = (s: string) => `“${s.length > 48 ? `${s.slice(0, 46)}…` : s}”`;
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-const MAX_MARKDOWN = 60_000;
+export const MAX_MARKDOWN = 60_000;
 
 /** Markdown to editor blocks, dropping a leading `# Title` that only repeats the title. */
 export function markdownBlocks(
@@ -56,12 +66,12 @@ export function markdownBlocks(
   return markdownToBlocks(body.trim());
 }
 
-const emojiIcon = (v: unknown) => {
+export const emojiIcon = (v: unknown) => {
   const emoji = str(v, 16);
   return emoji && !/^[\w\s]+$/.test(emoji) ? { type: "emoji" as const, emoji } : undefined;
 };
 
-function artifact(
+export function artifact(
   ctx: ToolContext,
   kind: "page" | "database" | "row",
   page: { id: string; title: string; icon?: unknown },
@@ -82,7 +92,7 @@ function artifact(
  * as under `next dev`), straight into the stored snapshot, which a page nobody has opened
  * loads from.
  */
-async function writeNewBody(
+export async function writeNewBody(
   ctx: ToolContext,
   pageId: string,
   blocks: ReturnType<typeof markdownToBlocks>,
@@ -101,7 +111,7 @@ async function writeNewBody(
   await enqueue({ type: "index_page", pageId });
 }
 
-const parentSchema = {
+export const parentSchema = {
   type: "object",
   description:
     'Where the page goes. {"type":"page","id":…} under a page, {"type":"teamspace","id":…} at the top of a teamspace, {"type":"private"} in the person’s Private section (the default).',
@@ -467,144 +477,41 @@ export const suggestEditsTool: AgentTool = {
 // ---------------------------------------------------------------------------------------------
 // Databases
 
-const PROPERTY_TYPES: PropertyTypeId[] = [
-  "text",
-  "number",
-  "select",
-  "multi_select",
-  "status",
-  "date",
-  "person",
-  "checkbox",
-  "url",
-  "email",
-  "phone",
-];
-
-/** Turns `{ "Status": "Done", "Due": "2026-12-01" }` into stored values, by property name. */
-async function valuesFromText(
-  props: PropertyDTO[],
-  input: unknown,
-): Promise<{ values: Record<string, unknown>; title: string | null; problems: string[] }> {
-  const values: Record<string, unknown> = {};
-  const problems: string[] = [];
-  let title: string | null = null;
-  if (!input || typeof input !== "object") return { values, title, problems };
-  for (const [name, raw] of Object.entries(input as Record<string, unknown>)) {
-    const prop = props.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
-    if (!prop) {
-      problems.push(`no property “${name}”`);
-      continue;
-    }
-    const text = Array.isArray(raw) ? raw.map(String).join(", ") : raw == null ? "" : String(raw);
-    if (prop.type === "title") {
-      title = text.slice(0, 300);
-      continue;
-    }
-    const core = propertyType(prop.type);
-    if (core.isComputed) {
-      problems.push(`“${prop.name}” is computed`);
-      continue;
-    }
-    if (prop.type === "multi_select") {
-      const names = text
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      values[prop.id] = names.map(
-        (n) =>
-          prop.options?.find((o) => o.name.toLowerCase() === n.toLowerCase())?.id ?? `new:${n}`,
-      );
-      continue;
-    }
-    const parsed = core.parse(text, prop.config, { options: prop.options });
-    if (parsed === undefined)
-      problems.push(`couldn’t read “${text.slice(0, 40)}” for ${prop.name}`);
-    else values[prop.id] = parsed;
-  }
-  return { values, title, problems };
-}
-
-const propertySpecs = {
-  type: "array",
-  maxItems: 20,
-  items: {
-    type: "object",
-    properties: {
-      name: { type: "string" },
-      type: { type: "string", enum: PROPERTY_TYPES },
-      options: { type: "array", items: { type: "string" } },
-    },
-    required: ["name", "type"],
-  },
-};
+const MAX_ROWS = 50;
+const MAX_VIEWS = 6;
 
 /**
- * Creates properties from the model's `{ name, type, options }` specs, in order. Shared by
- * `create_database` and `add_properties`, so both read types and options the same way. A name
- * the database already has (any case) is skipped rather than made again as “Status 2”; so is
- * a spec with no name. `notes` carries what the model should know was adjusted.
+ * An existing database a relation may point at: one the person can open (edit, when the link is
+ * two-way and so writes a back-link there) and that this run may reach. The target of a
+ * relation made by `create_database` or `add_properties` is always an id; databases made
+ * together link by `ref` in `build_structure` instead.
  */
-async function createProperties(
-  databaseId: string,
-  input: unknown,
-  actorId: string,
-  taken: string[],
-) {
-  const names = new Set(taken.map((n) => n.toLowerCase()));
-  const created: { name: string; type: string }[] = [];
-  const notes: string[] = [];
-  for (const raw of Array.isArray(input) ? input.slice(0, 20) : []) {
-    const spec = (raw && typeof raw === "object" ? raw : {}) as {
-      name?: unknown;
-      type?: unknown;
-      options?: unknown;
-    };
-    const name = str(spec.name, 100);
-    if (!name) {
-      notes.push("a property with no name was skipped");
-      continue;
-    }
-    if (names.has(name.toLowerCase())) {
-      notes.push(`“${name}” already exists, so it was left as it is`);
-      continue;
-    }
-    const known = PROPERTY_TYPES.includes(spec.type as PropertyTypeId);
-    const type = known ? (spec.type as PropertyTypeId) : "text";
-    if (!known) notes.push(`“${name}”: unknown type, made it text`);
-    const choices =
-      type === "select" || type === "multi_select" || type === "status"
-        ? Array.isArray(spec.options)
-          ? (spec.options as unknown[])
-              .map((o) => str(o, 100))
-              .filter(Boolean)
-              .slice(0, 30)
-          : []
-        : [];
-    const options = choices.length
-      ? choices.map((n, i) => ({
-          name: n,
-          ...(type === "status"
-            ? {
-                group: (i === 0
-                  ? "todo"
-                  : i === choices.length - 1
-                    ? "complete"
-                    : "in_progress") as never,
-              }
-            : {}),
-        }))
-      : undefined;
-    const property = await createProperty({ databaseId, name, type, actorId, options });
-    names.add(name.toLowerCase());
-    created.push({ name: property.name, type });
-  }
-  return { created, notes };
+export async function existingTarget(
+  ctx: ToolContext,
+  key: string,
+  twoWay: boolean,
+): Promise<TargetInfo> {
+  if (!/^[0-9A-Z]{26}$/.test(key))
+    throw new ToolError(
+      "it isn’t a database id. Use the id of an existing database (search for it); databases made together are linked with build_structure.",
+    );
+  const { page } = await requirePageAccess(ctx, key, twoWay ? "edit" : "view");
+  if (page.kind !== "database") throw new ToolError(`“${page.title}” is not a database.`);
+  return { key: page.id, local: false, title: page.title, props: await loadProperties(page.id) };
 }
+
+/** What a model needs to read back about a refused plan: every problem, at once. */
+export const refusal = (what: string, problems: string[]) =>
+  new ToolError(
+    `Nothing was created: ${plural(problems.length, "problem")} with ${what}. Fix all of these and send it again.\n${problems
+      .slice(0, 30)
+      .map((p) => `- ${p}`)
+      .join("\n")}`,
+  );
 
 export const createDatabaseTool: AgentTool = {
   name: "create_database",
-  description: `Creates a database (a table) with typed properties and, optionally, its first rows. Property types: ${PROPERTY_TYPES.join(", ")}. Give select, multi_select and status their options. The first column, Name, is always there.`,
+  description: `Creates one database (a table) with typed properties, views and first rows. Property types: ${SPEC_TYPES.join(", ")}. The first column, Name, is always there. Relations take the id of an existing database; to build several linked databases together use build_structure. Row values are text by property name; a relation cell is a list of row titles (or ids) in the related database.`,
   parameters: {
     type: "object",
     properties: {
@@ -612,9 +519,10 @@ export const createDatabaseTool: AgentTool = {
       parent: parentSchema,
       icon: { type: "string" },
       properties: propertySpecs,
+      views: { type: "array", maxItems: MAX_VIEWS, items: viewSpecItem },
       rows: {
         type: "array",
-        maxItems: 50,
+        maxItems: MAX_ROWS,
         description:
           'Each row maps property names to values, e.g. {"Name":"Kickoff","Status":"Done"}.',
         items: { type: "object" },
@@ -631,7 +539,21 @@ export const createDatabaseTool: AgentTool = {
     if (parent.parentType === "database")
       throw new ToolError("A database can’t go inside another database. Pick a page instead.");
     const actorId = ctx.actor.user.id;
-    const { databaseId } = await createDatabase({
+    // Everything is checked before the database exists, so a bad formula, relation or view
+    // leaves nothing half-made.
+    const plan = await planProperties(args.properties, {
+      existing: [titleStandIn()],
+      strict: false,
+      resolveTarget: (key, twoWay) => existingTarget(ctx, key, twoWay),
+      // Review mode can't propose a change to a database that already exists.
+      allowTwoWayExisting: !ctx.ai.settings.permissions.reviewEdits,
+    });
+    const problems = [...plan.problems];
+    const viewSpecs = (Array.isArray(args.views) ? args.views : []).slice(0, MAX_VIEWS);
+    for (const spec of viewSpecs) problems.push(...planView(spec, plan.props).problems);
+    if (problems.length) throw refusal(`the ${quote(title)} database`, problems);
+
+    const { databaseId, viewId } = await createDatabase({
       parentType: parent.parentType,
       parentId: parent.parentId,
       title,
@@ -641,22 +563,20 @@ export const createDatabaseTool: AgentTool = {
     });
     const icon = emojiIcon(args.icon);
     if (icon) await updatePage(databaseId, { icon }, actorId);
-    const made = await createProperties(
-      databaseId,
-      args.properties,
-      actorId,
-      (await loadProperties(databaseId)).map((p) => p.name),
-    );
+    const made = await applyProperties([{ databaseId, plans: plan.plans }], new Map(), actorId);
+    const views = viewSpecs.length ? await applyViews(databaseId, viewId, viewSpecs, actorId) : 0;
     const added = await addRows(databaseId, args.rows, ctx);
     artifact(ctx, "database", { id: databaseId, title, icon });
-    const problems = [...made.notes, ...added.problems];
+    const notes = [...plan.notes, ...added.problems];
     return {
       content: JSON.stringify({
         id: databaseId,
         title,
         in: parent.label,
+        properties: made.get(databaseId)?.length ?? 0,
+        ...(views ? { views } : {}),
         rows: added.count,
-        ...(problems.length ? { problems: problems.slice(0, 8) } : {}),
+        ...(notes.length ? { problems: notes.slice(0, 8) } : {}),
       }),
       detail: `Created ${quote(title)}${added.count ? ` with ${plural(added.count, "row")}` : ""}`,
     };
@@ -664,21 +584,25 @@ export const createDatabaseTool: AgentTool = {
 };
 
 async function addRows(databaseId: string, input: unknown, ctx: ToolContext) {
-  const rows = Array.isArray(input) ? input.slice(0, 50) : [];
+  const rows = Array.isArray(input) ? input.slice(0, MAX_ROWS) : [];
   if (!rows.length) return { count: 0, problems: [] as string[], ids: [] as string[] };
   const props = await loadProperties(databaseId);
+  const map = new Map(props.map((p) => [p.id, p]));
   const problems: string[] = [];
   const ids: string[] = [];
   let failure: unknown = null;
   for (const row of rows) {
-    const { values, title, problems: rowProblems } = await valuesFromText(props, row);
-    problems.push(...rowProblems);
+    const parsed = valuesFromText(props, row);
+    problems.push(...parsed.problems);
+    const linked = await resolveRelationCells(ctx, parsed.relations, { databaseId, props: map });
+    problems.push(...linked.problems);
+    const values = { ...parsed.values, ...linked.values };
     try {
       const created = await createRow({
         databaseId,
         actorId: ctx.actor.user.id,
         values,
-        title: title ?? "",
+        title: parsed.title ?? "",
         notifyAssignees: true,
       });
       ids.push(created.id);
@@ -704,12 +628,12 @@ const isAbortLike = (error: unknown, signal: AbortSignal) =>
 export const addRowsTool: AgentTool = {
   name: "add_rows",
   description:
-    'Adds rows to a database. Each row maps property names to values as text, e.g. {"Name":"Write brief","Status":"In progress","Due":"2026-12-01"}. Unknown select options are created.',
+    'Adds rows to a database. Each row maps property names to values as text, e.g. {"Name":"Write brief","Status":"In progress","Due":"2026-12-01"}. Unknown select options are created. A relation cell is a list of row titles (or ids) from the related database: {"Company":["Acme"]}.',
   parameters: {
     type: "object",
     properties: {
       database_id: { type: "string" },
-      rows: { type: "array", maxItems: 50, items: { type: "object" } },
+      rows: { type: "array", maxItems: MAX_ROWS, items: { type: "object" } },
     },
     required: ["database_id", "rows"],
     additionalProperties: false,
@@ -735,7 +659,7 @@ export const addRowsTool: AgentTool = {
 
 export const addPropertiesTool: AgentTool = {
   name: "add_properties",
-  description: `Adds properties (columns) to an existing database. Types: ${PROPERTY_TYPES.join(", ")}. Give select, multi_select and status their options. Properties the database already has are left alone. Fill the new ones in afterwards with update_rows.`,
+  description: `Adds properties (columns) to an existing database. Types: ${SPEC_TYPES.join(", ")}. Properties the database already has are left alone. A relation takes the id of another database and is one-way unless two_way is true (which also adds a back-link there, so needs edit access to it). Fill the new ones in afterwards with update_rows.`,
   parameters: {
     type: "object",
     properties: { database_id: { type: "string" }, properties: propertySpecs },
@@ -750,24 +674,32 @@ export const addPropertiesTool: AgentTool = {
     if (page.kind !== "database") throw new ToolError(`“${page.title}” is not a database.`);
     if (!Array.isArray(args.properties) || !args.properties.length)
       throw new ToolError("Give at least one property with a name and a type.");
-    const existing = await loadProperties(page.id);
-    const made = await createProperties(
-      page.id,
-      args.properties,
+    const plan = await planProperties(args.properties, {
+      existing: await loadProperties(page.id),
+      strict: false,
+      selfKey: page.id,
+      resolveTarget: (key, twoWay) => existingTarget(ctx, key, twoWay),
+      allowTwoWayExisting: true,
+    });
+    if (plan.problems.length)
+      throw refusal(`the new properties of ${quote(page.title)}`, plan.problems);
+    const made = await applyProperties(
+      [{ databaseId: page.id, plans: plan.plans }],
+      new Map(),
       ctx.actor.user.id,
-      existing.map((p) => p.name),
     );
-    if (made.created.length) artifact(ctx, "database", page);
+    const created = made.get(page.id) ?? [];
+    if (created.length) artifact(ctx, "database", page);
     return {
       content: JSON.stringify({
-        added: made.created,
-        ...(made.notes.length ? { notes: made.notes.slice(0, 8) } : {}),
+        added: created,
+        ...(plan.notes.length ? { notes: plan.notes.slice(0, 8) } : {}),
       }),
-      detail: made.created.length
-        ? `Added ${plural(made.created.length, "property", "properties")} to ${quote(page.title)}`
+      detail: created.length
+        ? `Added ${plural(created.length, "property", "properties")} to ${quote(page.title)}`
         : "Nothing new to add",
       // Nothing was created: a failure, so it isn't reported to the person as done.
-      ...(made.created.length ? {} : { isError: true }),
+      ...(created.length ? {} : { isError: true }),
     };
   },
 };
@@ -775,7 +707,7 @@ export const addPropertiesTool: AgentTool = {
 export const updateRowsTool: AgentTool = {
   name: "update_rows",
   description:
-    "Changes property values on database rows. Each update names a row id (from query_database) and the values to set, by property name.",
+    "Changes property values on database rows. Each update names a row id (from query_database) and the values to set, by property name. A relation cell is a list of row titles (or ids) from the related database; an empty list clears it.",
   parameters: {
     type: "object",
     properties: {
@@ -819,12 +751,19 @@ export const updateRowsTool: AgentTool = {
         problems.push(`can’t edit row ${rowId}`);
         continue;
       }
-      const { values, title, problems: rowProblems } = await valuesFromText(props, update.values);
-      problems.push(...rowProblems);
-      if (title) await updatePage(rowId, { title }, ctx.actor.user.id);
+      const parsed = valuesFromText(props, update.values);
+      problems.push(...parsed.problems);
+      const linked = await resolveRelationCells(ctx, parsed.relations, {
+        databaseId: page.id,
+        props: map,
+        rowId,
+      });
+      problems.push(...linked.problems);
+      const values = { ...parsed.values, ...linked.values };
+      if (parsed.title) await updatePage(rowId, { title: parsed.title }, ctx.actor.user.id);
       if (Object.keys(values).length)
         await updateRowValues(rowId, values, ctx.actor.user.id, { props: map });
-      if (title || Object.keys(values).length) changed++;
+      if (parsed.title || Object.keys(values).length) changed++;
     }
     return {
       content: `Updated ${plural(changed, "row")} in “${page.title}”.${
