@@ -43,6 +43,7 @@ import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { TemplateCustomizer } from "./customize-lazy";
 import type { DatabaseTemplateTarget } from "./database-picker";
+import { DescribeBanner, DescribeDatabase } from "./describe-lazy";
 import { DatabaseThumbnail, TemplateCard } from "./thumbnail";
 
 type ExistingSource = { id: string; title: string; icon: any };
@@ -50,7 +51,9 @@ type Teamspace = { id: string; name: string; icon: string | null };
 type Choice =
   | { templateId: string; features?: string[] }
   | { layout: DatabaseLayout }
-  | { linkSourceId: string };
+  | { linkSourceId: string }
+  /** A database drafted from a description, built by the same code as a template. */
+  | { draft: DatabaseTemplate };
 
 const EXISTING_PREVIEW = 4;
 
@@ -130,6 +133,7 @@ export default function DatabasePicker({
   const [destination, setDestination] = useState<DatabaseTemplateTarget>(target);
   const [category, setCategory] = useState<string | null>(null);
   const [customizing, setCustomizing] = useState<DatabaseTemplate | null>(null);
+  const [describing, setDescribing] = useState(false);
   const existing = useExistingSources();
   const needle = query.trim().toLowerCase();
 
@@ -157,10 +161,16 @@ export default function DatabasePicker({
     setBusy(key);
     try {
       const { replaces, ...where } = destination as DatabaseTemplateTarget & { replaces?: string };
-      const res = await apiPost<{ pageId: string }>("/api/databases/from-template", {
-        target: where,
-        ...choice,
-      });
+      const res =
+        "draft" in choice
+          ? await apiPost<{ pageId: string }>("/api/ai/database-draft/create", {
+              target: where,
+              template: choice.draft,
+            })
+          : await apiPost<{ pageId: string }>("/api/databases/from-template", {
+              target: where,
+              ...choice,
+            });
       const replaced = "pageId" in target ? null : (target.replaces ?? replaces ?? null);
       if (replaced) await retireBlank(replaced);
       window.dispatchEvent(new Event("easel:sidebar-refresh"));
@@ -172,6 +182,18 @@ export default function DatabasePicker({
       setBusy(null);
     }
   };
+
+  if (describing)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <DialogPrimitive.Title className="sr-only">Describe your database</DialogPrimitive.Title>
+        <DescribeDatabase
+          busy={busy === "describe"}
+          onBack={() => setDescribing(false)}
+          onCreate={(draft) => void choose({ draft }, "describe")}
+        />
+      </div>
+    );
 
   if (customizing)
     return (
@@ -279,6 +301,8 @@ export default function DatabasePicker({
               )}
             </section>
           ) : null}
+
+          {needle ? null : <DescribeBanner onPick={() => setDescribing(true)} />}
 
           <section>
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">

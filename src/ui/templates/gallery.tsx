@@ -32,6 +32,7 @@ import { Skeleton } from "../skeleton";
 import { useToast } from "../toast";
 import { Tooltip } from "../tooltip";
 import { TemplateCustomizer } from "./customize-lazy";
+import { DescribeBanner, DescribeDatabase } from "./describe-lazy";
 import { DatabaseThumbnail, PageThumbnail, TemplateCard } from "./thumbnail";
 
 const ReadOnlyEditor = dynamic(() => import("@/editor/editor").then((m) => m.ReadOnlyEditor), {
@@ -308,6 +309,7 @@ export function TemplateGallery({
   const [category, setCategory] = useState<string>(SUGGESTED);
   const [openKey, setOpenKey] = useState<string | null>(("open" in target && target.open) || null);
   const [busy, setBusy] = useState(false);
+  const [describing, setDescribing] = useState(false);
   const member = user.role !== "guest";
   const workspaceTemplates = useWorkspaceTemplates(member);
 
@@ -410,6 +412,34 @@ export function TemplateGallery({
       setBusy(false);
     }
   };
+
+  /** Builds a drafted database with the same builder the templates use. */
+  const createDrafted = async (template: DatabaseTemplate) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await apiPost<{ pageId: string }>("/api/ai/database-draft/create", {
+        target,
+        template,
+      });
+      await finish(res.pageId);
+    } catch (e) {
+      toast((e as Error).message || "Could not create the database", { tone: "error" });
+      setBusy(false);
+    }
+  };
+
+  if (describing)
+    return (
+      <div className={cn("flex min-h-0 flex-col", className)}>
+        <DialogPrimitive.Title className="sr-only">Describe your database</DialogPrimitive.Title>
+        <DescribeDatabase
+          busy={busy}
+          onBack={() => setDescribing(false)}
+          onCreate={(template) => void createDrafted(template)}
+        />
+      </div>
+    );
 
   if (open?.kind === "database")
     return (
@@ -519,6 +549,9 @@ export function TemplateGallery({
         </nav>
         <div className="easel-scroll min-h-0 flex-1 overflow-y-auto">
           <div className="px-4 pb-10 pt-4 sm:px-6 sm:pt-5">
+            {!needle && category === SUGGESTED ? (
+              <DescribeBanner className="mb-4" onPick={() => setDescribing(true)} />
+            ) : null}
             <h2
               className="mb-3 text-[14px] font-semibold tabular-nums text-[var(--text-secondary)]"
               aria-live="polite"
