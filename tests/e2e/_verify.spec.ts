@@ -49,6 +49,7 @@ test.describe("desktop", () => {
     const pageId = await createPage(page, "Table styling");
     await page.goto(`/${pageId}`);
     await expect(page.locator("textarea").first()).toBeVisible();
+    await expect(page.locator(".bn-editor")).toBeVisible();
 
     const colors = await page.evaluate(() => {
       const editor = document.querySelector(".bn-editor") as HTMLElement | null;
