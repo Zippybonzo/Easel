@@ -138,7 +138,8 @@ const notionColours = [
   "pink",
   "red",
 ];
-export const MENTION_KINDS = ["user", "page", "date", "link"] as const;
+/** "agent" names Easel Agent (id "easel") or a custom agent; in a page it can send the agent to work. */
+export const MENTION_KINDS = ["user", "page", "date", "link", "agent"] as const;
 
 const defaultProps: PropSchema = {
   backgroundColor: colour,
@@ -296,6 +297,8 @@ export const EASEL_BLOCK_SCHEMA: BlockSchemaManifest = {
         reminder: text(),
         remindUser: text(),
         url: text(),
+        /** An agent mention that has been sent: the conversation it started. */
+        threadId: text(),
       },
     },
     inlineEquation: { content: "none", props: { latex: text() } },

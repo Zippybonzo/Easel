@@ -600,6 +600,7 @@ describe("insertLineBlocks", () => {
                 reminder: "",
                 remindUser: "",
                 url: "",
+                threadId: "",
               },
             },
             { type: "text", text: " today", styles: {} },

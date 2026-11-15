@@ -1,7 +1,7 @@
 import type { AiStreamEvent } from "@/ai/types";
 import { AppError } from "@/lib/errors";
 import { newId } from "@/lib/ids";
-import { nowIso, plusMs } from "@/lib/time";
+import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
 import { all, db, first, raw, run as runSql } from "../../db/client";
 import { createNotification } from "../../db/queries/notifications";
@@ -10,22 +10,45 @@ import { resolvePagePermission } from "../../permissions/resolve";
 import { enqueue, enqueueMany } from "../../queue/producer";
 import type { Job } from "../../queue/types";
 import { safeTimeZone } from "../agent/prompt";
+import { ToolError, requirePageAccess } from "../agent/tools/access";
 import type { AgentActor, RunResult } from "../agent/types";
 import { requireAiForWorkspace } from "../config";
 import { modelFor } from "../config";
+import { continuingThreadId } from "../threads";
+import { scopeOf } from "./acting";
 import { ACTOR_REASON, lookupActor } from "./acting";
-import { SETTLE_MS, agentWroteRecently } from "./events";
+import { claim, release } from "./claims";
+import { type AgentEventType, SETTLE_MS, agentWroteRecently } from "./events";
+import {
+  RATE_LIMIT_MESSAGE,
+  accessContext,
+  loadMentionComment,
+  mentionRateLimited,
+  runCommentMention,
+  tellMentioner,
+} from "./mention-run";
+import { agentUsableBy } from "./mentions";
 import { MAX_MESSAGE_HOPS, limitsOf, messageRunsToday } from "./messaging";
-import { runCustomAgent } from "./run";
+import { runCustomAgent, specOfRow } from "./run";
 import { nextRunFor, scheduleZoneOf, triggerDueAt } from "./schedule";
 import { DEFAULT_DAILY_RUN_CAP, invalidateAgentEvents, normaliseConfig } from "./store";
 import { saveRunThread } from "./thread";
+import { type RunKind, runTitle } from "./titles";
 
 type AgentRunJob = Extract<Job, { type: "agent_run" }>;
 
 const LOCK_TTL_MS = 15 * 60_000;
+/**
+ * How many runs of one agent may be going at once. Each firing of an agent that keeps a thread
+ * per run has its own conversation, so a few can run side by side; an agent with one continuing
+ * thread per person runs one at a time, since its runs share that thread.
+ */
+export const RUN_SLOTS = 3;
+const slotKey = (agentId: string, n: number) =>
+  n === 0 ? `agent_lock:${agentId}` : `agent_lock:${agentId}:${n}`;
 const ONCE_TTL_MS = 24 * 3_600_000;
 const MAX_BUSY_RETRIES = 4;
+const MAX_MENTION_RETRIES = 8;
 /** After this many background runs in a row fail, the agent is paused and its creator told. */
 export const PAUSE_AFTER_FAILURES = 3;
 const BACKGROUND: AiRunTrigger[] = ["schedule", "event", "webhook", "mention", "message"];
@@ -41,20 +64,6 @@ const TRIGGER_FOR: Record<AgentRunJob["source"], AiRunTrigger> = {
   manual: "manual",
   message: "message",
 };
-
-/** Takes a named claim in the shared dedup table. False when someone else holds it. */
-async function claim(key: string, ttlMs: number): Promise<boolean> {
-  const result = await raw()
-    .prepare(
-      "INSERT INTO jobs_dedup (key, expires_at) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET expires_at = excluded.expires_at WHERE jobs_dedup.expires_at <= ?",
-    )
-    .bind(key, plusMs(ttlMs), nowIso())
-    .run();
-  return (result.meta?.changes ?? 0) > 0;
-}
-
-const release = (key: string) =>
-  runSql("DELETE FROM jobs_dedup WHERE key = ?", [key]).catch(() => {});
 
 /** Writes an `ai_runs` row for a run that never got as far as the agent loop. */
 async function recordSkipped(input: {
@@ -181,8 +190,21 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
   const agent = await db().query.aiAgents.findFirst({
     where: and(eq(aiAgents.id, job.agentId), eq(aiAgents.workspaceId, job.workspaceId)),
   });
-  if (!agent || agent.archived) return;
-  if (!agent.enabled && job.source !== "manual") return;
+  const mention = job.source === "mention";
+  // Someone who @-mentioned the agent by name is told why it can't answer; text that only looks
+  // like a name stays silent.
+  const refuse = async (text: string, agentName = agent?.name ?? "That agent") => {
+    if (mention && job.explicit && job.userId)
+      await tellMentioner({
+        workspaceId: job.workspaceId,
+        userId: job.userId,
+        pageId: job.event?.pageId ?? null,
+        agentName,
+        text,
+      });
+  };
+  if (!agent || agent.archived) return refuse("That agent isn’t available any more.");
+  if (!agent.enabled && job.source !== "manual") return refuse(`${agent.name} is switched off.`);
   if (job.source === "webhook" && !(agent.triggersJson ?? []).some((t) => t.type === "webhook"))
     return;
 
@@ -190,6 +212,8 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
   if (!(await claimSchedule(job, agent))) return;
 
   const config = normaliseConfig(agent.configJson);
+  if (mention && config.mentionReply === "off")
+    return refuse(`${agent.name} is set not to reply to mentions.`);
   const trigger = TRIGGER_FOR[job.source];
   const manual = job.source === "manual" || job.source === "mention";
   const actorId = manual ? (job.userId ?? null) : agent.createdBy;
@@ -221,7 +245,8 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
   }
   const { actor } = looked;
 
-  if (agent.visibility === "private" && agent.createdBy !== actor.user.id) return;
+  if (agent.visibility === "private" && !agentUsableBy(agent, actor.user.id))
+    return refuse(`${agent.name} is private to its creator.`);
 
   // Messages between agents: the guard rails are checked again here, where the run starts.
   if (job.source === "message") {
@@ -242,6 +267,20 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
     ai = await requireAiForWorkspace(job.workspaceId, "customAgents", actor.role);
   } catch (error) {
     const budget = error instanceof AppError && error.code === "ai_over_budget";
+    if (mention) {
+      await refuse(error instanceof AppError ? `${error.message}.` : "AI isn’t available.");
+      if (budget)
+        await recordSkipped({
+          workspaceId: agent.workspaceId,
+          agentId: agent.id,
+          userId: actor.user.id,
+          trigger,
+          model: agent.model ?? "",
+          status: "budget",
+          error: (error as Error).message,
+        });
+      return;
+    }
     if (budget || (error instanceof AppError && error.code === "ai_unavailable"))
       await recordSkipped({
         workspaceId: agent.workspaceId,
@@ -255,6 +294,26 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
     return;
   }
 
+  // A mention is answered only for a comment a person wrote, and only within what this agent
+  // and the workspace let it reach on that page.
+  if (mention) {
+    const comment = job.event?.commentId
+      ? await loadMentionComment(job.workspaceId, job.event.commentId)
+      : null;
+    if (!comment || comment.agentId || comment.authorId !== actor.user.id) return;
+    try {
+      await requirePageAccess(
+        accessContext(ai, actor, scopeOf({ configJson: config })),
+        comment.pageId,
+        "view",
+      );
+    } catch (error) {
+      if (!(error instanceof ToolError)) throw error;
+      return refuse(`${agent.name} can’t open this page: it’s outside what it’s allowed to reach.`);
+    }
+    if (await mentionRateLimited(job.workspaceId, actor.user.id)) return refuse(RATE_LIMIT_MESSAGE);
+  }
+
   // Event runs: the actor must be able to open the page; an agent's own writes never wake it.
   let title: string | null = null;
   if (job.event) {
@@ -263,7 +322,7 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
     if (job.source === "event") {
       if (agent.lastRunAt && agent.lastRunAt >= job.event.occurredAt) return;
       if (await agentWroteRecently(agent.workspaceId, pageId)) return;
-      const settle = SETTLE_MS[job.event.type];
+      const settle = SETTLE_MS[job.event.type as AgentEventType];
       if (settle) {
         const page = await first<{ last_edited_at: string | null }>(
           "SELECT last_edited_at FROM pages WHERE id = ?",
@@ -325,6 +384,7 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
       [agent.id, startOfDay],
     );
     if ((counted?.n ?? 0) >= cap) {
+      await refuse(`${agent.name} has used its ${cap} runs for today.`);
       if (await claim(`agent_cap:${agent.id}:${startOfDay.slice(0, 10)}`, 26 * 3_600_000))
         await recordSkipped({
           workspaceId: agent.workspaceId,
@@ -339,11 +399,15 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
     }
   }
 
-  // One run at a time per agent. A busy agent puts the job back for a minute.
-  const lockKey = `agent_lock:${agent.id}`;
-  if (!(await claim(lockKey, LOCK_TTL_MS))) {
-    if ((job.attempt ?? 0) < MAX_BUSY_RETRIES)
-      await enqueue({ ...job, attempt: (job.attempt ?? 0) + 1, force: true }, 60);
+  // A few runs at a time per agent (one for an agent with a continuing thread). A busy agent
+  // puts the job back; a mention is a person waiting, so it comes back sooner.
+  const slots = config.conversation === "continuous" ? 1 : RUN_SLOTS;
+  let held: string | null = null;
+  for (let n = 0; n < slots && !held; n++)
+    if (await claim(slotKey(agent.id, n), LOCK_TTL_MS)) held = slotKey(agent.id, n);
+  if (!held) {
+    if ((job.attempt ?? 0) < (mention ? MAX_MENTION_RETRIES : MAX_BUSY_RETRIES))
+      await enqueue({ ...job, attempt: (job.attempt ?? 0) + 1, force: true }, mention ? 15 : 60);
     return;
   }
   try {
@@ -351,8 +415,15 @@ export async function handleAgentRunJob(job: AgentRunJob): Promise<void> {
     if (!(await claim(`agent_once:${job.runKey}`, ONCE_TTL_MS))) return;
     await execute({ job, agent, actor, ai, trigger, title, checkIn });
   } finally {
-    await release(lockKey);
+    await release(held);
   }
+}
+
+/** What kind of firing this was, for the title of the conversation it leaves behind. */
+function runKindOf(job: AgentRunJob, checkIn: boolean): RunKind {
+  if (checkIn) return "check_in";
+  if (job.source === "event") return (job.event?.type ?? "page_updated") as RunKind;
+  return job.source as RunKind;
 }
 
 async function execute(input: {
@@ -365,6 +436,24 @@ async function execute(input: {
   checkIn: boolean;
 }): Promise<void> {
   const { job, agent, actor, ai, trigger } = input;
+  const config = normaliseConfig(agent.configJson);
+
+  // An @mention in a comment answers in the comment thread or privately; it has its own flow.
+  if (job.source === "mention") {
+    const comment = job.event?.commentId
+      ? await loadMentionComment(agent.workspaceId, job.event.commentId)
+      : null;
+    if (!comment) return;
+    const outcome = await runCommentMention({
+      ai,
+      actor,
+      target: { kind: "custom", spec: specOfRow(agent), icon: agent.icon },
+      comment,
+    });
+    if (outcome.failed) await pauseIfFailing(agent);
+    return;
+  }
+
   const prompt = promptFor(job, agent, input.title);
   // "Today" for the run: the browser's zone for Run now, otherwise the schedule's own zone (a
   // check-in or scheduled run), otherwise the agent's first schedule, otherwise unset (UTC).
@@ -375,8 +464,14 @@ async function execute(input: {
       triggers,
       job.source === "schedule" ? triggerDueAt(triggers, job.scheduledFor ?? "") : null,
     );
-  // Made up front so the run row points at the conversation it leaves behind.
-  const threadId = newId();
+  // One continuing conversation per person: this run adds to the person's thread, and reads its
+  // history, so the agent remembers what it did last time. Otherwise the run gets a thread of
+  // its own, made up front so the run row points at the conversation it leaves behind.
+  const continuing =
+    config.conversation === "continuous"
+      ? await continuingThreadId(agent.workspaceId, actor.user.id, agent.id)
+      : null;
+  const threadId = continuing ?? newId();
   const events: AiStreamEvent[] = [];
   let result: RunResult | null = null;
   let thrown: string | null = null;
@@ -436,9 +531,7 @@ async function execute(input: {
       ? `Message from ${job.from?.name ?? "another agent"}`
       : input.checkIn
         ? "Check-in"
-        : job.source === "mention"
-          ? "Reply to a mention"
-          : null;
+        : null;
   if (label && result?.runId)
     await runSql("UPDATE ai_runs SET summary = ? WHERE id = ?", [label, result.runId]).catch(
       () => {},
@@ -449,7 +542,16 @@ async function execute(input: {
       workspaceId: agent.workspaceId,
       userId: actor.user.id,
       agentId: agent.id,
-      title: `${agent.name} · ${nowIso().slice(0, 16).replace("T", " ")}`,
+      title: continuing
+        ? ""
+        : config.conversation === "continuous"
+          ? agent.name
+          : runTitle({
+              kind: runKindOf(job, input.checkIn),
+              subject: input.title,
+              from: job.from?.name,
+              timeZone,
+            }),
       model,
       prompt,
       displayPrompt:
@@ -463,17 +565,13 @@ async function execute(input: {
       errorText: thrown ?? result?.error ?? null,
       pageId: job.event?.pageId ?? null,
       threadId,
+      existing: !!continuing,
+      // A background run in a continuing thread is news to the person who owns it.
+      unread: config.conversation === "continuous" && BACKGROUND.includes(trigger),
     }).catch((error) => console.error("agent thread", error));
 
   const failed = !!thrown || result?.status === "error";
   if (failed && BACKGROUND.includes(trigger)) await pauseIfFailing(agent);
-  if (job.source === "mention" && result?.text && !failed)
-    await notifyPeople(
-      [actor.user.id],
-      agent.workspaceId,
-      agent.name,
-      result.text.replace(/\s+/g, " ").slice(0, 300),
-    );
 }
 
 async function pauseIfFailing(agent: typeof aiAgents.$inferSelect): Promise<void> {

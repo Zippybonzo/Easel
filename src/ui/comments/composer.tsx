@@ -1,7 +1,13 @@
 "use client";
 
 import { cn } from "@/lib/cn";
-import { rankPeople, readRecentPeople, rememberPickedPerson } from "@/lib/rank-people";
+import {
+  matchQuality,
+  rankPeople,
+  readRecentPeople,
+  rememberPickedPerson,
+} from "@/lib/rank-people";
+import { AgentAvatar, EaselAgentFace } from "@/ui/ai";
 import { ArrowUp, Loader2 } from "@/ui/icons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useOptionalWorkspace } from "../app/providers";
@@ -16,8 +22,12 @@ import {
   insertMention,
   isEmptyDraft,
 } from "./draft";
+import { useMentionableAgents } from "./mentionable-agents";
 
 export type Member = { id: string; name: string; username: string; avatarUrl: string | null };
+
+/** A row of the @ menu: a person, or an agent (Easel Agent has `id` "easel"). */
+type Pick = Member & { agent?: { icon: string | null } };
 
 export function Composer({
   members,
@@ -60,14 +70,27 @@ export function Composer({
     () => (suggesting ? readRecentPeople(workspaceId) : []),
     [suggesting, workspaceId],
   );
-  const matches = useMemo(() => {
+  const agents = useMentionableAgents();
+  const matches = useMemo((): Pick[] => {
     if (!trigger) return [];
-    return rankPeople(members, trigger.query, {
+    const people: Pick[] = rankPeople(members, trigger.query, {
       me,
       thread: participants,
       recent,
     }).slice(0, 6);
-  }, [members, participants, me, recent, trigger?.query, trigger?.start]);
+    // Agents sit after people: Easel Agent and the custom agents this person may use.
+    const bots: Pick[] = agents
+      .filter((a) => matchQuality({ id: a.id, name: a.name }, trigger.query) !== null)
+      .slice(0, 3)
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        username: "Agent",
+        avatarUrl: null,
+        agent: { icon: a.icon },
+      }));
+    return [...people, ...bots];
+  }, [members, participants, agents, me, recent, trigger?.query, trigger?.start]);
 
   useEffect(() => {
     if (autoFocus) {
@@ -89,10 +112,14 @@ export function Composer({
     }
   }, [draft.text]);
 
-  const pick = (person: Member) => {
+  const pick = (person: Pick) => {
     if (!trigger) return;
-    const next = insertMention(draft, trigger.start, caret, { id: person.id, label: person.name });
-    rememberPickedPerson(workspaceId, person.id);
+    const next = insertMention(draft, trigger.start, caret, {
+      id: person.id,
+      label: person.name,
+      ...(person.agent ? { kind: "agent" as const } : {}),
+    });
+    if (!person.agent) rememberPickedPerson(workspaceId, person.id);
     pendingCaret.current = next.caret;
     setDraft(next.draft);
     setCaret(next.caret);
@@ -149,7 +176,15 @@ export function Composer({
                 i === index ? "bg-[var(--bg-hover)]" : "",
               )}
             >
-              <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={20} />
+              {m.agent ? (
+                m.id === "easel" ? (
+                  <EaselAgentFace size={20} className="text-[var(--text-secondary)]" />
+                ) : (
+                  <AgentAvatar icon={m.agent.icon} seed={m.id} size={20} />
+                )
+              ) : (
+                <Avatar name={m.name} src={m.avatarUrl} userId={m.id} size={20} />
+              )}
               <span className="min-w-0 flex-1 truncate">{m.name}</span>
               <span className="max-w-[40%] shrink-0 truncate text-[12px] text-[var(--text-secondary)]">
                 {m.username}

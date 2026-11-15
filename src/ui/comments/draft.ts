@@ -1,4 +1,5 @@
-export type DraftMention = { id: string; label: string };
+/** A person (the default) or an agent: Easel Agent ("easel") or a custom agent. */
+export type DraftMention = { id: string; label: string; kind?: "user" | "agent" };
 export type Draft = { text: string; mentions: DraftMention[] };
 export type CommentBody = any[];
 
@@ -25,7 +26,10 @@ export function draftToBody(draft: Draft): CommentBody {
       });
       if (hit) {
         flush();
-        out.push({ type: "mention", props: { kind: "user", id: hit.id, label: hit.label } });
+        out.push({
+          type: "mention",
+          props: { kind: hit.kind ?? "user", id: hit.id, label: hit.label },
+        });
         i += 1 + hit.label.length;
         continue;
       }
@@ -44,9 +48,16 @@ export function bodyToDraft(body: CommentBody): Draft {
     if (node == null) return;
     if (Array.isArray(node)) return node.forEach(walk);
     if (node.type === "text") text += String(node.text ?? "");
-    else if (node.type === "mention" && node.props?.kind === "user") {
+    else if (
+      node.type === "mention" &&
+      (node.props?.kind === "user" || node.props?.kind === "agent")
+    ) {
       const label = String(node.props.label ?? node.props.id ?? "");
-      mentions.push({ id: node.props.id, label });
+      mentions.push({
+        id: node.props.id,
+        label,
+        ...(node.props.kind === "agent" ? { kind: "agent" as const } : {}),
+      });
       text += `@${label}`;
     } else if (node.type === "mention") text += `@${node.props?.label ?? ""}`;
     else if (node.content) walk(node.content);
@@ -73,7 +84,9 @@ export function insertMention(
 ): { draft: Draft; caret: number } {
   const inserted = `@${person.label} `;
   const text = draft.text.slice(0, start) + inserted + draft.text.slice(caret);
-  const mentions = draft.mentions.some((m) => m.id === person.id && m.label === person.label)
+  const mentions = draft.mentions.some(
+    (m) => m.id === person.id && m.label === person.label && m.kind === person.kind,
+  )
     ? draft.mentions
     : [...draft.mentions, person];
   return { draft: { text, mentions }, caret: start + inserted.length };

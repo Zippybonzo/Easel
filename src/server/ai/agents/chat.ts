@@ -11,6 +11,7 @@ import { sseResponse } from "../complete";
 import { type ResolvedAi, modelFor } from "../config";
 import type { ChatMessage } from "../openrouter";
 import { threadHistory } from "../threads";
+import { resumableThreadId } from "./conversation";
 import { type AgentSpec, runCustomAgent, specOfRow } from "./run";
 import { type AgentRow, normaliseConfig } from "./store";
 import { saveRunThread } from "./thread";
@@ -65,16 +66,22 @@ export function streamAgentChat(input: {
     if (!spec) throw notFound("Agent not found");
     if (input.pageId && (await resolvePagePermission(ctx.user, input.pageId)) === "none")
       throw notFound("This page doesn’t exist, or you don’t have access to it");
+    // One continuing conversation per person: no thread named means theirs, if it exists.
+    const resumed =
+      !draft && row && !input.threadId
+        ? await resumableThreadId(ctx.workspace.id, ctx.user.id, row.id)
+        : null;
+    const threadOf = input.threadId ?? resumed ?? null;
     const history =
       draft || !row
         ? historyFromTurns(input.turns)
-        : input.threadId
-          ? await historyOf(ctx, row.id, input.threadId)
+        : threadOf
+          ? await historyOf(ctx, row.id, threadOf)
           : [];
     const model = modelFor(ai, "customAgent", spec.model);
     const events: AiStreamEvent[] = [];
     let result: RunResult | null = null;
-    const threadId = input.threadId ?? newId();
+    const threadId = threadOf ?? newId();
     yield { t: "meta", model, ...(draft || !row ? {} : { threadId }) };
     try {
       const stream = runCustomAgent({
@@ -104,14 +111,14 @@ export function streamAgentChat(input: {
           workspaceId: ctx.workspace.id,
           userId: ctx.user.id,
           agentId: row.id,
-          title: input.prompt.replace(/\s+/g, " ").slice(0, 80),
+          title: threadOf ? "" : input.prompt.replace(/\s+/g, " ").slice(0, 80),
           model,
           prompt: input.prompt,
           result,
           events,
           pageId: input.pageId ?? null,
           threadId,
-          existing: !!input.threadId,
+          existing: !!threadOf,
           kind: input.embed ? "embed" : "agent",
         }).catch((error) => console.error("agent thread", error));
       }

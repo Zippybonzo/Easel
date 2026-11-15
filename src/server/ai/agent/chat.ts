@@ -12,6 +12,7 @@ import { z } from "zod";
 import { waitUntil } from "../../cf";
 import { first } from "../../db/client";
 import type { AgentToolset } from "../../db/schema";
+import { resumableThreadId } from "../agents/conversation";
 import { runCustomAgent, subAgentTools } from "../agents/run";
 import { type ResolvedAi, modelFor } from "../config";
 import { connectionTools } from "../connections/tools";
@@ -84,6 +85,11 @@ export type ChatTurnInput = {
   timeZone?: string | null;
   /** Sending the last message again: replaces the stored exchange instead of adding to it. */
   retry?: boolean;
+  /**
+   * Instructions for this message from Easel itself (an @mention in a page says how to use the
+   * page). The model reads them after the request; the person's message shows only the request.
+   */
+  guidance?: string;
 };
 
 /** The access check a tool would make, for ids the browser sent. */
@@ -104,10 +110,14 @@ const accessCtx = (ai: ResolvedAi, actor: AgentActor): ToolContext => ({
 export async function prepareChatTurn(input: ChatTurnInput) {
   const { ai, actor } = input;
   const check = accessCtx(ai, actor);
-  let thread =
-    input.threadId === "new"
-      ? null
-      : await requireThread(ai.workspaceId, actor.user.id, input.threadId);
+  // An agent that keeps one conversation per person picks it up where it was left, whichever
+  // way the person came in.
+  const resumeId =
+    input.threadId === "new" && input.agentId && ai.features.customAgents
+      ? await resumableThreadId(ai.workspaceId, actor.user.id, input.agentId)
+      : null;
+  const wanted = resumeId ?? input.threadId;
+  let thread = wanted === "new" ? null : await requireThread(ai.workspaceId, actor.user.id, wanted);
   const agentId = thread?.agentId ?? input.agentId ?? null;
   if (agentId && !ai.features.customAgents)
     throw new AppError("forbidden", "Custom agents are turned off in this workspace");
@@ -142,7 +152,8 @@ export async function prepareChatTurn(input: ChatTurnInput) {
     context.push(
       `The person chose the skill “${skill.name}”. Follow its instructions:\n${skill.instructions}`,
     );
-  const sent = context.length ? `${context.join("\n\n")}\n\n${input.prompt}` : input.prompt;
+  const asked = context.length ? `${context.join("\n\n")}\n\n${input.prompt}` : input.prompt;
+  const sent = input.guidance ? `${asked}\n\n${input.guidance}` : asked;
 
   if (!thread)
     thread = await createThread({
@@ -153,8 +164,8 @@ export async function prepareChatTurn(input: ChatTurnInput) {
       pageId: page?.id ?? null,
       model: model ?? "",
     });
-  if (input.retry && input.threadId !== "new") await dropLastExchange(thread.id);
-  const history = input.threadId === "new" ? [] : await threadHistory(thread.id);
+  if (input.retry && wanted !== "new") await dropLastExchange(thread.id);
+  const history = wanted === "new" ? [] : await threadHistory(thread.id);
   const userTurn: UserTurn = {
     text: input.prompt,
     page,

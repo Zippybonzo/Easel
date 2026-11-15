@@ -91,6 +91,11 @@ export type Job =
       payload?: string;
       /** Manual and mention runs: who asked (the run acts as them). */
       userId?: string | null;
+      /**
+       * Mention runs: the agent was named by an @mention (not just by its name written in the
+       * text), so if it cannot answer the person is told why instead of getting silence.
+       */
+      explicit?: boolean;
       prompt?: string;
       /** Manual runs: the browser's IANA time zone, so "today" means the person's today. */
       timeZone?: string;
@@ -107,6 +112,20 @@ export type Job =
        * Set on a job put back for later: it carries the key of the message it came from, so the
        * consumer's duplicate check would otherwise swallow it. The run's own claims still apply.
        */
+      force?: boolean;
+    }
+  | {
+      /** Easel Agent was mentioned in a comment: it answers as the commenter. */
+      type: "easel_mention";
+      workspaceId: string;
+      pageId: string;
+      commentId: string;
+      /** The commenter, whom the run acts as. */
+      userId: string;
+      explicit: boolean;
+      /** Identifies this mention: a retried or duplicated message with the same key runs once. */
+      runKey: string;
+      attempt?: number;
       force?: boolean;
     }
   | import("../bases/automations/dispatch").BaseAutomationJob
@@ -130,6 +149,8 @@ export const dedupKey = (job: Job): string | null => {
       return `automation:${job.databaseId}:${job.pageId ?? ""}:${job.event}:${job.automationId ?? ""}:${job.signature ?? ""}`;
     case "agent_run":
       return `agent_run:${job.runKey}`;
+    case "easel_mention":
+      return `easel_mention:${job.runKey}`;
     case "gc_files":
       return "gc_files";
     case "repeat_templates":
@@ -146,6 +167,7 @@ export const dedupWindowMs = (job: Job): number => {
     case "maybe_version":
       return 60_000;
     case "agent_run":
+    case "easel_mention":
       return 120_000;
     default:
       return 5000;

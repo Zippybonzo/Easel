@@ -1,15 +1,19 @@
 "use client";
 
+import { streamAi } from "@/ai/client";
+import { openAgent } from "@/ai/open";
 import { MENTION_KINDS } from "@/lib/block-schema";
+import { apiGet } from "@/lib/fetcher";
 import { Calendar, useCalendarMonth } from "@/ui/date-picker";
-import { AlarmClock } from "@/ui/icons";
+import { AlarmClock, AlertCircle, Check, Loader2 } from "@/ui/icons";
 import { Switch } from "@/ui/inputs";
 import { PageIcon } from "@/ui/page-icon";
 import { PageTitle } from "@/ui/page-title";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { createReactInlineContentSpec } from "@blocknote/react";
+import { createReactInlineContentSpec, useBlockNoteEditor } from "@blocknote/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { sendAgentMention } from "../agent-mention";
 import {
   formatLongDate,
   formatMentionDate,
@@ -55,6 +59,131 @@ function PageMention({ id, label }: { id: string; label: string }) {
         label || "Untitled"
       )}
     </a>
+  );
+}
+
+type RunState = "working" | "done" | "failed" | "other";
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * How a sent agent mention's run is going, for the person who sent it ("other" for everyone
+ * else: the server answers 404 for a conversation that isn't theirs). One request on mount; if
+ * it is still working, one stream that ends when the run does, then a re-check, paced so a
+ * stream that ends at once (nothing live to follow) can't turn into a loop.
+ */
+function useMentionRun(threadId: string): RunState | null {
+  const [state, setState] = useState<RunState | null>(null);
+  useEffect(() => {
+    if (!threadId) return setState(null);
+    let live = true;
+    const controller = new AbortController();
+    (async () => {
+      for (let round = 0; live && round < 8; round++) {
+        let next: RunState;
+        try {
+          next = (
+            await apiGet<{ state: Exclude<RunState, "other"> }>(`/api/ai/page-mentions/${threadId}`)
+          ).state;
+        } catch {
+          if (live) setState("other");
+          return;
+        }
+        if (!live) return;
+        setState(next);
+        if (next !== "working") return;
+        await streamAi(`/api/ai/threads/${threadId}/stream`, null, {
+          method: "GET",
+          signal: controller.signal,
+          onEvent: () => {},
+        }).catch(() => {});
+        await sleep(Math.min(1500 * 2 ** round, 20_000));
+      }
+    })();
+    return () => {
+      live = false;
+      controller.abort();
+    };
+  }, [threadId]);
+  return state;
+}
+
+function AgentMention({
+  id,
+  label,
+  threadId,
+  editable,
+}: { id: string; label: string; threadId: string; editable: boolean }) {
+  const { pageId } = useEaselEditorContext();
+  const editor = useBlockNoteEditor<any, any, any>();
+  const run = useMentionRun(threadId);
+  const [open, setOpen] = useState(false);
+  const [fromBlock, setFromBlock] = useState<string | null>(null);
+  const mine = run !== null && run !== "other";
+  const chip = (
+    <span
+      className={`easel-mention-agent inline-flex items-baseline gap-1 whitespace-nowrap rounded-[4px] px-1 font-medium text-[var(--ai,var(--accent))] transition-colors hover:bg-[var(--bg-hover)] ${threadId ? "" : "underline decoration-dotted underline-offset-2"}`}
+      title={threadId ? undefined : "Not sent yet"}
+    >
+      <span aria-hidden>@</span>
+      {label || "agent"}
+      {run === "working" ? (
+        <span className="relative top-[2px] inline-flex" role="img" aria-label="Working">
+          <Loader2 size={13} className="easel-spin" aria-hidden />
+        </span>
+      ) : run === "done" ? (
+        <span className="relative top-[2px] inline-flex" role="img" aria-label="Done">
+          <Check size={13} aria-hidden />
+        </span>
+      ) : run === "failed" ? (
+        <span className="relative top-[2px] inline-flex" role="img" aria-label="Didn’t finish">
+          <AlertCircle size={13} aria-hidden />
+        </span>
+      ) : null}
+    </span>
+  );
+  if (threadId && mine)
+    return (
+      <button
+        type="button"
+        className="cursor-pointer"
+        onClick={() => openAgent({ threadId, ...(id === "easel" ? {} : { agentId: id }) })}
+      >
+        {chip}
+      </button>
+    );
+  if (threadId || !editable || !pageId) return chip;
+  // Not sent: a click offers to send it, using the text after it in the same block.
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <span
+          role="button"
+          tabIndex={-1}
+          className="cursor-pointer"
+          onClick={(e) =>
+            setFromBlock(e.currentTarget.closest("[data-id]")?.getAttribute("data-id") ?? null)
+          }
+        >
+          {chip}
+        </span>
+      </PopoverTrigger>
+      <PopoverContent className="w-[240px] p-2" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <p className="px-1 pb-2 text-[13px] text-[var(--text-secondary)]">
+          Type what {label} should do after the mention, then send it.
+        </p>
+        <button
+          type="button"
+          className="easel-hover flex h-8 w-full items-center justify-center rounded-[8px] bg-[var(--accent-fill)] text-[14px] font-medium text-white hover:bg-[var(--accent-fill-hover)]"
+          onClick={() => {
+            setOpen(false);
+            const here = fromBlock ?? editor.getTextCursorPosition().block.id;
+            void sendAgentMention(editor, pageId, here, { agentId: id });
+          }}
+        >
+          Send
+        </button>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -169,6 +298,7 @@ export const Mention = createReactInlineContentSpec(
       reminder: { default: "" },
       remindUser: { default: "" },
       url: { default: "" },
+      threadId: { default: "" },
     },
     content: "none",
   },
@@ -196,6 +326,15 @@ export const Mention = createReactInlineContentSpec(
         );
       if (kind === "page") return <PageMention id={id} label={label} />;
       if (kind === "link") return <LinkMention url={url} label={label} />;
+      if (kind === "agent")
+        return (
+          <AgentMention
+            id={id}
+            label={label}
+            threadId={(inlineContent.props as { threadId?: string }).threadId ?? ""}
+            editable={editor.isEditable}
+          />
+        );
       return (
         <span className="easel-mention-user whitespace-nowrap rounded-[4px] px-0.5 font-medium text-[var(--text-secondary)]">
           <span className="text-[var(--text-tertiary)]" aria-hidden>

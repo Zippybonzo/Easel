@@ -2,6 +2,7 @@ import { draftToBody } from "@/ui/comments/draft";
 import { all, first } from "../../../db/client";
 import { createComment, usersWhoCanView } from "../../../db/queries/comments";
 import { broadcastToPage } from "../../../durable-objects/client";
+import { EASEL_AGENT_ID } from "../../agents/mentions";
 import type { AgentTool } from "../types";
 import { ToolError, canReachPage, iconText, pageUrl, requirePageAccess } from "./access";
 import { cleanBlockId, flattenBlocks, pageBlocks } from "./content";
@@ -71,7 +72,7 @@ async function mentionsIn(
 export const addCommentTool: AgentTool = {
   name: "add_comment",
   description:
-    "Leaves a comment on a page, as the person you act for: notes, questions or review feedback they and others can see and reply to. Pass block_id to attach it to a block (from read_page with block_ids) or thread_id (from read_comments) to reply. Write @Name to mention someone. Doesn’t change the page.",
+    "Leaves a comment on a page, shown as written by you for the person you act for: notes, questions or review feedback they and others can see and reply to. Pass block_id to attach it to a block (from read_page with block_ids) or thread_id (from read_comments) to reply. Write @Name to mention someone. Doesn’t change the page.",
   parameters: {
     type: "object",
     properties: {
@@ -125,6 +126,9 @@ export const addCommentTool: AgentTool = {
       pageId: page.id,
       ...(threadId ? { threadId } : {}),
       authorId: ctx.actor.user.id,
+      // Shown as the agent that wrote it, on behalf of the person it acts for. A comment an
+      // agent wrote never wakes another agent, whatever it names.
+      agentId: ctx.agentId ?? EASEL_AGENT_ID,
       body: draftToBody({
         text,
         mentions: mentions.map(({ id, label }) => ({ id, label })),

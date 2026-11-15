@@ -56,6 +56,7 @@ import {
 } from "@/ui/context-menu";
 import { PageBodySkeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
+import { AGENT_TOAST_EVENT, agentMentionExtension } from "./agent-mention";
 import { renderCollabCursor } from "./ai/cursors";
 import { AiLayer } from "./ai/layer";
 import { aiExtension } from "./ai/plugin";
@@ -358,6 +359,17 @@ function CollaborativeEditor({
       threadStore.onPosted = null;
     };
   }, [threadStore]);
+  // An @-mentioned agent's hints and refusals ("Type what Writer should do…") arrive as events.
+  const pageIdRef = useRef<string | null>(pageId);
+  pageIdRef.current = pageId;
+  useEffect(() => {
+    const onToast = (event: Event) => {
+      const detail = (event as CustomEvent<{ message: string; tone: "info" | "error" }>).detail;
+      if (detail?.message) toast(detail.message, detail.tone === "error" ? { tone: "error" } : {});
+    };
+    window.addEventListener(AGENT_TOAST_EVENT, onToast);
+    return () => window.removeEventListener(AGENT_TOAST_EVENT, onToast);
+  }, [toast]);
   const [pastedUrl, setPastedUrl] = useState<PastedUrl | null>(null);
   const closePasteMenu = useCallback(() => setPastedUrl(null), []);
   // A spreadsheet range, CSV or .csv file landed on the empty page as a table; the menu offers
@@ -492,6 +504,7 @@ function CollaborativeEditor({
       extensions: [
         codeHighlightExtension(),
         markdownShortcutsExtension(),
+        agentMentionExtension(() => pageIdRef.current),
         blockMarqueeExtension(),
         tableEditingExtension(),
         aiExtension(provider.awareness),

@@ -239,13 +239,15 @@ describe("the agent_run job", () => {
     expect(skipped[0]?.error).toMatch(/2 runs/);
   });
 
-  it("runs one at a time: a busy agent puts the job back instead of running twice", async () => {
+  it("a busy agent (every slot taken) puts the job back instead of running", async () => {
     const id = await insertAgent(env, { triggers: [{ id: "w", type: "webhook" }] });
-    await env.DB.prepare(
-      "INSERT INTO jobs_dedup (key, expires_at) VALUES (?, '2999-01-01T00:00:00.000Z')",
-    )
-      .bind(`agent_lock:${id}`)
-      .run();
+    // Every slot is taken (see ai-agents-conversations.test.ts for how slots fill).
+    for (const key of [`agent_lock:${id}`, `agent_lock:${id}:1`, `agent_lock:${id}:2`])
+      await env.DB.prepare(
+        "INSERT INTO jobs_dedup (key, expires_at) VALUES (?, '2999-01-01T00:00:00.000Z')",
+      )
+        .bind(key)
+        .run();
     await jobs.handleAgentRunJob(
       job(id, { source: "webhook", scheduledFor: undefined, runKey: "busy" }),
     );

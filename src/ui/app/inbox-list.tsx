@@ -27,6 +27,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
+import { EaselAgentFace } from "../ai/agent-avatar";
 import { AgentIcon } from "../ai/agents/agent-icon";
 import { Avatar } from "../avatar";
 import { Button, iconButtonClass } from "../button";
@@ -178,7 +179,8 @@ export function InboxRow({
   const agentMessage =
     item.kind === "agent_message"
       ? (parseJsonField(item.payload_json) as {
-          agentId?: string;
+          /** Null for Easel Agent (a private reply to a mention). */
+          agentId?: string | null;
           agentName?: string;
           agentIcon?: string | null;
           threadId?: string;
@@ -253,9 +255,12 @@ export function InboxRow({
           {...prefetch}
           onClick={(event) => {
             onOpen(item, event);
-            if (agentMessage?.agentId) {
+            if (agentMessage?.agentId || agentMessage?.threadId) {
               event.preventDefault();
-              openAgent({ agentId: agentMessage.agentId, threadId: agentMessage.threadId });
+              openAgent({
+                ...(agentMessage.agentId ? { agentId: agentMessage.agentId } : {}),
+                threadId: agentMessage.threadId,
+              });
               return;
             }
             const plain =
@@ -281,7 +286,11 @@ export function InboxRow({
           className="easel-hover flex gap-2.5 rounded-[8px] px-2 py-2.5 hover:bg-[var(--bg-hover)] active:bg-[var(--bg-active)]"
         >
           {agentMessage ? (
-            <AgentIcon icon={agentMessage.agentIcon} size={26} seed={agentMessage.agentId ?? ""} />
+            agentMessage.agentId ? (
+              <AgentIcon icon={agentMessage.agentIcon} size={26} seed={agentMessage.agentId} />
+            ) : (
+              <EaselAgentFace size={26} className="shrink-0 text-[var(--text-secondary)]" />
+            )
           ) : (
             <Avatar
               name={item.global_name || item.username || "Easel"}

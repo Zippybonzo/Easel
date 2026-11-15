@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "@/ui/icons";
 import { useState } from "react";
+import { AgentAvatar, EaselAgentFace } from "../ai";
 import { Avatar } from "../avatar";
 import { iconButtonClass } from "../button";
 import { IconPicker } from "../emoji-picker";
@@ -24,21 +25,63 @@ import { Tooltip } from "../tooltip";
 import { Composer, type Member } from "./composer";
 import { Timestamp } from "./timestamp";
 
+/** A run of comment text with the few styles a comment can carry (an agent's answer has them). */
+function StyledText({ node }: { node: any }) {
+  const styles = node?.styles ?? {};
+  let out: React.ReactNode = node?.text ?? "";
+  if (styles.code)
+    out = <code className="rounded-[4px] bg-[var(--bg-hover)] px-1 text-[13px]">{out}</code>;
+  if (styles.bold) out = <strong>{out}</strong>;
+  if (styles.italic) out = <em>{out}</em>;
+  if (styles.strike) out = <s>{out}</s>;
+  return <>{out}</>;
+}
+
+const safeHref = (href: unknown): string | null =>
+  typeof href === "string" && /^(https?:\/\/|mailto:|\/(?!\/))/i.test(href) ? href : null;
+
 export function CommentBody({ body }: { body: any[] }) {
   return (
     <p className="whitespace-pre-wrap break-words text-[14px] leading-[20px]">
-      {body.map((node, i) =>
-        node?.type === "mention" ? (
-          <span
-            key={`${i}-${node.props?.id}`}
-            className="rounded-[4px] bg-[var(--accent-bg)] px-1 font-medium text-[var(--accent)]"
-          >
-            @{node.props?.label ?? node.props?.id}
-          </span>
-        ) : (
-          <span key={`${i}-t`}>{node?.text ?? ""}</span>
-        ),
-      )}
+      {body.map((node, i) => {
+        if (node?.type === "mention") {
+          const agent = node.props?.kind === "agent";
+          return (
+            <span
+              key={`${i}-${node.props?.id}`}
+              className={cn(
+                "rounded-[4px] px-1 font-medium",
+                agent
+                  ? "bg-[var(--ai-bg,var(--accent-bg))] text-[var(--ai,var(--accent))]"
+                  : "bg-[var(--accent-bg)] text-[var(--accent)]",
+              )}
+              data-agent-mention={agent ? "" : undefined}
+            >
+              @{node.props?.label ?? node.props?.id}
+            </span>
+          );
+        }
+        if (node?.type === "link") {
+          const href = safeHref(node.href);
+          const inner = (node.content ?? []).map((c: any, j: number) => (
+            <StyledText key={`${i}-${j}`} node={c} />
+          ));
+          return href ? (
+            <a
+              key={`${i}-l`}
+              href={href}
+              target={href.startsWith("/") ? undefined : "_blank"}
+              rel="noreferrer noopener"
+              className="underline underline-offset-2"
+            >
+              {inner}
+            </a>
+          ) : (
+            <span key={`${i}-l`}>{inner}</span>
+          );
+        }
+        return <StyledText key={`${i}-t`} node={node} />;
+      })}
     </p>
   );
 }
@@ -157,7 +200,8 @@ export function CommentRow({
 }) {
   const [editing, setEditing] = useState(false);
   const mine = comment.authorId === meId;
-  const name = comment.author?.name ?? "Unknown";
+  const person = comment.author?.name ?? "Unknown";
+  const name = comment.agent?.name ?? person;
   const canDelete = mine || canModerate;
 
   const entries: MenuInput[] = [
@@ -175,12 +219,14 @@ export function CommentRow({
         }),
       ),
     },
-    mine && {
-      type: "item",
-      label: "Edit",
-      icon: <Pencil size={15} />,
-      onSelect: () => setEditing(true),
-    },
+    // What an agent wrote for you is yours to delete, not to rewrite.
+    mine &&
+      !comment.agent && {
+        type: "item",
+        label: "Edit",
+        icon: <Pencil size={15} />,
+        onSelect: () => setEditing(true),
+      },
     {
       type: "item",
       label: "Copy text",
@@ -208,10 +254,23 @@ export function CommentRow({
   return (
     <EntriesContextMenu entries={entries}>
       <div id={`comment-${comment.id}`} className="group/comment relative flex gap-2 py-1.5">
-        <Avatar name={name} src={comment.author?.avatarUrl} userId={comment.authorId} size={24} />
+        {comment.agent ? (
+          comment.agent.id === "easel" ? (
+            <EaselAgentFace size={24} className="shrink-0 text-[var(--text-secondary)]" />
+          ) : (
+            <AgentAvatar icon={comment.agent.icon} seed={comment.agent.id} size={24} />
+          )
+        ) : (
+          <Avatar name={name} src={comment.author?.avatarUrl} userId={comment.authorId} size={24} />
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 leading-[24px] [@media(pointer:coarse)]:pr-14">
             <span className="truncate text-[14px] font-medium">{name}</span>
+            {comment.agent ? (
+              <span className="shrink-0 truncate text-[12px] text-[var(--text-secondary)]">
+                for {person}
+              </span>
+            ) : null}
             <Timestamp
               iso={comment.createdAt}
               className="shrink-0 text-[12px] text-[var(--text-tertiary)]"

@@ -202,6 +202,11 @@ export type AgentTrigger =
   | { id: string; type: "comment_mention"; prompt?: string }
   | { id: string; type: "webhook"; prompt?: string };
 
+/** How an agent's chats and background runs are kept: a thread each, or one continuing thread per person. */
+export type AgentConversation = "threads" | "continuous";
+/** Where a reply to an @mention in a comment goes. "auto" lets the agent choose per mention. */
+export type AgentMentionReply = "thread" | "private" | "auto" | "off";
+
 export type AgentConfig = {
   toolsets: AgentToolset[];
   /** Where the agent may read and write. "creator" follows everything its creator can reach. */
@@ -216,6 +221,14 @@ export type AgentConfig = {
   maxSteps: number;
   /** Conversation starters shown where the agent is embedded. */
   starters: string[];
+  /**
+   * "threads" (the default): every new chat, and every background firing, is a conversation of
+   * its own. "continuous": one conversation per person, which chats and background runs all
+   * add to, so the agent remembers what it did last time.
+   */
+  conversation?: AgentConversation;
+  /** What to do when someone @-mentions the agent in a comment. Defaults to "auto". */
+  mentionReply?: AgentMentionReply;
   /** Most background runs (schedule, events, webhook) per day. Defaults to 24. */
   dailyRunCap?: number;
   /** People the agent may send in-app notifications to. Empty means only its creator. */
