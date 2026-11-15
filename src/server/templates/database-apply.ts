@@ -7,6 +7,7 @@ import {
 } from "@/templates/database-preview";
 import {
   type DatabaseLayout,
+  type DatabaseTemplate,
   RELATION_REVERSE,
   ROLLUP_RELATION,
   ROLLUP_TARGET,
@@ -367,10 +368,19 @@ async function buildTemplate(
 export async function createDatabaseFromTemplate(
   user: SessionUser,
   target: DatabaseTarget,
-  choice: { templateId: string; features?: string[] } | { layout: DatabaseLayout },
+  choice:
+    | { templateId: string; features?: string[] }
+    /** A spec built on the fly (the AI draft), already validated by whoever made it. */
+    | { template: DatabaseTemplate }
+    | { layout: DatabaseLayout },
   workspaceId: string | null = null,
 ): Promise<CreatedDatabase> {
-  const template = "templateId" in choice ? databaseTemplate(choice.templateId) : null;
+  const template =
+    "template" in choice
+      ? choice.template
+      : "templateId" in choice
+        ? databaseTemplate(choice.templateId)
+        : null;
   if ("templateId" in choice && !template) throw notFound("Template not found");
   const placed = await place(user, target, workspaceId);
   const created = await createDatabase({
