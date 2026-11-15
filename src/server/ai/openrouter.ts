@@ -151,16 +151,24 @@ const finishOf = (raw: unknown): FinishReason =>
     ? raw
     : "stop";
 
-/** Turns a provider failure into something a person can act on. Never leaks the key. */
+/**
+ * Turns a provider failure into something a person can act on. The provider's own wording is
+ * written to the log for whoever runs the deployment and never shown: it is written for
+ * developers, names upstream vendors, and is not ours to vouch for.
+ */
 export function providerError(status: number, payload: unknown): AppError {
   const detail =
     (payload as { error?: { message?: string } } | null)?.error?.message?.slice(0, 300) ?? "";
-  if (status === 401 || status === 403)
+  if (detail) console.warn("ai provider error", status, detail);
+  if (status === 401)
     return new AppError(
       "ai_unavailable",
-      status === 401
-        ? "The AI provider rejected Easel’s key. A platform admin needs to check it."
-        : detail || "The AI provider refused this request.",
+      "The AI provider rejected Easel’s key. A platform admin needs to check it.",
+    );
+  if (status === 403)
+    return new AppError(
+      "ai_unavailable",
+      "The AI provider refused this request. Try rewording it, or try another model.",
     );
   if (status === 402)
     return new AppError(
@@ -174,11 +182,19 @@ export function providerError(status: number, payload: unknown): AppError {
     );
   if (status === 408 || status === 504)
     return new AppError("upstream_failed", "The model took too long to answer. Try again.");
+  if (status === 413)
+    return new AppError(
+      "bad_request",
+      "That is more than this model can read at once. Try a shorter selection or a model with a larger context.",
+    );
   if (status === 429)
     return new AppError("rate_limited", "The model is busy right now. Try again in a moment.");
   if (status === 400)
-    return new AppError("bad_request", detail || "The model couldn’t accept that request.");
-  return new AppError("upstream_failed", detail || "The AI provider had a problem. Try again.");
+    return new AppError(
+      "bad_request",
+      "The model couldn’t accept that request. Try again, or try another model.",
+    );
+  return new AppError("upstream_failed", "The AI provider had a problem. Try again.");
 }
 
 async function post(path: string, payload: string, signal?: AbortSignal): Promise<Response> {

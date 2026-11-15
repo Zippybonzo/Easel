@@ -317,7 +317,11 @@ export const KeyRound = /* @__PURE__ */ icon("KeyRound", ph.Key_regular, "line")
 export const Play = /* @__PURE__ */ icon("Play", ph.Play_regular, "line");
 export const Plug = /* @__PURE__ */ icon("Plug", ph.PlugsConnected_regular, "line");
 export const RotateCw = /* @__PURE__ */ icon("RotateCw", ph.ArrowClockwise_regular, "line");
-export const SendHorizontal = /* @__PURE__ */ icon("SendHorizontal", ph.PaperPlaneTilt_regular, "line");
+export const SendHorizontal = /* @__PURE__ */ icon(
+  "SendHorizontal",
+  ph.PaperPlaneTilt_regular,
+  "line",
+);
 export const Webhook = /* @__PURE__ */ icon("Webhook", ph.WebhooksLogo_regular, "line");
 export const Wrench = /* @__PURE__ */ icon("Wrench", ph.Wrench_regular, "line");
 

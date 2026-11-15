@@ -9,6 +9,7 @@ import {
   seedPage,
   seedShare,
   seedUser,
+  seedWorkspace,
   signIn,
 } from "./support/harness";
 
@@ -184,11 +185,17 @@ describe("POST /api/ai/write", () => {
   });
 
   it("will not touch a page in another workspace", async () => {
-    await env.DB.prepare("UPDATE pages SET workspace_id = 'elsewhere' WHERE id = ?")
-      .bind(OTHER)
-      .run();
+    // A page that belongs to a different workspace from the start: with tenancy enforcement on,
+    // a page can never be moved between workspaces, so it cannot be faked with an UPDATE.
+    const elsewhere = "01J9PAGE00000000000000000C";
+    await seedWorkspace(env, "elsewhere");
+    await seedPage(env, elsewhere, {
+      createdBy: "owner",
+      title: "Someone else's page",
+      workspaceId: "elsewhere",
+    });
     localClear();
-    const res = await call(write, { body: body({ pageId: OTHER }) });
+    const res = await call(write, { body: body({ pageId: elsewhere }) });
     expect(res.status).toBe(404);
   });
 });

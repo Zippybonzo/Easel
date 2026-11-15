@@ -70,9 +70,7 @@ export const aiThreads = sqliteTable(
   (t) => [
     index("ai_threads_user_idx").on(t.workspaceId, t.userId, t.archived, t.lastMessageAt),
     index("ai_threads_agent_idx").on(t.agentId, t.lastMessageAt),
-    index("ai_threads_unread_idx")
-      .on(t.workspaceId, t.userId)
-      .where(sql`unread > 0`),
+    index("ai_threads_unread_idx").on(t.workspaceId, t.userId).where(sql`unread > 0`),
     index("ai_threads_agent_user_idx")
       .on(t.agentId, t.userId, t.kind)
       .where(sql`agent_id IS NOT NULL`),

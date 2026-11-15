@@ -137,6 +137,74 @@ on the page sees it happen, with a violet cursor carrying the AI's name (Easel A
 the custom agent's name). The model call itself still runs in the Worker; only batched edits
 reach the page's Durable Object.
 
+### Easel Agent
+
+Opens from the round button at the bottom right of a page, the top bar, the Agents section of
+the sidebar, or ⌘J / Ctrl+J. A run is a loop: the model asks for tools, Easel runs them, the
+results go back, until it answers. Reads run in parallel and writes in order. A run stops at its
+step cap (16, or 30 in research mode), when the workspace budget is reached, or when you press
+Stop; a tool call repeated without anything changing in between is refused, which is what stops
+a model going round in circles. Each run is one `ai_runs` row written at the start and updated
+once at the end, with the changes it made batched into `ai_actions` in the same write.
+
+Conversations are private to the person who had them: other members and admins cannot read
+them. Long conversations are trimmed before they are sent again (old tool results shortened,
+the oldest turns dropped), so a long thread does not get more expensive with every message.
+
+When the agent edits a page, the Worker sends block edits to the page's Durable Object, which
+applies them to the live document and announces the agent as a participant (`ai:<runId>` in
+awareness) so its cursor shows where it is writing. A version of the page is saved before a
+run's first edit to it, since those edits are not in anyone's undo history.
+
+### Writing in a page
+
+Select text and choose Ask AI, press Space on an empty line, or use the AI group in the slash
+menu. Text arrives in the shared document marked as pending (a violet wash) until the person who
+asked keeps or discards it; the whole exchange is one undo step for them. If they leave before
+deciding, anyone who can edit the page can keep or remove what was written. Pending marking
+never reaches exports, search or published pages.
+
+### Custom agents
+
+Built in AI hub → Agents, from a sentence or from scratch: instructions, a model (or the
+workspace default for custom agents), tools, access, triggers, an illustrated avatar and colour.
+
+| Trigger | Runs |
+|---|---|
+| Schedule | hourly, daily, weekdays, weekly or monthly at a chosen time and time zone |
+| Check-in | on a schedule, to look at what it is responsible for and act only if needed; a run with nothing to do is silent |
+| Page created or updated, row created or updated | once edits have settled, never for the agent's own changes |
+| A comment that mentions it | as the commenter |
+| Webhook | `POST /api/ai/hooks/<token>`; the token is shown once and stored hashed |
+| A message from another agent | see below |
+| Run now, chat, an embedded agent in a page | as the person asking |
+
+Scheduled work rides the existing hourly cron: one indexed read finds the agents that are due and
+queues one job each. The job, not the cron, moves `next_run_at` forward with a compare-and-swap,
+so a repeated cron run or a redelivered queue message still runs the agent once. One run per
+agent at a time; an agent that fails three runs in a row is paused and its creator is told.
+
+Agents can work together two ways. `call_agent` hands a task to another agent and waits for the
+answer (a sub-agent: its own instructions, model and access, with its scope narrowed to what the
+caller may also reach). `message_agent` sends a message and moves on; the other agent runs when
+the queue reaches it and may reply. `message_person` starts or continues a conversation with a
+workspace member, which arrives in their agent panel and Inbox; replying runs the agent as them.
+
+Agents talking to agents is the easiest way to spend a budget, so it is fenced in: a message
+chain stops after four hops or when an agent appears in it twice; each agent has daily caps
+(defaults: 20 runs started by messages, 10 messages to people, 3 to the same person, 24
+check-ins), editable under Limits; a person can mute an agent; and an agent that is off, over
+its caps, or in a workspace that is over budget neither sends nor receives.
+
+### Connected tools
+
+AI hub → Connected tools adds a remote MCP server (GitHub, Linear and Atlassian have guided
+set-up; any other server by address) or a single HTTPS endpoint exposed as one tool, which is how
+you give an agent custom code: the code runs on infrastructure you own, such as your own
+Worker. Hosted MCP servers that only accept OAuth sign-in (Slack, Notion, Google Drive and
+Sentry at the time of writing) cannot be added with a pasted token; use a server of your own
+that fronts them. Addresses must be public https, checked on every request and redirect.
+
 ### Autofill
 
 A text, select, multi-select, number, checkbox, date or URL property can fill itself in from the
@@ -168,9 +236,14 @@ the error, and never shown to the person.
 
 ```bash
 npx wrangler secret put OPENROUTER_API_KEY     # https://openrouter.ai/keys
-pnpm db:migrate:remote                          # adds the workspace_ai and ai_* tables
+pnpm db:migrate:remote                          # applies 0023_ai to 0027_ai_thread_unread
 pnpm run deploy
 ```
+
+That is everything: one secret, five migrations (all additive: new tables, plus one column and
+indexes on tables that are themselves new), and no new bindings, queues, cron triggers or
+Durable Object classes, so `wrangler.jsonc` does not change. Apply the migrations before the
+deploy; the previous Worker ignores the new tables, so the order is safe to roll back from.
 
 Then, as a platform admin: Admin console → AI, check the key shows as working, open a workspace,
 turn AI on, pick its models and set a budget. The workspace's admins take it from there in

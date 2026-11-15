@@ -66,7 +66,7 @@ function fakeJson(answers: (Record<string, unknown> | { status: number })[]) {
   );
 }
 
-const valueOf = async (pageId: string, propertyId: string) => {
+const cellOf = async (pageId: string, propertyId: string) => {
   const found = await rows<{ value_json: string | null }>(
     env,
     "SELECT value_json FROM property_values WHERE page_id = ? AND property_id = ?",
@@ -255,8 +255,8 @@ describe("POST /api/ai/autofill", () => {
     expect(sent[0]!.body.response_format.type).toBe("json_schema");
     expect(sent[0]!.body.max_tokens).toBeLessThanOrEqual(700);
 
-    expect((await valueOf(row, summary))[0].text).toBe("Customer was charged twice.");
-    expect(await valueOf(row, tags)).toHaveLength(2);
+    expect((await cellOf(row, summary))[0].text).toBe("Customer was charged twice.");
+    expect(await cellOf(row, tags)).toHaveLength(2);
     const options = await rows<{ name: string }>(
       env,
       "SELECT name FROM select_options WHERE property_id = ?",
@@ -349,8 +349,8 @@ describe("automatic refills", () => {
     expect(Object.keys(sent[0]!.body.response_format.json_schema.schema.properties)).toEqual([
       "f0",
     ]);
-    expect((await valueOf(row, summary))[0].text).toBe("First summary.");
-    expect(await valueOf(row, mood)).toBeNull();
+    expect((await cellOf(row, summary))[0].text).toBe("First summary.");
+    expect(await cellOf(row, mood)).toBeNull();
 
     // Filling changed only AI properties, which the model never reads: nothing new to say.
     await handleAutofillJob(job);
@@ -361,7 +361,7 @@ describe("automatic refills", () => {
       .run();
     await handleAutofillJob(job);
     expect(sent).toHaveLength(2);
-    expect((await valueOf(row, summary))[0].text).toBe("Second summary.");
+    expect((await cellOf(row, summary))[0].text).toBe("Second summary.");
   });
 
   it("does nothing for a workspace with AI off or over budget", async () => {
