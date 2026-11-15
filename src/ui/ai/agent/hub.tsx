@@ -9,7 +9,7 @@ import { AiMark, AiUnavailable } from "..";
 import { useWorkspace } from "../../app/providers";
 import { EaselAgentFace } from "../agent-avatar";
 import { Composer, type ComposerHandle } from "./composer";
-import { Conversation, useConversation } from "./conversation-store";
+import { Conversation, liveConversation, useConversation } from "./conversation-store";
 import { ConversationView } from "./conversation-view";
 import { ThreadList } from "./thread-list";
 
@@ -148,7 +148,9 @@ export function AgentHub({
 
 export function AgentChatPage({ threadId }: { threadId: string }) {
   const router = useRouter();
-  const [conversation] = useState(() => takeConversation(threadId) ?? new Conversation());
+  const [conversation] = useState(
+    () => takeConversation(threadId) ?? liveConversation(threadId) ?? new Conversation(),
+  );
   const state = useConversation(conversation);
   useEffect(() => {
     void conversation.load(threadId);

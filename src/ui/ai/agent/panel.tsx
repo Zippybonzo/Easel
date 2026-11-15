@@ -16,7 +16,15 @@ import { AiMark } from "..";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar, EaselAgentFace } from "../agent-avatar";
 import type { ComposerHandle } from "./composer";
-import { type AgentInfo, panelChat, useConversation } from "./conversation-store";
+import {
+  type AgentInfo,
+  openThreadInPanel,
+  panelChat,
+  resetPanelChat,
+  useAnyAgentWorking,
+  useConversation,
+  usePanelChat,
+} from "./conversation-store";
 import { ConversationView } from "./conversation-view";
 import { AGENT_SHORTCUT, UnreadBadge } from "./entry";
 import {
@@ -151,7 +159,7 @@ export function AgentPanel({
 }) {
   const router = useRouter();
   const { workspace } = useWorkspace();
-  const conversation = panelChat();
+  const conversation = usePanelChat();
   const state = useConversation(conversation);
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -211,7 +219,7 @@ export function AgentPanel({
               activeId={state.threadId}
               onOpen={(thread) => {
                 setHistoryOpen(false);
-                void conversation.load(thread.id);
+                void openThreadInPanel(thread.id);
                 requestAnimationFrame(() => composer.current?.focus());
               }}
             />
@@ -222,7 +230,7 @@ export function AgentPanel({
             type="button"
             aria-label="New chat"
             onClick={() => {
-              conversation.reset(null);
+              resetPanelChat(null);
               requestAnimationFrame(() => composer.current?.focus());
             }}
             className="easel-hover easel-press easel-tap-target flex h-7 w-7 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]"
@@ -313,7 +321,8 @@ export function AgentHost({
   const opener = useRef<HTMLElement | null>(null);
 
   const close = useCallback(() => setAgentPanelOpen(false), []);
-  const launcherWorking = useConversation(panelChat()).status === "streaming";
+  const launcherWorking =
+    useConversation(usePanelChat()).status === "streaming" || useAnyAgentWorking();
   const pathname = usePathname();
 
   // Focus goes back to whatever opened the panel.
@@ -336,12 +345,12 @@ export function AgentHost({
   const apply = useCallback(
     async (request: OpenAgentRequest) => {
       const conversation = panelChat();
-      if (request.threadId) await conversation.load(request.threadId);
+      if (request.threadId) await openThreadInPanel(request.threadId);
       else if (request.agentId && conversation.get().agent?.id !== request.agentId) {
         const agent = await loadAgent(request.agentId);
-        conversation.reset(agent);
+        resetPanelChat(agent);
       } else if (!request.agentId && conversation.get().agent && (request.prompt || request.send)) {
-        conversation.reset(null);
+        resetPanelChat(null);
       }
       if (request.pageId && request.pageId !== page?.id) {
         const title = await pageTitle(request.pageId);
@@ -378,7 +387,7 @@ export function AgentHost({
     const onSkill = (event: Event) => {
       const skill = (event as CustomEvent<SkillPick>).detail;
       if (!skill) return;
-      if (panelChat().get().agent) panelChat().reset(null);
+      if (panelChat().get().agent) resetPanelChat(null);
       composer.current?.setSkill(skill);
       composer.current?.focus();
     };

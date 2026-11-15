@@ -56,11 +56,33 @@ export const onThreadsChanged = (fn: () => void) => {
 let localIds = 0;
 const localId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${localIds++}`;
 
+/** Conversations that are streaming right now, by thread id. */
+const live = new Map<string, Conversation>();
+const liveListeners = new Set<() => void>();
+const announceLive = () => {
+  for (const listener of liveListeners) listener();
+};
+export const liveConversation = (threadId: string): Conversation | null =>
+  live.get(threadId) ?? null;
+
+/** True while any conversation, shown or not, is still working. */
+export function useAnyAgentWorking(): boolean {
+  return useSyncExternalStore(
+    (fn) => {
+      liveListeners.add(fn);
+      return () => liveListeners.delete(fn);
+    },
+    () => live.size > 0,
+    () => false,
+  );
+}
+
 export class Conversation {
   private state: ConversationState;
   private listeners = new Set<() => void>();
   private abort: AbortController | null = null;
   private lastSend: SendInput | null = null;
+  private tracked: string | null = null;
   private loadToken = 0;
   /** Called with the new id when the first message creates the thread. */
   onThreadCreated: ((threadId: string) => void) | null = null;
@@ -87,6 +109,26 @@ export class Conversation {
   private set(patch: Partial<ConversationState>) {
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener();
+  }
+
+  /**
+   * While a reply is streaming, this conversation can be found again by its thread id, so
+   * leaving it (another thread in the panel, another page) and coming back shows the live
+   * reply, thinking and tool steps included, instead of a stored copy that has none of it yet.
+   */
+  private track() {
+    const id = this.state.threadId;
+    if (!id || !this.working) return;
+    if (this.tracked && this.tracked !== id) live.delete(this.tracked);
+    this.tracked = id;
+    live.set(id, this);
+    announceLive();
+  }
+
+  private untrack() {
+    if (this.tracked && live.get(this.tracked) === this) live.delete(this.tracked);
+    this.tracked = null;
+    announceLive();
   }
 
   private updateLast(fn: (turn: AgentTurn) => AgentTurn, streaming = true) {
@@ -196,6 +238,7 @@ export class Conversation {
     });
     const abort = new AbortController();
     this.abort = abort;
+    this.track();
     const typewriter = createTypewriter((text) =>
       this.updateLast((turn) => foldEvent(turn, { t: "text", v: text })),
     );
@@ -264,6 +307,7 @@ export class Conversation {
       this.updateLast((turn) => settleTurn(foldEvent(turn, { t: "error", code, message })), false);
     } finally {
       if (this.abort === abort) this.abort = null;
+      this.untrack();
       this.set({ status: "idle" });
       announceThreadsChanged();
     }
@@ -281,6 +325,7 @@ export class Conversation {
       }
       if (event.threadId && event.threadId !== this.state.threadId) {
         this.set({ threadId: event.threadId });
+        this.track();
         this.onThreadCreated?.(event.threadId);
       }
       if (event.title) {
@@ -308,11 +353,56 @@ export function useConversation(conversation: Conversation): ConversationState {
   return useSyncExternalStore(conversation.subscribe, conversation.get, conversation.get);
 }
 
-/** The panel's conversation: one per tab, alive while the panel is closed. */
+/**
+ * The panel's conversation: one per tab, alive while the panel is closed. Opening another
+ * thread or starting a new chat while this one is still answering swaps in a different
+ * `Conversation` and leaves this one running in the background (see `track`), so the answer,
+ * its thinking and its steps are all still there when you come back.
+ */
 let panelConversation: Conversation | null = null;
+const panelListeners = new Set<() => void>();
 export function panelChat(): Conversation {
   panelConversation ??= new Conversation();
   return panelConversation;
+}
+function setPanelChat(next: Conversation) {
+  panelConversation = next;
+  for (const listener of panelListeners) listener();
+}
+/** The panel's current conversation, re-rendering when it is swapped. */
+export function usePanelChat(): Conversation {
+  return useSyncExternalStore(
+    (fn) => {
+      panelListeners.add(fn);
+      return () => panelListeners.delete(fn);
+    },
+    panelChat,
+    panelChat,
+  );
+}
+
+/** Shows a stored or still-streaming thread in the panel without cutting off a live reply. */
+export async function openThreadInPanel(threadId: string): Promise<void> {
+  const current = panelChat();
+  if (current.get().threadId === threadId) return current.load(threadId);
+  const running = liveConversation(threadId);
+  if (running) return setPanelChat(running);
+  if (current.working) {
+    const next = new Conversation();
+    setPanelChat(next);
+    return next.load(threadId);
+  }
+  return current.load(threadId);
+}
+
+/** A new, empty chat (optionally with a custom agent), leaving a live reply to finish. */
+export function resetPanelChat(agent: AgentInfo | null = null): void {
+  const current = panelChat();
+  if (current.working) {
+    const next = new Conversation();
+    setPanelChat(next);
+    next.reset(agent);
+  } else current.reset(agent);
 }
 
 // ---------------------------------------------------------------------------------------------
