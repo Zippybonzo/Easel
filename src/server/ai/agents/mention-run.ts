@@ -440,6 +440,15 @@ export async function runCommentMention(input: {
       body: commentBodyFromMarkdown(text),
     });
     await broadcastToPage(comment.pageId, "comments_changed").catch(() => {});
+    // The reply is written on the asker's behalf, so the comment itself never notifies them;
+    // someone who asked and moved on should still hear that the answer is there.
+    await tellMentioner({
+      workspaceId: comment.workspaceId,
+      userId: actor.user.id,
+      pageId: comment.pageId,
+      agentName: name,
+      text: `Replied to your comment: ${text.replace(/\s+/g, " ")}`,
+    });
     return { failed: false, delivered: "thread" };
   }
 

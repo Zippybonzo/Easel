@@ -442,7 +442,7 @@ export const readCommentsTool: AgentTool = {
       const text = inlineToPlain(c.body).replace(/\s+/g, " ").slice(0, 400);
       const root = c.id === c.threadId;
       const flags = `${c.createdAt.slice(0, 10)}${root && c.resolved ? ", resolved" : ""}`;
-      return `${root ? `- [thread ${c.threadId}] ` : "  ↳ "}${c.author?.name ?? "Someone"} (${flags}): ${text}`;
+      return `${root ? `- [thread ${c.threadId}] ` : "  ↳ "}${c.agent ? `${c.agent.name} (an agent, for ${c.author?.name ?? "someone"})` : (c.author?.name ?? "Someone")} (${flags}): ${text}`;
     });
     return {
       content: `Comments on “${page.title}”${n ? ` [${n}]` : ""}:\n${lines.join("\n")}${

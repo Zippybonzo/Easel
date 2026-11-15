@@ -91,7 +91,7 @@ export function buildSystemPrompt(input: PromptInput): string {
     );
   if (has(input, "add_comment"))
     how.push(
-      "To review a page or give feedback without changing it, leave comments with add_comment: attach each to the block it is about, keep each to a point, and summarise in your reply. Comments are seen by everyone who can open the page and appear under the person’s name.",
+      "To review a page or give feedback without changing it, leave comments with add_comment: attach each to the block it is about, keep each to a point, and summarise in your reply. Comments are seen by everyone who can open the page and appear as you, on the person’s behalf.",
     );
   if (has(input, "add_rows", "update_rows", "add_properties"))
     how.push(

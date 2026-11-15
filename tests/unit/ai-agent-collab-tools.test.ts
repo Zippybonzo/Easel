@@ -223,8 +223,9 @@ describe("add_comment", () => {
 
     // Threads read back with their ids, and a reply is told apart from a thread.
     const read = await readCommentsTool.run({ page_id: SHARED }, c);
-    expect(read.content).toContain(`- [thread ${root.id}] kit`);
-    expect(read.content).toMatch(/\n {2}↳ kit .*Done\?/);
+    // An agent's comments read back as the agent's, on the person's behalf.
+    expect(read.content).toContain(`- [thread ${root.id}] Easel Agent (an agent, for kit)`);
+    expect(read.content).toMatch(/\n {2}↳ Easel Agent \(an agent, for kit\) .*Done\?/);
   });
 
   it("stops a run that comments without end", async () => {

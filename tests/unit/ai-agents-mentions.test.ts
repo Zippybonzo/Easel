@@ -298,8 +298,12 @@ describe("a custom agent answering a mention", () => {
       agent: { id, name: "Writer" },
     });
     expect(reply?.body.some((n: any) => n.styles?.bold)).toBe(true);
-    // The old 300-character notification is gone: nothing is sent to the commenter.
-    expect(await notices()).toHaveLength(0);
+    // The reply is written on the commenter's behalf, so the comment can't notify them: one
+    // short note says the answer is in the thread.
+    const notes = await notices();
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ user_id: USERS.kit, kind: "automation", page_id: PAGE });
+    expect(JSON.parse(notes[0]!.payload_json).snippet).toMatch(/^Replied to your comment: Done/);
   });
 
   it("gives the run the page, the anchored passage and the thread, fenced as data", async () => {
