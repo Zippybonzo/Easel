@@ -5,7 +5,7 @@ import type { AgentActor, AgentTool } from "../types";
 import { baseTools } from "./bases";
 import { capabilityTools } from "./capabilities";
 import { addCommentTool } from "./comments";
-import { forgetTool, rememberTool } from "./memory";
+import { followUpTool, forgetTool, rememberTool } from "./memory";
 import { searchMessagesTool } from "./messages";
 import { generateImageTool, notifyTool, useSkillTool } from "./misc";
 import {
@@ -113,7 +113,7 @@ export function builtinTools(input: {
     tools.push(listWatchesTool, stopWatchingTool);
   }
   // Memory comes last of all: the agent's own notes on its own page, wherever its toolsets end.
-  if (input.memory && p.editPages) tools.push(rememberTool, forgetTool);
+  if (input.memory && p.editPages) tools.push(rememberTool, followUpTool, forgetTool);
   return { tools, webSearch };
 }
 

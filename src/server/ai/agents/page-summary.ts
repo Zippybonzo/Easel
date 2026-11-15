@@ -2,7 +2,7 @@ import type { SessionUser } from "../../auth/session";
 import { first } from "../../db/client";
 import { atLeast, resolvePagePermission } from "../../permissions";
 import { type AgentPageRef, EASEL_AGENT_KEY, agentPageFor } from "./page";
-import { parseAgentPage, storedBlocks } from "./page-memory";
+import { followUpDue, parseAgentPage, storedBlocks } from "./page-memory";
 
 /**
  * What the editor card and the hub need to show an agent's page: where it is, what the person
@@ -21,6 +21,8 @@ export type AgentPageDTO = {
   notes: number;
   /** The newest note. */
   latest: string | null;
+  /** How many follow-ups it is keeping, and how many of those are due. */
+  followUps?: { total: number; due: number };
 };
 
 const EXCERPT_CHARS = 240;
@@ -48,6 +50,10 @@ export async function agentPageSummary(
       flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS - 1).trimEnd()}…` : flat,
     notes: sections.notes.length,
     latest: sections.notes.at(-1)?.text ?? null,
+    followUps: {
+      total: sections.followUps.length,
+      due: sections.followUps.filter((f) => followUpDue(f.text)).length,
+    },
   };
 }
 

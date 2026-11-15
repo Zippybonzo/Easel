@@ -9,6 +9,8 @@ import { type Block, blocksToMarkdown } from "../../export/markdown";
 import { activeMemberIds } from "../../tenancy/workspaces";
 import type { AgentPagePrompt } from "../agent/prompt";
 import {
+  FOLLOW_UPS_HEADING,
+  FOLLOW_UPS_PLACEHOLDER,
   MEMORY_HEADING,
   MEMORY_PLACEHOLDER,
   PERSONALITY_HEADING,
@@ -19,11 +21,14 @@ import {
  * Reading an agent's page the way a run needs it, and the rules that keep what it remembers from
  * leaking.
  *
- * The page has two sections the agent cares about, found by their headings:
+ * The page has three sections the agent cares about, found by their headings:
  *
  *   Personality   how to sound. Written by people with edit access, like the agent's own
  *                 instructions, so a run reads it as guidance (never above the safety rules).
  *   Memory        notes kept by the agent and by people. Background facts, never instructions.
+ *   Follow-ups    topics the agent means to raise again (a deadline, a review, a decision still
+ *                 open), each with the day it becomes worth raising. Facts too, never orders:
+ *                 they remind the agent to ask, the way a teammate who remembers would.
  *
  * Everything else on the page is read as notes too, and never written by the agent.
  */
@@ -31,12 +36,18 @@ import {
 /** About thirty notes of about three hundred characters is plenty for a short-lived memory. */
 export const MAX_MEMORY_NOTES = 30;
 export const MAX_NOTE_CHARS = 300;
+/** A short list: a teammate keeps a handful of things in mind, not a backlog. */
+export const MAX_FOLLOW_UPS = 15;
+/** How much of the prompt follow-ups may take before notes: about a dozen lines. */
+const FOLLOW_UP_PROMPT_CHARS = 2400;
 /** What a run's system prompt takes from the page, all sections together. */
 export const PROMPT_PAGE_CHARS = 6000;
 const PERSONALITY_CHARS = 2500;
 const OTHER_CHARS = 600;
 
 export type MemoryNote = { id: string; text: string };
+/** A follow-up as the prompt shows it: due when its day has come (or it has no day). */
+export type FollowUp = MemoryNote & { due: boolean };
 
 export type AgentPageSections = {
   /** Personality as markdown, without the scaffold's placeholder line. */
@@ -49,6 +60,10 @@ export type AgentPageSections = {
   memoryAnchor: string | null;
   /** Ids of Memory's own blocks, notes or not (the heading is not one of them). */
   memoryBlockIds: Set<string>;
+  /** Follow-ups, one per block, oldest first. */
+  followUps: MemoryNote[];
+  /** The block to add a follow-up after. Null: no Follow-ups heading. */
+  followUpsAnchor: string | null;
 };
 
 const plain = (block: Block): string =>
@@ -64,16 +79,23 @@ const headingLevel = (block: Block): number => {
 
 const isPlaceholder = (block: Block): boolean => {
   const text = plain(block);
-  return text === PERSONALITY_PLACEHOLDER || text === MEMORY_PLACEHOLDER;
+  return (
+    text === PERSONALITY_PLACEHOLDER ||
+    text === MEMORY_PLACEHOLDER ||
+    text === FOLLOW_UPS_PLACEHOLDER
+  );
 };
 
-/** Splits a page's blocks into Personality, Memory and the rest. */
+/** Splits a page's blocks into Personality, Memory, Follow-ups and the rest. */
 export function parseAgentPage(blocks: Block[]): AgentPageSections {
-  type Section = "personality" | "memory" | "other";
+  type Section = "personality" | "memory" | "followUps" | "other";
   let section: Section = "other";
   let sectionLevel = 0;
   let seenPersonality = false;
   let seenMemory = false;
+  let seenFollowUps = false;
+  const followUps: MemoryNote[] = [];
+  let followUpsAnchor: string | null = null;
   const personality: Block[] = [];
   const other: Block[] = [];
   const notes: MemoryNote[] = [];
@@ -97,6 +119,13 @@ export function parseAgentPage(blocks: Block[]): AgentPageSections {
         memoryAnchor = block.id;
         continue;
       }
+      if (title === FOLLOW_UPS_HEADING.toLowerCase() && !seenFollowUps) {
+        seenFollowUps = true;
+        section = "followUps";
+        sectionLevel = level;
+        followUpsAnchor = block.id;
+        continue;
+      }
       // A smaller heading stays inside the section it sits in; an equal or bigger one ends it.
       if (section !== "other" && level <= sectionLevel) section = "other";
     }
@@ -105,6 +134,10 @@ export function parseAgentPage(blocks: Block[]): AgentPageSections {
       memoryAnchor = block.id;
       const text = plain(block);
       if (text && !isPlaceholder(block)) notes.push({ id: block.id, text });
+    } else if (section === "followUps") {
+      followUpsAnchor = block.id;
+      const text = plain(block);
+      if (text && !isPlaceholder(block)) followUps.push({ id: block.id, text });
     } else if (section === "personality") {
       if (!isPlaceholder(block)) personality.push(block);
     } else other.push(block);
@@ -115,6 +148,8 @@ export function parseAgentPage(blocks: Block[]): AgentPageSections {
     other: blocksToMarkdown(other).trim(),
     memoryAnchor,
     memoryBlockIds,
+    followUps,
+    followUpsAnchor,
   };
 }
 
@@ -176,6 +211,60 @@ const headingBlock = (id: string, text: string): Block => ({
 /** The memory heading again, for a page whose heading someone deleted. */
 export const memoryHeadingBlock = (id: string): Block => headingBlock(id, MEMORY_HEADING);
 
+/** The follow-ups heading, for a page made before there were follow-ups (or one deleted). */
+export const followUpsHeadingBlock = (id: string): Block => headingBlock(id, FOLLOW_UPS_HEADING);
+
+// ---------------------------------------------------------------------------------------------
+// Follow-ups
+
+const MONTH_INDEX = new Map(MONTHS.map((m, i) => [m, i]));
+
+/** How far ahead a follow-up may be set: a teammate's horizon, not a calendar. */
+const FOLLOW_UP_HORIZON_DAYS = 366;
+
+/**
+ * The day to raise a follow-up, from `yyyy-mm-dd`. Unset is "next time": due straight away. A day
+ * that has passed is today; one further ahead than a year, or not a real date, is refused.
+ */
+export function followUpDay(
+  raw: unknown,
+  now = new Date(),
+): { ok: true; day: Date | null } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === "") return { ok: true, day: null };
+  const match = typeof raw === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim()) : null;
+  const day = match ? new Date(Date.UTC(+match[1]!, +match[2]! - 1, +match[3]!)) : null;
+  if (!day || day.getUTCDate() !== +match![3]! || day.getUTCMonth() !== +match![2]! - 1)
+    return { ok: false, error: "Give the day to bring it up as yyyy-mm-dd, or leave it out." };
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  if (day.getTime() - today > FOLLOW_UP_HORIZON_DAYS * 86_400_000)
+    return { ok: false, error: "That is more than a year away. Pick a day within the next year." };
+  return { ok: true, day: day.getTime() < today ? new Date(today) : day };
+}
+
+/** "From 18 Nov 2026 · Ask Thomas how the review went (noted 15 Nov 2026)" */
+export const followUpText = (topic: string, day: Date | null, noted = new Date()): string =>
+  `${day ? `From ${noteDate(day)} · ` : ""}${topic} (noted ${noteDate(noted)})`;
+
+/**
+ * Whether a follow-up's day has come: one that starts "From <day> ·" is due from that day, and
+ * anything else (no day, or a person's own wording) is due now.
+ */
+export function followUpDue(text: string, now = new Date()): boolean {
+  const match = /^From (\d{1,2}) ([A-Z][a-z]{2}) (\d{4})\s*·/.exec(text);
+  const month = match ? MONTH_INDEX.get(match[2]!) : undefined;
+  if (!match || month === undefined) return true;
+  const day = Date.UTC(+match[3]!, month, +match[1]!);
+  return day <= Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+}
+
+/** The topic of a follow-up without its day and note date, to spot one already kept. */
+export const followUpBody = (text: string): string =>
+  text
+    .replace(/^From \d{1,2} [A-Z][a-z]{2} \d{4}\s*·\s*/, "")
+    .replace(/\s*\(noted [^)]*\)\s*$/, "")
+    .trim()
+    .toLowerCase();
+
 /** The part of a note after its date, to compare notes without the date getting in the way. */
 export const noteBody = (text: string): string =>
   text
@@ -217,12 +306,31 @@ function cut(text: string, max: number): string {
  */
 export function pageForPrompt(
   sections: AgentPageSections,
-  options: { audience: string | null; withIds: boolean; includeMemory: boolean },
+  options: {
+    audience: string | null;
+    withIds: boolean;
+    includeMemory: boolean;
+    /** For which follow-ups are due. */
+    now?: Date;
+  },
 ): AgentPagePrompt | null {
   const personality = cut(sections.personality, PERSONALITY_CHARS);
   const other = options.includeMemory ? cut(sections.other, OTHER_CHARS) : "";
   const lineFor = (n: MemoryNote) => (options.withIds ? `⟦b:${n.id}⟧ ${n.text}` : n.text);
   let room = Math.max(0, PROMPT_PAGE_CHARS - personality.length - other.length);
+  // Follow-ups before notes, the due ones first: they are what a run should act on.
+  const followUps: FollowUp[] = [];
+  let followRoom = Math.min(room, FOLLOW_UP_PROMPT_CHARS);
+  const listed = (options.includeMemory ? sections.followUps : [])
+    .map((f) => ({ ...f, due: followUpDue(f.text, options.now) }))
+    .sort((a, b) => Number(b.due) - Number(a.due));
+  for (const f of listed) {
+    const cost = lineFor(f).length + 8;
+    if (cost > followRoom) break;
+    followRoom -= cost;
+    room -= cost;
+    followUps.push(f);
+  }
   const kept: MemoryNote[] = [];
   const all_ = options.includeMemory ? sections.notes : [];
   for (let i = all_.length - 1; i >= 0; i--) {
@@ -231,10 +339,11 @@ export function pageForPrompt(
     room -= cost;
     kept.unshift(all_[i]!);
   }
-  if (!personality && !other && !all_.length && !options.audience) return null;
+  if (!personality && !other && !all_.length && !followUps.length && !options.audience) return null;
   return {
     personality,
     notes: kept,
+    followUps,
     other,
     audience: options.audience,
     withIds: options.withIds,

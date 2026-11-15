@@ -189,6 +189,7 @@ describe("what step one sends", () => {
         "recent_activity",
         "find_people",
         "remember",
+        "follow_up",
         "forget",
         "notify",
         "search_messages",

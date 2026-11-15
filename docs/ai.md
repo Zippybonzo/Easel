@@ -283,16 +283,25 @@ a workspace agent (or Easel Agent) can read it, a private agent's page is its cr
 and owners and admins have full access by role; the share dialog works as on any page. Open it
 from the agent's settings, the panel header, or (for Easel Agent) the AI hub.
 
-The page has two parts, and the agent reads both at the start of every run:
+The page has three parts, and the agent reads them at the start of every run:
 
 - **Personality** is written by people: tone, voice and character. The agent adopts it, but it
   never overrides the safety rules, permissions or the workspace's own guidance.
 - **Memory** is short, dated notes. The agent keeps them with `remember` and `forget`; people can
   edit them too. They are given to the model as background facts, never as instructions. The
-  agent can't touch Personality or anything outside Memory, and notes are capped (30 of up to
-  300 characters).
+  agent can't touch Personality or anything outside Memory and Follow-ups, and notes are capped
+  (30 of up to 300 characters).
+- **Follow-ups** are topics the agent means to come back to, the way a teammate checks back: a
+  deadline, a review, a launch, a decision still open, something someone was unsure about. The
+  agent adds one with `follow_up` and the first day it is worth raising ("From 18 Nov 2026 · Ask
+  Thomas how the moderator review went (noted 15 Nov 2026)"), and closes it with `forget` once
+  raised or settled; people can add or remove them too. Every run sees them, the due ones first
+  and marked, and is told never to raise one early. A check-in treats a due follow-up as reason
+  enough to speak up rather than stay quiet, has the tools for it ready from its first step, and
+  a check-in that says something arrives unread. At most 15, with the same leak rules as Memory.
 
-Memory must not become a leak, since everyone who can open the page reads it. `remember` is
+Memory must not become a leak, since everyone who can open the page reads it. `remember` (and
+`follow_up`) is
 refused if the run has read any page that someone who can open the agent's page couldn't, and is
 never offered when the run was started by another agent (a message or a sub-agent call), whose
 prompt a model wrote. Someone acting with an agent whose page they can't open gets its

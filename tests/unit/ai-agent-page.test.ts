@@ -102,7 +102,7 @@ describe("an agent's page is made with its agent", () => {
     expect(env.jobs.some((j) => (j.body as any).pageId === page.id)).toBe(true);
   });
 
-  it("starts with Personality and Memory, seeded from the description", async () => {
+  it("starts with Personality, Memory and Follow-ups, seeded from the description", async () => {
     const id = await makeAgent(USERS.kit);
     const [doc] = await rows<any>(
       env,
@@ -117,12 +117,16 @@ describe("an agent's page is made with its agent", () => {
       ["paragraph", expect.stringMatching(/tone, voice and any quirks/)],
       ["heading", "Memory"],
       ["paragraph", expect.stringMatching(/Notes the agent chooses to keep/)],
+      ["heading", "Follow-ups"],
+      ["paragraph", expect.stringMatching(/Topics the agent means to come back to/)],
     ]);
     expect(blocks.every((b: any) => typeof b.id === "string" && b.id.length === 26)).toBe(true);
   });
 
   it("leaves the description out of the scaffold when there is none", () => {
     expect(agentPageScaffold("").map((b) => b.type)).toEqual([
+      "heading",
+      "paragraph",
       "heading",
       "paragraph",
       "heading",

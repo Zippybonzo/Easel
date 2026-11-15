@@ -158,9 +158,13 @@ describe("remember", () => {
     expect(out.target).toEqual({ type: "page", id: pageId });
     const after = await body();
     expect(after).toHaveLength(before.length + 1);
-    // Everything that was there is untouched, in order, and the new bullet is last in Memory.
-    expect(after.slice(0, before.length).map((b) => b.id)).toEqual(before.map((b) => b.id));
-    const added = after.at(-1)!;
+    // Everything that was there is untouched, in order, and the new bullet is last in Memory,
+    // just above the Follow-ups that come after it.
+    const was = new Set(before.map((b) => b.id));
+    expect(after.filter((b) => was.has(b.id)).map((b) => b.id)).toEqual(before.map((b) => b.id));
+    const at = after.findIndex((b) => !was.has(b.id));
+    const added = after[at]!;
+    expect(textOf(after[at + 1] as never)).toBe("Follow-ups");
     expect(added.type).toBe("bulletListItem");
     expect(textOf(added)).toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}: Prefers the 24-hour clock\.$/);
   });
@@ -193,7 +197,7 @@ describe("remember", () => {
       { note: "Uses **bold** and\n# headings\tand [links](http://x)" },
       await ctx("alice"),
     );
-    const added = (await body()).at(-1)!;
+    const added = (await body()).find((b) => textOf(b).includes("Uses **bold**"))!;
     expect(added.type).toBe("bulletListItem");
     expect(added.content).toHaveLength(1);
     expect(textOf(added)).toContain("Uses **bold** and # headings and [links](http://x)");
@@ -393,8 +397,10 @@ describe("who may remember", () => {
     const actor = { user: person("alice") as never, role: "member" as const };
     const names = (input: object) =>
       builtinTools({ ai, actor, toolsets: [], ...input }).tools.map((t) => t.name);
-    expect(names({ memory: true })).toEqual(expect.arrayContaining(["remember", "forget"]));
-    expect(names({ memory: true }).slice(-2)).toEqual(["remember", "forget"]);
+    expect(names({ memory: true })).toEqual(
+      expect.arrayContaining(["remember", "follow_up", "forget"]),
+    );
+    expect(names({ memory: true }).slice(-3)).toEqual(["remember", "follow_up", "forget"]);
     expect(names({})).not.toContain("remember");
     expect(names({ memory: false })).not.toContain("forget");
     await grantAi(env, DEFAULT_WORKSPACE, { permissions: { editPages: false } });

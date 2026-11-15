@@ -75,6 +75,8 @@ const CHECK_IN_MAX_STEPS = 6;
  * Loaded from the first step, as a watch has no other use for its tools.
  */
 const WATCH_PRELOAD = ["message_person", "notify", "add_comment"];
+/** A check-in's job includes its follow-ups: raising a due one, then closing or moving it. */
+const CHECK_IN_PRELOAD = ["follow_up", "forget", "message_person"];
 const PAYLOAD_PROMPT_CHARS = 8000;
 
 const TRIGGER_FOR: Record<AgentRunJob["source"], AiRunTrigger> = {
@@ -185,7 +187,7 @@ function promptFor(
   if (job.source === "schedule") {
     const due = triggerDueAt(agent.triggersJson ?? [], job.scheduledFor ?? "");
     if (due?.checkIn)
-      return `${due.prompt?.trim() ? `${due.prompt.trim()}\n\n` : ""}This is a check-in. Look at what you are responsible for, using your instructions and tools, and act only if something needs it: message someone, update a page, hand off to another agent. If nothing needs doing, reply with exactly ${NOTHING_TO_DO} and nothing else.`;
+      return `${due.prompt?.trim() ? `${due.prompt.trim()}\n\n` : ""}This is a check-in. Look at what you are responsible for, using your instructions and tools, and act only if something needs it: message someone, update a page, hand off to another agent. Look at your follow-ups too: a due one is reason enough to check back with the person it concerns, the way a teammate would, briefly and once (your reply here reaches them), building on what was said before rather than starting fresh; then forget it, or follow_up again with a later day. If nothing needs doing and no follow-up is due, reply with exactly ${NOTHING_TO_DO} and nothing else.`;
     return due?.prompt?.trim() || "This is a scheduled run. Do what your instructions say.";
   }
   if (job.source === "webhook") {
@@ -591,7 +593,7 @@ async function execute(input: {
       timeZone,
       involved: look?.involved,
       // A watch's whole job is to tell someone or leave a comment about what changed.
-      preload: look ? WATCH_PRELOAD : undefined,
+      preload: look ? WATCH_PRELOAD : input.checkIn ? CHECK_IN_PRELOAD : undefined,
       maxSteps: input.checkIn ? CHECK_IN_MAX_STEPS : look ? WATCH_MAX_STEPS : undefined,
       message:
         job.source === "message"
@@ -655,8 +657,12 @@ async function execute(input: {
       result,
       errorText: thrown ?? result?.error ?? null,
       model,
-      // A background run in a continuing thread is news to the person who owns it.
-      unread: !silent && config.conversation === "continuous" && BACKGROUND.includes(trigger),
+      // A background run in a continuing thread is news to the person who owns it, and so is a
+      // check-in that had something to say (a teammate checking back is no use unseen).
+      unread:
+        !silent &&
+        BACKGROUND.includes(trigger) &&
+        (config.conversation === "continuous" || input.checkIn),
       archive: silent,
     });
 

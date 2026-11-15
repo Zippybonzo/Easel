@@ -57,6 +57,12 @@ function useAgentPage(agentId: string | null, enabled = true): State & { reload:
 
 const notesLabel = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
 
+/** "2 follow-ups, 1 due", or null when it is keeping none. */
+const followUpsLabel = (f: AgentPageDTO["followUps"]) =>
+  f?.total
+    ? `${f.total} ${f.total === 1 ? "follow-up" : "follow-ups"}${f.due ? `, ${f.due} due` : ""}`
+    : null;
+
 /** What the page holds, in a couple of lines: how it should sound and what it has kept. */
 function Preview({ page }: { page: AgentPageDTO }) {
   if (!page.canOpen)
@@ -65,8 +71,9 @@ function Preview({ page }: { page: AgentPageDTO }) {
         This page isn’t shared with you.
       </p>
     );
+  const follow = followUpsLabel(page.followUps);
   // An untouched page is one quiet line, not two lines of "nothing yet".
-  if (!page.personality && !page.notes)
+  if (!page.personality && !page.notes && !follow)
     return (
       <p className="truncate text-[13px] leading-[1.45] text-[var(--text-tertiary)]">
         No personality written yet · nothing remembered yet
@@ -86,11 +93,15 @@ function Preview({ page }: { page: AgentPageDTO }) {
       <p className="truncate text-[12px] leading-[1.45] text-[var(--text-tertiary)]">
         {page.notes
           ? `${notesLabel(page.notes)} in memory${
-              page.latest
-                ? ` · latest: ${page.latest.length > 90 ? `${page.latest.slice(0, 89)}…` : page.latest}`
-                : ""
+              follow
+                ? ` · ${follow}`
+                : page.latest
+                  ? ` · latest: ${page.latest.length > 90 ? `${page.latest.slice(0, 89)}…` : page.latest}`
+                  : ""
             }`
-          : "Nothing in memory yet."}
+          : follow
+            ? `Nothing in memory yet · ${follow}`
+            : "Nothing in memory yet."}
       </p>
     </>
   );

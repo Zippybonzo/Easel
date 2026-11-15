@@ -482,11 +482,20 @@ describe("check-ins", () => {
     expect(await rows(env, "SELECT id FROM ai_messages")).toHaveLength(0);
   });
 
-  it("leaves a thread when it did act", async () => {
+  it("leaves a thread when it did act, unread, since a check-in nobody sees is no use", async () => {
     const id = await insertAgent(env, { triggers: [checkIn], nextRunAt: DUE });
     script = async () => ({ text: "I updated the launch checklist." });
     await jobs.handleAgentRunJob(due(id));
-    expect(await rows(env, "SELECT id FROM ai_threads")).toHaveLength(1);
+    expect(await rows(env, "SELECT unread FROM ai_threads")).toEqual([{ unread: 1 }]);
+  });
+
+  it("checks back on follow-ups like a teammate, with the tools for it ready", async () => {
+    const id = await insertAgent(env, { triggers: [checkIn], nextRunAt: DUE });
+    script = async () => ({ text: "How did the moderator review go, Thomas?" });
+    await jobs.handleAgentRunJob(due(id));
+    expect(calls[0]?.prompt).toMatch(/follow-ups too: a due one is reason enough to check back/);
+    expect(calls[0]?.prompt).toMatch(/no follow-up is due, reply with exactly NOTHING_TO_DO/);
+    expect(calls[0]?.preload).toEqual(expect.arrayContaining(["follow_up", "forget"]));
   });
 
   it("rides the schedule: weekdays skip the weekend", async () => {

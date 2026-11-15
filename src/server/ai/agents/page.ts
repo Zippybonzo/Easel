@@ -37,12 +37,15 @@ export const EASEL_AGENT_KEY = "easel";
 
 export const PERSONALITY_HEADING = "Personality";
 export const MEMORY_HEADING = "Memory";
+export const FOLLOW_UPS_HEADING = "Follow-ups";
 
 /** The scaffold's own lines. The prompt leaves them out, so an untouched page costs nothing. */
 export const PERSONALITY_PLACEHOLDER =
   "Describe the tone, voice and any quirks. This section is read before every run.";
 export const MEMORY_PLACEHOLDER =
   "Notes the agent chooses to keep appear here as dated bullets. You can add or remove them too.";
+export const FOLLOW_UPS_PLACEHOLDER =
+  "Topics the agent means to come back to, like a teammate checking in, with the day to raise them. You can add or remove them too.";
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -92,7 +95,7 @@ const textBlock = (type: string, text: string, props: Record<string, unknown> = 
   children: [] as unknown[],
 });
 
-/** The two headings every agent page starts with, with a line inviting people to fill them in. */
+/** The headings every agent page starts with, each with a line inviting people to fill it in. */
 export function agentPageScaffold(description?: string): ReturnType<typeof textBlock>[] {
   const about = (description ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
   return [
@@ -101,6 +104,8 @@ export function agentPageScaffold(description?: string): ReturnType<typeof textB
     textBlock("paragraph", PERSONALITY_PLACEHOLDER),
     textBlock("heading", MEMORY_HEADING, { level: 2 }),
     textBlock("paragraph", MEMORY_PLACEHOLDER),
+    textBlock("heading", FOLLOW_UPS_HEADING, { level: 2 }),
+    textBlock("paragraph", FOLLOW_UPS_PLACEHOLDER),
   ];
 }
 
