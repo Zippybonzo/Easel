@@ -256,7 +256,8 @@ function parseLines(lines: string[]): PartialBlock[] {
         rows.push(cells(lines[i] as string));
         i++;
       }
-      const width = head.length;
+      // The widest row sets the width, so a row longer than the header loses nothing.
+      const width = Math.max(head.length, ...rows.map((row) => row.length));
       blocks.push({
         type: "table",
         props: {},

@@ -1,4 +1,4 @@
-import type { Language, Shape, Tone, WritingAction } from "./actions";
+import type { Format, Language, Shape, Tone, WritingAction } from "./actions";
 import type { AiTarget, CaretTarget } from "./context";
 import type { AiKeys } from "./plugin";
 
@@ -12,6 +12,7 @@ export type RunSpec = {
   action: WritingAction;
   tone?: Tone;
   language?: Language;
+  format?: Format;
   shape?: Shape;
   instruction?: string;
 };

@@ -95,6 +95,22 @@ describe("markdown → Easel blocks", () => {
     expect((image!.content as any[])[0].type).toBe("link");
   });
 
+  it("keeps a table row that is wider than its header", () => {
+    const [table] = markdownToBlocks("| A |\n|---|\n| 1 | 2 |");
+    const rows = (table!.content as any).rows;
+    expect(rows[0].cells).toHaveLength(2);
+    expect(rows[1].cells).toHaveLength(2);
+  });
+
+  it("builds a checklist and a table from a reformat answer", () => {
+    const list = markdownToBlocks("- [ ] Call Sam\n- [x] Send notes");
+    expect(list.map((b) => b.type)).toEqual(["checkListItem", "checkListItem"]);
+    expect(list.map((b) => b.props)).toEqual([{ checked: false }, { checked: true }]);
+    const [table] = markdownToBlocks("| Item | Detail |\n| --- | --- |\n| Apples | 3 \\| 4 |");
+    expect((table!.content as any).headerRows).toBe(1);
+    expect((table!.content as any).rows[1].cells[1][0].text).toBe("3 | 4");
+  });
+
   it("knows a one-paragraph answer", () => {
     expect(isSingleParagraph(markdownToBlocks("Just text."))).toBe(true);
     expect(isSingleParagraph(markdownToBlocks("- a list"))).toBe(false);
@@ -162,6 +178,24 @@ describe("live AI writing", () => {
     writer.discard();
     expect(editor.document.map((b: any) => b.id)).toEqual(["a", "b", "c"]);
     expect(editor.getBlock("b")).toMatchObject({ type: "paragraph", content: [] });
+  });
+
+  it("replacing a whole paragraph with a list leaves no empty paragraph behind", () => {
+    const editor = create();
+    const writer = new LiveWriter({
+      editor,
+      awareness: null,
+      target: { kind: "selection", from: 3, to: 9, blockIds: ["a"], whole: false, text: "Before" },
+    });
+    writer.write("- one\n- two");
+    writer.keep("replace");
+    expect(editor.document.map((b: any) => b.type)).toEqual([
+      "bulletListItem",
+      "bulletListItem",
+      "paragraph",
+      "paragraph",
+    ]);
+    expect(editor.getBlock("a")).toBeUndefined();
   });
 
   it("writes a rewrite under the selection and replaces the original on Replace", () => {

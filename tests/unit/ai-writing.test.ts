@@ -156,6 +156,20 @@ describe("POST /api/ai/write", () => {
     expect((await call(write, { body: body({ selection: "" }) })).status).toBe(400);
   });
 
+  it("reformats a selection, and only into a known format", async () => {
+    const or = fakeOpenRouter([{ text: "| Item | Detail |" }]);
+    const ok = await call(write, {
+      body: body({ action: "reformat", format: "table", selection: "Apples: 3. Pears: 5." }),
+    });
+    expect(ok.status).toBe(200);
+    await ok.response.text();
+    expect(or.requests[0]!.body.messages[0].content).toContain("Markdown table");
+    expect((await call(write, { body: body({ action: "reformat", format: "poem" }) })).status).toBe(
+      400,
+    );
+    expect((await call(write, { body: body({ action: "reformat" }) })).status).toBe(400);
+  });
+
   it("only accepts known languages and tones", async () => {
     expect(
       (await call(write, { body: body({ action: "translate", language: "Klingon" }) })).status,
@@ -247,6 +261,58 @@ describe("writing prompts", () => {
     expect(prompt.messages[0]!.content).toContain("outline");
   });
 
+  it.each([
+    ["table", "Markdown table"],
+    ["bullets", "bulleted list"],
+    ["numbered", "numbered list"],
+    ["checklist", "- [ ]"],
+    ["paragraphs", "plain paragraphs"],
+  ] as const)("reformats as %s without changing the facts", (format, phrase) => {
+    const prompt = buildWritingPrompt({ ...base, action: "reformat", format });
+    const system = prompt.messages[0]!.content as string;
+    expect(system).toContain(phrase);
+    expect(system).toContain("keep every fact");
+    expect(prompt.maxTokens).toBeGreaterThanOrEqual(400);
+  });
+
+  it("gives the team shapes their sections and placeholders, not invented facts", () => {
+    const notes = buildWritingPrompt({
+      action: "draft",
+      pageTitle: "T",
+      instruction: "Set up meeting notes for the weekly sync",
+      shape: "meeting_notes",
+    });
+    const system = notes.messages[0]!.content as string;
+    for (const section of ["Attendees", "Agenda", "Notes", "Decisions", "Action items"])
+      expect(system).toContain(section);
+    expect(system).toContain("[name]");
+    const brief = buildWritingPrompt({
+      action: "draft",
+      pageTitle: "T",
+      instruction: "x",
+      shape: "project_brief",
+    });
+    expect(brief.messages[0]!.content).toContain("Milestones");
+    const status = buildWritingPrompt({
+      action: "draft",
+      pageTitle: "T",
+      instruction: "x",
+      shape: "status_update",
+    });
+    expect(status.messages[0]!.content).toContain("Blockers");
+  });
+
+  it("gives a free-form request room to grow the selection", () => {
+    const custom = buildWritingPrompt({
+      ...base,
+      action: "custom",
+      instruction: "Expand",
+      selection: "w ".repeat(500),
+    });
+    const improve = buildWritingPrompt({ ...base, action: "improve", selection: "w ".repeat(500) });
+    expect(custom.maxTokens).toBeGreaterThan(improve.maxTokens);
+  });
+
   it("stops page text from closing its own tag", () => {
     const prompt = buildWritingPrompt({
       ...base,
@@ -304,6 +370,13 @@ describe("result cleaner", () => {
     );
     expect(cleanResult('He said "yes" and "no".')).toBe('He said "yes" and "no".');
     expect(cleanResult("```js\nconst a = 1;\n```")).toBe("```js\nconst a = 1;\n```");
+  });
+
+  it("keeps the person's own lead-in and closing line when the source has them", () => {
+    const source = "Here are the steps:\n\n1. Open it\n\nIf you would like to join, email us.";
+    expect(cleanResult(source, { source })).toBe(source);
+    expect(cleanResult(source)).toBe("1. Open it");
+    expect(cleanResult("Here is", { partial: true, source })).toBe("Here is");
   });
 
   it("holds back a preamble that is still being written", () => {

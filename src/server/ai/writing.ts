@@ -1,4 +1,5 @@
 import {
+  type Format,
   INSERTS_BELOW,
   type Language,
   MAX_CONTEXT_CHARS,
@@ -41,6 +42,7 @@ export type WritingInput = {
   instruction?: string;
   tone?: Tone;
   language?: Language;
+  format?: Format;
   shape?: Shape;
   /** The unaccepted result being reworked (refine). */
   previous?: string;
@@ -92,6 +94,34 @@ const DRAFT_RULES = `Rules:
 - Write in the language of the request.
 - Do not invent specific facts, names, numbers or links. Where a detail is needed but unknown, leave a short placeholder in square brackets, like [date].`;
 
+/** What "Reformat" asks for, one precise instruction per format. */
+const FORMAT_TASKS: Record<Format, string> = {
+  table:
+    "a Markdown table. Choose columns that fit the material (for example item, detail, owner, date) and give the first row clear header names; one row per item, every fact from the selection in a cell, each cell short. Write rows as | a | b |, with a | --- | --- | divider under the header, and escape any | inside a cell as \\|. If the material has no natural columns, use two: Item and Detail. Put nothing before or after the table",
+  bullets:
+    "a bulleted list: one point per line, each starting with - . Split long sentences into separate points, and nest sub-points under the point they belong to by indenting two spaces",
+  numbered:
+    "a numbered list: one step or point per line, written 1. 2. 3. and so on, in the order the material gives them. Split long sentences into separate items",
+  checklist:
+    "a checklist of to-dos: one task per line, each written - [ ] followed by the task, starting with a verb where the text allows. Keep an item already marked done as - [x]",
+  paragraphs:
+    "plain paragraphs: turn any list or table into flowing sentences, grouped by topic, with a blank line between paragraphs. Use no bullets, tables or headings",
+};
+
+/**
+ * The skeleton of the team-page shapes. The request says what the page is about; these say how
+ * it is laid out, and that anything the request does not give stays a [placeholder] for the
+ * person to fill in rather than something the model made up.
+ */
+const SHAPE_GUIDES: Partial<Record<Shape, string>> = {
+  meeting_notes:
+    "Use these sections as short headings, in this order: Attendees, Agenda, Notes, Decisions, Action items. Attendees is a bulleted list of [name] placeholders unless the request names people. Agenda is a numbered list of topics, taken from the request where it gives any and [topic] placeholders where it does not. Notes has a sub-bullet space under each agenda topic to fill in. Decisions is a bulleted list with one [decision] placeholder. Action items is a to-do list: - [ ] [task] — [owner], [due date]. Put the date and time in a line under the title, as [date]. Do not write what was said or decided: the person fills that in.",
+  project_brief:
+    "Use these sections as short headings, in this order: Goal, Background, Scope, Milestones, Risks. Goal is one or two sentences. Background is a short paragraph. Scope has two bulleted lists, In scope and Out of scope. Milestones is a table with the columns Milestone, Owner and Target date. Risks is a table with the columns Risk, Likelihood and Mitigation. Take what the request tells you; every other detail (owners, dates, figures, names) is a [placeholder].",
+  status_update:
+    "Use these sections as short headings, in this order: Progress, Next, Blockers. Start with a one-line summary of where things stand and the date it covers. Progress and Next are bulleted lists, one line each. Blockers is a bulleted list, each with who could unblock it as [owner]; if the request mentions none, write a single line: None at the moment. Take what the request tells you; every other detail is a [placeholder].",
+};
+
 const ROLE = "You are the writing assistant inside Easel, a workspace where people write pages.";
 
 /** The task line for each action. */
@@ -111,6 +141,8 @@ function task(input: WritingInput): string {
       return `Rewrite the selection in a ${TONE_LABELS[input.tone ?? "professional"].toLowerCase()} tone. Keep the meaning, the facts and roughly the length.`;
     case "translate":
       return `Translate the selection into ${input.language ?? "English"}. Keep the formatting, names and anything in code exactly as they are.`;
+    case "reformat":
+      return `Reformat the selection as ${FORMAT_TASKS[input.format ?? "paragraphs"]}. Only the layout changes: keep every fact, name, number, date and link, keep the wording as close to the original as the new layout allows, and add nothing. Do not summarise.`;
     case "explain":
       return "Explain the selection in plain words for someone reading the page: what it means, and any term or reference that needs it. A short paragraph or a few bullets.";
     case "summarize":
@@ -122,9 +154,14 @@ function task(input: WritingInput): string {
     case "continue":
       return "Continue the text from where it stops, in the same voice, tense and format, as the next one to three sentences or the next few list items. Do not repeat what is already there.";
     case "draft": {
-      const shape = input.shape ? SHAPE_LABELS[input.shape].label.toLowerCase() : null;
+      const shape = input.shape
+        ? input.shape === "meeting_notes"
+          ? "set of meeting notes"
+          : SHAPE_LABELS[input.shape].label.toLowerCase()
+        : null;
+      const guide = input.shape ? SHAPE_GUIDES[input.shape] : undefined;
       return shape
-        ? `Write a ${shape} for this request.`
+        ? `Write a ${shape} for this request.${guide ? ` ${guide}` : ""}`
         : "Write what the request asks for, ready to sit on the page.";
     }
     case "summarize_page":
@@ -145,8 +182,14 @@ function budget(input: WritingInput): { maxTokens: number; temperature: number }
     case "fix":
     case "simplify":
     case "tone":
-    case "custom":
       return { maxTokens: clamp(source * 1.4 + 120, 256, 6000), temperature: 0.4 };
+    // "Expand this into…", "turn this into an email": a request may ask for much more than the
+    // selection holds, so it gets the room "Make longer" has.
+    case "custom":
+      return { maxTokens: clamp(source * 2.4 + 300, 400, 6000), temperature: 0.4 };
+    // Table pipes, dividers and list markers add tokens the original did not have.
+    case "reformat":
+      return { maxTokens: clamp(source * 2 + 250, 400, 6000), temperature: 0.2 };
     case "shorter":
       return { maxTokens: clamp(source + 80, 200, 5000), temperature: 0.4 };
     case "longer":
@@ -181,6 +224,7 @@ export const needsSelection = (action: WritingAction): boolean =>
     "simplify",
     "tone",
     "translate",
+    "reformat",
     "explain",
     "summarize",
     "action_items",

@@ -1,4 +1,5 @@
 import {
+  FORMATS,
   LANGUAGES,
   MAX_INSTRUCTION_CHARS,
   MAX_SELECTION_CHARS,
@@ -46,6 +47,7 @@ const body = z.object({
   previous: text(MAX_SELECTION_CHARS * 2),
   tone: z.enum(TONES).optional(),
   language: z.enum(LANGUAGES).optional(),
+  format: z.enum(FORMATS).optional(),
   shape: z.enum(SHAPES).optional(),
   today: z.string().max(40).optional(),
 });
@@ -59,6 +61,7 @@ export const POST = route(async (request) => {
 
   if (needsSelection(input.action) && !input.selection?.trim())
     throw badRequest("Select some text first");
+  if (input.action === "reformat" && !input.format) throw badRequest("Choose a format first");
   if (needsInstruction(input.action) && !input.instruction?.trim())
     throw badRequest("Say what you would like AI to write");
   if (input.action === "refine" && !input.previous?.trim())

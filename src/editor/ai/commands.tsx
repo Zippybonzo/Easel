@@ -1,5 +1,7 @@
 import { AiMark } from "@/ui/ai";
 import {
+  Activity,
+  AlignLeft,
   CalendarDays,
   CheckCheck,
   ChevronsDownUp,
@@ -7,7 +9,9 @@ import {
   Columns2,
   Globe,
   ImagePlus,
+  List,
   ListChecks,
+  ListOrdered,
   ListTree,
   type LucideIcon,
   Mail,
@@ -17,12 +21,18 @@ import {
   Newspaper,
   PenLine,
   ScrollText,
+  Table2,
+  Target,
   Type,
+  Users,
   Wand2,
   Zap,
 } from "@/ui/icons";
 import type { ReactNode } from "react";
 import {
+  FORMATS,
+  FORMAT_LABELS,
+  type Format,
   LANGUAGES,
   type Language,
   SHAPES,
@@ -49,7 +59,7 @@ export type Command = {
   /** Runs at once. */
   run?: RunSpec;
   /** Opens a submenu. */
-  submenu?: "tone" | "translate";
+  submenu?: "tone" | "translate" | "reformat";
   /** Fills the prompt and waits for the rest ("Write a blog post about "). */
   lead?: { text: string; shape: Shape };
   /** Anything that is not a writing action. */
@@ -129,6 +139,25 @@ export function selectionCommands(context: Pick<MenuContext, "agent">): Command[
       submenu: "translate",
     },
     {
+      key: "reformat",
+      label: "Reformat",
+      group: edit,
+      icon: i(Table2),
+      aliases: [
+        "format",
+        "convert",
+        "turn into",
+        "table",
+        "list",
+        "bullets",
+        "numbered",
+        "checklist",
+        "to-do",
+        "paragraphs",
+      ],
+      submenu: "reformat",
+    },
+    {
       key: "explain",
       label: "Explain this",
       group: understand,
@@ -172,6 +201,9 @@ const SHAPE_ICONS: Record<Shape, LucideIcon> = {
   agenda: CalendarDays,
   pros_cons: Columns2,
   email: Mail,
+  meeting_notes: Users,
+  project_brief: Target,
+  status_update: Activity,
 };
 
 export function caretCommands(context: MenuContext): Command[] {
@@ -240,6 +272,24 @@ export function toneCommands(): Command[] {
     group: "Change tone",
     icon: i(MessageSquare),
     run: { action: "tone", tone },
+  }));
+}
+
+const FORMAT_ICONS: Record<Format, LucideIcon> = {
+  table: Table2,
+  bullets: List,
+  numbered: ListOrdered,
+  checklist: ListChecks,
+  paragraphs: AlignLeft,
+};
+
+export function reformatCommands(): Command[] {
+  return FORMATS.map((format) => ({
+    key: `format-${format}`,
+    label: FORMAT_LABELS[format],
+    group: "Reformat",
+    icon: i(FORMAT_ICONS[format]),
+    run: { action: "reformat" as const, format },
   }));
 }
 

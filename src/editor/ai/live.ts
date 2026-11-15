@@ -428,7 +428,16 @@ export class LiveWriter {
           editor.insertInlineContent(unmark(written[0].content), { updateSelection: true });
           editor.removeBlocks(present);
           lastId = blockId;
-        } else tr.delete(from, to);
+        } else {
+          tr.delete(from, to);
+          // A list or table that replaced a whole paragraph must not leave an empty one behind.
+          const emptied =
+            block.node.type.name === "blockContainer" &&
+            block.node.firstChild?.type.name === "paragraph" &&
+            block.node.childCount === 1 &&
+            (block.node.firstChild?.content.size ?? 0) === to - from;
+          if (emptied) editor.removeBlocks([blockId]);
+        }
       });
     } finally {
       this.finish();
