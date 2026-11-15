@@ -1,4 +1,4 @@
-import { conflict, notFound } from "@/lib/errors";
+import { badRequest, conflict, notFound } from "@/lib/errors";
 import { newId, slugify } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
@@ -173,6 +173,9 @@ export async function publishPage(
 ) {
   const page = await db().query.pages.findFirst({ where: eq(pages.id, pageId) });
   if (!page?.workspaceId) throw notFound("Page not found");
+  // An agent's page holds what it remembers from working for people: it stays in the workspace.
+  if (page.parentType === "agent")
+    throw badRequest("An agent’s personality and memory page can’t be published to the web.");
   const base = slugify(options.slug || page.title || "page");
   let slug = base;
   let n = 2;

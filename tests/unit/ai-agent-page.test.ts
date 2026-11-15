@@ -21,6 +21,7 @@ const archiveRoute = await import("@app/api/pages/[pageId]/archive/route");
 const restoreRoute = await import("@app/api/pages/[pageId]/restore/route");
 const moveRoute = await import("@app/api/pages/[pageId]/move/route");
 const templateRoute = await import("@app/api/pages/[pageId]/template/route");
+const publishRoute = await import("@app/api/pages/[pageId]/publish/route");
 
 const {
   EASEL_AGENT_KEY,
@@ -384,6 +385,18 @@ describe("an agent's page is not an ordinary page", () => {
     expect(res.status).toBe(400);
     expect(res.body.error?.message ?? res.body.message ?? "").toMatch(/can’t be duplicated/);
     expect(await rows(env, "SELECT id FROM pages WHERE parent_type = 'agent'")).toHaveLength(1);
+  });
+
+  it("can't be published to the web, even by someone with full access", async () => {
+    const id = await makeAgent(USERS.kit);
+    const pageId = await pageOf(id);
+    signIn(USERS.kit);
+    const res = await call(publishRoute.POST, { params: { pageId }, body: {} });
+    expect(res.status).toBe(400);
+    expect(res.body.error?.message ?? "").toMatch(/can’t be published/);
+    expect(
+      await rows(env, "SELECT page_id FROM published_pages WHERE page_id = ?", [pageId]),
+    ).toHaveLength(0);
   });
 
   it("can't become a workspace template or a database", async () => {
