@@ -108,43 +108,69 @@ export function createTypewriter(onText: (text: string) => void): {
 } {
   let pending = "";
   let raf = 0;
-  let settle: (() => void) | null = null;
+  // Every caller of `done()` waits on the same drain; keeping only the latest would leave the
+  // earlier ones waiting for ever.
+  let waiters: (() => void)[] = [];
   const reduced =
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  // A hidden tab gets no animation frames, so nothing would ever drain: write straight through.
+  const hidden = () => typeof document !== "undefined" && document.hidden;
+
+  let flushNow = () => {};
+  // Listens only while there is text waiting, so a finished stream leaves nothing behind.
+  let watching = false;
+  const onVisibility = () => {
+    if (document.hidden && (pending || raf)) flushNow();
+  };
+  const watch = (on: boolean) => {
+    if (typeof document === "undefined" || watching === on) return;
+    watching = on;
+    if (on) document.addEventListener("visibilitychange", onVisibility);
+    else document.removeEventListener("visibilitychange", onVisibility);
+  };
+
+  const settle = () => {
+    watch(false);
+    const waiting = waiters;
+    waiters = [];
+    for (const resolve of waiting) resolve();
+  };
 
   const tick = () => {
     raf = 0;
-    if (!pending) {
-      settle?.();
-      settle = null;
-      return;
-    }
+    if (!pending) return settle();
     // Drain a slice proportional to the backlog: a few characters when keeping up, more when
     // behind, so the text never trails the model by more than a fraction of a second.
-    const take = reduced ? pending.length : Math.max(2, Math.ceil(pending.length / 8));
+    const take = reduced || hidden() ? pending.length : Math.max(2, Math.ceil(pending.length / 8));
     onText(pending.slice(0, take));
     pending = pending.slice(take);
-    raf = requestAnimationFrame(tick);
+    if (pending) raf = requestAnimationFrame(tick);
+    else settle();
   };
+
+  const flush = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    if (pending) onText(pending);
+    pending = "";
+    settle();
+  };
+
+  flushNow = flush;
 
   return {
     push(delta) {
       pending += delta;
+      if (hidden()) return flush();
+      watch(true);
       if (!raf) raf = requestAnimationFrame(tick);
     },
-    flush() {
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
-      if (pending) onText(pending);
-      pending = "";
-      settle?.();
-      settle = null;
-    },
+    flush,
     done() {
       if (!pending && !raf) return Promise.resolve();
       return new Promise<void>((resolve) => {
-        settle = resolve;
+        waiters.push(resolve);
       });
     },
   };

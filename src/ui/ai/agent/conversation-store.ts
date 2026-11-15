@@ -197,6 +197,15 @@ export class Conversation {
     const typewriter = createTypewriter((text) =>
       this.updateLast((turn) => foldEvent(turn, { t: "text", v: text })),
     );
+    // `done()` keeps a single waiter, so every caller shares one promise rather than replacing
+    // each other's (a replaced waiter never resolves).
+    let typing: Promise<void> | null = null;
+    const typed = () => {
+      typing ??= typewriter.done().finally(() => {
+        typing = null;
+      });
+      return typing;
+    };
     // Non-text events wait for the text before them, so a step never jumps ahead of words.
     const pending: AiStreamEvent[] = [];
     let draining = false;
@@ -206,7 +215,7 @@ export class Conversation {
       draining = true;
       while (pending.length) {
         const next = pending.shift() as AiStreamEvent;
-        if (next.t !== "text") await typewriter.done();
+        if (next.t !== "text") await typed();
         if (next.t === "text") typewriter.push(next.v);
         else this.handle(next);
       }
@@ -234,7 +243,8 @@ export class Conversation {
         typewriter.flush();
         this.updateLast((turn) => settleTurn({ ...turn, finish: "cancelled" }), false);
       } else {
-        await typewriter.done();
+        while (draining) await new Promise((r) => setTimeout(r, 16));
+        await typed();
         while (draining) await new Promise((r) => setTimeout(r, 16));
         this.updateLast(
           (turn) => settleTurn(turn.finish ? turn : { ...turn, finish: "stop" }),
