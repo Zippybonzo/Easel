@@ -86,7 +86,7 @@ let agentsInflight: Promise<void> | null = null;
 
 /** The workspace's custom agents the person can use, read once and on the same signals. */
 export function refreshAgents(): Promise<void> {
-  agentsInflight ??= apiGet<{ agents: AgentLite[] }>("/api/ai/agents")
+  agentsInflight ??= apiGet<{ agents: AgentLite[] }>("/api/ai/agents?slim=1")
     .then((r) => {
       agents = (r.agents ?? []).map((a) => ({
         id: a.id,

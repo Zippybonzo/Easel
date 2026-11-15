@@ -7,7 +7,22 @@ import { requireWorkspaceContext } from "@/server/tenancy/context";
 export const GET = route(async (request) => {
   const ctx = await requireWorkspaceContext();
   const ai = await requireAi(ctx, "customAgents");
-  const archived = new URL(request.url).searchParams.get("archived") === "1";
+  const params = new URL(request.url).searchParams;
+  const archived = params.get("archived") === "1";
+  // `?slim=1` is the sidebar's list: one indexed read, no run history and no creators.
+  if (params.get("slim") === "1") {
+    const agents = await listAgents(ctx, { ai, archived });
+    return json({
+      agents: agents.map((a) => ({
+        id: a.id,
+        name: a.name,
+        icon: a.icon,
+        enabled: a.enabled,
+        visibility: a.visibility,
+        canEdit: a.canEdit,
+      })),
+    });
+  }
   return json({ agents: await listAgents(ctx, { ai, archived, withLastRun: true }) });
 });
 
