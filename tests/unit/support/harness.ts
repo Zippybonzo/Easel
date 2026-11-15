@@ -1,5 +1,6 @@
 import { localClear } from "@/server/cache/local";
 import { type EaselEnv, setEnvOverride } from "@/server/cf";
+import { clearLocalRateLimits } from "@/server/rate-limit";
 import { type TestD1, createD1 } from "./d1";
 import { setRequestCookies, setRequestHeaders } from "./next-headers";
 
@@ -118,6 +119,7 @@ export function installTestEnv(): TestEnv {
   } as unknown as TestEnv;
   setEnvOverride(env);
   localClear();
+  clearLocalRateLimits();
   seedWorkspaceSync(env, DEFAULT_WORKSPACE, { isDefault: true, slug: "easel" });
   signIn(null);
   return env;

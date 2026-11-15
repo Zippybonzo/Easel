@@ -34,6 +34,15 @@ function pruneBuckets(now: number): void {
   }
 }
 
+/**
+ * Forgets every isolate-local count. For tests: each starts with fresh allowances, rather than
+ * whatever earlier tests in the same file spent within the last window (which made a limit trip
+ * or not depending on how fast the machine ran them).
+ */
+export function clearLocalRateLimits(): void {
+  buckets.clear();
+}
+
 function localRateLimit(key: string, limit: number, windowSeconds: number): RateLimitResult {
   const now = Date.now();
   const bucket = buckets.get(key);

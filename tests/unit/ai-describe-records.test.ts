@@ -766,7 +766,6 @@ describe("databases", () => {
     });
 
     it("rate-limits", async () => {
-      // Someone else's allowance: the limit is per person and shared by the whole file.
       signIn("ada");
       let last = 0;
       for (let i = 0; i < 21; i++) last = (await make([{ Name: `R${i}` }])).status;
