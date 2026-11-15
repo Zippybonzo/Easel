@@ -16,7 +16,7 @@ import type { AiSettingsData, SaveAi } from "./use-ai-settings";
  */
 function ModelListField({
   granted,
-  value,
+  value: saved,
   onChange,
   label,
   allLabel,
@@ -28,6 +28,14 @@ function ModelListField({
   allLabel: string;
 }) {
   const [query, setQuery] = useState("");
+  // Ids the platform has since stopped granting (or that cannot run agents) are still in the
+  // saved list until the next save. The server ignores them, so the screen must too: counting
+  // them would show "3 of 2 selected", and a list of only stale ids would read as "Only these"
+  // with nothing ticked while every model is in fact offered.
+  const value = useMemo(
+    () => saved.filter((id) => granted.some((m) => m.id === id)),
+    [saved, granted],
+  );
   const all = value.length === 0;
   const chosen = new Set(value);
   const q = query.trim().toLowerCase();
@@ -167,7 +175,8 @@ export function ModelsSettings({ data, save }: { data: AiSettingsData; save: Sav
   const { grant, settings } = data;
   const m = settings.models;
   const granted = grant.models;
-  const toolCapable = useMemo(() => granted.filter((x) => x.tools && !x.imageOut), [granted]);
+  // The same list the server offers when nothing is narrowed, so "All" and "Only these" agree.
+  const toolCapable = useMemo(() => agentModels(grant, []), [grant]);
   const agentOffered = useMemo(() => agentModels(grant, m.agent), [grant, m.agent]);
   const customOffered = useMemo(() => agentModels(grant, m.customAgents), [grant, m.customAgents]);
   const textModels = useMemo(() => granted.filter((x) => !x.imageOut), [granted]);

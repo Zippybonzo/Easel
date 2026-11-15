@@ -10,6 +10,7 @@ import { ArrowDown, ArrowUp } from "@/ui/icons";
 import { type ReactNode, useMemo, useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { SettingsEmpty, SettingsTabs } from "../primitives";
+import { remainderOf } from "./usage-logic";
 
 /**
  * The credits and usage dashboard: totals, a spend-per-day chart and breakdowns by feature,
@@ -152,6 +153,11 @@ export function UsageReport({
   const empty = totals.requests === 0;
 
   const rows: Row[] = useMemo(() => {
+    // The rest of the total that a table leaves out gets a row of its own (see `remainderOf`).
+    const withRest = (list: Row[], name: string): Row[] => {
+      const rest = remainderOf(list, summary.totals);
+      return rest ? [...list, { ...rest, key: "__rest", name }] : list;
+    };
     switch (dimension) {
       case "kind":
         return summary.byKind.map((r) => ({
@@ -160,25 +166,34 @@ export function UsageReport({
           name: AI_USAGE_KIND_LABELS[r.kind as AiUsageKind] ?? r.kind,
         }));
       case "model":
-        return summary.byModel.map((r) => ({
-          ...r,
-          key: r.model,
-          name: modelName(r.model),
-          sub: r.model,
-        }));
+        return withRest(
+          summary.byModel.map((r) => ({
+            ...r,
+            key: r.model,
+            name: modelName(r.model),
+            sub: r.model,
+          })),
+          "Other models",
+        );
       case "user":
-        return summary.byUser.map((r) => ({
-          ...r,
-          key: r.userId,
-          name: r.name ?? "Former member",
-          avatar: { name: r.name ?? "?", src: r.avatarUrl, id: r.userId },
-        }));
+        return withRest(
+          summary.byUser.map((r) => ({
+            ...r,
+            key: r.userId,
+            name: r.name ?? "Former member",
+            avatar: { name: r.name ?? "?", src: r.avatarUrl, id: r.userId },
+          })),
+          "Automated runs",
+        );
       case "agent":
-        return summary.byAgent.map((r) => ({
-          ...r,
-          key: r.agentId,
-          name: r.name ?? "Deleted agent",
-        }));
+        return withRest(
+          summary.byAgent.map((r) => ({
+            ...r,
+            key: r.agentId,
+            name: r.name ?? "Deleted agent",
+          })),
+          "Easel Agent and other features",
+        );
     }
   }, [dimension, summary, modelName]);
 
@@ -215,7 +230,6 @@ export function UsageReport({
               : { key, dir: key === "name" ? "asc" : "desc" },
           )
         }
-        aria-sort={on ? (sort.dir === "desc" ? "descending" : "ascending") : "none"}
         className={cn(
           "easel-hover flex h-6 items-center gap-0.5 rounded-[6px] px-1 text-[12px] font-medium outline-none hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]",
           align === "right" && "ml-auto",
@@ -227,6 +241,9 @@ export function UsageReport({
       </button>
     );
   };
+
+  const ariaSort = (key: SortKey) =>
+    sort.key === key ? (sort.dir === "desc" ? "descending" : "ascending") : "none";
 
   const counts = {
     kind: summary.byKind.length,
@@ -241,12 +258,12 @@ export function UsageReport({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <SettingsTabs label="Date range" value={range} onChange={onRange} tabs={USAGE_RANGES} />
           <span className="text-[12px] text-[var(--text-tertiary)]">
-            {shortDay(summary.from)} to {shortDay(summary.to)}
+            {shortDay(summary.from)} to {shortDay(summary.to)} · days are UTC
           </span>
         </div>
       ) : (
         <div className="mb-3 text-[12px] text-[var(--text-tertiary)]">
-          {rangeLabel} · {shortDay(summary.from)} to {shortDay(summary.to)}
+          {rangeLabel} · {shortDay(summary.from)} to {shortDay(summary.to)} · days are UTC
         </div>
       )}
 
@@ -309,16 +326,28 @@ export function UsageReport({
             {sorted.length ? (
               <div className="easel-settings-table" role="table" aria-label="Usage breakdown">
                 <div data-head className="gap-3" role="row">
-                  <span className="min-w-0 flex-1" role="columnheader">
+                  <span className="min-w-0 flex-1" role="columnheader" aria-sort={ariaSort("name")}>
                     {head("name", "Name", "left")}
                   </span>
-                  <span className="hidden w-[72px] text-right sm:block" role="columnheader">
+                  <span
+                    className="hidden w-[72px] text-right sm:block"
+                    role="columnheader"
+                    aria-sort={ariaSort("requests")}
+                  >
                     {head("requests", "Requests", "right")}
                   </span>
-                  <span className="hidden w-[64px] text-right sm:block" role="columnheader">
+                  <span
+                    className="hidden w-[64px] text-right sm:block"
+                    role="columnheader"
+                    aria-sort={ariaSort("tokens")}
+                  >
                     {head("tokens", "Tokens", "right")}
                   </span>
-                  <span className="w-[72px] text-right" role="columnheader">
+                  <span
+                    className="w-[72px] text-right"
+                    role="columnheader"
+                    aria-sort={ariaSort("costMicros")}
+                  >
                     {head("costMicros", "Credits", "right")}
                   </span>
                   <span className="hidden w-[116px] sm:block" role="columnheader">

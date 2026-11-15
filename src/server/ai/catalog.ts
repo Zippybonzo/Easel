@@ -28,6 +28,13 @@ const perMillion = (raw: unknown): number => {
   return Number((n * 1_000_000).toPrecision(6));
 };
 
+/** A price the list actually states: a number, or a numeric string, that is not negative. */
+const knownPrice = (raw: unknown): boolean =>
+  (typeof raw === "string" || typeof raw === "number") &&
+  raw !== "" &&
+  Number.isFinite(Number(raw)) &&
+  Number(raw) >= 0;
+
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 
@@ -74,7 +81,16 @@ export function slimModel(raw: unknown): AiCatalogModel | null {
     imageTokenPrice,
     cacheReadPrice: m.pricing?.input_cache_read ? perMillion(m.pricing.input_cache_read) : null,
     webSearchPrice: m.pricing?.web_search ? Number(m.pricing.web_search) || null : null,
-    free: m.id.endsWith(":free") || (promptPrice === 0 && completionPrice === 0 && !imagePrice),
+    // Free means the list says so: a ":free" id, or prices that are stated and zero. A model
+    // whose entry has no pricing, or a negative one (OpenRouter's "-1" for variable pricing), is
+    // of unknown cost and is never offered as free.
+    free:
+      m.id.endsWith(":free") ||
+      (knownPrice(m.pricing?.prompt) &&
+        knownPrice(m.pricing?.completion) &&
+        promptPrice === 0 &&
+        completionPrice === 0 &&
+        !imagePrice),
     tools: params.includes("tools"),
     vision: input.includes("image"),
     reasoning: params.includes("reasoning") || params.includes("include_reasoning"),

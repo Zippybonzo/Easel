@@ -72,6 +72,8 @@ export function formatTokenPrice(perMillion: number): string {
   if (perMillion >= 1) return `$${usd(perMillion, 2)}`;
   if (perMillion >= 0.01)
     return `$${usd(perMillion, perMillion * 100 === Math.round(perMillion * 100) ? 2 : 3)}`;
+  // Below a hundredth of a cent, four places would print a real price as "$0.0000".
+  if (perMillion < 0.0001) return "<$0.0001";
   return `$${usd(perMillion, 4)}`;
 }
 
@@ -81,6 +83,8 @@ export function formatContext(tokens: number): string {
     const m = tokens / 1_000_000;
     return `${Number.isInteger(m) ? m : m.toFixed(1).replace(/\.0$/, "")}M`;
   }
+  // 999,500 tokens would round to "1000K": say "1M" instead.
+  if (tokens >= 999_500) return "1M";
   if (tokens >= 1000) return `${Math.round(tokens / 1000)}K`;
   return String(tokens);
 }
@@ -103,6 +107,8 @@ export function formatCredits(micros: number): string {
 export function formatTokens(n: number): string {
   if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 999_950_000) return "1.0B";
+  if (n >= 999_500) return "1.0M";
   if (n >= 10_000) return `${Math.round(n / 1000)}K`;
   if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
   return String(n);

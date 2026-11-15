@@ -20,7 +20,9 @@ export function SpendMeter({
         <span className="text-[var(--text-tertiary)]"> · no limit</span>
       </span>
     );
-  const ratio = budgetMicros > 0 ? spendMicros / budgetMicros : spendMicros > 0 ? 1 : 0;
+  // A budget of nothing blocks AI from the first call (the server pauses at spend >= budget), so
+  // it reads as used up even before anything has been spent.
+  const ratio = budgetMicros > 0 ? spendMicros / budgetMicros : 1;
   const pct = Math.min(100, Math.round(ratio * 100));
   const state = ratio >= 1 ? "over" : ratio >= 0.8 ? "near" : "ok";
   return (
@@ -39,7 +41,7 @@ export function SpendMeter({
               state === "over" && "text-[var(--danger-text)]",
             )}
           >
-            {state === "over" ? "Budget used up" : `${pct}%`}
+            {budgetMicros === 0 ? "AI paused" : state === "over" ? "Budget used up" : `${pct}%`}
           </span>
         )}
       </div>

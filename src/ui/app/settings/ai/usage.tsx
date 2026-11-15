@@ -17,8 +17,12 @@ export function UsageSettings({ data }: { data: AiSettingsData }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const cache = useRef(new Map<UsageRangeKey, Loaded>());
+  const request = useRef(0);
 
   const load = useCallback((next: UsageRangeKey) => {
+    // Only the newest request may show its answer: with a slow 90-day query still out, picking
+    // 7 days must not be overwritten when it finally lands.
+    const ticket = ++request.current;
     const hit = cache.current.get(next);
     if (hit) {
       setSummary(hit);
@@ -31,10 +35,15 @@ export function UsageSettings({ data }: { data: AiSettingsData }) {
     apiGet<Loaded>(`/api/workspace/ai/usage?range=${next}`)
       .then((res) => {
         cache.current.set(next, res);
-        setSummary(res);
+        if (ticket === request.current) setSummary(res);
       })
-      .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load usage."))
-      .finally(() => setLoading(false));
+      .catch((e) => {
+        if (ticket === request.current)
+          setError(e instanceof ApiError ? e.message : "Could not load usage.");
+      })
+      .finally(() => {
+        if (ticket === request.current) setLoading(false);
+      });
   }, []);
   useEffect(() => load(range), [load, range]);
 
@@ -60,6 +69,14 @@ export function UsageSettings({ data }: { data: AiSettingsData }) {
           style={{ opacity: loading ? 0.55 : 1 }}
           aria-busy={loading}
         >
+          {error ? (
+            <p role="alert" className="mb-3 text-[13px] text-[var(--danger-text)]">
+              {error}{" "}
+              <button type="button" className="underline" onClick={() => load(range)}>
+                Try again
+              </button>
+            </p>
+          ) : null}
           <UsageReport
             summary={summary}
             range={range}

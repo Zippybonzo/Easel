@@ -392,6 +392,15 @@ describe("usage and activity", () => {
     expect((await listAiActions({ ...ctx, agentId: "easel" })).rows).toHaveLength(6);
   });
 
+  it("refuses a cursor that does not parse instead of answering with page one again", async () => {
+    await action("c1", "2026-03-01T10:00:00.000Z");
+    const ctx = { workspaceId: DEFAULT_WORKSPACE, viewer: { id: "ada" } as any };
+    for (const cursor of ["nonsense", "|x", "2026-03-01T10:00:00.000Z|", "not-a-date|c1", "a|b|c"])
+      await expect(listAiActions({ ...ctx, cursor })).rejects.toMatchObject({
+        code: "bad_request",
+      });
+  });
+
   it("links a target only when the viewer can open it", async () => {
     await seedPage(env, "page-open", { parentType: "workspace_private", createdBy: "ada" } as any);
     await seedPage(env, "page-hidden", {

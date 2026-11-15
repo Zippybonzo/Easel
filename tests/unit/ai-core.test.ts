@@ -59,6 +59,15 @@ describe("catalog slimmer", () => {
     );
   });
 
+  it("never calls a model free when its list entry states no usable price", () => {
+    const free = (pricing: unknown) => slimModel(raw({ id: "acme/z", pricing }))!.free;
+    expect(free(undefined)).toBe(false);
+    expect(free({})).toBe(false);
+    // OpenRouter's "-1" means the price varies per request.
+    expect(free({ prompt: "-1", completion: "-1" })).toBe(false);
+    expect(free({ prompt: "0", completion: "0" })).toBe(true);
+  });
+
   it("recognises image models and image input", () => {
     const image = slimModel(
       raw({

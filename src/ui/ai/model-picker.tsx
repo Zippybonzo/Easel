@@ -5,7 +5,7 @@ import type { AiModelRef } from "@/ai/types";
 import { cn } from "@/lib/cn";
 import { Check, ChevronDown, Search } from "@/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { PriceTag, ProviderGlyph, modelSpecLine } from "./parts";
 
 /**
@@ -50,7 +50,11 @@ export function ModelPicker({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const uid = useId();
   const selected = models.find((m) => m.id === value) ?? null;
+  // A value that is no longer offered (a model dropped from the grant or the shortlist) reads as
+  // the default, which is what the server does with it, so that row is the ticked one.
+  const current = selected?.id ?? null;
   const searchable = models.length > 7;
 
   const rows = useMemo(() => {
@@ -84,7 +88,7 @@ export function ModelPicker({
   useEffect(() => {
     if (!open) return;
     setQuery("");
-    const index = flat.findIndex((m) => (m?.id ?? null) === value);
+    const index = flat.findIndex((m) => (m?.id ?? null) === current);
     setActive(Math.max(0, index));
   }, [open]);
 
@@ -140,10 +144,11 @@ export function ModelPicker({
   const row = (model: AiModelRef | null) => {
     index++;
     const i = index;
-    const isSelected = (model?.id ?? null) === value;
+    const isSelected = (model?.id ?? null) === current;
     return (
       <div
         key={model?.id ?? "__default"}
+        id={`${uid}-${i}`}
         role="option"
         aria-selected={isSelected}
         data-index={i}
@@ -210,14 +215,22 @@ export function ModelPicker({
               }}
               placeholder="Search models"
               aria-label="Search models"
+              aria-controls={`${uid}-list`}
+              aria-activedescendant={
+                flat.length ? `${uid}-${Math.min(active, flat.length - 1)}` : undefined
+              }
               className="min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)]"
             />
           </div>
         ) : null}
         <div
           ref={listRef}
+          id={`${uid}-list`}
           role="listbox"
           aria-label={ariaLabel}
+          aria-activedescendant={
+            !searchable && flat.length ? `${uid}-${Math.min(active, flat.length - 1)}` : undefined
+          }
           tabIndex={searchable ? -1 : 0}
           className="easel-scroll max-h-[340px] overflow-y-auto p-1 outline-none"
         >

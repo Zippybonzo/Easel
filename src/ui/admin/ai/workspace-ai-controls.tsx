@@ -111,7 +111,9 @@ export function WorkspaceAiControls({
   };
 
   const models = grant.models;
-  const noTools = models.length > 0 && !models.some((m) => m.tools && !m.imageOut);
+  const noTools = models.length > 0 && !models.some((m) => m.tools);
+  const overBudget =
+    grant.monthlyBudgetMicros !== null && data.spendMicros >= grant.monthlyBudgetMicros;
   const names = useMemo(() => new Map(models.map((m) => [m.id, m.name])), [models]);
   const usage = data.usage;
 
@@ -142,9 +144,13 @@ export function WorkspaceAiControls({
             label="AI in this workspace"
             htmlFor="ws-ai-enabled"
             hint={
-              grant.enabled
-                ? "Members can use AI, within what its admins allow."
-                : "Switched off. Nobody here sees any AI."
+              !grant.enabled
+                ? "Switched off. Nobody here sees any AI."
+                : !models.length
+                  ? "Switched on, but no models are chosen, so nobody can use AI yet. Choose some below."
+                  : overBudget
+                    ? "Switched on, but paused: this month’s budget is used up."
+                    : "Members can use AI, within what its admins allow."
             }
           >
             <Switch id="ws-ai-enabled" checked={grant.enabled} onCheckedChange={setEnabled} />
