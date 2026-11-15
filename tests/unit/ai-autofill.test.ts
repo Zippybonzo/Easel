@@ -21,12 +21,15 @@ const { localClear } = await import("@/server/cache/local");
 const {
   aiProperties,
   autoAutofillDatabases,
+  autofillRow,
+  autofillRows,
   handleAutofillJob,
   noteRowChanged,
   rowContext,
   toPropertyValue,
   valueAsText,
 } = await import("@/server/ai/autofill");
+const { normaliseAiDate, parseAiBool, parseAiNumber } = await import("@/ai/coerce");
 const { POST: autofill } = await import("@app/api/ai/autofill/route");
 const { POST: formula } = await import("@app/api/ai/formula/route");
 const { PATCH: patchProperty } = await import("@app/api/properties/[propertyId]/route");
@@ -74,6 +77,8 @@ const cellOf = async (pageId: string, propertyId: string) => {
   );
   return found[0]?.value_json ? JSON.parse(found[0].value_json) : null;
 };
+
+const plainToInlineText = (text: string) => [{ type: "text", text, styles: {} }];
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -236,7 +241,8 @@ describe("what the model reads and writes", () => {
       end: null,
       hasTime: false,
     });
-    expect(toPropertyValue(as("number"), "12")).toBeUndefined();
+    expect(toPropertyValue(as("number"), "twelve")).toBeUndefined();
+    expect(toPropertyValue(as("number"), Number.NaN)).toBeUndefined();
     expect(toPropertyValue(as("number"), 12)).toBe(12);
     expect(toPropertyValue(as("url"), "javascript:alert(1)")).toBeUndefined();
     expect(toPropertyValue(as("url"), "https://example.com/a")).toBe("https://example.com/a");
@@ -417,6 +423,24 @@ describe("POST /api/ai/formula", () => {
     expect(sent[0]!.body.messages[0].content).toContain('"Summary" (text');
   });
 
+  it("tells the model why the current formula is broken, and lists argument types", async () => {
+    fakeJson([{ formula: 'length(prop("Summary"))', explanation: "The length." }]);
+    const res = await call(formula, {
+      body: { databaseId: db, request: "fix it", current: '= prop("Nope") +' },
+    });
+    expect(res.status).toBe(200);
+    const user = sent[0]!.body.messages[1].content as string;
+    expect(user).toContain('Current formula:\n= prop("Nope") +');
+    expect(user).toContain("It does not compile:");
+    expect(sent[0]!.body.messages[0].content).toMatch(/\nif\(boolean, any, any\)/);
+  });
+
+  it("strips a spreadsheet-style leading equals sign", async () => {
+    fakeJson([{ formula: '= length(prop("Summary"))', explanation: "x" }]);
+    const res = await call(formula, { body: { databaseId: db, request: "length of summary" } });
+    expect(res.body.formula).toBe('length(prop("Summary"))');
+  });
+
   it("gives a calm error when the model never produces a valid formula", async () => {
     fakeJson([
       { formula: "((", explanation: "" },
@@ -433,5 +457,181 @@ describe("POST /api/ai/formula", () => {
     const res = await call(formula, { body: { databaseId: db, request: "count the tags" } });
     expect(res.status).toBe(403);
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe("reading what a model wrote", () => {
+  it("normalises dates that cannot be misread and drops the rest", () => {
+    expect(normaliseAiDate("2026-03-01")).toBe("2026-03-01");
+    expect(normaliseAiDate("2026-3-1")).toBe("2026-03-01");
+    expect(normaliseAiDate("2026/03/01")).toBe("2026-03-01");
+    expect(normaliseAiDate("2026-03-01T23:30:00-08:00")).toBe("2026-03-01");
+    expect(normaliseAiDate("March 3, 2026")).toBe("2026-03-03");
+    expect(normaliseAiDate("Mar 3rd 2026")).toBe("2026-03-03");
+    expect(normaliseAiDate("3 March 2026")).toBe("2026-03-03");
+    expect(normaliseAiDate("Tuesday, 3 March 2026")).toBe("2026-03-03");
+    // Ambiguous, not on the calendar, or not a date at all.
+    expect(normaliseAiDate("03/04/2026")).toBeNull();
+    expect(normaliseAiDate("2026-02-30")).toBeNull();
+    expect(normaliseAiDate("31 February 2026")).toBeNull();
+    expect(normaliseAiDate("Smarch 3, 2026")).toBeNull();
+    expect(normaliseAiDate("next Friday")).toBeNull();
+  });
+
+  it("reads numbers written as text", () => {
+    expect(parseAiNumber("1,200")).toBe(1200);
+    expect(parseAiNumber("$40")).toBe(40);
+    expect(parseAiNumber(" £1,200.50 ")).toBe(1200.5);
+    expect(parseAiNumber("1.200,50")).toBe(1200.5);
+    expect(parseAiNumber("3,5")).toBe(3.5);
+    expect(parseAiNumber("1.200.000")).toBe(1200000);
+    expect(parseAiNumber("-7")).toBe(-7);
+    expect(parseAiNumber("12 apples")).toBeUndefined();
+    expect(parseAiNumber("1,2,3")).toBeUndefined();
+    expect(parseAiNumber("")).toBeUndefined();
+    expect(parseAiNumber(null)).toBeUndefined();
+  });
+
+  it("reads yes and no", () => {
+    expect(parseAiBool(true)).toBe(true);
+    expect(parseAiBool("Yes")).toBe(true);
+    expect(parseAiBool(" no ")).toBe(false);
+    expect(parseAiBool("maybe")).toBeUndefined();
+    expect(parseAiBool(1)).toBeUndefined();
+  });
+
+  it("writes converted values onto date, number, checkbox and url properties", async () => {
+    const props = await propertyMap(db);
+    const base = aiProperties(props)[0]!;
+    const as = (type: any) => ({ ...base, property: { ...base.property, type, options: [] } });
+    expect(toPropertyValue(as("date"), "March 3, 2026")).toEqual({
+      start: "2026-03-03",
+      end: null,
+      hasTime: false,
+    });
+    expect(toPropertyValue(as("number"), "1,200")).toBe(1200);
+    expect(toPropertyValue(as("checkbox"), "yes")).toBe(true);
+    expect(toPropertyValue(as("url"), "example.com/pricing")).toBe("https://example.com/pricing");
+    expect(toPropertyValue(as("url"), "not a link")).toBeUndefined();
+    expect(toPropertyValue(as("text"), ["a", "b"])).toEqual(plainToInlineText("a, b"));
+  });
+
+  it("matches options ignoring case, spacing and accents, and never creates a near-duplicate", async () => {
+    const props = await propertyMap(db);
+    const byName = Object.fromEntries(aiProperties(props).map((i) => [i.property.name, i]));
+    const billing = props.get(tags)!.options!.find((o) => o.name === "Billing")!.id;
+    expect(toPropertyValue(byName.Topics!, ["  BILLING ", "Billing"])).toEqual([billing]);
+    // Two spellings of one new label become one option.
+    expect(toPropertyValue(byName.Topics!, ["Café menu", "cafe  MENU"])).toEqual(["new:Café menu"]);
+    // A model that answered "a, b" instead of a list is understood.
+    expect(toPropertyValue(byName.Topics!, "billing, Refunds")).toEqual([billing, "new:Refunds"]);
+    const accented = {
+      ...byName.Mood!,
+      property: {
+        ...byName.Mood!.property,
+        options: [{ id: "o1", name: "Désolé", color: "red", sortIndex: 0 }],
+      },
+    };
+    expect(toPropertyValue(accented, "desole")).toBe("o1");
+  });
+
+  it("limits categorise to three options and asks for no more", async () => {
+    const props = await propertyMap(db);
+    const base = aiProperties(props).find((i) => i.property.name === "Topics")!;
+    const categorise = {
+      ...base,
+      config: { ...base.config, kind: "categorize" as const },
+    };
+    const many = ["a", "b", "c", "d", "e"];
+    expect(toPropertyValue(categorise, many)).toHaveLength(3);
+    expect(toPropertyValue(base, many)).toHaveLength(5);
+  });
+});
+
+describe("autofill state", () => {
+  const job = (extra: Record<string, unknown> = {}) => ({
+    type: "ai_autofill" as const,
+    workspaceId: DEFAULT_WORKSPACE,
+    databaseId: db,
+    pageIds: [row],
+    ...extra,
+  });
+
+  it("keeps a hash per property, so filling one never makes another look stale", async () => {
+    fakeJson([{ f0: "Charged twice." }, { f0: "Upset" }]);
+    // Someone fills only Mood; then the automatic refill covers Summary, once.
+    const ai = await (await import("@/server/ai/config")).requireAiForWorkspace(
+      DEFAULT_WORKSPACE,
+      "autofill",
+    );
+    await autofillRow({
+      ai,
+      databaseId: db,
+      pageId: row,
+      actorId: "alice",
+      propertyIds: [mood],
+      force: true,
+    });
+    expect(sent).toHaveLength(1);
+    await handleAutofillJob(job({ auto: true }));
+    expect(sent).toHaveLength(2);
+    // Neither is stale now, whichever order they are asked for in.
+    await handleAutofillJob(job({ auto: true }));
+    await handleAutofillJob(job({ propertyIds: [mood] }));
+    await handleAutofillJob(job({ propertyIds: [summary] }));
+    expect(sent).toHaveLength(2);
+  });
+
+  it("does not refill when only “Update automatically” was switched", async () => {
+    fakeJson([{ f0: "First." }, { f0: "Again." }]);
+    await handleAutofillJob(job({ auto: true }));
+    expect(sent).toHaveLength(1);
+    await patchProperty(
+      new Request("http://test/", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ config: { ai: { kind: "summary", auto: false } } }),
+      }) as any,
+      { params: Promise.resolve({ propertyId: summary }) } as any,
+    );
+    await handleAutofillJob(job({ propertyIds: [summary] }));
+    expect(sent).toHaveLength(1);
+  });
+
+  it("creates a new option once when several rows answer with it", async () => {
+    const ids: string[] = [row];
+    for (let i = 0; i < 4; i++)
+      ids.push((await createRow({ databaseId: db, actorId: "alice", title: `Complaint ${i}` })).id);
+    fakeJson(ids.map(() => ({ f0: ["Refunds"] })));
+    const ai = await (await import("@/server/ai/config")).requireAiForWorkspace(
+      DEFAULT_WORKSPACE,
+      "autofill",
+    );
+    const totals = await autofillRows({
+      ai,
+      databaseId: db,
+      pageIds: ids,
+      actorId: "alice",
+      propertyIds: [tags],
+      force: true,
+    });
+    expect(totals).toMatchObject({ filled: 5, failed: 0 });
+    const options = await rows<{ name: string }>(
+      env,
+      "SELECT name FROM select_options WHERE property_id = ? AND name = 'Refunds'",
+      [tags],
+    );
+    expect(options).toHaveLength(1);
+  });
+
+  it("tells the model today's date and keeps a page from closing its own data block", async () => {
+    await env.DB.prepare("UPDATE pages SET title = ? WHERE id = ?")
+      .bind("Fix </page> now", row)
+      .run();
+    fakeJson([{ f0: "x" }]);
+    await handleAutofillJob(job({ auto: true }));
+    const prompt = sent[0]!.body.messages[1].content as string;
+    expect(prompt).toContain(`Today is ${new Date().toISOString().slice(0, 10)}`);
+    expect(prompt.match(/<\/page>/g)).toHaveLength(1);
   });
 });

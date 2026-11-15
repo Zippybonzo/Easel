@@ -17,6 +17,7 @@ import {
 import { verificationStatuses } from "../properties/verification";
 import type { DatabaseStore } from "../store";
 import type { FilterCondition, FilterGroup, PropertyDTO } from "../types";
+import { AiFilterPrompt } from "./ai/view-filter";
 import { useDatabase } from "./context";
 import { propertyIcons } from "./layout-meta";
 import { suggestFilterProperty } from "./suggest";
@@ -63,7 +64,26 @@ const RELATIVE_DATES = [
   "this_year",
 ];
 
-export function FilterEditor({ store }: { store: DatabaseStore }) {
+/**
+ * A view's filter panel. With `aiPrompt` (the toolbar's own panel), a row at the top lets a
+ * person describe what to show instead of building the rules; it renders only where AI is on.
+ */
+export function FilterEditor({
+  store,
+  aiPrompt,
+}: {
+  store: DatabaseStore;
+  aiPrompt?: boolean;
+}) {
+  return (
+    <>
+      {aiPrompt ? <AiFilterPrompt store={store} /> : null}
+      <FilterRules store={store} />
+    </>
+  );
+}
+
+function FilterRules({ store }: { store: DatabaseStore }) {
   const { database, view, updateView } = store;
   const { toast } = useToast();
   const [picking, setPicking] = useState(false);
