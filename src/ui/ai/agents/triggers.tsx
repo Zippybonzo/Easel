@@ -1,11 +1,23 @@
 "use client";
 
+import { cn } from "@/lib/cn";
 import { ApiError, apiDelete, apiGet, apiPost } from "@/lib/fetcher";
 import type { AgentTrigger } from "@/server/db/schema";
 import { Button } from "@/ui/button";
-import { ChevronDown, Clock, Copy, Eye, Plus, RotateCw, Trash2, Webhook, Zap } from "@/ui/icons";
+import {
+  Clock,
+  Copy,
+  Eye,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RotateCw,
+  Trash2,
+  Webhook,
+  Zap,
+} from "@/ui/icons";
 import { Input, Select, Textarea } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/ui/menu";
 import { useToast } from "@/ui/toast";
 import { useEffect, useState } from "react";
 import {
@@ -18,6 +30,10 @@ import {
   triggerSummary,
 } from "./lib";
 import { PagePicker, Pill, useTeamspaces } from "./pickers";
+
+/** A select inside an expanded trigger: it reads as a field, with the one inset outline. */
+const fieldSelect = "mt-1 h-8 w-full shadow-[inset_0_0_0_1px_var(--border)]";
+const fieldLabel = "block text-[12px] text-[var(--text-secondary)]";
 
 const hourOptions = Array.from({ length: 24 }, (_, h) => ({
   value: String(h),
@@ -152,7 +168,7 @@ function WatchFields({
           ))}
           <Menu>
             <MenuTrigger asChild>
-              <Button size="sm" variant="outline">
+              <Button size="sm" variant="subtle" className="h-8 sm:h-7">
                 <Plus size={14} /> Teamspace
               </Button>
             </MenuTrigger>
@@ -181,10 +197,10 @@ function WatchFields({
         </p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-[12px] text-[var(--text-secondary)]">
+        <label className={fieldLabel}>
           Looks
           <Select
-            className="mt-1 w-full"
+            className={fieldSelect}
             value={t.cadence}
             onValueChange={(v) =>
               set({
@@ -203,10 +219,10 @@ function WatchFields({
           />
         </label>
         {t.cadence === "daily" ? (
-          <label className="block text-[12px] text-[var(--text-secondary)]">
+          <label className={fieldLabel}>
             At
             <Select
-              className="mt-1 w-full"
+              className={fieldSelect}
               value={String(t.hour ?? 9)}
               onValueChange={(v) => set({ ...t, hour: Number(v) })}
               options={hourOptions}
@@ -216,7 +232,7 @@ function WatchFields({
         ) : null}
       </div>
       {t.cadence === "daily" ? (
-        <label className="block text-[12px] text-[var(--text-secondary)]">
+        <label className={fieldLabel}>
           Timezone
           <Input
             className="mt-1"
@@ -249,7 +265,7 @@ function WatchFields({
         A quick first look decides whether anything is worth reaching out about, so a quiet stretch
         costs almost nothing. Changes made by agents don’t count.
       </p>
-      <label className="block text-[12px] text-[var(--text-secondary)]">
+      <label className={fieldLabel}>
         Tell me when… (optional)
         <Textarea
           className="mt-1 min-h-[60px]"
@@ -276,10 +292,10 @@ function ScheduleFields({
   const zoneProblem = !!t.timezone?.trim() && !isTimeZone(t.timezone.trim());
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <label className="block text-[12px] text-[var(--text-secondary)]">
+      <label className={fieldLabel}>
         Repeats
         <Select
-          className="mt-1 w-full"
+          className={fieldSelect}
           value={t.every}
           onValueChange={(v) =>
             set({
@@ -301,10 +317,10 @@ function ScheduleFields({
         />
       </label>
       {t.every === "week" ? (
-        <label className="block text-[12px] text-[var(--text-secondary)]">
+        <label className={fieldLabel}>
           On
           <Select
-            className="mt-1 w-full"
+            className={fieldSelect}
             value={String(t.weekday ?? 1)}
             onValueChange={(v) => set({ ...t, weekday: Number(v) })}
             options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))}
@@ -313,10 +329,10 @@ function ScheduleFields({
         </label>
       ) : null}
       {t.every === "month" ? (
-        <label className="block text-[12px] text-[var(--text-secondary)]">
+        <label className={fieldLabel}>
           On day
           <Select
-            className="mt-1 w-full"
+            className={fieldSelect}
             value={String(t.day ?? 1)}
             onValueChange={(v) => set({ ...t, day: Number(v) })}
             options={Array.from({ length: 31 }, (_, i) => ({
@@ -328,10 +344,10 @@ function ScheduleFields({
         </label>
       ) : null}
       {t.every !== "hour" ? (
-        <label className="block text-[12px] text-[var(--text-secondary)]">
+        <label className={fieldLabel}>
           At
           <Select
-            className="mt-1 w-full"
+            className={fieldSelect}
             value={String(t.hour ?? 9)}
             onValueChange={(v) => set({ ...t, hour: Number(v) })}
             options={hourOptions}
@@ -340,7 +356,7 @@ function ScheduleFields({
         </label>
       ) : null}
       {t.every !== "hour" ? (
-        <label className="block text-[12px] text-[var(--text-secondary)]">
+        <label className={fieldLabel}>
           Timezone
           <Input
             className="mt-1"
@@ -450,7 +466,7 @@ function WebhookBox({
         </p>
       )}
       <div className="flex gap-2">
-        <Button size="sm" variant="outline" loading={busy} onClick={make}>
+        <Button size="sm" variant="subtle" loading={busy} onClick={make}>
           {hasWebhook || shown ? <RotateCw size={13} /> : <Plus size={13} />}{" "}
           {hasWebhook || shown ? "Make a new address" : "Make web address"}
         </Button>
@@ -514,162 +530,192 @@ export function TriggersEditor({
   const update = (t: AgentTrigger) => onChange(triggers.map((x) => (x.id === t.id ? t : x)));
 
   return (
-    <div className="space-y-2">
+    <div>
       {triggers.length === 0 ? (
-        <p className="text-[13px] text-[var(--text-secondary)]">
+        <p className="px-2 pb-1 text-[13px] leading-[1.45] text-[var(--text-secondary)]">
           With no triggers it runs only when someone asks it, in chat or where it is embedded.
         </p>
       ) : null}
-      {triggers.map((t) => {
-        const isOpen = open === t.id;
-        const Icon =
-          t.type === "schedule"
-            ? Clock
-            : t.type === "webhook"
-              ? Webhook
-              : t.type === "watch"
-                ? Eye
-                : Zap;
-        return (
-          <div key={t.id} className="rounded-[10px] border border-[var(--border)]">
-            <div className="flex items-center">
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => setOpen(isOpen ? null : t.id)}
-                className="easel-hover flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-[10px] px-3 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
-              >
-                <Icon size={15} className="shrink-0 text-[var(--text-tertiary)]" />
-                <span className="min-w-0 flex-1 truncate text-[14px]">
-                  {triggerSummary(t, names)}
-                </span>
-                <ChevronDown
-                  size={14}
-                  className={`shrink-0 text-[var(--text-tertiary)] transition-transform ${isOpen ? "rotate-180" : ""}`}
-                />
-              </button>
-              <button
-                type="button"
-                aria-label={`Remove: ${triggerSummary(t, names)}`}
-                className="easel-hover mr-1 flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger-text)]"
-                onClick={() => onChange(triggers.filter((x) => x.id !== t.id))}
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-            {isOpen ? (
-              <div className="space-y-3 border-t border-[var(--border)] px-3 py-3">
-                {t.type === "schedule" ? <ScheduleFields t={t} set={update} /> : null}
-                {t.type === "watch" ? (
-                  <WatchFields
-                    t={t}
-                    set={update}
-                    titles={titles}
-                    teamspaceName={names.teamspace}
-                    teamspaces={teamspaces ?? []}
-                  />
-                ) : null}
-                {t.type === "page_created" || t.type === "page_updated" ? (
-                  <div className="space-y-2">
-                    <label className="block text-[12px] text-[var(--text-secondary)]">
-                      Where
-                      <Select
-                        className="mt-1 w-full"
-                        value={t.teamspaceId ?? "any"}
-                        onValueChange={(v) => update({ ...t, teamspaceId: v === "any" ? null : v })}
-                        options={[
-                          { value: "any", label: "Anywhere I can reach" },
-                          ...(teamspaces ?? []).map((ts) => ({ value: ts.id, label: ts.name })),
-                        ]}
-                        aria-label="Teamspace"
-                      />
-                    </label>
+      <ul className="flex flex-col">
+        {triggers.map((t) => {
+          const isOpen = open === t.id;
+          const Icon =
+            t.type === "schedule"
+              ? Clock
+              : t.type === "webhook"
+                ? Webhook
+                : t.type === "watch"
+                  ? Eye
+                  : Zap;
+          const sentence = triggerSummary(t, names);
+          return (
+            <li key={t.id}>
+              <div className="group relative flex items-center">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen(isOpen ? null : t.id)}
+                  className={cn(
+                    "easel-hover flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-[8px] py-1.5 pl-2 pr-11 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]",
+                    isOpen && "bg-[var(--bg-hover)]",
+                  )}
+                >
+                  <Icon size={16} className="shrink-0 text-[var(--text-tertiary)]" />
+                  <span className="min-w-0 flex-1 text-[14px] leading-[1.4] [overflow-wrap:anywhere]">
+                    {sentence}
+                  </span>
+                </button>
+                <div className="absolute right-1">
+                  <Menu>
+                    <MenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`More for: ${sentence}`}
+                        className="easel-hover flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
+                      >
+                        <MoreHorizontal size={16} />
+                      </button>
+                    </MenuTrigger>
+                    <MenuContent align="end">
+                      <MenuItem
+                        icon={<Pencil size={15} />}
+                        onSelect={() => setOpen(isOpen ? null : t.id)}
+                      >
+                        {isOpen ? "Close" : "Edit"}
+                      </MenuItem>
+                      <MenuSeparator />
+                      <MenuItem
+                        destructive
+                        icon={<Trash2 size={15} />}
+                        onSelect={() => onChange(triggers.filter((x) => x.id !== t.id))}
+                      >
+                        Remove
+                      </MenuItem>
+                    </MenuContent>
+                  </Menu>
+                </div>
+              </div>
+              {isOpen ? (
+                <div className="ai-rise ml-[18px] mt-1 space-y-3 border-l border-[var(--border)] py-2 pl-5 pr-2">
+                  {t.type === "schedule" ? <ScheduleFields t={t} set={update} /> : null}
+                  {t.type === "watch" ? (
+                    <WatchFields
+                      t={t}
+                      set={update}
+                      titles={titles}
+                      teamspaceName={names.teamspace}
+                      teamspaces={teamspaces ?? []}
+                    />
+                  ) : null}
+                  {t.type === "page_created" || t.type === "page_updated" ? (
+                    <div className="space-y-2">
+                      <label className={fieldLabel}>
+                        Where
+                        <Select
+                          className={fieldSelect}
+                          value={t.teamspaceId ?? "any"}
+                          onValueChange={(v) =>
+                            update({ ...t, teamspaceId: v === "any" ? null : v })
+                          }
+                          options={[
+                            { value: "any", label: "Anywhere I can reach" },
+                            ...(teamspaces ?? []).map((ts) => ({ value: ts.id, label: ts.name })),
+                          ]}
+                          aria-label="Teamspace"
+                        />
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[12px] text-[var(--text-secondary)]">Only under</span>
+                        {t.parentPageId ? (
+                          <Pill
+                            onRemove={() => update({ ...t, parentPageId: null })}
+                            label="Remove page filter"
+                          >
+                            {titles[t.parentPageId] ?? "…"}
+                          </Pill>
+                        ) : (
+                          <PagePicker
+                            kinds={["page"]}
+                            label="Choose a page"
+                            onPick={(p) => update({ ...t, parentPageId: p.id })}
+                          />
+                        )}
+                      </div>
+                      {t.type === "page_updated" ? (
+                        <p className="text-[12px] text-[var(--text-tertiary)]">
+                          It runs once a page has stopped changing for a minute, never on every
+                          keystroke.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {t.type === "row_created" || t.type === "row_updated" ? (
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[12px] text-[var(--text-secondary)]">Only under</span>
-                      {t.parentPageId ? (
+                      <span className="text-[12px] text-[var(--text-secondary)]">Database</span>
+                      {t.databaseId ? (
                         <Pill
-                          onRemove={() => update({ ...t, parentPageId: null })}
-                          label="Remove page filter"
+                          onRemove={() => update({ ...t, databaseId: "" })}
+                          label="Choose another database"
                         >
-                          {titles[t.parentPageId] ?? "…"}
+                          {titles[t.databaseId] ?? "…"}
                         </Pill>
                       ) : (
                         <PagePicker
-                          kinds={["page"]}
-                          label="Choose a page"
-                          onPick={(p) => update({ ...t, parentPageId: p.id })}
+                          kinds={["database"]}
+                          label="Choose a database"
+                          onPick={(p) => update({ ...t, databaseId: p.id })}
                         />
                       )}
                     </div>
-                    {t.type === "page_updated" ? (
-                      <p className="text-[12px] text-[var(--text-tertiary)]">
-                        It runs once a page has stopped changing for a minute, never on every
-                        keystroke.
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-                {t.type === "row_created" || t.type === "row_updated" ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[12px] text-[var(--text-secondary)]">Database</span>
-                    {t.databaseId ? (
-                      <Pill
-                        onRemove={() => update({ ...t, databaseId: "" })}
-                        label="Choose another database"
-                      >
-                        {titles[t.databaseId] ?? "…"}
-                      </Pill>
-                    ) : (
-                      <PagePicker
-                        kinds={["database"]}
-                        label="Choose a database"
-                        onPick={(p) => update({ ...t, databaseId: p.id })}
-                      />
-                    )}
-                  </div>
-                ) : null}
-                {t.type === "comment_mention" ? (
-                  <p className="text-[13px] text-[var(--text-secondary)]">
-                    This isn’t needed any more: any agent can be mentioned in a comment, and answers
-                    as set under Conversations. You can remove it.
-                  </p>
-                ) : null}
-                {t.type === "webhook" ? (
-                  <WebhookBox
-                    agentId={agentId}
-                    hasWebhook={hasWebhook}
-                    onChanged={onWebhookChange}
-                  />
-                ) : null}
-                {t.type === "schedule" && t.checkIn ? (
-                  <p className="text-[13px] text-[var(--text-secondary)]">
-                    A check-in looks at what the agent is responsible for and acts only if something
-                    needs it. When nothing does, it stays silent: no notification and no
-                    conversation.
-                  </p>
-                ) : null}
-                {t.type !== "webhook" && t.type !== "watch" ? (
-                  <label className="block text-[12px] text-[var(--text-secondary)]">
-                    {t.type === "schedule" && t.checkIn
-                      ? "What to look at (optional)"
-                      : "What to do this time (optional)"}
-                    <Textarea
-                      className="mt-1 min-h-[60px]"
-                      value={t.prompt ?? ""}
-                      onChange={(e) => update({ ...t, prompt: e.target.value || undefined })}
-                      placeholder="Leave empty to follow its instructions."
-                      maxLength={2000}
+                  ) : null}
+                  {t.type === "comment_mention" ? (
+                    <p className="text-[13px] text-[var(--text-secondary)]">
+                      This isn’t needed any more: any agent can be mentioned in a comment, and
+                      answers as set under Conversations. You can remove it.
+                    </p>
+                  ) : null}
+                  {t.type === "webhook" ? (
+                    <WebhookBox
+                      agentId={agentId}
+                      hasWebhook={hasWebhook}
+                      onChanged={onWebhookChange}
                     />
-                  </label>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
+                  ) : null}
+                  {t.type === "schedule" && t.checkIn ? (
+                    <p className="text-[13px] text-[var(--text-secondary)]">
+                      A check-in looks at what the agent is responsible for and acts only if
+                      something needs it. When nothing does, it stays silent: no notification and no
+                      conversation.
+                    </p>
+                  ) : null}
+                  {t.type !== "webhook" && t.type !== "watch" ? (
+                    <label className={fieldLabel}>
+                      {t.type === "schedule" && t.checkIn
+                        ? "What to look at (optional)"
+                        : "What to do this time (optional)"}
+                      <Textarea
+                        className="mt-1 min-h-[60px]"
+                        value={t.prompt ?? ""}
+                        onChange={(e) => update({ ...t, prompt: e.target.value || undefined })}
+                        placeholder="Leave empty to follow its instructions."
+                        maxLength={2000}
+                      />
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
       <Menu>
         <MenuTrigger asChild>
-          <Button size="sm" variant="outline" disabled={triggers.length >= AGENT_LIMITS.triggers}>
+          <Button
+            size="sm"
+            variant="subtle"
+            className="mt-1 h-8 sm:h-7"
+            disabled={triggers.length >= AGENT_LIMITS.triggers}
+          >
             <Plus size={14} />{" "}
             {triggers.length >= AGENT_LIMITS.triggers
               ? `Up to ${AGENT_LIMITS.triggers} triggers`

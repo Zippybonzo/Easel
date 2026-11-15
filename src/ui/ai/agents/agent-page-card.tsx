@@ -1,20 +1,21 @@
 "use client";
 
 import { useAi } from "@/ai/context";
+import { cn } from "@/lib/cn";
 import { ApiError, apiGet } from "@/lib/fetcher";
 import type { AgentPageDTO } from "@/server/ai/agents/page-summary";
 import { Button } from "@/ui/button";
-import { ScrollText } from "@/ui/icons";
+import { ArrowUpRight, ScrollText } from "@/ui/icons";
 import { useToast } from "@/ui/toast";
 import { Tooltip } from "@/ui/tooltip";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { AgentIcon } from "./agent-icon";
 
 /**
  * Where a person gets to an agent's own page, the one its personality and memory live in.
  *
- *   AgentPageCard        the “Personality and memory” section of the agent editor
+ *   AgentPageCard        the “Personality and memory” row of the agent editor
  *   EaselAgentPageCard   the same for Easel Agent, on the AI hub
  *   AgentPageButton      the agent panel's header
  *
@@ -60,51 +61,101 @@ const notesLabel = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
 function Preview({ page }: { page: AgentPageDTO }) {
   if (!page.canOpen)
     return (
-      <p className="text-[13px] leading-[19px] text-[var(--text-secondary)]">
+      <p className="text-[13px] leading-[1.45] text-[var(--text-secondary)]">
         This page isn’t shared with you.
       </p>
     );
   return (
-    <div className="flex flex-col gap-1.5">
+    <>
       <p
         className={
           page.personality
-            ? "line-clamp-3 text-[13px] leading-[19px] text-[var(--text-primary)]"
-            : "text-[13px] leading-[19px] text-[var(--text-tertiary)]"
+            ? "line-clamp-2 text-[13px] leading-[1.45] text-[var(--text-secondary)]"
+            : "text-[13px] leading-[1.45] text-[var(--text-tertiary)]"
         }
       >
         {page.personality || "No personality written yet."}
       </p>
-      <p className="text-[12px] leading-[18px] text-[var(--text-secondary)]">
-        {page.notes ? (
+      <p className="truncate text-[12px] leading-[1.45] text-[var(--text-tertiary)]">
+        {page.notes
+          ? `${notesLabel(page.notes)} in memory${
+              page.latest
+                ? ` · latest: ${page.latest.length > 90 ? `${page.latest.slice(0, 89)}…` : page.latest}`
+                : ""
+            }`
+          : "Nothing in memory yet."}
+      </p>
+    </>
+  );
+}
+
+/**
+ * The row both cards are: an icon, “Personality and memory” with a short preview under it, and
+ * “Open page” at the end. The whole row is the target (the button stretches over it), so it
+ * reads as a link to a page rather than a box with a button in it.
+ */
+function PageRow({
+  icon,
+  state,
+  note,
+  className,
+}: {
+  icon: ReactNode;
+  state: State & { reload: () => void };
+  note?: (page: AgentPageDTO) => ReactNode;
+  className?: string;
+}) {
+  const router = useRouter();
+  const page = state.status === "ready" ? state.page : null;
+  const openable = !!page?.canOpen;
+  return (
+    <div
+      className={cn(
+        "easel-hover relative flex items-start gap-3 rounded-[8px] px-2 py-2.5 has-[:focus-visible]:shadow-[var(--shadow-focus)]",
+        openable && "hover:bg-[var(--bg-hover)]",
+        className,
+      )}
+    >
+      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center text-[18px] text-[var(--text-secondary)]">
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[14px] font-medium leading-[1.4]">Personality and memory</h3>
+        {page ? (
           <>
-            {notesLabel(page.notes)} in memory
-            {page.latest ? <span className="text-[var(--text-tertiary)]"> · latest: </span> : null}
-            {page.latest ? (
-              <span className="text-[var(--text-tertiary)]">
-                {page.latest.length > 90 ? `${page.latest.slice(0, 89)}…` : page.latest}
-              </span>
-            ) : null}
+            <Preview page={page} />
+            {note ? note(page) : null}
           </>
         ) : (
-          "Nothing in memory yet."
+          <p className="text-[13px] leading-[1.45] text-[var(--text-tertiary)]">
+            {state.status === "loading"
+              ? "Loading…"
+              : state.status === "failed"
+                ? state.message
+                : ""}
+          </p>
         )}
-      </p>
+      </div>
+      {page && openable ? (
+        <button
+          type="button"
+          onClick={() => router.push(`/${page.pageId}`)}
+          className="flex h-8 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] outline-none after:absolute after:inset-0 after:content-['']"
+        >
+          {page.canEdit ? "Open page" : "Read page"}
+          <ArrowUpRight size={14} className="text-[var(--text-tertiary)]" />
+        </button>
+      ) : null}
+      {state.status === "failed" ? (
+        <Button size="md" variant="subtle" onClick={state.reload}>
+          Try again
+        </Button>
+      ) : null}
     </div>
   );
 }
 
-function OpenPage({ page, label }: { page: AgentPageDTO; label?: string }) {
-  const router = useRouter();
-  if (!page.canOpen) return null;
-  return (
-    <Button size="md" variant="outline" onClick={() => router.push(`/${page.pageId}`)}>
-      {label ?? (page.canEdit ? "Open page" : "Read page")}
-    </Button>
-  );
-}
-
-/** The agent editor's “Personality and memory” section. Only for an agent that has been saved. */
+/** The agent editor's “Personality and memory” row. Only for an agent that has been saved. */
 export function AgentPageCard({
   agentId,
   name,
@@ -113,74 +164,44 @@ export function AgentPageCard({
   const state = useAgentPage(agentId);
   const who = name.trim() || "This agent";
   return (
-    <section
-      aria-labelledby="s-page"
-      className="border-t border-[var(--border)] py-6 first:border-t-0 first:pt-0"
-    >
-      <h2 id="s-page" className="text-[15px] font-semibold leading-[22px]">
-        Personality and memory
-      </h2>
-      <p className="mb-3 mt-0.5 max-w-[56ch] text-[13px] leading-[19px] text-[var(--text-secondary)]">
-        {who} keeps a page of its own and reads it every time it works. Write its tone, voice and
-        quirks under Personality; Memory is what it chooses to keep, which you can edit too.
-      </p>
-      <div className="flex items-start gap-3 rounded-[12px] border border-[var(--border)] p-3">
-        <AgentIcon icon={icon} seed={agentId} size={32} className="mt-0.5 shrink-0" />
-        <div className="min-w-0 flex-1">
-          {state.status === "ready" ? (
-            <Preview page={state.page} />
-          ) : (
-            <p className="text-[13px] leading-[19px] text-[var(--text-tertiary)]">
-              {state.status === "loading" ? "Loading…" : state.message}
-            </p>
-          )}
-        </div>
-        {state.status === "ready" ? <OpenPage page={state.page} /> : null}
-        {state.status === "failed" ? (
-          <Button size="md" variant="outline" onClick={state.reload}>
-            Try again
-          </Button>
-        ) : null}
-      </div>
+    <section aria-label="Personality and memory" className="mt-6">
+      <PageRow
+        icon={<AgentIcon icon={icon} seed={agentId} size={28} />}
+        state={state}
+        note={() => (
+          <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-tertiary)]">
+            {who} reads this page every time it works. Tone and quirks go under Personality; Memory
+            is what it chooses to keep.
+          </p>
+        )}
+      />
     </section>
   );
 }
 
 /**
  * Easel Agent's page, on the AI hub: one for the workspace, which every member can read and
- * admins can edit. Drawn only where Easel Agent is on.
+ * admins can edit. Drawn only where Easel Agent is on. It is a single row, so the screen that
+ * places it decides the spacing around it.
  */
-export function EaselAgentPageCard() {
+export function EaselAgentPageCard({ className }: { className?: string }) {
   const ai = useAi();
   const allowed = ai.can("agent");
   const state = useAgentPage(null, allowed);
   if (!allowed || state.status === "failed") return null;
   return (
-    <section aria-labelledby="easel-page" className="mt-12">
-      <h2
-        id="easel-page"
-        className="mb-2 px-2 text-[12px] font-medium text-[var(--text-secondary)]"
-      >
-        Personality and memory
-      </h2>
-      <div className="flex items-start gap-3 rounded-[12px] border border-[var(--border)] p-3">
-        <ScrollText size={18} className="mt-0.5 shrink-0 text-[var(--text-tertiary)]" />
-        <div className="min-w-0 flex-1">
-          {state.status === "ready" ? (
-            <>
-              <Preview page={state.page} />
-              <p className="mt-1.5 text-[12px] leading-[18px] text-[var(--text-tertiary)]">
-                {state.page.canEdit
-                  ? "Easel Agent reads this page whenever it works for anyone here. You can edit it."
-                  : "Easel Agent reads this page whenever it works for anyone here. Workspace admins edit it."}
-              </p>
-            </>
-          ) : (
-            <p className="text-[13px] text-[var(--text-tertiary)]">Loading…</p>
-          )}
-        </div>
-        {state.status === "ready" ? <OpenPage page={state.page} /> : null}
-      </div>
+    <section aria-label="Personality and memory" className={className}>
+      <PageRow
+        icon={<ScrollText size={18} />}
+        state={state}
+        note={(page) => (
+          <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-tertiary)]">
+            {page.canEdit
+              ? "Easel Agent reads this page whenever it works for anyone here. You can edit it."
+              : "Easel Agent reads this page whenever it works for anyone here. Workspace admins edit it."}
+          </p>
+        )}
+      />
     </section>
   );
 }

@@ -148,7 +148,7 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
     return (
       <div
         role="alert"
-        className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
+        className="flex items-center justify-between gap-3 rounded-[10px] bg-[var(--bg-secondary)] px-3 py-3 text-[14px] text-[var(--text-secondary)]"
       >
         {error}{" "}
         <Button size="sm" onClick={() => void load()}>
@@ -166,9 +166,9 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
     );
 
   return (
-    <div className="mx-auto max-w-[760px]">
+    <div>
       {canSeeSpend && data.month ? (
-        <div className="mb-6 flex items-end justify-between gap-4 rounded-[12px] border border-[var(--border)] px-4 py-3">
+        <div className="mb-4 flex items-end justify-between gap-4 rounded-[10px] bg-[var(--bg-secondary)] px-4 py-3">
           <div>
             <div className="text-[12px] text-[var(--text-secondary)]">Spent this month</div>
             <div className="text-[24px] font-bold leading-[30px]">
@@ -190,7 +190,7 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
           description="When this agent runs, whether you asked, a schedule fired, or another agent messaged it, it shows up here with what it did."
         />
       ) : (
-        <ol className="divide-y divide-[var(--border)] rounded-[12px] border border-[var(--border)]">
+        <ol className="flex flex-col">
           {data.runs.map((r) => {
             const isOpen = open === r.id;
             return (
@@ -199,7 +199,7 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setOpen(isOpen ? null : r.id)}
-                  className="easel-hover flex min-h-[52px] w-full items-center gap-3 px-3.5 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+                  className="easel-hover flex min-h-[52px] w-full items-center gap-3 rounded-[8px] px-2 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
                 >
                   <TriggerIcon trigger={r.trigger} />
                   <span className="min-w-0 flex-1">
@@ -232,7 +232,7 @@ export function AgentActivity({ agentId, canSeeSpend }: { agentId: string; canSe
                   />
                 </button>
                 {isOpen ? (
-                  <div className="border-t border-[var(--border)] px-4 py-3.5">
+                  <div className="ml-[18px] border-l border-[var(--border)] py-2 pl-5 pr-2">
                     <RunDetail agentId={agentId} run={r} />
                   </div>
                 ) : null}

@@ -37,7 +37,7 @@ export function useTeamspaces(): TeamspaceLite[] | null {
   return list;
 }
 
-/** A pill with a remove button, for chosen pages and teamspaces. */
+/** A chip with a remove button, for chosen pages and teamspaces: a soft fill, no outline. */
 export function Pill({
   children,
   onRemove,
@@ -51,7 +51,7 @@ export function Pill({
           type="button"
           aria-label={label ?? "Remove"}
           onClick={onRemove}
-          className="easel-hover flex h-5 w-5 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
+          className="easel-hover flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
         >
           ×
         </button>
@@ -132,7 +132,7 @@ export function PagePicker({
     >
       <PopoverTrigger asChild>
         {trigger ?? (
-          <Button size="sm" variant="outline">
+          <Button size="sm" variant="subtle" className="h-8 sm:h-7">
             <Plus size={14} /> {label}
           </Button>
         )}
@@ -199,9 +199,10 @@ export function CheckRows<T extends { id: string }>({
   render: (item: T) => ReactNode;
   empty: ReactNode;
 }) {
-  if (!items.length) return <p className="py-1 text-[13px] text-[var(--text-tertiary)]">{empty}</p>;
+  if (!items.length)
+    return <p className="px-2 py-1 text-[13px] text-[var(--text-tertiary)]">{empty}</p>;
   return (
-    <ul className="divide-y divide-[var(--border)] rounded-[10px] border border-[var(--border)]">
+    <ul className="flex flex-col">
       {items.map((item) => {
         const on = selected.includes(item.id);
         return (
@@ -211,7 +212,7 @@ export function CheckRows<T extends { id: string }>({
               role="checkbox"
               aria-checked={on}
               onClick={() => onToggle(item.id, !on)}
-              className="easel-hover flex min-h-[44px] w-full items-center gap-3 px-3 py-2 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover flex min-h-9 w-full items-center gap-3 rounded-[8px] px-2 py-1.5 text-left outline-none hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
             >
               <span
                 aria-hidden

@@ -5,9 +5,12 @@ import { ApiError, apiPost } from "@/lib/fetcher";
 import { workspacePath } from "@/lib/paths";
 import { useWorkspace } from "@/ui/app/providers";
 import { Button } from "@/ui/button";
+import { ArrowLeft, Zap } from "@/ui/icons";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
+import { HubHeader, HubList, HubRow, HubSection } from "../hub/kit";
+import { AiHubScreen } from "../hub/screen";
 import { AiMark } from "../mark";
 import { AiThinking } from "../parts";
 import { AiPromptBox } from "../prompt-box";
@@ -41,7 +44,7 @@ export function NewAgent() {
 
   if (!ai.canBuild)
     return (
-      <div className="mx-auto max-w-[560px] px-4 pt-24 text-center text-[14px] text-[var(--text-secondary)]">
+      <div className="mx-auto max-w-[560px] px-4 pt-24 text-[14px] text-[var(--text-secondary)]">
         Only people the workspace admins allow can create agents.{" "}
         <Link className="underline" href={base}>
           Back to agents
@@ -86,23 +89,19 @@ export function NewAgent() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-col px-4 pb-16 pt-16 sm:pt-24">
+    <AiHubScreen width="narrow" nav={false}>
       <Link
         href={base}
-        className="mb-8 w-fit text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        className="easel-hover mt-6 flex h-8 w-fit items-center gap-1 rounded-[8px] pl-1 pr-2 text-[14px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
       >
-        ← Agents
+        <ArrowLeft size={15} /> Agents
       </Link>
-      <div className="mb-2 flex items-center gap-2">
-        <AiMark size={20} working={working} />
-      </div>
-      <h1 className="text-[28px] font-bold leading-[1.2] tracking-[-0.01em]">
-        What should this agent do?
-      </h1>
-      <p className="mb-5 mt-1.5 text-[14px] leading-[20px] text-[var(--text-secondary)]">
-        Describe it the way you would to a new teammate. You’ll be able to review and change
-        everything before it is saved.
-      </p>
+      <HubHeader
+        icon={<AiMark size={32} working={working} />}
+        title="New agent"
+        description="Describe what it should do the way you would to a new teammate. You’ll review and change everything before it is saved."
+        className="sm:pt-8"
+      />
       <AiPromptBox
         value={value}
         onChange={setValue}
@@ -130,26 +129,25 @@ export function NewAgent() {
       </div>
       {!working ? (
         <>
-          <div className="mt-4 flex flex-col gap-1.5">
-            <span className="text-[12px] font-medium text-[var(--text-tertiary)]">Try</span>
-            {EXAMPLES.map((e) => (
-              <button
-                key={e}
-                type="button"
-                onClick={() => setValue(e)}
-                className="easel-hover rounded-[8px] px-2 py-1.5 text-left text-[14px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              >
-                {e}
-              </button>
-            ))}
-          </div>
+          <HubSection title="Try one of these" className="mt-6">
+            <HubList>
+              {EXAMPLES.map((e) => (
+                <HubRow
+                  key={e}
+                  icon={<Zap size={16} />}
+                  title={<span className="block whitespace-normal">{e}</span>}
+                  onClick={() => setValue(e)}
+                />
+              ))}
+            </HubList>
+          </HubSection>
           <div className="mt-8">
-            <Button variant="outline" onClick={() => setDraft(blankAgent())}>
+            <Button variant="subtle" onClick={() => setDraft(blankAgent())}>
               Start from scratch
             </Button>
           </div>
         </>
       ) : null}
-    </div>
+    </AiHubScreen>
   );
 }
