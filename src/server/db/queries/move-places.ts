@@ -116,7 +116,14 @@ export async function movePlaces(
 
   const pagePlace = async (id: string): Promise<MovePlace | null> => {
     const page = pagesById.get(id);
-    if (!page || page.archived || page.kind !== "page" || page.parent_type === "database")
+    if (
+      !page ||
+      page.archived ||
+      page.kind !== "page" ||
+      page.parent_type === "database" ||
+      // An agent's page keeps to its agent: it is no place to file things.
+      page.parent_type === "agent"
+    )
       return null;
     const level = levels.get(id) ?? "none";
     if (level !== "edit" && level !== "full") return null;

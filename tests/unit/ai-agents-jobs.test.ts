@@ -495,6 +495,8 @@ describe("webhook endpoint", () => {
     });
     const made = await call(agentWebhook.POST, { params: { agentId: created.body.agent.id } });
     signIn(null);
+    // Making the agent also made its page, which queued a search job: these tests are about the webhook.
+    env.jobs.length = 0;
     return { id: created.body.agent.id as string, token: made.body.token as string };
   }
   const post = (token: string, body: string, headers: Record<string, string> = {}) =>

@@ -14,7 +14,7 @@ import { computePermission } from "./compute";
 import { requirePermission } from "./resolve";
 import { type PermissionLevel, atLeast } from "./types";
 
-export type ParentType = "teamspace" | "page" | "database" | "workspace_private";
+export type ParentType = "teamspace" | "page" | "database" | "workspace_private" | "agent";
 
 export async function activeRoleIn(
   user: Pick<SessionUser, "id">,
@@ -99,6 +99,8 @@ export async function requireParentPermission(
   required: PermissionLevel = "edit",
   workspaceId?: string | null,
 ): Promise<{ workspaceId: string }> {
+  // An agent's page is made with its agent and stays where it is: nothing is put "in" an agent.
+  if (parentType === "agent") throw badRequest("An agent’s page can’t be a destination");
   if (parentType === "workspace_private") {
     if (parentId) throw badRequest("A private page cannot have a parent id");
     const access = await activeRoleIn(user, workspaceId ?? (await currentWorkspaceId(user)));
@@ -114,12 +116,16 @@ export async function requireParentPermission(
     return { workspaceId: ws };
   }
   await requirePermission(user, parentId, required);
-  const parent = await first<{ kind: string; archived: number; workspace_id: string | null }>(
-    "SELECT kind, archived, workspace_id FROM pages WHERE id = ?",
-    [parentId],
-  );
+  const parent = await first<{
+    kind: string;
+    archived: number;
+    workspace_id: string | null;
+    parent_type: string;
+  }>("SELECT kind, archived, workspace_id, parent_type FROM pages WHERE id = ?", [parentId]);
   if (!parent?.workspace_id) throw notFound();
   if (parent.archived) throw badRequest("The destination is in the trash");
+  // An agent's page holds its own text and nothing else: no pages are filed under it.
+  if (parent.parent_type === "agent") throw badRequest("An agent’s page can’t hold other pages");
   if (parentType === "database" && parent.kind !== "database")
     throw badRequest("The destination is not a database");
   return { workspaceId: parent.workspace_id };

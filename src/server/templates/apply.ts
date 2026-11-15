@@ -332,6 +332,7 @@ export async function convertToDatabase(
   const page = await requireEmptyTarget(user, pageId);
   if (page.databaseId) throw badRequest("A row cannot become a database");
   if (page.parentType === "database") throw badRequest("A row cannot become a database");
+  if (page.parentType === "agent") throw badRequest("An agent’s page can’t become a database");
   const created = await createDatabase({
     pageId,
     parentType: page.parentType,

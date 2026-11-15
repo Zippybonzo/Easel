@@ -1,6 +1,6 @@
 import { badRequest } from "@/lib/errors";
 import { json, requireAuthContext, route } from "@/server/api/handler";
-import { duplicatePage, requirePage } from "@/server/db/queries/pages";
+import { duplicatePage, isAgentPage, requirePage } from "@/server/db/queries/pages";
 import { invalidateSidebar } from "@/server/db/queries/sidebar";
 import { requirePermission } from "@/server/permissions/resolve";
 import { requireParentPermission } from "@/server/permissions/targets";
@@ -11,6 +11,8 @@ export const POST = route(async (_request, { params }) => {
   await requirePermission(user, pageId, "view");
   const source = await requirePage(pageId);
   if (source.kind === "base") throw badRequest("Bases cannot be duplicated yet");
+  if (isAgentPage(source))
+    throw badRequest("An agent’s page can’t be duplicated. Each agent has just the one.");
   await requireParentPermission(
     user,
     source.parentType,

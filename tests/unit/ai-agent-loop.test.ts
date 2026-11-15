@@ -70,8 +70,12 @@ describe("runAgent", () => {
     expect(result.status).toBe("done");
     expect(result.usage).toMatchObject({ promptTokens: 120, completionTokens: 8, costMicros: 400 });
     expect(fake.requests).toHaveLength(1);
-    // No toolsets asked for: only the always-on calculator is offered.
-    expect(fake.requests[0]!.body.tools.map((t: any) => t.function.name)).toEqual(["calculate"]);
+    // No toolsets asked for: the always-on calculator, and the agent's own memory (its page is its own).
+    expect(fake.requests[0]!.body.tools.map((t: any) => t.function.name)).toEqual([
+      "calculate",
+      "remember",
+      "forget",
+    ]);
 
     const [run] = await rows<any>(env, "SELECT * FROM ai_runs WHERE id = ?", [result.runId]);
     expect(run).toMatchObject({

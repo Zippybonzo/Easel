@@ -384,6 +384,8 @@ async function delegateTools(input: {
           while (!next.done) next = await generator.next();
           const result = next.value;
           ctx.addUsage(result.usage ?? ZERO_USAGE);
+          // What the sub-agent read may be in its answer, so it counts as read here too.
+          for (const id of result.readPageIds ?? []) ctx.readPageIds?.add(id);
           if (result.status === "error" || result.status === "budget")
             return {
               content: `${target.name} couldn’t finish: ${result.error ?? "it ran out of budget"}`,

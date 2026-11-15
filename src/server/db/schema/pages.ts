@@ -13,7 +13,14 @@ import { bool, json, timestamps } from "./_shared";
 
 export const pageKinds = ["page", "database", "base"] as const;
 export type PageKind = (typeof pageKinds)[number];
-export const parentTypes = ["teamspace", "page", "database", "workspace_private"] as const;
+/**
+ * Where a page hangs. `agent` is the page an AI agent keeps its personality and memory in:
+ * `parent_id` is the custom agent's id, or `easel` for Easel Agent (scoped by `workspace_id`),
+ * and `teamspace_id` is null. It belongs to the agent rather than to a person, never shows in
+ * the sidebar, can't be moved, duplicated or put in Trash on its own, and follows its agent into
+ * and out of Trash (see `src/server/ai/agents/page.ts`).
+ */
+export const parentTypes = ["teamspace", "page", "database", "workspace_private", "agent"] as const;
 export type ParentType = (typeof parentTypes)[number];
 
 export type PageIcon =

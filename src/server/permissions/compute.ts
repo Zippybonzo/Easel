@@ -16,7 +16,11 @@ export type ComputeInput = {
   user: { id: string; role: "owner" | "admin" | "member" | "guest" } | null;
   page: {
     id: string;
-    parentType: "teamspace" | "page" | "database" | "workspace_private";
+    /**
+     * `agent` is an AI agent's own page. It is neither private nor in a teamspace, so it takes
+     * the ordinary path: shares first, then owners and admins by role, then an "everyone" share.
+     */
+    parentType: "teamspace" | "page" | "database" | "workspace_private" | "agent";
     teamspaceId: string | null;
     createdBy: string | null;
     privateRoot?: { createdBy: string | null } | null;

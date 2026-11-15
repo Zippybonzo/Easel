@@ -1,6 +1,7 @@
 import { coverImageUrl } from "@/lib/cover-url";
 import { resolvePageStyle } from "@/lib/page-style";
 import { mightBeUntouched } from "@/lib/untouched-page";
+import { agentOfPage } from "@/server/ai/agents/page-summary";
 import { getAuth } from "@/server/auth/current-user";
 import { waitUntil } from "@/server/cf";
 import { db } from "@/server/db/client";
@@ -21,6 +22,7 @@ import { syncPageFileRefs } from "@/server/files";
 import { atLeast, resolvePagePermission } from "@/server/permissions";
 import { resolveShellWorkspace } from "@/server/tenancy/shell";
 import { pageExtrasOf } from "@/server/wiki/verification";
+import { AgentPageBanner } from "@/ui/ai/agents/agent-page-banner";
 import { NoAccess } from "@/ui/app/no-access";
 import { PageView } from "@/ui/app/page-view";
 import { PageChrome } from "@/ui/app/shell";
@@ -115,6 +117,9 @@ export default async function PageRoute({
   const trashed = !!page.archived;
   const canEdit = atLeast(level, "edit") && !trashed;
   const extras = await pageExtrasOf(page, level, role);
+  // An agent's own page says whose it is (its title is also its breadcrumb).
+  const agentOwner =
+    page.parentType === "agent" ? await agentOfPage(page.workspaceId, page.parentId) : null;
 
   // The cover is a CSS background, which the browser would only discover after hydration.
   // Preloading starts the download with the HTML instead.
@@ -162,6 +167,7 @@ export default async function PageRoute({
         }}
       />
       {trashed ? <TrashedBanner pageId={page.id} canManage={level === "full"} /> : null}
+      {agentOwner ? <AgentPageBanner {...agentOwner} /> : null}
       <PageView
         page={{
           id: page.id,

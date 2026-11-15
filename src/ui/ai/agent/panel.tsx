@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AiMark } from "..";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar, EaselAgentFace } from "../agent-avatar";
+import { AgentPageButton } from "../agents/agent-page-card";
 import type { ComposerHandle } from "./composer";
 import {
   type AgentInfo,
@@ -235,6 +236,7 @@ export function AgentPanel({
             />
           </PopoverContent>
         </Popover>
+        <AgentPageButton agentId={state.agent?.id ?? null} />
         <Tooltip label="New chat">
           <button
             type="button"
