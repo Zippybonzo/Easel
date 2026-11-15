@@ -647,6 +647,21 @@ async function execute(input: {
  * full run is told, or null when there is nothing for it to do (the look is then already
  * recorded, and remembered unless the triage call itself failed).
  */
+/** Looks a "soon" watch may take: a handful an hour, and a few dozen a day. */
+export const SOON_LOOK_LIMITS = { hour: 8, day: 48 } as const;
+
+/** Whether this agent has used up its looks: one indexed count over `ai_runs`, no model call. */
+async function soonLooksExhausted(agentId: string): Promise<boolean> {
+  const now = Date.now();
+  const row = await first<{ hour: number; day: number }>(
+    `SELECT SUM(CASE WHEN started_at >= ? THEN 1 ELSE 0 END) AS hour, COUNT(*) AS day
+       FROM ai_runs
+      WHERE agent_id = ? AND started_at >= ? AND trigger = 'event' AND parent_run_id IS NULL`,
+    [new Date(now - 3_600_000).toISOString(), agentId, new Date(now - 86_400_000).toISOString()],
+  );
+  return (row?.hour ?? 0) >= SOON_LOOK_LIMITS.hour || (row?.day ?? 0) >= SOON_LOOK_LIMITS.day;
+}
+
 async function lookAtWatch(input: {
   agent: typeof aiAgents.$inferSelect;
   config: ReturnType<typeof normaliseConfig>;
@@ -662,6 +677,10 @@ async function lookAtWatch(input: {
   looked: string;
 } | null> {
   const { agent, actor, ai, watch } = input;
+  // A "soon" watch on a page that never stops changing would look every few minutes all day.
+  // Past its limits it skips without moving its mark, so nothing is lost: the changes wait for
+  // its next look, once older looks have aged out of the window.
+  if (watch.cadence === "soon" && (await soonLooksExhausted(agent.id))) return null;
   const since = watchSince(agent, watch);
   const digest = await buildDigest({
     ai,

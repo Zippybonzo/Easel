@@ -464,6 +464,31 @@ describe("a look at a watch", () => {
     expect(fake.requests).toHaveLength(1);
   });
 
+  it("a ‘soon’ watch past its looks for the hour skips, keeping its mark, and looks again later", async () => {
+    await seedPlan();
+    const id = await insertAgent(env, {
+      createdBy: USERS.kit,
+      config: config(),
+      triggers: [watchTrigger()],
+    });
+    const before = (await agentConfig(id)).watched.w1;
+    // Eight looks already in the last hour.
+    for (let i = 0; i < jobs.SOON_LOOK_LIMITS.hour; i++)
+      await exec(
+        "INSERT INTO ai_runs (id, workspace_id, agent_id, user_id, trigger, status, model, steps, started_at) VALUES (?, ?, ?, ?, 'event', 'done', 'm', 1, ?)",
+        [`look-${i}`, DEFAULT_WORKSPACE, id, USERS.kit, ago(5 + i)],
+      );
+    const fake = triage(false, "Nothing.");
+    await jobs.handleAgentRunJob(watchJob(id));
+    expect(fake.requests).toHaveLength(0);
+    expect((await agentConfig(id)).watched.w1).toBe(before);
+    // Once those looks are more than an hour old, the next event looks, changes and all.
+    await exec("UPDATE ai_runs SET started_at = ? WHERE agent_id = ?", [ago(90), id]);
+    await jobs.handleAgentRunJob(watchJob(id, { runKey: "watch:later" }));
+    expect(fake.requests).toHaveLength(1);
+    expect(JSON.stringify(fake.requests[0]!.body.messages)).toContain("Launch in June");
+  });
+
   it("a ‘yes’ starts one run with the digest and the reason, as the creator, in the continuing thread", async () => {
     await seedPlan();
     const id = await insertAgent(env, {
