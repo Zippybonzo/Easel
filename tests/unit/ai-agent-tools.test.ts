@@ -218,7 +218,8 @@ describe("agent tools act with the person's permissions", () => {
       actor: c.actor,
       toolsets: ["write_pages", "write_databases"],
     }).tools.map((t) => t.name);
-    expect(names).toEqual([]);
+    // Nothing writes, but arithmetic is always on offer.
+    expect(names).toEqual(["calculate"]);
   });
 
   it("won't edit a page the person can only view", async () => {
