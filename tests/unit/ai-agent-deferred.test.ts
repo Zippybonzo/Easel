@@ -195,11 +195,16 @@ describe("what step one sends", () => {
         "watch",
         "list_watches",
         "stop_watching",
+        "read_base",
+        "query_base",
+        "summarise_base",
+        "get_base_record",
       ].sort(),
     );
     const headings = [
       "Building",
       "Reading more",
+      "Bases",
       "Pages",
       "People and messages",
       "Memory",

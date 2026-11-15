@@ -95,6 +95,8 @@ export const searchTool: AgentTool = {
       id: hit.pageId,
       title: hit.title || hit.firstLine || "Untitled",
       kind: hit.kind === "page" && hit.row ? "row" : hit.kind,
+      // A base has no body to read: read_page can't open one.
+      hint: hit.kind === "base" ? "a base: use read_base" : undefined,
       path: hit.path.map((step) => step.title).join(" / ") || undefined,
       snippet: stripMarks(hit.snippet ?? "").slice(0, 280) || undefined,
       edited: hit.lastEditedAt?.slice(0, 10) ?? undefined,
@@ -152,6 +154,13 @@ export const readPageTool: AgentTool = {
   async run(args, ctx) {
     const { page } = await requirePageAccess(ctx, args.page_id, "view", { allowArchived: true });
     if (page.kind === "database") return databaseOverview(page.id, page.title, ctx, 15);
+    if (page.kind === "base") {
+      const n = cite(ctx, { id: page.id, title: page.title, icon: iconText(page.icon) });
+      return {
+        content: `# ${page.title} (base)\nid: ${page.id} · cite as [${n}]${page.archived ? " · in Trash" : ""}\n\nThis is a base: large typed tables, not a document, so it has no body to read. Use read_base to see its tables and fields, summarise_base to count and total, query_base to read records, and get_base_record for one record in full.`,
+        detail: page.title,
+      };
+    }
     const n = cite(ctx, { id: page.id, title: page.title, icon: iconText(page.icon) });
     const [paths, blocks, props] = await Promise.all([
       breadcrumbPaths(ctx.actor.user, ctx.workspaceId, [page.id]),

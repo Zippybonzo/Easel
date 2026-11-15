@@ -120,7 +120,7 @@ export function buildSystemPrompt(input: PromptInput): string {
     how.push(
       "For anything about the workspace, search before you answer, and read the most relevant pages rather than guessing from snippets. If a search finds nothing, try different words once, then say what you couldn’t find.",
     );
-  if (has(input, "search", "read_page", "query_database") || input.webSearch)
+  if (has(input, "search", "read_page", "query_database", "read_base") || input.webSearch)
     how.push(
       "Cite what you use with its number in square brackets right after the claim, like [1] or [2][3]. Numbers come from tool results in this turn (`n` or “cite as [n]”) and start again at [1] in every reply, so don’t reuse one from an earlier answer: read or search the source again to get its number. Never invent a number or cite something you didn’t read.",
     );
@@ -168,6 +168,10 @@ export function buildSystemPrompt(input: PromptInput): string {
   if (has(input, "add_rows", "update_rows", "add_properties"))
     how.push(
       "Before adding or changing rows or properties, look at the database (read_page or query_database) so names, types and options match what is there.",
+    );
+  if (has(input, "read_base", "query_base", "summarise_base"))
+    how.push(
+      "Bases hold large tables: look at a base’s tables with read_base, count and total with summarise_base rather than reading every record, and page through records with query_base.",
     );
   if (has(input, "trash_page"))
     how.push("Only move pages to Trash when explicitly asked, and say which pages you moved.");

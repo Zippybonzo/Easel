@@ -32,6 +32,7 @@ import {
 import { safeTimeZone } from "./prompt";
 import { runAgent } from "./run";
 import { requirePageAccess } from "./tools/access";
+import { BASE_PRELOAD } from "./tools/bases";
 import type { AgentActor, RunResult, ToolContext } from "./types";
 
 /**
@@ -133,15 +134,24 @@ export async function prepareChatTurn(input: ChatTurnInput) {
     throw new AppError("forbidden", "Research mode is turned off in this workspace");
   const model = agentId ? null : modelFor(ai, "agent", input.model ?? thread?.model);
 
+  // Whether the page the person has open, or one they pointed to, is a base: a run that starts
+  // on one will want to read it, so `preloadFor` sends the base tools from the first step.
+  let onBase = false;
   const page = input.pageId
     ? await requirePageAccess(check, input.pageId, "view", { allowArchived: true })
-        .then(({ page: p }) => ({ id: p.id, title: p.title }))
+        .then(({ page: p }) => {
+          if (p.kind === "base") onBase = true;
+          return { id: p.id, title: p.title };
+        })
         .catch(() => null)
     : null;
   const mentions: { id: string; title: string }[] = [];
   for (const id of [...new Set(input.mentions ?? [])].slice(0, 8)) {
     const found = await requirePageAccess(check, id, "view").catch(() => null);
-    if (found) mentions.push({ id: found.page.id, title: found.page.title });
+    if (found) {
+      mentions.push({ id: found.page.id, title: found.page.title });
+      if (found.page.kind === "base") onBase = true;
+    }
   }
   const skill = input.skillId ? await getSkill(ai, actor.user.id, input.skillId) : null;
   const selection = input.selection?.trim().slice(0, 8000) || null;
@@ -189,13 +199,30 @@ export async function prepareChatTurn(input: ChatTurnInput) {
     turn: userTurn,
     context: userMessage,
   });
-  return { thread, model, agentId, page, history, sent, userMessageId, isNew: !thread.title };
+  return {
+    thread,
+    model,
+    agentId,
+    page,
+    history,
+    sent,
+    userMessageId,
+    isNew: !thread.title,
+    onBase,
+  };
 }
 
-/** What a turn preloads: what its caller asked for, and research mode's own reading tools. */
-const preloadFor = (input: ChatTurnInput): string[] | undefined => {
-  const names = [...(input.mode === "research" ? RESEARCH_PRELOAD : []), ...(input.preload ?? [])];
-  return names.length ? names : undefined;
+/**
+ * What a turn preloads: what its caller asked for, research mode's own reading tools, and the
+ * tools for reading a base when the page it is about is one (`prepared.onBase`).
+ */
+const preloadFor = (input: ChatTurnInput, onBase = false): string[] | undefined => {
+  const names = [
+    ...(input.mode === "research" ? RESEARCH_PRELOAD : []),
+    ...(input.preload ?? []),
+    ...(onBase ? BASE_PRELOAD : []),
+  ];
+  return names.length ? [...new Set(names)] : undefined;
 };
 
 export async function* streamChatTurn(
@@ -230,7 +257,7 @@ export async function* streamChatTurn(
           history: prepared.history,
           effort: input.effort ?? undefined,
           interjections: hooks.interjections,
-          preload: preloadFor(input),
+          preload: preloadFor(input, prepared.onBase),
           signal,
         })
       : runAgent({
@@ -250,7 +277,7 @@ export async function* streamChatTurn(
           timeZone: input.timeZone,
           effort: input.effort ?? undefined,
           interjections: hooks.interjections,
-          preload: preloadFor(input),
+          preload: preloadFor(input, prepared.onBase),
           signal,
         });
     for (;;) {

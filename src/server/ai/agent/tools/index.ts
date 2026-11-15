@@ -2,6 +2,7 @@ import type { AgentToolset } from "../../../db/schema";
 import type { ResolvedAi } from "../../config";
 import type { SkillDTO } from "../../skills";
 import type { AgentActor, AgentTool } from "../types";
+import { baseTools } from "./bases";
 import { capabilityTools } from "./capabilities";
 import { addCommentTool } from "./comments";
 import { forgetTool, rememberTool } from "./memory";
@@ -58,7 +59,15 @@ export function builtinTools(input: {
 
   if (want.has("search")) tools.push(searchTool, searchMessagesTool);
   if (want.has("read"))
-    tools.push(readPageTool, listPagesTool, queryDatabaseTool, readCommentsTool, readHistoryTool);
+    // The base tools come after the older reads, all deferred under "Bases".
+    tools.push(
+      readPageTool,
+      listPagesTool,
+      queryDatabaseTool,
+      readCommentsTool,
+      readHistoryTool,
+      ...baseTools,
+    );
   if (want.has("write_pages")) {
     if (p.createPages) tools.push(createPageTool);
     // With review on, changes to existing pages are proposed, never applied.
