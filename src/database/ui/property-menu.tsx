@@ -15,6 +15,7 @@ import {
   Pencil,
   Settings2,
   Trash2,
+  WrapText,
 } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
 import {
@@ -30,6 +31,7 @@ import { ContextMenuEntries, MenuEntries } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
 import { useMemo, useRef, useState } from "react";
 import { convertibleTypes, isDestructive } from "../convert";
+import { type LineMode, lineMode, lineModeConfig, supportsLines } from "../lines";
 import type { NumberFormat } from "../properties/number";
 import { propertyRegistry } from "../properties/registry";
 import type { PropertyTypeId } from "../properties/registry.types";
@@ -239,8 +241,60 @@ export function usePropertyEntries(property: PropertyDTO, store: DatabaseStore) 
     },
   };
 
-  return { type, manage, remove };
+  const mode = lineMode(property);
+  const lines: MenuInput | false = supportsLines(property) && {
+    type: "sub",
+    label: (
+      <span className="flex items-baseline justify-between gap-3">
+        <span>Lines</span>
+        <span className="text-[12px] text-[var(--text-secondary)]">{LINE_LABELS[mode]}</span>
+      </span>
+    ),
+    icon: <WrapText size={15} />,
+    entries: [
+      {
+        type: "radios",
+        value: mode,
+        onChange: (next) => void setLines(next as LineMode),
+        options: (["auto", "multiple", "single"] as const).map((m) => ({
+          value: m,
+          label: (
+            <span className="flex flex-col">
+              <span>{LINE_LABELS[m]}</span>
+              <span className="text-[12px] leading-[16px] text-[var(--text-secondary)]">
+                {LINE_HINTS[m]}
+              </span>
+            </span>
+          ),
+        })),
+      },
+    ],
+  };
+
+  async function setLines(next: LineMode) {
+    if (next === mode) return;
+    try {
+      await apiPatch(`/api/properties/${property.id}`, { config: lineModeConfig(next) });
+      refresh();
+    } catch (e) {
+      fail("Could not change how the property shows")(e);
+    }
+  }
+
+  return { type, lines, manage, remove };
 }
+
+const LINE_LABELS: Record<LineMode, string> = {
+  auto: "Automatic",
+  multiple: "Multiple lines",
+  single: "One line",
+};
+
+const LINE_HINTS: Record<LineMode, string> = {
+  auto: "Long values wrap on pages",
+  multiple: "On pages and in tables",
+  single: "Cut off at the edge",
+};
 
 export function PropertyMenu({
   property,
@@ -315,6 +369,7 @@ export function PropertyMenu({
                 },
                 { type: "separator" },
                 entries.type,
+                entries.lines,
                 ...entries.manage,
                 { type: "separator" },
                 entries.remove,
@@ -347,6 +402,7 @@ export function PropertyMenu({
             <PropertyConfigEditor property={property} store={store} />
           </MenuSubContent>
         </MenuSub>
+        <MenuEntries entries={[entries.lines]} />
         {extra}
         <MenuSeparator />
         <MenuEntries entries={entries.manage} />

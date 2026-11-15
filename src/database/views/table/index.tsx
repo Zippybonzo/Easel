@@ -29,6 +29,7 @@ import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { aggregateRows, aggregationShortLabel, formatAggregation } from "../../aggregate";
+import { wrapsInTable } from "../../lines";
 import { localeDateOrder, viewerTimezone } from "../../properties/date";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
@@ -249,7 +250,7 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     [visibleProps, view?.options.columnWidths],
   );
   const wrapFlags = useMemo(
-    () => visibleProps.map((p) => wrapOf(options, p.id)),
+    () => visibleProps.map((p) => wrapOf(options, p.id, wrapsInTable(p))),
     [visibleProps, options],
   );
   const anyWrap = wrapFlags.some(Boolean);

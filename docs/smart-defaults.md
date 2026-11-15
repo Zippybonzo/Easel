@@ -251,3 +251,20 @@ the same number of short cells, so prose with commas stays prose (`gridFromText`
 `src/editor/paste-table.ts`). A dropped file names the database. More than 200 rows or 30
 columns is more than one draft takes: a range like that pastes as before, and a file like that
 is attached as a file.
+
+## Properties that show in full
+
+A database property's values use as many lines as they need without anyone setting it up.
+
+- **Lines** (the property's menu, in the table header or beside it on a page): *Automatic*,
+  *Multiple lines* or *One line*. Automatic, the default, keeps short values on one line and
+  lets a long value (over 60 characters) or one with a line break take more lines on the page
+  and in the side peek. Multiple lines does that for every value, and also wraps the property's
+  column in every table view unless that view has said otherwise ("Wrap text" on the column, or
+  "Wrap all columns"). One line keeps it cut off everywhere. Applies to title, text, URL, email,
+  phone, formula and rollup properties; chips, people and files already wrap on pages. Rules:
+  `src/database/lines.ts`.
+- **Show in full** (beside "Add a property" on a page and in the side peek): shows every
+  property in full at once, whatever its Lines setting. A reading preference, so it is per person
+  and per database, kept in the browser, and shared by the page and the peek
+  (`src/database/ui/show-in-full.ts`).
