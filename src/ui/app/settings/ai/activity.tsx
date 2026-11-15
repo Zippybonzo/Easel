@@ -27,6 +27,9 @@ type Page = { rows: AiActionRow[]; nextCursor: string | null; filters: Filters |
 
 const ALL = "all";
 
+/** The target types that are pages or parts of pages: the ones whose access can hide them. */
+const PAGE_TARGETS = new Set(["page", "database", "row", "block", "comment"]);
+
 /** Plain wording for a tool name like `create_page`. */
 const toolWords = (tool: string): string =>
   tool.replace(/[._-]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
@@ -64,6 +67,10 @@ export function ActivitySettings() {
   useEffect(() => {
     const ticket = ++request.current;
     setError(null);
+    // The old list and its cursor belong to the old filters: leaving them up would let "Show
+    // older" page through a different filter's rows and mix the two.
+    setRows(null);
+    setCursor(null);
     query()
       .then((page) => {
         if (ticket !== request.current) return;
@@ -81,6 +88,7 @@ export function ActivitySettings() {
     if (!cursor) return;
     const ticket = request.current;
     setMore(true);
+    setError(null);
     try {
       const page = await query(cursor);
       if (ticket !== request.current) return;
@@ -181,7 +189,9 @@ export function ActivitySettings() {
                       {r.summary}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[var(--text-secondary)]">
-                      <span>{r.userName ?? "A scheduled agent"}</span>
+                      <span>
+                        {r.userName ?? (r.userId ? "Former member" : "A scheduled agent")}
+                      </span>
                       <span aria-hidden>·</span>
                       <span className="inline-flex items-center gap-1">
                         <AiMark size={11} tone="current" />
@@ -266,7 +276,9 @@ function Target({ row }: { row: AiActionRow }) {
         <Globe size={13} aria-hidden /> Outside the workspace
       </span>
     );
-  return row.targetId ? (
+  // Only pages and their parts can be hidden from the viewer; an agent or a person named in the
+  // summary is not "not shared".
+  return row.targetId && row.targetType && PAGE_TARGETS.has(row.targetType) ? (
     <span className="text-[13px] text-[var(--text-tertiary)]">Not shared with you</span>
   ) : (
     <span className="text-[13px] text-[var(--text-tertiary)]">—</span>

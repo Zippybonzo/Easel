@@ -332,7 +332,18 @@ function WorkspaceTable({ rows }: { rows: AdminAiWorkspaceRow[] }) {
                   {w.modelCount ? (
                     w.modelCount
                   ) : (
-                    <span className="text-[var(--text-tertiary)]">None</span>
+                    <span
+                      className={
+                        w.enabled ? "text-[var(--danger-text)]" : "text-[var(--text-tertiary)]"
+                      }
+                      title={
+                        w.enabled
+                          ? "AI is on, but nobody can use it until models are chosen."
+                          : undefined
+                      }
+                    >
+                      None
+                    </span>
                   )}
                 </Td>
                 <Td>
@@ -360,11 +371,19 @@ function WorkspaceTable({ rows }: { rows: AdminAiWorkspaceRow[] }) {
         <EmptyState
           compact
           icon={<Building2 size={16} />}
-          title={filter === "on" ? "No workspace has AI yet" : "Every workspace has AI"}
+          title={
+            !rows.length
+              ? "No workspaces yet"
+              : filter === "on"
+                ? "No workspace has AI yet"
+                : "Every workspace has AI"
+          }
           description={
-            filter === "on"
-              ? "Open a workspace and switch AI on to get started."
-              : "Nothing is switched off."
+            !rows.length
+              ? "Workspaces appear here once they exist."
+              : filter === "on"
+                ? "Open a workspace and switch AI on to get started."
+                : "Nothing is switched off."
           }
         />
       )}

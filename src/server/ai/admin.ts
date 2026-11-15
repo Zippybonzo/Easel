@@ -1,4 +1,5 @@
 import type { AiGrant } from "@/ai/types";
+import { AppError } from "@/lib/errors";
 import type { SessionUser } from "../auth/session";
 import { all, first, raw } from "../db/client";
 import { resolvePagePermissions } from "../permissions/resolve";
@@ -120,11 +121,13 @@ export async function listAiActions(q: ActivityQuery): Promise<{
   const where = ["a.workspace_id = ?"];
   const params: unknown[] = [q.workspaceId];
   if (q.cursor) {
-    const [at, id] = q.cursor.split("|");
-    if (at && id) {
-      where.push("(a.created_at < ? OR (a.created_at = ? AND a.id < ?))");
-      params.push(at, at, id);
-    }
+    const [at, id, ...extra] = q.cursor.split("|");
+    // A cursor that does not parse is refused, not ignored: ignoring it would answer with the
+    // first page again, and the list would grow by a copy of rows it already shows.
+    if (!at || !id || extra.length || Number.isNaN(Date.parse(at)))
+      throw new AppError("bad_request", "That page of activity could not be found. Reload it.");
+    where.push("(a.created_at < ? OR (a.created_at = ? AND a.id < ?))");
+    params.push(at, at, id);
   }
   if (q.userId) {
     where.push("a.user_id = ?");

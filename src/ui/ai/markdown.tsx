@@ -24,7 +24,7 @@ type Block =
 type ListItem = { text: string; task: boolean | null; children: Block[] };
 
 const FENCE = /^(\s*)(```+|~~~+)\s*([\w+#.-]*)\s*$/;
-const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+const HEADING = /^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
 const BULLET = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const TABLE_DIVIDER = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
@@ -36,6 +36,20 @@ const cells = (line: string): string[] =>
     .replace(/\|$/, "")
     .split(/(?<!\\)\|/)
     .map((c) => c.trim().replace(/\\\|/g, "|"));
+
+/**
+ * A table starts at a line with pipes followed by a divider row with the same number of cells.
+ * (Without the count check, "a | b" above a "---" rule would become a table.) A divider that is
+ * still arriving, the last line so far, may be shorter.
+ */
+function isTableStart(lines: string[], i: number): boolean {
+  const line = lines[i] as string;
+  const divider = lines[i + 1];
+  if (!line.includes("|") || divider === undefined || !TABLE_DIVIDER.test(divider)) return false;
+  const want = cells(line).length;
+  const have = cells(divider).length;
+  return have === want || (i + 2 === lines.length && have < want);
+}
 
 export function parseMarkdown(source: string): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
@@ -57,7 +71,13 @@ function parseLines(lines: string[]): Block[] {
       const marker = fence[2] as string;
       const body: string[] = [];
       i++;
-      while (i < lines.length && !(lines[i] as string).trim().startsWith(marker)) {
+      // A closing fence is a line of nothing but the same fence character, at least as long as
+      // the opening one: "```js" inside a block is code, not the end of it.
+      const closes = (value: string) => {
+        const t = value.trim();
+        return t.length >= marker.length && t === (marker[0] as string).repeat(t.length);
+      };
+      while (i < lines.length && !closes(lines[i] as string)) {
         body.push((lines[i] as string).slice(Math.min((fence[1] as string).length, 99)));
         i++;
       }
@@ -89,7 +109,7 @@ function parseLines(lines: string[]): Block[] {
       continue;
     }
 
-    if (line.includes("|") && i + 1 < lines.length && TABLE_DIVIDER.test(lines[i + 1] as string)) {
+    if (isTableStart(lines, i)) {
       const head = cells(line);
       const rows: string[][] = [];
       i += 2;
@@ -162,6 +182,7 @@ function parseLines(lines: string[]): Block[] {
       if (!current.trim() || FENCE.test(current) || HEADING.test(current) || RULE.test(current))
         break;
       if (current.trimStart().startsWith(">") || BULLET.test(current)) break;
+      if (para.length && isTableStart(lines, i)) break;
       para.push(current.trim());
       i++;
     }
@@ -172,13 +193,20 @@ function parseLines(lines: string[]): Block[] {
 
 export type CiteHandler = (n: number) => { title: string; href?: string } | null;
 
-type InlineOptions = { onCite?: CiteHandler; onCiteClick?: (n: number) => void };
+type InlineOptions = {
+  onCite?: CiteHandler;
+  onCiteClick?: (n: number) => void;
+  /** Inside a link's label: no nested links or source chips, since an <a> cannot hold an <a>. */
+  inLink?: boolean;
+};
 
 const INLINE =
   /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|\*\*(?=\S)([\s\S]+?)(?<=\S)\*\*|__(?=\S)([\s\S]+?)(?<=\S)__|~~(?=\S)([\s\S]+?)(?<=\S)~~|\*(?=\S)([^*\n]+?)(?<=\S)\*|(?<![\w])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w])|!?\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\[\^?(\d{1,3})\](?!\()|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])/g;
 
-const safeHref = (raw: string): string | null => {
-  if (raw.startsWith("/") && !raw.startsWith("//")) return raw;
+/** Only http(s), mailto and in-app paths ever become a href; everything else is shown as text. */
+export const safeHref = (raw: string): string | null => {
+  // "/\\host" is read by browsers as "//host": an off-site link dressed up as an in-app one.
+  if (raw.startsWith("/") && !raw.startsWith("//") && !raw.includes("\\")) return raw;
   try {
     const url = new URL(raw);
     return url.protocol === "https:" || url.protocol === "http:" || url.protocol === "mailto:"
@@ -219,7 +247,7 @@ export function renderInline(
       out.push(<em key={key}>{renderInline(match[6] ?? match[7] ?? "", options, key)}</em>);
     else if (match[8] !== undefined) {
       const href = safeHref(match[9] ?? "");
-      if (match[0].startsWith("!") || !href) pushText(match[8]);
+      if (match[0].startsWith("!") || !href || options.inLink) pushText(match[8]);
       else
         out.push(
           <a
@@ -227,27 +255,36 @@ export function renderInline(
             href={href}
             {...(href.startsWith("/") ? {} : { target: "_blank", rel: "noreferrer noopener" })}
           >
-            {renderInline(match[8], options, key)}
+            {renderInline(match[8], { ...options, inLink: true }, key)}
           </a>,
         );
     } else if (match[10] !== undefined) {
       const number = Number(match[10]);
-      const source = options.onCite?.(number);
+      const source = options.inLink ? null : options.onCite?.(number);
+      // A source's address comes from the web or a page, so it gets the same check as any link.
+      const target = source?.href ? safeHref(source.href) : null;
       if (!source) pushText(match[0]);
+      else if (!target && !options.onCiteClick)
+        out.push(
+          <span key={key} className="ai-cite" title={source.title}>
+            {number}
+          </span>,
+        );
       else
         out.push(
           <a
             key={key}
             className="ai-cite"
-            href={source.href ?? "#"}
+            href={target ?? "#"}
             title={source.title}
+            aria-label={`Source ${number}: ${source.title}`}
             onClick={(event) => {
               if (options.onCiteClick) {
                 event.preventDefault();
                 options.onCiteClick(number);
               }
             }}
-            {...(source.href && !source.href.startsWith("/")
+            {...(target && !target.startsWith("/")
               ? { target: "_blank", rel: "noreferrer noopener" }
               : {})}
           >
@@ -256,7 +293,7 @@ export function renderInline(
         );
     } else if (match[11] !== undefined) {
       const href = safeHref(match[11]);
-      if (!href) pushText(match[11]);
+      if (!href || options.inLink) pushText(match[11]);
       else
         out.push(
           <a key={key} href={href} target="_blank" rel="noreferrer noopener">
@@ -305,7 +342,12 @@ const BlockView = memo(function BlockView({
             <li key={index} className={item.task !== null ? "ai-md-task" : undefined}>
               {item.task !== null ? (
                 <>
-                  <span className="ai-md-check" data-checked={item.task} aria-hidden />
+                  <span
+                    className="ai-md-check"
+                    data-checked={item.task}
+                    role="img"
+                    aria-label={item.task ? "Done" : "Not done"}
+                  />
                   <span>{renderInline(item.text, options)}</span>
                 </>
               ) : (
@@ -323,7 +365,9 @@ const BlockView = memo(function BlockView({
           <thead>
             <tr>
               {block.head.map((cell, index) => (
-                <th key={index}>{renderInline(cell, options)}</th>
+                <th key={index} scope="col">
+                  {renderInline(cell, options)}
+                </th>
               ))}
             </tr>
           </thead>

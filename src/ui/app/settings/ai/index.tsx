@@ -408,6 +408,7 @@ function Permissions({ data, save }: { data: AiSettingsData; save: SaveAi }) {
           "trash",
           "Move to Trash",
           "Nothing AI does deletes for good. Pages it moves to Trash can be restored.",
+          p.reviewEdits ? "AI can’t move pages to Trash while edits are reviewed." : undefined,
         )}
         {flag(
           "webSearch",
@@ -421,7 +422,7 @@ function Permissions({ data, save }: { data: AiSettingsData; save: SaveAi }) {
         {flag(
           "reviewEdits",
           "Review edits before they are applied",
-          "Changes to existing pages show up as suggestions that the person accepts or rejects. New pages are still created straight away.",
+          "Changes to existing pages show up as suggestions that the person accepts or rejects. While this is on, AI can’t rename pages, move them to Trash or add images. New pages are still created straight away, and database rows are still changed as soon as AI writes them.",
         )}
       </SettingsSection>
 
@@ -550,7 +551,7 @@ function Instructions({ data, save }: { data: AiSettingsData; save: SaveAi }) {
   const left = LIMIT - text.length;
   const commit = async () => {
     setBusy(true);
-    await save({ instructions: text }, "Instructions saved");
+    await save({ instructions: text }, "Instructions saved", { optimistic: false });
     setBusy(false);
   };
   return (

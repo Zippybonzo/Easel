@@ -53,11 +53,17 @@ export function useAiSettings() {
   useEffect(load, [load]);
 
   const save = useCallback(
-    async (patch: SettingsInput, message = "Saved"): Promise<boolean> => {
+    async (
+      patch: SettingsInput,
+      message = "Saved",
+      // Text that someone is typing must not be taken from them when a save fails, so it is
+      // shown as saved only once the server has said so.
+      { optimistic = true }: { optimistic?: boolean } = {},
+    ): Promise<boolean> => {
       const before = current.current;
       if (!before) return false;
       const ticket = ++latest.current;
-      setData({ ...before, settings: applyPatch(before.settings, patch) });
+      if (optimistic) setData({ ...before, settings: applyPatch(before.settings, patch) });
       try {
         const next = await apiPatch<AiSettingsData>(URL, patch);
         if (ticket === latest.current) setData(next);
@@ -65,7 +71,7 @@ export function useAiSettings() {
         announceAiChanged();
         return true;
       } catch (e) {
-        if (ticket === latest.current) setData(before);
+        if (optimistic && ticket === latest.current) setData(before);
         toast(e instanceof ApiError ? e.message : "Could not save. Try again.", { tone: "error" });
         return false;
       }

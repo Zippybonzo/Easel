@@ -108,7 +108,13 @@ export function ModelSelectionDialog({
           <Button variant="subtle" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={save} loading={saving} disabled={!changed}>
+          {/* Without the catalog nothing can be told from retired, and save would drop it all. */}
+          <Button
+            variant="primary"
+            onClick={save}
+            loading={saving}
+            disabled={!changed || !state.catalog}
+          >
             {saveLabel}
           </Button>
         </DialogFooter>

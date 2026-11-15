@@ -217,7 +217,14 @@ export type SelectionSummary = {
 };
 
 export function summariseSelection(models: AiModelRef[]): SelectionSummary {
-  const paid = models.filter((m) => !m.free && !(m.imageOut && !m.completionPrice));
+  // A snapshot without prices (a retired model nothing is known about) has no price to range over.
+  const paid = models.filter(
+    (m) =>
+      !m.free &&
+      !(m.imageOut && !m.completionPrice) &&
+      Number.isFinite(m.promptPrice) &&
+      Number.isFinite(m.completionPrice),
+  );
   const range = (pick: (m: AiModelRef) => number) =>
     paid.length ? [Math.min(...paid.map(pick)), Math.max(...paid.map(pick))] : [null, null];
   const [minIn, maxIn] = range((m) => m.promptPrice);
@@ -225,7 +232,8 @@ export function summariseSelection(models: AiModelRef[]): SelectionSummary {
   return {
     count: models.length,
     free: models.filter((m) => m.free).length,
-    tools: models.filter((m) => m.tools && !m.imageOut).length,
+    // Agents run on any granted model that can call tools (`agentModels`), image makers included.
+    tools: models.filter((m) => m.tools).length,
     image: models.filter((m) => m.imageOut).length,
     minIn: minIn ?? null,
     maxIn: maxIn ?? null,
