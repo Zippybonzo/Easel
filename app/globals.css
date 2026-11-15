@@ -692,8 +692,14 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
  * keyframe, so content whose animation never runs is still visible; reduced motion keeps the
  * opacity fade alone.
  */
+/*
+ * Fill is `backwards`, not `both`: the start state covers the stagger delay, and once the entrance
+ * ends nothing of it stays applied. A filter or translate held by a finished animation keeps
+ * the content on its own compositor layer, which Chrome can raster below the screen's
+ * resolution, leaving text soft and blurry long after it has arrived.
+ */
 .easel-arrive > * {
-  animation: easel-arrive-fade var(--dur-arrive) var(--ease-out) both;
+  animation: easel-arrive-fade var(--dur-arrive) var(--ease-out) backwards;
   animation-delay: calc(var(--arrive-i, 0) * var(--arrive-step));
 }
 .easel-arrive > :nth-child(2) {
@@ -721,7 +727,7 @@ body:has(.easel-tooltip[data-state="instant-open"]) .easel-tooltip[data-state="c
 
 /* Conjured: an icon, tick or badge that the person just brought into being. */
 .easel-conjure {
-  animation: easel-arrive-fade var(--dur-arrive) var(--ease-out) both;
+  animation: easel-arrive-fade var(--dur-arrive) var(--ease-out) backwards;
 }
 
 @media (prefers-reduced-motion: no-preference) {

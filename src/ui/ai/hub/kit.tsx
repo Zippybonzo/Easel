@@ -28,7 +28,7 @@ const WIDTHS = {
 } as const;
 export type HubWidth = keyof typeof WIDTHS;
 
-/** The column a hub screen sits in: centred, padded like a page, arriving once. */
+/** The column a hub screen sits in: centred, padded like a page, fading in briefly. */
 export function HubPage({
   width = "default",
   className,
@@ -41,7 +41,7 @@ export function HubPage({
   return (
     <div
       className={cn(
-        "easel-arrive mx-auto flex w-full flex-col px-4 pb-24 sm:px-8 lg:px-12",
+        "ai-hub-enter mx-auto flex w-full flex-col px-4 pb-24 sm:px-8 lg:px-12",
         WIDTHS[width],
         className,
       )}

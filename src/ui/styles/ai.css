@@ -94,7 +94,7 @@
 
 /* A freshly written run of text. */
 .ai-ink {
-  animation: ai-ink 240ms var(--ease-out) both;
+  animation: ai-ink 240ms var(--ease-out) backwards;
 }
 @keyframes ai-ink {
   from {
@@ -109,7 +109,7 @@
 
 /* Something arriving: a result card, a tool step, a suggestion. */
 .ai-rise {
-  animation: ai-rise 180ms var(--ease-out) both;
+  animation: ai-rise 180ms var(--ease-out) backwards;
 }
 @keyframes ai-rise {
   from {
@@ -406,7 +406,7 @@
   line-height: 16px;
   white-space: nowrap;
   user-select: none;
-  animation: ai-rise 180ms var(--ease-out) both;
+  animation: ai-rise 180ms var(--ease-out) backwards;
 }
 .ai-cursor-label svg {
   flex: none;
@@ -467,7 +467,7 @@
   overflow: hidden;
   border-radius: 12px;
   background: var(--bg-primary);
-  animation: ai-rise 140ms var(--ease-out) both;
+  animation: ai-rise 140ms var(--ease-out) backwards;
 }
 .ai-writing-menu--above {
   top: auto;
@@ -1021,4 +1021,22 @@ button.ai-block-prompt:hover {
 /* The prompt's working line sits on its bottom edge. */
 .ai-prompt > .ai-progress {
   position: absolute;
+}
+
+/*
+ * A hub screen coming in: a short fade of the whole column. The hub is somewhere people go all
+ * the time, so it gets no staged arrival, and opacity alone leaves nothing composited behind.
+ */
+.ai-hub-enter {
+  animation: ai-hub-fade 160ms var(--ease-out) backwards;
+}
+@keyframes ai-hub-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-hub-enter {
+    animation: none;
+  }
 }
