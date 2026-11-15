@@ -61,7 +61,9 @@ export async function requireReadablePage(
   const page = await getPage(pageId);
   if (!page || page.workspaceId !== ctx.workspace.id)
     throw notFound("This page does not exist, or you do not have access to it");
-  await requirePermission(ctx.user, pageId, "view");
+  // Members need what the history and comments routes need: to see the page. Guests only get
+  // AI where the workspace's guest switch promises it, on pages they can edit.
+  await requirePermission(ctx.user, pageId, ai.role === "guest" ? "edit" : "view");
   if (page.teamspaceId && ai.settings.permissions.excludedTeamspaceIds.includes(page.teamspaceId))
     throw forbidden("This workspace keeps AI out of this teamspace");
   return { id: page.id, title: page.title ?? "" };

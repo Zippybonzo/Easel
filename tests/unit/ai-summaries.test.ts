@@ -319,6 +319,22 @@ describe("POST /api/ai/summarize/changes", () => {
     expect([403, 404]).toContain(wrongPage.status);
   });
 
+  it("lets a guest summarise only where the guest switch promises AI: pages they can edit", async () => {
+    await grant({ access: { use: "members", build: "members", guests: true } });
+    const or = fakeOpenRouter([{ text: "- x" }]);
+    await seedShare(env, PAGE, "user", "guest", "view");
+    signIn("guest");
+    expect((await call(changes, { body: body() })).status).toBe(403);
+    await env.DB.prepare("DELETE FROM page_shares WHERE page_id = ? AND subject_id = ?")
+      .bind(PAGE, "guest")
+      .run();
+    await seedShare(env, PAGE, "user", "guest", "edit");
+    // Permissions are cached in the isolate; a real share change clears them.
+    localClear();
+    expect((await call(changes, { body: body() })).status).toBe(200);
+    expect(or.requests).toHaveLength(1);
+  });
+
   it("keeps AI out of excluded teamspaces", async () => {
     await seedTeamspace(env, "ts-secret");
     await env.DB.prepare("UPDATE pages SET teamspace_id = 'ts-secret' WHERE id = ?")
