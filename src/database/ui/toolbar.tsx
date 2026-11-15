@@ -180,7 +180,7 @@ export function DatabaseToolbar({
               collisionPadding={16}
               className="w-[min(460px,var(--radix-popover-content-available-width))] p-0"
             >
-              <FilterEditor store={store} />
+              <FilterEditor store={store} aiPrompt />
             </PopoverContent>
           </Popover>
 

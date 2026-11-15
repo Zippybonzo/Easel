@@ -87,8 +87,15 @@ export function AutofillConfigEditor({
 
   const meta = saved ? AUTOFILL_KIND_META[saved.kind] : null;
   const needsPrompt = !!meta?.needsPrompt;
-  const ready = !!saved && (!needsPrompt || !!saved.prompt?.trim());
   const hasOptions = property.type === "select" || property.type === "multi_select";
+  // A choice property with no options, and no permission to add any, has nothing to answer with.
+  const noOptions =
+    !!saved &&
+    hasOptions &&
+    saved.kind !== "sentiment" &&
+    !saved.allowNewOptions &&
+    !property.options?.length;
+  const ready = !!saved && !noOptions && (!needsPrompt || !!saved.prompt?.trim());
   const loaded =
     store.rows.length + (store.groups ?? []).reduce((n, g) => n + (g.rows?.length ?? 0), 0);
   const total = Math.max(store.total, loaded);
@@ -108,12 +115,18 @@ export function AutofillConfigEditor({
           `Filling ${result.queued.toLocaleString()} rows in the background. They update as they finish.`,
         );
       } else {
-        await store.reloadRows();
+        // The fill itself has worked by now: a failed refresh must not read as a failed fill.
+        await store.reloadRows().catch(() => {});
+        const done = `Filled ${result.filled} ${result.filled === 1 ? "row" : "rows"}.`;
+        const why = (result.error ?? "something went wrong").replace(/[.!?]*$/, ".");
+        const problem = `${result.failed} could not be filled: ${why}`;
         setNote(
           result.failed
-            ? (result.error ?? "Some rows could not be filled.")
+            ? result.filled
+              ? `${done} ${problem}`
+              : problem
             : result.filled
-              ? `Filled ${result.filled} ${result.filled === 1 ? "row" : "rows"}.`
+              ? done
               : "Nothing to fill: these rows have no content yet.",
         );
       }
@@ -258,9 +271,11 @@ export function AutofillConfigEditor({
               aria-live="polite"
             >
               {note ??
-                (!ready
-                  ? "Add an instruction first."
-                  : "Rows that have not changed since they were last filled are skipped.")}
+                (noOptions
+                  ? "Add an option, or turn on “Add new options”, first."
+                  : !ready
+                    ? "Add an instruction first."
+                    : "Rows that have not changed since they were last filled are skipped.")}
             </p>
           </div>
         </>
