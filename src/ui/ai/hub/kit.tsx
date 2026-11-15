@@ -244,7 +244,15 @@ export function HubRow({
         ) : null}
       </span>
       {meta ? (
-        <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-tertiary)]">
+        <span
+          className={cn(
+            "flex shrink-0 items-center gap-2 text-[12px] tabular-nums text-[var(--text-tertiary)]",
+            // The row's actions appear where its meta is: the meta steps aside for them rather
+            // than being printed over, and on touch screens, where actions always show, it waits.
+            trailing &&
+              "transition-opacity duration-[var(--dur-hover)] [li:focus-within_&]:opacity-0 [li:hover_&]:opacity-0 [@media(pointer:coarse)]:hidden",
+          )}
+        >
           {meta}
         </span>
       ) : null}
