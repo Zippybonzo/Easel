@@ -80,10 +80,13 @@ Two bills: Cloudflare, and tokens.
 
 ### Cloudflare
 
-- **No Durable Object does AI work.** Waiting for a model is I/O. Inside a Worker request or a
-  queue consumer that wait is free; inside a Durable Object it would be billed per second of
-  memory held. Agent runs therefore live in the HTTP request that started them (chat) or in a
-  queue job (scheduled and triggered runs), and there is no new Durable Object class.
+- **Only interactive replies run in a Durable Object.** Waiting for a model is I/O: inside a
+  Worker request or a queue consumer that wait is free, while a Durable Object is billed for the
+  time it is held in memory. Scheduled, triggered and comment-mention runs therefore live in
+  queue jobs. A reply someone is waiting for (a chat message, a mention in a page) runs in
+  `AgentRun`, one object per conversation, so closing the tab doesn't stop it and coming back
+  picks it up live; that duration is the price of a reply that survives a refresh, and the object
+  keeps nothing once the run ends.
 - **Responses are streamed, not buffered.** Model output goes to the browser as it arrives
   (`sseResponse` / `streamText` in `src/server/ai/complete.ts`), so a long answer costs almost no
   CPU or memory in the Worker.
@@ -219,15 +222,50 @@ workspace default for custom agents), tools, access, triggers, an illustrated av
 | Schedule | hourly, daily, weekdays, weekly or monthly at a chosen time and time zone |
 | Check-in | on a schedule, to look at what it is responsible for and act only if needed; a run with nothing to do is silent |
 | Page created or updated, row created or updated | once edits have settled, never for the agent's own changes |
-| A comment that mentions it | as the commenter |
+| A mention in a comment or a page (no trigger needed; see below) | as the person who mentioned it |
 | Webhook | `POST /api/ai/hooks/<token>`; the token is shown once and stored hashed |
 | A message from another agent | see below |
 | Run now, chat, an embedded agent in a page | as the person asking |
 
 Scheduled work rides the existing hourly cron: one indexed read finds the agents that are due and
 queues one job each. The job, not the cron, moves `next_run_at` forward with a compare-and-swap,
-so a repeated cron run or a redelivered queue message still runs the agent once. One run per
-agent at a time; an agent that fails three runs in a row is paused and its creator is told.
+so a repeated cron run or a redelivered queue message still runs the agent once. An agent that
+fails three runs in a row is paused and its creator is told.
+
+**Conversations.** Each custom agent has one of two modes. *A new thread each time* (the
+default): every chat is its own thread, and every firing of a trigger starts a thread named
+after what fired it ("Row added · Fix login bug", "Check-in · 15 Nov"); up to three runs of the
+agent go side by side. *One continuing thread*: each person has a single ongoing conversation
+with the agent, which the panel, the hub and an embedded agent all open; background runs append
+to the creator's thread, are given its history, so the agent remembers what it did last time,
+and mark it unread. Continuing agents run one at a time, since their runs share a thread.
+
+### Mentions
+
+Easel Agent and any custom agent a person may use can be @-mentioned, from the same @ menu that
+lists people.
+
+**In a comment**, the agent reads the thread (with authors), the passage it is anchored to and
+the page, as the person who mentioned it, and answers. Each agent's mention setting decides
+where: in the thread (a reply shown as the agent, "for" the person who asked, who is told it's
+there), privately (into that person's conversation with the agent, unread, with an Inbox note),
+decide each time, or not at all. "Decide each time" replies in the thread unless the person asked
+for privacy, or the answer drew on a page that someone else in the thread can't open, in which
+case it goes private whatever the model chose: a thread reply is read by everyone on the page.
+
+**In a page**, typing what the agent should do after its chip and pressing Enter (Shift+Enter
+still breaks the line) starts it on that page, in a thread in the person's agent panel that shows
+the run live. It is given the block it was called from and a few around it, works on the page
+with its own cursor through the usual tools (so review mode and the person's own edit access
+apply), and answers questions in the thread. The chip records that it was sent, shows working,
+done or failed to its sender, and opens the thread.
+
+Only a person starts a mention. A comment an agent wrote never triggers anything, whatever it
+contains; a chip in a page runs only when the person who typed it sends it from their browser,
+never because text containing "@Name" exists; agents' public replies have mentions stripped.
+Each person can start 20 mention runs an hour, custom agents' daily caps still apply, and an
+agent that can't answer (off, over budget, not yours to use, kept out of that teamspace) says so
+in a short note rather than staying silent.
 
 Agents can work together two ways. `call_agent` hands a task to another agent and waits for the
 answer (a sub-agent: its own instructions, model and access, with its scope narrowed to what the
@@ -329,13 +367,14 @@ when the builder can show it, otherwise as code, with Undo.
 
 ```bash
 npx wrangler secret put OPENROUTER_API_KEY     # https://openrouter.ai/keys
-pnpm db:migrate:remote                          # applies 0023_ai to 0027_ai_thread_unread
+pnpm db:migrate:remote                          # applies 0023_ai to 0028_comment_agent_author
 pnpm run deploy
 ```
 
-That is everything: one secret, five migrations (all additive: new tables, plus one column and
-indexes on tables that are themselves new), and no new bindings, queues, cron triggers or
-Durable Object classes, so `wrangler.jsonc` does not change. Apply the migrations before the
+That is everything: one secret, six migrations (all additive: new tables, a column on
+`comments` for replies agents write, and indexes on tables that are themselves new), and one
+Durable Object class, `AgentRun` (bound as `AGENT_RUN` in `wrangler.jsonc`), which holds a
+conversation's live run so the panel can reconnect to it. No new queues or cron triggers. Apply the migrations before the
 deploy; the previous Worker ignores the new tables, so the order is safe to roll back from.
 
 Then, as a platform admin: Admin console → AI, check the key shows as working, open a workspace,
