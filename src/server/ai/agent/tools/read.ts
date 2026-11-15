@@ -4,7 +4,6 @@ import { inlineToPlain } from "@/lib/rich-text";
 import { all } from "../../../db/client";
 import { listComments } from "../../../db/queries/comments";
 import { loadProperties } from "../../../db/queries/database";
-import { lookupContext } from "../../../db/queries/lookup";
 import { pageChildren, recentPages } from "../../../db/queries/pages";
 import { loadRows, queryRows } from "../../../db/queries/rows";
 import { listVersions, versionDetail } from "../../../db/queries/versions";
@@ -23,6 +22,7 @@ import {
   requirePageAccess,
 } from "./access";
 import { blocksForModel, pageBlocks, window } from "./content";
+import { HIDDEN_CELL, agentLookup } from "./lookup";
 
 /**
  * The tools that look: search, read a page, list pages, query a database, read comments and
@@ -115,20 +115,17 @@ async function rowProperties(
   const props = await loadProperties(databaseId);
   const row = (await loadRows([pageId], databaseId))[0];
   if (!row) return "";
-  const map = new Map(props.map((p) => [p.id, p]));
-  const lookup = await lookupContext(
-    new Map([[pageId, row.values]]),
-    map,
-    ctx.actor.user,
-    ctx.workspaceId,
-  );
+  // Related pages the run can’t reach read as “No access”, as the app shows an unopenable one.
+  const { lookup, hidden } = await agentLookup(ctx, [{ id: pageId, values: row.values }], props);
   return props
     .filter((p) => p.type !== "title")
     .map((p) => {
-      const text = propertyType(p.type).toText(row.values[p.id] as never, p.config, {
-        ...lookup,
-        options: p.options,
-      });
+      const text = hidden.has(`${pageId}:${p.id}`)
+        ? HIDDEN_CELL
+        : propertyType(p.type).toText(row.values[p.id] as never, p.config, {
+            ...lookup,
+            options: p.options,
+          });
       return text ? `- ${p.name}: ${text}` : null;
     })
     .filter(Boolean)
@@ -257,22 +254,18 @@ function schemaText(props: PropertyDTO[]): string {
 }
 
 async function rowsText(rows: RowDTO[], props: PropertyDTO[], ctx: ToolContext): Promise<string> {
-  const map = new Map(props.map((p) => [p.id, p]));
-  const lookup = await lookupContext(
-    new Map(rows.map((r) => [r.id, r.values])),
-    map,
-    ctx.actor.user,
-    ctx.workspaceId,
-  );
+  const { lookup, hidden } = await agentLookup(ctx, rows, props);
   const shown = props.filter((p) => !["button"].includes(p.type)).slice(0, 12);
   const cell = (row: RowDTO, p: PropertyDTO) => {
     const text =
       p.type === "title"
         ? row.title || "Untitled"
-        : propertyType(p.type).toText(row.values[p.id] as never, p.config, {
-            ...lookup,
-            options: p.options,
-          });
+        : hidden.has(`${row.id}:${p.id}`)
+          ? HIDDEN_CELL
+          : propertyType(p.type).toText(row.values[p.id] as never, p.config, {
+              ...lookup,
+              options: p.options,
+            });
     return (text ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|").slice(0, 120);
   };
   const header = ["id", ...shown.map((p) => p.name)];

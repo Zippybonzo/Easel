@@ -76,7 +76,9 @@ const sleep = (ms: number, signal: AbortSignal) =>
 const REPEAT_LIMIT = 2;
 /** Refusals after which the model must answer with what it has. */
 const REFUSALS_BEFORE_ANSWER = 3;
-const STEP_MAX_TOKENS = { default: 6000, research: 10000 } as const;
+// A step may be one large tool call (build_structure takes a whole plan), and a call cut off by
+// the cap is lost, so the default leaves room for a realistic hub.
+const STEP_MAX_TOKENS = { default: 10000, research: 10000 } as const;
 
 type Finish = Extract<AiStreamEvent, { t: "done" }>["finish"];
 
