@@ -34,7 +34,7 @@ export const AI_FEATURE_LABELS: Record<AiFeature, { label: string; hint: string 
   },
   writing: {
     label: "Writing tools",
-    hint: "Improve, shorten, translate, summarise and draft inside any page.",
+    hint: "Improve, reformat, translate and draft inside any page; summarise page history and comment threads; write Grafana chart queries.",
   },
   blocks: {
     label: "AI blocks",
@@ -43,7 +43,7 @@ export const AI_FEATURE_LABELS: Record<AiFeature, { label: string; hint: string 
   images: { label: "Image generation", hint: "Create and edit images from a description." },
   autofill: {
     label: "Database autofill",
-    hint: "AI properties that summarise, categorise and translate each row, plus formula help.",
+    hint: "AI properties that fill in each row, plus formula help, view filters from a description, and new databases from a sentence.",
   },
   qa: { label: "Ask in search", hint: "Answers with citations from pages people can already see." },
   research: { label: "Research mode", hint: "Longer, multi-step reports with sources." },
