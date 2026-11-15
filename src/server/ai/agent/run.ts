@@ -19,7 +19,7 @@ import {
 import { type SkillDTO, listSkills } from "../skills";
 import { monthSpendMicros } from "../usage";
 import { TOOL_RESULT_CAP, capText } from "./context";
-import { buildSystemPrompt, humanDate } from "./prompt";
+import { buildSystemPrompt, humanDate, safeTimeZone } from "./prompt";
 import { ToolError, builtinTools } from "./tools";
 import { loadPageRef } from "./tools/access";
 import {
@@ -266,11 +266,14 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
         : Number.POSITIVE_INFINITY;
     const costCap = Math.min(input.maxCostMicros ?? Number.POSITIVE_INFINITY, budgetLeft);
 
+    const timeZone = safeTimeZone(input.timeZone);
     const system = buildSystemPrompt({
-      agentName: input.agentId ? "an Easel agent" : "Easel Agent",
+      agentName:
+        input.agentName?.trim().slice(0, 80) || (input.agentId ? "an Easel agent" : "Easel Agent"),
       personName: actor.user.globalName || actor.user.username,
       workspaceName: workspace?.name ?? null,
-      today: humanDate(),
+      today: humanDate(new Date(), timeZone),
+      timeZone,
       page,
       tools: new Set(tools.keys()),
       webSearch: builtin.webSearch,

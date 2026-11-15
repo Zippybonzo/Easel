@@ -93,6 +93,16 @@ export type RunAgentInput = {
   /** Tools beyond the built-in ones: tool connections, sub-agents. */
   extraTools?: AgentTool[];
   agentId?: string | null;
+  /**
+   * What the agent calls itself: a custom agent's own name. Unset means "Easel Agent" for the
+   * personal agent and a generic name for a custom agent nobody named.
+   */
+  agentName?: string | null;
+  /**
+   * The IANA time zone of the person the run is for (their browser's, or a schedule's), so
+   * "today" and "this week" mean their day rather than UTC's. Ignored when it isn't a real zone.
+   */
+  timeZone?: string | null;
   threadId?: string | null;
   pageId?: string | null;
   scope?: AgentScope | null;

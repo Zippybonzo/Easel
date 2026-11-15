@@ -10,6 +10,8 @@ export type PromptInput = {
   workspaceName: string | null;
   /** The person's day, e.g. "Sunday, 15 November 2026". */
   today: string;
+  /** The zone `today` is in, when it is the person's own rather than UTC. */
+  timeZone?: string | null;
   page: { id: string; title: string } | null;
   tools: Set<string>;
   webSearch: boolean;
@@ -28,7 +30,9 @@ export function buildSystemPrompt(input: PromptInput): string {
   const where = input.workspaceName ? `the “${input.workspaceName}” Easel workspace` : "Easel";
   lines.push(
     `You are ${input.agentName}, an assistant working inside ${where} on behalf of ${input.personName}. You can see and change only what ${input.personName} can, and you act as them.`,
-    `Today is ${input.today}.`,
+    input.timeZone
+      ? `Today is ${input.today} (${input.personName}’s time zone is ${input.timeZone}).`
+      : `Today is ${input.today}.`,
   );
   if (input.page)
     lines.push(
@@ -102,9 +106,23 @@ export function humanDate(at = new Date(), timeZone?: string | null): string {
       day: "numeric",
       month: "long",
       year: "numeric",
-      timeZone: timeZone || "UTC",
+      timeZone: safeTimeZone(timeZone) ?? "UTC",
     }).format(at);
   } catch {
     return at.toISOString().slice(0, 10);
+  }
+}
+
+/**
+ * The zone if it is a real IANA time zone, otherwise null. Zones arrive from browsers and
+ * agent settings, so anything else (an empty string, a typo, something longer than any real
+ * zone name) is dropped rather than trusted.
+ */
+export function safeTimeZone(timeZone: unknown): string | null {
+  if (typeof timeZone !== "string" || !timeZone || timeZone.length > 64) return null;
+  try {
+    return new Intl.DateTimeFormat("en-GB", { timeZone }).resolvedOptions().timeZone;
+  } catch {
+    return null;
   }
 }

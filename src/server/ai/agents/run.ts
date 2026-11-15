@@ -141,6 +141,7 @@ export async function* runCustomAgent(
       toolsets: spec.config.toolsets,
       extraTools,
       agentId: spec.id,
+      agentName: spec.name,
       threadId: input.threadId ?? null,
       pageId: input.pageId ?? null,
       scope,
