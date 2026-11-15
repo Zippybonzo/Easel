@@ -73,3 +73,19 @@ describe("whether a conversation is answering", () => {
     expect(await threadRunLive("another-workspace", "t1")).toBe(false);
   });
 });
+
+describe("how a run is shown", () => {
+  it("shows a run still marked running past the longest a run can last as stopped", async () => {
+    const { effectiveRunStatus } = await import("@/server/ai/run-live");
+    expect(effectiveRunStatus({ status: "running", started_at: ago(5), error: null })).toEqual({
+      status: "running",
+      error: null,
+    });
+    const stuck = effectiveRunStatus({ status: "running", started_at: ago(45), error: null });
+    expect(stuck.status).toBe("error");
+    expect(stuck.error).toMatch(/stopped before it finished/);
+    expect(effectiveRunStatus({ status: "done", started_at: ago(400), error: null }).status).toBe(
+      "done",
+    );
+  });
+});

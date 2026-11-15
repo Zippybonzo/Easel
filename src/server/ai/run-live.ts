@@ -44,3 +44,25 @@ export async function threadRunLive(workspaceId: string, threadId: string): Prom
     return true;
   }
 }
+
+/**
+ * A run as people should see it. A run that is killed outright (a deploy, a platform limit)
+ * never reaches the end of its loop, so its row keeps saying `running`; past the longest a run
+ * can last, it is shown as what it is: stopped before it finished.
+ */
+export function effectiveRunStatus(run: {
+  status: string;
+  started_at: string;
+  error: string | null;
+}): {
+  status: string;
+  error: string | null;
+} {
+  if (run.status !== "running" || Date.parse(run.started_at) > Date.now() - RUN_WINDOW_MS)
+    return { status: run.status, error: run.error };
+  return {
+    status: "error",
+    error:
+      "It stopped before it finished, so it couldn’t record how it ended. Anything it changed before then is in the activity log.",
+  };
+}

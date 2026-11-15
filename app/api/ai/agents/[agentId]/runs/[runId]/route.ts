@@ -1,6 +1,7 @@
 import { notFound } from "@/lib/errors";
 import { canEditAgent, getAgentFor } from "@/server/ai/agents/store";
 import { requireAi } from "@/server/ai/config";
+import { effectiveRunStatus } from "@/server/ai/run-live";
 import { type RouteContext, json, route } from "@/server/api/handler";
 import { all, first } from "@/server/db/client";
 import { requireWorkspaceContext } from "@/server/tenancy/context";
@@ -35,8 +36,7 @@ export const GET = route(
     return json({
       run: {
         id: run.id,
-        status: run.status,
-        error: run.error,
+        ...effectiveRunStatus(run),
         trigger: run.trigger,
         startedAt: run.started_at,
       },

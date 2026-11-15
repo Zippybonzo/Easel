@@ -4,6 +4,7 @@ import { safeTimeZone } from "@/server/ai/agent/prompt";
 import { assertMayRun } from "@/server/ai/agents/acting";
 import { canEditAgent, getAgentFor } from "@/server/ai/agents/store";
 import { requireAi } from "@/server/ai/config";
+import { effectiveRunStatus } from "@/server/ai/run-live";
 import { monthOf } from "@/server/ai/usage";
 import { type RouteContext, json, parseBody, route } from "@/server/api/handler";
 import { all } from "@/server/db/client";
@@ -58,12 +59,11 @@ export const GET = route(async (_request, { params }: Params) => {
       id: r.id,
       threadId: r.thread_id,
       trigger: r.trigger,
-      status: r.status,
+      ...effectiveRunStatus(r),
       model: r.model,
       steps: r.steps,
       costMicros: r.cost_micros,
       summary: r.summary,
-      error: r.error,
       startedAt: r.started_at,
       finishedAt: r.finished_at,
       by: r.user_id ? { id: r.user_id, name: r.name } : null,
