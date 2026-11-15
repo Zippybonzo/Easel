@@ -1,5 +1,6 @@
 import { badRequest, rateLimited } from "@/lib/errors";
 import { zId } from "@/lib/zod";
+import { safeTimeZone } from "@/server/ai/agent/prompt";
 import { draftSpec, streamAgentChat } from "@/server/ai/agents/chat";
 import {
   agentInputSchema,
@@ -25,8 +26,15 @@ const body = z.object({
   embed: z.boolean().optional(),
   /** The editor's unsaved version, for the test chat. Only someone who may edit the agent can send it. */
   draft: draftSchema.optional(),
+  /** The browser's IANA time zone; one that isn't recognised is ignored. */
+  timeZone: z
+    .string()
+    .max(64)
+    .optional()
+    .transform((v) => safeTimeZone(v) ?? undefined),
+  /** Recent turns of the test chat. Long answers are common; each is cut to 4,000 characters when used. */
   turns: z
-    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) }))
+    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(16_000) }))
     .max(8)
     .optional(),
 });
@@ -69,6 +77,7 @@ export const POST = route(async (request, { params }: RouteContext<{ agentId: st
       prompt: input.prompt,
       pageId: input.pageId,
       turns: input.turns,
+      timeZone: input.timeZone,
     });
   }
   const row = await getAgentFor(ctx, agentId);
@@ -80,5 +89,6 @@ export const POST = route(async (request, { params }: RouteContext<{ agentId: st
     threadId: input.threadId,
     pageId: input.pageId,
     embed: input.embed,
+    timeZone: input.timeZone,
   });
 });

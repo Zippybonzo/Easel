@@ -19,7 +19,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AiMark } from "../mark";
 import { AgentIcon } from "./agent-icon";
-import { type AgentDTO, STATUS_LABEL, triggersSummary } from "./lib";
+import { type AgentDTO, STATUS_LABEL, browserTimezone, triggersSummary } from "./lib";
 import { AGENT_TEMPLATES } from "./templates";
 
 const dotClass = (status: string | undefined) =>
@@ -109,7 +109,11 @@ function AgentCard({
                 <MenuItem
                   icon={<Play size={15} />}
                   onSelect={() =>
-                    act(() => apiPost(`/api/ai/agents/${agent.id}/runs`, {}), "Started a run")
+                    act(
+                      () =>
+                        apiPost(`/api/ai/agents/${agent.id}/runs`, { timeZone: browserTimezone() }),
+                      "Started a run",
+                    )
                   }
                   disabled={!enabled}
                 >

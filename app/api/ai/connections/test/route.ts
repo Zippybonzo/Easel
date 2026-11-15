@@ -1,8 +1,10 @@
-import { rateLimited } from "@/lib/errors";
+import { badRequest, rateLimited } from "@/lib/errors";
 import { requireAi, requireBuilder } from "@/server/ai/config";
 import {
+  CREDENTIAL_MOVES,
   getConnectionForEdit,
   probeConnection,
+  sameServer,
   targetOf,
   testInputSchema,
 } from "@/server/ai/connections/store";
@@ -27,6 +29,8 @@ export const POST = route(async (request) => {
   let secret = input.token || null;
   if (!secret && input.connectionId) {
     const saved = await getConnectionForEdit(ctx, input.connectionId, ai);
+    // The saved credential is only ever sent to the server it was saved for.
+    if (!sameServer(saved.url, url)) throw badRequest(CREDENTIAL_MOVES);
     secret = (await targetOf(saved)).secret;
   }
   const result = await probeConnection(

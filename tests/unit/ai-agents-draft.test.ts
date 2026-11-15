@@ -138,3 +138,49 @@ describe("building an agent from a description", () => {
     expect((await call(draft.POST, { body: { description: "" } })).status).toBe(400);
   });
 });
+
+describe("a model that gets the shape wrong", () => {
+  it("keeps weekday schedules", async () => {
+    reply = model({
+      trigger: {
+        type: "schedule",
+        every: "weekday",
+        hour: 8,
+        weekday: null,
+        day: null,
+        teamspace: null,
+        database: null,
+      },
+    });
+    const res = await call(draft.POST, { body: { description: "Every weekday morning" } });
+    expect(res.body.draft.triggers[0]).toMatchObject({
+      type: "schedule",
+      every: "weekday",
+      hour: 8,
+    });
+  });
+
+  it("ignores values of the wrong type instead of failing", async () => {
+    reply = model({
+      name: 42,
+      description: ["x"],
+      instructions: null,
+      toolsets: "search",
+      starters: "ask me",
+      trigger: "daily",
+    });
+    const res = await call(draft.POST, { body: { description: "Something useful" } });
+    expect(res.status).toBe(200);
+    expect(res.body.draft).toMatchObject({ name: "New agent", description: "", instructions: "" });
+    expect(res.body.draft.config.toolsets).toEqual(["search", "read"]);
+    expect(res.body.draft.config.starters).toEqual([]);
+    expect(res.body.draft.triggers).toEqual([]);
+  });
+
+  it("keeps starters within what the editor accepts", async () => {
+    reply = model({ starters: ["x".repeat(500), "  ", "Summarise today"] });
+    const res = await call(draft.POST, { body: { description: "Something useful" } });
+    expect(res.body.draft.config.starters).toHaveLength(2);
+    expect(res.body.draft.config.starters[0]).toHaveLength(200);
+  });
+});

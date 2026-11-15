@@ -6,6 +6,7 @@ import {
   call,
   rows,
   seedMembership,
+  seedPage,
   seedTeamspace,
   seedUser,
   seedWorkspace,
@@ -246,6 +247,87 @@ describe("webhook tokens", () => {
     expect(read.body.agent.hasWebhook).toBe(true);
     const rotated = await call(hook.POST, { params: { agentId: a.id } });
     expect(rotated.body.token).not.toBe(made.body.token);
+  });
+});
+
+describe("editing someone else's agent", () => {
+  it("lets an admin switch it off even when it points at the creator's private page", async () => {
+    signIn(USERS.kit);
+    await seedPage(env, "kit-private", { createdBy: USERS.kit });
+    const a = await create({
+      config: {
+        ...input().config,
+        access: { scope: "selected", pageIds: ["kit-private"], teamspaceIds: [] },
+      },
+    });
+    signIn(USERS.admin);
+    const off = await call(one.PATCH, { params: { agentId: a.id }, body: { enabled: false } });
+    expect(off.status).toBe(200);
+    expect(off.body.agent.enabled).toBe(false);
+    // Adding a page the admin cannot see is still refused.
+    await seedPage(env, "kit-other", { createdBy: USERS.kit });
+    const widen = await call(one.PATCH, {
+      params: { agentId: a.id },
+      body: {
+        config: {
+          access: { scope: "selected", pageIds: ["kit-private", "kit-other"], teamspaceIds: [] },
+        },
+      },
+    });
+    expect(widen.status).toBe(400);
+  });
+});
+
+describe("saving keeps the schedule steady", () => {
+  const nextRun = async (id: string) =>
+    (
+      await rows<{ n: string | null }>(env, "SELECT next_run_at AS n FROM ai_agents WHERE id = ?", [
+        id,
+      ])
+    )[0]?.n;
+
+  it("does not move a due run when only the name changes, and does when the schedule does", async () => {
+    signIn(USERS.kit);
+    const a = await create({
+      triggers: [{ type: "schedule", every: "day", hour: 9, timezone: "UTC" }],
+    });
+    await env.DB.prepare(
+      "UPDATE ai_agents SET next_run_at = '2020-01-01T09:00:00.000Z' WHERE id = ?",
+    )
+      .bind(a.id)
+      .run();
+    await call(one.PATCH, { params: { agentId: a.id }, body: { name: "Renamed" } });
+    expect(await nextRun(a.id)).toBe("2020-01-01T09:00:00.000Z");
+    await call(one.PATCH, {
+      params: { agentId: a.id },
+      body: { triggers: [{ type: "schedule", every: "day", hour: 10, timezone: "UTC" }] },
+    });
+    expect((await nextRun(a.id)) ?? "").toMatch(/T10:00:00/);
+  });
+
+  it("gives repeated trigger ids new ones", async () => {
+    signIn(USERS.kit);
+    const a = await create({
+      triggers: [
+        { id: "same", type: "webhook" },
+        { id: "same", type: "comment_mention" },
+      ],
+    });
+    const got = await call(one.GET, { params: { agentId: a.id } });
+    const ids = (got.body.agent.triggers as { id: string }[]).map((t) => t.id);
+    expect(new Set(ids).size).toBe(2);
+  });
+});
+
+describe("webhook trigger removal", () => {
+  it("revokes the address when the webhook trigger is taken away", async () => {
+    signIn(USERS.kit);
+    const a = await create({ triggers: [{ type: "webhook" }] });
+    await call(hook.POST, { params: { agentId: a.id } });
+    await call(one.PATCH, { params: { agentId: a.id }, body: { name: "Same agent" } });
+    expect((await call(one.GET, { params: { agentId: a.id } })).body.agent.hasWebhook).toBe(true);
+    await call(one.PATCH, { params: { agentId: a.id }, body: { triggers: [] } });
+    expect((await call(one.GET, { params: { agentId: a.id } })).body.agent.hasWebhook).toBe(false);
   });
 });
 

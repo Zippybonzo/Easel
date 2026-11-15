@@ -108,6 +108,39 @@ describe("connections: secrets", () => {
     const gone = await call(one.PATCH, { params: { id }, body: { token: "" } });
     expect(gone.body.connection.secretHint).toBeNull();
   });
+
+  it("does not carry a saved credential to a different server", async () => {
+    const { body } = await make();
+    const id = body.connection.id;
+    // Another path on the same server is fine; another server needs the credential typed again.
+    const sameHost = await call(one.PATCH, {
+      params: { id },
+      body: { url: "http://localhost:9999/other" },
+    });
+    expect(sameHost.status).toBe(200);
+    const moved = await call(one.PATCH, {
+      params: { id },
+      body: { url: "http://127.0.0.1:9999/mcp" },
+    });
+    expect(moved.status).toBe(400);
+    const retyped = await call(one.PATCH, {
+      params: { id },
+      body: { url: "http://127.0.0.1:9999/mcp", token: "fresh-token-0001" },
+    });
+    expect(retyped.status).toBe(200);
+    // The same rule holds when testing an edit with the saved credential.
+    seen.length = 0;
+    const test = await call(probe.POST, {
+      body: {
+        kind: "mcp",
+        name: "x",
+        url: "http://localhost:9999/mcp",
+        connectionId: id,
+      },
+    });
+    expect(test.status).toBe(400);
+    expect(seen).toHaveLength(0);
+  });
 });
 
 describe("connections: access", () => {

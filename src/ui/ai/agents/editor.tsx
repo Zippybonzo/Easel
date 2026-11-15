@@ -20,12 +20,15 @@ import { ModelPicker } from "../model-picker";
 import { AgentActivity } from "./activity";
 import { AgentIcon } from "./agent-icon";
 import {
+  AGENT_LIMITS,
   AGENT_TOOLSETS,
   type AgentDTO,
   type AgentDraftState,
   type ConnectionDTO,
   TOOLSET_INFO,
+  browserTimezone,
   formatUsd,
+  isTimeZone,
 } from "./lib";
 import { CheckRows, PagePicker, Pill, useTeamspaces } from "./pickers";
 import { TestChat } from "./test-chat";
@@ -148,7 +151,7 @@ export function AgentEditor({
   const router = useRouter();
   const confirm = useConfirm();
   const { toast } = useToast();
-  const { workspace } = useWorkspace();
+  const { workspace, user } = useWorkspace();
   const base = workspacePath(workspace.slug, "ai/agents");
   const teamspaces = useTeamspaces();
 
@@ -222,16 +225,49 @@ export function AgentEditor({
       setError("Choose at least one page or teamspace, or let it use everything it can reach.");
       return;
     }
+    if (draft.triggers.some((t) => "databaseId" in t && !t.databaseId)) {
+      setError("Choose a database for the trigger that watches rows, or remove it.");
+      return;
+    }
+    const badZone = draft.triggers.find(
+      (t) => t.type === "schedule" && t.timezone?.trim() && !isTimeZone(t.timezone.trim()),
+    );
+    if (badZone) {
+      setError("One of the schedules has a time zone we don’t recognise. Pick one from the list.");
+      return;
+    }
+    if (draft.triggers.length > AGENT_LIMITS.triggers) {
+      setError(`An agent can have up to ${AGENT_LIMITS.triggers} triggers.`);
+      return;
+    }
+    if (draft.config.subAgentIds.length > AGENT_LIMITS.subAgents) {
+      setError(`An agent can call up to ${AGENT_LIMITS.subAgents} other agents.`);
+      return;
+    }
+    if (draft.config.connectionIds.length > AGENT_LIMITS.connections) {
+      setError(`An agent can use up to ${AGENT_LIMITS.connections} connected tools.`);
+      return;
+    }
     setSaving(true);
     setError(null);
+    const sent = JSON.stringify(draft);
     const body = {
       name: draft.name.trim(),
       description: draft.description,
       icon: draft.icon,
       instructions: draft.instructions,
       model: draft.model,
-      config: draft.config,
-      triggers: draft.triggers.filter((t) => !("databaseId" in t && !t.databaseId)),
+      // Empty starters are what “Add a starter” leaves behind; the server would refuse them.
+      config: {
+        ...draft.config,
+        starters: draft.config.starters.map((s) => s.trim()).filter(Boolean),
+      },
+      // An empty time zone means “mine”, which is what the field shows as its placeholder.
+      triggers: draft.triggers.map((t) =>
+        t.type === "schedule" && t.every !== "hour"
+          ? { ...t, timezone: t.timezone?.trim() || browserTimezone() }
+          : t,
+      ),
       visibility: draft.visibility,
       enabled: draft.enabled,
     };
@@ -239,8 +275,10 @@ export function AgentEditor({
       if (id) {
         const res = await apiPatch<{ agent: AgentDTO }>(`/api/ai/agents/${id}`, body);
         const next = toDraft(res.agent);
-        setDraft(next);
+        // Anything typed while this was saving stays; only an untouched form takes the server's copy.
+        setDraft((now) => (JSON.stringify(now) === sent ? next : now));
         setBaseline(JSON.stringify(next));
+        setHasWebhook(res.agent.hasWebhook);
         toast("Saved");
       } else {
         const res = await apiPost<{ agent: AgentDTO }>("/api/ai/agents", body);
@@ -658,7 +696,7 @@ export function AgentEditor({
               className="w-[170px]"
               value={draft.visibility}
               onValueChange={(v) => patch({ visibility: v as "workspace" | "private" })}
-              disabled={!canEdit || (!!agent && agent.createdBy !== undefined && !agent.canEdit)}
+              disabled={!canEdit || (!!agent && agent.createdBy !== user.id)}
               options={[
                 { value: "workspace", label: "The workspace" },
                 { value: "private", label: "Only me" },
@@ -885,10 +923,16 @@ export function AgentEditor({
                   <MenuItem
                     icon={<Copy size={15} />}
                     onSelect={async () => {
-                      const res = await apiPost<{ agent: AgentDTO }>(
-                        `/api/ai/agents/${id}/duplicate`,
-                      ).catch(() => null);
-                      if (res) router.push(`${base}/${res.agent.id}`);
+                      try {
+                        const res = await apiPost<{ agent: AgentDTO }>(
+                          `/api/ai/agents/${id}/duplicate`,
+                        );
+                        router.push(`${base}/${res.agent.id}`);
+                      } catch (e) {
+                        toast(e instanceof ApiError ? e.message : "Couldn’t make a copy.", {
+                          tone: "error",
+                        });
+                      }
                     }}
                   >
                     Duplicate
@@ -906,7 +950,14 @@ export function AgentEditor({
                         }))
                       )
                         return;
-                      await apiDelete(`/api/ai/agents/${id}`).catch(() => null);
+                      try {
+                        await apiDelete(`/api/ai/agents/${id}`);
+                      } catch (e) {
+                        toast(e instanceof ApiError ? e.message : "Couldn’t archive it.", {
+                          tone: "error",
+                        });
+                        return;
+                      }
                       setBaseline(JSON.stringify(draft));
                       router.push(base);
                     }}

@@ -388,7 +388,12 @@ export async function updateConnection(
   const set: Partial<ConnectionRow> = { updatedAt: nowIso() };
   if (patch.name !== undefined) set.name = patch.name;
   if (patch.enabled !== undefined) set.enabled = patch.enabled ? 1 : 0;
-  if (patch.url !== undefined) set.url = validateMcpUrl(patch.url).href;
+  if (patch.url !== undefined) {
+    const next = validateMcpUrl(patch.url);
+    if (patch.token === undefined && row.secretEnc && !sameServer(row.url, next.href))
+      throw badRequest(CREDENTIAL_MOVES);
+    set.url = next.href;
+  }
   if (patch.authHeader !== undefined) config.authHeader = patch.authHeader;
   if (patch.authScheme !== undefined) config.authScheme = patch.authScheme;
   if (patch.tool !== undefined) {
@@ -425,6 +430,19 @@ export async function updateConnection(
   invalidate();
   return { ...row, ...set } as ConnectionRow;
 }
+
+/** Whether two addresses are the same server (scheme, host and port), ignoring the path. */
+export const sameServer = (a: string, b: string): boolean => {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+};
+
+/** A saved credential stays with the server it was given for: moving it needs it typed again. */
+export const CREDENTIAL_MOVES =
+  "Enter the credential again when you change the server’s address, so it isn’t sent somewhere it wasn’t given for.";
 
 /** Connects again, lists the tools and records the outcome. New tools arrive switched on. */
 export async function refreshConnection(

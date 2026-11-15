@@ -177,8 +177,12 @@ export function normaliseConfig(stored: Partial<AgentConfig> | null | undefined)
 
 /** Gives every trigger an id and drops what cannot work (a bad timezone). */
 export function cleanTriggers(input: z.infer<typeof triggerSchema>[]): AgentTrigger[] {
+  const seen = new Set<string>();
   return input.map((t) => {
-    const withId = { ...t, id: t.id ?? newId() } as AgentTrigger;
+    // A repeated id would make "which trigger fired?" ambiguous, so the repeat gets a new one.
+    const wanted = t.id && !seen.has(t.id) ? t.id : newId();
+    seen.add(wanted);
+    const withId = { ...t, id: wanted } as AgentTrigger;
     if (withId.type === "schedule") {
       if (withId.timezone && !validTimezone(withId.timezone))
         throw badRequest("That timezone isn’t recognised");
@@ -415,11 +419,50 @@ export async function getAgentDTO(ctx: Caller, agentId: string, ai: ResolvedAi):
 
 async function checkReferences(
   ctx: Caller,
-  config: AgentConfig,
-  triggers: AgentTrigger[],
+  wanted: AgentConfig,
+  wantedTriggers: AgentTrigger[],
   selfId: string | null,
+  /**
+   * What the agent already pointed at before this edit. Those references were checked when they
+   * were made, and may be ones the editor cannot see (the creator's private page or personal
+   * connection), so an admin switching the agent off or renaming it is not stopped by them.
+   */
+  prior?: { config: AgentConfig; triggers: AgentTrigger[] },
 ): Promise<void> {
   const ws = ctx.workspace.id;
+  const had = (list: string[] | undefined) => new Set(list ?? []);
+  const fresh = (list: string[], old: Set<string>) => list.filter((x) => !old.has(x));
+  const oldConfig = prior?.config;
+  const config: AgentConfig = {
+    ...wanted,
+    connectionIds: fresh(wanted.connectionIds, had(oldConfig?.connectionIds)),
+    subAgentIds: fresh(wanted.subAgentIds, had(oldConfig?.subAgentIds)),
+    access: {
+      ...wanted.access,
+      teamspaceIds: fresh(wanted.access.teamspaceIds, had(oldConfig?.access.teamspaceIds)),
+      pageIds: fresh(wanted.access.pageIds, had(oldConfig?.access.pageIds)),
+    },
+    notifyUserIds: fresh(wanted.notifyUserIds ?? [], had(oldConfig?.notifyUserIds)),
+  };
+  const oldTriggerKeys = new Set(
+    (prior?.triggers ?? []).flatMap((t) =>
+      t.type === "row_created" || t.type === "row_updated"
+        ? [`db:${t.databaseId}`]
+        : t.type === "page_created" || t.type === "page_updated"
+          ? [`page:${t.parentPageId ?? ""}`, `ts:${t.teamspaceId ?? ""}`]
+          : [],
+    ),
+  );
+  const triggers = wantedTriggers.filter((t) =>
+    t.type === "row_created" || t.type === "row_updated"
+      ? !oldTriggerKeys.has(`db:${t.databaseId}`)
+      : t.type === "page_created" || t.type === "page_updated"
+        ? !(
+            oldTriggerKeys.has(`page:${t.parentPageId ?? ""}`) &&
+            oldTriggerKeys.has(`ts:${t.teamspaceId ?? ""}`)
+          )
+        : false,
+  );
 
   if (config.connectionIds.length) {
     const found = await all<{ id: string }>(
@@ -431,9 +474,8 @@ async function checkReferences(
       throw badRequest("One of the connected tools isn’t available to you");
   }
 
+  if (selfId && wanted.subAgentIds.includes(selfId)) throw badRequest("An agent can’t call itself");
   if (config.subAgentIds.length) {
-    if (selfId && config.subAgentIds.includes(selfId))
-      throw badRequest("An agent can’t call itself");
     const found = await db()
       .select({ id: aiAgents.id })
       .from(aiAgents)
@@ -442,9 +484,9 @@ async function checkReferences(
       );
     if (found.length !== new Set(config.subAgentIds).size)
       throw badRequest("One of the agents it should call isn’t available");
-    if (selfId && (await reaches(ws, config.subAgentIds, selfId)))
-      throw badRequest("Those agents already call this one, which would loop");
   }
+  if (selfId && config.subAgentIds.length && (await reaches(ws, config.subAgentIds, selfId)))
+    throw badRequest("Those agents already call this one, which would loop");
 
   if (config.access.teamspaceIds.length) {
     const ids = [...new Set(config.access.teamspaceIds)];
@@ -513,6 +555,16 @@ async function reaches(workspaceId: string, fromIds: string[], target: string): 
 // Writes
 
 export const invalidateAgentEvents = () => localDelete(EVENT_CACHE_KEY);
+
+/** The parts of a schedule that decide when it fires (not its id or its prompt). */
+const scheduleKey = (triggers: AgentTrigger[]) =>
+  JSON.stringify(
+    triggers.flatMap((t) =>
+      t.type === "schedule"
+        ? [[t.every, t.hour ?? null, t.weekday ?? null, t.day ?? null, t.timezone ?? null]]
+        : [],
+    ),
+  );
 
 function nextRunAtFor(triggers: AgentTrigger[], enabled: boolean, archived: boolean) {
   return enabled && !archived ? nextRunFor(triggers) : null;
@@ -590,7 +642,16 @@ export async function updateAgent(
   if (patch.visibility && patch.visibility !== row.visibility && row.createdBy !== ctx.user.id)
     throw forbidden("Only the creator can change who an agent is shared with");
   const enabled = patch.enabled === undefined ? !!row.enabled : patch.enabled;
-  await checkReferences(ctx, config, triggers, row.id);
+  await checkReferences(ctx, config, triggers, row.id, {
+    config: normaliseConfig(row.configJson),
+    triggers: row.triggersJson ?? [],
+  });
+  // Saving a rename or a new instruction must not push a due run later: the next run is only
+  // worked out again when the schedule itself, or whether the agent is on, has changed.
+  const sameTiming =
+    enabled === !!row.enabled &&
+    scheduleKey(triggers) === scheduleKey(row.triggersJson ?? []) &&
+    (row.nextRunAt !== null || !enabled);
   const set: Partial<AgentRow> = {
     name: patch.name ?? row.name,
     description: patch.description ?? row.description,
@@ -601,7 +662,9 @@ export async function updateAgent(
     triggersJson: triggers,
     visibility: patch.visibility ?? row.visibility,
     enabled: enabled ? 1 : 0,
-    nextRunAt: nextRunAtFor(triggers, enabled, !!row.archived),
+    nextRunAt: sameTiming ? row.nextRunAt : nextRunAtFor(triggers, enabled, !!row.archived),
+    // A webhook address stops working when the webhook trigger is taken away.
+    webhookTokenHash: triggers.some((t) => t.type === "webhook") ? row.webhookTokenHash : null,
     updatedAt: nowIso(),
   };
   await db()

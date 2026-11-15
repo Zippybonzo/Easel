@@ -13,7 +13,7 @@ import { type AgentTurn, emptyTurn, foldEvent } from "../agent/parts";
 import { AiMark } from "../mark";
 import { AiPromptBox } from "../prompt-box";
 import { AgentIcon } from "./agent-icon";
-import type { AgentDTO } from "./lib";
+import { type AgentDTO, browserTimezone } from "./lib";
 import { TurnView } from "./test-chat";
 
 /**
@@ -166,7 +166,13 @@ export function EmbeddedAgent({ agentId, pageId, editable, onPick }: EmbeddedAge
       try {
         const outcome = await streamAi(
           `/api/ai/agents/${agentId}/run`,
-          { prompt, pageId, embed: true, ...(threadId ? { threadId } : {}) },
+          {
+            prompt,
+            pageId,
+            embed: true,
+            timeZone: browserTimezone(),
+            ...(threadId ? { threadId } : {}),
+          },
           {
             signal: controller.signal,
             onEvent: (e) => {

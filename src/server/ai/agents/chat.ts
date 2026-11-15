@@ -56,6 +56,8 @@ export function streamAgentChat(input: {
   pageId?: string | null;
   embed?: boolean;
   turns?: ChatTurn[];
+  /** The browser's IANA time zone. */
+  timeZone?: string | null;
 }): Response {
   const { ctx, ai, row, draft } = input;
   return sseResponse(async function* (signal) {
@@ -85,6 +87,7 @@ export function streamAgentChat(input: {
         history,
         signal,
         draft,
+        timeZone: input.timeZone,
         threadId: draft || !row ? null : threadId,
       });
       let next = await stream.next();

@@ -1,6 +1,7 @@
 import {
   nextRunFor,
   nextScheduleRun,
+  scheduleZoneOf,
   triggerDueAt,
   zonedTimeToUtc,
 } from "@/server/ai/agents/schedule";
@@ -126,6 +127,31 @@ describe("next run calculation", () => {
       "2026-11-01T00:00:00Z",
       "2026-11-01T05:00:00.000Z",
     ],
+    // Paris is UTC+1 until 2026-03-29 01:00 UTC, then UTC+2; back to UTC+1 on 2026-10-25.
+    [
+      "a skipped 2:30 in Paris runs an hour later, not earlier",
+      { every: "day", hour: 2, timezone: "Europe/Paris" },
+      "2026-03-28T22:00:00Z",
+      "2026-03-29T01:00:00.000Z",
+    ],
+    [
+      "9:00 in Paris the day after spring forward keeps the wall time",
+      { every: "day", hour: 9, timezone: "Europe/Paris" },
+      "2026-03-29T08:00:00Z",
+      "2026-03-30T07:00:00.000Z",
+    ],
+    [
+      "an ambiguous 2:00 in Paris runs at its first occurrence",
+      { every: "day", hour: 2, timezone: "Europe/Paris" },
+      "2026-10-24T22:00:00Z",
+      "2026-10-25T00:00:00.000Z",
+    ],
+    [
+      "a skipped hour in Sydney (clocks go forward in October) runs later",
+      { every: "day", hour: 2, timezone: "Australia/Sydney" },
+      "2026-10-03T00:00:00Z",
+      "2026-10-03T16:00:00.000Z",
+    ],
     [
       "9:00 in London in summer is UTC+1",
       { every: "day", hour: 9, timezone: "Europe/London" },
@@ -197,5 +223,21 @@ describe("next run calculation", () => {
     const b = t({ id: "b", every: "week", weekday: 1, hour: 12 });
     expect(triggerDueAt([a, b], "2026-03-09T12:00:00.000Z")?.id).toBe("b");
     expect(triggerDueAt([a, b], "2026-03-05T09:00:00.000Z")?.id).toBe("a");
+  });
+});
+
+describe("the time zone a background run uses", () => {
+  const sched = (over: Partial<T>) => t({ ...over });
+  it("prefers the schedule that fired, then the first schedule with a zone", () => {
+    const a = sched({ id: "a", timezone: "Europe/Paris" });
+    const b = sched({ id: "b", timezone: "Asia/Tokyo" });
+    expect(scheduleZoneOf([a, b], b)).toBe("Asia/Tokyo");
+    expect(scheduleZoneOf([a, b])).toBe("Europe/Paris");
+    expect(scheduleZoneOf([sched({ id: "c" }), b])).toBe("Asia/Tokyo");
+  });
+  it("is null when nothing has a usable zone", () => {
+    expect(scheduleZoneOf([])).toBeNull();
+    expect(scheduleZoneOf([{ id: "w", type: "webhook" }])).toBeNull();
+    expect(scheduleZoneOf([sched({ timezone: "Mars/Olympus" })])).toBeNull();
   });
 });

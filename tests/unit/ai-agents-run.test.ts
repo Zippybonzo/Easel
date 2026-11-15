@@ -96,6 +96,12 @@ describe("acting as", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("hands the time zone it was given to the loop", async () => {
+    const id = await insertAgent(env);
+    await run(id, USERS.ada, { timeZone: "Pacific/Auckland" });
+    expect(calls[0]?.timeZone).toBe("Pacific/Auckland");
+  });
+
   it("refuses a switched-off agent and an agent from another workspace", async () => {
     const off = await insertAgent(env, { enabled: false });
     await expect(run(off)).rejects.toMatchObject({ code: "forbidden" });
