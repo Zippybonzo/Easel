@@ -365,6 +365,8 @@ async function execute(input: {
 }): Promise<void> {
   const { job, agent, actor, ai, trigger } = input;
   const prompt = promptFor(job, agent, input.title);
+  // Made up front so the run row points at the conversation it leaves behind.
+  const threadId = newId();
   const events: AiStreamEvent[] = [];
   let result: RunResult | null = null;
   let thrown: string | null = null;
@@ -378,6 +380,7 @@ async function execute(input: {
       prompt,
       trigger,
       pageId: job.event?.pageId ?? null,
+      threadId,
       maxSteps: input.checkIn ? CHECK_IN_MAX_STEPS : undefined,
       message:
         job.source === "message"
@@ -426,10 +429,9 @@ async function execute(input: {
           ? "Reply to a mention"
           : null;
   if (label && result?.runId)
-    await runSql("UPDATE ai_runs SET summary = ? WHERE id = ? AND summary IS NULL", [
-      label,
-      result.runId,
-    ]).catch(() => {});
+    await runSql("UPDATE ai_runs SET summary = ? WHERE id = ?", [label, result.runId]).catch(
+      () => {},
+    );
 
   if (!silent)
     await saveRunThread({
@@ -449,6 +451,7 @@ async function execute(input: {
       events,
       errorText: thrown ?? result?.error ?? null,
       pageId: job.event?.pageId ?? null,
+      threadId,
     }).catch((error) => console.error("agent thread", error));
 
   const failed = !!thrown || result?.status === "error";
