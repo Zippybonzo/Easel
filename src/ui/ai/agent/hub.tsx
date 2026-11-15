@@ -11,6 +11,7 @@ import { EaselAgentFace } from "../agent-avatar";
 import { Composer, type ComposerHandle } from "./composer";
 import { Conversation, liveConversation, useConversation } from "./conversation-store";
 import { ConversationView } from "./conversation-view";
+import { WatchingList } from "./hub-watching";
 import { ThreadList } from "./thread-list";
 
 /**
@@ -142,6 +143,7 @@ export function AgentHub({
           onOpen={(thread) => router.push(workspacePath(workspace.slug, `ai/chat/${thread.id}`))}
         />
       </section>
+      <WatchingList />
     </div>
   );
 }

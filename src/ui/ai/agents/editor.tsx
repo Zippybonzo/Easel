@@ -229,8 +229,25 @@ export function AgentEditor({
       setError("Choose a database for the trigger that watches rows, or remove it.");
       return;
     }
+    if (
+      draft.triggers.some(
+        (t) =>
+          t.type === "watch" &&
+          !t.targets.pageIds.length &&
+          !t.targets.databaseIds.length &&
+          !t.targets.teamspaceIds.length,
+      )
+    ) {
+      setError(
+        "Choose a page, database or teamspace for the trigger that watches for changes, or remove it.",
+      );
+      return;
+    }
     const badZone = draft.triggers.find(
-      (t) => t.type === "schedule" && t.timezone?.trim() && !isTimeZone(t.timezone.trim()),
+      (t) =>
+        (t.type === "schedule" || t.type === "watch") &&
+        t.timezone?.trim() &&
+        !isTimeZone(t.timezone.trim()),
     );
     if (badZone) {
       setError("One of the schedules has a time zone we don’t recognise. Pick one from the list.");
@@ -264,7 +281,8 @@ export function AgentEditor({
       },
       // An empty time zone means “mine”, which is what the field shows as its placeholder.
       triggers: draft.triggers.map((t) =>
-        t.type === "schedule" && t.every !== "hour"
+        (t.type === "schedule" && t.every !== "hour") ||
+        (t.type === "watch" && t.cadence === "daily")
           ? { ...t, timezone: t.timezone?.trim() || browserTimezone() }
           : t,
       ),
@@ -337,7 +355,9 @@ export function AgentEditor({
     return true;
   };
 
-  const otherAgents = (agents ?? []).filter((a) => a.id !== id && !a.archived);
+  const otherAgents = (agents ?? []).filter(
+    (a) => a.id !== id && !a.archived && a.config.origin !== "watch",
+  );
   const usableConnections = connections ?? [];
   const access = draft.config.access;
   const selectedTeamspaces = access.teamspaceIds;
@@ -410,7 +430,16 @@ export function AgentEditor({
       >
         <TriggersEditor
           triggers={draft.triggers}
-          onChange={(triggers) => patch({ triggers })}
+          onChange={(triggers) => {
+            // A watcher is told what it has already flagged by its own conversation, so the
+            // first watch an agent gets also gives it one continuing conversation.
+            const firstWatch =
+              triggers.some((t) => t.type === "watch") &&
+              !draft.triggers.some((t) => t.type === "watch") &&
+              !draft.config.conversation;
+            if (firstWatch) patchConfig({ conversation: "continuous" });
+            patch({ triggers });
+          }}
           agentId={id}
           hasWebhook={hasWebhook}
           onWebhookChange={setHasWebhook}
@@ -447,19 +476,22 @@ export function AgentEditor({
             <Row
               id="may-msg"
               label="May message"
-              hint="Which people it can start a conversation with."
+              hint="Which people it can start a conversation with. “Involved” means whoever made a change it was told about, a row’s assignees and the page’s creator, if they can open the page."
               control={
                 <Select
                   aria-labelledby="may-msg"
                   value={draft.config.mayMessage ?? "creator"}
                   onValueChange={(v) =>
-                    patchConfig({ mayMessage: v as "creator" | "talked" | "anyone" })
+                    patchConfig({
+                      mayMessage: v as "creator" | "talked" | "anyone" | "involved",
+                    })
                   }
                   className="w-[210px]"
                   disabled={!canEdit}
                   options={[
                     { value: "creator", label: "Only its creator" },
                     { value: "talked", label: "People who have talked to it" },
+                    { value: "involved", label: "People involved in a change it watches" },
                     { value: "anyone", label: "Anyone in the workspace" },
                   ]}
                 />

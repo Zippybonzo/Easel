@@ -17,6 +17,7 @@ import { useToast } from "@/ui/toast";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { WatchingList } from "../agent/hub-watching";
 import { AiMark } from "../mark";
 import { AgentIcon } from "./agent-icon";
 import { type AgentDTO, STATUS_LABEL, browserTimezone, triggersSummary } from "./lib";
@@ -220,6 +221,8 @@ export function AgentsGallery() {
   }, [load]);
 
   const canBuild = ai.canBuild;
+  // Personal watchers (“keep an eye on this for me”) are listed under Watching, not here.
+  const shared = agents?.filter((a) => a.config.origin !== "watch") ?? null;
   const templates = (
     <section aria-labelledby="templates" className="mt-10">
       <h2
@@ -277,13 +280,13 @@ export function AgentsGallery() {
             Try again
           </Button>
         </div>
-      ) : agents === null ? (
+      ) : shared === null ? (
         <div className="grid gap-3 sm:grid-cols-2" aria-busy>
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-[148px]" radius={12} />
           ))}
         </div>
-      ) : agents.length === 0 ? (
+      ) : shared.length === 0 ? (
         <>
           <EmptyState
             icon={<AiMark size={20} />}
@@ -303,13 +306,14 @@ export function AgentsGallery() {
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
-            {agents.map((a) => (
+            {shared.map((a) => (
               <AgentCard key={a.id} agent={a} base={base} onChanged={() => void load()} />
             ))}
           </div>
           {canBuild ? templates : null}
         </>
       )}
+      <WatchingList />
     </>
   );
 }

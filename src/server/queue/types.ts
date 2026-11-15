@@ -80,7 +80,8 @@ export type Job =
       type: "agent_run";
       agentId: string;
       workspaceId: string;
-      source: "schedule" | "event" | "webhook" | "mention" | "manual" | "message";
+      /** "watch": a "soon" watch whose edits have gone quiet (see ai/agents/watch.ts). */
+      source: "schedule" | "event" | "webhook" | "mention" | "manual" | "message" | "watch";
       /** Identifies this run: a retried or duplicated message with the same key runs once. */
       runKey: string;
       triggerId?: string;

@@ -54,7 +54,7 @@ function AgentChooser({ onPick, label }: { onPick: (id: string) => void; label: 
   useEffect(() => {
     if (!open || agents) return;
     apiGet<{ agents: AgentDTO[] }>("/api/ai/agents")
-      .then((r) => setAgents(r.agents.filter((a) => a.enabled)))
+      .then((r) => setAgents(r.agents.filter((a) => a.enabled && a.config.origin !== "watch")))
       .catch(() => setError(true));
   }, [open, agents]);
   return (

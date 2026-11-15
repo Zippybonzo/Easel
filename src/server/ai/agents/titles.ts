@@ -13,6 +13,7 @@ export type RunKind =
   | "row_created"
   | "row_updated"
   | "webhook"
+  | "watch"
   | "message"
   | "mention"
   | "manual";
@@ -74,6 +75,8 @@ export function runTitle(input: {
       return `Check-in · ${stamp(at, input.timeZone)}`;
     case "schedule":
       return `Scheduled run · ${stamp(at, input.timeZone)}`;
+    case "watch":
+      return `Changes · ${stamp(at, input.timeZone, true)}`;
     case "webhook":
       return `Webhook · ${stamp(at, input.timeZone, true)}`;
     case "message":

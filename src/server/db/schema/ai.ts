@@ -200,7 +200,23 @@ export type AgentTrigger =
     }
   | { id: string; type: "row_created" | "row_updated"; databaseId: string; prompt?: string }
   | { id: string; type: "comment_mention"; prompt?: string }
-  | { id: string; type: "webhook"; prompt?: string };
+  | { id: string; type: "webhook"; prompt?: string }
+  | {
+      id: string;
+      type: "watch";
+      /** What to watch: pages (and everything under them), databases (their rows) and teamspaces. */
+      targets: { pageIds: string[]; databaseIds: string[]; teamspaceIds: string[] };
+      /**
+       * "soon" looks once things have been quiet for a few minutes; "hourly" and "daily" gather
+       * everything since the last look into one digest on the hourly cron.
+       */
+      cadence: "soon" | "hourly" | "daily";
+      /** What the person wants to hear about, in their words. Empty follows the agent’s instructions. */
+      what?: string;
+      /** Daily digests: the hour (0-23) and time zone they arrive at. */
+      hour?: number;
+      timezone?: string;
+    };
 
 /** How an agent's chats and background runs are kept: a thread each, or one continuing thread per person. */
 export type AgentConversation = "threads" | "continuous";
@@ -233,8 +249,19 @@ export type AgentConfig = {
   dailyRunCap?: number;
   /** People the agent may send in-app notifications to. Empty means only its creator. */
   notifyUserIds?: string[];
-  /** Who `message_person` may reach. Defaults to the creator only. */
-  mayMessage?: "creator" | "talked" | "anyone";
+  /**
+   * Who `message_person` may reach. Defaults to the creator only. "involved" adds the people
+   * behind the change a watch told the agent about (who made it, the row’s assignees, the
+   * page’s creator), as long as they can open the page.
+   */
+  mayMessage?: "creator" | "talked" | "anyone" | "involved";
+  /** "watch": a personal watcher Easel Agent made for someone (shown under Watching, not in the gallery). */
+  origin?: "watch";
+  /**
+   * When each watch trigger last looked, by trigger id (ISO time). Written by the run, never by
+   * the editor, so what an agent has already been told survives a save.
+   */
+  watched?: Record<string, string>;
   /** Daily caps for what the agent does on its own. Each has a default (see agents/messaging.ts). */
   messageLimits?: {
     runsFromMessages?: number;

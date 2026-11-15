@@ -13,14 +13,17 @@ export const GET = route(async (request) => {
   if (params.get("slim") === "1") {
     const agents = await listAgents(ctx, { ai, archived });
     return json({
-      agents: agents.map((a) => ({
-        id: a.id,
-        name: a.name,
-        icon: a.icon,
-        enabled: a.enabled,
-        visibility: a.visibility,
-        canEdit: a.canEdit,
-      })),
+      // Personal watchers have their own place (Watching in the hub), not the sidebar's.
+      agents: agents
+        .filter((a) => a.config.origin !== "watch")
+        .map((a) => ({
+          id: a.id,
+          name: a.name,
+          icon: a.icon,
+          enabled: a.enabled,
+          visibility: a.visibility,
+          canEdit: a.canEdit,
+        })),
     });
   }
   return json({ agents: await listAgents(ctx, { ai, archived, withLastRun: true }) });
