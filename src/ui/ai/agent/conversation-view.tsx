@@ -19,6 +19,7 @@ import {
 import { AiUnavailable } from "..";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar } from "../agent-avatar";
+import { ChatHeader } from "./chat-header";
 import { Composer, type ComposerHandle } from "./composer";
 import {
   type AgentInfo,
@@ -47,9 +48,11 @@ export const ConversationView = forwardRef<
     variant?: "panel" | "page";
     autoFocus?: boolean;
     onEscape?: () => void;
+    /** Full page only: start over in place (the hub, before a thread exists to navigate from). */
+    onNewChat?: () => void;
   }
 >(function ConversationView(
-  { conversation, page, empty, onNavigate, variant = "panel", autoFocus, onEscape },
+  { conversation, page, empty, onNavigate, variant = "panel", autoFocus, onEscape, onNewChat },
   ref,
 ) {
   const ai = useAi();
@@ -155,6 +158,14 @@ export const ConversationView = forwardRef<
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {variant === "page" ? (
+        <ChatHeader
+          threadId={state.threadId}
+          title={state.title}
+          agent={state.agent}
+          onNewChat={onNewChat}
+        />
+      ) : null}
       <div
         ref={scroller}
         onScroll={onScroll}
@@ -166,7 +177,7 @@ export const ConversationView = forwardRef<
         <div
           className={cn(
             "mx-auto flex flex-col gap-5 pb-6 pt-4",
-            variant === "page" && "max-w-[720px] pt-8",
+            variant === "page" && "max-w-[720px] pb-10 pt-4",
           )}
           aria-live="polite"
           aria-relevant="additions"
@@ -206,6 +217,13 @@ export const ConversationView = forwardRef<
         </div>
       </div>
       <div className={cn("relative shrink-0 pb-3", variant === "panel" ? "px-3" : "px-4 sm:px-6")}>
+        {variant === "page" ? (
+          // Messages fade out behind the prompt rather than ending on a hard edge.
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-[var(--bg-primary)] to-transparent"
+          />
+        ) : null}
         {away ? (
           <button
             type="button"

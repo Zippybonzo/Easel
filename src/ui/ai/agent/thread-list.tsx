@@ -2,13 +2,16 @@
 
 import { cn } from "@/lib/cn";
 import { apiDelete, apiGet, apiPatch } from "@/lib/fetcher";
+import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
-import { MessageSquare, MoreHorizontal, Pencil, Search, Trash2 } from "@/ui/icons";
+import { MessageSquare, MoreHorizontal, Pencil, Search, Trash2, X } from "@/ui/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
+import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useWorkspace } from "../../app/providers";
 import { AgentAvatar } from "../agent-avatar";
+import { HubList, HubRow, HubSection } from "../hub/kit";
 import { AiMark } from "../mark";
 import {
   announceThreadsChanged,
@@ -112,28 +115,37 @@ export function useThreads(query: string, limit = 30) {
   return { threads, failed, names, reload: load, setThreads };
 }
 
-export function ThreadList({
-  activeId,
-  onOpen,
-  compact,
-  limit = 30,
-  searchable = true,
-  emptyHint,
-}: {
-  activeId?: string | null;
-  onOpen: (thread: ThreadRow) => void;
-  compact?: boolean;
-  limit?: number;
-  searchable?: boolean;
-  emptyHint?: string;
-}) {
-  const [query, setQuery] = useState("");
-  const { threads, failed, names, reload, setThreads } = useThreads(query, limit);
+/** Today, the previous seven days, and everything older: how Notion groups recents. */
+export function groupThreads(
+  threads: ThreadRow[],
+  now = new Date(),
+): { label: string; items: ThreadRow[] }[] {
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const groups = [
+    { label: "Today", items: [] as ThreadRow[] },
+    { label: "Previous 7 days", items: [] as ThreadRow[] },
+    { label: "Older", items: [] as ThreadRow[] },
+  ];
+  for (const thread of threads) {
+    const days = Math.floor(
+      (today - new Date(thread.lastMessageAt).setHours(0, 0, 0, 0)) / 86_400_000,
+    );
+    groups[days <= 0 ? 0 : days <= 7 ? 1 : 2]?.items.push(thread);
+  }
+  return groups.filter((g) => g.items.length);
+}
+
+type Names = Map<string, { name: string; icon: string | null }>;
+
+/** Rename and delete, with the optimistic updates and the toasts when they fail. */
+function useThreadActions(
+  reload: () => Promise<void>,
+  setThreads: ReturnType<typeof useThreads>["setThreads"],
+) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const confirm = useConfirm();
   const { toast } = useToast();
-  const working = useSyncExternalStore(subscribeLive, liveThreadIds, liveThreadIds);
 
   const rename = async (thread: ThreadRow) => {
     const title = draft.trim();
@@ -165,6 +177,266 @@ export function ThreadList({
       void reload();
     }
   };
+
+  const startRename = (thread: ThreadRow, title: string) => {
+    setDraft(title);
+    setRenaming(thread.id);
+  };
+  return { renaming, setRenaming, draft, setDraft, rename, remove, startRename };
+}
+
+type Actions = ReturnType<typeof useThreadActions>;
+
+function RenameInput({
+  thread,
+  actions,
+  className,
+}: { thread: ThreadRow; actions: Actions; className?: string }) {
+  return (
+    <input
+      autoFocus
+      value={actions.draft}
+      onChange={(e) => actions.setDraft(e.target.value)}
+      onBlur={() => void actions.rename(thread)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") void actions.rename(thread);
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          actions.setRenaming(null);
+        }
+      }}
+      aria-label="Conversation title"
+      className={cn(
+        "h-8 rounded-[8px] bg-[var(--bg-primary)] px-2 text-[14px] outline-none shadow-[var(--shadow-focus)] [@media(pointer:coarse)]:text-[16px]",
+        className,
+      )}
+    />
+  );
+}
+
+function ThreadMenu({
+  thread,
+  title,
+  actions,
+  className,
+}: { thread: ThreadRow; title: string; actions: Actions; className?: string }) {
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`More options for ${title}`}
+          className={cn(
+            "easel-tap-target flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] outline-none hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] data-[state=open]:opacity-100",
+            className,
+          )}
+        >
+          <MoreHorizontal size={14} />
+        </button>
+      </MenuTrigger>
+      <MenuContent align="end" className="w-[180px]">
+        <MenuItem icon={<Pencil size={15} />} onSelect={() => actions.startRename(thread, title)}>
+          Rename
+        </MenuItem>
+        <MenuItem
+          icon={<Trash2 size={15} />}
+          destructive
+          onSelect={() => void actions.remove(thread)}
+        >
+          Delete
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+}
+
+const threadTitle = (thread: ThreadRow, names: Names) => {
+  const agent = thread.agentId ? names.get(thread.agentId) : null;
+  return thread.title || (agent ? `Messages from ${agent.name}` : "New chat");
+};
+
+type ListProps = {
+  activeId?: string | null;
+  onOpen: (thread: ThreadRow) => void;
+  compact?: boolean;
+  limit?: number;
+  searchable?: boolean;
+  emptyHint?: string;
+};
+
+export function ThreadList({
+  layout = "panel",
+  ...props
+}: ListProps & {
+  /** "page" is the hub's Recent section: grouped by day, search behind an icon. */
+  layout?: "panel" | "page";
+}) {
+  return layout === "page" ? <RecentThreads {...props} /> : <PanelThreads {...props} />;
+}
+
+/** The hub's “Recent”: grouped rows like a page's recents, search folded into the header. */
+function RecentThreads({ activeId, onOpen, limit = 30, searchable = true, emptyHint }: ListProps) {
+  const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const { threads, failed, names, reload, setThreads } = useThreads(query, limit);
+  const actions = useThreadActions(reload, setThreads);
+  const working = useSyncExternalStore(subscribeLive, liveThreadIds, liveThreadIds);
+  const groups = groupThreads(threads ?? []);
+
+  const closeSearch = () => {
+    setQuery("");
+    setSearching(false);
+  };
+
+  const search = !searchable ? null : searching ? (
+    <label className="flex h-7 w-[min(240px,70vw)] items-center gap-1.5 rounded-[8px] px-2 text-[var(--text-tertiary)] shadow-[inset_0_0_0_1px_var(--border)] focus-within:shadow-[var(--shadow-focus)]">
+      <Search size={14} className="shrink-0" />
+      <input
+        autoFocus
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onBlur={() => {
+          if (!query) setSearching(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            closeSearch();
+          }
+        }}
+        placeholder="Search"
+        aria-label="Search conversations"
+        className="min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] [@media(pointer:coarse)]:text-[16px]"
+      />
+      <button
+        type="button"
+        aria-label="Close search"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={closeSearch}
+        className="easel-tap-target flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+      >
+        <X size={12} />
+      </button>
+    </label>
+  ) : (
+    <Button
+      variant="subtle"
+      size="icon"
+      className="easel-tap-target"
+      aria-label="Search conversations"
+      aria-expanded={false}
+      onClick={() => setSearching(true)}
+    >
+      <Search size={15} />
+    </Button>
+  );
+
+  return (
+    <HubSection title="Recent" action={search}>
+      {threads === null && !failed ? (
+        <div className="flex flex-col" aria-hidden>
+          {[62, 48, 71, 40].map((w) => (
+            <div key={w} className="flex h-9 items-center gap-3 px-2">
+              <Skeleton className="h-4 w-4 shrink-0" />
+              <Skeleton className="h-3.5" style={{ width: `${w}%` }} />
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {failed ? (
+        <p className="px-2 py-2 text-[14px] text-[var(--text-secondary)]">
+          Conversations couldn’t be loaded.{" "}
+          <button
+            type="button"
+            className="underline underline-offset-2 outline-none focus-visible:shadow-[var(--shadow-focus)]"
+            onClick={() => void reload()}
+          >
+            Try again
+          </button>
+        </p>
+      ) : null}
+      {threads && !threads.length ? (
+        <p className="px-2 py-2 text-[14px] text-[var(--text-tertiary)]">
+          {query ? "No conversations match." : (emptyHint ?? "No conversations yet.")}
+        </p>
+      ) : null}
+      {groups.map((group) => (
+        <div key={group.label} role="group" aria-label={group.label} className="mt-3 first:mt-0">
+          <h3 className="px-2 pb-0.5 pt-1 text-[12px] text-[var(--text-tertiary)]">
+            {group.label}
+          </h3>
+          <HubList>
+            {group.items.map((thread) => {
+              if (actions.renaming === thread.id)
+                return (
+                  <li key={thread.id} className="flex items-center px-0.5 py-1">
+                    <RenameInput thread={thread} actions={actions} className="w-full" />
+                  </li>
+                );
+              const agent = thread.agentId ? names.get(thread.agentId) : null;
+              const title = threadTitle(thread, names);
+              const base = thread.agentId ? (
+                <AgentAvatar icon={agent?.icon} seed={thread.agentId} size={18} />
+              ) : (
+                <MessageSquare size={16} />
+              );
+              return (
+                <HubRow
+                  key={thread.id}
+                  active={thread.id === activeId}
+                  onClick={() => onOpen(thread)}
+                  icon={
+                    working.has(thread.id) ? (
+                      <span
+                        className="flex items-center justify-center"
+                        role="img"
+                        aria-label="Working"
+                      >
+                        <AiMark size={15} working tone="violet" />
+                      </span>
+                    ) : (
+                      <span className="relative flex items-center justify-center">
+                        {base}
+                        {thread.unread ? (
+                          <span
+                            className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-[var(--ai)] shadow-[0_0_0_2px_var(--bg-primary)]"
+                            role="img"
+                            aria-label={`${thread.unread} unread`}
+                          />
+                        ) : null}
+                      </span>
+                    )
+                  }
+                  title={<span className={cn(thread.unread && "font-semibold")}>{title}</span>}
+                  meta={
+                    <span className="transition-opacity duration-[var(--dur-hover)] [li:focus-within_&]:opacity-0 [li:hover_&]:opacity-0 [@media(pointer:coarse)]:hidden">
+                      {agent ? <span className="hidden sm:inline">{agent.name} · </span> : null}
+                      {relativeDay(thread.lastMessageAt)}
+                    </span>
+                  }
+                  trailing={<ThreadMenu thread={thread} title={title} actions={actions} />}
+                />
+              );
+            })}
+          </HubList>
+        </div>
+      ))}
+    </HubSection>
+  );
+}
+
+function PanelThreads({
+  activeId,
+  onOpen,
+  compact,
+  limit = 30,
+  searchable = true,
+  emptyHint,
+}: ListProps) {
+  const [query, setQuery] = useState("");
+  const { threads, failed, names, reload, setThreads } = useThreads(query, limit);
+  const actions = useThreadActions(reload, setThreads);
+  const working = useSyncExternalStore(subscribeLive, liveThreadIds, liveThreadIds);
 
   return (
     <div className="flex flex-col">
@@ -210,24 +482,14 @@ export function ThreadList({
       <ul className="flex flex-col">
         {threads?.map((thread) => {
           const agent = thread.agentId ? names.get(thread.agentId) : null;
-          const title = thread.title || (agent ? `Messages from ${agent.name}` : "New chat");
+          const title = threadTitle(thread, names);
           return (
             <li key={thread.id} className="group relative">
-              {renaming === thread.id ? (
-                <input
-                  autoFocus
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onBlur={() => void rename(thread)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void rename(thread);
-                    if (e.key === "Escape") {
-                      e.stopPropagation();
-                      setRenaming(null);
-                    }
-                  }}
-                  aria-label="Conversation title"
-                  className="mx-1 h-8 w-[calc(100%-8px)] rounded-[8px] bg-[var(--bg-primary)] px-2 text-[14px] outline-none shadow-[var(--shadow-focus)]"
+              {actions.renaming === thread.id ? (
+                <RenameInput
+                  thread={thread}
+                  actions={actions}
+                  className="mx-1 w-[calc(100%-8px)]"
                 />
               ) : (
                 <button
@@ -282,36 +544,13 @@ export function ThreadList({
                   )}
                 </button>
               )}
-              {renaming !== thread.id ? (
-                <Menu>
-                  <MenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={`More options for ${title}`}
-                      className="easel-hover-reveal absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-[var(--text-tertiary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] data-[state=open]:opacity-100"
-                    >
-                      <MoreHorizontal size={14} />
-                    </button>
-                  </MenuTrigger>
-                  <MenuContent align="end" className="w-[180px]">
-                    <MenuItem
-                      icon={<Pencil size={15} />}
-                      onSelect={() => {
-                        setDraft(title);
-                        setRenaming(thread.id);
-                      }}
-                    >
-                      Rename
-                    </MenuItem>
-                    <MenuItem
-                      icon={<Trash2 size={15} />}
-                      destructive
-                      onSelect={() => void remove(thread)}
-                    >
-                      Delete
-                    </MenuItem>
-                  </MenuContent>
-                </Menu>
+              {actions.renaming !== thread.id ? (
+                <ThreadMenu
+                  thread={thread}
+                  title={title}
+                  actions={actions}
+                  className="easel-hover-reveal absolute right-1 top-1/2 -translate-y-1/2"
+                />
               ) : null}
             </li>
           );
