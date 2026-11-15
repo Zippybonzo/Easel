@@ -1,18 +1,21 @@
 "use client";
 
 import { useAi } from "@/ai/context";
+import { cn } from "@/lib/cn";
 import { workspacePath } from "@/lib/paths";
-import { FileText } from "@/ui/icons";
+import { Clock, FileText, ListChecks, PenLine, Search } from "@/ui/icons";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { AiMark, AiUnavailable } from "..";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { AiUnavailable } from "..";
 import { useWorkspace } from "../../app/providers";
 import { EaselAgentFace } from "../agent-avatar";
 import { EaselAgentPageCard } from "../agents/agent-page-card";
+import { HubList, HubRow, HubSection } from "../hub/kit";
+import { AiHubScreen } from "../hub/screen";
 import { Composer, type ComposerHandle } from "./composer";
 import { Conversation, liveConversation, useConversation } from "./conversation-store";
 import { ConversationView } from "./conversation-view";
-import { WatchingList } from "./hub-watching";
+import { WatchingSummary } from "./hub-watching";
 import { ThreadList } from "./thread-list";
 
 /**
@@ -26,7 +29,34 @@ export const takeConversation = (threadId: string): Conversation | null => {
   return found;
 };
 
-type Starter = { label: string; prompt: string; send: boolean };
+type Starter = {
+  label: string;
+  prompt: string;
+  send: boolean;
+  icon: ReactNode;
+  mode?: "research";
+};
+
+/** “Good morning”, from the reader’s own clock. */
+function greeting(hour: number): string {
+  if (hour < 5) return "Hello";
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+/**
+ * The full-page conversation's frame, shared by the hub (once a chat has started there) and the
+ * chat route, so handing over from one to the other changes nothing on screen: same height,
+ * same header, same column.
+ */
+function ChatShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex h-[calc(100dvh-var(--topbar-height)-var(--easel-banner-height,0px))] flex-col">
+      {children}
+    </div>
+  );
+}
 
 export function AgentHub({
   recent,
@@ -38,6 +68,10 @@ export function AgentHub({
   const composer = useRef<ComposerHandle>(null);
   const [conversation] = useState(() => new Conversation());
   const state = useConversation(conversation);
+  // The server can't know the reader's time of day. Until the browser says, the greeting is
+  // invisible rather than briefly wrong.
+  const [hour, setHour] = useState<number | null>(null);
+  useEffect(() => setHour(new Date().getHours()), []);
 
   useEffect(() => {
     conversation.onThreadCreated = (threadId) => {
@@ -51,9 +85,23 @@ export function AgentHub({
 
   if (!ai.can("agent"))
     return (
-      <div className="mx-auto max-w-[760px] px-4 pt-16">
-        <AiUnavailable />
-      </div>
+      <AiHubScreen width="narrow">
+        <div className="pt-16">
+          <AiUnavailable />
+        </div>
+      </AiHubScreen>
+    );
+
+  if (state.messages.length)
+    return (
+      <ChatShell>
+        <ConversationView
+          conversation={conversation}
+          variant="page"
+          onNavigate={(url) => router.push(url)}
+          onNewChat={() => conversation.reset()}
+        />
+      </ChatShell>
     );
 
   const starters: Starter[] = [
@@ -63,6 +111,7 @@ export function AgentHub({
             label: `Summarise “${recent[0].title}”`,
             prompt: `Summarise the page “${recent[0].title}” (id ${recent[0].id}) in a few bullet points.`,
             send: true,
+            icon: <FileText size={18} />,
           },
         ]
       : []),
@@ -70,36 +119,50 @@ export function AgentHub({
       label: "What changed this week?",
       prompt: "What changed in the workspace this week? Group it by project and cite the pages.",
       send: true,
+      icon: <Clock size={18} />,
     },
     {
       label: "What needs my attention?",
       prompt:
         "Look through recent pages, comments and task databases and tell me what needs my attention.",
       send: true,
+      icon: <ListChecks size={18} />,
     },
-    { label: "Draft a project brief", prompt: "Draft a project brief page for ", send: false },
+    {
+      label: "Draft a project brief",
+      prompt: "Draft a project brief page for ",
+      send: false,
+      icon: <PenLine size={18} />,
+    },
     ...(ai.can("research")
-      ? [{ label: "Research a topic", prompt: "Research ", send: false }]
+      ? [
+          {
+            label: "Research a topic",
+            prompt: "Research ",
+            send: false,
+            icon: <Search size={18} />,
+            mode: "research" as const,
+          },
+        ]
       : []),
-  ].slice(0, 5);
+  ].slice(0, 4);
 
-  if (state.messages.length)
-    return (
-      <div className="flex h-[calc(100dvh-var(--topbar-height)-120px)] flex-col">
-        <ConversationView
-          conversation={conversation}
-          variant="page"
-          onNavigate={(url) => router.push(url)}
-        />
-      </div>
-    );
+  const hello = hour === null ? "Hello" : greeting(hour);
 
+  // These are direct children of the page column, so they arrive one after another.
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-16">
-      <div className="easel-arrive flex flex-col items-center gap-3 text-center">
-        <EaselAgentFace size={56} className="text-[var(--text-secondary)]" />
-        <h1 className="text-[26px] font-semibold leading-[1.25] tracking-[-0.01em] [text-wrap:balance]">
-          {firstName ? `How can I help, ${firstName}?` : "How can I help?"}
+    <AiHubScreen width="narrow">
+      <div className="flex flex-col items-start gap-4 pt-[clamp(32px,10vh,104px)]">
+        <EaselAgentFace size={40} className="text-[var(--text-tertiary)]" />
+        <h1 className="text-[clamp(28px,5vw,36px)] font-semibold leading-[1.15] tracking-[-0.015em] [text-wrap:balance]">
+          <span
+            className={cn(
+              "transition-opacity duration-[var(--dur-fade)] ease-[var(--ease-out)]",
+              hour === null ? "opacity-0" : "opacity-100",
+            )}
+          >
+            {firstName ? `${hello}, ${firstName}` : hello}
+          </span>
         </h1>
       </div>
       <div className="mt-6">
@@ -108,45 +171,33 @@ export function AgentHub({
           onSend={(input) => void conversation.send(input)}
           onStop={() => conversation.stop()}
           working={state.status === "streaming"}
-          minRows={2}
+          minRows={3}
           autoFocus
         />
       </div>
-      <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-        {starters.map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            onClick={() =>
-              composer.current?.fill(s.prompt, {
-                send: s.send,
-                mode: s.label === "Research a topic" ? "research" : undefined,
-              })
-            }
-            className="easel-hover easel-press flex h-8 max-w-full items-center gap-1.5 rounded-full border border-[var(--border)] px-3 text-[13px] text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)]"
-          >
-            {s.label.startsWith("Summarise") ? (
-              <FileText size={14} className="shrink-0" />
-            ) : (
-              <AiMark size={13} tone="current" />
-            )}
-            <span className="truncate">{s.label}</span>
-          </button>
-        ))}
-      </div>
-      <section className="mt-12">
-        <h2 className="mb-2 px-2 text-[12px] font-medium text-[var(--text-secondary)]">
-          Conversations
-        </h2>
-        <ThreadList
-          limit={20}
-          emptyHint="Your conversations with Easel Agent will appear here."
-          onOpen={(thread) => router.push(workspacePath(workspace.slug, `ai/chat/${thread.id}`))}
-        />
-      </section>
-      <EaselAgentPageCard />
-      <WatchingList />
-    </div>
+      <HubSection className="mt-4">
+        <HubList>
+          {starters.map((s) => (
+            <HubRow
+              key={s.label}
+              icon={s.icon}
+              title={<span className="font-normal">{s.label}</span>}
+              onClick={() => composer.current?.fill(s.prompt, { send: s.send, mode: s.mode })}
+            />
+          ))}
+        </HubList>
+      </HubSection>
+      <ThreadList
+        layout="page"
+        limit={20}
+        emptyHint="Your conversations with Easel Agent will appear here."
+        onOpen={(thread) => router.push(workspacePath(workspace.slug, `ai/chat/${thread.id}`))}
+      />
+      <WatchingSummary />
+      <HubSection>
+        <EaselAgentPageCard />
+      </HubSection>
+    </AiHubScreen>
   );
 }
 
@@ -163,13 +214,13 @@ export function AgentChatPage({ threadId }: { threadId: string }) {
     if (state.title) document.title = `${state.title} · Easel Agent`;
   }, [state.title]);
   return (
-    <div className="flex h-[calc(100dvh-var(--topbar-height)-var(--easel-banner-height,0px))] flex-col">
+    <ChatShell>
       <ConversationView
         conversation={conversation}
         variant="page"
         onNavigate={(url) => router.push(url)}
         autoFocus
       />
-    </div>
+    </ChatShell>
   );
 }

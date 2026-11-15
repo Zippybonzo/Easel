@@ -22,6 +22,7 @@ export default async function WatchingPage() {
       />
       <AiHubScreen>
         <HubHeader
+          icon="👀"
           title="Watching"
           description="What Easel Agent is keeping an eye on for you. Ask it to watch a page or a database and it will tell you when something worth knowing changes."
         />

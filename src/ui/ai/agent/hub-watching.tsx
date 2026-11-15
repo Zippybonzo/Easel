@@ -1,14 +1,19 @@
 "use client";
 
 import { useAi } from "@/ai/context";
+import { openAgent } from "@/ai/open";
 import { ApiError, apiDelete, apiGet } from "@/lib/fetcher";
+import { workspacePath } from "@/lib/paths";
 import { relativeTime } from "@/lib/time";
 import type { WatchDTO } from "@/server/ai/agents/watchers";
 import { Button } from "@/ui/button";
 import { useConfirm } from "@/ui/confirm";
 import { Eye } from "@/ui/icons";
+import { Skeleton } from "@/ui/skeleton";
 import { useToast } from "@/ui/toast";
 import { useCallback, useEffect, useState } from "react";
+import { useWorkspace } from "../../app/providers";
+import { HubEmpty, HubList, HubRow, HubSection } from "../hub/kit";
 
 const CADENCE: Record<WatchDTO["cadence"], string> = {
   soon: "Looks soon after changes settle",
@@ -16,16 +21,18 @@ const CADENCE: Record<WatchDTO["cadence"], string> = {
   daily: "Daily digest",
 };
 
+const EXAMPLE = "Keep an eye on the Launch plan and tell me if the date moves.";
+
 /**
- * What Easel Agent has been asked to keep an eye on (“tell me if the launch date moves”), each
- * with a Stop button. These are agents too, but personal: they live here, not in the gallery
- * of shared agents. Nothing is drawn until there is something to show.
+ * What Easel Agent has been asked to keep an eye on (“tell me if the launch date moves”). These
+ * are agents too, but personal: they live on the Watching screen, not in the gallery of shared
+ * agents. `watches` is null until the first answer arrives.
  */
-export function WatchingList() {
+function useWatches() {
   const ai = useAi();
   const confirm = useConfirm();
   const { toast } = useToast();
-  const [watches, setWatches] = useState<WatchDTO[]>([]);
+  const [watches, setWatches] = useState<WatchDTO[] | null>(null);
   const [stopping, setStopping] = useState<string | null>(null);
   const allowed = ai.can("customAgents");
 
@@ -41,8 +48,6 @@ export function WatchingList() {
     if (allowed) void load();
   }, [allowed, load]);
 
-  if (!allowed || !watches.length) return null;
-
   const stop = async (watch: WatchDTO) => {
     if (
       !(await confirm({
@@ -55,7 +60,7 @@ export function WatchingList() {
     setStopping(watch.id);
     try {
       await apiDelete(`/api/ai/watches/${watch.id}`);
-      setWatches((list) => list.filter((w) => w.id !== watch.id));
+      setWatches((list) => list?.filter((w) => w.id !== watch.id) ?? null);
       toast("Stopped watching");
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Couldn’t stop that. Try again.", {
@@ -66,41 +71,96 @@ export function WatchingList() {
     }
   };
 
-  return (
-    <section aria-labelledby="watching" className="mt-12">
-      <h2 id="watching" className="mb-2 px-2 text-[12px] font-medium text-[var(--text-secondary)]">
-        Watching
-      </h2>
-      <ul className="divide-y divide-[var(--border)] rounded-[12px] border border-[var(--border)]">
-        {watches.map((w) => (
-          <li key={w.id} className="flex items-start gap-3 px-3 py-2.5">
-            <Eye size={16} className="mt-0.5 shrink-0 text-[var(--text-tertiary)]" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[14px] font-medium leading-[20px]">
-                {w.places.length ? w.places.join(", ") : w.name}
-              </div>
-              {w.what ? (
-                <div className="line-clamp-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
-                  {w.what}
-                </div>
-              ) : null}
-              <div className="mt-0.5 text-[12px] text-[var(--text-tertiary)]">
-                {CADENCE[w.cadence]}
-                {w.lookedAt ? ` · last looked ${relativeTime(w.lookedAt)}` : ""}
-                {w.enabled ? "" : " · off"}
-              </div>
+  return { allowed, watches, stopping, stop };
+}
+
+/** The Watching screen's content: each watcher with what it looks at, how often, and Stop. */
+export function WatchingList() {
+  const { allowed, watches, stopping, stop } = useWatches();
+  if (!allowed) return null;
+
+  if (watches === null)
+    return (
+      <div className="flex flex-col" aria-hidden>
+        {[0, 1].map((i) => (
+          <div key={i} className="flex items-start gap-3 px-2 py-2.5">
+            <Skeleton className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="flex flex-1 flex-col gap-2">
+              <Skeleton className="h-3.5 w-1/3" />
+              <Skeleton className="h-3 w-2/3" />
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              loading={stopping === w.id}
-              onClick={() => void stop(w)}
-            >
-              Stop
-            </Button>
-          </li>
+          </div>
         ))}
-      </ul>
-    </section>
+      </div>
+    );
+
+  if (!watches.length)
+    return (
+      <HubEmpty
+        icon={<Eye size={18} />}
+        title="Nothing is being watched yet"
+        description={`Ask Easel Agent: “${EXAMPLE}”`}
+        action={
+          <Button variant="outline" onClick={() => openAgent({ prompt: EXAMPLE, send: false })}>
+            Try it
+          </Button>
+        }
+      />
+    );
+
+  return (
+    <HubList>
+      {watches.map((w) => (
+        <li key={w.id} className="flex items-start gap-3 rounded-[8px] px-2 py-2.5">
+          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-[var(--text-tertiary)]">
+            <Eye size={16} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[14px] font-medium leading-[20px]">
+              {w.places.length ? w.places.join(", ") : w.name}
+            </div>
+            {w.what ? (
+              <div className="line-clamp-2 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+                {w.what}
+              </div>
+            ) : null}
+            <div className="mt-0.5 text-[12px] leading-[18px] text-[var(--text-tertiary)]">
+              {CADENCE[w.cadence]}
+              {w.lookedAt ? ` · last looked ${relativeTime(w.lookedAt)}` : " · hasn’t looked yet"}
+              {w.enabled ? "" : " · off"}
+            </div>
+          </div>
+          <Button
+            size="md"
+            variant="subtle"
+            className="easel-tap-target -mr-1 shrink-0"
+            loading={stopping === w.id}
+            aria-label={`Stop watching ${w.places.length ? w.places.join(", ") : w.name}`}
+            onClick={() => void stop(w)}
+          >
+            Stop
+          </Button>
+        </li>
+      ))}
+    </HubList>
+  );
+}
+
+/** On the Chat tab: one quiet row pointing at the Watching screen. Nothing until there is one. */
+export function WatchingSummary() {
+  const { workspace } = useWorkspace();
+  const { allowed, watches } = useWatches();
+  if (!allowed || !watches?.length) return null;
+  return (
+    <HubSection>
+      <HubList>
+        <HubRow
+          href={workspacePath(workspace.slug, "ai/watching")}
+          icon={<Eye size={18} />}
+          title={`Watching ${watches.length} ${watches.length === 1 ? "thing" : "things"}`}
+          meta="See all"
+        />
+      </HubList>
+    </HubSection>
   );
 }
