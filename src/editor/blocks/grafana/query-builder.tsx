@@ -40,6 +40,7 @@ import { Tooltip } from "@/ui/tooltip";
 import dynamic from "next/dynamic";
 import { type ReactNode, useState } from "react";
 import { type ComboItem, Combobox } from "./combobox";
+import { QueryAsk } from "./query-ask";
 import {
   fetchLabelNames,
   fetchLabelValues,
@@ -791,6 +792,17 @@ export function QueryRow({
       </header>
       {!collapsed ? (
         <div className={cn("@container flex flex-col gap-3 p-3", query.hide && "opacity-60")}>
+          <QueryAsk
+            query={query}
+            datasourceUid={datasourceUid}
+            apply={(expr) => {
+              // Stay in the builder when it can show the answer; otherwise show it as code.
+              const parsed = query.mode === "builder" ? parsePromQL(expr) : null;
+              if (parsed) onChange(withBuilder(query, { ...parsed, mode: "builder" }));
+              else onChange({ ...query, mode: "code", expr });
+            }}
+            restore={onChange}
+          />
           {query.mode === "builder" ? (
             <Builder query={query} datasourceUid={datasourceUid} onChange={onChange} />
           ) : (
