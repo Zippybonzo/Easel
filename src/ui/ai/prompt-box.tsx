@@ -60,6 +60,9 @@ export type AiPromptBoxProps = {
   submitLabel?: string;
   className?: string;
   "aria-label"?: string;
+  /** A list the box drives with the arrow keys (a command menu), for assistive tech. */
+  "aria-controls"?: string;
+  "aria-activedescendant"?: string;
 };
 
 const LINE_HEIGHT = 21;
@@ -88,6 +91,8 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
     submitLabel = "Send",
     className,
     "aria-label": ariaLabel,
+    "aria-controls": ariaControls,
+    "aria-activedescendant": ariaActive,
   },
   ref,
 ) {
@@ -143,17 +148,60 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
     onSubmit(value.trim());
   };
 
+  // A one-line prompt (the AI mark before it, no controls under it) keeps its button on the
+  // same line, as an inline command field does, rather than giving it a row of its own.
+  const inline = !!leading && !footer;
+
+  const button =
+    working && onStop && !sending ? (
+      <button
+        type="button"
+        onClick={onStop}
+        aria-label="Stop"
+        title="Stop (Esc)"
+        className="easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--text-primary)] text-[var(--bg-primary)] outline-none hover:opacity-85 focus-visible:shadow-[var(--shadow-focus)]"
+      >
+        <span className="h-[9px] w-[9px] rounded-[2px] bg-current" aria-hidden />
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={submit}
+        disabled={!canSend}
+        aria-label={submitLabel}
+        title={`${submitLabel} (Enter)`}
+        className={cn(
+          "easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-full outline-none transition-[background-color,color,transform] duration-(--dur-hover) focus-visible:shadow-[var(--shadow-focus)]",
+          canSend
+            ? "bg-[var(--ai-fill)] text-white hover:bg-[var(--ai-fill-hover)]"
+            : "bg-[var(--bg-hover)] text-[var(--text-tertiary)]",
+        )}
+      >
+        <ArrowUp size={15} strokeWidth={2.4} />
+      </button>
+    );
+
   return (
     <div
       className={cn("ai-prompt", className)}
       data-working={working || undefined}
       data-flat={flat || undefined}
+      data-inline={inline || undefined}
     >
       {header ? (
         <div className="flex flex-wrap items-center gap-1 px-3 pt-2.5">{header}</div>
       ) : null}
-      <div className="flex items-start gap-2 px-3 pt-2.5 pb-1.5">
-        {leading ? <div className="flex h-[21px] shrink-0 items-center">{leading}</div> : null}
+      <div
+        className={cn(
+          "flex items-start gap-2 px-3",
+          inline ? "py-[7px] pr-[7px]" : "pt-2.5 pb-1.5",
+        )}
+      >
+        {leading ? (
+          <div className={cn("flex shrink-0 items-center", inline ? "h-7" : "h-[21px]")}>
+            {leading}
+          </div>
+        ) : null}
         <textarea
           ref={area}
           // The box draws the focus state (its glow), so the field opts out of the usual ring.
@@ -163,7 +211,10 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
           disabled={disabled}
           placeholder={placeholder}
           aria-label={ariaLabel ?? placeholder}
-          className="easel-scroll min-w-0 flex-1 text-[14px]"
+          aria-controls={ariaControls}
+          aria-activedescendant={ariaActive}
+          aria-autocomplete={ariaControls ? "list" : undefined}
+          className={cn("easel-scroll min-w-0 flex-1 text-[14px]", inline && "py-[3.5px]")}
           onChange={(event) => onChange(event.target.value)}
           onCompositionStart={() => {
             composing.current = true;
@@ -186,41 +237,18 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
             }
           }}
         />
+        {inline ? <div className="flex shrink-0 self-end">{button}</div> : null}
       </div>
-      <div className="flex items-center gap-1 px-2 pb-2">
-        {/* One line whatever the width: on a phone the controls scroll sideways rather than
-            wrapping into each other and the send button. */}
-        <div className="easel-scroll -my-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
-          {footer}
+      {inline ? null : (
+        <div className="flex items-center gap-1 px-2 pb-2">
+          {/* One line whatever the width: on a phone the controls scroll sideways rather than
+              wrapping into each other and the send button. */}
+          <div className="easel-scroll -my-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+            {footer}
+          </div>
+          {button}
         </div>
-        {working && onStop && !sending ? (
-          <button
-            type="button"
-            onClick={onStop}
-            aria-label="Stop"
-            title="Stop (Esc)"
-            className="easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--text-primary)] text-[var(--bg-primary)] outline-none hover:opacity-85 focus-visible:shadow-[var(--shadow-focus)]"
-          >
-            <span className="h-[9px] w-[9px] rounded-[2px] bg-current" aria-hidden />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={submit}
-            disabled={!canSend}
-            aria-label={submitLabel}
-            title={`${submitLabel} (Enter)`}
-            className={cn(
-              "easel-press flex h-7 w-7 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:shadow-[var(--shadow-focus)]",
-              canSend
-                ? "bg-[var(--ai-fill)] text-white hover:bg-[var(--ai-fill-hover)]"
-                : "bg-[var(--bg-hover)] text-[var(--text-tertiary)]",
-            )}
-          >
-            <ArrowUp size={15} strokeWidth={2.4} />
-          </button>
-        )}
-      </div>
+      )}
       {working ? <div className="ai-progress absolute inset-x-3 bottom-0" aria-hidden /> : null}
     </div>
   );

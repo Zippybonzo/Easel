@@ -1,7 +1,9 @@
 "use client";
 
+import { useAi } from "@/ai/context";
 import { formatCombo, isMac } from "@/lib/keyboard";
 import { inlineToPlain } from "@/lib/rich-text";
+import { AiMark } from "@/ui/ai/mark";
 import { useShell } from "@/ui/app/shell";
 import { requestComment } from "@/ui/comments/compose-request";
 import {
@@ -29,6 +31,8 @@ import {
   useBlockNoteEditor,
   useComponentsContext,
 } from "@blocknote/react";
+import { blocksTarget } from "./ai/context";
+import { aiController } from "./ai/controller";
 import { useEaselEditorContext } from "./blocks/editor-context";
 import { BlockColorMenuItem, isColorable } from "./color-menu";
 import { HandleSubItem, HandleSubMenu } from "./handle-submenu";
@@ -117,6 +121,24 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
   const { openPanel } = useShell();
   const { toast } = useToast();
   const { pageId } = useEaselEditorContext();
+  const ai = useAi();
+
+  // Notion's first entry: rework this block (or every block picked with it) with AI.
+  const canAsk =
+    ai.can("writing") &&
+    editor.isEditable &&
+    aiController(editor).ready &&
+    editor.schema.blockSchema[block.type]?.content === "inline" &&
+    block.type !== "codeBlock" &&
+    Array.isArray(block.content) &&
+    block.content.length > 0;
+  const askAi = () => {
+    // After the menu has closed and handed focus back, so the prompt keeps it.
+    requestAnimationFrame(() => {
+      const target = blocksTarget(editor, block.id);
+      if (target) aiController(editor).open({ mode: "write", target });
+    });
+  };
 
   const comment = () => {
     if (!pageId) return;
@@ -153,6 +175,16 @@ export function BlockHandleMenu(props: DragHandleMenuProps) {
             BLOCK_LABELS[block.type] ??
             "Block")}
       </Components.Generic.Menu.Label>
+      {canAsk ? (
+        <Components.Generic.Menu.Item
+          className="bn-menu-item easel-ask-ai-item"
+          icon={<AiMark size={15} />}
+          onClick={askAi}
+        >
+          Ask AI
+          <Shortcut combo="Mod+J" />
+        </Components.Generic.Menu.Item>
+      ) : null}
       <Components.Generic.Menu.Item
         className="bn-menu-item"
         icon={icon(Link2)}

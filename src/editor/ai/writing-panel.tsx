@@ -6,21 +6,13 @@ import { openAgent } from "@/ai/open";
 import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/fetcher";
 import { AiMark, AiPromptBox, type AiPromptBoxHandle, AiThinking } from "@/ui/ai";
-import {
-  ArrowLeft,
-  Check,
-  ChevronRight,
-  ChevronsDownUp,
-  CornerDownRight,
-  Maximize2,
-  RotateCcw,
-  X,
-} from "@/ui/icons";
+import { ArrowLeft, ChevronRight } from "@/ui/icons";
 import { TextSelection } from "@tiptap/pm/state";
 import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -43,7 +35,10 @@ import {
   caretCommands,
   filterCommands,
   languageCommands,
+  namesCommand,
+  recentCommands,
   reformatCommands,
+  resultCommands,
   selectionCommands,
   toneCommands,
 } from "./commands";
@@ -120,6 +115,53 @@ function friendlyError(error: unknown): { code: string; message: string } {
 
 const PROVIDER_FAILURE = "The AI model didn’t answer. Try again in a moment.";
 
+// ---------------------------------------------------------------------------------------------
+// Recent instructions: what someone typed themselves, offered again at the top of the menu.
+
+const RECENT_KEY = "easel:ai-recent-prompts";
+const RECENT_MAX = 3;
+type RecentKind = "selection" | "caret";
+
+function loadRecent(kind: RecentKind): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "{}") as Record<string, unknown>;
+    const list = raw[kind];
+    return Array.isArray(list)
+      ? list.filter((p): p is string => typeof p === "string").slice(0, RECENT_MAX)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberRecent(kind: RecentKind, prompt: string) {
+  const value = prompt.trim();
+  if (value.length < 3 || value.length > 300) return;
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "{}") as Record<string, unknown>;
+    const list = Array.isArray(raw[kind]) ? (raw[kind] as unknown[]) : [];
+    const next = [value, ...list.filter((p) => p !== value)].slice(0, RECENT_MAX);
+    localStorage.setItem(RECENT_KEY, JSON.stringify({ ...raw, [kind]: next }));
+  } catch {}
+}
+
+/** A follow-up picked from a submenu once there is a result: it reworks that result. */
+function asRefinement(spec: RunSpec): RunSpec {
+  if (spec.action === "tone" && spec.tone)
+    return {
+      action: "refine",
+      instruction: `Change the tone to ${TONE_LABELS[spec.tone].toLowerCase()}.`,
+    };
+  if (spec.action === "translate" && spec.language)
+    return { action: "refine", instruction: `Translate it into ${spec.language}.` };
+  if (spec.action === "reformat" && spec.format)
+    return {
+      action: "refine",
+      instruction: `Reformat it ${FORMAT_LABELS[spec.format].toLowerCase()}, keeping every fact.`,
+    };
+  return { action: "refine", instruction: spec.instruction ?? "" };
+}
+
 export function WritingPanel({
   editor,
   pageId,
@@ -150,6 +192,7 @@ export function WritingPanel({
   const [notice, setNotice] = useState<string | null>(null);
 
   const prompt = useRef<AiPromptBoxHandle>(null);
+  const menuId = useId();
   const root = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLSpanElement>(null);
   const abort = useRef<AbortController | null>(null);
@@ -180,27 +223,52 @@ export function WritingPanel({
   }, [editor, target, ai]);
 
   const languages = useMemo(() => languageCommands(browserLanguages()), []);
+  const recentKind: RecentKind = selection ? "selection" : "caret";
+  const [recent] = useState(() => loadRecent(recentKind));
+
+  const primary: Placement =
+    target.kind === "caret"
+      ? "insert"
+      : baseRun && INSERTS_BELOW.has(baseRun.action)
+        ? "insert"
+        : "replace";
 
   const commands = useMemo<Command[]>(() => {
     if (submenu === "tone") return filterCommands(toneCommands(), query);
     if (submenu === "reformat") return filterCommands(reformatCommands(), query);
     if (submenu === "translate") return filterCommands(languages, query);
-    const base = selection ? selectionCommands(menuContext) : caretCommands(menuContext);
-    // With a lead-in typed ("Write a blog post about …"), the list has nothing more to offer.
-    if (shape) return [];
-    const matches = filterCommands(base, query);
-    if (!query.trim()) return base;
-    const ask: Command = {
+    const typed = query.trim();
+    const askRow = (run: RunSpec): Command => ({
       key: "ask",
-      label: query.trim(),
+      label: typed,
       group: "",
       icon: <AiMark size={16} tone="current" />,
-      run: selection
-        ? { action: "custom", instruction: query.trim() }
-        : { action: "draft", instruction: query.trim() },
-    };
-    return [ask, ...matches];
-  }, [submenu, query, languages, selection, menuContext, shape]);
+      run,
+    });
+    if (phase === "done") {
+      const base = resultCommands({ selection: !!selection, primary, canRetry: !!lastRun });
+      if (!typed) return base;
+      const ask = askRow({ action: "refine", instruction: typed });
+      const matches = filterCommands(base, typed);
+      return namesCommand(base, typed) ? [...matches, ask] : [ask, ...matches];
+    }
+    // With a lead-in typed ("Write a blog post about …"), the list has nothing more to offer.
+    if (shape) return [];
+    const base = selection ? selectionCommands(menuContext) : caretCommands(menuContext);
+    const recents = recentCommands(
+      recent.filter((p) => p !== typed),
+      !!selection,
+    );
+    if (!typed) return [...recents, ...base];
+    const ask = askRow(
+      selection
+        ? { action: "custom", instruction: typed }
+        : { action: "draft", instruction: typed },
+    );
+    const matches = filterCommands([...recents, ...base], typed);
+    // A word that names a command ("fix", "tone") picks it; anything longer is an instruction.
+    return namesCommand(base, typed) ? [...matches, ask] : [ask, ...matches];
+  }, [submenu, query, languages, selection, menuContext, shape, phase, primary, lastRun, recent]);
 
   // New results start from the top.
   const signature = commands.map((c) => c.key).join("|");
@@ -472,7 +540,11 @@ export function WritingPanel({
 
   useLayoutEffect(() => {
     if (!following.current || (phase !== "running" && phase !== "done")) return;
-    const el = phase === "done" ? root.current : end.current;
+    // Once it is written, what to do with it (the menu under the prompt) comes into view too.
+    const el =
+      phase === "done"
+        ? (root.current?.querySelector<HTMLElement>(".ai-writing-menu") ?? root.current)
+        : end.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const limit = window.innerHeight - (phase === "done" ? 24 : 160);
@@ -513,13 +585,6 @@ export function WritingPanel({
   // ---------------------------------------------------------------------------------------
   // Acting on the result
 
-  const primary: Placement =
-    target.kind === "caret"
-      ? "insert"
-      : baseRun && INSERTS_BELOW.has(baseRun.action)
-        ? "insert"
-        : "replace";
-
   const accept = useCallback(
     (placement: Placement) => {
       const view = liveView(editor);
@@ -545,6 +610,17 @@ export function WritingPanel({
 
   const runCommand = (command: Command | undefined) => {
     if (!command) return;
+    if (command.settle === "discard") return discard();
+    if (command.settle) return accept(command.settle);
+    if (command.retry) {
+      const again = baseRun ?? lastRun;
+      if (again) void run(again);
+      return;
+    }
+    if (phase === "done" && command.run) {
+      void run(asRefinement(command.run), { refine: true });
+      return;
+    }
     if (command.submenu) {
       setSubmenu(command.submenu);
       setQuery("");
@@ -565,36 +641,38 @@ export function WritingPanel({
       onSwitch(command.special);
       return;
     }
-    if (command.run) void run(command.run);
+    if (command.run) {
+      if (command.key === "ask" && command.run.instruction)
+        rememberRecent(recentKind, command.run.instruction);
+      void run(command.run);
+    }
   };
 
   const submitPrompt = (value: string) => {
     const instruction = value.trim();
-    if (phase === "done") {
-      if (!instruction) return accept(primary);
-      void run({ action: "refine", instruction }, { refine: true });
-      setQuery("");
-      return;
-    }
+    if (phase === "done") return runCommand(commands[active] ?? commands[0]);
     if (!instruction) return;
     if (shape) {
+      rememberRecent(recentKind, instruction);
       void run({ action: "draft", instruction, shape });
       return;
     }
     runCommand(commands[active] ?? commands[0]);
   };
 
+  // The list under the prompt: the commands while asking, the next steps once written.
+  const menuShown =
+    (phase === "prompt" && commands.length > 0) ||
+    (phase === "done" && commands.length > 0) ||
+    (phase === "error" &&
+      !!query.trim() &&
+      error?.code !== "ai_over_budget" &&
+      commands.length > 0);
+
   const onPromptKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (phase === "done") {
-      if (event.key === "Enter" && !event.shiftKey && !query.trim()) {
-        event.preventDefault();
-        accept(primary);
-      }
-      return;
-    }
-    if (phase !== "prompt" && phase !== "error") return;
-    const list = commands;
+    if (phase === "running") return;
+    const list = menuShown ? commands : [];
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (!list.length) return;
       event.preventDefault();
@@ -612,7 +690,7 @@ export function WritingPanel({
       setSubmenu("root");
       return;
     }
-    if (event.key === "Backspace" && !query && submenu === "root") {
+    if (event.key === "Backspace" && !query && submenu === "root" && phase !== "done") {
       // Backspace on an empty prompt hands the line back, unchanged.
       event.preventDefault();
       if (shape) setShape(undefined);
@@ -620,19 +698,25 @@ export function WritingPanel({
       return;
     }
     if (event.key === "Enter" && !event.shiftKey) {
-      if (shape) return;
+      if (shape && phase !== "done") return;
+      // Nothing to pick (an error with nothing typed): Enter does nothing rather than run a
+      // command the person can't see.
+      if (!list.length) {
+        if (phase !== "done") event.preventDefault();
+        return;
+      }
       event.preventDefault();
       runCommand(list[active]);
     }
   };
 
   const onEscape = () => {
-    if (phase === "done" || phase === "error") return discard();
     if (submenu !== "root") {
       setSubmenu("root");
       setQuery("");
       return;
     }
+    if (phase === "done" || phase === "error") return discard();
     if (shape) {
       setShape(undefined);
       setQuery("");
@@ -647,14 +731,14 @@ export function WritingPanel({
   const working = phase === "running";
   const showResult = phase === "running" || phase === "done";
   const placeholder =
-    phase === "done"
-      ? "Tell AI what to change…"
-      : submenu === "translate"
-        ? "Search languages…"
-        : submenu === "reformat"
-          ? "Choose a format…"
-          : submenu === "tone"
-            ? "Choose a tone…"
+    submenu === "translate"
+      ? "Search languages…"
+      : submenu === "reformat"
+        ? "Choose a format…"
+        : submenu === "tone"
+          ? "Choose a tone…"
+          : phase === "done"
+            ? "Tell AI what to change…"
             : selection
               ? "Ask AI to edit or write…"
               : "Ask AI to write anything…";
@@ -689,6 +773,15 @@ export function WritingPanel({
         </div>
       ) : null}
 
+      {phase === "done" && (notice || stopped) ? (
+        <p className="ai-writing-status ai-rise" role={notice ? "alert" : "status"}>
+          {notice ??
+            (stopped === "length"
+              ? "It stopped at the length limit. Keep what’s there, or ask for the rest."
+              : "Stopped. What was written so far is still here to keep or discard.")}
+        </p>
+      ) : null}
+
       <div className="ai-writing-prompt">
         <AiPromptBox
           ref={prompt}
@@ -705,7 +798,7 @@ export function WritingPanel({
           autoFocus={!initialRun}
           placeholder={placeholder}
           leading={
-            submenu !== "root" && phase === "prompt" ? (
+            submenu !== "root" && (phase === "prompt" || phase === "done") ? (
               <button
                 type="button"
                 className="ai-writing-back"
@@ -723,96 +816,33 @@ export function WritingPanel({
             )
           }
           allowEmpty={phase === "done"}
-          submitLabel={phase === "done" ? (query.trim() ? "Send" : "Accept") : "Send"}
+          submitLabel={
+            phase === "done" && !query.trim() ? (commands[active]?.label ?? "Done") : "Send"
+          }
           aria-label={placeholder}
+          aria-controls={menuShown ? menuId : undefined}
+          aria-activedescendant={menuShown ? `${menuId}-${active}` : undefined}
         />
-        {phase === "prompt" ||
-        (phase === "error" && query.trim() && error?.code !== "ai_over_budget") ? (
-          commands.length ? (
-            <CommandList
-              commands={commands}
-              active={active}
-              onHover={setActive}
-              onPick={runCommand}
-              title={
-                submenu === "tone"
-                  ? "Change tone"
-                  : submenu === "translate"
-                    ? "Translate to"
-                    : submenu === "reformat"
-                      ? "Reformat"
-                      : null
-              }
-            />
-          ) : null
+        {menuShown ? (
+          <CommandList
+            id={menuId}
+            commands={commands}
+            active={active}
+            onHover={setActive}
+            onPick={runCommand}
+            title={
+              submenu === "tone"
+                ? "Change tone"
+                : submenu === "translate"
+                  ? "Translate to"
+                  : submenu === "reformat"
+                    ? "Reformat"
+                    : null
+            }
+          />
         ) : null}
       </div>
 
-      {phase === "done" ? (
-        <div className="ai-writing-actions ai-rise">
-          {notice ? (
-            <p className="w-full pb-1 text-[13px] text-[var(--text-secondary)]" role="alert">
-              {notice}
-            </p>
-          ) : null}
-          {target.kind === "selection" ? (
-            <>
-              <ActionButton
-                primary={primary === "replace"}
-                icon={<Check size={14} />}
-                label="Replace"
-                onClick={() => accept("replace")}
-              />
-              <ActionButton
-                primary={primary === "insert"}
-                icon={<CornerDownRight size={14} />}
-                label="Keep below"
-                onClick={() => accept("insert")}
-              />
-            </>
-          ) : (
-            <ActionButton
-              primary
-              icon={<Check size={14} />}
-              label="Keep"
-              onClick={() => accept("insert")}
-            />
-          )}
-          {lastRun ? (
-            <ActionButton
-              icon={<RotateCcw size={14} />}
-              label="Try again"
-              onClick={() => void run(baseRun ?? lastRun)}
-            />
-          ) : null}
-          <ActionButton
-            icon={<ChevronsDownUp size={14} />}
-            label="Shorter"
-            onClick={() =>
-              void run({ action: "refine", instruction: "Make it shorter." }, { refine: true })
-            }
-          />
-          <ActionButton
-            icon={<Maximize2 size={14} />}
-            label="Longer"
-            onClick={() =>
-              void run({ action: "refine", instruction: "Make it longer." }, { refine: true })
-            }
-          />
-          <ActionButton icon={<X size={14} />} label="Discard" onClick={discard} />
-          <span className="ai-writing-hint" aria-hidden>
-            {stopped === "length"
-              ? "Stopped at the length limit"
-              : stopped === "stop"
-                ? "Stopped"
-                : null}
-            {stopped ? <span className="px-1">·</span> : null}
-            <span className="easel-kbd">↵</span> {primary === "replace" ? "replace" : "keep"}
-            <span className="px-1">·</span>
-            <span className="easel-kbd">esc</span> discard
-          </span>
-        </div>
-      ) : null}
       {working ? (
         <span className="sr-only" aria-live="polite">
           Writing. Press Escape to stop.
@@ -822,37 +852,15 @@ export function WritingPanel({
   );
 }
 
-function ActionButton({
-  icon,
-  label,
-  onClick,
-  primary,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onClick: () => void;
-  primary?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      className={cn("ai-writing-action", primary && "ai-writing-action--primary")}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-}
-
 function CommandList({
+  id,
   commands,
   active,
   onHover,
   onPick,
   title,
 }: {
+  id: string;
   commands: Command[];
   active: number;
   onHover: (index: number) => void;
@@ -896,6 +904,7 @@ function CommandList({
       <div
         ref={list}
         className="easel-scroll ai-writing-menu-scroll"
+        id={id}
         role="listbox"
         aria-label={title ?? "AI commands"}
       >
@@ -905,10 +914,12 @@ function CommandList({
           lastGroup = command.group;
           return (
             <div key={command.key}>
+              {command.separated ? <div className="ai-writing-menu-rule" aria-hidden /> : null}
               {header ? <div className="ai-writing-menu-group">{command.group}</div> : null}
               <button
                 type="button"
                 role="option"
+                id={`${id}-${index}`}
                 data-index={index}
                 aria-selected={index === active}
                 className={cn("ai-writing-menu-item", index === active && "bg-[var(--bg-hover)]")}
@@ -924,7 +935,11 @@ function CommandList({
                 <span
                   className={cn(
                     "flex h-5 w-5 shrink-0 items-center justify-center",
-                    command.key === "ask" ? "text-[var(--ai)]" : "text-[var(--text-secondary)]",
+                    command.key === "ask"
+                      ? "text-[var(--ai)]"
+                      : command.settle && command.settle !== "discard" && index === 0
+                        ? "text-[var(--ai-text)]"
+                        : "text-[var(--text-secondary)]",
                   )}
                 >
                   {command.icon}
@@ -941,7 +956,7 @@ function CommandList({
                 </span>
                 {command.submenu ? (
                   <ChevronRight size={14} className="shrink-0 text-[var(--text-tertiary)]" />
-                ) : command.key === "ask" ? (
+                ) : index === active && (command.key === "ask" || command.settle) ? (
                   <span className="easel-kbd shrink-0">↵</span>
                 ) : null}
               </button>

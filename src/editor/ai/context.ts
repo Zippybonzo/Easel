@@ -137,6 +137,17 @@ export function selectionTarget(editor: any): SelectionTarget | null {
   return wholeBlocks(editor, view, touchedBlockIds(view, from, to));
 }
 
+/**
+ * Whole blocks as something to work on, for "Ask AI" in a block's handle menu: the blocks picked
+ * by a marquee when this one is among them, otherwise just this one.
+ */
+export function blocksTarget(editor: any, blockId: string): SelectionTarget | null {
+  const view = liveView(editor);
+  if (!view) return null;
+  const marquee = (marqueeBlocks(editor) as { id: string }[]).map((b) => b.id);
+  return wholeBlocks(editor, view, marquee.includes(blockId) ? marquee : [blockId]);
+}
+
 function wholeBlocks(editor: any, view: EditorView, ids: string[]): SelectionTarget | null {
   const blocks = ids.map((id) => editor.getBlock(id)).filter(Boolean);
   if (!blocks.length) return null;

@@ -1,3 +1,11 @@
+import {
+  caretCommands,
+  filterCommands,
+  namesCommand,
+  recentCommands,
+  resultCommands,
+  selectionCommands,
+} from "@/editor/ai/commands";
 import { LiveWriter, markBlocks, pendingSessions, removePending } from "@/editor/ai/live";
 import { isSingleParagraph, markdownToBlocks, parseInline } from "@/editor/ai/markdown-blocks";
 import { easelSchemaWithColumns } from "@/editor/schema";
@@ -332,5 +340,54 @@ describe("slash menu AI group", () => {
       "AI image",
     ]);
     expect(filterSlashItems(items, "ai block")[0]!.title).toBe("AI block");
+  });
+});
+
+describe("writing menu", () => {
+  const context = { canContinue: true, pageHasText: true, agent: true, images: true, blocks: true };
+
+  it("treats a word or two that names a command as that command, and a sentence as a prompt", () => {
+    const selection = selectionCommands(context);
+    expect(namesCommand(selection, "fix")).toBe(true);
+    expect(filterCommands(selection, "fix")[0]!.key).toBe("fix");
+    expect(namesCommand(selection, "tone")).toBe(true);
+    expect(namesCommand(selection, "translate")).toBe(true);
+    expect(namesCommand(selection, "fix the tense in the second sentence")).toBe(false);
+    expect(namesCommand(selection, "zebra")).toBe(false);
+    // An alias alone is a hint, not a name: "polish" could be a language or a request.
+    expect(namesCommand(selection, "polish")).toBe(false);
+    expect(namesCommand(caretCommands(context), "outline")).toBe(true);
+  });
+
+  it("never lets a recent prompt decide that something typed is a command", () => {
+    const recents = recentCommands(["Fix the intro"], true);
+    expect(namesCommand(recents, "fix")).toBe(false);
+    expect(recents[0]!.run).toEqual({ action: "custom", instruction: "Fix the intro" });
+    expect(recentCommands(["A launch email"], false)[0]!.run).toEqual({
+      action: "draft",
+      instruction: "A launch email",
+    });
+  });
+
+  it("lists what to do with a result, the way the request implies first", () => {
+    const replace = resultCommands({ selection: true, primary: "replace", canRetry: true });
+    expect(replace.map((c) => c.key)).toEqual([
+      "replace",
+      "insert",
+      "refine-shorter",
+      "refine-longer",
+      "refine-simpler",
+      "tone",
+      "translate",
+      "retry",
+      "discard",
+    ]);
+    const explain = resultCommands({ selection: true, primary: "insert", canRetry: true });
+    expect(explain.slice(0, 2).map((c) => c.key)).toEqual(["insert", "replace"]);
+    const caret = resultCommands({ selection: false, primary: "insert", canRetry: false });
+    expect(caret[0]).toMatchObject({ label: "Done", settle: "insert" });
+    expect(caret.some((c) => c.retry)).toBe(false);
+    expect(caret.at(-1)).toMatchObject({ settle: "discard", separated: true });
+    expect(filterCommands(replace, "short")[0]!.key).toBe("refine-shorter");
   });
 });

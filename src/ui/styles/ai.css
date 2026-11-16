@@ -375,6 +375,20 @@
   transition: background var(--dur-fade) var(--ease-out);
 }
 
+/* An answer just added to the page from the agent panel: a wash that fades as it settles. */
+.easel-editor .ai-inserted-flash > .bn-block-content {
+  border-radius: 4px;
+  animation: ai-inserted 1.8s var(--ease-out) backwards;
+}
+@keyframes ai-inserted {
+  from {
+    background: var(--ai-bg-strong);
+  }
+  to {
+    background: transparent;
+  }
+}
+
 /* The AI's caret, for everyone on the page. */
 .ai-cursor {
   position: relative;
@@ -501,6 +515,7 @@
   cursor: pointer;
 }
 
+/* A row of buttons under a result (the image panel's Replace, Insert below, Try again). */
 .ai-writing-actions {
   display: flex;
   flex-wrap: wrap;
@@ -525,7 +540,31 @@
   background: var(--bg-hover);
   color: var(--text-primary);
 }
-.ai-writing-action:focus-visible,
+.ai-writing-action--primary {
+  background: var(--ai-fill);
+  color: white;
+}
+.ai-writing-action--primary:hover {
+  background: var(--ai-fill-hover);
+  color: white;
+}
+.ai-writing-action:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+.ai-writing-menu-rule {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+/* A line about the result (stopped early, removed by someone else) above the prompt. */
+.ai-writing-status {
+  margin: 0 0 6px;
+  padding: 0 2px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
 .ai-writing-menu-item:focus-visible,
 .ai-suggest-button:focus-visible,
 .ai-review-button:focus-visible,
@@ -537,26 +576,6 @@
 .ai-ratio:focus-visible {
   outline: none;
   box-shadow: var(--shadow-focus);
-}
-.ai-writing-action--primary {
-  background: var(--ai-fill);
-  color: white;
-}
-.ai-writing-action--primary:hover {
-  background: var(--ai-fill-hover);
-  color: white;
-}
-.ai-writing-hint {
-  margin-left: auto;
-  padding-left: 8px;
-  color: var(--text-tertiary);
-  font-size: 12px;
-  white-space: nowrap;
-}
-@media (max-width: 640px) {
-  .ai-writing-hint {
-    display: none;
-  }
 }
 
 .ai-writing-error {
