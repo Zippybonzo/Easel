@@ -166,6 +166,12 @@ export type RunAgentInput = {
   scope?: AgentScope | null;
   /** Hard stop on model round-trips. Defaults to 30; research runs ask for more. */
   maxSteps?: number;
+  /**
+   * The word a background run answers with when there is nothing to say (check-ins, watches).
+   * Such a run is never pushed for a reply it didn't write, and is reminded of the word on its
+   * last step.
+   */
+  quietReply?: string;
   /** Thinking effort for this run. Unset uses the workspace's default ("auto" sends nothing). */
   effort?: AiEffort;
   /**

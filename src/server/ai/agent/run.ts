@@ -1,3 +1,4 @@
+import { stripLeakedToolCalls } from "@/ai/leaked-tools";
 import { type AiModelRef, type AiStreamEvent, type AiUsage, ZERO_USAGE } from "@/ai/types";
 import { AppError } from "@/lib/errors";
 import { newId } from "@/lib/ids";
@@ -390,9 +391,24 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       steps++;
 
       const definitions = currentDefinitions();
+      // With tools switched off for the last step, a model that still has a call in mind tends
+      // to write it out as text. Say so plainly; the note is for this request only.
+      const lastStepNote: ChatMessage[] =
+        lastStep && steps > 1 && definitions.length
+          ? [
+              {
+                role: "user",
+                content: `That was your last tool call: tools are switched off now. Reply in plain words with what you found or did, and don't write out a tool call.${
+                  input.quietReply
+                    ? ` If nothing needs saying, reply with exactly ${input.quietReply}.`
+                    : ""
+                }`,
+              },
+            ]
+          : [];
       const request: ChatRequest = {
         model: input.model,
-        messages,
+        messages: lastStepNote.length ? [...messages, ...lastStepNote] : messages,
         tools: definitions.length ? definitions : undefined,
         toolChoice: definitions.length ? (lastStep ? "none" : "auto") : undefined,
         maxTokens: input.kind === "research" ? STEP_MAX_TOKENS.research : STEP_MAX_TOKENS.default,
@@ -444,16 +460,21 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
           await sleep(stepRetry.delaysMs[attempt] ?? 4000, signal);
         }
       }
-      if (stepText) textParts.push(stepText);
+      // Calls the model wrote out instead of making never ran: they are not part of its answer,
+      // and kept in the context they would teach it to do the same next turn.
+      const spoken = stripLeakedToolCalls(stepText);
+      if (spoken) textParts.push(spoken);
       if (cites.size && builtin.webSearch && !calls.length && stepText)
         actions.push(actionRow(ctx, "web_search", "external", null, "Searched the web"));
 
       // Some models end a run of tool calls with an empty message, which would leave the person
       // with steps and no answer. Ask once for the reply; the nudge is not kept in the thread.
+      // A run that may stay quiet (a check-in) is never pushed to say something.
       if (
         !calls.length &&
         !nudged &&
         !lastStep &&
+        !input.quietReply &&
         stepFinish !== "length" &&
         !textParts.join("").trim() &&
         turn.some((m) => m.role === "tool")
@@ -468,7 +489,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
 
       const assistant: ChatMessage = {
         role: "assistant",
-        content: stepText || null,
+        content: spoken || null,
         ...(calls.length ? { tool_calls: calls } : {}),
       };
       messages.push(assistant);

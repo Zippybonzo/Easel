@@ -1,3 +1,4 @@
+import { stripLeakedToolCalls } from "@/ai/leaked-tools";
 import type { AiStreamEvent, AiSuggestedEdit, AiUsage } from "@/ai/types";
 
 /**
@@ -59,11 +60,31 @@ export type AgentTurn = {
   /** Set once the turn is over. */
   finish?: Extract<AiStreamEvent, { t: "done" }>["finish"] | "error";
   usage?: AiUsage;
+  /** A background run that looked and had nothing to say: any text is its notes, not a message. */
+  quiet?: boolean;
+};
+
+/**
+ * A run nobody started by typing (a check-in, a watch, a schedule, another agent's message),
+ * kept on the question it was asked so the conversation draws it as a section of the agent's
+ * own work rather than as something the person said.
+ */
+export type RunMark = {
+  /** What started it, as `RunKind` names it ("check_in", "watch", "schedule", …). */
+  kind: string;
+  /** Its heading: "Check-in", "Changes", "Message from Chief of Staff". */
+  label: string;
+  /** When it started. */
+  at: string;
+  /** Set once it turned out to have nothing to say. */
+  quiet?: boolean;
 };
 
 /** What the person sent, with the context they attached. */
 export type UserTurn = {
   text: string;
+  /** Not the person: a background run's question, drawn as a section (see `RunMark`). */
+  run?: RunMark;
   page?: { id: string; title: string } | null;
   selection?: string | null;
   skill?: { id: string; name: string } | null;
@@ -177,14 +198,17 @@ export function settleTurn(turn: AgentTurn): AgentTurn {
   return {
     ...turn,
     parts: turn.parts.map((p) =>
-      p.type === "tools" && p.steps.some((s) => s.state === "running")
-        ? {
-            type: "tools",
-            steps: p.steps.map((s) =>
-              s.state === "running" ? { ...s, state: "error", detail: s.detail ?? "Stopped" } : s,
-            ),
-          }
-        : p,
+      // Tool calls written out as text never ran and aren't meant for the person.
+      p.type === "text"
+        ? { ...p, text: stripLeakedToolCalls(p.text) }
+        : p.type === "tools" && p.steps.some((s) => s.state === "running")
+          ? {
+              type: "tools",
+              steps: p.steps.map((s) =>
+                s.state === "running" ? { ...s, state: "error", detail: s.detail ?? "Stopped" } : s,
+              ),
+            }
+          : p,
     ),
   };
 }

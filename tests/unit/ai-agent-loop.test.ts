@@ -219,6 +219,35 @@ describe("runAgent", () => {
     expect(result.steps).toBe(3);
   });
 
+  it("tells the last step that tools are off, and keeps a written-out call out of the answer", async () => {
+    const fake = fakeOpenRouter([
+      { calls: [{ name: "search", args: { query: "a" } }] },
+      {
+        text: 'Let me look again.\n<tool_call>{"name": "search", "arguments": {"query": "b"}}</tool_call>',
+      },
+    ]);
+    const { result } = await drain(await start({ maxSteps: 2, quietReply: "NOTHING_TO_DO" }));
+    const last = fake.requests[1]!.body.messages.at(-1);
+    expect(last.role).toBe("user");
+    expect(last.content).toMatch(/tools are switched off now/);
+    expect(last.content).toMatch(/reply with exactly NOTHING_TO_DO/);
+    // The note is for that request only: it is not part of the conversation kept.
+    expect(JSON.stringify(result.context)).not.toMatch(/switched off/);
+    expect(result.text).toBe("Let me look again.");
+    expect(JSON.stringify(result.context)).not.toContain("<tool_call>");
+  });
+
+  it("never pushes a run that may stay quiet into saying something", async () => {
+    const fake = fakeOpenRouter([
+      { calls: [{ name: "search", args: { query: "a" } }] },
+      { text: "" },
+      { text: "A reply it was pushed into." },
+    ]);
+    const { result } = await drain(await start({ quietReply: "NOTHING_TO_DO" }));
+    expect(fake.requests).toHaveLength(2);
+    expect(result.text).toBe("");
+  });
+
   it("cuts off a doom loop of identical calls", async () => {
     const same = { calls: [{ name: "search", args: { query: "x" } }] };
     const fake = fakeOpenRouter([same, same, same, same, same, same, { text: "Giving up." }]);

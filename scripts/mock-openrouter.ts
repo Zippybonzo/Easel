@@ -13,6 +13,8 @@
  *   [[error]]  a 500 from the provider          [[429]]   a rate limit
  *   [[slow]]   ten times slower streaming       [[long]]  a much longer answer
  *   [[tool:NAME {"json":"args"}]]  call that tool with those arguments
+ *   [[quiet]]  a background run with nothing to say (notes, then NOTHING_TO_DO)
+ *   [[leak]]   a tool call written out as text instead of made, as some models do
  *
  * Never part of the Worker bundle: it lives in scripts/ and runs under Node.
  */
@@ -293,6 +295,10 @@ function chooseToolCall(messages: Raw[], tools: Raw[]): { name: string; args: Ra
   return null;
 }
 
+/** Whether any message the person sent carries a marker (a run's last step adds one of its own). */
+const asked = (messages: Raw[], marker: string) =>
+  messages.some((m) => m.role === "user" && textOf(m).includes(marker));
+
 function answerFromTools(messages: Raw[]): string {
   const user = clean(textOf(lastOf(messages, "user")));
   const results = messages.filter((m) => m.role === "tool").map((m) => textOf(m));
@@ -443,6 +449,11 @@ const server = createServer(async (req, res) => {
         );
       else if (jsonMode === "json_object")
         content = JSON.stringify({ result: clean(user).slice(0, 80) });
+      else if (asked(messages, "[[leak]]"))
+        content =
+          '<function_calls>\n<invoke name="search">\n<parameter name="query">launch</parameter>\n</invoke>\n</function_calls>';
+      else if (asked(messages, "[[quiet]]"))
+        content = "Looked at the launch tracker: nothing has slipped since the last look.\n\nNOTHING_TO_DO";
       else if (messages.some((m) => m.role === "tool")) content = answerFromTools(messages);
       else content = writeReply(system, user, user.includes("[[long]]"));
     }

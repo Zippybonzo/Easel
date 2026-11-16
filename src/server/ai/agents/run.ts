@@ -84,6 +84,8 @@ export type RunCustomAgentInput = {
   message?: RunMessage;
   /** A smaller step cap than the agent's own (check-ins stay cheap). */
   maxSteps?: number;
+  /** The word that means "nothing to say" (check-ins, watches); see `RunInput.quietReply`. */
+  quietReply?: string;
   /** Thinking effort for this run; unset uses the workspace default. */
   effort?: AiEffort;
   /** Messages the person sent mid-run; see `RunAgentInput.interjections`. */
@@ -162,6 +164,7 @@ export async function* runCustomAgent(
       pageId: input.pageId ?? null,
       scope,
       maxSteps: Math.min(spec.config.maxSteps, input.maxSteps ?? spec.config.maxSteps),
+      quietReply: input.quietReply,
       maxCostMicros:
         input.maxCostMicros ?? (background ? BACKGROUND_RUN_COST_CAP_MICROS : undefined),
       parentRunId: input.parentRunId ?? null,
