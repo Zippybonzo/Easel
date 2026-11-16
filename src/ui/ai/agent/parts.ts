@@ -42,6 +42,8 @@ export type CiteSource = {
 
 export type AgentPart =
   | { type: "text"; text: string }
+  /** A background run thinking aloud on the way ("Let me check…"): kept, folded, never sent. */
+  | { type: "thoughts"; text: string }
   | { type: "tools"; steps: ToolStep[] }
   | {
       type: "artifact";

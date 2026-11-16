@@ -1,7 +1,8 @@
 import type { AiStreamEvent } from "@/ai/types";
 import { ZERO_USAGE } from "@/ai/types";
 import type { AgentTool, RunAgentInput, RunResult, ToolContext } from "@/server/ai/agent/types";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeOpenRouter } from "./ai-agent-support";
 import { USERS, fakeUser, freshEnv, insertAgent, setupAi } from "./ai-agents-support";
 import { DEFAULT_WORKSPACE, type TestEnv, rows, seedMembership } from "./support/harness";
 
@@ -89,7 +90,16 @@ beforeEach(async () => {
   calls.length = 0;
   script = null;
   await setupAi(env);
+  // No model is reachable unless a test says what it answers (`judge`, `fakeOpenRouter`).
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new Error("no network in tests");
+    }),
+  );
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("message_agent", () => {
   it("delivers through the queue with a hop count and chain, and logs it", async () => {
@@ -519,6 +529,71 @@ describe("check-ins", () => {
     );
     expect(JSON.parse(reply[0]!.parts_json)[0].quiet).toBe(true);
     expect(reply[0]!.parts_json).not.toContain("function_calls");
+  });
+
+  /** The fast model's verdict on whether a reply is worth sending. */
+  const judge = (send: boolean) => fakeOpenRouter([], { oneShot: JSON.stringify({ send }) });
+
+  it("holds back a reply that only says all is well in its own words, keeping it as notes", async () => {
+    const id = await insertAgent(env, {
+      triggers: [checkIn],
+      nextRunAt: DUE,
+      config: { ...withMessages, conversation: "continuous" },
+    });
+    const verdict = judge(false);
+    script = async () => ({
+      text: "Let me check for any due follow-ups.I checked recent activity. Nothing needs action.",
+      thoughts: "Let me check for any due follow-ups.",
+      finalText: "I checked recent activity. Nothing needs action.",
+    });
+    await jobs.handleAgentRunJob(due(id));
+    // Asked about the answer alone, not what it said on the way.
+    const asked = JSON.stringify(verdict.requests[0]?.body.messages);
+    expect(asked).toContain("Nothing needs action.");
+    expect(asked).not.toContain("Let me check");
+    expect(await rows(env, "SELECT unread FROM ai_threads")).toEqual([{ unread: 0 }]);
+    const [reply] = await rows<{ parts_json: string }>(
+      env,
+      "SELECT parts_json FROM ai_messages WHERE role = 'assistant'",
+    );
+    const turn = JSON.parse(reply!.parts_json)[0];
+    expect(turn.quiet).toBe(true);
+    expect(turn.parts.filter((p: { type: string }) => p.type === "text")).toEqual([]);
+    expect(turn.parts[0]).toEqual({
+      type: "thoughts",
+      text: "Let me check for any due follow-ups.\n\nI checked recent activity. Nothing needs action.",
+    });
+    expect(await rows(env, "SELECT id FROM notifications")).toHaveLength(0);
+  });
+
+  it("sends a reply worth sending as the answer alone, with what it said on the way folded", async () => {
+    const id = await insertAgent(env, { triggers: [checkIn], nextRunAt: DUE });
+    judge(true);
+    script = async () => ({
+      text: "Let me look at the tracker.The import fix slipped to Thursday.",
+      thoughts: "Let me look at the tracker.",
+      finalText: "The import fix slipped to Thursday.",
+    });
+    await jobs.handleAgentRunJob(due(id));
+    expect(await rows(env, "SELECT unread FROM ai_threads")).toEqual([{ unread: 1 }]);
+    const [reply] = await rows<{ parts_json: string }>(
+      env,
+      "SELECT parts_json FROM ai_messages WHERE role = 'assistant'",
+    );
+    const turn = JSON.parse(reply!.parts_json)[0];
+    expect(turn.quiet).toBeUndefined();
+    expect(turn.parts).toEqual([
+      { type: "thoughts", text: "Let me look at the tracker." },
+      { type: "text", text: "The import fix slipped to Thursday." },
+    ]);
+  });
+
+  it("never swallows a message because the second opinion failed", async () => {
+    const id = await insertAgent(env, { triggers: [checkIn], nextRunAt: DUE });
+    fakeOpenRouter([], { oneShot: "not json" });
+    script = async () => ({ text: "Sam's review is due today." });
+    await jobs.handleAgentRunJob(due(id));
+    expect(await rows(env, "SELECT unread FROM ai_threads")).toEqual([{ unread: 1 }]);
   });
 
   it("leaves no trace of the quiet word in a check-in that did have something to say", async () => {

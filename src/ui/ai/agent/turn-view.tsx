@@ -672,6 +672,12 @@ export const AgentMessage = memo(function AgentMessage({
               </div>
             ) : null;
           }
+          case "thoughts":
+            return part.text.trim() ? (
+              <div key={index} className="ai-thoughts">
+                <AiMarkdown text={stripLeakedToolCalls(part.text)} />
+              </div>
+            ) : null;
           case "tools":
             return <ToolSteps key={index} steps={part.steps} live={streaming} />;
           case "artifact":

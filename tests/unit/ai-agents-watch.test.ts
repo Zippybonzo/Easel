@@ -512,8 +512,12 @@ describe("a look at a watch", () => {
     expect(run!.extraTools?.map((t) => t.name)).toContain("message_person");
     // A watch reports what it saw, so the tools it does that with are loaded from the start.
     expect(run!.preload).toEqual(["message_person", "notify", "add_comment"]);
-    // One cheap call and one run: nothing else was asked of a model.
-    expect(fake.requests).toHaveLength(1);
+    // One cheap triage call, the run, and one cheap check that its reply is worth sending:
+    // nothing else was asked of a model.
+    expect(fake.requests.map((r) => r.body.response_format?.json_schema?.name)).toEqual([
+      "triage",
+      "worth_sending",
+    ]);
     expect(await rows(env, "SELECT id FROM ai_threads")).toHaveLength(1);
     expect((await agentConfig(id)).watched.w1 > ago(1)).toBe(true);
   });
@@ -734,7 +738,10 @@ describe("how often a watch looks", () => {
     await jobs.handleAgentRunJob(queued[1]!);
     await jobs.handleAgentRunJob({ ...queued[0]!, attempt: 1 });
     expect(calls).toHaveLength(1);
-    expect(fake.requests).toHaveLength(1);
+    // One digest looked at once: a single triage call, whatever was repeated.
+    expect(
+      fake.requests.filter((r) => r.body.response_format?.json_schema?.name === "triage"),
+    ).toHaveLength(1);
     expect(calls[0]!.trigger).toBe("schedule");
     const [next] = await rows<{ next_run_at: string }>(
       env,

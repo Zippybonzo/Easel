@@ -295,10 +295,15 @@ heading and time), so a conversation draws it as a slim, collapsible section of 
 work ("Check-in · 14:00 · 3 steps") rather than as something the person said, and a check-in's
 standing orders are never shown; what it was asked to look at is, if the person wrote anything.
 What the run said to the person stays in view under the heading, and its steps fold away. A
-check-in or watch that has nothing to say is quiet: its reply is the quiet word, or nothing once
-tool calls the model wrote out as text are taken away (they never ran), or some thinking aloud
-that ends on the quiet word, which is kept as its notes. A quiet run is never unread and never
-notifies. In its own thread it is archived; in a continuing conversation it stays as a
+check-in or watch is judged by its answer (what its last step said); what it said on the way
+while calling tools ("Let me check…") is kept apart as its thoughts, folded under the heading.
+It has nothing to say, and is quiet, when its answer is the quiet word, or nothing once tool
+calls the model wrote out as text are taken away (they never ran), or ends on the quiet word.
+Models asked for the quiet word often write "nothing needs action" in a paragraph instead, so an
+answer without it gets a second opinion: one call on the fast model, billed as a helper, asks
+whether it gives the person anything (news, a problem, a question, a decision, a follow-up,
+something the agent did) or only says all is well. Only the first is sent; a failed call sends
+it, so nothing real is swallowed. A quiet run is never unread and never notifies. In its own thread it is archived; in a continuing conversation it stays as a
 collapsed section ("Looked, nothing to raise"), a stretch of them folds into one line ("5
 check-ins · 9:00 – 14:00"), it doesn't move the thread up the list, it stores no model context
 (so later runs never pay to read it again, and it doesn't use up one of the turns a conversation

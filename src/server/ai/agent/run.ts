@@ -170,6 +170,8 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
   let finish: Finish = "stop";
   let error: string | null = null;
   const textParts: string[] = [];
+  /** What the most recent step said: the answer, once the run has ended. */
+  let finalStepText = "";
   const turn: ChatMessage[] = [];
   const actions: ActionRow[] = [];
   const details: string[] = [];
@@ -184,6 +186,14 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
     runId,
     status,
     text: textParts.join("").trim(),
+    finalText: finalStepText.trim(),
+    thoughts: (finalStepText && textParts.at(-1) === finalStepText
+      ? textParts.slice(0, -1)
+      : textParts
+    )
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .join("\n\n"),
     context: turn,
     usage: total(),
     steps,
@@ -464,6 +474,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       // and kept in the context they would teach it to do the same next turn.
       const spoken = stripLeakedToolCalls(stepText);
       if (spoken) textParts.push(spoken);
+      finalStepText = spoken;
       if (cites.size && builtin.webSearch && !calls.length && stepText)
         actions.push(actionRow(ctx, "web_search", "external", null, "Searched the web"));
 

@@ -237,6 +237,16 @@ describe("runAgent", () => {
     expect(JSON.stringify(result.context)).not.toContain("<tool_call>");
   });
 
+  it("keeps what earlier steps said apart from the answer", async () => {
+    fakeOpenRouter([
+      { text: "Let me check the tracker.", calls: [{ name: "search", args: { query: "a" } }] },
+      { text: "Nothing has slipped." },
+    ]);
+    const { result } = await drain(await start());
+    expect(result.finalText).toBe("Nothing has slipped.");
+    expect(result.thoughts).toBe("Let me check the tracker.");
+  });
+
   it("never pushes a run that may stay quiet into saying something", async () => {
     const fake = fakeOpenRouter([
       { calls: [{ name: "search", args: { query: "a" } }] },

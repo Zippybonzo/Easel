@@ -15,6 +15,7 @@
  *   [[tool:NAME {"json":"args"}]]  call that tool with those arguments
  *   [[quiet]]  a background run with nothing to say (notes, then NOTHING_TO_DO)
  *   [[leak]]   a tool call written out as text instead of made, as some models do
+ *   [[allwell]] a check-in that says "nothing needs action" in prose instead of the quiet word
  *
  * Never part of the Worker bundle: it lives in scripts/ and runs under Node.
  */
@@ -443,7 +444,12 @@ const server = createServer(async (req, res) => {
     const jsonMode = body.response_format?.type;
     let content = "";
     if (!call) {
-      if (jsonMode === "json_schema")
+      if (jsonMode === "json_schema" && body.response_format.json_schema?.name === "worth_sending")
+        // Judged the way a real fast model would: "all is well" isn't worth an interruption.
+        content = JSON.stringify({
+          send: !/nothing (needs|to)|no action|all is well|all good|nothing is blocked/i.test(user),
+        });
+      else if (jsonMode === "json_schema")
         content = JSON.stringify(
           sampleFromSchema(body.response_format.json_schema?.schema, clean(user)),
         );
@@ -452,8 +458,12 @@ const server = createServer(async (req, res) => {
       else if (asked(messages, "[[leak]]"))
         content =
           '<function_calls>\n<invoke name="search">\n<parameter name="query">launch</parameter>\n</invoke>\n</function_calls>';
+      else if (asked(messages, "[[allwell]]"))
+        content =
+          "I checked recent activity, my page and message history. The changes are Thomas's own work, nothing is blocked on me, and there are no due follow-ups. Nothing needs action.";
       else if (asked(messages, "[[quiet]]"))
-        content = "Looked at the launch tracker: nothing has slipped since the last look.\n\nNOTHING_TO_DO";
+        content =
+          "Looked at the launch tracker: nothing has slipped since the last look.\n\nNOTHING_TO_DO";
       else if (messages.some((m) => m.role === "tool")) content = answerFromTools(messages);
       else content = writeReply(system, user, user.includes("[[long]]"));
     }

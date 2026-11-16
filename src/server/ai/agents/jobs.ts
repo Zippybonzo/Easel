@@ -49,6 +49,7 @@ import {
   triageChanges,
   watchPrompt,
   watchSince,
+  worthSending,
 } from "./watch";
 import { buildDigest, latestChangeAt, pinBaselines } from "./watch-digest";
 
@@ -188,7 +189,7 @@ function promptFor(
   if (job.source === "schedule") {
     const due = triggerDueAt(agent.triggersJson ?? [], job.scheduledFor ?? "");
     if (due?.checkIn)
-      return `${due.prompt?.trim() ? `${due.prompt.trim()}\n\n` : ""}This is a check-in. Look at what you are responsible for, using your instructions and tools, and act only if something needs it: message someone, update a page, hand off to another agent. Look at your follow-ups too: a due one is reason enough to check back with the person it concerns, the way a teammate would, briefly and once (your reply here reaches them), building on what was said before rather than starting fresh; then forget it, or follow_up again with a later day. If nothing needs doing and no follow-up is due, reply with exactly ${NOTHING_TO_DO} and nothing else.`;
+      return `${due.prompt?.trim() ? `${due.prompt.trim()}\n\n` : ""}This is a check-in. Look at what you are responsible for, using your instructions and tools, and act only if something needs it: message someone, update a page, hand off to another agent. Look at your follow-ups too: a due one is reason enough to check back with the person it concerns, the way a teammate would, briefly and once (your reply here reaches them), building on what was said before rather than starting fresh; then forget it, or follow_up again with a later day. If nothing needs doing and no follow-up is due, reply with exactly ${NOTHING_TO_DO} and nothing else. Whatever else you reply reaches the person as an unread message and interrupts them, so a summary of what you checked, or that all is well, is not a reply: that is ${NOTHING_TO_DO} too.`;
     return due?.prompt?.trim() || "This is a scheduled run. Do what your instructions say.";
   }
   if (job.source === "webhook") {
@@ -635,15 +636,28 @@ async function execute(input: {
     });
   }
 
-  // A check-in or watch that found nothing to do is quiet: no message, nothing unread. Read
-  // generously: a reply that is only leaked tool-call text, or that thinks aloud and then ends
-  // on the quiet word, is quiet too, and the quiet word never reaches anyone as text.
-  const reply =
-    (input.checkIn || !!look) && !thrown && result?.status === "done"
-      ? readQuietReply(result.text, NOTHING_TO_DO)
-      : null;
-  const silent = !!reply?.quiet;
-  if (reply && result) result = { ...result, text: reply.text };
+  // A check-in or watch that found nothing to do is quiet: no message, nothing unread. It is
+  // judged by its answer (the last step), not what it said on the way ("Let me check…"), which
+  // is kept apart as its thoughts. Read generously: an answer that is only leaked tool-call
+  // text, or ends on the quiet word, is quiet; and one that says "nothing needs action" in
+  // its own words is caught by a cheap second opinion rather than sent as a message.
+  let thoughts: string | null = null;
+  let silent = false;
+  if ((input.checkIn || !!look) && !thrown && result?.status === "done") {
+    const answer = readQuietReply(result.finalText ?? result.text, NOTHING_TO_DO);
+    const earlier = readQuietReply(result.thoughts ?? "", NOTHING_TO_DO).text;
+    silent =
+      answer.quiet ||
+      !(await worthSending({
+        ai,
+        userId: actor.user.id,
+        agentId: agent.id,
+        message: answer.text,
+      }));
+    // Quiet, everything it said is its notes; otherwise the answer is the message.
+    thoughts = silent ? [earlier, answer.text].filter(Boolean).join("\n\n") : earlier || null;
+    result = { ...result, text: silent ? "" : answer.text };
+  }
   const label = silent
     ? look
       ? WATCH_DONE_QUIETLY
@@ -675,6 +689,7 @@ async function execute(input: {
       (config.conversation === "continuous" || input.checkIn),
     archive: silent && config.conversation !== "continuous",
     quiet: silent,
+    thoughts,
   });
 
   const failed = !!thrown || result?.status === "error";

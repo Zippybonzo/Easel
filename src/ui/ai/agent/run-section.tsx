@@ -106,9 +106,12 @@ function Fold({ id, open, children }: { id: string; open: boolean; children: Rea
   );
 }
 
+/** What a run's work is made of: folded under its heading. */
+const isWork = (p: AgentTurn["parts"][number]) => p.type === "tools" || p.type === "thoughts";
+
 const spoken = (turn: AgentTurn): AgentTurn => ({
   ...turn,
-  parts: turn.parts.filter((p) => p.type !== "tools"),
+  parts: turn.parts.filter((p) => !isWork(p)),
 });
 
 export const RunSection = memo(function RunSection({
@@ -130,8 +133,7 @@ export const RunSection = memo(function RunSection({
   const Icon = KIND_ICONS[entry.run.kind] ?? FileText;
   const turn = entry.reply?.turn ?? null;
   // What the run said to the person: always in view. A quiet run's words are its notes.
-  const message =
-    !entry.quiet && turn && turn.parts.some((p) => p.type !== "tools") ? spoken(turn) : null;
+  const message = !entry.quiet && turn && turn.parts.some((p) => !isWork(p)) ? spoken(turn) : null;
   const asked = entry.asked.trim();
   const showAsked = !!asked && asked !== entry.run.label;
   return (
@@ -155,9 +157,7 @@ export const RunSection = memo(function RunSection({
           ) : null}
           {turn ? (
             <AgentMessage
-              turn={
-                message ? { ...turn, parts: turn.parts.filter((p) => p.type === "tools") } : turn
-              }
+              turn={message ? { ...turn, parts: turn.parts.filter(isWork) } : turn}
               streaming={false}
               last={false}
               agent={null}

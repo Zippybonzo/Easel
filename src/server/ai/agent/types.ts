@@ -191,6 +191,13 @@ export type RunResult = {
   status: AiRunStatus;
   /** The final answer as markdown. */
   text: string;
+  /**
+   * What the last step said, apart from what earlier steps said while they called tools ("Let
+   * me check…"): a background run is judged by its answer, and its thinking aloud is kept apart.
+   */
+  finalText?: string;
+  /** What earlier steps said alongside their tool calls, in order. */
+  thoughts?: string;
   /** This turn in provider format (assistant messages and tool results), for the next turn. */
   context: ChatMessage[];
   usage: AiUsage;

@@ -26,8 +26,11 @@ export function turnFromRun(
   events: AiStreamEvent[],
   finalText: string,
   errorText?: string | null,
+  /** What the run said on the way, kept apart from its answer (see `AgentPart` "thoughts"). */
+  thoughts?: string | null,
 ): AgentTurn {
   let turn = emptyTurn();
+  if (thoughts?.trim()) turn = { ...turn, parts: [{ type: "thoughts", text: thoughts.trim() }] };
   for (const e of events)
     if (e.t === "tool" || e.t === "artifact" || e.t === "cite" || e.t === "suggest")
       turn = foldEvent(turn, e);
@@ -173,6 +176,8 @@ export type RunThread = {
     unread?: boolean;
     /** Keep it out of the conversation list (it is still linked from the run). */
     archive?: boolean;
+    /** What the run said on the way to its answer, kept folded apart from it. */
+    thoughts?: string | null;
     /**
      * The run looked and had nothing to say. Its section stays (collapsed, with any notes), but
      * it isn't news: the thread keeps its place in the list, and the model never reads it back.
@@ -333,7 +338,7 @@ export async function startRunThread(input: {
       if (finished) return;
       finished = true;
       const context = done.result?.context ?? [];
-      const turnDone = turnFromRun(events, done.result?.text ?? "", done.errorText);
+      const turnDone = turnFromRun(events, done.result?.text ?? "", done.errorText, done.thoughts);
       const final: AgentTurn = done.quiet ? { ...turnDone, quiet: true } : turnDone;
       await writeReply(final, {
         // A quiet run is shown, never replayed: later runs don't pay to read it again.

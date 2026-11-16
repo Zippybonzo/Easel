@@ -337,6 +337,13 @@
   font-weight: 500;
 }
 
+/* A background run thinking aloud on the way to its answer: quieter than what it says to you. */
+.ai-thoughts .ai-md {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
 /* A numbered source, inline in an answer. */
 .ai-cite {
   display: inline-flex;
