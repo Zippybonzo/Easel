@@ -17,6 +17,7 @@ import { TriangleAlert } from "@/ui/icons";
 import { Select, Switch, Textarea } from "@/ui/inputs";
 import { useEffect, useMemo, useState } from "react";
 import {
+  SettingsEmpty,
   SettingsNote,
   SettingsRow,
   SettingsSection,
@@ -113,12 +114,15 @@ export function AiSettings({ canManage }: { canManage: boolean }) {
   if (!canManage) return <SettingsNote>Only workspace admins can manage AI.</SettingsNote>;
   if (error && !data)
     return (
-      <div className="py-6 text-[14px]">
-        <p className="text-[var(--text-secondary)]">{error}</p>
-        <Button className="mt-3" variant="outline" onClick={reload}>
-          Try again
-        </Button>
-      </div>
+      <SettingsEmpty
+        action={
+          <Button size="sm" variant="outline" onClick={reload}>
+            Try again
+          </Button>
+        }
+      >
+        {error}
+      </SettingsEmpty>
     );
   if (!data) return <SettingsSkeleton rows={5} />;
 

@@ -23,7 +23,7 @@ import { type AgentLite, useSidebarAgents } from "./panel-state";
 const SHOWN = 8;
 
 const rowClass =
-  "easel-sidebar-row easel-hover group relative flex min-w-0 items-center gap-2 rounded-[6px] pl-1 pr-1 text-[14px] text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]";
+  "easel-sidebar-row easel-hover group relative flex min-w-0 items-center gap-1.5 rounded-[6px] pl-1 pr-1 text-[14px] text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover)]";
 
 async function openAgentConversation(agent: AgentLite) {
   // An agent that keeps one conversation opens on it: where you talk to it and where

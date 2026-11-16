@@ -102,7 +102,7 @@
 }
 /* This file is unlayered, so a Tailwind colour utility on the label would lose to the rule above. */
 .easel-settings-row-label[data-danger] {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .easel-settings-row-desc {
   font-size: 12px;

@@ -157,12 +157,15 @@ export function ActivitySettings() {
       </div>
 
       {error && !rows ? (
-        <div className="py-6 text-[14px]">
-          <p className="text-[var(--text-secondary)]">{error}</p>
-          <Button className="mt-3" variant="outline" onClick={() => setTick((t) => t + 1)}>
-            Try again
-          </Button>
-        </div>
+        <SettingsEmpty
+          action={
+            <Button size="sm" variant="outline" onClick={() => setTick((t) => t + 1)}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </SettingsEmpty>
       ) : !rows ? (
         <SettingsSkeleton rows={5} table />
       ) : rows.length ? (

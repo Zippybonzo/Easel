@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export const AUTH_INPUT_CLASS =
-  "h-9 w-full rounded-[6px] bg-[var(--bg-input)] px-2.5 text-[14px] text-[var(--text-primary)] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)]";
+  "h-9 w-full rounded-[6px] bg-[var(--bg-input)] px-2.5 text-[14px] text-[var(--text-primary)] [@media(pointer:coarse)]:text-[16px] shadow-[inset_0_0_0_1px_var(--border-strong)] outline-none transition-shadow placeholder:text-[var(--text-tertiary)] focus:shadow-[var(--shadow-focus)] aria-invalid:not-focus:shadow-[inset_0_0_0_1px_var(--danger)]";
 
 /** Every full-width action on the sign-in pages shares this box: as tall as the fields, 6px corners. */
 export const AUTH_ACTION_CLASS =

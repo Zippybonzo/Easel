@@ -309,7 +309,10 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
           ) : null}
           <MenuSeparator />
           <div className="flex min-h-[30px] items-center gap-2 px-2">
-            <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
+            {/* 20px in the menu's 16px icon column, so its words line up with the items'. */}
+            <span className="-mx-0.5 flex shrink-0">
+              <Avatar name={user.name} src={user.avatarUrl} userId={user.id} size={20} />
+            </span>
             <div className="min-w-0 flex-1 truncate text-[12px] font-medium text-[var(--text-tertiary)]">
               {user.email || `@${user.username}`}
             </div>
@@ -321,7 +324,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
               </MenuItem>
             ) : (
               <div className="flex min-h-[30px] items-center gap-2 px-2" aria-hidden>
-                <Skeleton className="h-5 w-5 shrink-0" radius={5} />
+                <Skeleton className="-mx-0.5 h-5 w-5 shrink-0" radius={5} />
                 <Skeleton className="h-[12px] w-[45%]" />
               </div>
             )
@@ -373,12 +376,14 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
                       }}
                     >
                       <span className="flex items-center gap-2">
-                        <WorkspaceIcon
-                          name={w.name}
-                          iconFileId={w.iconFileId}
-                          guildIcon={w.guildIcon}
-                          size={20}
-                        />
+                        <span className="-mx-0.5 flex shrink-0">
+                          <WorkspaceIcon
+                            name={w.name}
+                            iconFileId={w.iconFileId}
+                            guildIcon={w.guildIcon}
+                            size={20}
+                          />
+                        </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[14px]">{w.name}</span>
                           {note ? (
@@ -409,7 +414,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
               <span className="flex items-center gap-2">
                 <span
                   aria-hidden
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
+                  className="-mx-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-dashed border-[var(--border-strong)] text-[var(--text-tertiary)]"
                 >
                   <Clock size={12} />
                 </span>

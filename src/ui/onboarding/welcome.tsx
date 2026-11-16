@@ -35,7 +35,7 @@ import { WorkspaceIcon } from "./workspace-icon";
 
 const MAX_NOTICES = 3;
 
-const SECTION_LABEL = "mb-2 px-0.5 text-[12px] font-medium text-[var(--text-secondary)]";
+const SECTION_LABEL = "mb-2 text-[12px] font-medium text-[var(--text-secondary)]";
 
 /** Why a workspace in the list can't be opened, in a sentence that says what to do. */
 export function statusNote(w: SwitcherWorkspace): string {
@@ -299,7 +299,7 @@ export function Welcome({
           )}
         </section>
       ) : (
-        <p className="mt-10 border-t border-[var(--border)] pt-6 text-[14px] leading-[20px] text-[var(--text-secondary)]">
+        <p className="mt-8 text-[13px] leading-[18px] text-[var(--text-secondary)] [text-wrap:pretty]">
           New workspaces aren’t open yet. Check back soon.
         </p>
       )}

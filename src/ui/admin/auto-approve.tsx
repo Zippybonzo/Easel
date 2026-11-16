@@ -40,7 +40,7 @@ export function AutoApproveCard({
   };
 
   return (
-    <div className="rounded-[8px] border border-[var(--border)] p-4">
+    <div className="rounded-[8px] bg-[var(--bg-primary)] px-4 py-3.5 shadow-[var(--shadow-card)]">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <label htmlFor={`${id}-on`} className="text-[14px] font-medium">

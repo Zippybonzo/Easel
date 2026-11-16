@@ -321,7 +321,7 @@ function BrowseTeamspacesDialog({
           <span className="flex items-center gap-1 group-hover/joined:hidden group-focus-visible/joined:hidden">
             <Check size={14} /> Joined
           </span>
-          <span className="hidden text-[var(--danger)] group-hover/joined:inline group-focus-visible/joined:inline">
+          <span className="hidden text-[var(--danger-text)] group-hover/joined:inline group-focus-visible/joined:inline">
             Leave
           </span>
         </Button>

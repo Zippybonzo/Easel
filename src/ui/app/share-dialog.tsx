@@ -12,7 +12,6 @@ import {
   Copy,
   Globe,
   Link2,
-  Loader2,
   Lock,
   Search,
   Trash2,
@@ -337,7 +336,7 @@ export function ShareDialog({
             role="tab"
             aria-selected={tab === t}
             key={t}
-            className={`easel-hover relative flex h-9 items-center px-1.5 text-[14px] font-medium capitalize ${
+            className={`easel-hover relative flex h-9 items-center rounded-[6px] px-1.5 text-[14px] font-medium capitalize outline-none focus-visible:shadow-[var(--shadow-focus)] ${
               tab === t
                 ? "text-[var(--text-primary)]"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -355,7 +354,7 @@ export function ShareDialog({
         ))}
         <button
           type="button"
-          className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          className="easel-hover ml-auto flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] outline-none focus-visible:shadow-[var(--shadow-focus)]"
           onClick={() => {
             navigator.clipboard.writeText(`${location.origin}/${pageId}`);
             toast("Link copied");
@@ -370,7 +369,7 @@ export function ShareDialog({
           <Skeleton className="h-8 w-full" radius={8} />
           <Skeleton className="h-[11px] w-24" />
           <div className="flex items-center gap-2">
-            <Skeleton className="h-7 w-7" radius={9999} />
+            <Skeleton className="h-[26px] w-[26px]" radius={9999} />
             <Skeleton className="h-[13px] w-40" />
             <Skeleton className="ml-auto h-7 w-20" radius={8} />
           </div>
@@ -511,7 +510,7 @@ export function ShareDialog({
             // A private page opens only for its owner and people added by name, so "Everyone
             // in the workspace" would promise something that doesn't happen.
             <div className="mb-3 flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)]">
+              <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)]">
                 <Lock size={15} className="text-[var(--text-secondary)]" />
               </span>
               <div className="min-w-0 flex-1">
@@ -523,7 +522,7 @@ export function ShareDialog({
             </div>
           ) : (
             <div className="mb-3 flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--bg-hover)]">
+              <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)]">
                 <Globe size={15} className="text-[var(--text-secondary)]" />
               </span>
               <span className="flex-1 text-[14px]">Everyone in the workspace</span>
@@ -620,7 +619,7 @@ export function ShareDialog({
         </DialogBody>
       ) : (
         <DialogBody className="px-4 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-4">
             <div>
               <div className="text-[14px] font-medium">Publish to the web</div>
               <div className="text-[12px] text-[var(--text-secondary)]">
@@ -799,12 +798,11 @@ function GuestInvites({ pageId }: { pageId: string }) {
               inputMode="numeric"
               onChange={(e) => setDiscordId(e.target.value)}
             />
-            <Button size="sm" variant="primary" disabled={busy} onClick={create}>
-              {busy ? <Loader2 size={14} className="easel-spin" /> : null}
+            <Button size="sm" variant="primary" loading={busy} onClick={create}>
               Create
             </Button>
           </div>
-          {error ? <p className="text-[12px] text-[var(--danger)]">{error}</p> : null}
+          {error ? <p className="text-[12px] text-[var(--danger-text)]">{error}</p> : null}
           {link ? (
             <div className="flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-[6px] bg-[var(--bg-primary)] px-2 py-1 font-mono text-[12px]">

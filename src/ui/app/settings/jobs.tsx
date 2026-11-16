@@ -53,7 +53,7 @@ export function JobsSettings({ failures }: { failures?: any[] }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate font-mono text-[13px] leading-5">{f.type}</div>
                 <div
-                  className="truncate text-[12px] leading-[18px] text-[var(--danger)]"
+                  className="truncate text-[12px] leading-[18px] text-[var(--danger-text)]"
                   title={f.error}
                 >
                   {f.error}

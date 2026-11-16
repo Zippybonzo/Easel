@@ -24,7 +24,7 @@ export function AuthShell({ children, arrive = true }: { children: ReactNode; ar
       <aside
         aria-hidden
         className={cn(
-          "hidden flex-col items-center justify-center gap-8 border-l border-[var(--border)] bg-[var(--bg-secondary)] px-12 py-16 lg:flex",
+          "hidden flex-col items-center justify-center gap-6 border-l border-[var(--border)] bg-[var(--bg-secondary)] px-12 py-16 lg:flex",
           arrive && "easel-arrive",
         )}
       >
