@@ -320,7 +320,11 @@ const ToolSteps = memo(function ToolSteps({
   steps: ToolStep[];
   live: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  // Unfolded while the agent works, so each step shows as it happens (following along
+  // included); folded once it is done. Opening or closing it by hand wins either way.
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? live;
+  const setOpen = (fn: (open: boolean) => boolean) => setToggled(fn(open));
   const listId = useId();
   const running = steps.find((s) => s.state === "running");
   const done = steps.filter((s) => s.state !== "running");

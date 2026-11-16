@@ -1,3 +1,4 @@
+import type { ToolContext } from "@/server/ai/agent/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MODEL, drain, fakeOpenRouter, grantAi, textOf } from "./ai-agent-support";
 import {
@@ -256,6 +257,83 @@ describe("runAgent", () => {
     const { result } = await drain(await start({ quietReply: "NOTHING_TO_DO" }));
     expect(fake.requests).toHaveLength(2);
     expect(result.text).toBe("");
+  });
+
+  it("parks on work handed to the queue, and carries on from there as the same run", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const slow = {
+      name: "ask_colleague",
+      description: "Asks someone slow.",
+      parameters: { type: "object", properties: { q: { type: "string" } } },
+      kind: "read" as const,
+      label: () => "Asking a colleague",
+      run: async (args: Record<string, unknown>, ctx: ToolContext) => {
+        asked.push(args);
+        return ctx.canPark
+          ? { content: "", parked: { job: { type: "colleague", q: args.q } } }
+          : { content: "Inline answer." };
+      },
+    };
+    const first = fakeOpenRouter([
+      {
+        text: "Let me ask.",
+        calls: [
+          { name: "ask_colleague", args: { q: "launch date?" }, id: "slow1" },
+          { name: "search", args: { query: "launch" }, id: "fast1" },
+        ],
+      },
+    ]);
+    const parked = await drain(await start({ extraTools: [slow], canPark: true }));
+    expect(first.requests).toHaveLength(1);
+    // The run stops after the step, saying it is paused, not done, and stays open.
+    expect(parked.events.at(-1)).toMatchObject({ t: "paused" });
+    expect(parked.events.some((e) => e.t === "done")).toBe(false);
+    const work = parked.result.parked!;
+    expect(work.work.slow1).toEqual({ job: { type: "colleague", q: "launch date?" } });
+    // The other call of the step ran; its result waits in the checkpoint.
+    expect(work.checkpoint.pending.parked).toEqual(["slow1"]);
+    expect(work.checkpoint.pending.results.fast1).toBeTruthy();
+    const [open] = await rows<any>(env, "SELECT status FROM ai_runs WHERE id = ?", [
+      parked.result.runId,
+    ]);
+    expect(open.status).toBe("running");
+    // Plain JSON: it goes to storage and back.
+    const checkpoint = JSON.parse(JSON.stringify(work.checkpoint));
+
+    const second = fakeOpenRouter([{ text: "The colleague says June." }]);
+    const resumed = await drain(
+      await start({
+        extraTools: [slow],
+        canPark: true,
+        resume: {
+          checkpoint,
+          results: { slow1: { content: "June 3rd.", detail: "Colleague", threadId: "t-sub" } },
+        },
+      }),
+    );
+    expect(resumed.result.runId).toBe(parked.result.runId);
+    expect(resumed.result.parked).toBeUndefined();
+    // The parked step settles, linked to the work's conversation.
+    expect(resumed.events.find((e) => e.t === "tool" && e.id === "slow1")).toMatchObject({
+      state: "done",
+      threadId: "t-sub",
+    });
+    // The model sees both results in the order it asked, after its own step.
+    const sent = second.requests[0]!.body.messages;
+    const tools = sent.filter((m: any) => m.role === "tool");
+    expect(tools.map((m: any) => m.tool_call_id)).toEqual(["slow1", "fast1"]);
+    expect(tools[0].content).toBe("June 3rd.");
+    expect(resumed.result.text).toBe("Let me ask.The colleague says June.");
+    expect(resumed.events.at(-1)).toMatchObject({ t: "done" });
+    const [closed] = await rows<any>(env, "SELECT status, steps FROM ai_runs WHERE id = ?", [
+      parked.result.runId,
+    ]);
+    expect(closed).toMatchObject({ status: "done", steps: 2 });
+    // Without a host that can sleep, the same tool just does the work.
+    fakeOpenRouter([{ calls: [{ name: "ask_colleague", args: { q: "x" } }] }, { text: "Done." }]);
+    const inline = await drain(await start({ extraTools: [slow] }));
+    expect(inline.result.parked).toBeUndefined();
+    expect(inline.result.status).toBe("done");
   });
 
   it("cuts off a doom loop of identical calls", async () => {

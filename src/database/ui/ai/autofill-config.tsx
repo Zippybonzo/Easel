@@ -45,9 +45,12 @@ type FillResult = {
 export function AutofillConfigEditor({
   property,
   store,
+  autoFocus,
 }: {
   property: PropertyDTO;
   store: DatabaseStore;
+  /** Opened for a property just made: put the caret in its instruction, if it needs one. */
+  autoFocus?: boolean;
 }) {
   const { refresh, database } = store;
   const { toast } = useToast();
@@ -58,6 +61,14 @@ export function AutofillConfigEditor({
   const [note, setNote] = useState<string | null>(null);
   const promptId = useId();
   const lastSaved = useRef(saved?.prompt ?? "");
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!autoFocus) return;
+    // After the menu has put focus on itself.
+    const id = requestAnimationFrame(() => promptRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     // Someone else changed the prompt (or it was just saved): follow it unless mid-edit.
@@ -75,6 +86,17 @@ export function AutofillConfigEditor({
       toast((e as Error).message || "Could not save autofill", { tone: "error" });
     }
   };
+
+  // The menu can close without the instruction ever losing focus (Esc, a click outside), so
+  // whatever was typed and not yet saved is saved as the panel goes.
+  const unsaved = useRef<() => void>(() => {});
+  unsaved.current = () => {
+    const next = prompt.trim();
+    if (!saved || next === (saved.prompt ?? "") || next === lastSaved.current) return;
+    lastSaved.current = next;
+    void save({ ...saved, prompt: next });
+  };
+  useEffect(() => () => unsaved.current(), []);
 
   const update = (patch: Partial<AutofillConfig>) => {
     if (saved) void save({ ...saved, ...patch });
@@ -184,6 +206,7 @@ export function AutofillConfigEditor({
                 Instruction
               </span>
               <Textarea
+                ref={promptRef}
                 id={promptId}
                 rows={3}
                 maxLength={1000}

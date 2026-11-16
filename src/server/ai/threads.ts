@@ -269,7 +269,10 @@ export async function saveUserMessage(input: {
   return id;
 }
 
-/** Saves the agent's reply and moves the thread to the top of the list, in one batch. */
+/**
+ * Saves the agent's reply and moves the thread to the top of the list, in one batch. Given an
+ * id it already has (a reply saved part-way when it paused), the reply is completed in place.
+ */
 export async function saveAssistantMessage(input: {
   id?: string;
   threadId: string;
@@ -301,6 +304,15 @@ export async function saveAssistantMessage(input: {
         model: input.model,
         runId: input.runId,
         createdAt: now,
+      })
+      .onConflictDoUpdate({
+        target: aiMessages.id,
+        set: {
+          partsJson: [input.turn],
+          contextJson: context,
+          model: input.model,
+          runId: input.runId,
+        },
       }),
     db()
       .update(aiThreads)

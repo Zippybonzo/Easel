@@ -29,7 +29,10 @@ import { LOAD_TOOLS, ToolLoader, deferredMenu } from "./tools/defer";
 import {
   type AgentTool,
   MAX_AGENT_DEPTH,
+  type ParkedRun,
+  type ParkedWork,
   type RunAgentInput,
+  type RunCheckpoint,
   type RunResult,
   type ToolContext,
 } from "./types";
@@ -94,6 +97,14 @@ const addUsage = (a: AiUsage, b: AiUsage): AiUsage => ({
   costMicros: a.costMicros + b.costMicros,
 });
 
+/** What `a` adds to `b`: a resumed run bills only what it used since it was last billed. */
+const usageSince = (a: AiUsage, b: AiUsage): AiUsage => ({
+  promptTokens: Math.max(0, a.promptTokens - b.promptTokens),
+  completionTokens: Math.max(0, a.completionTokens - b.completionTokens),
+  cachedTokens: Math.max(0, a.cachedTokens - b.cachedTokens),
+  costMicros: Math.max(0, a.costMicros - b.costMicros),
+});
+
 const isAbort = (error: unknown, signal: AbortSignal) =>
   signal.aborted || (error as Error)?.name === "AbortError";
 
@@ -149,36 +160,44 @@ type CallOutcome = {
   targets: { type: string; id: string }[];
   /** Pictures the tool wants the model to see (`view_image`). */
   images?: string[];
+  /** Handed off to the queue while the run sleeps (see `ToolContext.canPark`). */
+  parked?: ParkedWork;
 };
 
 type ActionRow = typeof aiActions.$inferInsert;
 
 export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEvent, RunResult> {
   const { ai, actor } = input;
-  const runId = newId();
+  // A run that parked carries on as the same run: same row, same counters, same conversation.
+  const saved: RunCheckpoint | null = input.resume?.checkpoint ?? null;
+  const runId = saved?.runId ?? input.runId ?? newId();
   const depth = input.depth ?? 0;
   const signal = input.signal ?? new AbortController().signal;
   const maxSteps = Math.max(1, Math.min(input.maxSteps ?? DEFAULT_MAX_STEPS, MAX_STEPS_CEILING));
-  const startedAt = nowIso();
+  const startedAt = saved?.startedAt ?? nowIso();
   const effort = input.effort ?? ai.settings.models.effort;
 
-  let own: AiUsage = { ...ZERO_USAGE };
-  let extra: AiUsage = { ...ZERO_USAGE };
+  let own: AiUsage = saved ? { ...saved.own } : { ...ZERO_USAGE };
+  /** What of `own` was billed before this part of the run (a resumed run's first part). */
+  const billedBefore: AiUsage = saved ? { ...saved.billed } : { ...ZERO_USAGE };
+  let extra: AiUsage = saved ? { ...saved.extra } : { ...ZERO_USAGE };
   const total = () => addUsage(own, extra);
-  let steps = 0;
+  let steps = saved?.steps ?? 0;
   let status: RunResult["status"] = "running";
   let finish: Finish = "stop";
   let error: string | null = null;
-  const textParts: string[] = [];
+  const textParts: string[] = saved ? [...saved.textParts] : [];
   /** What the most recent step said: the answer, once the run has ended. */
-  let finalStepText = "";
-  const turn: ChatMessage[] = [];
-  const actions: ActionRow[] = [];
-  const details: string[] = [];
+  let finalStepText = saved?.finalStepText ?? "";
+  const turn: ChatMessage[] = saved ? [...saved.turn] : [];
+  const actions: ActionRow[] = saved ? ([...saved.actions] as ActionRow[]) : [];
+  const details: string[] = saved ? [...saved.details] : [];
+  /** Set when a tool handed its work to the queue: the run stops here, to be resumed. */
+  let parkedRun: ParkedRun | null = null;
 
   // Every page this run has read or been shown. `remember` checks it (see `memoryGuard`), and a
   // run used as a sub-agent hands it back so its caller counts that reading as its own.
-  const readPageIds = new Set<string>();
+  const readPageIds = new Set<string>(saved?.readPageIds ?? []);
   // The agent's own page, once loaded, and whether its notes went into the prompt.
   let runPage: RunPage | null = null;
 
@@ -198,6 +217,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
     usage: total(),
     steps,
     error,
+    ...(parkedRun ? { parked: parkedRun } : {}),
     readPageIds: [
       ...readPageIds,
       // What this agent remembers is something it has read, and its answer may carry it.
@@ -212,31 +232,41 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
     return result();
   }
 
-  await db()
-    .insert(aiRuns)
-    .values({
-      id: runId,
-      workspaceId: ai.workspaceId,
-      threadId: input.threadId ?? null,
-      agentId: input.agentId ?? null,
-      userId: actor.user.id,
-      parentRunId: input.parentRunId ?? null,
-      trigger: input.trigger,
-      status: "running",
-      model: input.model,
-      startedAt,
-    });
+  if (!saved)
+    await db()
+      .insert(aiRuns)
+      .values({
+        id: runId,
+        workspaceId: ai.workspaceId,
+        threadId: input.threadId ?? null,
+        agentId: input.agentId ?? null,
+        userId: actor.user.id,
+        parentRunId: input.parentRunId ?? null,
+        trigger: input.trigger,
+        status: "running",
+        model: input.model,
+        startedAt,
+      })
+      // A reserved row (see `RunAgentInput.runId`) becomes this run's.
+      .onConflictDoUpdate({
+        target: aiRuns.id,
+        set: { model: input.model, startedAt, status: "running", agentId: input.agentId ?? null },
+      });
   yield { t: "meta", runId, model: input.model };
 
   const queue = new EventQueue();
-  const cites = new Map<string, number>();
+  const cites = new Map<string, number>(saved?.cites ?? []);
   // What this run may open on the web: what people, tools and the workspace wrote, never what
   // a model wrote. A sub-agent's prompt and another agent's message are a model's words.
   const knownUrls = new KnownUrls();
-  if (input.trigger !== "subagent" && input.trigger !== "message") knownUrls.addText(input.prompt);
-  knownUrls.addText(input.instructions);
-  knownUrls.addText(ai.settings.instructions);
-  knownUrls.addMessages(input.history);
+  if (saved) knownUrls.restore(saved.knownUrls);
+  else {
+    if (input.trigger !== "subagent" && input.trigger !== "message")
+      knownUrls.addText(input.prompt);
+    knownUrls.addText(input.instructions);
+    knownUrls.addText(ai.settings.instructions);
+    knownUrls.addMessages(input.history);
+  }
   // The page the person had open, and any page id in what the model is handed (the prompt, a
   // trigger's description of what changed, earlier turns with their tool results), counts as read.
   if (input.pageId) readPageIds.add(input.pageId);
@@ -256,6 +286,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
     scope: input.scope ?? null,
     depth,
     signal,
+    canPark: !!input.canPark,
     emit: (event) => queue.push(event),
     addUsage: (usage) => {
       extra = addUsage(extra, usage);
@@ -322,6 +353,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
     const loader = new ToolLoader([...tools.values()]);
     loader.load(input.preload ?? []);
     loader.noteHistory(input.history);
+    if (saved) loader.load(saved.loaded);
     // Prompt caching: the core definitions and the web search entry always come first and never
     // move, and loaded definitions are only appended after them. A step that loads tools
     // therefore changes the list once, which costs one cache miss on the step that follows;
@@ -366,15 +398,54 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       instructions: input.instructions,
       agentPage: runPage?.prompt ?? null,
     });
-    const messages: ChatMessage[] = [
-      { role: "system", content: system },
-      ...(input.history ?? []),
-      { role: "user", content: input.prompt },
-    ];
+    const messages: ChatMessage[] = saved
+      ? [{ role: "system", content: system }, ...saved.messages]
+      : [
+          { role: "system", content: system },
+          ...(input.history ?? []),
+          { role: "user", content: input.prompt },
+        ];
     const modelRef = ai.grant.models.find((m) => m.id === input.model);
-    const seen = new Map<string, number>();
-    let refusals = 0;
-    let nudged = false;
+    const seen = new Map<string, number>(saved?.seen ?? []);
+    let refusals = saved?.refusals ?? 0;
+    let nudged = saved?.nudged ?? false;
+
+    // Resuming: the step that parked gets its results, in the order the model asked, and the
+    // parked calls' steps settle on screen; then the loop carries on as if it never stopped.
+    if (saved && input.resume) {
+      const back = input.resume.results;
+      for (const call of saved.pending.calls) {
+        const parked = saved.pending.parked.includes(call.id);
+        const result = back[call.id];
+        const content = parked
+          ? capText(result?.content || "(no output)", TOOL_RESULT_CAP)
+          : (saved.pending.results[call.id] ?? "Not run.");
+        if (parked) {
+          knownUrls.addText(content);
+          if (result?.usage) extra = addUsage(extra, result.usage);
+          for (const id of result?.readPageIds ?? []) readPageIds.add(id);
+          if (result?.detail && !result.isError) details.push(result.detail);
+          const tool = loader.all.get(call.function.name);
+          if (tool) {
+            let args: Record<string, unknown> = {};
+            try {
+              args = JSON.parse(call.function.arguments || "{}");
+            } catch {}
+            yield toolEvent(
+              call,
+              tool,
+              args,
+              result && !result.isError ? "done" : "error",
+              result?.detail,
+              result?.threadId,
+            );
+          }
+        }
+        const message: ChatMessage = { role: "tool", tool_call_id: call.id, content };
+        messages.push(message);
+        turn.push(message);
+      }
+    }
 
     // ---- The loop.
     for (;;) {
@@ -550,7 +621,7 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       // still going, the writes that already landed are still in the activity log.
       let wrote = false;
       const record = (outcome: CallOutcome) => {
-        if (!outcome.tool || outcome.isError) return;
+        if (!outcome.tool || outcome.isError || outcome.parked) return;
         if (outcome.detail && outcome.tool.name !== LOAD_TOOLS) details.push(outcome.detail);
         if (outcome.tool.kind === "read") return;
         wrote = true;
@@ -624,6 +695,9 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
         };
         try {
           const out = await tool.run(args, { ...ctx, emit, linkThread });
+          // Handed to the queue: the step stays running until the run resumes with its result.
+          if (out.parked)
+            return { ...base, args, content: "", isError: false, targets, parked: out.parked };
           if (out.target && !out.isError) targets.push(out.target);
           const content = capText(out.content || "(no output)", TOOL_RESULT_CAP);
           // Links in what a tool read (a page, a row, a search result, a fetched page) may be
@@ -694,6 +768,53 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       }
       if (failure) throw failure;
 
+      // A call was handed to the queue: save where the run is and stop here. Whatever finishes
+      // that work resumes the run (see `RunAgentInput.resume`), so nothing waits in memory.
+      const parkedCalls = calls.filter((call) => outcomes.get(call.id)?.parked);
+      if (parkedCalls.length) {
+        if (wrote) seen.clear();
+        parkedRun = {
+          checkpoint: {
+            runId,
+            startedAt,
+            steps,
+            own,
+            billed: own,
+            extra,
+            textParts: [...textParts],
+            finalStepText,
+            turn: [...turn],
+            actions: actions as Record<string, unknown>[],
+            details: [...details],
+            readPageIds: [...readPageIds],
+            cites: [...cites.entries()],
+            knownUrls: knownUrls.list(),
+            loaded: loader.loadedNames(),
+            seen: [...seen.entries()],
+            refusals,
+            nudged,
+            messages: messages.slice(1),
+            pending: {
+              calls: calls.map((call) => ({
+                id: call.id,
+                type: "function",
+                function: call.function,
+              })),
+              results: Object.fromEntries(
+                calls
+                  .filter((call) => !outcomes.get(call.id)?.parked)
+                  .map((call) => [call.id, outcomes.get(call.id)?.content ?? "Not run."]),
+              ),
+              parked: parkedCalls.map((call) => call.id),
+            },
+          },
+          work: Object.fromEntries(
+            parkedCalls.map((call) => [call.id, outcomes.get(call.id)!.parked!]),
+          ),
+        };
+        break;
+      }
+
       // Results go back in the order the model asked, whatever order they finished in.
       for (const call of calls) {
         const message: ChatMessage = {
@@ -733,28 +854,36 @@ export async function* runAgent(input: RunAgentInput): AsyncGenerator<AiStreamEv
       yield event;
     }
   } finally {
-    // Always: bill what was used, close the run, log what changed. One upsert, one batch.
+    // Always: bill what was used, close the run, log what changed. One upsert, one batch. A run
+    // that parked is billed for what it has used so far, and closed only when it really ends.
     bill(
       { ai, kind: input.kind, userId: actor.user.id, agentId: input.agentId ?? null },
       input.model,
-      own,
+      usageSince(own, billedBefore),
     );
-    if (status === "running") {
+    if (parkedRun) parkedRun.checkpoint.billed = { ...own };
+    if (status === "running" && !parkedRun) {
       // The consumer stopped reading (the browser went away): the generator is being closed.
       status = "cancelled";
       finish = "cancelled";
     }
-    await closeRun(runId, {
-      status,
-      steps,
-      usage: own,
-      summary: details.slice(0, 12).join(" · ").slice(0, 400) || null,
-      error,
-      actions,
-    }).catch((e) => console.error("ai run close failed", e));
+    if (!parkedRun)
+      await closeRun(runId, {
+        status,
+        steps,
+        usage: own,
+        summary: details.slice(0, 12).join(" · ").slice(0, 400) || null,
+        error,
+        actions,
+      }).catch((e) => console.error("ai run close failed", e));
   }
 
-  if (status !== "error") yield { t: "done", usage: total(), finish };
+  if (parkedRun) {
+    const waitingOn = parkedRun.checkpoint.pending.calls
+      .filter((call) => parkedRun?.checkpoint.pending.parked.includes(call.id))
+      .map((call) => call.function.name);
+    yield { t: "paused", reason: waitingOn.join(", ") };
+  } else if (status !== "error") yield { t: "done", usage: total(), finish };
   return result();
 }
 

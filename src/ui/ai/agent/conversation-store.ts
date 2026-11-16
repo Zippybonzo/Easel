@@ -45,11 +45,32 @@ export type ConversationState = {
   loadingEarlier?: boolean;
 };
 
+/**
+ * The last reply as a run nobody here is streaming left it: drawn live while that run still
+ * writes it (a sub-agent being followed, a schedule), each step as it happens; settled if the
+ * run has stopped without finishing it, so no step is left looking busy.
+ */
+function liveTail(messages: ChatMessage[], working: boolean): ChatMessage[] {
+  const last = messages[messages.length - 1];
+  if (last?.role !== "assistant" || last.turn.finish) return messages;
+  const out = [...messages];
+  out[out.length - 1] = working
+    ? { ...last, streaming: true }
+    : { ...last, streaming: false, turn: settleTurn(last.turn) };
+  return out;
+}
+
 /** Ids made in this tab before the server has saved the message (`u-…`, `a-…`). */
 const isLocalId = (id: string) => /^[ua]-/.test(id);
 
 /** How often a conversation another run is writing is read again while it works. */
-const FOLLOW_EVERY_MS = 3000;
+const FOLLOW_EVERY_MS = 2000;
+
+/** The reply-to-come of a followed run that hasn't started yet: one id, so it doesn't redraw. */
+const WAITING_ID = "a-waiting";
+
+/** How long to wait between looks at a reply asleep while another agent works. */
+const PAUSED_LOOK_MS = [1500, 2500, 4000, 6000];
 
 /** How long to wait before each attempt to re-join a reply whose connection dropped. */
 export const REJOIN_DELAYS = [500, 1500, 3500, 7000];
@@ -146,6 +167,8 @@ export class Conversation {
   private listeners = new Set<() => void>();
   private abort: AbortController | null = null;
   private lastSend: SendInput | null = null;
+  /** The stream just read ended because the reply is asleep while another agent works. */
+  private paused = false;
   private tracked: string | null = null;
   private loadToken = 0;
   /** Called with the new id when the first message creates the thread. */
@@ -258,7 +281,10 @@ export class Conversation {
       this.set({
         title: data.thread.title,
         agent: data.agent,
-        messages: data.messages.map((m) => ({ ...m }) as ChatMessage),
+        messages: liveTail(
+          data.messages.map((m) => ({ ...m }) as ChatMessage),
+          !!data.working,
+        ),
         hasEarlier: !!data.hasEarlier,
         status: "idle",
       });
@@ -266,7 +292,7 @@ export class Conversation {
       // Opening it marked an agent's messages read.
       void refreshAgentUnread();
       // Still being answered on the server? Pick the live reply up where it is.
-      void this.attach(threadId, token);
+      void this.attach(threadId, token, !!data.working);
       // Or written by a run that has no live reply to join: read it again as it goes.
       this.follow(threadId, token, !!data.working);
     } catch (error) {
@@ -422,21 +448,23 @@ export class Conversation {
    * Re-joins a reply that is still being written on the server (after a refresh, or opening a
    * thread that is mid-answer): the thinking and steps so far replay, then the rest follows.
    */
-  private async attach(threadId: string, token: number) {
+  private async attach(threadId: string, token: number, working: boolean) {
     if (this.working || token !== this.loadToken) return;
-    const last = this.state.messages[this.state.messages.length - 1];
-    // A stored thread that ends with the person's message is waiting for its answer.
-    if (last?.role !== "user") return;
-    this.set({
-      status: "streaming",
-      messages: [
-        ...this.state.messages,
-        { id: localId("a"), role: "assistant", turn: emptyTurn(), streaming: true },
-      ],
-    });
+    const messages = [...this.state.messages];
+    const last = messages[messages.length - 1];
+    // A stored thread that ends with the person's message is waiting for its answer; one that
+    // ends with an unfinished reply was saved as it paused while another agent worked, and
+    // the live reply (or its pause) takes its place.
+    const partial = working && last?.role === "assistant" && !!last.turn.paused;
+    if (last?.role !== "user" && !partial) return;
+    if (partial) messages[messages.length - 1] = { ...last, streaming: true };
+    else messages.push({ id: localId("a"), role: "assistant", turn: emptyTurn(), streaming: true });
+    this.set({ status: "streaming", messages });
     if (token !== this.loadToken) return;
-    await this.consume((options) =>
-      streamAi(`/api/ai/threads/${threadId}/stream`, null, { ...options, method: "GET" }),
+    await this.consume(
+      (options) =>
+        streamAi(`/api/ai/threads/${threadId}/stream`, null, { ...options, method: "GET" }),
+      partial,
     );
   }
 
@@ -483,12 +511,36 @@ export class Conversation {
     }, 0);
   }
 
-  private async consume(run: Run) {
+  private async consume(run: Run, rejoining = false) {
     const abort = new AbortController();
     this.abort = abort;
     this.track();
     try {
-      let result = await this.pump(run, abort, false);
+      let result = await this.pump(run, abort, rejoining);
+      // The reply sleeps while another agent works (its step shows it, with Follow along). Look
+      // in now and then, each a quick request that never keeps the conversation's object awake,
+      // and re-join the reply once it carries on, or read the stored answer if it already has.
+      for (let look = 0; result === "paused" && this.state.threadId; look++) {
+        await pauseUntilOnline(
+          PAUSED_LOOK_MS[Math.min(look, PAUSED_LOOK_MS.length - 1)] as number,
+          abort.signal,
+        );
+        while (typeof document !== "undefined" && document.hidden && !abort.signal.aborted)
+          await pauseUntilOnline(PAUSED_LOOK_MS.at(-1) as number, abort.signal);
+        if (abort.signal.aborted) {
+          result = "aborted";
+          break;
+        }
+        const threadId = this.state.threadId;
+        result = await this.pump(
+          (options) =>
+            streamAi(`/api/ai/threads/${threadId}/stream`, null, { ...options, method: "GET" }),
+          abort,
+          true,
+        );
+        // Offline for a moment while looking: keep waiting rather than call it lost.
+        if (result === "dropped") result = "paused";
+      }
       // The connection dropped but a reply that someone is waiting for keeps running on the
       // server: re-join it (everything so far replays) rather than call a cut-off answer done.
       for (
@@ -543,7 +595,8 @@ export class Conversation {
     run: Run,
     abort: AbortController,
     rejoining: boolean,
-  ): Promise<"finished" | "aborted" | "idle" | "dropped" | "failed"> {
+  ): Promise<"finished" | "aborted" | "idle" | "dropped" | "failed" | "paused"> {
+    this.paused = false;
     const typewriter = createTypewriter((text) =>
       this.updateLast((turn) => foldEvent(turn, { t: "text", v: text })),
     );
@@ -607,6 +660,8 @@ export class Conversation {
         return "aborted";
       }
       await settled();
+      // Asleep while another agent works: not finished, and not a dropped connection either.
+      if (this.paused) return "paused";
       if (outcome.dropped) return "dropped";
       this.updateLast(
         (turn) => settleTurn(turn.finish ? turn : { ...turn, finish: "stop" }),
@@ -657,9 +712,16 @@ export class Conversation {
         const kept = first
           ? this.state.messages.filter((m) => !isLocalId(m.id) && m.id < first)
           : [];
+        const messages = liveTail(
+          [...kept, ...data.messages.map((m) => ({ ...m }))],
+          !!data.working,
+        );
+        // Asked, and waiting its turn in the queue: shown as about to answer, not as unanswered.
+        if (data.working && messages.at(-1)?.role === "user")
+          messages.push({ id: WAITING_ID, role: "assistant", turn: emptyTurn(), streaming: true });
         this.set({
           title: data.thread.title,
-          messages: [...kept, ...data.messages.map((m) => ({ ...m }))],
+          messages,
           hasEarlier: kept.length ? this.state.hasEarlier : !!data.hasEarlier,
         });
         if (!data.working) announceThreadsChanged();
@@ -694,6 +756,10 @@ export class Conversation {
   }
 
   private handle(event: AiStreamEvent) {
+    if (event.t === "paused") {
+      this.paused = true;
+      return;
+    }
     if (event.t === "meta") {
       if (event.messageId && !event.threadId) {
         // The reply's stored id, once it is saved.

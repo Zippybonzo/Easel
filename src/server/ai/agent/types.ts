@@ -73,7 +73,69 @@ export type ToolContext = {
    * follow it while it works and reread it afterwards. Set per call by the loop.
    */
   linkThread?: (threadId: string) => void;
+  /**
+   * The run is hosted by a conversation's Durable Object, which can sleep while a slow tool
+   * (another agent) does its work in the queue instead of waiting in memory. A tool that sees
+   * this may answer with `ToolResult.parked` rather than doing the work itself.
+   */
+  canPark?: boolean;
 };
+
+/**
+ * Work a tool handed off instead of doing in the run (see `ToolContext.canPark`): the job that
+ * does it, sent to the queue once the run has saved where it is. Whatever finishes the job
+ * resumes the run with a `ParkedResult` for this call.
+ */
+export type ParkedWork = { job: Record<string, unknown> };
+
+/** What a parked call came back with: its tool result, and what it read and spent. */
+export type ParkedResult = {
+  content: string;
+  detail?: string;
+  isError?: boolean;
+  threadId?: string;
+  usage?: AiUsage;
+  readPageIds?: string[];
+};
+
+/**
+ * Where a run stood when it parked: everything the loop holds that it can't rebuild from its
+ * input, as plain JSON. Tools, the system prompt and the budget are rebuilt on resume.
+ */
+export type RunCheckpoint = {
+  runId: string;
+  startedAt: string;
+  steps: number;
+  /** All the run's own model usage so far, and how much of it has been billed. */
+  own: AiUsage;
+  billed: AiUsage;
+  extra: AiUsage;
+  textParts: string[];
+  finalStepText: string;
+  /** This turn in provider format, as `RunResult.context` will carry it. */
+  turn: ChatMessage[];
+  actions: Record<string, unknown>[];
+  details: string[];
+  readPageIds: string[];
+  cites: [string, number][];
+  knownUrls: string[];
+  /** Deferred tools loaded so far, in the order they were loaded. */
+  loaded: string[];
+  seen: [string, number][];
+  refusals: number;
+  nudged: boolean;
+  /** The conversation the model sees after the system prompt, up to the step that parked. */
+  messages: ChatMessage[];
+  /** That step: its calls in the order asked, the results already in, and the ones parked. */
+  pending: {
+    calls: { id: string; type: "function"; function: { name: string; arguments: string } }[];
+    results: Record<string, string>;
+    parked: string[];
+  };
+};
+
+/** A run that parked: its checkpoint, and the work to send to the queue, by call id. */
+export type ParkedRun = { checkpoint: RunCheckpoint; work: Record<string, ParkedWork> };
 
 export type ToolResult = {
   /** What the model reads back. Keep it compact: it is paid for on every later step. */
@@ -89,6 +151,8 @@ export type ToolResult = {
   images?: string[];
   /** The page this call changed, for `ai_actions`, when it isn't one its arguments name. */
   target?: { type: string; id: string };
+  /** Not done here: handed to the queue while the run sleeps (see `ToolContext.canPark`). */
+  parked?: ParkedWork;
 };
 
 export type AgentTool = {
@@ -166,6 +230,15 @@ export type RunAgentInput = {
   scope?: AgentScope | null;
   /** Hard stop on model round-trips. Defaults to 30; research runs ask for more. */
   maxSteps?: number;
+  /** The host can sleep while slow tools work elsewhere (see `ToolContext.canPark`). */
+  canPark?: boolean;
+  /** Carries on a run that parked, with what its parked calls came back with, by call id. */
+  resume?: { checkpoint: RunCheckpoint; results: Record<string, ParkedResult> };
+  /**
+   * A run row reserved before the run could start (another agent's, waiting in the queue), so
+   * its conversation reads as working from the moment it was asked. The run takes it over.
+   */
+  runId?: string;
   /**
    * The word a background run answers with when there is nothing to say (check-ins, watches).
    * Such a run is never pushed for a reply it didn't write, and is reminded of the word on its
@@ -198,6 +271,8 @@ export type RunResult = {
   finalText?: string;
   /** What earlier steps said alongside their tool calls, in order. */
   thoughts?: string;
+  /** Set when the run parked instead of finishing: resume it with `RunAgentInput.resume`. */
+  parked?: ParkedRun;
   /** This turn in provider format (assistant messages and tool results), for the next turn. */
   context: ChatMessage[];
   usage: AiUsage;

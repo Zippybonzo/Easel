@@ -1,19 +1,76 @@
 "use client";
 
+import { AUTOFILL_KIND_META, type AutofillConfig } from "@/ai/autofill";
+import { useAi } from "@/ai/context";
 import { cn } from "@/lib/cn";
 import { apiPost } from "@/lib/fetcher";
+import { AiMark } from "@/ui/ai/mark";
 import { Icon } from "@/ui/icon";
+import { AlignLeft, Globe, Hash, type LucideIcon, PenLine, Shapes, Smile } from "@/ui/icons";
 import { Input } from "@/ui/inputs";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/ui/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@/ui/menu";
 import { useToast } from "@/ui/toast";
 import { useId, useMemo, useState } from "react";
 import { propertyRegistry, propertyTypeGroups } from "../properties/registry";
 import type { PropertyTypeId } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
+import type { PropertyDTO } from "../types";
+import { requestAutofillPanel } from "./autofill-request";
 import { propertyIcons } from "./layout-meta";
 import { NUMBER_FORMAT_NAMES, type TypeSuggestion, suggestPropertyType } from "./suggest";
 
 const groupLabels = { basic: "Basic", advanced: "Advanced", computed: "Automatic" } as const;
+
+/**
+ * Ready-made AI properties: the type and autofill setting each one needs, so “a summary of
+ * every row” is one pick rather than make a text property, open its menu, find Autofill. The
+ * new property's menu then opens on its Autofill panel to fill the rows (or, for Custom, to
+ * say what goes there).
+ */
+const AI_PRESETS: {
+  name: string;
+  type: PropertyTypeId;
+  icon: LucideIcon;
+  ai: AutofillConfig;
+  options?: { name: string; color: string }[];
+}[] = [
+  { name: "Summary", type: "text", icon: AlignLeft, ai: { kind: "summary" } },
+  {
+    name: "Keywords",
+    type: "multi_select",
+    icon: Hash,
+    ai: { kind: "keywords", allowNewOptions: true },
+  },
+  {
+    name: "Category",
+    type: "select",
+    icon: Shapes,
+    ai: { kind: "categorize", allowNewOptions: true },
+  },
+  {
+    name: "Sentiment",
+    type: "select",
+    icon: Smile,
+    ai: { kind: "sentiment" },
+    options: [
+      { name: "Positive", color: "green" },
+      { name: "Neutral", color: "gray" },
+      { name: "Negative", color: "red" },
+    ],
+  },
+  { name: "Translation", type: "text", icon: Globe, ai: { kind: "translate" } },
+  { name: "Custom", type: "text", icon: PenLine, ai: { kind: "custom" } },
+];
 
 /** The highlighted row Enter picks while the name field has focus. */
 const enterTargetClass = "bg-[var(--bg-hover)]";
@@ -27,6 +84,7 @@ export function NewPropertyMenu({
 }) {
   const { database, refresh } = store;
   const { toast } = useToast();
+  const ai = useAi();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [nameFocused, setNameFocused] = useState(false);
@@ -47,6 +105,25 @@ export function NewPropertyMenu({
         type,
         ...(config ? { config } : {}),
       });
+      refresh();
+    } catch (e) {
+      toast((e as Error).message || "Could not add the property", { tone: "error" });
+    }
+  };
+
+  const createAi = async (preset: (typeof AI_PRESETS)[number]) => {
+    if (!database) return;
+    try {
+      const { property } = await apiPost<{ property: PropertyDTO }>(
+        `/api/databases/${database.pageId}/properties`,
+        {
+          name: typed || preset.name,
+          type: preset.type,
+          config: { ai: preset.ai },
+          ...(preset.options ? { options: preset.options } : {}),
+        },
+      );
+      requestAutofillPanel(property.id);
       refresh();
     } catch (e) {
       toast((e as Error).message || "Could not add the property", { tone: "error" });
@@ -118,6 +195,31 @@ export function NewPropertyMenu({
           <>
             <MenuLabel>Suggested</MenuLabel>
             {item(suggestion.type, { config: suggestion.config })}
+            <MenuSeparator />
+          </>
+        ) : null}
+        {ai.can("autofill") ? (
+          <>
+            <MenuSub>
+              <MenuSubTrigger icon={<AiMark size={15} />}>AI autofill</MenuSubTrigger>
+              <MenuSubContent className="w-[260px]">
+                <MenuLabel>Fills itself in from each row</MenuLabel>
+                {AI_PRESETS.map((preset) => (
+                  <MenuItem
+                    key={preset.ai.kind}
+                    icon={<preset.icon size={15} />}
+                    onSelect={() => void createAi(preset)}
+                  >
+                    <span className="flex min-w-0 flex-col py-0.5">
+                      <span>{AUTOFILL_KIND_META[preset.ai.kind].label}</span>
+                      <span className="truncate text-[12px] leading-4 text-[var(--text-tertiary)]">
+                        {AUTOFILL_KIND_META[preset.ai.kind].hint}
+                      </span>
+                    </span>
+                  </MenuItem>
+                ))}
+              </MenuSubContent>
+            </MenuSub>
             <MenuSeparator />
           </>
         ) : null}

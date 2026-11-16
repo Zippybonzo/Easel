@@ -1,11 +1,12 @@
 import type { AiEffort, AiStreamEvent } from "@/ai/types";
 import { ZERO_USAGE } from "@/ai/types";
 import { AppError, forbidden, notFound } from "@/lib/errors";
+import { newId } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
 import { and, eq } from "drizzle-orm";
 import { all, db, run as runSql } from "../../db/client";
 import { placeholders } from "../../db/in-list";
-import { type AgentConfig, type AiRunTrigger, aiAgents, aiThreads } from "../../db/schema";
+import { type AgentConfig, type AiRunTrigger, aiAgents, aiRuns, aiThreads } from "../../db/schema";
 import { runAgent } from "../agent/run";
 import { DELEGATES_DEFER_ABOVE } from "../agent/tools/defer";
 import {
@@ -13,6 +14,8 @@ import {
   type AgentScope,
   type AgentTool,
   MAX_AGENT_DEPTH,
+  type ParkedResult,
+  type RunAgentInput,
   type RunResult,
 } from "../agent/types";
 import { type ResolvedAi, modelFor } from "../config";
@@ -86,6 +89,11 @@ export type RunCustomAgentInput = {
   maxSteps?: number;
   /** The word that means "nothing to say" (check-ins, watches); see `RunInput.quietReply`. */
   quietReply?: string;
+  /** See `RunAgentInput.canPark` and `RunAgentInput.resume`. */
+  canPark?: boolean;
+  resume?: RunAgentInput["resume"];
+  /** A run row reserved while this run waited in the queue; see `RunAgentInput.runId`. */
+  runId?: string;
   /** Thinking effort for this run; unset uses the workspace default. */
   effort?: AiEffort;
   /** Messages the person sent mid-run; see `RunAgentInput.interjections`. */
@@ -165,6 +173,9 @@ export async function* runCustomAgent(
       scope,
       maxSteps: Math.min(spec.config.maxSteps, input.maxSteps ?? spec.config.maxSteps),
       quietReply: input.quietReply,
+      canPark: input.canPark,
+      resume: input.resume,
+      runId: input.runId,
       maxCostMicros:
         input.maxCostMicros ?? (background ? BACKGROUND_RUN_COST_CAP_MICROS : undefined),
       parentRunId: input.parentRunId ?? null,
@@ -300,6 +311,96 @@ const slugOf = (name: string, taken: Set<string>): string => {
 const MAX_DELEGABLE = 20;
 const SUB_RESULT_CHARS = 8000;
 
+/** One `call_agent` request, as plain data: what the queue gets when the caller parks. */
+export type SubAgentCall = {
+  agentId: string;
+  agentName: string;
+  request: string;
+  /** "Asked by Chief of Staff": the run's summary, and its conversation's title. */
+  asked: string;
+  chain: string[];
+  scope: AgentScope | null;
+  pageId: string | null;
+  parentRunId: string;
+  depth: number;
+  /** Its run row, reserved when it was queued so its conversation reads as working at once. */
+  runId?: string;
+};
+
+/**
+ * Runs the agent a `call_agent` asked, writing its conversation as it goes, and says what came
+ * back: inline in the caller's run, or in a queue job while the caller's object sleeps. Throws
+ * only when the caller was stopped; anything else is a result the caller's model can read.
+ */
+export async function runSubAgent(input: {
+  ai: ResolvedAi;
+  actor: AgentActor;
+  call: SubAgentCall;
+  thread: RunThread | null;
+  signal?: AbortSignal;
+}): Promise<ParkedResult> {
+  const { call, thread } = input;
+  const signal = input.signal ?? new AbortController().signal;
+  try {
+    const generator = runCustomAgent({
+      ai: input.ai,
+      agentId: call.agentId,
+      actor: input.actor,
+      prompt: call.request,
+      trigger: "subagent",
+      threadId: thread?.threadId ?? null,
+      // Its conversation starts here; it must not read its own question back as history.
+      history: [],
+      pageId: call.pageId,
+      parentRunId: call.parentRunId,
+      depth: call.depth,
+      signal,
+      chain: call.chain,
+      parentScope: call.scope,
+      runId: call.runId,
+    });
+    let next = await generator.next();
+    while (!next.done) {
+      thread?.push(next.value);
+      next = await generator.next();
+    }
+    const result = next.value;
+    await thread?.finish({ result, errorText: result.error });
+    await runSql("UPDATE ai_runs SET summary = ? WHERE id = ?", [call.asked, result.runId]).catch(
+      () => {},
+    );
+    const base = {
+      detail: call.agentName,
+      threadId: thread?.threadId,
+      usage: result.usage ?? ZERO_USAGE,
+      readPageIds: result.readPageIds ?? [],
+    };
+    if (result.status === "error" || result.status === "budget")
+      return {
+        ...base,
+        content: `${call.agentName} couldn’t finish: ${result.error ?? "it ran out of budget"}`,
+        isError: true,
+      };
+    return {
+      ...base,
+      content:
+        result.text.trim().slice(0, SUB_RESULT_CHARS) || `${call.agentName} had nothing to report.`,
+    };
+  } catch (error) {
+    const why = error instanceof AppError ? error.message : "something went wrong";
+    const errorText = signal.aborted ? "Stopped before it finished." : `It couldn’t run: ${why}`;
+    await thread?.finish({ result: null, errorText });
+    if (call.runId) await releaseReservedRun(call.runId, errorText);
+    if (signal.aborted) throw error;
+    return {
+      content: `${call.agentName} couldn’t run: ${why}`,
+      detail: call.agentName,
+      threadId: thread?.threadId,
+      isError: true,
+    };
+  }
+}
+
 /**
  * One `call_agent` tool with the agents it may call listed in its description, rather than one
  * tool per agent: every tool definition is paid for on every step, and models pick well from a
@@ -402,63 +503,52 @@ async function delegateTools(input: {
         } catch (error) {
           console.error("sub-agent thread", error);
         }
-        try {
-          const generator = runCustomAgent({
-            ai: ctx.ai,
+        const call: SubAgentCall = {
+          agentId: target.id,
+          agentName: target.name,
+          request,
+          asked,
+          chain: input.chain,
+          scope: ctx.scope,
+          pageId: ctx.pageId,
+          parentRunId: ctx.runId,
+          depth: ctx.depth + 1,
+        };
+        // In a conversation's object, the other agent works in the queue while the object
+        // sleeps, rather than the object waiting in memory for as long as it takes.
+        if (ctx.canPark && thread && ctx.threadId) {
+          const runId = await reserveRun({
+            workspaceId: ctx.workspaceId,
+            threadId: thread.threadId,
             agentId: target.id,
-            actor: ctx.actor,
-            prompt: request,
-            trigger: "subagent",
-            threadId: thread?.threadId ?? null,
-            // Its conversation starts here; it must not read its own question back as history.
-            history: [],
-            pageId: ctx.pageId,
+            userId: ctx.actor.user.id,
             parentRunId: ctx.runId,
-            depth: ctx.depth + 1,
-            signal: ctx.signal,
-            chain: input.chain,
-            parentScope: ctx.scope,
           });
-          let next = await generator.next();
-          while (!next.done) {
-            thread?.push(next.value);
-            next = await generator.next();
-          }
-          const result = next.value;
-          await thread?.finish({ result, errorText: result.error });
-          await runSql("UPDATE ai_runs SET summary = ? WHERE id = ?", [asked, result.runId]).catch(
-            () => {},
-          );
-          ctx.addUsage(result.usage ?? ZERO_USAGE);
-          // What the sub-agent read may be in its answer, so it counts as read here too.
-          for (const id of result.readPageIds ?? []) ctx.readPageIds?.add(id);
-          if (result.status === "error" || result.status === "budget")
-            return {
-              content: `${target.name} couldn’t finish: ${result.error ?? "it ran out of budget"}`,
-              detail: target.name,
-              isError: true,
-            };
           return {
-            content:
-              result.text.trim().slice(0, SUB_RESULT_CHARS) ||
-              `${target.name} had nothing to report.`,
-            detail: target.name,
-          };
-        } catch (error) {
-          const why = error instanceof AppError ? error.message : "something went wrong";
-          await thread?.finish({
-            result: null,
-            errorText: ctx.signal.aborted
-              ? "Stopped before it finished."
-              : `It couldn’t run: ${why}`,
-          });
-          if (ctx.signal.aborted) throw error;
-          return {
-            content: `${target.name} couldn’t run: ${why}`,
-            detail: target.name,
-            isError: true,
+            content: "",
+            parked: {
+              job: {
+                type: "agent_subcall",
+                workspaceId: ctx.workspaceId,
+                conversationId: ctx.threadId,
+                actor: ctx.actor,
+                call: runId ? { ...call, runId } : call,
+                thread: thread.handle,
+              },
+            },
           };
         }
+        const outcome = await runSubAgent({
+          ai: ctx.ai,
+          actor: ctx.actor,
+          call,
+          thread,
+          signal: ctx.signal,
+        });
+        ctx.addUsage(outcome.usage ?? ZERO_USAGE);
+        // What the sub-agent read may be in its answer, so it counts as read here too.
+        for (const id of outcome.readPageIds ?? []) ctx.readPageIds?.add(id);
+        return { content: outcome.content, detail: outcome.detail, isError: outcome.isError };
       },
     },
   ];
@@ -495,4 +585,45 @@ export async function subAgentTools(input: {
     scope: scopeOf({ configJson: spec.config }),
     callerName: spec.name,
   });
+}
+
+/**
+ * Reserves the run row of an agent asked from a sleeping conversation, before the queue gets to
+ * it: its conversation then reads as working (see `threadRunRecorded`) while it waits, so the
+ * person following it sees it about to start rather than a question nobody is answering. The
+ * run takes the row over when it starts; one that never does is shown as stopped once the
+ * longest a run can last has passed.
+ */
+async function reserveRun(input: {
+  workspaceId: string;
+  threadId: string;
+  agentId: string;
+  userId: string;
+  parentRunId: string;
+}): Promise<string | undefined> {
+  const id = newId();
+  try {
+    await db()
+      .insert(aiRuns)
+      .values({
+        id,
+        ...input,
+        trigger: "subagent",
+        status: "running",
+        model: "",
+        startedAt: nowIso(),
+      });
+    return id;
+  } catch (error) {
+    console.error("reserve sub-agent run", error);
+    return undefined;
+  }
+}
+
+/** Closes a reserved run that never started (its job failed first, or nobody waits for it). */
+export async function releaseReservedRun(runId: string, error: string): Promise<void> {
+  await runSql(
+    "UPDATE ai_runs SET status = 'error', error = ?, finished_at = ? WHERE id = ? AND status = 'running' AND model = ''",
+    [error, nowIso(), runId],
+  ).catch(() => {});
 }

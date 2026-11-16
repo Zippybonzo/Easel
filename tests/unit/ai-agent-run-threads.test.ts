@@ -34,7 +34,11 @@ vi.mock("@/server/ai/agent/run", () => ({
 }));
 
 const jobs = await import("@/server/ai/agents/jobs");
+const { runThreadTiming } = await import("@/server/ai/agents/thread");
+// Every event is saved at once here, rather than every couple of seconds.
+runThreadTiming.progressMs = 0;
 const { subAgentTools } = await import("@/server/ai/agents/run");
+const { handleSubcallJob } = await import("@/server/ai/agents/subcall");
 const { resolveAi } = await import("@/server/ai/config");
 const runRoute = await import("@app/api/ai/agents/[agentId]/runs/[runId]/route");
 const threadRoute = await import("@app/api/ai/threads/[threadId]/route");
@@ -77,12 +81,13 @@ describe("a background run's conversation", () => {
     };
     await jobs.handleAgentRunJob(job(id));
 
-    // Mid-run: the question, and the reply so far with only the step that had finished.
+    // Mid-run: the question, and the reply so far: the finished step, and the one in progress
+    // (someone following along sees it happen; it is settled if the run dies).
     expect(seen.map((m) => m.role)).toEqual(["user", "assistant"]);
     expect(textOf(seen[0]!.parts_json).text).toBeTruthy();
     const sofar = JSON.stringify(textOf(seen[1]!.parts_json).parts);
     expect(sofar).toContain("3 pages");
-    expect(sofar).not.toContain("read_page");
+    expect(sofar).toMatch(/"name":"read_page"[^}]*"state":"running"/);
     expect(seen[1]!.run_id).toBeNull();
 
     // Afterwards: one reply, final, tied to its run.
@@ -189,6 +194,144 @@ describe("an agent asked by another agent", () => {
     expect(messages.map((m) => m.role)).toEqual(["user", "assistant"]);
     expect(textOf(messages[0]!.parts_json).text).toBe("Review the mod guidelines, v2");
     expect(messages[1]!.run_id).toBe("run-1");
+  });
+
+  it("from a reply in a conversation's object, runs in the queue while the object sleeps", async () => {
+    const target = await insertAgent(env, { name: "Document Reviewer" });
+    const ai = await resolveAi(DEFAULT_WORKSPACE, "member");
+    const actor = { user: fakeUser(USERS.ada), role: "member" as const };
+    const [tool] = await subAgentTools({ ai, actor, agentId: null, depth: 0 });
+    const linked: string[] = [];
+    const ctx = {
+      ai,
+      actor,
+      workspaceId: DEFAULT_WORKSPACE,
+      runId: "parent-run",
+      agentId: null,
+      threadId: "01PARENTCONVERSATION000001",
+      pageId: null,
+      scope: null,
+      depth: 0,
+      canPark: true,
+      signal: new AbortController().signal,
+      emit: () => {},
+      addUsage: () => {},
+      linkThread: (id: string) => linked.push(id),
+    } as ToolContext;
+    const out = await tool!.run(
+      { agent: "document_reviewer", request: "Review the mod guidelines, v2" },
+      ctx,
+    );
+    // Nothing ran here: the step points at the conversation the queue will write.
+    expect(calls).toHaveLength(0);
+    expect(linked).toHaveLength(1);
+    const job = out.parked!.job as Parameters<typeof handleSubcallJob>[0];
+    expect(job).toMatchObject({
+      type: "agent_subcall",
+      conversationId: "01PARENTCONVERSATION000001",
+      call: {
+        agentId: target,
+        request: "Review the mod guidelines, v2",
+        parentRunId: "parent-run",
+      },
+      thread: { threadId: linked[0] },
+    });
+    // Its run is reserved at once, so its conversation reads as working while it waits its turn.
+    const reserved = job.call.runId;
+    expect(reserved).toBeTruthy();
+    const { threadRunRecorded } = await import("@/server/ai/run-live");
+    expect(await threadRunRecorded(DEFAULT_WORKSPACE, linked[0]!)).toBe(true);
+    // Plain JSON, as the queue carries it.
+    const sent = JSON.parse(JSON.stringify({ ...job, callId: "call-1" }));
+    await handleSubcallJob(sent);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.threadId).toBe(linked[0]);
+    expect(calls[0]?.trigger).toBe("subagent");
+    // The run takes the reserved row over rather than leaving a second one behind.
+    expect(calls[0]?.runId).toBe(reserved);
+    const messages = await rows<{ role: string; run_id: string | null }>(
+      env,
+      "SELECT role, run_id FROM ai_messages WHERE thread_id = ? ORDER BY id",
+      [linked[0]],
+    );
+    expect(messages).toEqual([
+      { role: "user", run_id: null },
+      { role: "assistant", run_id: "run-1" },
+    ]);
+  });
+
+  it("a call that never reached the queue is closed, and the caller is told", async () => {
+    await insertAgent(env, { name: "Document Reviewer" });
+    const ai = await resolveAi(DEFAULT_WORKSPACE, "member");
+    const actor = { user: fakeUser(USERS.ada), role: "member" as const };
+    const [tool] = await subAgentTools({ ai, actor, agentId: null, depth: 0 });
+    const linked: string[] = [];
+    const out = await tool!.run({ agent: "document_reviewer", request: "Review it" }, {
+      ai,
+      actor,
+      workspaceId: DEFAULT_WORKSPACE,
+      runId: "parent-run",
+      agentId: null,
+      threadId: "01PARENTCONVERSATION000003",
+      pageId: null,
+      scope: null,
+      depth: 0,
+      canPark: true,
+      signal: new AbortController().signal,
+      emit: () => {},
+      addUsage: () => {},
+      linkThread: (id: string) => linked.push(id),
+    } as ToolContext);
+    const job = out.parked!.job as Parameters<typeof handleSubcallJob>[0];
+    const { abandonSubcall } = await import("@/server/ai/agents/subcall");
+    const result = await abandonSubcall(job, "the queue was down");
+    expect(result).toMatchObject({ isError: true, threadId: linked[0] });
+    expect(result.content).toMatch(/Document Reviewer couldn’t run: the queue was down/);
+    expect(calls).toHaveLength(0);
+    const [run] = await rows<{ status: string }>(env, "SELECT status FROM ai_runs WHERE id = ?", [
+      job.call.runId,
+    ]);
+    expect(run?.status).toBe("error");
+    const replies = await rows<{ parts_json: string }>(
+      env,
+      "SELECT parts_json FROM ai_messages WHERE thread_id = ? AND role = 'assistant'",
+      [linked[0]],
+    );
+    expect(replies[0]?.parts_json).toMatch(/the queue was down/);
+  });
+
+  it("a queued agent whose job fails before it runs leaves no run looking busy", async () => {
+    await insertAgent(env, { name: "Document Reviewer" });
+    const ai = await resolveAi(DEFAULT_WORKSPACE, "member");
+    const actor = { user: fakeUser(USERS.ada), role: "member" as const };
+    const [tool] = await subAgentTools({ ai, actor, agentId: null, depth: 0 });
+    const out = await tool!.run({ agent: "document_reviewer", request: "Review it" }, {
+      ai,
+      actor,
+      workspaceId: DEFAULT_WORKSPACE,
+      runId: "parent-run",
+      agentId: null,
+      threadId: "01PARENTCONVERSATION000002",
+      pageId: null,
+      scope: null,
+      depth: 0,
+      canPark: true,
+      signal: new AbortController().signal,
+      emit: () => {},
+      addUsage: () => {},
+    } as ToolContext);
+    const job = out.parked!.job as Parameters<typeof handleSubcallJob>[0];
+    // The agent was deleted while the job waited in the queue.
+    await env.DB.prepare("DELETE FROM ai_agents WHERE id = ?").bind(job.call.agentId).run();
+    await handleSubcallJob(JSON.parse(JSON.stringify({ ...job, callId: "call-1" })));
+    expect(calls).toHaveLength(0);
+    const [run] = await rows<{ status: string; error: string | null }>(
+      env,
+      "SELECT status, error FROM ai_runs WHERE id = ?",
+      [job.call.runId],
+    );
+    expect(run?.status).toBe("error");
+    expect(run?.error).toMatch(/couldn’t run/);
   });
 });
 

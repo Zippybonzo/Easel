@@ -129,6 +129,21 @@ export type Job =
       attempt?: number;
       force?: boolean;
     }
+  | {
+      /**
+       * Another agent asked by a reply whose conversation object parked to sleep while it works
+       * (see `ToolContext.canPark`): runs here, then wakes the object with the answer.
+       */
+      type: "agent_subcall";
+      workspaceId: string;
+      /** The conversation whose object parked; it resumes when every parked call is back. */
+      conversationId: string;
+      /** The tool call this answers. */
+      callId: string;
+      actor: import("../ai/agent/types").AgentActor;
+      call: import("../ai/agents/run").SubAgentCall;
+      thread: import("../ai/agents/thread").RunThreadHandle;
+    }
   | import("../bases/automations/dispatch").BaseAutomationJob
   | import("../bases/automations/dispatch").BaseSyncJob
   | import("../bases/formula-store").BaseFormulasJob

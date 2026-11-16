@@ -64,6 +64,8 @@ export type AgentTurn = {
   usage?: AiUsage;
   /** A background run that looked and had nothing to say: any text is its notes, not a message. */
   quiet?: boolean;
+  /** Saved part-way while the reply sleeps waiting on another agent; it carries on live. */
+  paused?: boolean;
 };
 
 /**

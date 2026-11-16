@@ -30,6 +30,7 @@ import type { DatabaseStore } from "../../store";
 import type { PropertyDTO, RowDTO } from "../../types";
 import { hasCardValue } from "../../ui/cells";
 import { useDatabase } from "../../ui/context";
+import { DescribeRowsInput } from "../../ui/describe-bar";
 import { LoadMore } from "../../ui/load-more";
 import { RowContextMenu } from "../../ui/row-context-menu";
 import type { RowAction } from "../../ui/row-operations";
@@ -192,17 +193,23 @@ export function ListView({ store }: { store: DatabaseStore }) {
         <LoadMore onLoad={store.loadMore} loading={store.loadingMore} />
       ) : null}
       {!readOnly ? (
-        <button
-          type="button"
-          // The plus sits under the page icons of the rows above.
-          className={cn(newRowClass, "h-8", sortable ? "pl-[26px]" : "pl-[14px]")}
-          onClick={async () => {
-            const row = await createRow();
-            if (row) setNaming(row.id);
-          }}
-        >
-          <Plus size={14} aria-hidden /> New
-        </button>
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            // The plus sits under the page icons of the rows above.
+            className={cn(newRowClass, "h-8 shrink-0", sortable ? "pl-[26px]" : "pl-[14px]")}
+            onClick={async () => {
+              const row = await createRow();
+              if (row) setNaming(row.id);
+            }}
+          >
+            <Plus size={14} aria-hidden /> New
+          </button>
+          {/* A grouped list's rows would land outside the group they were described in. */}
+          {groups ? null : (
+            <DescribeRowsInput store={store} className="h-8 w-[min(380px,calc(100vw-140px))]" />
+          )}
+        </div>
       ) : null}
     </div>
   );

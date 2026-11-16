@@ -44,15 +44,21 @@ const timeZone = () => {
 export function DescribeRecords({
   target,
   placeholder,
+  initialText = "",
+  draftNow = false,
   onClose,
   onCreated,
 }: {
   target: RecordsTarget;
   placeholder: string;
+  /** What the box opens with (typed or pasted somewhere else first). */
+  initialText?: string;
+  /** Draft `initialText` as soon as it opens, rather than wait for Enter. */
+  draftNow?: boolean;
   onClose: () => void;
   onCreated: (result: RecordsCreated & { nouns: RecordsDraft["nouns"] }) => void;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [draft, setDraft] = useState<RecordsDraft | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [working, setWorking] = useState(false);
@@ -112,6 +118,14 @@ export function DescribeRecords({
     abort.current = null;
     setWorking(false);
   };
+
+  // Opened with a request already typed: draft it at once. What was asked stays in the box
+  // until the proposal arrives, so a request that finds nothing can be changed, not retyped.
+  useEffect(() => {
+    if (!draftNow || !initialText.trim()) return;
+    void describe(initialText);
+    return () => abort.current?.abort();
+  }, []);
 
   const createSelected = async () => {
     if (!draft || busy || !count) return;

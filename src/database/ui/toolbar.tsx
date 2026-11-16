@@ -53,6 +53,7 @@ import { AutomationsButton } from "./automations";
 import { useDatabase } from "./context";
 import { DataOpsHost } from "./data-ops/host";
 import { DatabaseSearch } from "./database-search";
+import { useDescribedRows } from "./describe-bar";
 import { FilterEditor } from "./filter-editor";
 import { importRows, importSummary } from "./import-rows";
 import type { LayoutId } from "./layout-meta";
@@ -420,31 +421,11 @@ function NewRowButton({ store }: { store: DatabaseStore }) {
     }
   };
 
-  // Rows made from a description arrive through the same refresh as any others; the first is
-  // scrolled into view, since it may have landed off screen.
-  const described = async (result: {
-    created: number;
-    ids: (string | number)[];
-    skipped: string[];
-    nouns: { one: string; many: string };
-  }) => {
+  // Rows made from a description arrive through the same refresh as any others.
+  const afterDescribed = useDescribedRows(store);
+  const described = async (result: Parameters<typeof afterDescribed>[0]) => {
     setDescribeOpen(false);
-    const made = `${result.created} ${result.created === 1 ? result.nouns.one : result.nouns.many}`;
-    toast(
-      result.skipped.length
-        ? `Created ${made}. ${result.skipped.length === 1 ? "One was" : `${result.skipped.length} were`} left out.`
-        : `Created ${made}`,
-    );
-    await store.refresh();
-    const first = result.ids[0];
-    if (typeof first === "string")
-      requestAnimationFrame(() =>
-        document
-          .querySelector(
-            `[data-row-id="${CSS.escape(first)}"], [data-marquee-id="${CSS.escape(first)}"]`,
-          )
-          ?.scrollIntoView({ block: "nearest" }),
-      );
+    await afterDescribed(result);
   };
 
   return (

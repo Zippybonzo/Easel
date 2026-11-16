@@ -51,6 +51,10 @@ export async function handleJob(job: Job): Promise<void> {
       const { handleAgentRunJob } = await import("../ai/agents/jobs");
       return handleAgentRunJob(job);
     }
+    case "agent_subcall": {
+      const { handleSubcallJob } = await import("../ai/agents/subcall");
+      return handleSubcallJob(job);
+    }
     case "easel_mention": {
       const { handleEaselMentionJob } = await import("../ai/agents/mention-run");
       return handleEaselMentionJob(job);

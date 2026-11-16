@@ -40,6 +40,15 @@ export function urlKey(raw: string): string | null {
 export class KnownUrls {
   private readonly keys = new Set<string>();
 
+  /** What a parked run saves, and gives back to `restore` when it resumes. */
+  list(): string[] {
+    return [...this.keys];
+  }
+
+  restore(keys: string[]): void {
+    for (const key of keys) if (this.keys.size < MAX_URLS) this.keys.add(key);
+  }
+
   /** Adds every address in a piece of text. */
   addText(text: unknown): void {
     if (typeof text !== "string" || !text) return;

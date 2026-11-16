@@ -89,6 +89,17 @@ Two bills: Cloudflare, and tokens.
   `AgentRun`, one object per conversation, so closing the tab doesn't stop it and coming back
   picks it up live; that duration is the price of a reply that survives a refresh, and the object
   keeps nothing once the run ends.
+- **A reply that asks another agent sleeps while it waits.** `call_agent` in a conversation's
+  object doesn't run the other agent there: the reply saves where it stands (a checkpoint of the
+  loop, in chunked object storage), sets a 20-minute deadline alarm, sends an `agent_subcall`
+  job per agent asked and closes its streams, so the object is evicted. The job runs the agent
+  in the queue, writing its own conversation, then posts the answer to the object's `/resume`,
+  which carries on as the same run (same `ai_runs` row, billed once). Browsers watching look in
+  every few seconds with a request that replays what is done and ends at once
+  (`PAUSED_LOOK_MS`), never holding the object open. A stop while asleep closes the reply at
+  once, and an agent still in the queue then doesn't start (`/waiting`); a job that never
+  answers is covered by the deadline. The queue's 10-second batch window can add that much
+  before the other agent starts.
 - **Responses are streamed, not buffered.** Model output goes to the browser as it arrives
   (`sseResponse` / `streamText` in `src/server/ai/complete.ts`), so a long answer costs almost no
   CPU or memory in the Worker.
@@ -143,10 +154,10 @@ One credit is a tenth of a cent, so $1 is 1,000 credits and a free model costs n
 | Describe a query: PromQL for a Grafana chart, checked against Grafana before it is shown | each query of a Grafana block | Writing tools |
 | AI blocks: a block with a saved prompt, refreshed on demand | the slash menu | AI blocks |
 | Image generation and editing | the slash menu; an image's menu | Image generation |
-| Autofill and formula help | a property's menu → Autofill; the formula editor | Database autofill |
+| Autofill and formula help | a property's menu → Autofill; new property → AI autofill; the formula editor | Database autofill |
 | AI filters: a view's filters and sorts from a sentence | a database's Filter menu | Database autofill |
 | Describe your database: a new database from a sentence | the database templates gallery | Database autofill |
-| Describe records: new rows or base records from a sentence or rough notes | a database's New menu → Describe with AI; a base table's Describe button | Database autofill |
+| Describe records: new rows or base records from a sentence or rough notes | a database's New menu → Describe with AI; beside a table's or list's + New; a base table's Describe button | Database autofill |
 | Agent API and MCP server | see docs/api.md | Agent API and MCP |
 
 ### AI as a teammate on the page
@@ -409,7 +420,10 @@ Agents can work together two ways. `call_agent` hands a task to another agent an
 answer (a sub-agent: its own instructions, model and access, with its scope narrowed to what the
 caller may also reach). The agent asked gets a conversation of its own ("Asked by Chief of
 Staff: …"), owned by the person, linked from the step that asked ("Follow along" while it
-works, "Open conversation" after), and listed in its Activity. `message_agent` sends a message and moves on; the other agent runs when
+works, "Open conversation" after), and listed in its Activity. Following it shows its steps and
+thinking as they happen: the run writes a snapshot of its reply every two seconds (and once more
+at the end of a burst), and its run row is reserved the moment it is asked, so the conversation
+reads as working while it waits its turn in the queue. `message_agent` sends a message and moves on; the other agent runs when
 the queue reaches it and may reply. `message_person` starts or continues a conversation with a
 workspace member, which arrives in their agent panel and Inbox; replying runs the agent as them.
 
@@ -431,7 +445,11 @@ that fronts them. Addresses must be public https, checked on every request and r
 ### Autofill
 
 A text, select, multi-select, number, checkbox, date or URL property can fill itself in from the
-rest of its row. The setting is the property's own `config.ai` (`src/ai/autofill.ts`):
+rest of its row. The setting is the property's own `config.ai` (`src/ai/autofill.ts`). It is
+set from a property's menu → Autofill, or made in one go from the new-property menu's "AI
+autofill" (Summary, Keywords, Category, Sentiment, Translation, Custom), which creates the
+property with the setting and opens its Autofill panel to fill the rows. Either way the server
+requires the Database autofill switch and keeps only a well-formed setting.
 
 | Kind | Writes | For |
 |---|---|---|
@@ -481,11 +499,13 @@ validated again when the browser sends it back to be created.
 
 ### Describe records
 
-A database's New menu ("Describe with AI…") and a base table's Describe button take a sentence
-or pasted notes and propose the records to add, checked against the target's fields before
-anything is written: unknown fields are dropped, computed ones refused, selects only take
-options that exist, and values that don't fit (a number, a date, a person, a link) become a
-note on that record rather than a guess. The person ticks what to keep, can refine by typing
+A database's New menu ("Describe with AI…"), the "or describe rows to add…" field beside an
+ungrouped table's or list's "+ New" row, and a base table's Describe button take a sentence or
+pasted notes and propose the records to add. The field drafts on Enter; pasting several lines
+opens the full box with them, unsent. Records are checked against the target's fields before anything is
+written: unknown fields are dropped, computed ones refused, selects only take options that
+exist, and values that don't fit (a number, a date, a person, a link) become a note on that
+record rather than a guess. The person ticks what to keep, can refine by typing
 again, and creates up to 25 at once through the normal paths (automations, recompute, live
 updates and notifications behave as for their own rows). One call to the fast model per draft,
 billed as a helper; edit access and the Database autofill switch are required.

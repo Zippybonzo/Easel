@@ -1,3 +1,4 @@
+import { stripLeakedToolCalls } from "@/ai/leaked-tools";
 import type { AiStreamEvent } from "@/ai/types";
 import { newId, newIdAt } from "@/lib/ids";
 import { nowIso } from "@/lib/time";
@@ -132,8 +133,11 @@ export async function saveRunThread(input: {
   return threadId;
 }
 
-/** How often a run's reply so far is saved while it works: a write every few seconds at most. */
-const PROGRESS_EVERY_MS = 4000;
+/**
+ * How often a run's reply so far is saved while it works: a write every couple of seconds at
+ * most, which is about as often as someone following along reads it again. A test sets 0.
+ */
+export const runThreadTiming = { progressMs: 2000 };
 
 /**
  * How long a quiet run stays in a continuing conversation. Long enough to see what the agent has
@@ -165,6 +169,8 @@ export async function pruneQuietRuns(workspaceId: string, threadId: string): Pro
  */
 export type RunThread = {
   threadId: string;
+  /** What another worker needs to carry on writing it (see `reopenRunThread`). */
+  handle: RunThreadHandle;
   /** Folds one of the run's events into the reply, saving it now and then. Never throws. */
   push(event: AiStreamEvent): void;
   /** Saves the final reply. Never throws. */
@@ -269,11 +275,49 @@ export async function startRunThread(input: {
       }),
   ] as [any, ...any[]]);
 
+  return reopenRunThread({
+    workspaceId: input.workspaceId,
+    threadId,
+    questionId,
+    replyId,
+    start,
+    model: input.model ?? null,
+    existing: !!input.existing,
+    beforeLastMessageAt: before?.lastMessageAt ?? null,
+    question: user,
+  });
+}
+
+/**
+ * What it takes to keep writing a run's conversation somewhere else: a run that parks hands
+ * its sub-agent's conversation to the queue job doing the work (see `ParkedWork`).
+ */
+export type RunThreadHandle = {
+  workspaceId: string;
+  threadId: string;
+  questionId: string;
+  replyId: string;
+  /** When the question was written; the reply sorts a millisecond after it. */
+  start: number;
+  model: string | null;
+  existing: boolean;
+  beforeLastMessageAt: string | null;
+  question: UserTurn;
+};
+
+/** The writer for a run's conversation whose question is already written. */
+export function reopenRunThread(handle: RunThreadHandle): RunThread {
+  const { threadId, questionId, replyId, start } = handle;
+  const user = handle.question;
   const events: AiStreamEvent[] = [];
   let turn = emptyTurn();
+  /** What the run has said so far, shown as its thoughts until its answer is known. */
+  let said = "";
   let savedAt = 0;
   let saved = "";
   let finished = false;
+  /** A save held back by the interval, made when it is up, so the latest state always lands. */
+  let trailing: ReturnType<typeof setTimeout> | null = null;
   // One write at a time, in order: a slow snapshot can't land after the final reply.
   let writes: Promise<unknown> = Promise.resolve();
 
@@ -284,7 +328,7 @@ export async function startRunThread(input: {
     const values = {
       partsJson: [parts],
       contextJson: extra.context ?? [],
-      model: extra.model ?? input.model ?? null,
+      model: extra.model ?? handle.model ?? null,
       runId: extra.runId ?? null,
     };
     writes = writes
@@ -294,7 +338,7 @@ export async function startRunThread(input: {
           .values({
             id: replyId,
             threadId,
-            workspaceId: input.workspaceId,
+            workspaceId: handle.workspaceId,
             role: "assistant",
             createdAt: new Date(start + 1).toISOString(),
             ...values,
@@ -305,38 +349,49 @@ export async function startRunThread(input: {
     return writes;
   };
 
+  // Someone following along sees each step as it starts and what the run is saying. A step
+  // still running is saved as running: the conversation settles it once the run is over, so a
+  // run that dies mid-step never leaves one looking busy (see `liveTail` in the browser).
+  const snapshot = () => {
+    const thoughts = stripLeakedToolCalls(said).trim();
+    const parts: AgentTurn = {
+      ...turn,
+      parts: [...(thoughts ? [{ type: "thoughts" as const, text: thoughts }] : []), ...turn.parts],
+    };
+    const json = JSON.stringify(parts.parts);
+    if (!parts.parts.length || json === saved) return;
+    saved = json;
+    savedAt = Date.now();
+    void writeReply(parts);
+  };
+
   return {
     threadId,
+    handle,
     push(event) {
       if (finished) return;
-      if (
-        event.t !== "tool" &&
-        event.t !== "artifact" &&
-        event.t !== "cite" &&
-        event.t !== "suggest"
-      )
-        return;
-      events.push(event);
-      turn = foldEvent(turn, event);
-      if (Date.now() - savedAt < PROGRESS_EVERY_MS) return;
-      // Only finished steps: a run that dies leaves what it did, never a step that looks busy.
-      const settled: AgentTurn = {
-        ...turn,
-        parts: turn.parts
-          .map((p) =>
-            p.type === "tools" ? { ...p, steps: p.steps.filter((s) => s.state !== "running") } : p,
-          )
-          .filter((p) => p.type !== "tools" || p.steps.length),
-      };
-      const json = JSON.stringify(settled.parts);
-      if (!settled.parts.length || json === saved) return;
-      saved = json;
-      savedAt = Date.now();
-      void writeReply(settled);
+      if (event.t === "text") said += event.v;
+      else if (
+        event.t === "tool" ||
+        event.t === "artifact" ||
+        event.t === "cite" ||
+        event.t === "suggest"
+      ) {
+        events.push(event);
+        turn = foldEvent(turn, event);
+      } else return;
+      const wait = savedAt + runThreadTiming.progressMs - Date.now();
+      if (wait <= 0) snapshot();
+      else
+        trailing ??= setTimeout(() => {
+          trailing = null;
+          if (!finished) snapshot();
+        }, wait);
     },
     async finish(done) {
       if (finished) return;
       finished = true;
+      if (trailing) clearTimeout(trailing);
       const context = done.result?.context ?? [];
       const turnDone = turnFromRun(events, done.result?.text ?? "", done.errorText, done.thoughts);
       const final: AgentTurn = done.quiet ? { ...turnDone, quiet: true } : turnDone;
@@ -363,22 +418,23 @@ export async function startRunThread(input: {
           .catch((error) => console.error("run thread", error));
       const at = nowIso();
       // Quiet in a conversation that was already there: it keeps its place in the list.
-      const keepPlace = done.quiet && input.existing && before?.lastMessageAt;
+      const keepPlace = done.quiet && handle.existing ? handle.beforeLastMessageAt : null;
       await db()
         .update(aiThreads)
         .set({
-          lastMessageAt: keepPlace ? before.lastMessageAt : at,
+          lastMessageAt: keepPlace ?? at,
           updatedAt: at,
           ...(done.model ? { model: done.model } : {}),
           ...(done.unread && !done.quiet ? { unread: sql`${aiThreads.unread} + 1` } : {}),
           ...(done.archive ? { archived: 1 } : {}),
         })
-        .where(and(eq(aiThreads.id, threadId), eq(aiThreads.workspaceId, input.workspaceId)))
+        .where(and(eq(aiThreads.id, threadId), eq(aiThreads.workspaceId, handle.workspaceId)))
         .catch((error) => console.error("run thread", error));
-      if (done.quiet && input.existing) await pruneQuietRuns(input.workspaceId, threadId);
+      if (done.quiet && handle.existing) await pruneQuietRuns(handle.workspaceId, threadId);
     },
     async discard() {
       finished = true;
+      if (trailing) clearTimeout(trailing);
       await writes;
       await db()
         .delete(aiMessages)
@@ -386,10 +442,10 @@ export async function startRunThread(input: {
           and(eq(aiMessages.threadId, threadId), inArray(aiMessages.id, [questionId, replyId])),
         )
         .catch((error) => console.error("run thread", error));
-      if (!input.existing)
+      if (!handle.existing)
         await db()
           .delete(aiThreads)
-          .where(and(eq(aiThreads.id, threadId), eq(aiThreads.workspaceId, input.workspaceId)))
+          .where(and(eq(aiThreads.id, threadId), eq(aiThreads.workspaceId, handle.workspaceId)))
           .catch((error) => console.error("run thread", error));
     },
   };

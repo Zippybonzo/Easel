@@ -131,7 +131,13 @@ export const AiPromptBox = forwardRef<AiPromptBoxHandle, AiPromptBoxProps>(funct
   useEffect(() => {
     if (!autoFocus) return;
     // After the surrounding popover or panel has finished mounting, so focus is not stolen back.
-    const id = requestAnimationFrame(() => area.current?.focus({ preventScroll: true }));
+    // A box that opens with words in it puts the caret after them, ready to add more.
+    const id = requestAnimationFrame(() => {
+      const el = area.current;
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
     return () => cancelAnimationFrame(id);
   }, [autoFocus]);
 

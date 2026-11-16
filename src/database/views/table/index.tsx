@@ -1,5 +1,6 @@
 "use client";
 
+import { useAi } from "@/ai/context";
 import { cn } from "@/lib/cn";
 import { apiDelete, apiPatch, apiPost } from "@/lib/fetcher";
 import { dragDropAnimation } from "@/lib/motion";
@@ -34,9 +35,11 @@ import { localeDateOrder, viewerTimezone } from "../../properties/date";
 import { propertyType } from "../../properties/registry";
 import type { DatabaseStore } from "../../store";
 import type { AggregationId, GroupResult, PropertyDTO, RowDTO, ViewDTO } from "../../types";
+import { recentAutofillRequest } from "../../ui/autofill-request";
 import { BulkActionBar } from "../../ui/bulk-actions";
 import type { CellPatch } from "../../ui/bulk-values";
 import { useDatabase } from "../../ui/context";
+import { DescribeRowsInput } from "../../ui/describe-bar";
 import { importRows, importSummary, isTableFile } from "../../ui/import-rows";
 import { LoadMore } from "../../ui/load-more";
 import { orderedSelection, spanInBand } from "../../ui/marquee";
@@ -193,6 +196,9 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
     rowsComplete,
   } = useDatabase();
   const { toast } = useToast();
+  const ai = useAi();
+  // “or describe rows to add…” sits beside New (see `DescribeRowsInput`).
+  const describable = !groups && !readOnly && ai.can("autofill");
   const rowActions = useRowActions();
   const gridId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -504,6 +510,40 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
   useEffect(() => {
     if (sel) lastSel.current = sel;
   }, [sel]);
+
+  // A property just made from “AI autofill” opens its menu on its own column, which lands at
+  // the far end: scroll it into view, once, so the column (and so its menu) is there to open.
+  const revealedProperty = useRef<string | null>(null);
+  useEffect(() => {
+    const id = recentAutofillRequest();
+    const c = id ? visibleProps.findIndex((p) => p.id === id) : -1;
+    const scroller = scrollerRef.current;
+    if (c < frozen || !scroller || revealedProperty.current === id) return;
+    const start = gutter + colOffsets[c]!;
+    const end = gutter + colOffsets[c + 1]!;
+    // The rows take a frame or two to grow by the new column; scrolling before they have would
+    // stop short at the old edge.
+    let frame = 0;
+    let tries = 0;
+    const scroll = () => {
+      if (scroller.scrollWidth < end + ADD_COLUMN_WIDTH && ++tries < 30) {
+        frame = requestAnimationFrame(scroll);
+        return;
+      }
+      revealedProperty.current = id;
+      const left = scroller.scrollLeft;
+      scroller.scrollLeft += scrollToReveal({
+        start,
+        end,
+        viewStart: left,
+        viewEnd: left + scroller.clientWidth,
+        padStart: gutter + colOffsets[frozen]!,
+        padEnd: ADD_COLUMN_WIDTH + 8,
+      });
+    };
+    frame = requestAnimationFrame(scroll);
+    return () => cancelAnimationFrame(frame);
+  }, [visibleProps, colOffsets, frozen, gutter]);
 
   /** The cell the keyboard was last on, if its row and column are still shown. */
   const lastResolved = (): Resolved | null => {
@@ -1613,16 +1653,28 @@ export function TableView({ store, hang }: { store: DatabaseStore; hang?: boolea
             className="flex h-[33px] border-b border-[var(--border)] [--row-tint:transparent]"
           >
             <div className={gutterClass} style={gutterStyle} />
-            <button
-              type="button"
-              // Icon and label line up with the page icons and titles of the rows above.
-              className={cn(newRowClass, "sticky h-full gap-2 pr-3")}
+            <div
+              className="sticky flex h-full min-w-0 items-center gap-1"
               style={{ left: "var(--table-gutter, 64px)" }}
-              onClick={() => void createAndEdit(item.section)}
             >
-              <Plus size={14} aria-hidden /> New
-            </button>
-            {!rows.length &&
+              <button
+                type="button"
+                // Icon and label line up with the page icons and titles of the rows above.
+                className={cn(newRowClass, "h-full shrink-0 gap-2 pr-3")}
+                onClick={() => void createAndEdit(item.section)}
+              >
+                <Plus size={14} aria-hidden /> New
+              </button>
+              {/* A grouped table's rows would land outside the group they were described in. */}
+              {describable ? (
+                <DescribeRowsInput
+                  store={store}
+                  className="h-[27px] w-[min(380px,calc(100vw-180px))]"
+                />
+              ) : null}
+            </div>
+            {!describable &&
+            !rows.length &&
             !groups &&
             !store.hasMore &&
             // Only once the rows are known: while they load, "empty" would be a guess.

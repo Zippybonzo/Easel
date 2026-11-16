@@ -167,6 +167,11 @@ export class ToolLoader {
   }
 
   /** Loads what earlier turns used (see `noteCalls`). */
+  /** The deferred tools loaded so far, in load order (what a parked run saves). */
+  loadedNames(): string[] {
+    return [...this.loaded];
+  }
+
   noteHistory(history: ChatMessage[] | undefined): void {
     for (const message of history ?? [])
       if (message.role === "assistant" && message.tool_calls?.length)

@@ -33,7 +33,7 @@ import {
 import { ContextMenuEntries, MenuEntries } from "@/ui/menu-entries";
 import { useToast } from "@/ui/toast";
 import dynamic from "next/dynamic";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { convertibleTypes, isDestructive } from "../convert";
 import { type LineMode, lineMode, lineModeConfig, supportsLines } from "../lines";
 import type { NumberFormat } from "../properties/number";
@@ -41,6 +41,7 @@ import { propertyRegistry } from "../properties/registry";
 import type { PropertyTypeId } from "../properties/registry.types";
 import type { DatabaseStore } from "../store";
 import type { PropertyDTO } from "../types";
+import { onAutofillRequest, takeAutofillRequest } from "./autofill-request";
 import { dataOpsEntries } from "./data-ops/entries";
 import { propertyIcons } from "./layout-meta";
 import { PropertyConfigEditor } from "./property-config";
@@ -335,10 +336,29 @@ export function PropertyMenu({
   const editRequested = useRef(false);
   const entries = usePropertyEntries(property, store);
   const isOpen = open ?? innerOpen;
+  // Opened just after the property was made with autofill on: the menu is its Autofill panel
+  // alone, where the instruction goes and the rows get filled, rather than one row among many.
+  const [setup, setSetup] = useState(false);
   const changeOpen = (next: boolean) => {
     setInnerOpen(next);
+    if (!next) setSetup(false);
     onOpenChange?.(next);
   };
+  const changeOpenRef = useRef(changeOpen);
+  changeOpenRef.current = changeOpen;
+
+  useEffect(() => {
+    if (!autofill) return;
+    const take = () => {
+      if (!takeAutofillRequest(property.id)) return;
+      setSetup(true);
+      changeOpenRef.current(true);
+    };
+    take();
+    return onAutofillRequest((id) => {
+      if (id === property.id) take();
+    });
+  }, [autofill, property.id]);
 
   const rename = async () => {
     const next = name.trim();
@@ -393,8 +413,8 @@ export function PropertyMenu({
       ) : (
         <MenuTrigger asChild>{children}</MenuTrigger>
       )}
-      <MenuContent className="w-[260px]">
-        <div className="px-1 pb-1.5 pt-1">
+      <MenuContent className={setup ? "w-auto p-0" : "w-[260px]"}>
+        <div className={setup ? "px-2.5 pt-2.5" : "px-1 pb-1.5 pt-1"}>
           <Input
             aria-label="Property name"
             placeholder="Property name"
@@ -408,41 +428,47 @@ export function PropertyMenu({
             }}
           />
         </div>
-        <MenuEntries entries={[entries.type]} />
-        <MenuSub>
-          <MenuSubTrigger icon={<Settings2 size={15} />}>Configure</MenuSubTrigger>
-          <MenuSubContent>
-            <PropertyConfigEditor property={property} store={store} />
-          </MenuSubContent>
-        </MenuSub>
-        {autofill ? (
-          <MenuSub>
-            <MenuSubTrigger icon={<AiMark size={15} tone="current" />}>
-              <span className="flex items-baseline justify-between gap-3">
-                <span>Autofill</span>
-                {autofillOf(property) ? (
-                  <span className="text-[12px] text-[var(--text-secondary)]">On</span>
-                ) : null}
-              </span>
-            </MenuSubTrigger>
-            <MenuSubContent>
-              {ai.can("autofill") ? (
-                <AutofillConfigEditor property={property} store={store} />
-              ) : (
-                <p className="w-[240px] p-3 text-[13px] leading-[18px] text-[var(--text-secondary)]">
-                  Autofill is turned off in this workspace, so this property keeps the values it
-                  has.
-                </p>
-              )}
-            </MenuSubContent>
-          </MenuSub>
-        ) : null}
-        <MenuEntries entries={[entries.lines]} />
-        {extra}
-        <MenuSeparator />
-        <MenuEntries entries={entries.manage} />
-        <MenuSeparator />
-        <MenuEntries entries={[entries.remove]} />
+        {setup ? (
+          <AutofillConfigEditor property={property} store={store} autoFocus />
+        ) : (
+          <>
+            <MenuEntries entries={[entries.type]} />
+            <MenuSub>
+              <MenuSubTrigger icon={<Settings2 size={15} />}>Configure</MenuSubTrigger>
+              <MenuSubContent>
+                <PropertyConfigEditor property={property} store={store} />
+              </MenuSubContent>
+            </MenuSub>
+            {autofill ? (
+              <MenuSub>
+                <MenuSubTrigger icon={<AiMark size={15} tone="current" />}>
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span>Autofill</span>
+                    {autofillOf(property) ? (
+                      <span className="text-[12px] text-[var(--text-secondary)]">On</span>
+                    ) : null}
+                  </span>
+                </MenuSubTrigger>
+                <MenuSubContent>
+                  {ai.can("autofill") ? (
+                    <AutofillConfigEditor property={property} store={store} />
+                  ) : (
+                    <p className="w-[240px] p-3 text-[13px] leading-[18px] text-[var(--text-secondary)]">
+                      Autofill is turned off in this workspace, so this property keeps the values it
+                      has.
+                    </p>
+                  )}
+                </MenuSubContent>
+              </MenuSub>
+            ) : null}
+            <MenuEntries entries={[entries.lines]} />
+            {extra}
+            <MenuSeparator />
+            <MenuEntries entries={entries.manage} />
+            <MenuSeparator />
+            <MenuEntries entries={[entries.remove]} />
+          </>
+        )}
       </MenuContent>
     </Menu>
   );

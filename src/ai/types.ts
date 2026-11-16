@@ -340,6 +340,11 @@ export type AiStreamEvent =
       title?: string;
     }
   | { t: "done"; usage: AiUsage; finish: "stop" | "length" | "steps" | "cancelled" | "budget" }
+  /**
+   * The reply is paused while another agent works (see `ToolContext.canPark`): the stream ends
+   * here, and the reply carries on, to be re-joined, once that agent has answered.
+   */
+  | { t: "paused"; reason: string }
   | { t: "error"; code: string; message: string };
 
 /** A proposed change to one block of a page, applied by the editor when the person accepts it. */

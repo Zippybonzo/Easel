@@ -1,5 +1,6 @@
 import type { AiEffort, AiStreamEvent } from "@/ai/types";
 import { AppError } from "@/lib/errors";
+import { newId } from "@/lib/ids";
 import {
   type AgentTurn,
   type UserTurn,
@@ -33,7 +34,14 @@ import { safeTimeZone } from "./prompt";
 import { runAgent } from "./run";
 import { requirePageAccess } from "./tools/access";
 import { BASE_PRELOAD } from "./tools/bases";
-import type { AgentActor, RunResult, ToolContext } from "./types";
+import type {
+  AgentActor,
+  ParkedResult,
+  ParkedRun,
+  RunCheckpoint,
+  RunResult,
+  ToolContext,
+} from "./types";
 
 /**
  * One chat turn: validate what the person attached, save their message, run the agent (or the
@@ -225,25 +233,53 @@ const preloadFor = (input: ChatTurnInput, onBase = false): string[] | undefined 
   return names.length ? [...new Set(names)] : undefined;
 };
 
+/** A reply that paused while another agent worked, carried on (see `streamChatTurn`). */
+export type ChatResume = {
+  checkpoint: RunCheckpoint;
+  results: Record<string, ParkedResult>;
+  /** The reply as it was drawn before it paused. */
+  turn: AgentTurn;
+  /** Its stored id: what was saved when it paused is completed in place. */
+  replyId: string;
+  /** The conversation's title was already written when it paused. */
+  titled: boolean;
+};
+
+export type ChatParked = { run: ParkedRun; replyId: string; titled: boolean };
+
 export async function* streamChatTurn(
   input: ChatTurnInput,
   prepared: Awaited<ReturnType<typeof prepareChatTurn>>,
   signal: AbortSignal,
-  hooks: { interjections?: () => string[] } = {},
+  hooks: {
+    interjections?: () => string[];
+    /**
+     * The host (a conversation's object) can sleep while another agent works: the reply is
+     * saved as it stands, this is called with where it got to, and the stream ends paused.
+     */
+    onPark?: (parked: ChatParked) => Promise<void>;
+  } = {},
+  resume?: ChatResume,
 ): AsyncGenerator<AiStreamEvent> {
   const { ai, actor } = input;
   const { thread, agentId, page } = prepared;
-  yield { t: "meta", threadId: thread.id, messageId: prepared.userMessageId };
+  if (!resume) yield { t: "meta", threadId: thread.id, messageId: prepared.userMessageId };
 
-  let turn: AgentTurn = emptyTurn();
+  let turn: AgentTurn = resume?.turn ?? emptyTurn();
   let result: RunResult | null = null;
   let model = prepared.model ?? "";
   let savedId: string | null = null;
+  let parked: ParkedRun | null = null;
+  const replyId = resume?.replyId ?? newId();
+  let titled = !!resume?.titled;
+  const canPark = !!hooks.onPark;
+  const carryOn = resume ? { checkpoint: resume.checkpoint, results: resume.results } : undefined;
   // A new conversation's title is written from the request alongside the reply, so it is
   // ready the moment the answer ends rather than a round trip later.
-  const titleWork = prepared.isNew
-    ? generateTitle(ai, actor.user.id, input.prompt, "").catch(() => null)
-    : null;
+  const titleWork =
+    prepared.isNew && !titled
+      ? generateTitle(ai, actor.user.id, input.prompt, "").catch(() => null)
+      : null;
   try {
     const run = agentId
       ? runCustomAgent({
@@ -258,6 +294,8 @@ export async function* streamChatTurn(
           effort: input.effort ?? undefined,
           interjections: hooks.interjections,
           preload: preloadFor(input, prepared.onBase),
+          canPark,
+          resume: carryOn,
           signal,
         })
       : runAgent({
@@ -278,12 +316,15 @@ export async function* streamChatTurn(
           effort: input.effort ?? undefined,
           interjections: hooks.interjections,
           preload: preloadFor(input, prepared.onBase),
+          canPark,
+          resume: carryOn,
           signal,
         });
     for (;;) {
       const next = await run.next();
       if (next.done) {
         result = next.value;
+        parked = result.parked ?? null;
         break;
       }
       const event = next.value;
@@ -304,13 +345,18 @@ export async function* streamChatTurn(
     }
   } finally {
     if (signal.aborted && !turn.finish) turn = { ...turn, finish: "cancelled" };
-    turn = settleTurn(turn);
+    // Paused, the reply is saved as it stands, its waiting step still running, for anyone who
+    // opens the conversation meanwhile; it is completed in place when it carries on.
+    turn = parked ? { ...turn, paused: true } : settleTurn({ ...turn, paused: undefined });
     const save = saveAssistantMessage({
+      id: replyId,
       threadId: thread.id,
       workspaceId: ai.workspaceId,
       turn,
-      context:
-        result?.context ?? (turnText(turn) ? [{ role: "assistant", content: turnText(turn) }] : []),
+      context: parked
+        ? []
+        : (result?.context ??
+          (turnText(turn) ? [{ role: "assistant", content: turnText(turn) }] : [])),
       model,
       runId: result?.runId ?? null,
     });
@@ -322,14 +368,26 @@ export async function* streamChatTurn(
         return null;
       });
   }
+  if (parked && hooks.onPark) {
+    // The title is written now, so a conversation that waits on another agent has one.
+    if (prepared.isNew && !titled && !signal.aborted) {
+      const title = (await titleWork) ?? fallbackTitle(input.prompt);
+      await setThreadTitle(thread.id, title);
+      titled = true;
+      yield { t: "meta", threadId: thread.id, title };
+    }
+    await hooks.onPark({ run: parked, replyId, titled });
+    return;
+  }
+
   // The stored id of the reply, for "Save as page".
   if (savedId) yield { t: "meta", messageId: savedId, ...(result ? { runId: result.runId } : {}) };
 
-  if (prepared.isNew && !signal.aborted) {
+  if (prepared.isNew && !titled && !signal.aborted) {
     const title = (await titleWork) ?? fallbackTitle(input.prompt);
     await setThreadTitle(thread.id, title);
     yield { t: "meta", threadId: thread.id, title };
-  } else if (prepared.isNew) {
+  } else if (prepared.isNew && !titled) {
     waitUntil(setThreadTitle(thread.id, fallbackTitle(input.prompt)));
   }
 }
