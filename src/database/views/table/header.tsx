@@ -97,7 +97,11 @@ export const TableHeader = forwardRef<
           role="row"
         >
           <div
-            className={cn(gutterClass, "group/all flex items-center justify-end pr-1")}
+            className={cn(
+              gutterClass,
+              // In the margin, the gutter covers the header's top rule as it does every bottom one.
+              "group/all flex items-center justify-end pr-1 lg:group-data-[hang]/table:mt-[-1px]",
+            )}
             style={gutterStyle}
             data-gutter
           >
