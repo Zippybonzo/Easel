@@ -196,7 +196,7 @@ export function TestChat({
                     key={s}
                     type="button"
                     onClick={() => void send(s)}
-                    className="easel-hover min-h-8 max-w-full truncate rounded-full bg-[var(--bg-hover)] px-3 py-1 text-[13px] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
+                    className="easel-hover min-h-8 max-w-full truncate rounded-[6px] bg-[var(--bg-hover)] px-2.5 py-1 text-[13px] outline-none hover:bg-[var(--bg-active)] focus-visible:shadow-[var(--shadow-focus)]"
                   >
                     {s}
                   </button>

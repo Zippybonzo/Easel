@@ -309,7 +309,7 @@ export function EmbeddedAgent({ agentId, pageId, editable, onPick }: EmbeddedAge
               key={s}
               type="button"
               onClick={() => void ask(s)}
-              className="easel-hover max-w-full truncate rounded-full border border-[var(--border)] px-3 py-1 text-[13px] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
+              className="easel-hover max-w-full truncate rounded-[6px] border border-[var(--border)] px-2.5 py-1 text-[13px] hover:bg-[var(--bg-hover)] focus-visible:shadow-[var(--shadow-focus)]"
             >
               {s}
             </button>

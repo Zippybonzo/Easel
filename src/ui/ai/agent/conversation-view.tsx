@@ -257,7 +257,7 @@ export const ConversationView = forwardRef<
               type="button"
               onClick={showEarlier}
               disabled={state.loadingEarlier}
-              className="easel-hover mx-auto flex h-7 items-center rounded-full px-3 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-60"
+              className="easel-hover mx-auto flex h-7 items-center rounded-[6px] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--shadow-focus)] disabled:opacity-60"
             >
               {state.loadingEarlier ? "Loading…" : "Show earlier messages"}
             </button>

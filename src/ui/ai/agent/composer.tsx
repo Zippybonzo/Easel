@@ -680,7 +680,13 @@ export const Composer = forwardRef<
             ? `Message ${agentName}…`
             : mode === "research"
               ? "What should Easel Agent research?"
-              : "Ask, search or make anything…")
+              : page && pageOn
+                ? `Ask about ${
+                    page.title.trim() && page.title.trim().length <= 28
+                      ? `“${page.title.trim()}”`
+                      : "this page"
+                  }, or anything…`
+                : "Ask, search or make anything…")
         }
         aria-label={agentName ? `Message ${agentName}` : "Ask Easel Agent"}
       />

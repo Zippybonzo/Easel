@@ -19,7 +19,7 @@ import type { ToolContext } from "../types";
 const MAX_REQUESTS = 12;
 const PACE_BUDGET_MS = 2000;
 /** The AI violet as a hex colour: awareness colours travel as plain values, not tokens. */
-export const AGENT_CURSOR_COLOR = "#7c5cf0";
+export const AGENT_CURSOR_COLOR = "#6a46ee";
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
