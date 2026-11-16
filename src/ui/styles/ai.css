@@ -1231,47 +1231,23 @@ button.ai-block-prompt:hover {
 .ai-prompt-orbit rect {
   stroke-width: 1.5px;
   stroke-linecap: round;
-}
-.ai-prompt-orbit .ai-prompt-orbit__tail {
-  opacity: 0.22;
-  animation: ai-orbit-tail 2.4s linear infinite;
-}
-.ai-prompt-orbit .ai-prompt-orbit__body {
-  opacity: 0.5;
-  animation: ai-orbit-body 2.4s linear infinite;
+  animation: ai-orbit 2.4s linear infinite;
 }
 .ai-prompt-orbit .ai-prompt-orbit__head {
   stroke-width: 2px;
-  animation: ai-orbit-head 2.4s linear infinite;
 }
-@keyframes ai-orbit-tail {
+/* Each layer's dash runs from (head - length) to the head; the head goes once round. */
+@keyframes ai-orbit {
   from {
-    stroke-dashoffset: 0.42;
+    stroke-dashoffset: var(--orbit-length);
   }
   to {
-    stroke-dashoffset: -0.58;
-  }
-}
-@keyframes ai-orbit-body {
-  from {
-    stroke-dashoffset: 0.22;
-  }
-  to {
-    stroke-dashoffset: -0.78;
-  }
-}
-@keyframes ai-orbit-head {
-  from {
-    stroke-dashoffset: 0.1;
-  }
-  to {
-    stroke-dashoffset: -0.9;
+    stroke-dashoffset: calc(var(--orbit-length) - 1);
   }
 }
 /* Without motion: the whole border lit, still. */
 @media (prefers-reduced-motion: reduce) {
-  .ai-prompt-orbit .ai-prompt-orbit__tail,
-  .ai-prompt-orbit .ai-prompt-orbit__body {
+  .ai-prompt-orbit rect:not(.ai-prompt-orbit__head) {
     display: none;
   }
   .ai-prompt-orbit .ai-prompt-orbit__head {

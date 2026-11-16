@@ -15,11 +15,16 @@ export function PromptOrbit({ working }: { working: boolean }) {
   return <Orbit shown={working} />;
 }
 
-/** The comet's three layers, longest and faintest first; each ends at the same head. */
+/**
+ * The comet's layers, longest and faintest first, each ending at the same head: stacked, they
+ * read as one line fading out behind it.
+ */
 const TRAIL = [
-  { length: 0.42, className: "ai-prompt-orbit__tail" },
-  { length: 0.22, className: "ai-prompt-orbit__body" },
-  { length: 0.1, className: "ai-prompt-orbit__head" },
+  { length: 0.44, opacity: 0.1 },
+  { length: 0.32, opacity: 0.18 },
+  { length: 0.22, opacity: 0.32 },
+  { length: 0.14, opacity: 0.55 },
+  { length: 0.07, opacity: 1 },
 ] as const;
 
 function Orbit({ shown }: { shown: boolean }) {
@@ -76,10 +81,10 @@ function Orbit({ shown }: { shown: boolean }) {
               <stop offset="1" style={{ stopColor: "var(--ai-squiggle-to)" }} />
             </linearGradient>
           </defs>
-          {TRAIL.map((layer) => (
+          {TRAIL.map((layer, index) => (
             <rect
-              key={layer.className}
-              className={layer.className}
+              key={layer.length}
+              className={index === TRAIL.length - 1 ? "ai-prompt-orbit__head" : undefined}
               x={inset}
               y={inset}
               width={Math.max(0, box.w - inset * 2)}
@@ -87,7 +92,13 @@ function Orbit({ shown }: { shown: boolean }) {
               rx={Math.max(0, box.r - inset)}
               pathLength={1}
               stroke={`url(#${gradient})`}
-              style={{ strokeDasharray: `${layer.length} ${1 - layer.length}` }}
+              style={
+                {
+                  "--orbit-length": layer.length,
+                  opacity: layer.opacity,
+                  strokeDasharray: `${layer.length} ${1 - layer.length}`,
+                } as React.CSSProperties
+              }
             />
           ))}
         </>
