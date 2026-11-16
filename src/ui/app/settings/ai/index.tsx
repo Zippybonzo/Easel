@@ -128,7 +128,7 @@ export function AiSettings({ canManage }: { canManage: boolean }) {
 
   return (
     <>
-      <div className="easel-scroll -mx-1 mb-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+      <div className="easel-settings-subtabs easel-scroll -mx-1 mb-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
         <div className="w-max">
           <SettingsTabs label="AI settings" value={tab} onChange={setTab} tabs={TABS} />
         </div>

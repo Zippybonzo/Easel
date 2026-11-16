@@ -37,8 +37,13 @@
 .easel-settings-section {
   padding-top: 32px;
 }
-.easel-settings-page-body > .easel-settings-section:first-child {
+.easel-settings-page-body > .easel-settings-section:first-child,
+.easel-settings-subtabs + * > .easel-settings-section:first-child {
   padding-top: 18px;
+}
+/* A row of tabs under the page head (Settings → AI): clear of the divider above it. */
+.easel-settings-subtabs {
+  margin-top: 12px;
 }
 .easel-settings-section-head {
   display: flex;
@@ -105,6 +110,7 @@
   color: var(--danger-text);
 }
 .easel-settings-row-desc {
+  max-width: 600px;
   font-size: 12px;
   line-height: 16px;
   color: var(--text-secondary);
